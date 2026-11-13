@@ -78,17 +78,39 @@ class Surface:
     closer: Optional[Callable[[Context], None]] = None
 
 
+# MARK: Driving, with the answers a fully loaded Mac gives
+
+# While the Mac is fully loaded the app misses the driver's five-second answer now and then: the driver then reports
+# no windows or no menu bar, and the same command a second later is answered. These answers are retried.
+TRANSIENT = ("no windows", "no menu bar")
+WINDOW_BUTTONS = {"AXCloseButton", "AXMinimizeButton", "AXFullScreenButton", "AXZoomButton"}
+
+
+def drive(ctx: "Context", *arguments: str, timeout: float = 30) -> subprocess.CompletedProcess:
+    """One axdrive command on the app, repeated while its answer is one of TRANSIENT."""
+    deadline = time.monotonic() + timeout
+    while True:
+        try:
+            result = ctx.app.ax(*arguments, check=False)
+        except subprocess.TimeoutExpired:
+            result = subprocess.CompletedProcess(list(arguments), 124, "", "the app did not answer within 60 s")
+        if result.returncode == 0 or not any(w in result.stderr for w in TRANSIENT) or time.monotonic() > deadline:
+            return result
+        time.sleep(1)
+
+
+def answer(result: subprocess.CompletedProcess) -> str:
+    return (result.stdout.strip().splitlines() or ["ok"])[-1] if result.returncode == 0 else result.stderr.strip()
+
+
 # MARK: Reading the tree
 
 
-def audit(app: kit.App) -> List[Dict[str, Any]]:
+def audit(ctx: "Context") -> List[Dict[str, Any]]:
     """The app's windows, each element once (`axdrive audit`), without the menu bar: the system's Apple menu lists the
     owner's recent items, which no evidence may carry. While the login session is locked macOS answers every app's
     AXWindows with the application itself (seen on every app on the Mac), so a locked screen fails the walk."""
-    try:
-        result = app.ax("audit", "60", check=False)
-    except subprocess.TimeoutExpired:
-        raise Fail("the app did not answer an Accessibility walk within 60 s") from None
+    result = drive(ctx, "audit", "60")
     if result.returncode != 0:
         raise Fail(f"axdrive audit: {result.stderr.strip()}")
     nodes = [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
@@ -100,40 +122,36 @@ def audit(app: kit.App) -> List[Dict[str, Any]]:
 
 
 def matches(node: Dict[str, Any], role: Optional[str] = None, subrole: Optional[str] = None,
-            label: Optional[str] = None, exact: Optional[str] = None) -> bool:
-    """App.find's query over one audit line."""
+            label: Optional[str] = None, exact: Optional[str] = None, text: Optional[str] = None,
+            title: Optional[str] = None, value: Optional[str] = None) -> bool:
+    """App.find's query over one audit line, and: `text`, the whole title, description or value; `title`, a window's
+    whole title; `value`, the whole value."""
     if role and node["role"] != role or subrole and node["subrole"] != subrole:
         return False
     if exact is not None and exact not in (node.get("title"), node.get("description")):
+        return False
+    if text is not None and text not in (node.get("title"), node.get("description"), node.get("value")):
+        return False
+    if title is not None and (node["depth"] != 0 or node.get("title") != title):
+        return False
+    if value is not None and node.get("value") != value:
         return False
     fields = [node.get(k) or "" for k in ("title", "description", "value", "placeholder", "identifier", "titleElement")]
     return label is None or any(label.lower() in f.lower() for f in fields)
 
 
+def shown(ctx: "Context", **query: Any) -> Optional[Dict[str, Any]]:
+    return next((n for n in audit(ctx) if matches(n, **query)), None)
+
+
 def wait_shown(ctx: "Context", what: str, timeout: float = 30, **query: Any) -> Dict[str, Any]:
     """Waits until an element matching `query` shows, read with the audit walk (which never loops on an element that
     lists itself, as `tree` does while the screen is locked)."""
-    return ctx.t.wait(what, lambda: next((n for n in audit(ctx.app) if matches(n, **query)), None), timeout, 0.5)
+    return ctx.t.wait(what, lambda: shown(ctx, **query), timeout, 0.5)
 
 
 def name_of(node: Dict[str, Any]) -> str:
     return node.get("title") or node.get("description") or node.get("titleElement") or ""
-
-
-def describe(node: Dict[str, Any]) -> str:
-    words = name_of(node) or node.get("value") or node.get("placeholder") or node.get("help") or ""
-    words = re.sub(r"\s+", " ", words)[:60]
-    return f"{node['role'] or '(no role)'}{'/' + node['subrole'] if node.get('subrole') else ''} “{words}”"
-
-
-def visible(node: Dict[str, Any], window: Optional[List[float]]) -> bool:
-    x, y, w, h = node.get("frame") or [0, 0, 0, 0]
-    if w <= 0 or h <= 0:
-        return False
-    if not window:
-        return True
-    wx, wy, ww, wh = window
-    return x < wx + ww and x + w > wx and y < wy + wh and y + h > wy
 
 
 def subtree_text(nodes: List[Dict[str, Any]], index: int) -> str:
@@ -147,45 +165,70 @@ def subtree_text(nodes: List[Dict[str, Any]], index: int) -> str:
     return " ".join(words)
 
 
+def describe(node: Dict[str, Any], words: str) -> str:
+    words = re.sub(r"[\s⁨⁩]+", " ", words).strip()[:70]
+    return f"{node['role'] or '(no role)'}{'/' + node['subrole'] if node.get('subrole') else ''} “{words}”"
+
+
+def visible(node: Dict[str, Any], window: Optional[List[float]]) -> bool:
+    x, y, w, h = node.get("frame") or [0, 0, 0, 0]
+    if w <= 0 or h <= 0:
+        return False
+    if not window:
+        return True
+    wx, wy, ww, wh = window
+    return x < wx + ww and x + w > wx and y < wy + wh and y + h > wy
+
+
 def findings_in(nodes: List[Dict[str, Any]]) -> List[Finding]:
     found: List[Finding] = []
     windows: Dict[str, List[float]] = {n["path"]: n["frame"] for n in nodes if n["depth"] == 0}
     for index, node in enumerate(nodes):
         role = node["role"]
-        window = windows.get(node["path"].split("/")[0])
-        if node["via"] in ("rows", "navigation"):
-            found.append(Finding(f"offered by its parent only through AX{'Rows' if node['via'] == 'rows' else 'ChildrenInNavigationOrder'}, "
-                                 f"not AXChildren", describe(node)))
-        elif node["depth"] > 0 and not node["parentOK"]:
-            found.append(Finding("its AXParent is not the element that lists it", describe(node)))
-        if not visible(node, window) or node["depth"] == 0:
+        spoken = name_of(node) or node.get("value") or node.get("placeholder") or node.get("help") or ""
+        label = describe(node, spoken or subtree_text(nodes, index))
+        if node["depth"] == 0:
             continue
         if not role:
-            found.append(Finding("visible element with no role", describe(node)))
+            # VoiceOver walks into an element with no role whether or not it has a frame: it hears nothing there.
+            found.append(Finding("element with no role, no name and no action", f"{label} at {node['path']}"))
+            continue
+        if node["via"] in ("rows", "navigation"):
+            found.append(Finding("offered by its parent only through AX" + ("Rows" if node["via"] == "rows" else
+                                 "ChildrenInNavigationOrder") + ", not AXChildren, so VoiceOver's walk does not enter it",
+                                 label))
+        elif not node["parentOK"]:
+            found.append(Finding("its AXParent is not the element that lists it", label))
+        names = [a.split("\n")[0][5:] for a in node.get("actions") or [] if a.startswith("Name:")]
+        repeated = sorted({n for n in names if names.count(n) > 1})
+        if repeated:
+            found.append(Finding("lists the same custom actions twice", f"{label} ({', '.join(repeated)})"))
+        if role in ROWS and "in thread" in spoken and not node["children"]:
+            found.append(Finding("a thread root's replies button is not exposed (the message has no children)", label))
+        if not visible(node, windows.get(node["path"].split("/")[0])):
             continue
         if role not in CONTROLS or not node.get("enabled", True):
             continue
         actions = set(node.get("actions") or [])
         if role in ROWS:
-            spoken = name_of(node) or subtree_text(nodes, index)
-            if not spoken.strip():
-                found.append(Finding("row or cell reads out nothing", describe(node)))
+            if not (name_of(node) or subtree_text(nodes, index)).strip():
+                found.append(Finding("row or cell reads out nothing", label))
+            if role == "AXRow" and "AXPress" not in actions and not node.get("selectedSettable"):
+                found.append(Finding("row that can be neither pressed nor selected", label))
         elif role in EDITED:
             if not (name_of(node) or node.get("placeholder")):
-                found.append(Finding("text field with no name", describe(node)))
-        elif not name_of(node) and not (role == "AXCheckBox" and node.get("value") not in ("", "0", "1")):
-            found.append(Finding("control with no name", describe(node)))
+                found.append(Finding("text field with no name", label))
+            elif not node.get("valueSettable") and node.get("subrole") != "AXSecureTextField" and node.get("placeholder"):
+                found.append(Finding("text field whose value cannot be set", label))
+        elif not name_of(node) and node.get("subrole") not in WINDOW_BUTTONS \
+                and not (role == "AXCheckBox" and node.get("value") not in ("", "0", "1")):
+            found.append(Finding("control with no name", label))
         if role in PRESSED and "AXPress" not in actions:
-            found.append(Finding("control with no AXPress", describe(node)))
+            found.append(Finding("control with no AXPress", label))
         elif role in POPPED and not actions & {"AXPress", "AXShowMenu"}:
-            found.append(Finding("pop-up with no AXPress or AXShowMenu", describe(node)))
+            found.append(Finding("pop-up with no AXPress or AXShowMenu", label))
         elif role in ADJUSTED and not actions & {"AXIncrement", "AXDecrement"} and not node.get("valueSettable"):
-            found.append(Finding("adjustable control that cannot be adjusted", describe(node)))
-        elif role in EDITED and not node.get("valueSettable") and node.get("subrole") != "AXSecureTextField" \
-                and "AXPress" not in actions and node.get("description") != "Messages":
-            # A read-only text area (a message's text) is not a field; only an editable-looking one is checked.
-            if node.get("placeholder"):
-                found.append(Finding("text field whose value cannot be set", describe(node)))
+            found.append(Finding("adjustable control that cannot be adjusted", label))
     return found
 
 
@@ -194,8 +237,8 @@ def message_findings(nodes: List[Dict[str, Any]], messages: List[Dict[str, Any]]
     element, as VoiceOver reads a message row."""
     found = []
     labels = [(name_of(n) + " " + (n.get("value") or "")) for n in nodes if n["role"] not in ("AXStaticText", "AXTextArea")]
-    shown = [n for n in nodes if any(m["body"] in (n.get("value") or "") + name_of(n) for m in messages)]
-    if messages and not shown:
+    shows = [n for n in nodes if any(m["body"] in (n.get("value") or "") + name_of(n) for m in messages)]
+    if messages and not shows:
         return [Finding("no element reads any message of the open conversation", f"{len(messages)} messages on the server")]
     for message in messages:
         if not any(message["body"] in (n.get("value") or "") + name_of(n) for n in nodes):
@@ -210,7 +253,7 @@ def message_findings(nodes: List[Dict[str, Any]], messages: List[Dict[str, Any]]
     return found
 
 
-def record(ctx: Context, surface: str, findings: List[Finding]) -> None:
+def record(ctx: "Context", surface: str, findings: List[Finding]) -> None:
     fresh = []
     for finding in findings:
         if finding.key() in ctx.seen:
@@ -220,15 +263,13 @@ def record(ctx: Context, surface: str, findings: List[Finding]) -> None:
     grouped: Dict[str, List[str]] = {}
     for finding in fresh:
         grouped.setdefault(finding.kind, []).append(finding.element)
-    lines = []
+    lines = ctx.report.setdefault(surface, [])
     for kind, elements in grouped.items():
         sample = "; ".join(elements[:4]) + (f"; and {len(elements) - 4} more" if len(elements) > 4 else "")
         lines.append(f"{kind} ({len(elements)}): {sample}")
-    ctx.report[surface] = lines
 
 
-def walk_surface(ctx: Context, surface: Surface) -> None:
-    app = ctx.app
+def walk_surface(ctx: "Context", surface: Surface) -> None:
     try:
         if surface.opener:
             surface.opener(ctx)
@@ -236,7 +277,7 @@ def walk_surface(ctx: Context, surface: Surface) -> None:
     except Fail as failure:
         ctx.report[surface.name] = [f"could not be opened through Accessibility: {failure}"]
         return
-    nodes = audit(app)
+    nodes = audit(ctx)
     findings = findings_in(nodes)
     if surface.name == "conversation" and ctx.room:
         messages = [{"sender": e["sender"], "body": e["content"].get("body", ""), "ts": e["origin_server_ts"]}
@@ -246,7 +287,7 @@ def walk_surface(ctx: Context, surface: Surface) -> None:
         findings += message_findings(nodes, messages, names)
     record(ctx, surface.name, findings)
     ctx.t.note(f"{surface.name}: walked {len(nodes)} elements; "
-               + ("nothing found" if not ctx.report[surface.name] else f"{len(ctx.report[surface.name])} kinds of finding"))
+               + (f"{len(ctx.report[surface.name])} kinds of finding" if ctx.report[surface.name] else "nothing found"))
     if surface.closer:
         try:
             surface.closer(ctx)
@@ -254,27 +295,87 @@ def walk_surface(ctx: Context, surface: Surface) -> None:
             ctx.report[surface.name].append(f"could not be closed through Accessibility: {failure}")
 
 
-# MARK: Openers
+# MARK: Operating through Accessibility; every step is judged by what shows after it, since AppKit answers some
+# presses with an error although it acted (and the reverse)
 
 
-def press_any(app: kit.App, *queries: str) -> str:
+def press_until(ctx: "Context", what: str, queries: List[str], outcome: Dict[str, Any], timeout: float = 20) -> str:
+    """Presses the first of `queries` that matches an element and waits for `outcome`, then the next; returns the
+    driver's answers, or fails with them when nothing brought the outcome."""
+    answers = []
     for query in queries:
-        if app.ax("press", query, check=False).returncode == 0:
-            return query
-    raise Fail(f"none of {', '.join(queries)} could be pressed")
+        result = drive(ctx, "press", query)
+        answers.append(f"{query}: {answer(result)}")
+        if result.returncode == 3:
+            continue
+        try:
+            wait_shown(ctx, what, timeout, **outcome)
+            return "; ".join(answers)
+        except Fail:
+            continue
+    raise Fail(f"{what} did not happen ({'; '.join(answers)})")
 
 
-def sign_in_password_page(ctx: Context) -> None:
-    ctx.app.set("role=AXTextField", ctx.server.url)
-    ctx.app.press("role=AXButton;exact=Continue")
+def perform(ctx: "Context", what: str, target: Callable[[Dict[str, Any]], bool], action: str,
+            outcome: Dict[str, Any], timeout: float = 20) -> str:
+    """Performs the custom action named `action` on the first element `target` accepts, then waits for `outcome`."""
+    node = next((n for n in audit(ctx) if target(n)), None)
+    if node is None:
+        raise Fail(f"no element to {what}")
+    full = next((a for a in node.get("actions") or [] if a.split("\n")[0] == f"Name:{action}"), None)
+    if full is None:
+        raise Fail(f"{describe(node, name_of(node))} offers no action “{action}”")
+    result = drive(ctx, "action", f"path={node['path']};role={node['role']}", full)
+    wait_shown(ctx, what, timeout, **outcome)
+    return f"“{action}” on {describe(node, name_of(node))}: {answer(result)}"
 
 
-def finish_sign_in(ctx: Context) -> None:
-    app, alice = ctx.app, ctx.alice
+def settings_row(ctx: "Context", index: int) -> Optional[str]:
+    """The path of the `index`-th row of the Settings section list."""
+    nodes = audit(ctx)
+    sections = next((n for n in nodes if matches(n, label="Settings sections")), None)
+    if sections is None:
+        return None
+    rows = [n for n in nodes if n["path"].rsplit("/", 1)[0] == sections["path"] and n["role"] == "AXRow"]
+    return rows[index]["path"] if index < len(rows) else None
+
+
+def open_settings_row(ctx: "Context", what: str, label: str, index: int, outcome: Dict[str, Any]) -> str:
+    """Opens a row of the Settings section list as VoiceOver would: by its name (pressed, else selected), else, since
+    the rows read out nothing, by selecting the row at its place in the list (`index`). The outcome decides."""
+    if shown(ctx, **outcome):
+        return "already showing"
+    try:
+        return "pressed by name: " + press_until(ctx, what, [f"role=AXCell;label={label}", f"role=AXRow;label={label}"],
+                                                 outcome)
+    except Fail as pressed:
+        named = drive(ctx, "select", f"role=AXCell;label={label}")
+        if named.returncode == 0:
+            try:
+                wait_shown(ctx, what, 20, **outcome)
+                return f"selected by name (no press: {pressed})"
+            except Fail:
+                pass
+        path = settings_row(ctx, index)
+        if path is None:
+            raise Fail(f"{what}: no row named “{label}” and no row {index + 1} in the Settings section list") from None
+        placed = drive(ctx, "select", f"path={path};role=AXRow")
+        wait_shown(ctx, what, 20, **outcome)
+        return (f"reachable only by place: no row reads “{label}”, so row {index + 1} was selected "
+                f"({answer(placed)})")
+
+
+def sign_in_password_page(ctx: "Context") -> None:
+    drive(ctx, "set", "role=AXTextField", ctx.server.url)
+    drive(ctx, "press", "role=AXButton;exact=Continue")
+
+
+def finish_sign_in(ctx: "Context") -> None:
+    alice = ctx.alice
     before = {d["device_id"] for d in alice.devices()}
-    app.set("role=AXTextField;label=Matrix ID", alice.localpart)
-    app.set("subrole=AXSecureTextField", alice.password)
-    app.press("role=AXButton;exact=Continue")
+    drive(ctx, "set", "role=AXTextField;label=Matrix ID", alice.localpart)
+    drive(ctx, "set", "subrole=AXSecureTextField", alice.password)
+    drive(ctx, "press", "role=AXButton;exact=Continue")
     ctx.t.wait(f"a new device of {alice.user_id} on the server",
                lambda: [d for d in alice.devices() if d["device_id"] not in before], 60)
     ctx.room_name = f"Reach room {secrets.token_hex(2)}"
@@ -291,94 +392,120 @@ def finish_sign_in(ctx: Context) -> None:
     wait_shown(ctx, f"“{ctx.room_name}” in the room list", 90, label=ctx.room_name)
 
 
-def open_room_by_press(ctx: Context) -> None:
-    """VoiceOver opens a conversation by pressing its row (VO-Space). Selecting the table's row is what a mouse click
-    does; it is the fallback only so the remaining surfaces can still be walked, and the flow records it."""
-    app = ctx.app
-    pressed = press_any(app, f"role=AXRow;label={ctx.room_name}", f"role=AXCell;label={ctx.room_name}")
+def open_conversation(ctx: "Context") -> None:
+    """VoiceOver opens a conversation by pressing the room list's row it is on (VO-Space). Selecting the row is what a
+    click does; it is the fallback only so the remaining surfaces can still be walked, and the flow records it."""
+    if shown(ctx, title=ctx.room_name):
+        raise Fail(f"“{ctx.room_name}” was open before its row was pressed")
+    cell = shown(ctx, role="AXCell", label=ctx.room_name)
+    queries = ([f"path={cell['path'].rsplit('/', 1)[0]};role=AXRow", f"path={cell['path']};role=AXCell"] if cell else [])
     try:
-        wait_shown(ctx, "the conversation to open after the row was pressed", 30, role="AXTextArea", label="Message")
-        ctx.flow.append(f"opened “{ctx.room_name}” by AXPress on its row ({pressed})")
+        answers = press_until(ctx, "the conversation to open (the window's title)", queries, {"title": ctx.room_name})
+        ctx.flow.append(f"opened “{ctx.room_name}” by pressing its row ({answers})")
+    except Fail as failure:
+        ctx.flow.append(f"FAILED: pressing the room list's row of “{ctx.room_name}” did not open it: {failure}; the "
+                        f"remaining surfaces were reached by selecting the row (AXSelectedRows), as a click does")
+        drive(ctx, "select", f"role=AXCell;label={ctx.room_name}")
+
+
+def open_thread(ctx: "Context") -> None:
+    perform(ctx, "the thread to open", lambda n: n["role"] == "AXCell" and ctx.thread_root in name_of(n),
+            "Reply in Thread", {"role": "AXButton", "exact": "Close Thread"})
+
+
+def close_thread(ctx: "Context") -> None:
+    drive(ctx, "press", "role=AXButton;exact=Close Thread")
+
+
+def open_details(ctx: "Context") -> None:
+    press_until(ctx, "the details card", [f"role=AXButton;exact={ctx.room_name}"], {"exact": "About"})
+
+
+def open_members(ctx: "Context") -> None:
+    press_until(ctx, "the member list", ["role=AXRadioButton;exact=Members", "role=AXTab;exact=Members",
+                                         "role=AXButton;exact=Members", "role=AXButton;label=members"],
+                {"label": "Find members"})
+
+
+def search_for_message(ctx: "Context") -> None:
+    """Puts a word of bob's message in the toolbar's search field and confirms it (Return), then presses the field's
+    Search button; the results must show."""
+    drive(ctx, "menu", "Edit/Find/Search")
+    drive(ctx, "set", "subrole=AXSearchField", ctx.plain.split()[-1])
+    answers = [f"AXConfirm: {answer(drive(ctx, 'action', 'subrole=AXSearchField', 'AXConfirm'))}"]
+    try:
+        wait_shown(ctx, "the search results", 15, label="Search results")
+        return
     except Fail:
-        ctx.flow.append(f"FAILED: AXPress on the conversation row of “{ctx.room_name}” ({pressed}) did not open it; "
-                        f"the remaining surfaces were reached by selecting the row (AXSelectedRows), as a click does")
-        app.select(f"role=AXCell;label={ctx.room_name}")
+        pass
+    answers.append(f"its Search button: {answer(drive(ctx, 'press', 'role=AXButton;exact=Search'))}")
+    try:
+        wait_shown(ctx, "the search results", 15, label="Search results")
+    except Fail as failure:
+        raise Fail(f"{failure}; the field's value was set to a word of a message, then {'; '.join(answers)}") from None
 
 
-def open_thread(ctx: Context) -> None:
-    press_any(ctx.app, "role=AXButton;label=1 reply", "role=AXButton;label=repl")
+def close_search(ctx: "Context") -> None:
+    drive(ctx, "action", "subrole=AXSearchField", "AXCancel")
+    if shown(ctx, label="Search results"):
+        press_until(ctx, "the search results to close", ["role=AXButton;exact=Close Conversation",
+                                                         "role=AXButton;exact=Back"], {"title": ctx.room_name})
 
 
-def close_card(ctx: Context) -> None:
-    press_any(ctx.app, "role=AXButton;exact=Close", "role=AXButton;label=Close")
+def open_settings(ctx: "Context") -> None:
+    drive(ctx, "menu", "Fabric/Settings…")
 
 
-def open_details(ctx: Context) -> None:
-    ctx.app.menu("View/Show Details")
+# The Settings section list: the account rows (one here), Add Account…, the hairline, then the panes (DESIGN 3.24).
+FIRST_PANE_ROW = 3
 
 
-def open_members(ctx: Context) -> None:
-    press_any(ctx.app, "role=AXRadioButton;label=Members", "role=AXTab;label=Members", "role=AXButton;label=Members")
-
-
-def open_search(ctx: Context) -> None:
-    ctx.app.menu("Edit/Find/Search")
-
-
-def search_for_message(ctx: Context) -> None:
-    open_search(ctx)
-    wait_shown(ctx, "the search field", 30, role="AXTextField", label="Search")
-    ctx.app.set("role=AXTextField;label=Search", ctx.plain.split()[0])
-
-
-def cancel_search(ctx: Context) -> None:
-    query = "role=AXTextField;label=Search"
-    if ctx.app.ax("action", query, "AXCancel", check=False).returncode != 0:
-        press_any(ctx.app, "role=AXButton;exact=Cancel", "role=AXButton;label=Clear", "role=AXButton;label=Close")
-
-
-def open_settings(ctx: Context) -> None:
-    ctx.app.menu("Fabric/Settings…")
-
-
-def settings_pane(name: str) -> Callable[[Context], None]:
-    def opener(ctx: Context) -> None:
-        query = f"role=AXRow;label={name}"
-        if ctx.app.ax("press", query, check=False).returncode != 0:
-            ctx.app.select(f"role=AXCell;label={name}")
+def settings_pane(name: str, outcome: Optional[Dict[str, Any]] = None,
+                  index: Optional[int] = None) -> Callable[["Context"], None]:
+    def opener(ctx: "Context") -> None:
+        place = FIRST_PANE_ROW + PANES.index(name) if index is None else index
+        how = open_settings_row(ctx, f"the {name} pane", name, place, outcome or {"title": name})
+        ctx.t.note(f"Settings, {name}: {how}")
+        if how.startswith("reachable only by place"):
+            ctx.report.setdefault("Settings", []).append(f"the {name} pane is {how}")
     return opener
 
 
-def press_button(label: str) -> Callable[[Context], None]:
-    """Presses the button, radio button or tab named `label` (exactly first, then containing it)."""
+def press_button(label: str, outcome: Dict[str, Any]) -> Callable[["Context"], None]:
+    """Presses the button, radio button or tab named `label`, then waits for `outcome`."""
     roles = ("AXButton", "AXRadioButton", "AXTab")
-    return lambda ctx: press_any(ctx.app, *[f"role={r};exact={label}" for r in roles],
-                                 *[f"role={r};label={label}" for r in roles])
+    return lambda ctx: press_until(ctx, f"{label} to open", [f"role={r};exact={label}" for r in roles], outcome)
 
 
-def cancel_sheet(ctx: Context) -> None:
-    press_any(ctx.app, "role=AXButton;exact=Cancel", "role=AXButton;exact=Close", "role=AXButton;exact=Done")
+def cancel_sheet(ctx: "Context") -> None:
+    for query in ("role=AXButton;exact=Cancel", "role=AXButton;exact=Close", "role=AXButton;exact=Done"):
+        if drive(ctx, "press", query).returncode == 0:
+            return
+    raise Fail("the sheet offers no Cancel, Close or Done button")
 
 
-def close_settings(ctx: Context) -> None:
+def close_settings(ctx: "Context") -> None:
     """Presses the close button of the window that holds the Settings section list (its title is the pane's name)."""
-    nodes = audit(ctx.app)
+    nodes = audit(ctx)
     sections = next((n for n in nodes if matches(n, label="Settings sections")), None)
     if sections is None:
-        raise Fail("no Settings window to close")
+        return
     window = sections["path"].split("/")[0] + "/"
-    close = next((n for n in nodes if n["path"].startswith(window) and n["subrole"] == "AXCloseButton"), None)
+    close = next((n for n in nodes if n["path"].startswith(window) and n["role"] == "AXButton"
+                  and (n["subrole"] == "AXCloseButton" or name_of(n) == "Close")), None)
     if close is None:
         raise Fail("the Settings window has no close button")
-    ctx.app.press(f"path={close['path']};subrole=AXCloseButton")
+    drive(ctx, "press", f"path={close['path']};role=AXButton")
+    ctx.t.wait("the Settings window to close", lambda: not shown(ctx, label="Settings sections"), 20)
 
 
-def start_voice_call(ctx: Context) -> None:
-    ctx.app.menu("Conversation/Start Voice Call")
+def start_voice_call(ctx: "Context") -> None:
+    close_settings(ctx)
+    press_until(ctx, "the call window", ["role=AXButton;label=Start Voice Call"], {"exact": "Leave Call"}, 30)
 
 
-def end_call(ctx: Context) -> None:
-    press_any(ctx.app, "role=AXButton;label=End", "role=AXButton;label=Leave", "role=AXButton;label=Hang")
+def leave_call(ctx: "Context") -> None:
+    drive(ctx, "press", "role=AXButton;exact=Leave Call")
 
 
 PANES = ["Notifications", "Appearance", "Messages & media", "Calls", "Privacy & security", "Agents", "Storage",
@@ -388,76 +515,78 @@ SURFACES: List[Surface] = [
     Surface("sign-in: server page", None, {"label": "Sign in to Matrix"}),
     Surface("sign-in: password page", sign_in_password_page, {"subrole": "AXSecureTextField"}),
     Surface("sidebar", finish_sign_in, {"role": "AXRadioButton", "label": "Home"}),
-    Surface("conversation", open_room_by_press, {"role": "AXTextArea", "label": "Message"}),
-    Surface("message box", lambda ctx: ctx.app.ax("focus", "role=AXTextArea;label=Message"),
+    Surface("conversation", open_conversation, {"role": "AXTextArea", "label": "Message"}),
+    Surface("message box", lambda ctx: drive(ctx, "focus", "role=AXTextArea;label=Message"),
             {"role": "AXTextArea", "label": "Message"}),
-    Surface("thread", open_thread, {"label": "Thread"}, close_card),
-    Surface("room details", open_details, {"role": "AXRadioButton", "label": "Members"}),
+    Surface("thread", open_thread, {"role": "AXButton", "exact": "Close Thread"}, close_thread),
+    Surface("room details", open_details, {"exact": "About"}),
     Surface("member list", open_members, {"label": "Find members"}),
-    Surface("search", search_for_message, {"role": "AXTextField", "label": "Search"}, cancel_search),
+    Surface("search", search_for_message, {"label": "Search results"}, close_search),
     Surface("Settings", open_settings, {"label": "Settings sections"}),
-    *[Surface(f"Settings: {pane}", settings_pane(pane), {"label": pane}) for pane in PANES],
-    Surface("Settings: account", settings_pane("@alice"), {"label": "Account information"}),
-    Surface("Settings: devices", press_button("Devices"), {"label": "Devices"}),
-    Surface("Settings: server settings", press_button("Server settings"), {"label": "Server settings"}),
+    *[Surface(f"Settings: {pane}", settings_pane(pane), {"title": pane}) for pane in PANES],
+    Surface("Settings: account", lambda ctx: settings_pane("alice", {"label": "Account information"}, 0)(ctx),
+            {"label": "Account information"}),
+    Surface("Settings: devices", press_button("Devices", {"exact": "Devices", "value": "1"}), {"exact": "Devices"}),
+    Surface("Settings: server settings", press_button("Server settings", {"exact": "Server settings", "value": "1"}),
+            {"exact": "Server settings"}),
     Surface("recovery sheet", lambda ctx: (settings_pane("Privacy & security")(ctx),
-                                           press_button("Set Up Recovery…")(ctx)),
-            {"label": "Set up recovery"}, cancel_sheet),
-    Surface("verification sheet", press_button("Verify This Device"), {"label": "Verif"}, cancel_sheet),
-    Surface("call window", lambda ctx: (close_settings(ctx), start_voice_call(ctx)), {"label": "End"}, end_call),
+                                           press_button("Set Up Recovery…", {"text": "Set up recovery"})(ctx)),
+            {"text": "Set up recovery"}, cancel_sheet),
+    Surface("verification sheet", press_button("Verify This Device", {"text": "Verify"}), {"text": "Verify"},
+            cancel_sheet),
+    Surface("call window", start_voice_call, {"exact": "Leave Call"}, leave_call),
 ]
 
 
 # MARK: The flow
 
 
-def send_and_react(ctx: Context) -> None:
-    """Sends a message and reacts to bob's, through Accessibility alone; both are checked on the server."""
-    app, alice, bob, t = ctx.app, ctx.alice, ctx.bob, ctx.t
+def send_and_react(ctx: "Context") -> None:
+    """Sends a message and reacts to bob's, through Accessibility alone; both are checked on the server. Reacting
+    opens the emoji picker, which is walked as a surface of its own."""
+    alice, bob, t = ctx.alice, ctx.bob, ctx.t
     text = f"sent by accessibility {secrets.token_hex(3)}"
+    drive(ctx, "set", "role=AXTextArea;label=Message", text)
+    sent = answer(drive(ctx, "press", "role=AXButton;exact=Send"))
     try:
-        app.set("role=AXTextArea;label=Message", text)
-        app.press("role=AXButton;exact=Send")
         t.wait("the message on the server", lambda: [m for m in bob.texts(ctx.room) if m["body"] == text
                                                      and m["sender"] == alice.user_id], 30)
-        ctx.flow.append(f"sent “{text}”: the server holds it from {alice.user_id}")
+        ctx.flow.append(f"sent “{text}” by setting the composer and pressing Send: the server holds it from "
+                        f"{alice.user_id}")
     except Fail as failure:
-        ctx.flow.append(f"FAILED: send through Accessibility: {failure}")
+        ctx.flow.append(f"FAILED: send through Accessibility (Send answered {sent}): {failure}")
     target = next((m for m in bob.texts(ctx.room) if m["body"] == ctx.plain), None)
     if target is None:
         ctx.flow.append("FAILED: bob's message is not on the server")
         return
-    row_node = next((n for n in audit(app) if ctx.plain in name_of(n) and any("React" in a or "Reaction" in a
-                                                                              for a in n.get("actions") or [])), None)
-    if row_node is None:
-        ctx.flow.append(f"FAILED: no element reading “{ctx.plain}” offers a reaction action")
+    try:
+        how = perform(ctx, "the emoji picker", lambda n: n["role"] == "AXCell" and ctx.plain in name_of(n), "React",
+                      {"label": "Emoji picker"})
+    except Fail as failure:
+        ctx.flow.append(f"FAILED: react through Accessibility: {failure}")
         return
-    action = next(a for a in row_node["actions"] if "React" in a or "Reaction" in a)
-    query = f"path={row_node['path']};role={row_node['role']}"
-    result = app.ax("action", query, action, check=False)
-    if result.returncode != 0:
-        ctx.flow.append(f"FAILED: the message's action {action.splitlines()[0]} answered {result.stderr.strip()}")
-        return
-    if "Add Reaction" in action:
-        # The picker opens; its first emoji is chosen through Accessibility. The picker is walked as a surface too.
-        wait_shown(ctx, "the reaction picker", 30, label="Emoji picker")
-        record(ctx, "reaction picker", findings_in(audit(app)))
-        emoji = next((n for n in audit(app) if n["role"] in ("AXButton", "AXCell")
-                      and re.fullmatch(r"[^\w\s]{1,8}", name_of(n) or n.get("value") or "")), None)
-        if emoji is None:
-            ctx.flow.append("FAILED: the reaction picker offers no emoji button through Accessibility")
-            return
-        app.press(f"role={emoji['role']};exact={name_of(emoji)}")
+    record(ctx, "reaction picker", findings_in(audit(ctx)))
+    # The emoji are not named elements (see the picker's findings), so the picker's search field is what is left:
+    # VoiceOver types a name and confirms, as Return does.
+    drive(ctx, "set", "role=AXTextField;label=Search all emoji", "thumbs")
+    confirmed = answer(drive(ctx, "action", "role=AXTextField;label=Search all emoji", "AXConfirm"))
 
     def reaction() -> Optional[Dict[str, Any]]:
         return next((e for e in bob.messages(ctx.room) if e.get("type") == "m.reaction" and e.get("sender") == alice.user_id
                      and e["content"].get("m.relates_to", {}).get("event_id") == target["event_id"]), None)
     try:
         found = t.wait("alice's reaction on the server", reaction, 30)
-        ctx.flow.append(f"reacted to bob's message through its action “{action.splitlines()[0]}”: the server holds "
-                        f"{found['content']['m.relates_to'].get('key')} from {alice.user_id}")
+        ctx.flow.append(f"reacted to bob's message ({how}; searched the picker for “thumbs” and confirmed: {confirmed}): "
+                        f"the server holds {found['content']['m.relates_to'].get('key')} from {alice.user_id}")
     except Fail as failure:
-        ctx.flow.append(f"FAILED: react through Accessibility: {failure}")
+        ctx.flow.append(f"FAILED: react through Accessibility ({how}; searched the picker for “thumbs” and confirmed: "
+                        f"{confirmed}): {failure}")
+    if shown(ctx, label="Emoji picker"):
+        drive(ctx, "action", "role=AXTextField;label=Search all emoji", "AXCancel")
+        drive(ctx, "press", "role=AXButton;exact=Emoji")
+        if shown(ctx, label="Emoji picker"):
+            ctx.report.setdefault("reaction picker", []).append(
+                "stays open: neither AXCancel on its search field nor the composer's Emoji button closes it")
 
 
 @row("K6", "VoiceOver reaches and operates every screen", unlocked=True)
