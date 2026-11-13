@@ -85,6 +85,8 @@ package final class AccountSession {
     package let mediaInterest: RepositoryMediaInterest
     /// The inline pictures and custom emotes of the timeline's text, from the account's media repository.
     package let inlineImages: RepositoryInlineImages
+    /// The timeline's link previews and their images, from the account's media repository (ES 1.5.8).
+    package let linkPreviews: RepositoryLinkPreviews
     /// Sends the composer's files.
     package let mediaSends: MediaSends
     /// Sends stickers from image packs, placed as the composer's text would be (W14.7's picker).
@@ -213,6 +215,8 @@ package final class AccountSession {
         mediaInterest = RepositoryMediaInterest(
             repository: surface.media.repository, scale: services.pane.hostWindow?.backingScaleFactor ?? 2, limit: services.downloadLimit)
         inlineImages = RepositoryInlineImages(repository: surface.media.repository)
+        linkPreviews = RepositoryLinkPreviews(
+            previews: surface.media.repository, files: surface.media.repository, scale: services.pane.hostWindow?.backingScaleFactor ?? 2)
         mediaSends = MediaSends(media: surface.media, sends: surface.sends)
         let threadFallback = StoredThreadFallback(readers: surface.readers)
         stickerSends = StickerSends(sends: surface.sends, fallback: threadFallback, capabilities: capabilities)

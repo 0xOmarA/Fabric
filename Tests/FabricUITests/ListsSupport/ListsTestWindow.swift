@@ -66,7 +66,8 @@ final class TimelineWindow {
     init(
         store: ListsStore, time: ManualTimeSource = ManualTimeSource(), sink: (any AttentionSink)? = nil, media: TimelineMediaInterest? = nil,
         inlineImages: TimelineInlineImages? = nil, reader: (any SnapshotReading)? = nil, meter: any LayoutWorkMeter = UnmeteredLayout(),
-        today: any TranscriptDayReading = UnknownTranscriptDay(), census: ResourceCensus = .standalone(), holding: TimelineWindowContent = .timeline
+        today: any TranscriptDayReading = UnknownTranscriptDay(), census: ResourceCensus = .standalone(), holding: TimelineWindowContent = .timeline,
+        previews: TimelineLinkPreviews? = nil
     ) {
         _ = NSApplication.shared
         self.store = store
@@ -89,7 +90,7 @@ final class TimelineWindow {
             TimelineEnvironment(
                 scheduler: scheduler, textLayout: layout, publisher: publisher, clock: clock, announcer: announcer, poster: poster,
                 actions: actions, media: media, inlineImages: inlineImages, locale: Locale(identifier: "en_US_POSIX"), typing: typing,
-                census: census, today: today)
+                census: census, today: today, previews: previews)
         }
         window = NSWindow(contentRect: NSRect(origin: .zero, size: Self.size), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false

@@ -14,6 +14,7 @@ import json
 import os
 import plistlib
 import shutil
+import select
 import signal
 import subprocess
 import sys
@@ -33,12 +34,17 @@ SLEEPER = r"""
 #include <string.h>
 #include <unistd.h>
 int main(int argc, char **argv) {
-    if (argc > 1 && strcmp(argv[1], "fork") == 0 && fork() < 0) return 1;
+    pid_t child = 1;
+    if (argc > 1 && strcmp(argv[1], "fork") == 0 && (child = fork()) < 0) return 1;
     if (argc > 1 && strcmp(argv[1], "stubborn") == 0) signal(SIGTERM, SIG_IGN);
+    if (child != 0 && write(1, "ready\n", 6) != 6) return 1;
     sleep(30);
     return 0;
 }
 """
+# How long `Guarded.start` waits for a sleeper's "ready" line, which it writes once its child is forked and SIGTERM is
+# ignored as asked: a bound for a Mac whose processor is fully busy, never a wait that a passing check takes.
+READY_LIMIT = 60
 REAL_KILL = os.kill
 COMPILED: list = []
 
@@ -77,6 +83,8 @@ class Guarded(unittest.TestCase):
             if process.poll() is None:
                 process.kill()
                 process.wait(5)
+            if process.stdout is not None:
+                process.stdout.close()
         shutil.rmtree(self.base, ignore_errors=True)
 
     def kill(self, pid: int, sig: int) -> None:
@@ -91,11 +99,18 @@ class Guarded(unittest.TestCase):
             if sig == 0:
                 raise ProcessLookupError(pid)
 
-    def start(self, command: list) -> subprocess.Popen:
-        process = subprocess.Popen(command, stdin=subprocess.DEVNULL)
+    def start(self, command: list, sleeper: bool = True) -> subprocess.Popen:
+        """Starts `command` and returns once it is what the check needs: a copy of the sleeper once it wrote its "ready"
+        line (its child forked, SIGTERM ignored as asked); anything else once it runs its own executable, which `Popen`
+        returns after."""
+        process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE if sleeper else None)
         self.started.append(process)
         self.allowed.add(process.pid)
-        time.sleep(0.2)
+        if sleeper:
+            assert process.stdout is not None
+            readable, _, _ = select.select([process.stdout], [], [], READY_LIMIT)
+            line = process.stdout.readline() if readable else b""
+            self.assertEqual(line, b"ready\n", f"{command[0]} did not get ready within {READY_LIMIT} s")
         return process
 
     def assert_nothing_sent(self) -> None:
@@ -167,7 +182,7 @@ class Stop(Guarded):
     def test_recorded_and_strays_inside_stop_and_a_bystander_naming_the_folder_lives(self) -> None:
         recorded = self.start([str(self.binary)])
         stray = self.start([str(self.binary)])
-        bystander = self.start(["/bin/sh", "-c", f"sleep 30; : {self.folder / 'log'}"])
+        bystander = self.start(["/bin/sh", "-c", f"sleep 30; : {self.folder / 'log'}"], sleeper=False)
         stopped = kit.stop_processes(self.folder, [recorded.pid])
         self.assertEqual(sorted(stopped), sorted([recorded.pid, stray.pid]))
         recorded.wait(5)
@@ -178,7 +193,6 @@ class Stop(Guarded):
 
     def test_descendants_of_a_recorded_process_stop(self) -> None:
         parent = self.start([str(self.binary), "fork"])
-        time.sleep(0.3)
         children = kit.children_of([parent.pid])
         self.assertEqual(len(children), 1)
         self.allowed.update(children)
@@ -187,7 +201,7 @@ class Stop(Guarded):
         parent.wait(5)
 
     def test_a_recorded_process_running_something_outside_signals_nothing(self) -> None:
-        outsider = self.start(["/bin/sleep", "30"])
+        outsider = self.start(["/bin/sleep", "30"], sleeper=False)
         inside = self.start([str(self.binary)])
         with self.assertRaises(kit.SignalRefused):
             kit.stop_processes(self.folder, [outsider.pid, inside.pid])
@@ -330,7 +344,13 @@ class AppSignals(Guarded):
         sleeper = self.start([str(self.binary)])
         app = self.row_with(sleeper.pid).apps[0]
         app.freeze()
-        stopped = subprocess.run(["/bin/ps", "-o", "stat=", "-p", str(sleeper.pid)], capture_output=True, text=True).stdout
+        # The kernel stops the process when it next handles the signal: look until it shows stopped, within the bound.
+        deadline = time.monotonic() + READY_LIMIT
+        while True:
+            stopped = subprocess.run(["/bin/ps", "-o", "stat=", "-p", str(sleeper.pid)], capture_output=True, text=True).stdout
+            if stopped.strip().startswith("T") or time.monotonic() > deadline:
+                break
+            time.sleep(0.05)
         app.resume()
         self.assertTrue(stopped.strip().startswith("T"), stopped)
         self.assertEqual(self.sent, [(sleeper.pid, signal.SIGSTOP), (sleeper.pid, signal.SIGCONT)])
@@ -345,7 +365,7 @@ class AppSignals(Guarded):
         self.assertIsNone(sleeper.poll())
 
     def test_an_app_running_something_outside_the_bundle_is_refused(self) -> None:
-        outsider = self.start(["/bin/sleep", "30"])
+        outsider = self.start(["/bin/sleep", "30"], sleeper=False)
         app = self.row_with(outsider.pid).apps[0]
         for action in (app.kill, app.freeze, app.resume):
             with self.assertRaises(kit.SignalRefused):
@@ -400,7 +420,7 @@ class RowSignal(Guarded):
         self.assertIsNone(stranger.poll())
 
     def test_row_signal_refuses_a_recorded_process_outside_the_bundle(self) -> None:
-        outsider = self.start(["/bin/sleep", "30"])
+        outsider = self.start(["/bin/sleep", "30"], sleeper=False)
         with self.assertRaises(kit.SignalRefused):
             self.row(agent=outsider.pid).signal(outsider.pid, signal.SIGSTOP)
         self.assert_nothing_sent()
@@ -470,7 +490,7 @@ class NotifyIdentity(Guarded):
         row = kit.Row.__new__(kit.Row)
         row.identity, row.bundle, row.folder = kit.NOTIFYING, self.fixed, self.folder
         row.app_folder = self.root / "7" / "apps" / kit.NOTIFYING
-        row.instance = types.SimpleNamespace(label="app.fabric.acceptance.7.agent")
+        row.instance = types.SimpleNamespace(label="app.fabric.acceptance.7.agent", launchd=None)
         row.watches, row.background, row.apps, row.servers, row.self_tests, row.cleanups = [], None, [], [], [], []
         cleared = []
         row.clear_notifications = lambda: cleared.append(True)

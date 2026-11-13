@@ -84,7 +84,9 @@ package enum RemovalWait: Sendable, Equatable {
 /// ```
 package struct LaunchdJobRegistration: AgentRegistration {
     /// The suite settings the job's agent needs from the launch that registers it.
-    package static let forwardedVariables = ["FABRIC_DATA_ROOT", "FABRIC_KEYCHAIN_RUN", AgentJobChoice.variable, WindowScreenRequest.variable]
+    package static let forwardedVariables = [
+        "FABRIC_DATA_ROOT", "FABRIC_KEYCHAIN_RUN", AgentJobChoice.variable, WindowScreenRequest.variable, LaunchctlExecutor.variable,
+    ]
 
     /// The job's label.
     package let label: String
@@ -94,13 +96,22 @@ package struct LaunchdJobRegistration: AgentRegistration {
     private let bundle: URL
     /// The suite settings added to the job's environment.
     private let forwarded: [String: String]
+    /// Who executes the job's `launchctl` commands: the acceptance runner when the launch named its socket, so the job
+    /// is not tied to this process and the copy's quit never makes macOS show it as an app running in the background
+    /// (`LaunchctlExecutor`); otherwise this process.
+    package let executor: LaunchctlExecutor
+    /// How a command reaches the runner: `LaunchctlRunner.request`, or a test's stand-in.
+    private let ask: LaunchctlRunner.Ask
 
-    /// The job `label` of the agent of `bundle`, its plist in `root`, with `forwarded` added to its environment.
-    package init(label: String, root: URL, bundle: Bundle, forwarded: [String: String]) {
+    /// The job `label` of the agent of `bundle`, its plist in `root`, with `forwarded` added to its environment; `ask`
+    /// carries a command to the runner when `forwarded` names one.
+    package init(label: String, root: URL, bundle: Bundle, forwarded: [String: String], ask: @escaping LaunchctlRunner.Ask = LaunchctlRunner.request) {
         self.label = label
         plist = root.appending(path: label + ".plist", directoryHint: .notDirectory)
         self.bundle = bundle.bundleURL
         self.forwarded = forwarded
+        executor = .suite(forwarded: forwarded, root: root)
+        self.ask = ask
     }
 
     /// The values of `forwardedVariables` in `environment`.
@@ -142,7 +153,7 @@ package struct LaunchdJobRegistration: AgentRegistration {
 
     /// `enabled` while launchd knows the label, otherwise `notRegistered`.
     @concurrent package func status() async -> AgentRegistrationStatus {
-        Self.launchctl(["print", "\(Self.domain)/\(label)"]) == 0 ? .enabled : .notRegistered
+        execute(.print) == 0 ? .enabled : .notRegistered
     }
 
     /// Writes the plist and loads the job; launchd starts the agent at once (`RunAtLoad`).
@@ -161,8 +172,8 @@ package struct LaunchdJobRegistration: AgentRegistration {
             Log.platform.error("writing the agent job's plist failed: code \(code, privacy: .public)")
             throw .failed(code: code)
         }
-        let status = Self.launchctl(["bootstrap", Self.domain, plist.path(percentEncoded: false)])
-        guard status == 0 || Self.launchctl(["print", "\(Self.domain)/\(label)"]) == 0 else {
+        let status = execute(.bootstrap)
+        guard status == 0 || execute(.print) == 0 else {
             Log.platform.error("loading the agent job \(label, privacy: .public) failed: launchctl status \(status, privacy: .public)")
             throw .failed(code: Int(status))
         }
@@ -171,7 +182,7 @@ package struct LaunchdJobRegistration: AgentRegistration {
 
     /// Removes the job; launchd stops the agent (`SIGTERM`). A label launchd does not know is already removed.
     @concurrent package func unregister() async throws(AgentRegistrationError) {
-        let status = Self.launchctl(["bootout", "\(Self.domain)/\(label)"])
+        let status = execute(.bootout)
         guard status == 0 || status == Self.noSuchService else {
             Log.platform.error("removing the agent job \(label, privacy: .public) failed: launchctl status \(status, privacy: .public)")
             throw .failed(code: Int(status))
@@ -246,5 +257,21 @@ package struct LaunchdJobRegistration: AgentRegistration {
         }
         process.waitUntilExit()
         return process.terminationStatus
+    }
+
+    /// Runs `command` for this job and returns its exit status: through `executor`, with the job's own label and plist.
+    private func execute(_ command: LaunchctlCommand) -> Int32 {
+        switch executor {
+        case .direct:
+            switch command {
+            case .bootstrap: Self.launchctl(["bootstrap", Self.domain, plist.path(percentEncoded: false)])
+            case .bootout: Self.launchctl(["bootout", "\(Self.domain)/\(label)"])
+            case .print: Self.launchctl(["print", "\(Self.domain)/\(label)"])
+            }
+        case .runner(let socket):
+            ask(command, label, plist, socket)
+        case .refused:
+            LaunchctlRunner.unanswered
+        }
     }
 }

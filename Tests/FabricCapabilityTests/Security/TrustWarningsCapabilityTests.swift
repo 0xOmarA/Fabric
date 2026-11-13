@@ -49,6 +49,10 @@ struct TrustWarningsCapabilityTests {
                 (try? app.shownEchoes().contains { $0.phase == .blocked(.trustPolicy) }) == true
             }
             let held = try #require(try app.shownEchoes().first { $0.phase == .blocked(.trustPolicy) })
+            let heldRow = try #require(try app.window.timeline.displayed.first { item in
+                if case .outgoing(let echo) = item.content { echo.transaction == held.transaction } else { false }
+            })
+            let heldWords = (TimelineRowDescription.failureLineLabel(of: heldRow) ?? "").filter { $0 != "\u{2068}" && $0 != "\u{2069}" }
             let atTuwunel = try await scenario.server.history(of: room, as: bob.account).filter { $0.sender == alice.userID }
             try await app.choose(.reviewDevices, onEcho: held.transaction)
             let window = try app.window
@@ -59,6 +63,8 @@ struct TrustWarningsCapabilityTests {
             #expect(label.contains("Before my reset"))
             #expect(label.contains("identity has changed since this message was sent"))
             #expect(held.heldPeople.map(\.user) == [bob.user])
+            #expect(heldWords.contains("identity changed, so Fabric paused this message"), "\(heldWords)")
+            #expect(!heldWords.contains("new device"))
             #expect(atTuwunel.filter { $0.type == "m.room.encrypted" || $0.type == "m.room.message" }.isEmpty)
         }
     }

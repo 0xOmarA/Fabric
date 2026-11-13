@@ -97,6 +97,7 @@ extension TimelineViewController {
         let liveChanged = [rowContext.liveCall, context.liveCall].compactMap(\.self)
         let introChanged = context.intro != rowContext.intro
         rowContext = context
+        followPreviews()
         if introChanged {
             followPeoplePhotos()
         }
@@ -125,6 +126,14 @@ extension TimelineViewController {
     /// is fixed, so nothing is laid out again.
     func reconfigureIntro() {
         reconfigure(rows: IndexSet(displayed.indices.filter { displayed[$0].content == .boundary(.roomStart) }))
+    }
+
+    /// Runs `change` (a change of row heights) as one anchored update of `model`'s rows: the live-edge pin, the reading
+    /// anchor and the focused row's view are kept as `apply` keeps them.
+    func keepingReadingPlace(of model: TimelineModel, _ change: () -> Void) {
+        let before = captureAnchor(model: model)
+        change()
+        restore(before)
     }
 
     /// Applies heights measured at a new width or in a new text style to every row in one anchored update.
@@ -161,7 +170,8 @@ extension TimelineViewController {
             }
             let text = environment.textLayout.measureNow(row, in: model.key)
             heights[item.id] = TimelineRowMetrics.height(
-                of: item, textHeight: text, textWidth: CGFloat(width.points), intro: rowContext.intro, locale: environment.locale)
+                of: item, textHeight: text, textWidth: CGFloat(width.points), intro: rowContext.intro, locale: environment.locale,
+                previews: previewsHeight(of: item, textWidth: CGFloat(width.points)))
             changed.insert(index)
         }
         table.noteHeightOfRows(withIndexesChanged: changed)
@@ -314,7 +324,7 @@ extension TimelineViewController {
     }
 
     /// Reconfigures the views of `rows` in place, keeping each view (and any focus on it).
-    private func reconfigure(rows: IndexSet) {
+    func reconfigure(rows: IndexSet) {
         for index in rows {
             guard let view = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView, let configuration = configuration(at: index) else {
                 continue

@@ -490,7 +490,7 @@ nonisolated package enum TimelineRowLines {
     /// 2026-11-08), in its slot at the row's bottom: the red glyph centred in the avatar column, the words in `failure`
     /// ("Not delivered · Limit reached"), then 8 pt after them the inline fix in `link` where the row offers one and
     /// Delete, a quiet dot between the two. The controls keep their width and the words give way: in a narrow column (the
-    /// thread card) long words ("Not sent · Ava Chen and Ben Ortiz have new devices") end in an ellipsis so Delete still
+    /// thread card) long words ("Not sent · Ava Chen and Ben Ortiz changed identity") end in an ellipsis so Delete still
     /// ends inside the text column; the full words stay in the fix menu and the line's VoiceOver label. The words never
     /// give way below their first phrase: in a column too narrow for it and the controls, the inline fix leaves the line,
     /// then Delete, and both stay in the glyph's fix menu.

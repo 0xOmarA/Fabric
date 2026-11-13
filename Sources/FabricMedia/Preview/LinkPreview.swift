@@ -2,7 +2,7 @@ package import FabricAPI
 package import FabricCore
 internal import FabricJSON
 package import FabricProtocol
-internal import Foundation
+package import Foundation
 
 /// The OpenGraph data the homeserver extracted from a page (`preview_url`, ES 1.5.8).
 ///
@@ -22,7 +22,7 @@ package struct LinkPreview: Sendable, Hashable {
     package let image: PreviewImage?
 
     /// Parses a `preview_url` response body; `nil` when it is not a JSON object or carries nothing to show.
-    init?(url: PreviewURL, body: Data) {
+    package init?(url: PreviewURL, body: Data) {
         guard let document = try? JSONDocument.parse(body), var fields = try? ContentFields(document.root) else {
             return nil
         }

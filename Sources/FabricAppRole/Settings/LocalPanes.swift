@@ -1098,6 +1098,8 @@ package struct SettingsWindowParts {
     package let accounts: () async -> AccountsReading
     /// Opens an account's session for its panes without showing it in the main window.
     package let openSession: (AccountKey) async -> AccountSession?
+    /// Whether the link preview rows have anything to set for the signed-in accounts (3.24.7).
+    package let linkPreviewReach: () -> LinkPreviewReach
     /// The app-wide rows' values now.
     package let preferences: () -> SettingsPreferenceValues
     /// Applies and keeps a change of the app-wide rows, from the values before it to the values after it: only the rows

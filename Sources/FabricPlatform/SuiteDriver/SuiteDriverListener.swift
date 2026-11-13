@@ -21,6 +21,9 @@ internal import Synchronization
 ///    removed only when it is a socket;
 /// 5. the socket is set to mode 600 when the listener is ready, and every connection before that is closed unanswered.
 ///
+/// Once it listens, it tells the application an assistive client reads it (`SuiteDriverCommands.announceClient`), as
+/// VoiceOver does, so SwiftUI has built the accessibility tree of its hosted content before the first request.
+///
 /// A request is one line of JSON, `{"argv": ["tree", "<pid>", "60"]}`; the answer is one line,
 /// `{"status": 0, "out": "...", "err": ""}`, and the connection closes. Each request runs on the main thread in the
 /// order it arrived; an action that follows its answer runs in the main queue's next turn, so the next request sees
@@ -145,6 +148,7 @@ package final class SuiteDriverListener: Sendable {
             }
         }
         listener.start(queue: queue)
+        SuiteDriverCommands.announceClient(to: NSApplication.shared)
         Log.platform.notice("the suite driver listens in the data root")
     }
 

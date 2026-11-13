@@ -88,12 +88,14 @@ struct AgentJobChoiceTests {
         // Act
         let seventh = job("app.fabric.mac.acceptance.7")["MachServices"] as? [String: Bool]
         let eighth = job("app.fabric.mac.acceptance.8")["MachServices"] as? [String: Bool]
+        let notifying = job("app.fabric.mac.notifytest")["MachServices"] as? [String: Bool]
         let real = Channel.real.map { job($0.bundleIdentifier)["MachServices"] as? [String: Bool] }
         let tests = job(Channel.tests.bundleIdentifier)["MachServices"] as? [String: Bool]
 
         // Assert
         #expect(seventh == ["app.fabric.mac.acceptance.7.mcp": true])
         #expect(eighth == ["app.fabric.mac.acceptance.8.mcp": true])
+        #expect(notifying == ["app.fabric.mac.notifytest.mcp": true])
         #expect(real == [nil, nil])
         #expect(tests == [Channel.tests.bundleIdentifier + ".mcp": true])
         #expect(LaunchdJobRegistration.machService(of: "app.fabric.mac.acceptance.7") == XPCAccessListener.serviceName(bundleIdentifier: "app.fabric.mac.acceptance.7"))
