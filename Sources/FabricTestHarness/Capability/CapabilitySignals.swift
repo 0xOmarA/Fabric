@@ -155,6 +155,20 @@ extension CapabilityServer {
         _ = try await tenant.request(RawAdminRequest(method: .put, path: path, body: body), as: account).requiring(status: 200..<300, path: path)
     }
 
+    /// The event `account`'s read marker (`m.fully_read`) stands at in `room`, as tuwunel holds the account's room
+    /// account data; nil while the account never moved it there.
+    package func readMarker(in room: RoomId, of account: TestAccount) async throws(HarnessFailure) -> EventId? {
+        let path = "/_matrix/client/v3/user/\(Self.escaped(account.userID.rawValue))/rooms/\(Self.escaped(room.rawValue))/account_data/m.fully_read"
+        let response = try await tenant.request(RawAdminRequest(method: .get, path: path), as: account)
+        if response.status == 404 {
+            return nil
+        }
+        let root = try response.requiring(status: 200..<300, path: path).document().root
+        return try Self.decoded("the read marker answer") { () throws(JSONDecodingError) in
+            try root.decode(EventId.self, at: "event_id")
+        }
+    }
+
     /// The users the `m.mentions` of `event` in `room` names, as tuwunel serves the event to `reader`.
     package func mentioned(by event: EventId, in room: RoomId, as reader: TestAccount) async throws(HarnessFailure) -> [UserId] {
         let path = "/_matrix/client/v3/rooms/\(Self.escaped(room.rawValue))/event/\(Self.escaped(event.rawValue))"
