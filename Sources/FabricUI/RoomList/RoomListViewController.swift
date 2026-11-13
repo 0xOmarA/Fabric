@@ -121,8 +121,11 @@ package final class RoomListViewController: NSViewController, FrameClient {
     private var holdTimer = JobState.idle
     /// Whether the selection is being restored by the controller (not a user choice).
     private var restoringSelection = SelectionRestore.idle
-    /// The hover tracking area.
+    /// The tracking area that tells the reorder policy whether the pointer is over the list.
     private var tracking: NSTrackingArea?
+    /// The list's one hover: which row, if any, is under the pointer, decided from where the pointer is and the rows'
+    /// layout (`HoverTracker`); exactly one row shows the hover look, or none.
+    package let hover: HoverTracker<SidebarRowID>
     /// The row heights by kind: they change only with the density or the list size (3.4.1).
     package private(set) var heights = RowHeightCache()
     /// The lines each standard row's preview lays out on at the list's width (Slack's rows are as tall as their
@@ -135,6 +138,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package init(environment: RoomListEnvironment) {
         self.environment = environment
         density = environment.density
+        hover = HoverTracker(container: .sidebar, clock: environment.clock)
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -145,6 +149,15 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// Builds the header, the scroll view and the table.
     package override func loadView() {
+        hover.element = { [weak self] point in self?.hoverRow(at: point) }
+        hover.elementKind = { row in
+            switch row {
+            case .header?: .header
+            case .room?: .row
+            case nil: .none
+            }
+        }
+        hover.changed = { [weak self] _, _ in self?.showHover() }
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
         scrollView.scrollerStyle = .overlay
@@ -241,6 +254,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
         let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self)
         scrollView.addTrackingArea(area)
         tracking = area
+        hover.install(on: scrollView)
+        hover.recompute(.layout)
         updateMentionsCapsule()
         loadMoreIfNeeded()
     }
@@ -270,6 +285,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         rows = []
         pending = .none
         table.reloadData()
+        rowsMovedUnderThePointer()
         requestFrame()
     }
 
@@ -661,8 +677,41 @@ package final class RoomListViewController: NSViewController, FrameClient {
         restoringSelection = .idle
         restoreSelection()
         showHeaderFocus()
+        rowsMovedUnderThePointer()
         updateMentionsCapsule()
         loadMoreIfNeeded()
+    }
+
+    /// The row under `point` (window coordinates) for the hover: the row the layout puts there, where a click would land
+    /// in the list (a row's own hit test answers the table, so the layout says which row); none where anything else
+    /// lies over the list and takes the click (the Unread mentions capsule, a modal's scrim, a card's layer).
+    private func hoverRow(at point: CGPoint) -> SidebarRowID? {
+        switch table.windowHit(at: point) {
+        case .view(let hit):
+            guard hit.isDescendant(of: scrollView) else {
+                return nil
+            }
+        case .nothing:
+            return nil
+        case .outsideWindow:
+            break
+        }
+        let index = table.row(at: table.convert(point, from: nil))
+        return rows.indices.contains(index) ? rows[index].id : nil
+    }
+
+    /// Shows the hover look on the loaded row the hover is on and on no other.
+    private func showHover() {
+        table.enumerateAvailableRowViews { view, index in
+            (view as? any HoverLook)?.showHover(rows.indices.contains(index) && rows[index].id == hover.current)
+        }
+    }
+
+    /// The rows were laid out again or reloaded under a pointer that may not have moved: the hover is decided again, and
+    /// every loaded row shows it or not (a row view reused for another row drops a look it had).
+    private func rowsMovedUnderThePointer() {
+        hover.recompute(.layout)
+        showHover()
     }
 
     /// The rows for the current rooms, filter and selection. The selected room's row is the copy in
@@ -721,6 +770,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         noteHeights(of: IndexSet(integersIn: 0..<rows.count))
         table.reloadData()
         restoreSelection()
+        rowsMovedUnderThePointer()
         updateMentionsCapsule()
     }
 
@@ -987,6 +1037,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
 
     /// Loads more rows when the viewport nears the end.
     private func scrolled() {
+        hover.recompute(.scroll)
         updateMentionsCapsule()
         let visible = scrollView.contentView.documentVisibleRect
         if table.bounds.height - visible.maxY < visible.height {
@@ -1028,6 +1079,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
             view.onToggle = { [weak self] section in
                 self?.toggle(section)
             }
+            view.showHover(rows[row].id == hover.current)
             return view
         case .room(let item, _):
             let view = tableView.makeView(withIdentifier: RoomListRowView.reuseIdentifier, owner: nil) as? RoomListRowView ?? RoomListRowView()
@@ -1039,6 +1091,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
             view.onPress = { [weak self] in
                 self?.press(room) ?? false
             }
+            view.showHover(rows[row].id == hover.current)
             return view
         }
     }
