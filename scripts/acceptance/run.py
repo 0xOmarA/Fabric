@@ -52,10 +52,11 @@ import time
 import traceback
 from datetime import date
 from pathlib import Path
-from typing import Dict, List
+from typing import Dict, List, Optional
 
 import backends
 import kit
+import rowcheck
 
 HERE = Path(__file__).resolve().parent
 TABLE = kit.REPO / "docs" / "ACCEPTANCE.md"
@@ -64,8 +65,33 @@ COMPARE = kit.WORK / "compare"
 BACKEND_OF: Dict[str, str] = {}
 
 
+def stale_files(files: List[Path]) -> List[Path]:
+    """The rows files develop once had and deleted, and does not have now: left behind by `git checkout develop --
+    scripts/acceptance`, which never deletes a file. A rows file develop never had (a helper's new row) is not stale.
+    Nothing is reported when git or develop cannot be read."""
+    def names(*arguments: str) -> Optional[set]:
+        result = kit.run(["/usr/bin/git", "-C", str(kit.REPO), *arguments, "--", "scripts/acceptance"], check=False)
+        return {line.strip() for line in result.stdout.splitlines() if line.strip()} if result.returncode == 0 else None
+    deleted = names("log", "develop", "--diff-filter=D", "--name-only", "--format=")
+    present = names("ls-tree", "-r", "--name-only", "develop")
+    if deleted is None or present is None:
+        return []
+    return [path for path in files if f"scripts/acceptance/{path.name}" in deleted - present]
+
+
 def load_rows() -> None:
-    for module in sorted(HERE.glob("rows_*.py")):
+    """Imports every rows file, after checking each keeps the rule on signals (`rowcheck`): a file that breaks it is
+    refused before any of its code runs."""
+    files = sorted(HERE.glob("rows_*.py"))
+    stale = stale_files(files)
+    if stale:
+        raise kit.SetupError(f"{', '.join(path.name for path in stale)}: develop deleted "
+                             f"{'this file' if len(stale) == 1 else 'these files'}, so {'it is' if len(stale) == 1 else 'each is'} {kit.STALE_HINT}")
+    broken = [line for path in files for line in rowcheck.check_file(path)]
+    if broken:
+        raise kit.SetupError("rows files that signal processes themselves (scripts/acceptance/rowcheck.py):\n  "
+                             + "\n  ".join(broken))
+    for module in files:
         importlib.import_module(module.stem)
 
 
@@ -226,7 +252,11 @@ def main(argv: List[str]) -> int:
     parser.add_argument("--server", choices=kit.HOMESERVERS, default="tuwunel")
     args = parser.parse_args(argv)
 
-    load_rows()
+    try:
+        load_rows()
+    except kit.SetupError as error:
+        print(f"setup failed: {error}", file=sys.stderr)
+        return 2
     if args.list:
         for row_id in sorted(kit.ROWS, key=order):
             spec = kit.ROWS[row_id]

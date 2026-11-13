@@ -472,7 +472,7 @@ def dump(name: str, value: Any) -> None:
 
 
 class Processes:
-    """Every process of the row's bundle seen while the row runs: whatever runs an executable inside the row's folder
+    """Every process of the row's bundle seen while the row runs: whatever runs an executable inside the copy's folder
     (`kit.processes_under`, the runner's own read-only listing), sampled every two seconds, plus pids added by hand."""
 
     def __init__(self, t: Row):
@@ -489,7 +489,7 @@ class Processes:
 
     def sample(self) -> None:
         try:
-            for pid in kit.processes_under(self.t.folder):
+            for pid in kit.processes_under(self.t.app_folder):
                 path = kit.executable(pid)
                 if path and not path.endswith("/tuwunel"):
                     self.pids.setdefault(pid, path.rsplit("/", 1)[-1])
