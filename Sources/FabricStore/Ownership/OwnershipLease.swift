@@ -62,12 +62,19 @@ package struct OwnershipLease: ~Copyable, Sendable {
 final class LockDescriptor: Sendable {
     /// The lock file while open.
     private let state: Mutex<LockDescriptorState>
+    /// The lock file's path, as the process's `OwnerLockBook` lists it.
+    private let path: String
+    /// Who holds it.
+    private let holder: ProcessIdentity
 
-    /// Takes ownership of an open lock file whose descriptor holds the lock; in a debug build the calling task's crash
-    /// world records it, so abandoning that world (an in-process rig member that is gone) releases it as a dead
-    /// process's lock is released.
-    init(_ handle: FileHandle) {
+    /// Takes ownership of an open lock file at `path` whose descriptor holds the lock for `holder`, booked as held in the
+    /// process's `OwnerLockBook`; in a debug build the calling task's crash world records it, so abandoning that world
+    /// (an in-process rig member that is gone) releases it as a dead process's lock is released.
+    init(_ handle: FileHandle, path: String, holder: ProcessIdentity) {
         state = Mutex(.open(handle))
+        self.path = path
+        self.holder = holder
+        OwnerLockBook.process.held(path, by: holder)
         #if DEBUG
             CrashPoints.scope?.hold(self)
         #endif
@@ -84,6 +91,7 @@ final class LockDescriptor: Sendable {
             return handle
         }
         if let handle {
+            OwnerLockBook.process.released(path)
             LockFile.unlock(handle)
         }
     }
@@ -99,7 +107,7 @@ final class LockDescriptor: Sendable {
             state = .closed
             return handle
         }
-        return handle.map(LockDescriptor.init)
+        return handle.map { LockDescriptor($0, path: path, holder: holder) }
     }
 
     /// Unlocks and closes the file if nobody released it.
