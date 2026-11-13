@@ -226,6 +226,7 @@ struct TranscriptRowTests {
             case .quiet: return "quiet"
             case .status(let words): return "status " + Self.withoutIsolates(words)
             case .failure(let words): return "failure " + Self.withoutIsolates(words)
+            case .notice(let title, _): return "notice " + Self.withoutIsolates(title)
             }
         }
 

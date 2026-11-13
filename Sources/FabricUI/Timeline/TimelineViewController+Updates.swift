@@ -79,7 +79,7 @@ extension TimelineViewController {
     /// The words of every cancelled upload's notice that `target` shows where `shown` showed the same message on its way:
     /// the moment the user cancelled too late to stop the upload, which VoiceOver reads at once (owner 2026-11-13). A
     /// notice already shown, or one found when the room opens, is not read again.
-    static func newNotices(from shown: [TimelineItem], to target: [TimelineItem]) -> [String] {
+    package static func newNotices(from shown: [TimelineItem], to target: [TimelineItem]) -> [String] {
         let before = Dictionary(shown.map { ($0.id, $0) }) { first, _ in first }
         return target.compactMap { item in
             guard case .outgoing(let echo) = item.content, case .notice = SendingState(echo),
