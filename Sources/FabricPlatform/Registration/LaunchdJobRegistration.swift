@@ -54,10 +54,21 @@ package enum AgentJobChoice: Sendable, Equatable {
     }
 }
 
+/// How a wait for launchd to stop listing a job ended (`LaunchdJobRegistration.waitUntilRemoved`).
+package enum RemovalWait: Sendable, Equatable {
+    /// launchd lists it no more, at this check.
+    case removed(checks: Int)
+    /// It was still listed when the wait's limit passed.
+    case stillListed(checks: Int)
+    /// The calling task was cancelled first.
+    case cancelled(checks: Int)
+}
+
 /// The agent of a suite bundle as a launchd job of its own label in the user's GUI domain (`AgentJobChoice.launchdJob`):
 /// `register()` writes the job's plist into the data root and loads it with `launchctl bootstrap`, `unregister()` removes
-/// it with `launchctl bootout` (launchd sends the agent `SIGTERM`) and returns once launchd no longer lists the label, since
-/// `bootout` returns while the agent is still exiting and a `bootstrap` meanwhile would find the old job, and `status()`
+/// it with `launchctl bootout` (launchd sends the agent `SIGTERM`) and returns once launchd no longer lists the label (or
+/// after 25 s, or at once when its task is cancelled: `waitUntilRemoved`), since `bootout` returns while the agent is
+/// still exiting and a `bootstrap` meanwhile would find the old job, and `status()`
 /// is `enabled` while launchd knows the label. Like Service Management's, both are idempotent: registering a
 /// loaded job and removing an absent one succeed, so two reconciles that overlap never fail each other.
 ///
@@ -164,12 +175,45 @@ package struct LaunchdJobRegistration: AgentRegistration {
             Log.platform.error("removing the agent job \(label, privacy: .public) failed: launchctl status \(status, privacy: .public)")
             throw .failed(code: Int(status))
         }
-        var checks = 0
-        while checks < Self.removalChecks, Self.launchctl(["print", "\(Self.domain)/\(label)"]) == 0 {
-            checks += 1
-        }
+        let label = label
+        let wait = await Self.waitUntilRemoved(clock: ContinuousClock()) { Self.launchctl(["print", "\(Self.domain)/\(label)"]) == 0 }
         try? FileManager.default.removeItem(at: plist)
-        Log.platform.notice("removed the agent job \(label, privacy: .public) after \(checks, privacy: .public) checks")
+        switch wait {
+        case .removed(let checks):
+            Log.platform.notice("removed the agent job \(label, privacy: .public) after \(checks, privacy: .public) checks")
+        case .stillListed(let checks):
+            Log.platform.error("launchd still lists the agent job \(label, privacy: .public) after \(checks, privacy: .public) checks")
+        case .cancelled(let checks):
+            Log.platform.notice("stopped waiting for launchd to remove the agent job \(label, privacy: .public) after \(checks, privacy: .public) checks")
+        }
+    }
+
+    /// Asks `listed` whether launchd still lists the job every `pause` until it does not, for at most `limit` (launchd
+    /// gives an agent 20 s to exit after its `SIGTERM`), and stops at once when the calling task is cancelled (the app
+    /// quits): the removal goes on in launchd whether anyone waits for it, so no quit waits on it. Each answer costs a
+    /// `launchctl` process, which is why the asking is paced rather than repeated as fast as the processes start.
+    package static func waitUntilRemoved<WaitClock: Clock<Duration>>(
+        limit: Duration = .seconds(25), pause: Duration = .milliseconds(50), clock: WaitClock, listed: () -> Bool
+    ) async -> RemovalWait {
+        let start = clock.now
+        var checks = 0
+        while true {
+            guard !Task.isCancelled else {
+                return .cancelled(checks: checks)
+            }
+            checks += 1
+            guard listed() else {
+                return .removed(checks: checks)
+            }
+            guard start.duration(to: clock.now) < limit else {
+                return .stillListed(checks: checks)
+            }
+            do {
+                try await clock.sleep(for: pause)
+            } catch {
+                return .cancelled(checks: checks)
+            }
+        }
     }
 
     /// A launchd job has no Login Items entry to approve.
@@ -182,9 +226,6 @@ package struct LaunchdJobRegistration: AgentRegistration {
         "gui/\(getuid())"
     }
 
-    /// How many times `unregister()` asks launchd whether it still lists the label (each `launchctl print` takes a few
-    /// milliseconds) before it returns anyway: the agent's exit, well beyond its normal stop.
-    private static let removalChecks = 2000
 
     /// `launchctl bootout`'s status for a label launchd does not know (`ESRCH`).
     private static let noSuchService: Int32 = 3
