@@ -539,9 +539,13 @@ def scroll_back(t: Row, app: kit.App, bodies: List[str], timeout: float = 300) -
             break
         last_top = top
         if GAP in top and still >= 4:
-            gap = next((n for n in inner if GAP in words(n) and (n["role"] == "AXButton" or "AXPress" in n.get("actions", []))),
+            # The gap row offers its button as a custom action (“Name:Load missing messages …”), not AXPress.
+            gap = next((n for n in inner if GAP in words(n)
+                        and any(GAP in a for a in n.get("actions", [])) or n["role"] == "AXButton" and GAP in words(n)),
                        rows[0])
-            result = app.ax("press", f"path={gap['path']}", check=False)
+            custom = next((a for a in gap.get("actions", []) if GAP in a), None)
+            result = app.ax("action", f"path={gap['path']}", custom, check=False) if custom else \
+                app.ax("press", f"path={gap['path']}", check=False)
             pressed = f"{gap['role']} {words(gap)[:40]!r} actions {gap.get('actions')} -> exit {result.returncode}"
             presses += 1
             still = 0
