@@ -36,6 +36,8 @@ package actor SynapseInstance {
     package nonisolated let directory: URL
     /// The server process, under its lifeline.
     package nonisolated let process: ManagedProcess
+    /// Its PostgreSQL server under `SynapseStorage.postgres`, stopped after it.
+    private let postgres: SynapsePostgres?
     /// The token `/register` takes, when the options require one (`SynapseRegistration.tokenRequired`); `nil` when
     /// registration is closed.
     package nonisolated let registrationToken: String?
@@ -60,6 +62,7 @@ package actor SynapseInstance {
         options = configuration.options
         self.directory = directory
         process = started.running.process
+        postgres = started.running.postgres
         registrationToken = started.registrationToken
         sharedSecret = configuration.sharedSecret
         http = HarnessHTTP(baseURL: configuration.baseURL)
@@ -155,6 +158,7 @@ package actor SynapseInstance {
         }
         stopped = true
         await SynapseLauncher.terminate(process)
+        await postgres?.stop()
         await slot.release()
         switch (retaining, HarnessEnvironment.runDirectoryRetention) {
         case (.discard, .discard):

@@ -30,6 +30,8 @@ struct SynapseLauncher: Sendable {
         let process: ManagedProcess
         /// The configuration it runs with.
         let configuration: SynapseConfiguration
+        /// Its PostgreSQL server under `SynapseStorage.postgres`, stopped after it.
+        var postgres: SynapsePostgres? = nil
     }
 
     /// A running server started from the template of its options, with what a test needs of it.
@@ -52,7 +54,19 @@ struct SynapseLauncher: Sendable {
             case .prebuilt(let folder): try TemplateManifest.read(from: folder)
             }
         try TemplateBuilder.clone(template.database, to: directory.appending(path: "db", directoryHint: .isDirectory))
-        let running = try await start(options: options, directory: directory, sharedSecret: Self.secret())
+        let postgres: SynapsePostgres?
+        switch options.storage {
+        case .sqlite: postgres = nil
+        case .postgres: postgres = try await SynapsePostgres.start(from: template.database, in: directory, environment: environment)
+        }
+        var running: Running
+        do throws(HarnessFailure) {
+            running = try await start(options: options, directory: directory, sharedSecret: Self.secret(), postgres: postgres?.socket)
+        } catch {
+            await postgres?.stop()
+            throw error
+        }
+        running.postgres = postgres
         do throws(HarnessFailure) {
             let token: String?
             switch options.registration {
@@ -64,12 +78,13 @@ struct SynapseLauncher: Sendable {
             return Started(running: running, operatorAccount: template.operatorAccount, registrationToken: token)
         } catch {
             await Self.terminate(running.process)
+            await running.postgres?.stop()
             throw error
         }
     }
 
     /// Starts Synapse with `options` in `directory`, whose `db/` already holds the database and the signing key.
-    func start(options: SynapseOptions, directory: URL, sharedSecret: String) async throws(HarnessFailure) -> Running {
+    func start(options: SynapseOptions, directory: URL, sharedSecret: String, postgres: URL? = nil) async throws(HarnessFailure) -> Running {
         guard FileManager.default.isExecutableFile(atPath: environment.synapsePython.path(percentEncoded: false)) else {
             throw .toolMissing(name: "Synapse (scripts/install-synapse.sh)", path: environment.synapsePython.path(percentEncoded: false))
         }
@@ -77,7 +92,7 @@ struct SynapseLauncher: Sendable {
         for _ in 0..<Self.reservedPortAttempts {
             let port = try await PortReservation.reserve()
             do {
-                return try await attempt(options: options, directory: directory, port: port, sharedSecret: sharedSecret)
+                return try await attempt(options: options, directory: directory, port: port, sharedSecret: sharedSecret, postgres: postgres)
             } catch let failure {
                 guard case .processExited(_, _, let tail) = failure, Self.bindFailureMarkers.contains(where: tail.contains) else {
                     throw failure
@@ -89,12 +104,14 @@ struct SynapseLauncher: Sendable {
     }
 
     /// Writes the configuration, launches and waits for readiness.
-    private func attempt(options: SynapseOptions, directory: URL, port: UInt16, sharedSecret: String) async throws(HarnessFailure) -> Running {
+    private func attempt(
+        options: SynapseOptions, directory: URL, port: UInt16, sharedSecret: String, postgres: URL?
+    ) async throws(HarnessFailure) -> Running {
         guard let baseURL = URL(string: "http://127.0.0.1:\(port)") else {
             throw .portUnavailable(reason: "port \(port) does not form a URL")
         }
         let configuration = SynapseConfiguration(
-            options: options, directory: directory, port: port, baseURL: baseURL, sharedSecret: sharedSecret)
+            options: options, directory: directory, port: port, baseURL: baseURL, sharedSecret: sharedSecret, postgresSocket: postgres)
         let files = [
             (configuration.file, configuration.rendered()), (configuration.logConfigurationFile, SynapseConfiguration.loggingText),
         ]
