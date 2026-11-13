@@ -2573,7 +2573,9 @@ package enum ParkReason: Sendable, Hashable {
 }
 
 /// Why an intent failed for good. As built it also has `localFault`, `concurrentEditing` and
-/// `preconditionFailed` (CR-W4-1) and `notPermittedByServer` (CR-W5-12).
+/// `preconditionFailed` (CR-W4-1), `notPermittedByServer` (CR-W5-12) and `notConfirmed`: the server accepted the
+/// request but the read-back does not show its effect (a signed-out device the server still lists), so the request is
+/// not sent again and the user is told.
 package enum TerminalReason: Sendable, Hashable {
     /// The server rejected it with this code.
     case rejected(ErrorCode)
