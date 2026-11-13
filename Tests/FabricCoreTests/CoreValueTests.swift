@@ -164,6 +164,26 @@ struct CoreValueTests {
     }
     #endif
 
+    /// A `trap` rule stops the process with a real crash at its point (a test copy's crash file names the frame), so a
+    /// run can plant a crash in the app (`scripts/acceptance.sh --plant-crash`); it parses and decides as
+    /// a trap, and any other word after `=` stays malformed.
+    @Test func aTrapRuleDecidesATrapAtItsPointOnly() throws {
+        // Arrange
+        let arming = CrashPointArming(environment: "sync.afterParse=trap")
+
+        // Act
+        let rules = try CrashPoints.parse("sync.afterParse=trap, store.beforeCommit(2)=trap")
+
+        // Assert
+        #expect(rules == [
+            CrashPointRule(name: "sync.afterParse", index: .any, action: .trap),
+            CrashPointRule(name: "store.beforeCommit", index: .exactly(2), action: .trap),
+        ])
+        #expect(arming.decision(for: CrashPoint("sync.afterParse")) == .trap)
+        #expect(arming.decision(for: CrashPoint("sync.beforeCommit")) == .proceed)
+        #expect(throws: CrashPointRuleError.malformed("sync.afterParse=crash")) { try CrashPoints.parse("sync.afterParse=crash") }
+    }
+
     /// A typo in `FABRIC_CRASH_POINTS` must not let a crash test pass without its crash: the malformed value
     /// becomes a refusal at every point, which arming or disarming in process cannot undo, while an absent
     /// value arms nothing.
