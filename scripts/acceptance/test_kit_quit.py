@@ -1,7 +1,8 @@
 """The runner's Quit step (`App.quit`) against an app that asks before it quits, as Fabric may: "Quit Fabric?" over a box
 that holds work (a sheet on the box's sheet, named by its title, with Cancel and Quit), then the notifications dialog
 (Quit Anyway) when quitting would stop notifications. The step answers each question once with the button that quits,
-inside that question's sheet, and keeps the app's words.
+inside that question's sheet, and keeps the app's words. A press the app does not answer in the driver's time (AXError
+-25204, as "Quit Fabric?"'s Quit answers on a real copy, whose press starts the quit) is judged by whether the app ends.
 
 The app is a stand-in for the outside driver's reads and presses, on a clock of its own: the step's sleeps move that
 clock, so no check waits on real time.
@@ -42,7 +43,7 @@ class AskingApp(kit.App):
     """An app that, once Quit is chosen from its menu, shows `questions` one after another (each a list of tree nodes)
     and ends when the last is answered by its quitting button; a press anywhere else changes nothing."""
 
-    def __init__(self, questions: List[List[Dict[str, Any]]], quitting: List[str]):
+    def __init__(self, questions: List[List[Dict[str, Any]]], quitting: List[str], busy: str = "", ends: bool = True):
         row = types.SimpleNamespace(driver=backends.OUTSIDE, id="R1", measures=False, driver_check=None, comparison=None,
                                     bundle="/nowhere/Fabric.app", notes=[])
         row.note = row.notes.append
@@ -52,6 +53,9 @@ class AskingApp(kit.App):
         self.chosen = False
         self.ended = False
         self.presses: List[str] = []
+        # What the driver answers each press (empty: done), and whether a press of the quitting button ends the app.
+        self.busy = busy
+        self.ends = ends
 
     def menu(self, path: str) -> None:
         self.chosen = path == "Fabric/Quit Fabric"
@@ -68,15 +72,17 @@ class AskingApp(kit.App):
              exact: Optional[str] = None, within: Optional[str] = None, quick: bool = False) -> Optional[Dict[str, Any]]:
         return kit.first_match(self.tree(), role=role, label=label, subrole=subrole, exact=exact, within=within)
 
-    def press(self, query: str) -> None:
+    def press_to_quit(self, query: str) -> str:
         self.presses.append(query)
         parts = dict(part.split("=", 1) for part in query.split(";"))
         node = self.find(role=parts.get("role"), exact=parts.get("exact"), within=parts.get("within"))
         if node is None or not self.questions or node not in self.questions[0] or parts["exact"] != self.quitting[0]:
-            return
-        self.questions.pop(0)
-        self.quitting.pop(0)
-        self.ended = not self.questions
+            return self.busy
+        if self.ends:
+            self.questions.pop(0)
+            self.quitting.pop(0)
+            self.ended = not self.questions
+        return self.busy
 
 
 class QuitStep(unittest.TestCase):
@@ -154,6 +160,44 @@ class QuitStep(unittest.TestCase):
         self.assertIn("did not happen within 5 s", str(failure.exception))
         self.assertLessEqual(self.now, 5.5)
         self.assertEqual(app.presses, [])
+
+
+    def test_the_question_named_by_its_sheet_alone_is_quoted_with_its_name(self) -> None:
+        # Arrange: as on a real copy, the sheet's title is its name and not one of its texts.
+        untitled = [node for node in QUIT_FABRIC if node.get("value") != "Quit Fabric?"]
+        app = AskingApp([untitled], ["Quit"])
+
+        # Act
+        app.quit()
+
+        # Assert
+        self.assertEqual(app.asked, "Quit Fabric? The room you were setting up has not been created. If you quit, it is lost.")
+
+    def test_a_press_the_quitting_app_does_not_answer_is_judged_by_the_app_ending(self) -> None:
+        # Arrange
+        busy = "press failed: AXError -25204"
+        app = AskingApp([QUIT_FABRIC], ["Quit"], busy=busy)
+
+        # Act
+        app.quit()
+
+        # Assert
+        self.assertTrue(app.ended)
+        self.assertEqual(app.presses, ["role=AXButton;exact=Quit;within=w0/4/3"])
+        self.assertIn(f"the press of Quit got no answer from the app ({busy}); the step waits for the app to end", app.row.notes)
+
+    def test_an_unanswered_press_of_an_app_that_stays_fails_within_the_bound_naming_the_press(self) -> None:
+        # Arrange
+        app = AskingApp([QUIT_FABRIC], ["Quit"], busy="press failed: AXError -25204", ends=False)
+
+        # Act
+        with self.assertRaises(kit.Fail) as failure:
+            app.quit(timeout=5)
+
+        # Assert
+        self.assertIn("did not happen within 5 s (the press of Quit: press failed: AXError -25204)", str(failure.exception))
+        self.assertLessEqual(self.now, 5.5)
+        self.assertEqual(app.presses, ["role=AXButton;exact=Quit;within=w0/4/3"])
 
 
 if __name__ == "__main__":
