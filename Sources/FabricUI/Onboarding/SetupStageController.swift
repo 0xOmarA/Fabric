@@ -102,10 +102,15 @@ final class SetupStageDriver {
 
     /// Answers the stage shown with what the page holds; an empty field, number or code is refused under its field and
     /// nothing is sent. An answer that was sent clears its field.
+    ///
+    /// The stage answered is the stage shown from here on, even when no page was worked out for it yet (the model asked
+    /// after the window's last layout pass, and Continue came first): its refusal stays on the page drawn next, and the
+    /// busy page while its answer is on its way is its own, never the stage before it.
     private func submit() -> [SetupFieldID: String] {
         guard let request = asked else {
             return [:]
         }
+        note(request)
         problem = nil
         switch request.step {
         case .collectPassword:
