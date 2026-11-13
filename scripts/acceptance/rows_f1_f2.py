@@ -3,6 +3,8 @@
 To see a row fail on purpose, set FABRIC_F_BREAK before the run:
   F1: "agent-stopped" boots the agent's job out before the clients connect; "wrong-revision" expects 2025-03-26 from
       the 2025-11-25 client.
+  F2: "leak" counts the word "Fabric" as a fact of the account (the refusal text names it); "no-approval" presses
+      Don't Allow where the row would press Allow; "no-remove" skips Remove before the last call.
 """
 
 from __future__ import annotations
@@ -296,12 +298,19 @@ def f2(t: Row) -> None:
     mcp_client.agent_settled(t, app)
     steps.wait_shows(t, app, name, timeout=60)
     facts = {"user": alice.user_id, "peer": bob.user_id, "room": room, "room_name": name, "message": said}
+    if BREAK == "leak":
+        facts["display"] = "Fabric"
 
     code = unapproved_gets_nothing(t, facts, "never approved")
     keychain_before = keychain_file(t)
     first = mcp_client.connect(t, label="approved-first")
     first.initialize()
-    approval = mcp_client.approve(t, app, first, "Read Only", code=code)
+    catalog = {tool["name"]: tool for tool in first.list_tools()}
+    if BREAK == "no-approval":
+        mcp_client.deny(t, app, first, code=code)
+        approval = {"texts": [], "acknowledged": False, "answer": first.call("list_accounts", {})}
+    else:
+        approval = mcp_client.approve(t, app, first, "Read Only", code=code)
     t.note(f"the sheet for the Python interpreter (an unsigned program) showed: “{' | '.join(approval['texts'])}”; "
            f"“I understand” {'had to be ticked before Allow' if approval['acknowledged'] else 'was not asked'}")
     t.check(keychain_file(t) != keychain_before,
@@ -315,7 +324,10 @@ def f2(t: Row) -> None:
     t.check(not listed.get("is_error") and conversation is not None,
             f"Read Only: list_conversations lists “{name}” as {conversation}")
     facts["conversation"] = conversation or room
-    tools = {tool["name"]: tool for tool in first.list_tools()}
+    shown = sorted(tool["name"] for tool in first.list_tools())
+    hidden = sorted(set(TOOLS) - set(shown))
+    t.note(f"Read Only: tools/list now lists {len(shown)} tools; not listed: {', '.join(hidden) or 'none'}")
+    tools = catalog
     attempt = f"refused at read only {secrets.token_hex(3)}"
     send_args = filler(tools["send_message"].get("inputSchema", {}), facts)
     for key in send_args:
@@ -345,7 +357,7 @@ def f2(t: Row) -> None:
     t.wait("launchd to forget the agent's job", lambda: kit.job(t.instance.label) is None, 30)
     t.note("the app quit through its menu and the agent's job was booted out (both processes ended)")
     app = t.launch()
-    mcp_client.agent_settled(t, app)
+    mcp_client.agent_settled(t, app, strict=False)
     restarted = mcp_client.connect(t, label="approved-after-restart")
     restarted.initialize()
     answer = restarted.call("list_accounts", {})
@@ -353,20 +365,32 @@ def f2(t: Row) -> None:
             f"after the app and the agent restarted (agent pid now {t.agent_pid()}), the same client is served "
             f"without asking again")
 
-    mcp_client.set_scope(t, app, "Read and Send", status="Can read")
-    sent = f"sent at read and send {secrets.token_hex(3)}"
-    send_args = dict(send_args)
-    for key in send_args:
-        if send_args[key] == attempt:
-            send_args[key] = sent
-    result = restarted.call("send_message", send_args)
-    t.check(not result.get("is_error"), f"Read and Send: send_message accepted ({json.dumps(result.get('structured'))[:160]})")
-    arrived = t.wait("bob to see the agent's message on the server",
-                     lambda: [m for m in bob.texts(room) if m["body"] == sent and m["sender"] == alice.user_id], 60)
-    bodies = [m["body"] for m in bob.texts(room)]
-    t.check(attempt not in bodies and "renamed at read only" not in json.dumps(bob.messages(room, 100)),
-            f"the server holds the Read and Send message ({arrived[0]['event_id']}) from {alice.user_id}, and none of the "
-            f"Read Only writes: the refused send is not among the room's {len(bodies)} messages, no rename event")
+    blocked: List[str] = []
+    status = "Can read"
+    try:
+        mcp_client.set_scope(t, app, "Read and Send", status="Can read")
+    except Fail as failure:
+        blocked.append(f"Read and Send could not be chosen, so no send was tried: {failure}"[:900])
+        t.note(f"NOT CHECKED: {blocked[-1]}")
+        events = json.dumps(bob.messages(room, 100))
+        t.check(attempt not in events and "renamed at read only" not in events,
+                f"after the app and the agent restarted, the server's room holds none of the Read Only writes (the refused "
+                f"send, the rename); weaker than an ordering proof: no later write of the agent was possible")
+    else:
+        status = "Can read and send"
+        sent = f"sent at read and send {secrets.token_hex(3)}"
+        send_args = dict(send_args)
+        for key in send_args:
+            if send_args[key] == attempt:
+                send_args[key] = sent
+        result = restarted.call("send_message", send_args)
+        t.check(not result.get("is_error"), f"Read and Send: send_message accepted ({json.dumps(result.get('structured'))[:160]})")
+        arrived = t.wait("bob to see the agent's message on the server",
+                         lambda: [m for m in bob.texts(room) if m["body"] == sent and m["sender"] == alice.user_id], 60)
+        bodies = [m["body"] for m in bob.texts(room)]
+        t.check(attempt not in bodies and "renamed at read only" not in json.dumps(bob.messages(room, 100)),
+                f"the server holds the Read and Send message ({arrived[0]['event_id']}) from {alice.user_id}, and none of the "
+                f"Read Only writes: the refused send is not among the room's {len(bodies)} messages, no rename event")
 
     other = mcp_client.connect(t, python=mcp_client.other_client(t), label="other-client")
     other.initialize()
@@ -378,8 +402,10 @@ def f2(t: Row) -> None:
     t.check(answer.get("is_error") and not leaks(answer, facts),
             f"after Don't Allow (“{denied['row']}”) its list_accounts gets nothing: {json.dumps(answer)[:200]}")
 
-    removed = mcp_client.remove(t, app, status="Can read and send")
+    removed = mcp_client.remove(t, app, status=status) if BREAK != "no-remove" else "nothing (FABRIC_F_BREAK=no-remove)"
     answer = restarted.call("list_accounts", {})
     t.check(answer.get("is_error") and not leaks(answer, facts),
             f"after Remove of “{removed}” the client's next call is refused: {json.dumps(answer)[:200]}")
     mcp_client.not_the_record(t)
+    if blocked:
+        raise Fail("every other check held; not proven: " + " / ".join(blocked))

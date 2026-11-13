@@ -101,7 +101,7 @@ never as failed, whatever its marks say.
 | id | what the app must do | how it is checked |
 |----|----------------------|-------------------|
 | F1 | The server answers while the app is closed, in each protocol revision. | `scripts/acceptance.sh --only F1`: the MCP Python SDK starts the copy's `fabric-mcp` with the app quit and again open, in 2026-07-28, 2025-11-25 and 2025-06-18 (16 tools, official schema of each), refusals of 2099-01-01 and 2024-11-05, one agent pid in `launchctl print`; needs an unlocked screen |
-| F2 | A client is approved once in Fabric with a scope; an unapproved client gets nothing. | not automated yet |
+| F2 | A client is approved once in Fabric with a scope; an unapproved client gets nothing. | `scripts/acceptance.sh --only F2`: an MCP Python SDK client never approved calls all 16 tools and 5 resource templates and gets only “not approved” with one request code; approved in Settings › Agents through the window (Review…, I understand, Allow) as Read Only, it reads and every write is refused, also on a new connection and after the app and the agent restart; a copied interpreter is another client, refused by Don't Allow; Remove makes the next call refuse; homeserver checked over its API; Read and Send needs the in-app Access menu step; needs an unlocked screen |
 | F3 | The first tools work: accounts, conversations, read (decrypted), send, message a new person, search, join, rename, display name. | not automated yet |
 | F4 | New messages, mentions and invitations reach a connected client; the long-poll tool. | not automated yet |
 | F5 | Every action is in the activity log; no message text in logs. | not automated yet |
