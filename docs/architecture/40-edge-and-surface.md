@@ -2303,7 +2303,21 @@ post-orientation `w` and `h` for image and thumbnail.
   (EI 1.29) and uses plaintext only after `finish()` reports `.hashMatches`: into memory for images up to 16 MiB (then decode), else
   into `TMPDIR/Fabric-<pid>/<random>` with mode 0600 for decode, Quick Look,
   AVFoundation, Open With and save. Temporary plaintext is deleted when its
-  consumer closes, at quit, and by the launch sweep. The cache holds only
+  consumer closes (a viewer window closing, a decode or a save ending). Each
+  account's area (`TemporaryPlaintextArea`) keeps a ledger of the files it made
+  that no consumer has closed, and deletes them all when the account's surface
+  closes (sign-out, removal) and when the app quits, whichever way (the menu,
+  the Dock, a quit event, the end of the session at log out): once every
+  account yielded to the background part, the app closes its media viewers and
+  deletes what every account's media still hold, before it ends
+  (`AppComposition.closeMediaAtQuit`). A copy saved with Save to File… is the
+  user's file elsewhere and stays. The folder itself is never deleted whole by
+  a running process, which holds several accounts' areas and the send
+  pipeline's upload plaintext in it; when a process runtime starts it deletes
+  the folders of processes that no longer run, so a crash or a kill leaves a
+  copy behind only until the next launch of the app or the agent
+  (`TemporaryPlaintextRoot.sweepEnded`, DC 12.5). The background part opens no
+  media and writes no decrypted copy. The cache holds only
   ciphertext for encrypted media, and outgoing media is staged only as
   ciphertext (1.5.7), so neither direction leaves an encrypted room's media at
   rest in plaintext in Fabric's storage (attack R2-NOTIFICATIONS-17).
