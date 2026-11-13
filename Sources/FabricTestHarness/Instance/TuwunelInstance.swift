@@ -240,6 +240,14 @@ package actor TuwunelInstance {
         directory.appending(path: "db", directoryHint: .isDirectory)
     }
 
+    /// The instance as the one server of a tenant (`CapabilityServer.open(test:file:on:)` over a tuwunel of the test's
+    /// own, such as one started from a seeded database).
+    nonisolated func farmServer() -> FarmServer {
+        FarmServer(
+            homeserver: .tuwunel, registrar: .registrationToken, configuration: variant.configuration, process: process,
+            serverURL: baseURL, registrationToken: registrationToken, operatorAccount: operatorAccount, broker: broker)
+    }
+
     /// Ends the server (its lifeline closes: tuwunel gets `SIGTERM`, then `SIGKILL` after its
     /// `ProcessSpec.lifelineGrace`), and once it is gone puts the slot back into the pool and deletes the instance
     /// folder unless `retaining` keeps it or `FABRIC_KEEP_RUN_DIRS=1` asks to. A cancelled task stops the server all

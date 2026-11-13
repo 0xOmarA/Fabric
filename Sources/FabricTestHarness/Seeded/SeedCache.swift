@@ -11,8 +11,13 @@ internal import Foundation
 enum SeedCache {
     /// The finished cache folder of `script` under the name `name`: the existing one, or one built now and published
     /// by renaming, so two processes that build at once both end with a complete folder (the second discards its own).
-    static func folder(named name: String, script: URL, environment: HarnessEnvironment) async throws(HarnessFailure) -> URL {
-        let digest = try await SeedDigest.of(script)
+    /// Arguments other than the script's defaults (`arguments`, such as a large account's shape) name a folder of their
+    /// own; none keep the folder name the script alone gives.
+    static func folder(
+        named name: String, script: URL, arguments: [String] = [], environment: HarnessEnvironment
+    ) async throws(HarnessFailure) -> URL {
+        let scriptDigest = try await SeedDigest.of(script)
+        let digest = arguments.isEmpty ? scriptDigest : MachineCache.digest(of: [scriptDigest] + arguments)
         let templates = environment.toolsDirectory.appending(path: "templates", directoryHint: .isDirectory)
         let final = templates.appending(path: "\(name)-\(digest)", directoryHint: .isDirectory)
         let manager = FileManager.default
@@ -27,7 +32,7 @@ enum SeedCache {
             throw .fileSystem(operation: "create the \(name) folder", path: partial.path(), reason: "\(error)")
         }
         do throws(HarnessFailure) {
-            try await SeedRun.seed(into: partial, script: script, name: name, environment: environment)
+            try await SeedRun.seed(into: partial, script: script, arguments: arguments, name: name, environment: environment)
         } catch {
             try? manager.removeItem(at: partial)
             throw error
@@ -59,7 +64,9 @@ enum SeedCache {
 enum SeedRun {
     /// Starts a server from the plain template, runs the seed script against it (the manifest goes to `folder`), stops
     /// the server cleanly and moves its database to `folder/db`.
-    static func seed(into folder: URL, script: URL, name: String, environment: HarnessEnvironment) async throws(HarnessFailure) {
+    static func seed(
+        into folder: URL, script: URL, arguments: [String] = [], name: String, environment: HarnessEnvironment
+    ) async throws(HarnessFailure) {
         guard FileManager.default.isExecutableFile(atPath: environment.python.path()) else {
             throw .toolMissing(name: "python", path: environment.python.path())
         }
@@ -67,7 +74,7 @@ enum SeedRun {
         let outcome: Result<Void, HarnessFailure>
         do throws(HarnessFailure) {
             try await run(
-                script, name: name, against: instance, manifest: folder.appending(path: "manifest.json", directoryHint: .notDirectory),
+                script, arguments: arguments, name: name, against: instance, manifest: folder.appending(path: "manifest.json", directoryHint: .notDirectory),
                 environment: environment)
             outcome = .success(())
         } catch {
@@ -92,7 +99,7 @@ enum SeedRun {
 
     /// Runs the seed script against `instance` and waits for it to finish.
     private static func run(
-        _ script: URL, name: String, against instance: TuwunelInstance, manifest: URL, environment: HarnessEnvironment
+        _ script: URL, arguments: [String], name: String, against instance: TuwunelInstance, manifest: URL, environment: HarnessEnvironment
     ) async throws(HarnessFailure) {
         let directory = try await HarnessPool.shared.allocateDirectory(suite: "seed-script")
         let process = try ManagedProcess.launch(
@@ -101,7 +108,7 @@ enum SeedRun {
                 arguments: [
                     script.path(percentEncoded: false), "--homeserver", instance.serverURL.absoluteString, "--registration-token",
                     instance.registrationToken, "--manifest", manifest.path(percentEncoded: false),
-                ],
+                ] + arguments,
                 environment: ["PYTHONUNBUFFERED": "1", "PYTHONDONTWRITEBYTECODE": "1", "TMPDIR": directory.path(percentEncoded: false)],
                 logFile: directory.appending(path: "seed.log", directoryHint: .notDirectory)))
         let exit = try await process.waitForExit()

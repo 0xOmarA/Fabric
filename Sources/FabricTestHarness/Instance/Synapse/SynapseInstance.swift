@@ -172,6 +172,6 @@ package actor SynapseInstance {
         }
         return FarmServer(
             homeserver: .synapse, registrar: .sharedSecret(sharedSecret), configuration: ServerConfiguration(serverName: serverName),
-            process: process, serverURL: baseURL, registrationToken: registrationToken, operatorAccount: operatorAccount, broker: nil)
+            process: process, serverURL: baseURL, registrationToken: registrationToken, operatorAccount: .registered(operatorAccount), broker: nil)
     }
 }

@@ -6,6 +6,7 @@ tests look for (C19, C55, C75). Tokens appear as given; they are test accounts' 
 """
 
 import re
+import time
 
 LOG_LIMIT = 20000
 SIGILLED = re.compile(r"^[!$@#].*")
@@ -36,6 +37,8 @@ class Entry:
         self.faults = []
         self.started = started
         self.duration = None
+        self.wall_started = time.time()
+        self.wall_seconds = None
 
     def describe(self):
         described = {
@@ -51,6 +54,8 @@ class Entry:
             "started": self.started,
             "duration": self.duration,
             "finished": self.duration is not None,
+            "wall_started_ms": round(self.wall_started * 1000),
+            "wall_ms": None if self.wall_seconds is None else round(self.wall_seconds * 1000),
         }
         headers = {"range": self.range, "if_range": self.if_range}
         described.update({name: value for name, value in headers.items() if value is not None})
@@ -94,6 +99,7 @@ class Counters:
 
     def end(self, entry):
         entry.duration = self._clock.now() - entry.started
+        entry.wall_seconds = time.time() - entry.wall_started
         self._bytes_out += entry.bytes_out
         if entry.sync_kind is not None:
             sync = self._syncs.get((entry.token, entry.sync_kind))

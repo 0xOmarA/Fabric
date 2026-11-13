@@ -107,6 +107,11 @@ package struct ProxyLogEntry: Sendable, Equatable {
     package let bytesOut: Int
     /// The kinds of the faults that applied.
     package let faults: [String]
+    /// When the request reached the proxy, in seconds since 1970 on the machine's real clock (the proxy's own clock may
+    /// be virtual): for reports that time requests, never for a test's decision.
+    package let wallStarted: Double?
+    /// The real seconds from the request's arrival to the end of its answer; `nil` until the proxy is done with it.
+    package let wallSeconds: Double?
 }
 
 /// Whether the proxy is done with a logged request.
