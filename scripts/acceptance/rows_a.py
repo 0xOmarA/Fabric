@@ -10,7 +10,7 @@ import time
 
 import kit
 import steps
-from kit import Fail, Row, row
+from kit import Fail, Row, plist_value, row
 
 
 class SilentServer:
@@ -122,15 +122,18 @@ def a8(t: Row) -> None:
     t.check(not removals, "the app's log shows no removal of the agent job, through sign-in, its registration passes and Quit")
 
 
-@row("A12", "Log out, restart and shut down end both roles at once without asking; a quit addressed to Fabric that "
+@row("A13", "Log out, restart and shut down end both roles at once without asking; a quit addressed to Fabric that "
             "reaches the agent quits the app and keeps the agent")
-def a12(t: Row) -> None:
+def a13(t: Row) -> None:
     server = t.server()
     alice = server.register("alice")
     app = t.launch()
     steps.sign_in(t, app, server, alice)
     agent = t.wait("the agent's launchd job to run", t.agent_pid, 30)
     t.wait("the app to hold the account store", lambda: set(t.store_writers()) == {app.pid}, 30)
+    t.note(f"both roles of the copy run under one identifier {plist_value(t.bundle, 'CFBundleIdentifier')}: the app "
+           f"(pid {app.pid}) owns the account, the agent (pid {agent}) runs; a quit addressed to the identifier can reach "
+           f"either")
     sent = time.monotonic()
     t.quit_event(agent)
     t.wait("the app to quit after the agent passed the quit on", lambda: not app.alive(), 20)
