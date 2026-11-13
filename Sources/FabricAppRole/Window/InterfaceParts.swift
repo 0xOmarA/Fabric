@@ -1,6 +1,6 @@
 package import AppKit
 package import FabricCore
-internal import FabricPlatform
+package import FabricPlatform
 package import FabricPresentation
 package import FabricRuntime
 package import FabricUI
@@ -79,6 +79,9 @@ package struct InterfaceParts {
     /// Whether VoiceOver runs, read before each announcement the window makes (DESIGN.md 3.32.6: announcements go out only
     /// while it runs): the workspace's in production; a test says.
     package let screenReader: any ScreenReaderStatus
+    /// Where the window's attention publisher reads the window, session and input facts from: as observed, or the
+    /// stand-in of a test copy started with `FABRIC_SUITE_ATTENTION` (the same one the process's input idle source reads).
+    package let attention: AttentionReading
 
     /// The bundled `fabric-mcp` helper's path (agent access 3.9), which Settings › Agents names and copies: this bundle's
     /// in the running app, a fixed path in renders.
@@ -109,8 +112,9 @@ package struct InterfaceParts {
         agentHelperPath: String = InterfaceParts.bundledAgentHelper,
         echoClock: (any EchoClock)? = nil, displayOptions: DisplayOptionsSource = .shared, sounds: any AlertSounding, capture: CaptureParts,
         sheets: any WindowSheets = AppKitSheets(), screen: WindowScreenPlacement = .process, menuTracking: NotificationCenter = .default,
-        panels: FilePanels = .system
+        panels: FilePanels = .system, attention: AttentionReading = .observed
     ) {
+        self.attention = attention
         self.panels = panels
         self.menuTracking = menuTracking
         self.screen = screen
@@ -158,10 +162,11 @@ package struct InterfaceParts {
     /// agent's through the data root `paths` for a user who is not an administrator), the browser session `browser`
     /// opens (the system's in the shipping app); calls, alert sounds and capture devices on `devices`, the Mac's own in
     /// the shipping app and silent stand-ins in a suite bundle; every request for a file through `files`, the system
-    /// panels in the shipping app.
+    /// panels in the shipping app; the window's attention facts through `attention`, as observed unless a test copy's
+    /// stand-in replaces them.
     package static func production(
         recording: any LaunchRecording, frames: any FrameSourceMaking, time: TimeSource, devices: AppDevices, paths: FabricPaths,
-        browser: AppBrowser = .system, files: FileChoiceSource = .panels
+        browser: AppBrowser = .system, files: FileChoiceSource = .panels, attention: AttentionReading = .observed
     ) -> InterfaceParts {
         let screen = WindowScreenPlacement.process
         let panels = files.panels
@@ -173,7 +178,7 @@ package struct InterfaceParts {
             preferences: DefaultsWindowPreferences(defaults: .standard),
             calls: WebRTCMedia(time: time, configuration: devices.callMedia), systemSettings: WorkspaceSettingsOpener(),
             timeZone: .system, conversations: .standardDefaults(), echoClock: WallEchoClock(clock: TimeSourceInstantClock(time)),
-            sounds: devices.alertSounds(), capture: devices.capture(), screen: screen, panels: panels)
+            sounds: devices.alertSounds(), capture: devices.capture(), screen: screen, panels: panels, attention: attention)
     }
 }
 

@@ -25,7 +25,7 @@ package import Foundation
 /// | `FABRIC_SIGN_IN_SERVER=<server>` (environment, ES-S1) | with no account, the sign-in form looks up `<server>` and starts its OAuth sign-in in the system browser sheet, where the owner continues |
 /// | `FABRIC_SUITE_BROWSER=loopback`, `FABRIC_SUITE_BROWSER_ACCOUNT=<sub>` (environment) | sign-in opens the loopback browser (`AppBrowser.loopback`) instead of the system browser session: loopback addresses only, continuing as the stand-in provider's account `<sub>` |
 /// | `FABRIC_SUITE_CALL=<room ID>` (environment, ES-S5) | once the runtime runs, the shown account places a voice call in that room as soon as it is a one-to-one room |
-/// | `FABRIC_SUITE_INPUT=attending` (environment) | the app reads the person as at the Mac (no time since the last input) instead of the session's input idle time, so a check of the real app can show a conversation in view without posting input events (`SuiteInputChoice`) |
+/// | `FABRIC_SUITE_ATTENTION=attended\|idle` (environment, with `FABRIC_DATA_ROOT`) | a stand-in person replaces the window, session and input facts: `attended` as someone looking at the main window (active, key, recent input), `idle` as nobody; the driver's socket switches it while the app runs (`SuiteAttentionChoice`) |
 /// | `FABRIC_SUITE_FRAMES=timer` (environment) | the window's frames come from a 60 Hz timer (`TimerFrameSource`) instead of its display link, so it updates whether or not a display shows it; any other value keeps the display link |
 /// | `FABRIC_SUITE_DRIVER=<socket>` (environment, with `FABRIC_DATA_ROOT`) | the acceptance driver's in-app backend listens on that Unix socket, a path inside the data root (`SuiteDriverChoice`) |
 /// | `FABRIC_SUITE_CHOOSE=<folder>` (environment) | no open or save panel: an open request answers the folder's files sorted by name, a save request the folder with the suggested name (`FilePanels.folder`) |
@@ -68,14 +68,14 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package let attendance: PerfAttendance
     /// The browser session that sign-in and re-authentication open: the system's, or a suite's loopback browser.
     package let browser: AppBrowser
-    /// Where the app reads the time since the last input.
-    package let input: SuiteInputChoice
     /// Where the window's frames come from.
     package let frames: SuiteFramesChoice
     /// Whether the acceptance driver's in-app backend listens, and where.
     package let driver: SuiteDriverChoice
     /// Where requests for a file are answered: AppKit's panels, or a suite's folder.
     package let files: FileChoiceSource
+    /// Whether a stand-in replaces the window, session and input facts (`FABRIC_SUITE_ATTENTION`, `SuiteAttentionChoice`).
+    package let attention: SuiteAttentionChoice
 
     /// The production options: the channel's root and namespace, registration on, no report, no scenario, no self-test,
     /// no sign-in started by itself, the Mac's devices.
@@ -88,9 +88,10 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         root: AppDataRoot, keychain: AppKeychainChoice, registration: AgentRegistrationChoice, report: SuiteReportChoice, scenario: PerfScenarioChoice,
         selfTest: SelfTestChoice, signIn: SuiteSignInChoice, call: SuiteCallChoice, devices: AppDevices,
         attendance: PerfAttendance = .unattended, agentJob: AgentJobChoice = .bundleItem, browser: AppBrowser = .system,
-        input: SuiteInputChoice = .system, frames: SuiteFramesChoice = .display, driver: SuiteDriverChoice = .none,
-        files: FileChoiceSource = .panels
+        frames: SuiteFramesChoice = .display, driver: SuiteDriverChoice = .none, files: FileChoiceSource = .panels,
+        attention: SuiteAttentionChoice = .observed
     ) {
+        self.attention = attention
         self.files = files
         self.root = root
         self.keychain = keychain
@@ -104,7 +105,6 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         self.devices = devices
         self.attendance = attendance
         self.browser = browser
-        self.input = input
         self.frames = frames
         self.driver = driver
     }
@@ -170,13 +170,12 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
             case .folder(let folder): .suite(environment: environment, root: folder)
             case .channel: .bundleItem
             }
-        let input: SuiteInputChoice = environment["FABRIC_SUITE_INPUT"] == "attending" ? .attending : .system
         let frames: SuiteFramesChoice = environment[SuiteFramesChoice.variable] == SuiteFramesChoice.timerValue ? .timer : .display
         return AppLaunchOptions(
             root: root, keychain: keychain, registration: registration, report: report, scenario: scenario, selfTest: selfTest(in: arguments),
-            signIn: signIn, call: call, devices: .silent, attendance: attendance, agentJob: agentJob, browser: browser, input: input,
+            signIn: signIn, call: call, devices: .silent, attendance: attendance, agentJob: agentJob, browser: browser,
             frames: frames, driver: SuiteDriverChoice(environment[SuiteDriverChoice.variable], root: root),
-            files: files(in: environment))
+            files: files(in: environment), attention: SuiteAttentionChoice(environment[SuiteAttendance.variable], root: root))
     }
 
     /// The data root's paths.
@@ -326,36 +325,6 @@ nonisolated package enum SuiteCallChoice: Sendable, Equatable {
     case none
     /// A voice call in this room, to its other member.
     case voice(room: RoomId)
-}
-
-/// Where the app reads the time since the last input (PN 1.3.6): the session's, or, in a suite bundle started with
-/// `FABRIC_SUITE_INPUT=attending`, none at all, as if the person had just used the Mac. A check of the real app shows
-/// a conversation in view through the real window, session and timeline, and needs only this fact, which it could
-/// otherwise get only by posting input events to the whole session.
-nonisolated package enum SuiteInputChoice: Sendable, Equatable {
-    /// The session's input idle time (`SystemInputIdle`); every production bundle.
-    case system
-    /// No time since the last input (`AttendingInputIdle`).
-    case attending
-
-    /// The source of this choice.
-    package var source: any InputIdleSource {
-        switch self {
-        case .system: SystemInputIdle()
-        case .attending: AttendingInputIdle()
-        }
-    }
-}
-
-/// The input idle source of `SuiteInputChoice.attending`: the person has just used the Mac, at every reading.
-nonisolated package struct AttendingInputIdle: InputIdleSource {
-    /// The source.
-    package init() {}
-
-    /// No time since the last input.
-    package func idleNow() -> Duration {
-        .zero
-    }
 }
 
 /// Where a window's frames come from: its display link in every production bundle, a timer in a suite bundle that

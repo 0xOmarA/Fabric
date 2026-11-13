@@ -16,6 +16,7 @@ internal import Foundation
 /// | `popup-pick <pid> <query> <item>[/<item>...]` | performs that item of the menu the element opens, after the answer; refuses a disabled item |
 /// | `onscreen <pid>` | how many of the app's windows show at the normal level |
 /// | `windows` | the app's own windows as JSON lines (owner pid and name, layer, bounds, titles); other processes' windows are the outside backend's |
+/// | `attention <pid> [attended\|idle]` | in-app only: switches the stand-in of a copy started with `FABRIC_SUITE_ATTENTION` to the value and prints what it does now (`SuiteAttention`); refuses (64) in a copy started without it |
 ///
 /// Exit statuses: 0 done, 2 no windows, 3 no match, 4 the action failed, 64 bad arguments or another process's pid.
 @MainActor
@@ -48,8 +49,11 @@ package enum SuiteDriverCommands {
     static let defaultDepth = 60
 
     /// Answers `argv` (the driver's arguments after `--in-app <socket>`) for the process `pid`, over the application
-    /// `app` gives, which it asks for only once the request names this process.
-    package static func answer(_ argv: [String], pid: pid_t, application app: () -> NSApplication) -> Outcome {
+    /// `app` gives, which it asks for only once the request names this process, and the process's attention reading
+    /// `attention`.
+    package static func answer(
+        _ argv: [String], pid: pid_t, attention: AttentionReading = .observed, application app: () -> NSApplication
+    ) -> Outcome {
         guard let command = argv.first else {
             return Outcome(answer: .failed(64, "usage: axdrive --in-app <socket> tree|find|press|action|set|focus|select|menu|onscreen|windows ..."), then: nil)
         }
@@ -83,9 +87,26 @@ package enum SuiteDriverCommands {
         case "onscreen":
             let count = windowList(of: application).filter { $0.isVisible && $0.level == .normal }.count
             return Outcome(answer: .done("\(count)\n"), then: nil)
+        case "attention":
+            return Outcome(answer: switchAttention(of: attention, to: rest.first), then: nil)
         default:
             return Outcome(answer: .failed(64, "unknown command \(command)"), then: nil)
         }
+    }
+
+    /// Switches the stand-in to `value` (when given) and answers its value; a copy started without a stand-in, or an
+    /// unknown value, is refused.
+    static func switchAttention(of attention: AttentionReading, to value: String?) -> Answer {
+        guard case .standIn(let standIn) = attention else {
+            return .failed(64, "this copy was started without \(SuiteAttendance.variable): its attention is the Mac's own")
+        }
+        if let value {
+            guard let attendance = SuiteAttendance(rawValue: value) else {
+                return .failed(64, "usage: axdrive attention <pid> [\(SuiteAttendance.allCases.map(\.rawValue).joined(separator: "|"))]")
+            }
+            standIn.set(attendance)
+        }
+        return .done(standIn.attendance.rawValue + "\n")
     }
 
     // MARK: Walking

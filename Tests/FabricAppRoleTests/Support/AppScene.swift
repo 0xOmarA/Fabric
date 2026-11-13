@@ -7,6 +7,7 @@ import FabricE2EE
 import FabricJSON
 import FabricNet
 import FabricNotify
+import FabricPlatform
 import FabricPresentation
 import FabricProtocol
 import FabricRichText
@@ -145,12 +146,13 @@ final class AppScene {
     /// `systemEvents` (none unless a test changes the network path), reading positions for location messages from
     /// `location` (none unless a test sends one). The process reaches the wire through what `handOff` makes of it: the
     /// wire itself, unless a test of the rest rule puts a gate of its own in between, which stands for a hand-off
-    /// FabricNet's activity does not track.
+    /// FabricNet's activity does not track. The window and the input idle source read their attention facts through
+    /// `attention`: as observed (input always recent) unless a test gives a test copy's stand-in.
     init(
         migrations: DataMigrationSet = .current, presenter: any NotificationPresenter = QuietPresenter(), time: ManualTimeSource? = nil,
         syncJitter: SyncJitter = .none, wire: SceneWireChoice = .held, systemEvents: any SystemEvents = NoSystemEvents(),
         location: any LocationSource = FixedLocationSource(.refused(.restricted)),
-        handOff: @Sendable (any HTTPTransport) -> any HTTPTransport = { $0 }
+        handOff: @Sendable (any HTTPTransport) -> any HTTPTransport = { $0 }, attention: AttentionReading = .observed
     ) throws {
         let wake = WakeSignal()
         let probe = RecordedHolderProbe()
@@ -185,7 +187,7 @@ final class AppScene {
         testEndedWaits = Self.answeredByScriptedDoubles.union([SceneHomeserverWire.parkedExchange])
         system = AppSystem(
             paths: paths, namespace: namespace, keychain: keychain, transport: handOff(transport), presenter: presenter,
-            platformSignals: LocalOnlySignals(), systemEvents: systemEvents, inputIdle: RecentInput(), host: FixedHost(),
+            platformSignals: LocalOnlySignals(), systemEvents: systemEvents, inputIdle: attention.inputIdle(observed: RecentInput()), host: FixedHost(),
             build: BuildStamp(bytes: [1, 2, 1]), probe: probe, registration: .skipped, migrations: migrations, time: time.timeSource,
             syncJitter: syncJitter, location: location)
         inFlight = system.census.counter(CensusName("net.inFlight"))
@@ -196,7 +198,7 @@ final class AppScene {
             recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource), locale: Locale(identifier: "en_US_POSIX"),
             webSessions: browser, prompts: prompts, preferences: preferences, calls: callMedia, systemSettings: systemSettings,
             timeZone: macZone.parts, appActivity: activity, poster: announcements, screenReader: screenReader, sounds: sounds, capture: capture.parts, sheets: sheets,
-            menuTracking: menuTracking)
+            menuTracking: menuTracking, attention: attention)
         let counted = self.wire
         let requests = requestsAtMilestones
         let statements = statementRunsAtMilestones

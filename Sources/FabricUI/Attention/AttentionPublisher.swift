@@ -1,4 +1,5 @@
 package import FabricCore
+package import FabricPlatform
 package import FabricPresentation
 package import FabricRuntime
 
@@ -24,6 +25,10 @@ package import FabricRuntime
 /// publisher.timelineChanged(.showing(thread), in: .thread)
 /// ```
 ///
+/// The window, session and input facts pass through the process's `AttentionReading` as they are published: as
+/// observed in every bundle but a test copy started with a stand-in (`FABRIC_SUITE_ATTENTION`), whose switches the
+/// publisher treats as a change of the window and the session.
+///
 /// The window can show several timelines at once (DESIGN.md 3.27.5, 4.4's H1): the conversation card's history, the
 /// thread card's thread and the search preview card's conversation each report into their own slot, and the focus rule
 /// reads every slot.
@@ -34,11 +39,13 @@ package final class AttentionPublisher: FrameClient {
     private let clock: any InstantClock
     /// Where facts go.
     private let sink: any AttentionSink
+    /// Where the window, session and input facts come from: as observed, or a test copy's stand-in.
+    private let reading: AttentionReading
     /// The session-event listener.
     private let tasks = ModelTasks()
-    /// The window's state.
+    /// The window's state as the tracker observed it.
     private var window = WindowAttention.notAttended
-    /// The login session and displays.
+    /// The login session and displays as observed.
     private var session = SessionAttentionState()
     /// The last input in Fabric's windows.
     private var lastInput = InputHistory.none
@@ -53,24 +60,40 @@ package final class AttentionPublisher: FrameClient {
     /// Publications handed to the sink (tests and diagnostics).
     package private(set) var publications = 0
 
-    /// A publisher that publishes into `sink` at `scheduler`'s frames, reading input instants from `clock`. Nothing is
-    /// published until the first change.
-    package init(scheduler: any FrameScheduling, clock: any InstantClock, sink: any AttentionSink) {
+    /// A publisher that publishes into `sink` at `scheduler`'s frames, reading input instants from `clock` and the window,
+    /// session and input facts through `reading`. Nothing is published until the first change.
+    package init(scheduler: any FrameScheduling, clock: any InstantClock, sink: any AttentionSink, reading: AttentionReading = .observed) {
         self.scheduler = scheduler
         self.clock = clock
         self.sink = sink
+        self.reading = reading
+        if case .standIn(let standIn) = reading {
+            standIn.observe { [weak self] _ in
+                self?.readingChanged()
+            }
+            attentionMayHaveReturned()
+        }
     }
 
-    /// The main window's state as last reported (the timeline announces new messages only while it is attended).
+    /// The main window's state as last reported, through the reading (the timeline announces new messages only while it
+    /// is attended).
     package var windowState: WindowAttention {
-        window
+        reading.window(observed: window)
+    }
+
+    /// The session's state through the reading.
+    private var sessionState: SessionAttention {
+        reading.session(observed: session.attention)
     }
 
     /// The facts as they stand now (what the next frame publishes when they differ from the last publication).
     package var facts: AttentionFacts {
         let conversation = timelines[.conversation].map { TimelineView.showing(attended($0)) } ?? .none
         let others = TimelineSlot.others.compactMap { timelines[$0].map(attended) }
-        return .app(AppAttention(window: window, session: session.attention, lastInput: lastInput, timeline: conversation, alsoShown: others))
+        return .app(
+            AppAttention(
+                window: windowState, session: sessionState, lastInput: reading.lastInput(observed: lastInput), timeline: conversation,
+                alsoShown: others))
     }
 
     /// `shown` with each row's instant moved to when attention last returned, if later.
@@ -96,9 +119,9 @@ package final class AttentionPublisher: FrameClient {
 
     /// Applies one operating-system event; only session and display events change the facts.
     package func apply(_ event: SystemEvent) {
-        let before = session.attention
+        let before = sessionState
         session.apply(event)
-        if session.attention != before {
+        if sessionState != before {
             attentionMayHaveReturned()
             changed()
         }
@@ -109,7 +132,17 @@ package final class AttentionPublisher: FrameClient {
         guard attention != window else {
             return
         }
+        let before = windowState
         window = attention
+        guard windowState != before else {
+            return
+        }
+        attentionMayHaveReturned()
+        changed()
+    }
+
+    /// The stand-in switched: the window, session and input facts may all have changed.
+    private func readingChanged() {
         attentionMayHaveReturned()
         changed()
     }
@@ -154,7 +187,7 @@ package final class AttentionPublisher: FrameClient {
 
     /// Starts or ends the attentive period after a window or session change.
     private func attentionMayHaveReturned() {
-        switch (window, session.attention, attentive) {
+        switch (windowState, sessionState, attentive) {
         case (.keyAndVisible, .active, .notAttentive): attentive = .since(clock.now())
         case (.keyAndVisible, .active, .since): return
         case (.notAttended, _, _), (_, .inactive, _): attentive = .notAttentive
