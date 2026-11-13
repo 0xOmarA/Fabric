@@ -228,6 +228,7 @@ struct Values {
             AXUIElementCopyMultipleAttributeValues(element, names as CFArray, AXCopyMultipleAttributeOptions(rawValue: 0), &answer)
         }
         guard status == .success, let list = answer as [AnyObject]?, list.count == names.count else {
+            _ = counted("multi failed \(status.rawValue)") { 0 }
             return
         }
         for (name, value) in zip(names, list) {

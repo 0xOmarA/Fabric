@@ -31,7 +31,7 @@ import threading
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import backends
 import matrix
@@ -678,46 +678,48 @@ class DriverCheck:
     For proving a change to the driver; the differences go into the row's evidence."""
 
     def __init__(self, reference: str):
-        self.reference = reference
+        self.reference_driver = reference
         self.reads = 0
         self.settled = 0
         self.differences: List[str] = []
 
-    def expected(self, app: "App") -> Optional[List[Dict[str, Any]]]:
-        def read() -> List[Dict[str, Any]]:
-            out = run([self.reference, "tree", str(app.pid)], check=False, timeout=120).stdout
-            return [json.loads(line) for line in out.splitlines() if line.startswith("{")]
+    def reference(self, app: "App") -> List[Dict[str, Any]]:
+        out = run([self.reference_driver, "tree", str(app.pid)], check=False, timeout=120).stdout
+        return [json.loads(line) for line in out.splitlines() if line.startswith("{")]
+
+    def bracket(self, app: "App", read: Callable[[], Any]) -> Tuple[Any, Optional[List[Dict[str, Any]]]]:
+        """Runs `read` between two reads of the reference driver's tree; returns what `read` gave and the reference
+        tree when the two agree (the window did not change across the read), else None."""
         self.reads += 1
-        before, after = read(), read()
+        before = self.reference(app)
+        value = read()
+        after = self.reference(app)
         if before != after:
-            return None
+            return value, None
         self.settled += 1
-        return before
+        return value, before
 
     def differ(self, what: str, got: Any, wanted: Any) -> None:
         line = f"driver check: {what}: the new driver gave {str(got)[:200]}, the reference {str(wanted)[:200]}"
         if line not in self.differences:
             self.differences.append(line)
 
-    def tree(self, app: "App", lines: List[Dict[str, Any]]) -> None:
-        wanted = self.expected(app)
+    def tree(self, lines: List[Dict[str, Any]], wanted: Optional[List[Dict[str, Any]]]) -> None:
         if wanted is not None and wanted != lines:
             self.differ("tree", f"{len(lines)} lines", f"{len(wanted)} lines")
 
-    def find(self, app: "App", query: Dict[str, Any], node: Optional[Dict[str, Any]]) -> None:
-        wanted = self.expected(app)
+    def find(self, query: Dict[str, Any], node: Optional[Dict[str, Any]], wanted: Optional[List[Dict[str, Any]]]) -> None:
         if wanted is not None:
             match = first_match(wanted, **query)
-            if (node or {}).get("path") != (match or {}).get("path") or (node and match and node != match):
+            if node != match:
                 self.differ(f"find {query}", node and node.get("path"), match and match.get("path"))
 
-    def texts(self, app: "App", shown: List[str]) -> None:
-        wanted = self.expected(app)
+    def texts(self, shown: List[str], wanted: Optional[List[Dict[str, Any]]]) -> None:
         if wanted is not None and tree_texts(wanted) != shown:
             self.differ("texts", f"{len(shown)} strings", f"{len(tree_texts(wanted))} strings")
 
     def summary(self) -> str:
-        return (f"driver check against {self.reference}: {self.reads} reads, {self.settled} with the window settled, "
+        return (f"driver check against {self.reference_driver}: {self.reads} reads, {self.settled} with the window settled, "
                 f"{len(self.differences)} differences")
 
 
@@ -744,7 +746,12 @@ class App:
         inside = self.in_app(arguments[0]) if backend is None else (backend == backends.IN_APP and self.socket is not None)
         prefix = ["--in-app", str(self.socket)] if inside else []
         command = [str(AXDRIVE), *prefix, arguments[0], str(self.pid), *arguments[1:]]
+        started = time.monotonic()
         result = run(command, check=False, timeout=60)
+        if os.environ.get("AXDRIVE_TIMING"):
+            # One line per driver call (command, seconds, status), to see what share of a row the driver takes.
+            with open(os.environ["AXDRIVE_TIMING"], "a") as log:
+                log.write(f"{self.row.id}\t{arguments[0]}\t{time.monotonic() - started:.3f}\t{result.returncode}\n")
         # Status 5: the app was too busy to answer Accessibility in time; ask again rather than fail the row on load.
         for _ in range(3):
             if result.returncode != 5:
@@ -758,14 +765,16 @@ class App:
         return result
 
     def walk(self, depth: int, backend: Optional[str] = None) -> List[Dict[str, Any]]:
-        result = self.ax("tree", str(depth), check=False, backend=backend)
         outside = backend == backends.OUTSIDE or (backend is None and not self.in_app("tree"))
+        check = self.row.driver_check if outside and depth == 60 else None
+        read = lambda: self.ax("tree", str(depth), check=False, backend=backend)  # noqa: E731
+        result, wanted = check.bracket(self, read) if check else (read(), None)
         if result.returncode != 0:
             self.unreachable(result, outside)
             return []
         lines = [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
-        if outside and self.row.driver_check and depth == 60:
-            self.row.driver_check.tree(self, lines)
+        if check:
+            check.tree(lines, wanted)
         return lines
 
     def unreachable(self, result: subprocess.CompletedProcess, outside: bool) -> None:
@@ -847,13 +856,15 @@ class App:
         """Every non-empty title, description and value the windows show."""
         if self.searches():
             self.before_read()
-            result = self.ax("texts", check=False)
+            check = self.row.driver_check
+            read = lambda: self.ax("texts", check=False)  # noqa: E731
+            result, wanted = check.bracket(self, read) if check else (read(), None)
             if result.returncode != 0:
                 self.unreachable(result, True)
                 return []
             shown = [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
-            if self.row.driver_check:
-                self.row.driver_check.texts(self, shown)
+            if check:
+                check.texts(shown, wanted)
             return shown
         found = []
         for node in self.tree():
@@ -872,13 +883,15 @@ class App:
         if self.searches() and all(value and ";" not in value for _, value in given):
             self.before_read()
             query = ";".join(f"{key}={value}" for key, value in given)
-            result = self.ax("find", query, check=False)
+            check = self.row.driver_check
+            read = lambda: self.ax("find", query, check=False)  # noqa: E731
+            result, wanted = check.bracket(self, read) if check else (read(), None)
             lines = [line for line in result.stdout.splitlines() if line.startswith("{")]
             node = json.loads(lines[0]) if result.returncode == 0 and lines else None
             if result.returncode not in (0, 3):
                 self.unreachable(result, True)
-            if self.row.driver_check:
-                self.row.driver_check.find(self, dict(role=role, label=label, subrole=subrole, exact=exact, within=within), node)
+            if check:
+                check.find(dict(role=role, label=label, subrole=subrole, exact=exact, within=within), node, wanted)
             return node
         return first_match(self.tree(), role=role, label=label, subrole=subrole, exact=exact, within=within)
 
