@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricCore
+internal import FabricStrings
 
 /// One chip of the people token field (DESIGN.md 3.17.1): a person found by Matrix ID, or text that finds no one.
 nonisolated package struct PersonToken: Sendable, Equatable {
@@ -47,7 +48,8 @@ nonisolated package struct PersonToken: Sendable, Equatable {
     }
 }
 
-/// A suggestion under the token field: a person with the user ID shown only when two suggestions share a name.
+/// A suggestion under the token field: a person with the user ID shown only when two suggestions share a name (or
+/// always, in New Message), and their picture when one is known.
 nonisolated package struct PersonSuggestion: Sendable, Equatable {
     /// The person.
     package let user: UserId
@@ -55,26 +57,66 @@ nonisolated package struct PersonSuggestion: Sendable, Equatable {
     package let name: String?
     /// Whether the user ID shows after the name.
     package let showsUserID: Bool
+    /// The person's picture as the search found it, nil when it named none.
+    package let photo: MxcUri?
 
     /// A suggestion of its parts.
-    package init(user: UserId, name: String?, showsUserID: Bool) {
+    package init(user: UserId, name: String?, showsUserID: Bool, photo: MxcUri? = nil) {
         self.user = user
         self.name = name
         self.showsUserID = showsUserID
+        self.photo = photo
     }
 
     /// Suggestions for `people` in order, the user ID shown for every person whose name another suggestion shares
     /// (3.17.1: "the user ID in 13 pt `metaText` only when two suggestions share a name").
     package static func list(_ people: [(UserId, String?)]) -> [PersonSuggestion] {
+        list(people.map { ($0.0, $0.1, nil) }, showsEveryID: false)
+    }
+
+    /// Suggestions for `people` (each with the picture the search found) in order, every user ID shown when
+    /// `showsEveryID`, otherwise those whose name another suggestion shares.
+    package static func list(_ people: [(UserId, String?, MxcUri?)], showsEveryID: Bool) -> [PersonSuggestion] {
         var counts: [String: Int] = [:]
-        for (_, name) in people {
+        for (_, name, _) in people {
             if let name {
                 counts[name.lowercased(), default: 0] += 1
             }
         }
-        return people.map { user, name in
-            PersonSuggestion(user: user, name: name, showsUserID: name == nil || (counts[name?.lowercased() ?? ""] ?? 0) > 1)
+        return people.map { user, name, photo in
+            PersonSuggestion(
+                user: user, name: name, showsUserID: showsEveryID || name == nil || (counts[name?.lowercased() ?? ""] ?? 0) > 1, photo: photo)
         }
+    }
+
+    /// What VoiceOver reads: the name and the user ID, or the user ID alone.
+    package var spoken: String {
+        guard let name, name != user.rawValue else {
+            return user.rawValue
+        }
+        return L10n.peopleSuggestionSpoken(name: UserText(name), userID: user.rawValue)
+    }
+}
+
+/// Where suggestion rows get people's pictures: the picture a search named, or the one the account's stored member
+/// events give the person (a shared room's), decoded for the row's size.
+@MainActor
+package protocol SuggestionPhotos: AnyObject {
+    /// Subscribes to `user`'s picture, `known` when the search named one, decoded for `pixels` pixels; each image is
+    /// delivered; the token releases it, nil when there is nothing to subscribe to.
+    func subscribe(_ user: UserId, known: MxcUri?, pixels: Int, deliver: @escaping (CGImage) -> Void) -> SuggestionPhotoToken
+    /// Releases the subscription of `token`.
+    func release(_ token: SuggestionPhotoToken)
+}
+
+/// One subscription of `SuggestionPhotos`.
+nonisolated package struct SuggestionPhotoToken: Sendable, Hashable {
+    /// Its number.
+    package let value: Int
+
+    /// A token of `value`.
+    package init(_ value: Int) {
+        self.value = value
     }
 }
 
@@ -178,6 +220,8 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
     package var onChoose: (() -> Bool)?
     /// Called on Return when no suggestion was added.
     package var onReturn: (() -> Void)?
+    /// Called on Escape; answers whether it was used (otherwise the key goes on).
+    package var onEscape: (() -> Bool)?
     /// Called when editing begins or ends.
     package var onEditing: ((Bool) -> Void)?
     /// Called in each constraint pass of the field (where a picker applies its search's state).
@@ -437,6 +481,8 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
             return onReturn != nil
         case #selector(NSResponder.insertTab(_:)):
             return onChoose?() ?? false
+        case #selector(NSResponder.cancelOperation(_:)):
+            return onEscape?() ?? false
         case #selector(NSResponder.deleteBackward(_:)):
             guard textView.selectedRange().location == 0, textView.selectedRange().length == 0, !tokens.isEmpty else {
                 return false
@@ -530,8 +576,16 @@ package final class PeopleSuggestionsView: FormSurfaceView {
     package private(set) var searching: String?
     /// The searching row's spinner, while that row shows.
     package private(set) var searchSpinner: SlackSpinnerView?
-    /// Called when a row is clicked.
+    /// The line that ends the list instead of people: nobody matched, or the server's directory could not be read.
+    package private(set) var notice: String?
+    /// Called when a row is clicked or pressed.
     package var onChoose: ((PersonSuggestion) -> Void)?
+    /// Where rows get pictures; none: every row shows the default avatar.
+    package weak var photos: (any SuggestionPhotos)?
+    /// The rows shown.
+    package private(set) var rows: [NSView] = []
+    /// The rows' picture subscriptions.
+    private var photoTokens: [SuggestionPhotoToken] = []
     /// The rows' column.
     private let column = FormKit.column([], spacing: 0)
     /// The row height.
@@ -544,6 +598,8 @@ package final class PeopleSuggestionsView: FormSurfaceView {
     package static let verticalInset: CGFloat = 12
     /// The panel's radius.
     package static let radius: CGFloat = 4
+    /// The width the notice line wraps at: New Message's 360 pt panel less the rows' insets.
+    package static let noticeWidth: CGFloat = 360 - 2 * rowInset
     /// A row's leading inset: the overhang and the field's 12 pt text inset, so the avatar lines up with the typed text.
     package static var rowInset: CGFloat { overhang + 12 }
 
@@ -589,12 +645,22 @@ package final class PeopleSuggestionsView: FormSurfaceView {
         NSEdgeInsets(top: Self.attachGap, left: Self.overhang, bottom: 0, right: Self.overhang)
     }
 
-    /// Shows `suggestions` with `highlighted` highlighted, and the searching row for `searching` when given.
-    package func show(_ suggestions: [PersonSuggestion], highlighted: Int = 0, searching: String? = nil) {
+    /// Shows `suggestions` with `highlighted` highlighted, the searching row for `searching` when given, and `notice`
+    /// at the end when given.
+    package func show(_ suggestions: [PersonSuggestion], highlighted: Int = 0, searching: String? = nil, notice: String? = nil) {
         self.suggestions = Array(suggestions.prefix(8))
         self.highlighted = min(max(highlighted, 0), max(self.suggestions.count - 1, 0))
         self.searching = searching
+        self.notice = notice
         rebuild()
+    }
+
+    /// Lets go of the rows' pictures.
+    package func releasePhotos() {
+        for token in photoTokens {
+            photos?.release(token)
+        }
+        photoTokens = []
     }
 
     /// Moves the highlight by `step`; answers whether there was a row to move to.
@@ -628,11 +694,18 @@ package final class PeopleSuggestionsView: FormSurfaceView {
     /// Rebuilds the rows.
     private func rebuild() {
         column.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        releasePhotos()
+        rows = []
         for (index, suggestion) in suggestions.enumerated() {
             let row = SuggestionRowView(suggestion, isHighlighted: index == highlighted)
             row.onClick = { [weak self] in self?.onChoose?(suggestion) }
+            if let photos {
+                let pixels = Int((SuggestionRowView.avatarSide * (FormKit.window(of: self)?.backingScaleFactor ?? 2)).rounded(.up))
+                photoTokens.append(photos.subscribe(suggestion.user, known: suggestion.photo, pixels: pixels) { [weak row] image in row?.showPhoto(image) })
+            }
             column.addArrangedSubview(row)
             row.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+            rows.append(row)
         }
         searchSpinner = nil
         if let searching {
@@ -646,18 +719,31 @@ package final class PeopleSuggestionsView: FormSurfaceView {
             row.heightAnchor.constraint(equalToConstant: 28).isActive = true
             column.addArrangedSubview(row)
         }
+        if let notice {
+            let line = FormKit.label(notice, font: FormKit.metaFont, ink: .metaText, lines: 2)
+            // A wrapping label needs the width it wraps at, or each layout pass changes its height and asks for another.
+            line.preferredMaxLayoutWidth = Self.noticeWidth
+            let row = FormKit.row([line], spacing: 0)
+            row.edgeInsets = NSEdgeInsets(top: 6, left: Self.rowInset, bottom: 6, right: Self.rowInset)
+            column.addArrangedSubview(row)
+            row.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+        }
     }
 }
 
-/// One 32 pt suggestion row.
-private final class SuggestionRowView: FormSurfaceView {
-    /// Called on a click.
+/// One 32 pt suggestion row: a button VoiceOver reads as the person's name and user ID, chosen by a click or an
+/// Accessibility press.
+package final class SuggestionRowView: FormSurfaceView {
+    /// The avatar's side.
+    static let avatarSide: CGFloat = 20
+    /// Called on a click or a press.
     var onClick: (() -> Void)?
+    /// The avatar.
+    private let avatar = AvatarView(side: SuggestionRowView.avatarSide, surface: .card)
 
     /// A row for `suggestion`, highlighted or not.
     init(_ suggestion: PersonSuggestion, isHighlighted: Bool) {
         super.init(fill: isHighlighted ? .prefsNavSelected : nil, edge: nil, radius: 0)
-        let avatar = AvatarView(side: 20, surface: .card)
         avatar.show(.defaultAvatar(userID: suggestion.user.rawValue))
         avatar.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([avatar.widthAnchor.constraint(equalToConstant: 20), avatar.heightAnchor.constraint(equalToConstant: 20)])
@@ -678,16 +764,28 @@ private final class SuggestionRowView: FormSurfaceView {
         ])
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
-        setAccessibilityLabel(suggestion.name ?? suggestion.user.rawValue)
+        setAccessibilityLabel(suggestion.spoken)
+        setAccessibilitySelected(isHighlighted)
     }
 
     /// Rows are never decoded from archives.
-    required init?(coder: NSCoder) {
+    package required init?(coder: NSCoder) {
         nil
     }
 
+    /// Shows the person's picture in place of the default avatar.
+    func showPhoto(_ image: CGImage) {
+        avatar.show(.photo(image))
+    }
+
     /// A click chooses the row.
-    override func mouseDown(with event: NSEvent) {
+    override package func mouseDown(with event: NSEvent) {
         onClick?()
+    }
+
+    /// An Accessibility press (VoiceOver, Voice Control, Switch Control) chooses the row as a click does.
+    override package func accessibilityPerformPress() -> Bool {
+        onClick?()
+        return onClick != nil
     }
 }

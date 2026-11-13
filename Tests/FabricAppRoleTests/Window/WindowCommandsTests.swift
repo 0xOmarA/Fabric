@@ -489,19 +489,26 @@ struct WindowCommandsTests {
         #expect(hits == [try EventId("$m0-0:fabric.test")])
     }
 
-    /// File › New Message asks for the person and queues a direct chat with them.
+    /// File › New Message shows the To pane; a Matrix ID typed there, Return for the chip and Return to start, queues
+    /// a direct chat with that person and closes the pane.
     @Test func newMessageQueuesADirectChatWithThePersonNamed() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
-        open.scene.prompts.person = .person(AppScene.alice)
+        open.window.perform(.newMessage)
+        let pane = try #require(open.window.newMessage?.pane)
 
         // Act
-        open.window.perform(.newMessage)
+        pane.field.text = AppScene.alice.rawValue
+        pane.field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: pane.field.input))
+        for _ in 0..<2 {
+            _ = pane.field.control(pane.field.input, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:)))
+        }
         let kinds = try await open.intentKinds(holding: "sync.openDM", orOnceEnded: { await open.commandsSettled() })
+        let closed = open.window.newMessage == nil
         await open.close()
 
         // Assert
-        #expect(open.scene.prompts.personPrompts == 1)
+        #expect(closed)
         #expect(kinds.contains("sync.openDM"))
     }
 

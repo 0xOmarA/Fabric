@@ -262,6 +262,7 @@ extension MainWindowController: MenuBarFacts {
 
     /// The window's title, the conversation header and the toolbar for what the window shows now (3.3.1, 3.3.2, C35).
     func refreshShell() {
+        closeNewMessageIfMovedOn()
         guard let window else {
             return
         }

@@ -311,30 +311,46 @@ extension MainWindowController: MenuCommandHandling {
         }
     }
 
-    /// File › New Message: asks for the person, then writes to them.
+    /// File › New Message: the New Message pane, its To field taking names and Matrix IDs.
     private func askForNewMessage() {
         guard let session, offered(.startDirectChat, in: session) else {
             return
         }
-        session.ui.askForPerson(on: window) { [weak self, weak session] answer in
-            guard case .person(let user) = answer, let session else {
-                return
-            }
-            self?.openDirectMessage(with: user, in: session)
-        }
+        showNewMessage(in: session)
     }
 
-    /// Records `sync.openDM` with `user` and shows the chat once the server made it, unless the user moved to another room
-    /// meanwhile (File › New Message, a profile's Send Message). The wait is work of the account's scope: an answer that
-    /// comes after the account left, or after the window moved to another account, shows nothing.
+    /// Opens the direct chat with `user`, the one path of every place that starts one (File › New Message, a profile's
+    /// Message, the person page of a member or a mention, a conversation's details, a `chat` link): the existing chat
+    /// with them (`RoomLinks.directChat`) is shown and nothing is created; with none, `sync.openDM` is recorded and the
+    /// chat shows once the server made it, unless the user moved to another room meanwhile. A store that cannot be read
+    /// creates nothing and says so. The wait is work of the account's scope: an answer that comes after the account
+    /// left, or after the window moved to another account, shows nothing.
     func openDirectMessage(with user: UserId, in session: AccountSession) {
         guard offered(.startDirectChat, in: session) else {
             return
         }
         let shownBefore = session.shownRoom
+        let links = session.surface.links
         let follower = IntentFollower(readers: session.surface.readers, feed: session.surface.feed)
         let actions = session.actions
         session.ui.spawn { [weak self, weak session] _ in
+            switch await links.directChat(with: user) {
+            case .existing(let room):
+                guard let self, let session, session.drawsInWindow, session.shownRoom == shownBefore else {
+                    return
+                }
+                session.show(room, anchor: .liveEnd, thread: .main)
+                self.parts.recording.record(.navigated(.room(session.surface.key, room)))
+                return
+            case .unreadable:
+                guard let self, let session else {
+                    return
+                }
+                session.ui.inform(RoomAdminCopy.failure(.storage), on: self.window)
+                return
+            case .none:
+                break
+            }
             let intent: IntentID
             do {
                 intent = try await actions.openDirectMessage(with: user)
