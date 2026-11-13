@@ -6,9 +6,12 @@ import secrets
 import struct
 import subprocess
 import sys
+import urllib.parse
 import zlib
 from pathlib import Path
 
+import kit
+import matrix
 import steps
 from kit import Row, row
 
@@ -28,6 +31,22 @@ def page(title: str, site: str, image: str) -> bytes:
             f'<meta property="og:description" content="A page this row serves on 127.0.0.1.">'
             f'<meta property="og:site_name" content="{site}"><meta property="og:image" content="{image}">'
             f"</head><body>x</body></html>").encode()
+
+
+def explain_missing_card(t: Row, app, alice, url: str, log: Path, said: str) -> None:
+    """Notes, for a card that never showed, what each side saw: the page server's fetches, the homeserver's own preview
+    of the link for alice (asked here, after the wait), and what the window exposes of the conversation."""
+    t.note(f"the page server answered {fetched(log)} before this row asked the homeserver itself")
+    try:
+        answer = alice.call("GET", "/_matrix/client/v1/media/preview_url?url=" + urllib.parse.quote(url, safe=""))
+        t.note(f"the homeserver previews the link for alice: {sorted(answer)}")
+    except (matrix.MatrixError, OSError) as error:
+        t.note(f"the homeserver refuses to preview the link for alice: {error}")
+    nodes = app.tree()
+    links = [(n["role"], n.get("description") or n.get("title")) for n in nodes if n["role"] == "AXLink"]
+    composer = [n.get("placeholder") for n in nodes if n["role"] == "AXTextArea"]
+    cells = [n.get("description") or n.get("title") for n in nodes if said[:12] in (n.get("description") or n.get("title") or "")]
+    t.note(f"the window exposes links {links[:8]}, composer placeholder {composer}, rows with the message {cells[:3]}")
 
 
 def fetched(log: Path) -> list:
@@ -78,20 +97,30 @@ def previews(t: Row, server, alice, bob, base: str, tag: str, log: Path, first: 
     steps.sign_in(t, app, server, alice)
 
     # An encrypted room: with the default settings its link is never sent to the server for a preview.
-    secret_name = f"Encrypted previews {tag}"
+    # Room names where neither contains the other: the driver matches labels by substring.
+    secret_name = f"Secret room {tag}"
+    plain_name = f"Plain room {tag}"
     secret_room = bob.create_room(secret_name, invite=[alice.user_id], encrypted=True)
     alice.join(secret_room)
     steps.wait_shows(t, app, secret_name)
     app.select(f"role=AXCell;label={secret_name}")
+    app.wait_for(f"the composer of “{secret_name}”", 15, role="AXTextArea", label=f"Message {secret_name}")
     secret_text = f"secret link {base}/secret.html {tag}"
     bob.send_text(secret_room, secret_text)
     steps.wait_shows(t, app, secret_text)
     t.note("the encrypted room shows bob's message with a link")
 
     # An unencrypted room: the card comes from the homeserver, named by its title and site.
-    steps.open_room(t, app, alice, bob, f"Previews {tag}")
-    bob.send_text(t.room, f"look at {base}/page.html {tag}")
-    card = app.wait_for(f"the preview card “{first}”", 30, role="AXLink", label=first)
+    steps.open_room(t, app, alice, bob, plain_name)
+    app.wait_for(f"the composer of “{plain_name}”", 15, role="AXTextArea", label=f"Message {plain_name}")
+    said = f"look at {base}/page.html {tag}"
+    bob.send_text(t.room, said)
+    steps.wait_shows(t, app, said)
+    try:
+        card = app.wait_for(f"the preview card “{first}”", 30, role="AXLink", label=first)
+    except kit.Fail:
+        explain_missing_card(t, app, alice, f"{base}/page.html", log, said)
+        raise
     # tuwunel passes no `og:site_name` on, so the card names the site by the link's host.
     t.check("127.0.0.1" in (card.get("description") or ""), f"the card is a link element named “{card.get('description')}”")
     paths = fetched(log)
@@ -104,8 +133,8 @@ def previews(t: Row, server, alice, bob, base: str, tag: str, log: Path, first: 
     t.note("Hide Preview removed the card")
     app.quit()
     app = t.launch(agent=False)
-    app.select(f"role=AXCell;label=Previews {tag}")
-    app.wait_for("the composer", 15, role="AXTextArea", label="Message")
+    app.select(f"role=AXCell;label={plain_name}")
+    app.wait_for(f"the composer of “{plain_name}”", 15, role="AXTextArea", label=f"Message {plain_name}")
     bob.send_text(t.room, f"and {base}/second.html {tag}")
     app.wait_for(f"the preview card “{second}”", 30, role="AXLink", label=second)
     t.check(app.find(role="AXLink", label=first) is None,
