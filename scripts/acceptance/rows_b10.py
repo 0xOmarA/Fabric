@@ -27,6 +27,9 @@ from kit import Fail, Row, row
 PEERS = kit.REPO / "Tests" / "Peers"
 NIO_PYTHON = kit.TOOLS / "venv" / "bin" / "python3"
 MEGOLM = "m.megolm.v1.aes-sha2"
+# Why a form may not open: the File items reach the window's menu router only through the key or main window, which an
+# app the runner launched in the background does not have (.build/acceptance-defects/b10.md, 1).
+NOT_FRONTMOST = " (the menu item answered ok; see b10.md 1: window commands find no target while the app is not active)"
 
 
 class NioHost:
@@ -210,7 +213,8 @@ def new_group_or_room(t: Row, app: kit.App, name: str, topic: str, anyone: bool,
     """File › New Group or Room…: step 1 name and topic, step 2 the join rule and the encryption switch, step 3 people,
     then Create; every field set through Accessibility."""
     app.menu("File/New Group or Room…")
-    app.wait_for("step 1 of New group or room", 30, role="AXTextField", label="e.g. Design Review")
+    app.wait_for(f"step 1 of New group or room after File › New Group or Room…{NOT_FRONTMOST}", 30,
+                 role="AXTextField", label="e.g. Design Review")
     app.set("role=AXTextField;label=e.g. Design Review", name)
     if topic:
         app.set("role=AXTextField;label=What it's about", topic)
@@ -235,7 +239,8 @@ def new_group_or_room(t: Row, app: kit.App, name: str, topic: str, anyone: bool,
 def new_message(t: Row, app: kit.App, person: str) -> None:
     """File › New Message: the Matrix ID into the sheet's one field, then Start Chat."""
     app.menu("File/New Message")
-    app.wait_for("the New Message sheet", 30, role="AXTextField", label="@name:server")
+    app.wait_for(f"the New Message sheet after File › New Message{NOT_FRONTMOST}", 30, role="AXTextField",
+                 label="@name:server")
     app.set("role=AXTextField;label=@name:server", person)
     app.press("role=AXButton;exact=Start Chat")
 

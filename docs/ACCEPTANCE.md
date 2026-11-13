@@ -39,7 +39,7 @@ runs the rows that are not marked as one batch.
 | B7 | Scroll back to the beginning, jump to a date, open a permalink. | not automated yet |
 | B8 | Read receipts, read marker, unread counts, mark unread. | not automated yet |
 | B9 | Typing notices both ways. | not automated yet |
-| B10 | Create a room, a direct chat with a new person, a group chat. | not automated yet |
+| B10 | Create a room, a direct chat with a new person, a group chat. | `scripts/acceptance.sh --only B10`; needs an unlocked screen; creates each through File › New Group or Room… and New Message, reads the creation settings, invitations, `m.direct` and encryption on the server and against the composer, nio peers join and a message goes each way, and New Message to the same person again must create nothing |
 | B11 | Room settings: name, topic, picture, join rule, history visibility, power levels, addresses, guest access. | not automated yet |
 | B12 | Moderation: kick, ban, unban, knock and approve, report, ignore a user. | not automated yet |
 | B13 | Leave and forget; follow a room upgrade. | not automated yet |
