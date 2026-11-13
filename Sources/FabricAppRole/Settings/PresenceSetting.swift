@@ -73,6 +73,9 @@ package final class PresenceSetting {
     /// `set_presence` of this session, so the answer to an own presence read asked from then on (never one joined to a
     /// read asked earlier) shows whether it keeps what the app sends.
     private var syncedThisSession = false
+    /// Whether the setting follows the store and the server already: following starts once, however often it is asked
+    /// (the account's settings start it when first asked for, and Settings' account panes ask again).
+    private var following = false
     /// The status message as last read, or as the user just set it; nil until read.
     package private(set) var statusMessage: String?
     /// The message the user set that the store may not hold yet.
@@ -118,6 +121,7 @@ package final class PresenceSetting {
     /// Stops following the stored choice and the server's reports (the account left).
     package func stopFollowing() {
         tasks.cancelAll()
+        following = false
     }
 
     /// The follower's tasks still running (tests check it returns to zero once stopped).
@@ -127,8 +131,13 @@ package final class PresenceSetting {
 
     /// Reads the stored choice now and after every commit of the account's feed. It subscribes before the first read,
     /// so a choice committed in between wakes it. With `reports`, it also follows the server's reports of the account's
-    /// own presence and asks the server for it once.
+    /// own presence and asks the server for it once, and once more when this session's sync engine first applies a
+    /// response, unless the server already showed it keeps presence. A second call while following changes nothing.
     package func startFollowing() {
+        guard !following else {
+            return
+        }
+        following = true
         let subscription = feed.subscribeToEveryCommit()
         tasks.spawn { [weak self] in
             await self?.read()
@@ -170,6 +179,9 @@ package final class PresenceSetting {
             return
         }
         syncedThisSession = true
+        guard serverPresence != .kept else {
+            return
+        }
         await probe()
     }
 
