@@ -118,7 +118,7 @@ extension IntentEngine {
                 continue
             }
             tracking[id]?.stepStop = nil
-            Log.intents.info("intent \(id.description, privacy: .public) left the store while its step ran: the step is stopped")
+            Log.intents.notice("intent \(id.description, privacy: .public) left the store while its step ran: the step is stopped")
             stop.notify()
         }
     }

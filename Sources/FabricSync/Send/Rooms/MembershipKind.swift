@@ -398,6 +398,12 @@ extension MembershipCommand: IntentPayload {}
 /// refusal's `responseNotSent` alert is withdrawn with it, and a join tried again later is not queued behind the
 /// refused one forever.
 ///
+/// The user's own leave also withdraws the room's attachments that are still on their way, as Cancel Upload does
+/// (`QueueEditing.cancel`): the engine closes an upload on the wire, a message whose file already reached the server stays
+/// as the notice that says so, and the leave no longer waits on the room's lane behind uploads that were for a
+/// conversation the user is leaving. A message whose event's bytes are frozen still goes first, as the queue's order has
+/// it, and so does any other message: it carries no transfer.
+///
 /// An invite to a room the store knows is encrypted creates, in the same transaction, the history share the spec has
 /// the inviter send before inviting (EI 1.30; spec "Sharing room keys for past messages"), and the invite depends on it
 /// with `mustAttemptFirst`, so a share that fails never blocks the invite (D7). None is created for a guest (D15), for
@@ -414,6 +420,8 @@ struct MembershipHandler: CommandHandler {
     let account: UserId
     /// Whether an invite shares the room's history.
     let history: InviteHistorySharing
+    /// Withdraws the attachments a leave leaves behind.
+    let queue: QueueEditing
 
     /// Creates the intent, after dismissing the failed membership changes of the room an own change supersedes and
     /// after creating the history share an invite depends on.
@@ -426,9 +434,30 @@ struct MembershipHandler: CommandHandler {
                 _ = try control.cancel(id, in: &txn)
             }
         }
+        if case .leave = command.payload.action {
+            try withdrawAttachments(of: command.payload.room, in: &txn)
+        }
         let dependencies = try historyShare(for: command.payload, in: &txn)
         _ = try creator.insert(
             NewIntent<MembershipKind>(command: command.context, payload: command.payload, dependencies: dependencies), in: &txn)
+    }
+
+    /// Cancels every media message of `room` still on its way, as the user's Cancel Upload does.
+    private func withdrawAttachments(of room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard case .interned(let nid) = try txn.lookup(room) else {
+            return
+        }
+        var attachments: [TransactionId] = []
+        for row in try txn.query(OutgoingRoomQuery.ofRoom, nid) {
+            let record = try row.record(in: txn)
+            switch (record.kind, record.phase) {
+            case (.media, .queued), (.media, .waiting), (.media, .uploading): attachments.append(record.transaction)
+            default: continue
+            }
+        }
+        for item in attachments {
+            try queue.cancel(item, in: &txn)
+        }
     }
 
     /// The dependency on a new history share when `payload` invites someone to an encrypted room whose history may be

@@ -121,7 +121,17 @@ struct UploadLaunch: Sendable {
 
     /// The user's Cancel Upload: the command the window submits (`RoomActions.discardOutgoing`), imported by the owner.
     func cancel(_ item: TransactionId) async throws {
-        _ = try await launch.owner.submitter.submit(try Command(CancelOutgoingCommand(room: Self.room, item: item), lane: .independent, origin: .ui))
+        try await submit(try Command(CancelOutgoingCommand(room: Self.room, item: item), lane: .independent, origin: .ui))
+    }
+
+    /// The user's Leave of the room, on the room's lane as the window submits it.
+    func leave() async throws {
+        try await submit(try Command(MembershipCommand(room: Self.room, action: .leave), lane: .serial(.room(Self.room)), origin: .ui))
+    }
+
+    /// Submits `command` through the account's inbox submitter and runs the owner's importer over the inbox.
+    private func submit(_ command: Command) async throws {
+        _ = try await launch.owner.submitter.submit(command)
         _ = try await launch.owner.owner.importer.importPending()
     }
 

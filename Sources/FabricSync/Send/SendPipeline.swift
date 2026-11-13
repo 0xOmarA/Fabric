@@ -63,7 +63,8 @@ package struct SendPipeline: Sendable {
         try handlers.register(SetStateHandler(creator: creator))
         try handlers.register(SetRoomPhotoHandler(creator: creator))
         try handlers.register(
-            MembershipHandler(creator: creator, control: IntentControl(kinds: kinds), account: context.device.user, history: profile.inviteHistory))
+            MembershipHandler(
+                creator: creator, control: IntentControl(kinds: kinds), account: context.device.user, history: profile.inviteHistory, queue: queue))
         try handlers.register(CreateRoomHandler(creator: creator))
         try handlers.register(OpenDMHandler(creator: creator))
     }

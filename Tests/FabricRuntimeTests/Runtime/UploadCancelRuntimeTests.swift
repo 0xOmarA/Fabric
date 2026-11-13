@@ -218,3 +218,36 @@ struct UploadPlaintextLifetimeTests {
         #expect(!ownAfterTheQuit)
     }
 }
+
+/// The user's own leave while a file uploads into the room (DC 12.5, 12.7): the upload stops as Cancel Upload stops it,
+/// the server stores nothing and gets no event of it, and the leave reaches the server without waiting for the upload.
+@Suite(.scratchDirectory)
+struct UploadLeaveRuntimeTests {
+
+    /// The leave comes with half the body on the server: the body is cut, nothing is stored, and the leave goes out.
+    @Test func leavingStopsTheRoomsUpload() async throws {
+        // Arrange
+        let launch = try await UploadLaunch.start(encrypted: false)
+        let send = try await launch.sendFile(UploadCancelRuntimeTests.file, name: "report.pdf")
+        await launch.settle()
+        launch.server.flowBody(.bytes(Int64(UploadCancelRuntimeTests.file.count / 2)), of: MediaRepository.reservedUploads)
+        await launch.settle()
+
+        // Act
+        try await launch.leave()
+        await launch.settle()
+        let bodies = launch.server.bodies
+        let stored = launch.media.stored
+        let roomSends = launch.server.count(matching: UploadLaunch.roomSends)
+        let leaves = launch.server.exchanges.filter { $0.request.method == .post && $0.request.path.hasSuffix("/leave") }.count
+        let phase = try await launch.phase(of: send.transaction)
+        await launch.quit()
+
+        // Assert
+        #expect(bodies.map(\.end) == [.cut])
+        #expect(stored.isEmpty)
+        #expect(roomSends == 0)
+        #expect(leaves == 1)
+        #expect(phase == nil)
+    }
+}
