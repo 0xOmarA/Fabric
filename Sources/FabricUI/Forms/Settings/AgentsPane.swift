@@ -177,7 +177,18 @@ nonisolated package enum AgentsCopy {
 
     /// What VoiceOver reads for an app's row in the card: its name, then its status.
     package static func rowLabel(_ app: AgentAppRow) -> String {
-        "\(app.name), \(app.status)"
+        guard let origin = app.origin else {
+            return "\(app.name), \(app.status)"
+        }
+        return "\(app.name), \(origin), \(app.status)"
+    }
+
+    /// An unsigned app's origin line: the name it calls itself, when it gave one, and where it lives.
+    package static func origin(declared: String?, path: String) -> String {
+        guard let declared else {
+            return path
+        }
+        return "Calls itself \u{201C}\(declared)\u{201D} \u{00B7} \(path)"
     }
 
     /// The help line naming the helper.
@@ -206,6 +217,9 @@ nonisolated package struct AgentAppRow: Sendable, Hashable {
     package let status: String
     /// A pending request's code ("K7Q-42F").
     package let request: String?
+    /// What tells this app from another of the same name, for unsigned code, which has no name of its own: the name it
+    /// calls itself and where it lives ("Calls itself “mcp” · ~/tools/venv/bin/python3"); `nil` for an app with a name.
+    package let origin: String?
     /// Whether the app's grants have not consented to a class the running agent's catalog offers now, so Review… on
     /// it extends its consent ("New abilities to review", AA 4.2).
     package let newAbilities: Bool
@@ -213,11 +227,15 @@ nonisolated package struct AgentAppRow: Sendable, Hashable {
     package let detail: AgentAppDetail?
 
     /// A row of its parts.
-    package init(id: String, name: String, status: String, request: String? = nil, newAbilities: Bool = false, detail: AgentAppDetail? = nil) {
+    package init(
+        id: String, name: String, status: String, request: String? = nil, newAbilities: Bool = false, detail: AgentAppDetail? = nil,
+        origin: String? = nil
+    ) {
         self.id = id
         self.name = name
         self.status = status
         self.request = request
+        self.origin = origin
         self.newAbilities = newAbilities
         self.detail = detail
     }
@@ -739,6 +757,9 @@ struct AgentsPane: View {
         } label: {
             VStack(alignment: .leading, spacing: 0) {
                 PrefsText(app.name, role: .prefsLabel, colour: .fixed(.bodyText))
+                if let origin = app.origin {
+                    PrefsText(origin, role: .prefsHelp, colour: .fixed(.metaText)).lineLimit(1).truncationMode(.middle)
+                }
                 PrefsText(app.status, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
             }
             .padding(.vertical, 8)

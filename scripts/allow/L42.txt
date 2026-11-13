@@ -55,6 +55,7 @@ Sources/:TrackedStream  # value: the event stream a helper hands out (a listener
 Sources/FabricHostKit/:TeamIdentifier  # boundary: the test team HostAccessListener measures every client as, where the Mach service reads the code signature
 Sources/FabricHostKit/:SigningIdentifier  # boundary: the signing identity HostAccessListener gives a client from the relay's preamble, in place of its code signature
 Sources/FabricHostKit/:ExecutablePath  # boundary: the client executable path HostAccessListener measures from the relay's preamble
+Sources/FabricHostKit/:CodeDirectoryHash  # boundary: the code directory hash HostAccessListener gives an unsigned test client (`unsigned:<path>`), in place of its code signature
 Sources/FabricHostKit/:ProcessID  # boundary: the relay's parent process HostAccessListener reads from the Mac's process table
 Sources/FabricHostKit/:MeasuredClient  # boundary: the client measurement HostAccessListener hands agent access in place of the Mach service's audit-token reading
 Sources/FabricHostKit/:PeerMeasurement  # boundary: the same measurement as agent access's listener protocol carries it

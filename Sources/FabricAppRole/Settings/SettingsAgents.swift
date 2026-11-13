@@ -215,7 +215,10 @@ nonisolated package struct AgentAppsReader: Sendable {
         let decided = Set(clients.map(\.identity.key))
         for entry in listing {
             if case .verified(let request) = entry, !decided.contains(request.identity.key) {
-                rows.append(AgentAppRow(id: request.code.text, name: request.identity.displayName, status: AgentsCopy.waiting, request: request.code.text))
+                rows.append(
+                    AgentAppRow(
+                        id: request.code.text, name: request.identity.displayName, status: AgentsCopy.waiting, request: request.code.text,
+                        origin: Self.origin(of: request.identity, declared: request.declaredName)))
             }
         }
         for entry in listing {
@@ -223,18 +226,39 @@ nonisolated package struct AgentAppsReader: Sendable {
                 rows.append(AgentAppRow(id: Self.hex(key), name: AgentsCopy.damagedRequest, status: AgentsCopy.damagedRequestStatus))
             }
         }
+        var declared: [ClientKey: String] = [:]
+        for entry in listing {
+            if case .verified(let request) = entry, let name = request.declaredName {
+                declared[request.identity.key] = name
+            }
+        }
         for client in clients.sorted(by: { $0.identity.displayName < $1.identity.displayName }) {
             let detail = Self.detail(of: client, grants: grants, names: names, lastUsed: lastUsed[client.identity.key])
+            let origin = Self.origin(of: client.identity, declared: declared[client.identity.key])
             if Self.hasNewAbilities(client, grants: grants, catalog: catalog) {
                 rows.append(
                     AgentAppRow(
-                        id: Self.hex(client.identity.key), name: client.identity.displayName, status: AgentsCopy.newAbilities, newAbilities: true, detail: detail))
+                        id: Self.hex(client.identity.key), name: client.identity.displayName, status: AgentsCopy.newAbilities, newAbilities: true, detail: detail,
+                        origin: origin))
             } else {
                 rows.append(
-                    AgentAppRow(id: Self.hex(client.identity.key), name: client.identity.displayName, status: Self.status(of: client, grants: grants), detail: detail))
+                    AgentAppRow(
+                        id: Self.hex(client.identity.key), name: client.identity.displayName, status: Self.status(of: client, grants: grants), detail: detail,
+                        origin: origin))
             }
         }
         return rows
+    }
+
+    /// What tells an unsigned app's row from another's (AA 16; every unsigned program is titled "An unsigned program"):
+    /// the name it calls itself in its request, when it gave one, and its executable's path, home folder as `~`, cut in
+    /// the middle when long; `nil` for signed and macOS code, whose name tells them apart.
+    static func origin(of identity: ClientIdentity, declared: String?) -> String? {
+        guard case .unstable(_, let path) = identity.code else {
+            return nil
+        }
+        return AgentsCopy.origin(
+            declared: declared.map(SheetText.name), path: SheetText.shortPath(path.rawValue, home: NSHomeDirectory()))
     }
 
     /// What a decided client's section shows (DESIGN.md 3.24.13): its measured signer; while it holds verified grants,

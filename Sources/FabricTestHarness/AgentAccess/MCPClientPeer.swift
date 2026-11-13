@@ -204,7 +204,8 @@ package struct MCPServerCommand: Sendable {
     package static func relay(host: URL, port: UInt16, identity: String, channel: Bool = false) -> MCPServerCommand {
         MCPServerCommand(
             executable: host,
-            arguments: ["--mcp-relay", "--port", String(port), "--client-identity", identity] + (channel ? ["--claude-channel"] : []), label: identity)
+            arguments: ["--mcp-relay", "--port", String(port), "--client-identity", identity] + (channel ? ["--claude-channel"] : []),
+            label: identity.replacingOccurrences(of: "/", with: "_"))
     }
 
     /// The bundled bridge `Contents/Helpers/fabric-mcp` of an assembled `Fabric.app`, with no argument, as a client
