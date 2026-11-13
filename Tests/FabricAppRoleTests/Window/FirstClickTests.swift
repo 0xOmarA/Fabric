@@ -84,12 +84,14 @@ struct FirstClickTests {
         #expect(answers.allSatisfy(\.holds), "\(answers)")
     }
 
+    /// A message whose words come first and then one link.
+    static let linkContent =
+        #"{"msgtype":"m.text","body":"plain words first, then a link","format":"org.matrix.custom.html","formatted_body":"plain words first, then <a href='https://example.org/first-click'>a link</a>"}"#
+
     @Test func aLinkInMessageTextTakesTheFirstClickAndTheWordsBesideItDoNot() async throws {
         // Arrange
         let room = try RoomId("!room0:fabric.test")
-        let content =
-            #"{"msgtype":"m.text","body":"plain words first, then a link","format":"org.matrix.custom.html","formatted_body":"plain words first, then <a href='https://example.org/first-click'>a link</a>"}"#
-        let link = SceneMessage(room: room, id: "$link:fabric.test", type: "m.room.message", content: content, timestamp: 1_700_000_200_000)
+        let link = SceneMessage(room: room, id: "$link:fabric.test", type: "m.room.message", content: Self.linkContent, timestamp: 1_700_000_200_000)
         let open = try await OpenWindow.launch(rooms: 1, extra: [link])
         try await open.showRoomWithRows(room)
         let window = try #require(open.window.window)
