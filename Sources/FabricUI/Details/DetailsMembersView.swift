@@ -453,6 +453,7 @@ final class DetailsAddPeopleCell: NSView {
         tile.addSubview(glyph)
         addSubview(words)
         words.hideFromVoiceOver()
+        glyph.hideFromVoiceOver()
         pressTarget.install(in: self)
         pressTarget.read = { L10n.detailsAddPeople() }
     }
