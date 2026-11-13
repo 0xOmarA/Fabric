@@ -49,8 +49,8 @@ extension ServedProcessRig where Server == OwnedRigServer {
     /// the server down whether `body` returned or threw. A variant the farm shares is refused with
     /// `ProcessRigFailure.shareableConfiguration` before any server starts: such a test takes a tenant (`ProcessRig`).
     static func with<Result: Sendable>(
-        variant: InstanceVariant, binary: HostBinary = .built, test: String = #function, file: String = #fileID,
-        isolation: isolated (any Actor)? = #isolation, _ body: (OwnedServerProcessRig) async throws -> Result
+        variant: InstanceVariant, binary: HostBinary = .built, storeSyncs: RigStoreSyncs = .skippedUnlessKilled, test: String = #function,
+        file: String = #fileID, isolation: isolated (any Actor)? = #isolation, _ body: (OwnedServerProcessRig) async throws -> Result
     ) async throws -> Result {
         guard case .exclusive = variant.configuration.sharing else {
             throw ProcessRigFailure.shareableConfiguration
@@ -58,7 +58,7 @@ extension ServedProcessRig where Server == OwnedRigServer {
         let instance = try await TuwunelInstance.start(variant)
         let outcome: Swift.Result<Result, any Error>
         do {
-            let rig = try await OwnedServerProcessRig(server: OwnedRigServer(instance: instance), binary: binary)
+            let rig = try await OwnedServerProcessRig(server: OwnedRigServer(instance: instance), binary: binary, storeSyncs: storeSyncs)
             outcome = await run(rig, test: test, file: file, body)
         } catch {
             outcome = .failure(error)
