@@ -6,7 +6,8 @@ import Testing
 /// `scripts/acceptance/test_kit_servers.py`): a row's `stop()` then `start()` restarts the server on the same database,
 /// media store, configuration and secrets with its log continued and without registering its admin or token again; a
 /// fresh server on a folder holding an old database starts from an empty one; a start while the server runs first ends
-/// the process it started; a port held by another process refuses the start and ends only its own; and the template's
+/// the process it started; a port its process does not listen on refuses the start and ends only its own, while a port
+/// check that cannot answer in time leaves the start to the process being alive; and the template's
 /// Synapse is built inside the row's folder, where the runner's guard ends it. On 2026-11-13 row C1 run on Synapse
 /// stopped in its retry part with FileExistsError on the row's `db`. No real server runs. The module runs in the
 /// system's Python, isolated and without writing bytecode; every check named here must run and pass, and the module
@@ -16,6 +17,7 @@ struct AcceptanceServerRestartCheckTests {
     /// The checks `test_kit_servers.py` holds, by name.
     static let checks = [
         "test_a_first_start_on_a_folder_holding_a_database_starts_empty",
+        "test_a_port_check_that_cannot_answer_in_time_leaves_the_start_to_the_process",
         "test_a_port_held_by_another_process_refuses_the_start_and_ends_only_its_own",
         "test_a_restart_keeps_the_database_folder_and_continues_the_log",
         "test_a_restart_keeps_the_database_media_configuration_and_log",

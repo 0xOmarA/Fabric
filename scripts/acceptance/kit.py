@@ -1274,12 +1274,13 @@ class Server:
         earlier run left on the port, which the row would otherwise talk to. Synapse binds its port seconds after it
         starts, so the process being alive is not enough: the port's listener must be it. The other server is left to
         the runner's guard (`stop_processes`), never ended here."""
-        holders = port_listeners(self.port)
-        if self.process is None or self.process.poll() is not None or self.process.pid not in holders:
-            state = "exited" if self.process is None or self.process.poll() is not None else f"pid {self.process.pid}"
+        alive = self.process is not None and self.process.poll() is None
+        listening = listens(self.process.pid, self.port) if alive and self.process is not None else False
+        if not alive or listening is False:
+            state = "exited" if not alive else f"pid {self.process.pid}, not listening there"
             self.stop()
-            raise SetupError(f"{name} on port {self.port} ({state}) is not what answers there: the port is held by "
-                             f"{holders or 'nothing'}; see {self.folder}")
+            raise SetupError(f"{name} on port {self.port} ({state}) is not what answers there: another process holds the "
+                             f"port; see {self.folder}")
 
     def register(self, localpart: str) -> matrix.User:
         user = matrix.register(self.url, localpart, "pw-" + secrets.token_hex(8), REGISTRATION_TOKEN)
@@ -1296,10 +1297,15 @@ class Server:
                 self.process.wait(5)
 
 
-def port_listeners(port: int) -> List[int]:
-    """The pids listening on loopback TCP `port`, as lsof reads them."""
-    out = run(["/usr/sbin/lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t"], check=False).stdout
-    return sorted({int(p) for p in out.split() if p.isdigit()})
+def listens(pid: int, port: int) -> Optional[bool]:
+    """Whether `pid` listens on TCP `port`, as lsof reads that one process (`-a -p`, never the whole system, which took
+    over two minutes on the busy Mac; `-b` skips calls that can block); `None` when lsof cannot say in time."""
+    try:
+        out = run(["/usr/sbin/lsof", "-a", "-b", "-w", "-nP", "-p", str(pid), f"-iTCP:{port}", "-sTCP:LISTEN", "-t"],
+                  check=False, timeout=20).stdout
+    except subprocess.TimeoutExpired:
+        return None
+    return str(pid) in out.split()
 
 
 class SynapseServer(Server):

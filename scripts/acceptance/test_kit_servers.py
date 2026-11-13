@@ -97,7 +97,7 @@ class Servers(unittest.TestCase):
             mock.patch.object(kit.subprocess, "Popen", popen),
             mock.patch.object(kit, "SYNAPSE_PYTHON", python),
             mock.patch.object(kit, "synapse_template", template),
-            mock.patch.object(kit, "port_listeners", lambda port: [self.current_listener()]),
+            mock.patch.object(kit, "listens", lambda pid, port: pid == self.current_listener()),
             mock.patch.object(kit.matrix, "wait_until_up", lambda url, timeout: None),
             mock.patch.object(kit.matrix, "register_shared_secret", register_shared_secret),
             mock.patch.object(kit.matrix, "request", request),
@@ -173,8 +173,15 @@ class SynapseRestart(Servers):
         with self.assertRaises(kit.SetupError) as refused:
             server.start()
 
-        self.assertIn("held by [4242]", str(refused.exception))
+        self.assertIn("another process holds the port", str(refused.exception))
         self.assertEqual(self.processes[-1].signals, ["TERM"])
+
+    def test_a_port_check_that_cannot_answer_in_time_leaves_the_start_to_the_process(self) -> None:
+        with mock.patch.object(kit, "listens", lambda pid, port: None):
+            server = self.synapse().start()
+
+        self.assertIsNone(server.process.poll())
+        self.assertTrue(server.started)
 
     def test_the_template_is_built_inside_the_rows_folder(self) -> None:
         self.synapse().start()
