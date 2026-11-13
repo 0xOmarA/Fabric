@@ -83,7 +83,12 @@ class Surface:
 # While the Mac is fully loaded the app misses the driver's five-second answer now and then: the driver then reports
 # no windows or no menu bar, and the same command a second later is answered. These answers are retried.
 TRANSIENT = ("no windows", "no menu bar")
-WINDOW_BUTTONS = {"AXCloseButton", "AXMinimizeButton", "AXFullScreenButton", "AXZoomButton"}
+# Standard parts VoiceOver names by their subrole ("close button", "page up"), not by a label of their own.
+WINDOW_BUTTONS = {"AXCloseButton", "AXMinimizeButton", "AXFullScreenButton", "AXZoomButton", "AXIncrementPage",
+                  "AXDecrementPage", "AXIncrementArrow", "AXDecrementArrow"}
+# Commands that act on "the window in front" are dropped while a test copy is not the frontmost application, which it
+# never is (the shared app until branch `suite-seams` lands); a surface reached only through one says so.
+NOT_FRONTMOST = "a test copy is never frontmost, so commands for the window in front are dropped (suite-seams)"
 
 
 def drive(ctx: "Context", *arguments: str, timeout: float = 30) -> subprocess.CompletedProcess:
@@ -442,7 +447,8 @@ def search_for_message(ctx: "Context") -> None:
     try:
         wait_shown(ctx, "the search results", 15, label="Search results")
     except Fail as failure:
-        raise Fail(f"{failure}; the field's value was set to a word of a message, then {'; '.join(answers)}") from None
+        raise Fail(f"{failure}; the field's value was set to a word of a message, then {'; '.join(answers)}; "
+                   f"Edit › Find › Search was pressed first, and {NOT_FRONTMOST}") from None
 
 
 def close_search(ctx: "Context") -> None:
@@ -466,15 +472,25 @@ def settings_pane(name: str, outcome: Optional[Dict[str, Any]] = None,
         place = FIRST_PANE_ROW + PANES.index(name) if index is None else index
         how = open_settings_row(ctx, f"the {name} pane", name, place, outcome or {"title": name})
         ctx.t.note(f"Settings, {name}: {how}")
-        if how.startswith("reachable only by place"):
-            ctx.report.setdefault("Settings", []).append(f"the {name} pane is {how}")
+        line = f"the {name} pane is {how}"
+        if how.startswith("reachable only by place") and line not in ctx.report.setdefault("Settings", []):
+            ctx.report["Settings"].append(line)
     return opener
 
 
 def press_button(label: str, outcome: Dict[str, Any]) -> Callable[["Context"], None]:
-    """Presses the button, radio button or tab named `label`, then waits for `outcome`."""
+    """Presses the button, radio button or tab named `label`, then waits for `outcome`; when it does not show, the
+    failure lists what the elements carrying `label` report, so the next run can be pointed at the right one."""
     roles = ("AXButton", "AXRadioButton", "AXTab")
-    return lambda ctx: press_until(ctx, f"{label} to open", [f"role={r};exact={label}" for r in roles], outcome)
+
+    def opener(ctx: "Context") -> None:
+        try:
+            press_until(ctx, f"{label} to open", [f"role={r};exact={label}" for r in roles], outcome)
+        except Fail as failure:
+            near = [f"{n['path']} {n['role']}/{n['subrole']} value={n['value']!r} selected={n['selected']} "
+                    f"actions={[a.split(chr(10))[0] for a in n['actions']]}" for n in audit(ctx) if label in name_of(n)]
+            raise Fail(f"{failure}; elements named “{label}”: {'; '.join(near) or 'none'}") from None
+    return opener
 
 
 def cancel_sheet(ctx: "Context") -> None:
@@ -501,7 +517,10 @@ def close_settings(ctx: "Context") -> None:
 
 def start_voice_call(ctx: "Context") -> None:
     close_settings(ctx)
-    press_until(ctx, "the call window", ["role=AXButton;label=Start Voice Call"], {"exact": "Leave Call"}, 30)
+    try:
+        press_until(ctx, "the call window", ["role=AXButton;label=Start Voice Call"], {"exact": "Leave Call"}, 30)
+    except Fail as failure:
+        raise Fail(f"{failure}; {NOT_FRONTMOST}") from None
 
 
 def leave_call(ctx: "Context") -> None:
@@ -532,6 +551,7 @@ SURFACES: List[Surface] = [
     Surface("recovery sheet", lambda ctx: (settings_pane("Privacy & security")(ctx),
                                            press_button("Set Up Recovery…", {"text": "Set up recovery"})(ctx)),
             {"text": "Set up recovery"}, cancel_sheet),
+    # A fresh account with one device shows no Verify This Device; Conversation › Verify… is a front-window command.
     Surface("verification sheet", press_button("Verify This Device", {"text": "Verify"}), {"text": "Verify"},
             cancel_sheet),
     Surface("call window", start_voice_call, {"exact": "Leave Call"}, leave_call),
