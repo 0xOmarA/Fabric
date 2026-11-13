@@ -293,6 +293,7 @@ package struct OwnerAssembly: Sendable {
             try jobs.register(ExportKeysJob(exports: context.exports))
             try jobs.register(ImportKeysJob(imports: context.imports, decryption: services.decryption, census: lease.census))
             try jobs.register(AnswerRequestsJob(device: context.own, creator: creator))
+            try jobs.register(KeyReRequestJob(device: context.own, creator: creator, policy: context.access.keyRequests))
             switch context.access {
             case .member:
                 try jobs.register(BackupUploadJob(device: context.own, sender: context.sender, creator: creator))
