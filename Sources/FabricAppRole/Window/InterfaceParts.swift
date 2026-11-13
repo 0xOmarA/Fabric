@@ -84,6 +84,11 @@ package struct InterfaceParts {
     /// The accessibility display settings Fabric's own drawing follows (Increase Contrast, Reduce Transparency): the
     /// system's in the running app, values a test or render injects otherwise.
     package var displayOptions: DisplayOptionsSource
+    /// Where the window hears that a menu began or ended tracking (`NSMenu.didBeginTrackingNotification`), to register
+    /// it with the scopes of the accounts it names: the default center, where AppKit posts them, in the running app,
+    /// which has one window. A test process holds many compositions side by side; each gets a center of its own there,
+    /// so a menu one composition opens is never registered, and never ended, by another composition's window.
+    package let menuTracking: NotificationCenter
 
     /// The helper of the bundle the process runs from.
     package static var bundledAgentHelper: String {
@@ -101,8 +106,9 @@ package struct InterfaceParts {
         poster: any AccessibilityPosting = SystemAccessibilityPoster(), screenReader: any ScreenReaderStatus = SystemScreenReaderStatus(),
         agentHelperPath: String = InterfaceParts.bundledAgentHelper,
         echoClock: (any EchoClock)? = nil, displayOptions: DisplayOptionsSource = .shared, sounds: any AlertSounding, capture: CaptureParts,
-        sheets: any WindowSheets = AppKitSheets(), screen: WindowScreenPlacement = .process
+        sheets: any WindowSheets = AppKitSheets(), screen: WindowScreenPlacement = .process, menuTracking: NotificationCenter = .default
     ) {
+        self.menuTracking = menuTracking
         self.screen = screen
         self.sounds = sounds
         self.capture = capture
@@ -179,6 +185,41 @@ package final class DisplayLinkFrames: FrameSourceMaking {
     /// `DisplayLinkFrameSource` over `window`.
     package func makeSource(for window: NSWindow) -> any FrameSource {
         DisplayLinkFrameSource(window: window)
+    }
+}
+
+/// A timer for each window (`TimerFrameSource`), whether or not a display shows it: only a suite bundle that asks for it
+/// (`FABRIC_SUITE_FRAMES=timer`, `SuiteFramesChoice`).
+package final class TimerFrames: FrameSourceMaking {
+    /// The clocks the timers run on.
+    private let time: TimeSource
+
+    /// The factory over `time`.
+    package init(time: TimeSource) {
+        self.time = time
+    }
+
+    /// A paused `TimerFrameSource`.
+    package func makeSource(for window: NSWindow) -> any FrameSource {
+        TimerFrameSource(time: time)
+    }
+}
+
+extension SuiteFramesChoice {
+    /// The frame sources of the choice: the window's display link, or a timer on `time`.
+    package func sources(time: TimeSource) -> any FrameSourceMaking {
+        switch self {
+        case .display: DisplayLinkFrames()
+        case .timer: TimerFrames(time: time)
+        }
+    }
+
+    /// The source's name in the log.
+    package var name: String {
+        switch self {
+        case .display: "the display link"
+        case .timer: "a timer (suite setting)"
+        }
     }
 }
 

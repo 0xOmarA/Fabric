@@ -20,9 +20,11 @@ import Testing
 /// struct FixtureNumbersToolTestsArgumentsGenericTests { ... }
 /// ```
 enum GenericCaseSlots {
-    /// How many generic cases run at once in one test process: four, the most the four `.serialized` generic suites ran
-    /// at once.
-    static let width = 4
+    /// How many generic cases run at once in one test process. Four while every case built a world of its own (the most
+    /// the four `.serialized` generic suites ran at once); eight since the cases lease started worlds (`GenericWorlds`),
+    /// so a case adds clients and calls to the farm's tuwunel but no world, and four held the system suite to the slots'
+    /// queue with most of the Mac idle.
+    static let width = 8
 
     /// The pool of this test process.
     static let pool = HarnessPool(capacity: width, environment: .current)

@@ -105,21 +105,27 @@ struct NoLogExport: LogExporting {
     }
 }
 
-/// The open and save panels as the test answers them: the picture Choose Photo… picks when the test set one, nothing
-/// otherwise; no export destination and no import source.
+/// The open and save panels as the test answers them: the picture Choose Photo… picks when the test set one, the place
+/// the save panel answers when the test set one (nothing by default, as Cancel does), with the names it offered
+/// recorded; no import source.
 @MainActor
 final class ScriptedFiles: FileChoosing {
     /// The picture the next Choose Photo… picks; nil cancels its panel.
     var picture: URL?
     /// How many times a picture was asked for.
     private(set) var pictureAsks = 0
+    /// The place the save panel answers; nil cancels.
+    var destination: URL?
+    /// The names the save panel offered, in order.
+    private(set) var suggestedNames: [String] = []
 
     /// Nothing scripted.
     init() {}
 
-    /// Nothing chosen.
+    /// Records the offered name and answers `destination`.
     func chooseExportDestination(suggestedName: String, on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
-        chosen(nil)
+        suggestedNames.append(suggestedName)
+        chosen(destination)
     }
 
     /// Nothing chosen.
