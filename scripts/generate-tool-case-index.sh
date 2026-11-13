@@ -15,11 +15,10 @@
 #   provider's cases can be selected alone only as functions
 #   of their own. The file names `<Provider>.toolCases` symbolically, so it does not change when a provider gains a
 #   case, and there is one file per body and provider (never one per provider), so a later body file adds files and
-#   re-admits no old case. Each body call builds its own `ProcessRig`, scratch scope and `ServerFarm` tenant, so the
-#   suites run side by side without `.serialized`. Each case holds one of the generic cases' slots while it runs
-#   (`.genericCaseSlot`, Support/GenericCaseSlots.swift): the tenants share the farm's one tuwunel, and the first full
-#   `system` run with all 174 cases free to start at once failed two tests of other suites that pass in every other
-#   recent run and hung a third, while `.serialized` inside each suite still let 52 cases run at once (CR-W12-113).
+#   re-admits no old case. Each body call leases a started world (`GenericWorlds`, Support/GenericWorlds.swift) that
+#   never ran its case and uses it alone while the case holds one of the generic cases' slots (`.genericCaseSlot`,
+#   Support/GenericCaseSlots.swift), so the suites run side by side without `.serialized`. The families a generic body
+#   file exists for are exactly the body files of Generic/: removing one removes its generated suites.
 #
 # Nobody edits the generated files by hand; `scripts/test.sh` runs this script before building the system tests, and
 # lint L38 (AA-L8) fails on each generated file that differs from what it writes, that is missing, or that no body and
@@ -131,11 +130,9 @@ import Testing
 
 /// One body file's generic tests over one scenario file's cases, in both eras (agent access 17.5):
 /// \`$body\` over \`$provider.toolCases\`.
-/// Each body arranges, acts and asserts, and builds its own \`ProcessRig\`, scratch scope and \`ServerFarm\` tenant,
-/// so the suite runs side by side with every other generated suite, without \`.serialized\`. Each case holds one of
-/// the generic cases' slots while it runs (\`.genericCaseSlot\`): the tenants share the farm's one tuwunel, and with
-/// every generated case free to start at once the \`system\` run failed tests of other suites (agent access 17.5,
-/// CR-W12-113).
+/// Each body arranges, acts and asserts in a started world it leases from \`GenericWorlds\`, one that never ran its case,
+/// and uses that world alone while the case holds one of the generic cases' slots (\`.genericCaseSlot\`), so the suite
+/// runs side by side with every other generated suite, without \`.serialized\`.
 @Suite(.scratchDirectory, .genericCaseSlot)
 struct $provider${body}Tests {
 SUITE

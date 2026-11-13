@@ -114,7 +114,7 @@ struct GuestUpgradeTests {
         #expect(states.last?.isOwning == true)
         #expect(reading == GuestUpgradeReading(journal: .none, credentialsAccess: GuestUpgradeTests.memberCode, gateBasis: GuestUpgradeTests.serverMarker))
         #expect(accountDataWrites.count == 1)
-        #expect(accountDataWrites.allSatisfy { $0.contains("/account_data/app.fabric.rollback_marker.") })
+        #expect(accountDataWrites.allSatisfy { $0.contains("/account_data/app.fabric.rollback_markers") })
     }
 
     /// `POST /register`.

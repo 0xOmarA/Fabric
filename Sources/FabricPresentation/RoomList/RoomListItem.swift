@@ -173,6 +173,9 @@ nonisolated package enum LatestEventLine: Sendable, Hashable {
     case invited(PreviewPerson)
     /// A call was placed, with video or not.
     case callStarted(PreviewPerson, video: Bool)
+    /// An in-room verification request, said as its conversation line says it: who asked whom and how it came out
+    /// (3.14.7), never the request's fallback body.
+    case verification(VerificationRequestLine)
 }
 
 /// Who a latest event line names: the account's own user ("You"), or a member by their name in the room (their user

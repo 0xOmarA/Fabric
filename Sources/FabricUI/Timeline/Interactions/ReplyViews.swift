@@ -369,12 +369,14 @@ package final class RepliesBarView: NSView {
         onActivate()
     }
 
-    /// VoiceOver and Full Keyboard Access open the thread.
+    /// VoiceOver and Full Keyboard Access open the thread, once the press has been answered: the card opening changes
+    /// the window while the press waits for its answer (`TimelineMessageElement.afterAnswering`).
     override package func accessibilityPerformPress() -> Bool {
         guard style == .bar else {
             return false
         }
-        onActivate()
+        let activate = onActivate
+        TimelineMessageElement.afterAnswering { activate() }
         return true
     }
 

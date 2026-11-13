@@ -77,6 +77,18 @@ struct GenericKitTests {
         #expect(covered.sorted() == expected.sorted())
     }
 
+    /// A case whose tool submits a command leaves its shared untrusted-text world behind, since that family's reads assert
+    /// on the world's marked state: `set_display_name` replaces alice's marked display name, so a `get_my_profile` that
+    /// leased the same world after it would read no marker. Run alone, the second case would lease the world the first
+    /// one gave back.
+    @Test func aCommandCaseLeavesItsUntrustedTextWorldToNoLaterRead() async throws {
+        // Arrange
+        // Act
+        // Assert
+        try await UntrustedTextGeneric.untrustedTextStaysInDataFields(toolCase: SetDisplayNameToolTests.toolCase, era: .modern)
+        try await UntrustedTextGeneric.untrustedTextStaysInDataFields(toolCase: GetMyProfileToolTests.toolCase, era: .modern)
+    }
+
     /// A case of a suite that carries `.genericCaseSlot` runs holding a slot, so a generic body it calls runs; outside
     /// one, the body refuses at once with `notHeld`, before it builds a rig.
     @Test func aCaseOfTheSuiteRunsHoldingAGenericCaseSlot() async throws {

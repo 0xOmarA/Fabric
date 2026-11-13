@@ -76,10 +76,9 @@ struct CapabilityLaunchTests {
             // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
-            let session = try await app.signIn(alice)
-            let board = try #require(app.composition.process?.environment.board)
-            await board.report(.problem(.sessionEnded), from: .session, account: session.surface.account.key)
-            try await app.settle("the account's notifications reported worse") { true }
+            _ = try await app.signIn(alice)
+            try #require(app.composition.agentStatus).record(.needsApproval)
+            try await app.settle("the background item reported switched off under Login Items") { true }
 
             // Act
             try await app.quit()

@@ -2,8 +2,10 @@ package import FabricCore
 package import FabricJSON
 package import FabricWork
 
-/// DC's shared-document sub-steps for this device's rollback marker, `app.fabric.rollback_marker.<device_id>`
-/// (EI 1.7, 5.2 D8; DC 13.2, 13.3), as `e2ee.confirmIdentity` runs them inside its own steps.
+/// DC's shared-document sub-steps for this device's rollback marker, its entry in the one document every device's
+/// marker shares, `app.fabric.rollback_markers` (`RollbackMarkerDocument`; EI 1.7, 5.2 D8; DC 13.2, 13.3), as
+/// `e2ee.confirmIdentity` runs them inside its own steps. The copies are the whole document; the merge touches
+/// only this device's entry.
 ///
 /// The editor (`SharedDocumentEditor`) and the merge rule of the `advanceMarker` patch (`RollbackMarkerPatch`)
 /// live in FabricSync, one layer above FabricE2EE, so the contract is declared here at the lowest consuming
@@ -26,7 +28,8 @@ package import FabricWork
 /// }
 /// ```
 package protocol RollbackMarkerEditing: Sendable {
-    /// `GET` this device's marker from the server; a 404 is `.absent`.
+    /// `GET` the document from the server, without the entries of devices the server no longer lists; a 404 is
+    /// `.absent`.
     func fetchLatest(trace: TraceID) async throws(RemoteFailure) -> MarkerCopy
     /// Applies `advanceMarker(store, watermark)` to `latest` (DC 13.3): pure, so it runs inside the kind's
     /// local step.
@@ -41,9 +44,9 @@ package protocol RollbackMarkerEditing: Sendable {
 ///
 /// JSON form: `null` for a confirmed absence, otherwise the document's content object.
 package enum MarkerCopy: Sendable, Hashable, JSONCodable {
-    /// The server has no marker for this device (404).
+    /// The server has no marker document (404).
     case absent
-    /// The marker document's content, exactly as the server returned it.
+    /// The marker document's content as the server returned it, less the entries of devices that no longer exist.
     case present(JSONObject)
 
     /// Decodes `null` or the content object.
