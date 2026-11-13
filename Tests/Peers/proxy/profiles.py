@@ -28,7 +28,7 @@ import re
 
 import spec_minimum
 
-PROFILE_NAMES = ("spec-minimum", "lazy-everywhere", "hostile", "skewed-age", "older-server", "repeated-date")
+PROFILE_NAMES = ("spec-minimum", "lazy-everywhere", "hostile", "skewed-age", "older-server", "repeated-date", "no-date")
 
 # What ``older-server`` advertises unless the profile names its own: v1.1 alone, and the capabilities of v1.1.
 OLDER_SERVER_VERSIONS = ("v1.1",)
@@ -124,8 +124,13 @@ def rewrite_answer_date(headers, profiles, date_source, clock):
     server time leave unchanged keeps its header as it came. A ``repeated-date`` profile then sends the listener clock's
     ``Date`` before that one, as an intermediary that stamps its own does (Python's ``http.server`` in front of a
     server): the two field lines are written as one comma-joined value, which RFC 9110 section 5.3 makes the same
-    thing and which is what the client's transport hands over either way."""
+    thing and which is what the client's transport hands over either way. A ``no-date`` profile removes every ``Date``
+    instead."""
     names = [name for name in headers if name.lower() == "date"]
+    if undated(profiles):
+        for name in names:
+            del headers[name]
+        return
     served = headers[names[0]] if names else None
     date = clock.http_date() if date_source == "virtual_clock" or served is None else served
     shifted = rewrite_date_header(profiles, date)
@@ -135,6 +140,13 @@ def rewrite_answer_date(headers, profiles, date_source, clock):
     for name in names:
         del headers[name]
     headers["Date"] = f"{clock.http_date()}, {shifted or date}" if repeated else shifted or date
+
+
+def undated(profiles):
+    """Whether a ``no-date`` profile applies: no answer carries a ``Date`` field, neither the server's, nor the listener
+    clock's, nor the one aiohttp would add (``fault_proxy.UndatedResponse``), as from a server or an intermediary that
+    sends none."""
+    return any(profile["name"] == "no-date" for profile in profiles)
 
 
 def virtual_ages(document, clock):
