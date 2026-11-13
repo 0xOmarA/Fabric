@@ -4,10 +4,6 @@ Loaded by ``nio/peer.py`` from the extension folder ``Tests/Peers/EI``. Commands
 
 ext_ei_rotate  {"room": id}  forget nio's outbound Megolm session of the room, so the next send creates a new
                              session and shares its key over nio's existing Olm sessions.
-ext_ei_share_state  {"room": id, "user_id": id}
-                             what nio knows of ``user_id``'s devices and whom its current outbound Megolm session
-                             of the room went to: {"devices": [{"device_id", "olm_session": bool}],
-                             "shared_with": [device IDs of ``user_id``], "session_id": id or null}.
 ext_ei_hold_key  {"room": id}
                              start a new outbound Megolm session of the room that nio counts as shared with no one,
                              so the next sends are encrypted under it while no device receives its key; keeps the
@@ -22,18 +18,6 @@ async def ext_ei_rotate(peer, args):
     room = args["room"]
     removed = peer.client.olm.outbound_group_sessions.pop(room, None)
     return {"rotated": removed is not None}
-
-
-async def ext_ei_share_state(peer, args):
-    machine = peer.client.olm
-    user_id = args["user_id"]
-    devices = [
-        {"device_id": device.id, "olm_session": machine.session_store.get(device.curve25519) is not None}
-        for device in machine.device_store.active_user_devices(user_id)
-    ]
-    session = machine.outbound_group_sessions.get(args["room"])
-    shared = [] if session is None else sorted(d for u, d in session.users_shared_with if u == user_id)
-    return {"devices": devices, "shared_with": shared, "session_id": None if session is None else session.id}
 
 
 async def ext_ei_hold_key(peer, args):
@@ -69,6 +53,5 @@ async def ext_ei_send_held_key(peer, args):
 
 def register(peer):
     peer.commands["ext_ei_rotate"] = ext_ei_rotate
-    peer.commands["ext_ei_share_state"] = ext_ei_share_state
     peer.commands["ext_ei_hold_key"] = ext_ei_hold_key
     peer.commands["ext_ei_send_held_key"] = ext_ei_send_held_key
