@@ -1599,7 +1599,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Tooltip of the conversation header's title button, which opens the conversation's details.
     case headerDetailsTooltip
 
-    /// Tooltip and accessibility label of the header's bell, which hides or shows the conversation's alerts.
+    /// Tooltip and accessibility label of the header's bell, which opens the conversation's notification level menu.
     case headerAlerts
 
     /// Tooltip and accessibility label of the header's magnifying glass, which finds in the conversation.
@@ -1613,6 +1613,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The "Not encrypted" badge after a conversation's name in its header.
     case headerNotEncrypted
+
+    /// Tooltip of the header's "Not encrypted" badge.
+    case headerNotEncryptedTooltip
 
     /// The header menu's first item, which opens the conversation's details (View > Show Details).
     case headerConversationDetails
@@ -6445,7 +6448,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .headerAlerts:
             L10nTemplate(segments: [
-                .literal("Alerts"),
+                .literal("Notifications"),
             ])
         case .headerFind:
             L10nTemplate(segments: [
@@ -6463,6 +6466,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .headerNotEncrypted:
             L10nTemplate(segments: [
                 .literal("Not encrypted"),
+            ])
+        case .headerNotEncryptedTooltip:
+            L10nTemplate(segments: [
+                .literal("Messages here aren't end-to-end encrypted."),
             ])
         case .headerConversationDetails:
             L10nTemplate(segments: [
@@ -14957,7 +14964,7 @@ package enum L10n {
         resolver.render(.headerDetailsTooltip, arguments: [])
     }
 
-    /// Tooltip and accessibility label of the header's bell, which hides or shows the conversation's alerts.
+    /// Tooltip and accessibility label of the header's bell, which opens the conversation's notification level menu.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -14996,6 +15003,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func headerNotEncrypted(resolver: L10nResolver = .main) -> String {
         resolver.render(.headerNotEncrypted, arguments: [])
+    }
+
+    /// Tooltip of the header's "Not encrypted" badge.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerNotEncryptedTooltip(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerNotEncryptedTooltip, arguments: [])
     }
 
     /// The header menu's first item, which opens the conversation's details (View > Show Details).

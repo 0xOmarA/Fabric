@@ -276,6 +276,13 @@ extension MainWindowController: MenuBarFacts {
             return
         }
         guard let facts = shownFacts, facts.room == room else {
+            // The header keeps the conversation shown before until the new one's facts are read, but never its call
+            // button: that would offer a Join the rule no longer reads, and a press of it would be dropped without a
+            // word. It takes the rule as it reads now, which leaves no button until the new conversation's facts say.
+            if var shown = header.content, shown.call != menuRules.callItem {
+                shown.call = menuRules.callItem
+                header.show(shown)
+            }
             return
         }
         let name = conversationName(of: room, facts: facts, in: session)
@@ -442,11 +449,14 @@ extension MainWindowController: MenuBarFacts {
     /// call segment the call; the rail's tabs choose the list's view and its tiles open their menus. The toolbar's search
     /// field is the search controller's (`configureSearch(for:)`).
     func configureShell() {
-        for button in [header.star, header.bell, header.find] {
+        for button in [header.star, header.find] {
             button.target = router
         }
         header.headerMenu = { [weak self] in
             self?.headerMenu()
+        }
+        header.notificationMenu = { [weak self] in
+            self?.notificationLevelMenu()
         }
         header.callMenu = { [weak self] in
             self?.callMenu()
@@ -1103,6 +1113,7 @@ extension MainWindowController: MenuBarFacts {
     /// The header's Join and in-call segment: answers the call ringing for the user, or brings the call window forward.
     func pressJoin() {
         guard let session, let room = session.shownRoom, let call = session.calls.live[room] else {
+            refusedJoin(offline: false)
             return
         }
         switch menuRules.callItem {
@@ -1116,8 +1127,20 @@ extension MainWindowController: MenuBarFacts {
             case .showCall:
                 calls.reopenWindow(preferring: room)
             }
-        case .join, .menu, .hidden:
-            return
+        case .join:
+            refusedJoin(offline: menuFacts.connection == .offline)
+        case .menu, .hidden:
+            refusedJoin(offline: false)
+        }
+    }
+
+    /// A press of Join the rule refuses now: the header draws the rule as it reads now, and the person is told why where
+    /// Fabric has words for it, so the press is never dropped without a word. Offline, a ringing call cannot be
+    /// answered, which the offline line says; otherwise the call ended or left this conversation, which the redraw shows.
+    private func refusedJoin(offline: Bool) {
+        refreshShell()
+        if offline {
+            session?.ui.inform(BannerCopy.text(of: .offline), on: window)
         }
     }
 
@@ -1159,6 +1182,52 @@ extension MainWindowController: MenuBarFacts {
             return
         }
         setLowPriority(room, to: !facts.tags.contains(.lowPriority), in: session)
+    }
+
+    /// The shown conversation's notification level menu, which the header's bell opens (DESIGN.md 3.7.2, 3.13.4): the
+    /// default level, Notify for all new posts where the default is mentions-only, and Hide Alerts, the current level
+    /// checked; nil until the room's notification state is read, or where the account may not set a room's level.
+    package func notificationLevelMenu() -> NSMenu? {
+        guard let state = shownNotificationState else {
+            return nil
+        }
+        let (level, levels) = DetailsPlan.notifications(state)
+        let menu = DetailsNotificationMenuBuilder.menu(levels, current: level, title: nil)
+        for item in menu.items {
+            item.target = self
+            item.action = #selector(notificationLevelChosen(_:))
+        }
+        return menu
+    }
+
+    /// The shown conversation's notification state while the bell may open its menu: a joined conversation whose state
+    /// was read, on an account that may set a room's level.
+    private var shownNotificationState: RoomNotificationState? {
+        guard let session, case .joined(let facts) = conversation, let state = facts.notifications,
+            session.capabilities.current.availability(of: .setRoomNotificationLevel) == .offered
+        else {
+            return nil
+        }
+        return state
+    }
+
+    /// A level of the bell's menu was chosen: the shown conversation takes it through the per-room notification edit, as
+    /// the details sheet's Notifications pill writes it; choosing the current level writes nothing.
+    @objc func notificationLevelChosen(_ sender: NSMenuItem) {
+        guard let session, let room = session.shownRoom, let state = shownNotificationState else {
+            return
+        }
+        let (current, menu) = DetailsPlan.notifications(state)
+        guard menu.levels.indices.contains(sender.tag), menu.levels[sender.tag] != current else {
+            return
+        }
+        let setting = DetailsPlan.setting(for: menu.levels[sender.tag])
+        let alerts = session.alerts
+        tasks.spawn {
+            if case .failed(let failure) = await alerts.apply(.rule(.room(room, setting))) {
+                Log.ui.error("a notification level could not be recorded: \(cases: failure)")
+            }
+        }
     }
 
     /// Conversation › Hide Alerts or Show Alerts on the shown conversation, through the per-room notification edit.
@@ -1266,9 +1335,13 @@ final class ConversationWatch {
                 }
                 let tags = try ConversationMenuReads.tags(of: room, in: snapshot)
                 let placing = try ConversationMenuReads.callPlacing(by: user, in: room, in: snapshot)
-                let setting: AlertsSetting = try NotificationRulesReading.roomSetting(of: room, account: user, in: snapshot) == .mute ? .muted : .alerting
+                // The room's notification state: Hide Alerts reads on through the mute override or through the room rule
+                // it writes while "Notify me when my name is mentioned" is on, so the bell turns either way (3.13.4).
+                let notifications = try NotificationRulesReading.room(room, of: user, in: snapshot)
+                let setting: AlertsSetting = notifications.alertsHidden ? .muted : .alerting
                 let read = Self.readState(try UnreadRead.counts(of: room, account: user, in: snapshot))
-                return facts(.joined(JoinedConversationFacts(tags: tags, placing: placing, alerts: .read(setting))), read: read)
+                return facts(
+                    .joined(JoinedConversationFacts(tags: tags, placing: placing, alerts: .read(setting), notifications: notifications)), read: read)
             }.value
         } catch {
             Log.ui.error("the shown conversation's facts could not be read: \(cases: error)")

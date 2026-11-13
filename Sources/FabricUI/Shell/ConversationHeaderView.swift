@@ -32,8 +32,9 @@ nonisolated package struct ConversationHeaderContent: Sendable, Hashable {
     package let details: HeaderDetails
     /// Whether Find in Conversation shows (absent for a preview or an invite).
     package let find: Bool
-    /// The call split button's state [D26]: absent where no call can be placed.
-    package let call: CallToolbarItem
+    /// The call split button's state [D26]: absent where no call can be placed. Settable, so a header still showing the
+    /// conversation shown before can take the call rule as it reads now (`MainWindowController.refreshShell()`).
+    package var call: CallToolbarItem
     /// The person a one-to-one conversation's call segment names in its tooltip.
     package let callPeer: String?
     /// The face of the conversation's other member, whom a call there rings from: the Join pill's avatar. A call can
@@ -372,6 +373,13 @@ package final class ConversationHeaderView: NSView {
     package var headerMenu: () -> NSMenu? = { nil }
     /// The call menu the chevron opens: Video Call, Voice Call, a separator and Share My Screen….
     package var callMenu: () -> NSMenu? = { nil }
+    /// The notification level menu the bell opens (3.7.2, 3.13.4): the window gives it, the current level checked.
+    package var notificationMenu: () -> NSMenu? = { nil }
+    /// Shows a menu a header button opens, under the button: AppKit's pop-up in the app; a test replaces it to read the
+    /// menu a press routes to without popping it.
+    package var presentMenu: @MainActor (NSMenu, NSView) -> Void = { menu, button in
+        menu.popUp(positioning: nil, at: CGPoint(x: 0, y: button.bounds.maxY + 4), in: button)
+    }
     /// Opens the conversation's details (the title button).
     package var onDetails: () -> Void = {}
     /// Opens the members (the facepile).
@@ -439,9 +447,11 @@ package final class ConversationHeaderView: NSView {
         memberCount.font = FabricFont.font(size: 13, weight: .semibold, design: .standard)
         memberCount.hideFromVoiceOver()
         chevron.hideFromVoiceOver()
+        // The bell opens the notification level menu (3.7.2); Hide Alerts is one of its levels, never a press of its own.
         bell.toolTip = L10n.headerAlerts()
         bell.setVoiceOverLabel(L10n.headerAlerts())
-        bell.action = FabricMenuAction.toggleAlerts.selector
+        bell.target = self
+        bell.action = #selector(bellClicked(_:))
         facepileButton.isBordered = false
         facepileButton.isTransparent = true
         facepileButton.title = ""
@@ -1126,6 +1136,14 @@ package final class ConversationHeaderView: NSView {
         headerMenu()?.popUp(positioning: nil, at: CGPoint(x: 0, y: sender.bounds.maxY + 4), in: sender)
     }
 
+    /// Opens the notification level menu under the bell.
+    @objc private func bellClicked(_ sender: NSButton) {
+        guard let menu = notificationMenu() else {
+            return
+        }
+        presentMenu(menu, sender)
+    }
+
     /// Opens the call menu under the chevron.
     @objc private func callMenuClicked(_ sender: NSButton) {
         callMenu()?.popUp(positioning: nil, at: CGPoint(x: 0, y: sender.bounds.maxY + 4), in: sender)
@@ -1397,7 +1415,8 @@ final class NotEncryptedBadge: NSView {
         setAccessibilityElement(true)
         setAccessibilityRole(.staticText)
         setAccessibilityLabel(L10n.headerNotEncrypted())
-        toolTip = L10n.headerNotEncrypted()
+        // C35: the words say what the badge means; VoiceOver reads the badge's own words.
+        toolTip = L10n.headerNotEncryptedTooltip()
     }
 
     /// Badges are built in code only.
