@@ -264,6 +264,12 @@ extension MainWindowController {
         if let uri = member?.photo {
             requestProfilePhoto(uri, in: session)
         }
+        watchPerson(user, in: room, session: session) { [weak self, weak session] stored, profile in
+            guard let self, let session else {
+                return
+            }
+            self.pushedPersonChanged(stored, profile, of: user, in: session)
+        }
     }
 
     /// The ⋯ menu of a person's profile (3.13.3): Copy User ID, then Block or Unblock and Report…, each under its gate.
