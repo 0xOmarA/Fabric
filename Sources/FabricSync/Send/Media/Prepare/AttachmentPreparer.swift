@@ -171,11 +171,29 @@ package struct AttachmentPreparer: Sendable {
             case .staged(let staged): return Candidate(staged: staged, isSource: true)
             }
         }
-        let stream: StagingStream
+        var stream: StagingStream
         do {
             stream = try StagingStream(in: staging, census: census)
         } catch {
             throw AttachmentPreparationFailure(error)
+        }
+        if way == .strippedContainer {
+            let stripped: Bool
+            do throws(AttachmentPreparationFailure) {
+                stripped = try ContainerStrip.png(try opened.bytes(), orientation: image.orientation, into: &stream)
+            } catch {
+                stream.discard()
+                throw error
+            }
+            guard stripped else {
+                stream.discard()
+                return nil
+            }
+            do {
+                return Candidate(staged: try stream.finish(), isSource: false)
+            } catch {
+                throw AttachmentPreparationFailure(error)
+            }
         }
         let sink = EncryptingSink(stream)
         let written: Bool
@@ -364,6 +382,20 @@ private struct OpenedSource {
             }
             imageSource = created
             reader = .ciphertext(ranges)
+        }
+    }
+
+    /// The plaintext as a byte source.
+    func bytes() throws(AttachmentPreparationFailure) -> any JSONByteSource {
+        switch reader {
+        case .plaintextFile(let url):
+            do {
+                return try FileByteSource(url: url)
+            } catch {
+                throw .unreadable
+            }
+        case .ciphertext(let ranges):
+            return StagedPlaintext(reader: ranges)
         }
     }
 

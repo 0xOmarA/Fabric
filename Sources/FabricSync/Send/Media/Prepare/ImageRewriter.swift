@@ -33,7 +33,7 @@ package enum ImageRewriter {
         }
         let written: Bool
         switch way {
-        case .original:
+        case .original, .strippedContainer:
             written = false
         case .lossless:
             let options: [CFString: Any] = [
@@ -173,6 +173,9 @@ package enum PictureWrite: Sendable, Equatable, CustomStringConvertible {
     case original
     /// ImageIO's lossless copy, the metadata without its location properties (pixels untouched).
     case lossless
+    /// The container rewritten by hand with no metadata but the orientation, the image data copied byte for byte
+    /// (`ContainerStrip`; PNG).
+    case strippedContainer
     /// The pixels re-encoded with the metadata without its location properties.
     case reencodedKeepingMetadata
     /// The pixels re-encoded with no metadata but the orientation: the way known to drop every location.
@@ -181,7 +184,7 @@ package enum PictureWrite: Sendable, Equatable, CustomStringConvertible {
     /// Whether this way decodes and encodes the pixels, which the preparation budget must allow.
     var reencodes: Bool {
         switch self {
-        case .original, .lossless: false
+        case .original, .lossless, .strippedContainer: false
         case .reencodedKeepingMetadata, .reencoded: true
         }
     }
@@ -191,6 +194,7 @@ package enum PictureWrite: Sendable, Equatable, CustomStringConvertible {
         switch self {
         case .original: "original"
         case .lossless: "lossless"
+        case .strippedContainer: "container stripped"
         case .reencodedKeepingMetadata: "re-encoded with metadata"
         case .reencoded: "re-encoded"
         }
@@ -210,7 +214,9 @@ package struct PictureWrites: Sendable, Equatable {
         self.frames = frames
     }
 
-    /// The app's ways: a still picture is copied losslessly, re-encoded keeping its other metadata, then re-encoded with
-    /// none; a picture of several frames is sent as it is only when it carries no location.
-    package static let standard = PictureWrites(still: [.lossless, .reencodedKeepingMetadata, .reencoded], frames: [.original])
+    /// The app's ways: a still picture is copied losslessly by ImageIO, then by hand without its metadata, then
+    /// re-encoded keeping its other metadata, then re-encoded with none; a picture of several frames is sent as it is
+    /// only when it carries no location.
+    package static let standard = PictureWrites(
+        still: [.lossless, .strippedContainer, .reencodedKeepingMetadata, .reencoded], frames: [.original])
 }
