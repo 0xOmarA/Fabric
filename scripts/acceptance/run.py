@@ -1,9 +1,13 @@
 """The acceptance runner: runs rows of docs/ACCEPTANCE.md against the real bundle built from this folder.
 
 Usage: scripts/acceptance.sh [--only ROW...] [--instance N] [--no-build] [--keep] [--hidden] [--when-locked]
-                             [--record] [--list]
+                             [--driver auto|outside|in-app] [--compare] [--when-unlocked]
+                             [--configuration debug|release] [--record] [--list]
 
   --only ROW...   the rows to run (default: every automated row)
+  --configuration debug|release
+                  the SwiftPM configuration of the test copy (default debug); release is the optimised build the
+                  owner's app is made with, still a --suite gui copy, in its own folders beside the debug one's
   --instance N    the instance number, 1 to 3054 (default 1); runs with different numbers never meet, and each
                   number's windows have their own place on the built-in display
   --no-build      reuse the bundle the last run built instead of assembling this folder's code again
@@ -13,10 +17,20 @@ Usage: scripts/acceptance.sh [--only ROW...] [--instance N] [--no-build] [--keep
                   Accessibility still reaches a hidden window while the screen is unlocked; with the screen locked it
                   reaches no window at all, hidden or not
   --when-locked   wait (reading only the session's lock state, every 30 s) until the screen is locked, then run. While
-                  it is locked, rows marked "needs an unlocked screen" are skipped, and so is any row that launches
-                  the app, whatever its marks: macOS gives the outside driver no windows then. Only rows that drive
-                  no window run
-  --record        write each row's result and date under .build/acceptance/records
+                  it is locked, the outside driver is given no windows: on it, rows marked "needs an unlocked screen"
+                  are skipped, and so is any row that launches the app, whatever its marks; "--driver auto" runs them
+                  on the in-app driver instead
+  --driver D      how the driver reaches the app's windows (scripts/acceptance/backends.py): "outside" through
+                  Accessibility by process id, as VoiceOver does; "in-app" through the test copy's own socket, which
+                  works while the screen is locked; "auto" (the default) outside on a lit screen, in-app while locked.
+                  Each row prints the backend it used. Rows marked "needs an unlocked screen" run on the in-app driver
+                  while locked (they needed it for Accessibility); rows marked "needs pixels" never run locked
+  --compare       run each row on the outside backend and walk the in-app backend beside it: every tree the row reads
+                  and every query it acts on are compared, and every difference is printed and written to
+                  .build/acceptance/compare/<row>.txt. Needs a lit screen
+  --when-unlocked wait (reading only the session's lock state, every 30 s) until the screen is unlocked, then run
+  --record        write each row's result and date under .build/acceptance/records; only a row run on the outside
+                  backend is written, since the in-app backend can see what VoiceOver does not
   --list          list the automated rows and exit
 
 Exit status: 0 every row passed, 1 a row failed, 2 the runner could not set up.
@@ -27,6 +41,7 @@ from __future__ import annotations
 import argparse
 import os
 import importlib
+import inspect
 import re
 import sys
 import time
@@ -35,10 +50,14 @@ from datetime import date
 from pathlib import Path
 from typing import Dict, List
 
+import backends
 import kit
 
 HERE = Path(__file__).resolve().parent
 TABLE = kit.REPO / "docs" / "ACCEPTANCE.md"
+COMPARE = kit.WORK / "compare"
+# The backend each row of this run used, so only outside runs become the record.
+BACKEND_OF: Dict[str, str] = {}
 
 
 def load_rows() -> None:
@@ -63,13 +82,34 @@ def record(results: Dict[str, str]) -> None:
     print(f"Acceptance results written to {out.name}", flush=True)
 
 
-def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path], keep: bool, hidden: bool) -> str:
+def in_app_calls(spec: kit.RowSpec) -> int:
+    """How many in-app steps the row's code asks for (`App.in_app_menu`, `App.in_app_menu_items`), counted in its
+    source; a loop may run one more than once."""
+    try:
+        source = inspect.getsource(spec.body)
+    except (OSError, TypeError):
+        return 0
+    return len(re.findall(r"\.in_app_menu(?:_items)?\(", source))
+
+
+def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path], keep: bool, hidden: bool,
+            driver: str = backends.AUTO, compare: bool = False) -> str:
     identity = kit.NOTIFYING if spec.notifications else kit.parallel_identity(instance)
     print(f"{spec.id}  {spec.title}", flush=True)
     locked = kit.screen_locked()
-    if locked and spec.unlocked:
-        print(f"SKIP {spec.id}: needs an unlocked screen, and the screen is locked", flush=True)
+    backend = backends.OUTSIDE if compare else backends.choose(driver, locked)
+    if locked and spec.pixels:
+        print(f"SKIP {spec.id}: needs pixels on a lit screen, and the screen is locked", flush=True)
         return "skipped: needs an unlocked screen"
+    if locked and spec.unlocked and backend == backends.OUTSIDE:
+        print(f"SKIP {spec.id}: needs an unlocked screen for the outside driver, and the screen is locked", flush=True)
+        return "skipped: needs an unlocked screen"
+    BACKEND_OF[spec.id] = backend
+    print(f"  {backends.describe(backend, locked)}", flush=True)
+    if locked and spec.unlocked:
+        print(f"  {spec.id} is marked as needing an unlocked screen; it runs because the in-app driver reaches the "
+              f"windows while locked (a row that needs pixels fails here and should say pixels=True)", flush=True)
+    comparison = backends.Comparison() if compare else None
     if spec.notifications:
         print(f"  !! {spec.id} runs on the authorised identity {kit.NOTIFYING}: real notifications will show on this "
               f"Mac's screen; its data root is {instance.folder / spec.id} and its agent the launchd job "
@@ -82,7 +122,8 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
     blind = False
     refused = ""
     try:
-        t = kit.Row(instance, spec.id, identity, bundles, hidden=hidden, frames=spec.frames)
+        t = kit.Row(instance, spec.id, identity, bundles, hidden=hidden, frames=spec.frames, driver=backend,
+                    comparison=comparison)
         spec.body(t)
         passed = True
     except kit.WindowsUnreachable:
@@ -103,7 +144,7 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
     finally:
         # A row that launched a window and did not pass while the windows were out of reach (the screen locked before
         # or during it) is skipped: nothing it saw is about the app.
-        if t and not passed and (t.blind or (t.apps and kit.windows_unreachable())):
+        if t and not passed and backend == backends.OUTSIDE and (t.blind or (t.apps and kit.windows_unreachable())):
             blind = True
         if t:
             for line in ([] if blind or refused else t.evidence):
@@ -129,8 +170,19 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
     verdict = "PASS" if passed else "FAIL"
     conditions = ", ".join(c for c in ("screen locked" if locked or kit.screen_locked() else "screen unlocked",
                                        "windows hidden" if hidden else "", f"{spec.frames} frames") if c)
-    print(f"{verdict} {spec.id} ({time.monotonic() - started:.1f} s, {conditions})"
-          + (f", kept in {instance.folder / spec.id}" if keep else ""), flush=True)
+    steps = t.in_app_steps if t else []
+    if steps:
+        conditions += f", {len(steps)} step{'s' if len(steps) != 1 else ''} done in-app: " + "; ".join(steps)
+    print(f"{verdict} {spec.id} ({time.monotonic() - started:.1f} s, {conditions}, {backend} driver)"
+          + (f", kept in {instance.folder / spec.id}" if keep else "")
+          + ("; not the record: run on the in-app driver" if backend == backends.IN_APP else ""), flush=True)
+    if comparison is not None:
+        lines = comparison.report()
+        COMPARE.mkdir(parents=True, exist_ok=True)
+        (COMPARE / f"{spec.id}.txt").write_text("\n".join(lines) + "\n")
+        print(f"  backends compared: {lines[0]}; written to {COMPARE / (spec.id + '.txt')}", flush=True)
+        for line in lines[1:]:
+            print(f"    - {line}", flush=True)
     return "pass" if passed else "fail"
 
 
@@ -154,6 +206,10 @@ def main(argv: List[str]) -> int:
     parser.add_argument("--hidden", action="store_true")
     parser.add_argument("--when-locked", action="store_true")
     parser.add_argument("--list", action="store_true")
+    parser.add_argument("--driver", choices=backends.CHOICES, default=backends.AUTO)
+    parser.add_argument("--compare", action="store_true")
+    parser.add_argument("--when-unlocked", action="store_true")
+    parser.add_argument("--configuration", choices=kit.CONFIGURATIONS, default="debug")
     args = parser.parse_args(argv)
 
     load_rows()
@@ -161,7 +217,8 @@ def main(argv: List[str]) -> int:
         for row_id in sorted(kit.ROWS, key=order):
             spec = kit.ROWS[row_id]
             flags = (("[notifications] " if spec.notifications else "") + ("[needs an unlocked screen] " if spec.unlocked else "")
-                     + ("[display frames] " if spec.frames == "display" else ""))
+                     + ("[display frames] " if spec.frames == "display" else "") + ("[needs pixels] " if spec.pixels else "")
+                     + (f"[in-app steps: {in_app_calls(spec)}] " if in_app_calls(spec) else ""))
             print(f"{row_id:5} {flags}{spec.title}")
         return 0
     selected = [r.upper() for r in args.only] or sorted(kit.ROWS, key=order)
@@ -177,7 +234,8 @@ def main(argv: List[str]) -> int:
               flush=True)
         kit.build_driver()
         kit.check_accessibility()
-        bundles = kit.build_bundles(args.no_build, instance)
+        bundles = kit.build_bundles(args.no_build, instance, args.configuration,
+                                    notifying=any(kit.ROWS[r].notifications for r in selected))
     except kit.SetupError as error:
         print(f"setup failed: {error}", file=sys.stderr)
         instance.release(keep=False)
@@ -188,6 +246,16 @@ def main(argv: List[str]) -> int:
         while not kit.screen_locked():
             time.sleep(30)
         print(f"the screen is locked ({kit.stamp()}); running", flush=True)
+    if args.when_unlocked and kit.screen_locked():
+        print("waiting for the screen to be unlocked", flush=True)
+        while kit.screen_locked():
+            time.sleep(30)
+        print(f"the screen is unlocked ({kit.stamp()}); running", flush=True)
+    if args.compare and kit.screen_locked():
+        print("--compare needs a lit screen: the outside backend reaches no window while the screen is locked "
+              "(add --when-unlocked to wait for it)", file=sys.stderr)
+        instance.release(keep=False)
+        return 2
     results: Dict[str, str] = {}
     try:
         for row_id in selected:
@@ -195,9 +263,11 @@ def main(argv: List[str]) -> int:
             for attempt in (1, 2):
                 if spec.notifications:
                     with kit.NotificationLock():
-                        results[row_id] = run_row(instance, spec, bundles, args.keep, args.hidden)
+                        results[row_id] = run_row(instance, spec, bundles, args.keep, args.hidden, args.driver,
+                                                  args.compare)
                 else:
-                    results[row_id] = run_row(instance, spec, bundles, args.keep, args.hidden)
+                    results[row_id] = run_row(instance, spec, bundles, args.keep, args.hidden, args.driver,
+                                                  args.compare)
                 if results[row_id] != kit.REFUSED_SKIP or attempt == 2:
                     break
                 wait_for_load()
@@ -207,7 +277,12 @@ def main(argv: List[str]) -> int:
     finally:
         instance.release(args.keep)
     if args.record and results:
-        record(results)
+        inside = [r for r in results if BACKEND_OF.get(r) == backends.IN_APP]
+        if inside:
+            print(f"not recorded, run on the in-app driver: {' '.join(inside)}", flush=True)
+        outside = {r: v for r, v in results.items() if r not in inside}
+        if outside:
+            record(outside)
     failed = [r for r, v in results.items() if v == "fail"]
     skipped = [r for r, v in results.items() if v.startswith("skipped")]
     passed = len(results) - len(failed) - len(skipped)

@@ -258,8 +258,8 @@ package final class AppComposition {
         phase = .failed
     }
 
-    /// The app is quitting (`applicationShouldTerminate`): the shown account's typing stops and the stops are in its
-    /// inbox before anything else stops (ES 1.8.6 rule 11), every account yields and `run(_:)` returns once every lease
+    /// The app is quitting (`applicationShouldTerminate`): a browser sheet of a sign-in or re-authentication closes, the
+    /// shown account's typing stops and the stops are in its inbox before anything else stops (ES 1.8.6 rule 11), every account yields and `run(_:)` returns once every lease
     /// ended. During the launch the runtime is never started and the launch's wait for its first frame ends at once, so
     /// `run(_:)` returns whether or not a display ever showed the window.
     /// Returns whether `run(_:)` is still to end (otherwise the app can terminate at once).
@@ -271,6 +271,8 @@ package final class AppComposition {
             return .stopping
         case .running:
             phase = .quitting
+            signIn?.authenticator.closeSession()
+            sessionParts?.reauthentication.authenticator.closeSession()
             await window?.session?.composing.stopAll()
             guard let process else {
                 return .nothingToStop
@@ -789,6 +791,8 @@ package final class AppComposition {
                     case .agentStatusChanged:
                         await registrar?.reconcileLogging()
                         await self.agentStatusChanged()
+                    case .quitRequested:
+                        await self.quitPassedOn()
                     case .storeCommitted, .ownershipReleased, .commandsSubmitted, .yieldRequested, .sealingAccessRequested, .logExportRequested, .logExportWritten,
                         .agentAccessChanged:
                         break
@@ -817,6 +821,13 @@ package final class AppComposition {
             helperStarts.finish()
             group.cancelAll()
         }
+    }
+
+    /// The agent passed on a request to quit Fabric that reached it (`quitRequested`): AppKit is asked to quit as the
+    /// Quit menu item asks it, so the delegate and the quit sheet decide as for any quit.
+    private func quitPassedOn() {
+        Log.launch.notice("the agent passed on a request to quit Fabric")
+        parts.activator.requestQuit()
     }
 
     /// The agent's status, its activity or its requests changed (`agentStatusChanged`): an open Settings window reads
@@ -1156,6 +1167,8 @@ extension AgentRegistrar {
         do {
             let state = try await reconcile()
             Log.platform.notice("agent registration: \(String(describing: state), privacy: .public)")
+        } catch .cancelled {
+            Log.platform.notice("agent registration stopped with its task; the background item stays as it was")
         } catch {
             Log.platform.error("agent registration failed: \(String(describing: error), privacy: .public)")
         }

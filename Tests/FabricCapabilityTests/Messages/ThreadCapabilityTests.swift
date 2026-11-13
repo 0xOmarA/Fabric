@@ -20,8 +20,8 @@ struct ThreadCapabilityTests {
     /// presses Return: tuwunel holds her message as an `m.thread` reply of Bob's with the reply fallback to the root
     /// (`is_falling_back`, the thread's newest message), nio delivers it to Bob, the card shows it, and the conversation
     /// shows Bob's message as the root of one reply and no row of hers.
-    @Test func threadStartedFromTheRowReachesNioAndTuwunel() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func threadStartedFromTheRowReachesNioAndTuwunel(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -59,8 +59,8 @@ struct ThreadCapabilityTests {
 
     /// Bob starts a thread on his message from nio: Alice's conversation shows the message as the root of one reply and
     /// no row of the reply, and opening the thread from the root shows the reply in the card.
-    @Test func threadFromNioShowsItsRootsRepliesAndTheCard() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func threadFromNioShowsItsRootsRepliesAndTheCard(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -88,8 +88,8 @@ struct ThreadCapabilityTests {
     /// presses Return: tuwunel holds her message as an `m.thread` reply of the root whose `m.in_reply_to` names Bob's
     /// reply as a real reply (`is_falling_back` false, `threading.md` "Replies within threads"), nio delivers it to Bob,
     /// and the card shows it quoting Bob's reply.
-    @Test func threadReplyToAThreadMessageReachesNioAndTuwunel() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func threadReplyToAThreadMessageReachesNioAndTuwunel(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -134,8 +134,8 @@ struct ThreadCapabilityTests {
     /// thread-aware client does: a real `m.in_reply_to` naming it, `is_falling_back` false. Alice opens the thread and the
     /// card shows his answer quoting the question it answers, not the thread's latest message; the conversation shows no
     /// row of it.
-    @Test func threadReplyFromNioQuotesItsMessageInTheCard() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func threadReplyFromNioQuotesItsMessageInTheCard(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")

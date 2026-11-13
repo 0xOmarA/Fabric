@@ -157,6 +157,26 @@ struct ProcessRigTests {
         }
     }
 
+    /// A host of a rig skips its stores' syncs (`--store-syncs skipped`) unless crash points arm a kill, whose test is
+    /// what survives it; a rig that keeps the syncs gives them to every host, crash points or none. Each host says which in
+    /// its `ready` event, which reads the option it was given.
+    @Test func hostsSkipTheirStoresSyncsUnlessARigKeepsThemOrACrashPointArmsAKill() async throws {
+        // Arrange
+        let unreached = [CrashPointRule(name: "sync.afterSegment", index: .exactly(1_000), action: .fail)]
+
+        // Act
+        let skipping = try await ProcessRig.with { rig in
+            [try await rig.launch(.agent).storeSyncs, try await rig.launch(.app, crashPoints: unreached).storeSyncs]
+        }
+        let keeping = try await ProcessRig.with(storeSyncs: .declared) { rig in
+            [try await rig.launch(.agent).storeSyncs, try await rig.launch(.app, crashPoints: unreached).storeSyncs]
+        }
+
+        // Assert
+        #expect(skipping == ["skipped", "declared"])
+        #expect(keeping == ["declared", "declared"])
+    }
+
     /// A rig over a server of its own takes only a configuration the farm refuses to share: asked for the standard
     /// configuration it throws `shareableConfiguration` and never runs its body, so a test that a tenant serves cannot
     /// start a server of its own through it.
