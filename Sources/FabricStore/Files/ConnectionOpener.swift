@@ -1,29 +1,57 @@
 internal import FabricCore
 package import FabricSQLite
 internal import Foundation
+internal import os
 
-/// Per-process connection sizes (DC 2.1): the agent's footprint stays under 40 MB (backbone 9.1).
-package enum ConnectionProfile: Sendable, Hashable {
-    /// The app: large caches and memory-mapped reads.
-    case app
-    /// The agent: small caches, no memory mapping (mapped pages count against its footprint).
-    case agent
-    /// The test host: between the two.
-    case host
+/// Per-process connection settings (DC 2.1): the sizes of the role's connections, so the agent's footprint stays under
+/// 40 MB (backbone 9.1), and whether they make their files' syncs (`StoreSyncs`, declared everywhere but in the test
+/// host).
+package struct ConnectionProfile: Sendable, Hashable {
+    /// The sizes of a role's connections.
+    package enum Sizes: Sendable, Hashable {
+        /// The app: large caches and memory-mapped reads.
+        case app
+        /// The agent: small caches, no memory mapping (mapped pages count against its footprint).
+        case agent
+        /// The test host: between the two.
+        case host
+    }
 
-    /// The profile of a process role.
+    /// The sizes.
+    package let sizes: Sizes
+    /// Whether the connections make their files' syncs.
+    package let syncs: StoreSyncs
+
+    /// The app's profile.
+    package static let app = ConnectionProfile(sizes: .app, syncs: .declared)
+    /// The agent's profile.
+    package static let agent = ConnectionProfile(sizes: .agent, syncs: .declared)
+    /// The test host's profile, with every declared sync.
+    package static let host = ConnectionProfile(sizes: .host, syncs: .declared)
+
+    /// A profile of `sizes` making `syncs`.
+    package init(sizes: Sizes, syncs: StoreSyncs) {
+        self.sizes = sizes
+        self.syncs = syncs
+    }
+
+    /// The profile of a process role, with every declared sync.
     package init(_ role: ProcessRole) {
-        self =
-            switch role {
-            case .app: .app
-            case .agent: .agent
-            case .host: .host
-            }
+        switch role {
+        case .app: self = .app
+        case .agent: self = .agent
+        case .host: self = .host
+        }
+    }
+
+    /// This profile's sizes making `syncs`.
+    package func making(_ syncs: StoreSyncs) -> ConnectionProfile {
+        ConnectionProfile(sizes: sizes, syncs: syncs)
     }
 
     /// `PRAGMA cache_size` of a connection, in KiB (negative pragma values are KiB).
     func cacheKibibytes(_ purpose: ConnectionPurpose) -> Int {
-        switch (self, purpose) {
+        switch (sizes, purpose) {
         case (.app, .writer), (.app, .checkpoint): 32 * 1024
         case (.app, .reader), (.app, .inspection): 16 * 1024
         case (.agent, .writer), (.agent, .checkpoint): 4 * 1024
@@ -35,24 +63,126 @@ package enum ConnectionProfile: Sendable, Hashable {
 
     /// `PRAGMA mmap_size` in bytes.
     var mmapBytes: Int {
-        switch self {
+        switch sizes {
         case .app: 256 * 1024 * 1024
         case .agent, .host: 0
         }
     }
 }
 
-/// What a connection is for; it fixes the connection's pragmas (DC 2.1).
-enum ConnectionPurpose: Sendable, Hashable {
-    /// The one writer of a file in this process.
-    case writer
+/// What a connection is for; it fixes the connection's pragmas and how SQLite opens the file (DC 2.1).
+///
+/// Only a `writer` and a `checkpoint` connection may write a file, each under the `WriteGrant` that lets this process
+/// write it. A `reader` and an `inspection` of an account store open it with `SQLITE_OPEN_READONLY`: the kernel refuses
+/// every write through them, so no statement, `PRAGMA`, checkpoint, journal recovery or close on them can change the
+/// store, whoever owns it (`PRAGMA query_only` alone can be switched off, and a checkpoint ignores it). Those of a shared
+/// file open it read-write and `query_only`, as its writers in every process do, so the first connection after a crash
+/// rolls a hot journal back.
+enum ConnectionPurpose: Sendable {
+    /// The one writer of a file in this process, under `grant`; `creation` says whether a missing file is created.
+    case writer(WriteGrant, creation: FileCreation = .existingFile)
     /// A `query_only` snapshot reader.
     case reader
-    /// A connection that only checkpoints, `busy_timeout = 0`: the background checkpointer's `PASSIVE` passes
-    /// and the compaction job's `TRUNCATE` (attack R1-IC-13).
-    case checkpoint
+    /// A connection that only checkpoints, `busy_timeout = 0`, under `grant`: the background checkpointer's `PASSIVE`
+    /// passes and the compaction job's `TRUNCATE` (attack R1-IC-13).
+    case checkpoint(WriteGrant)
     /// A short-lived read of a file that must not be written at all (schema checks, corruption checks).
     case inspection
+
+    /// How SQLite opens a file of `kind` for this purpose.
+    func openMode(of kind: StoreFileKind) -> SQLiteOpenMode {
+        switch (self, kind) {
+        case (.writer(_, .createIfMissing), _): .createIfMissing
+        case (.writer(_, .existingFile), _), (.checkpoint, _): .existingOnly
+        case (.reader, .accountStore), (.inspection, .accountStore): .readOnly
+        case (.reader, .inbox), (.reader, .registry), (.reader, .agentStatus), (.reader, .uiState), (.inspection, .inbox),
+            (.inspection, .registry), (.inspection, .agentStatus), (.inspection, .uiState):
+            .existingOnly
+        }
+    }
+
+    /// The grant a purpose that writes the file holds; none for one that only reads it.
+    var grant: WriteGrant? {
+        switch self {
+        case .writer(let grant, _), .checkpoint(let grant): grant
+        case .reader, .inspection: nil
+        }
+    }
+}
+
+/// Whether a writer's open creates a missing file.
+enum FileCreation: Sendable, Equatable {
+    /// The file must exist; a missing one fails with `cannotOpen`.
+    case existingFile
+    /// A missing file is created.
+    case createIfMissing
+}
+
+/// What lets a connection write a store file (backbone 3.2), checked by `ConnectionOpener` before SQLite opens the file
+/// for writing, so a process that does not own an account can hold only read-only connections on its store.
+///
+/// An account store is written only by the process holding the account's `owner.lock`: its lease's writer and
+/// checkpoints, and the acquisition that bumps the generation under the lock. Before the store exists, its creator writes
+/// it under its `.creating` name, which no other process opens. The shared files (inbox, registry, agent status, UI
+/// state) have a writer in every process by design, coordinated by SQLite's own locks. The statement-plan probe writes a
+/// scratch database that is no account's store.
+package struct WriteGrant: Sendable {
+    /// What the grant rests on.
+    private let basis: Basis
+
+    /// This process holds `paths`' `owner.lock` through `lock`.
+    static func owner(_ paths: AccountPaths, _ lock: LockDescriptor) -> WriteGrant {
+        WriteGrant(basis: .owner(paths, lock))
+    }
+
+    /// The store of `paths` is being created under `paths.creatingStore`.
+    static func creation(_ paths: AccountPaths) -> WriteGrant {
+        WriteGrant(basis: .creation(paths))
+    }
+
+    /// One of the shared files, written by every process.
+    package static let sharedFile = WriteGrant(basis: .sharedFile)
+
+    /// A scratch database with the account store's settings that is not an account store.
+    static let scratch = WriteGrant(basis: .scratch)
+
+    /// What a grant rests on.
+    private enum Basis: Sendable {
+        /// The held owner lock of an account.
+        case owner(AccountPaths, LockDescriptor)
+        /// A store's creation.
+        case creation(AccountPaths)
+        /// A shared file.
+        case sharedFile
+        /// A scratch database.
+        case scratch
+    }
+
+    /// Whether this grant lets a connection write `url`, a file of `kind`: an account store's owner grant only while its
+    /// lock is held and for that account's store, a creation grant only for the `.creating` file, the shared grant only
+    /// for a shared file, the scratch grant only for a file that is not named as an account store is.
+    func admits(writing url: URL, of kind: StoreFileKind) -> Bool {
+        switch (kind, basis) {
+        case (.accountStore, .owner(let paths, let lock)):
+            return Self.same(url, paths.store) && lock.holds(paths.ownerLock)
+        case (.accountStore, .creation(let paths)):
+            return Self.same(url, paths.creatingStore)
+        case (.accountStore, .scratch):
+            return !Self.storeNames.contains(url.lastPathComponent)
+        case (.inbox, .sharedFile), (.registry, .sharedFile), (.agentStatus, .sharedFile), (.uiState, .sharedFile):
+            return true
+        case (.accountStore, .sharedFile), (.inbox, _), (.registry, _), (.agentStatus, _), (.uiState, _):
+            return false
+        }
+    }
+
+    /// The file names of an account store, created and in place.
+    private static let storeNames: Set<String> = ["store.sqlite", "store.sqlite.creating"]
+
+    /// Whether `url` and `other` name the same path.
+    private static func same(_ url: URL, _ other: URL) -> Bool {
+        url.standardizedFileURL.path(percentEncoded: false) == other.standardizedFileURL.path(percentEncoded: false)
+    }
 }
 
 /// Opens connections with the settings of DC 2.1 applied before any statement and never changed afterwards.
@@ -80,8 +210,18 @@ struct ConnectionOpener: Sendable {
         texts = CensusStatementTexts(census: census)
     }
 
-    /// Opens `url` for `purpose`.
-    func open(_ url: URL, as purpose: ConnectionPurpose, mode: SQLiteOpenMode) throws(StoreFailure) -> SQLiteConnection {
+    /// Opens `url` for `purpose`: an account store read-only for a reader or an inspection; any file for a writer or a
+    /// checkpoint connection only when the purpose's grant admits writing it (`WriteGrant.admits`), which otherwise throws
+    /// a `storeInvariant` constraint before SQLite opens anything.
+    func open(_ url: URL, as purpose: ConnectionPurpose) throws(StoreFailure) -> SQLiteConnection {
+        if let grant = purpose.grant, !grant.admits(writing: url, of: kind) {
+            Log.store.fault("a read-write open of a store file was refused: this process may not write it")
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "a read-write connection without the grant to write the file"))
+        }
+        let mode = purpose.openMode(of: kind)
+        if case .readOnly = mode {
+            StoreLog.ensure(beside: url)
+        }
         let connection: SQLiteConnection
         do {
             connection = try SQLiteConnection(path: url.path(percentEncoded: false), mode: mode, counting: census.sqliteCounting(texts: texts))
@@ -135,14 +275,10 @@ struct ConnectionOpener: Sendable {
         }
     }
 
-    /// `synchronous`, `fullfsync` and `checkpoint_fullfsync` of the file's durability (backbone 2.4, F3).
+    /// `synchronous`, `fullfsync` and `checkpoint_fullfsync` of the file's durability (backbone 2.4, F3), or none when
+    /// the profile skips every sync (`StoreSyncs`, the test host only).
     private func applyDurability(_ connection: SQLiteConnection) throws(StoreFailure) {
-        let settings =
-            switch kind.durability {
-            case .powerSafe: "PRAGMA synchronous = FULL; PRAGMA fullfsync = 1; PRAGMA checkpoint_fullfsync = 1;"
-            case .crashSafe: "PRAGMA synchronous = NORMAL; PRAGMA fullfsync = 0; PRAGMA checkpoint_fullfsync = 1;"
-            }
-        try StatementRunner.script(settings, on: connection)
+        try StatementRunner.script(profile.syncs.durabilityPragmas(of: kind.durability), on: connection)
     }
 }
 
@@ -162,6 +298,30 @@ extension ConnectionPurpose {
         case .writer: 5000
         case .reader, .inspection: 1000
         case .checkpoint: 0
+        }
+    }
+}
+
+/// The write-ahead log beside a store file, as a read-only connection needs it.
+enum StoreLog {
+    /// Makes an empty `-wal` beside `url` when `url` exists and has none. SQLite opens a write-ahead-log database
+    /// read-only only when its log file exists (it makes the `-shm` itself), and a store's log is missing after its
+    /// creation renamed it into place, until a writer opens it. An empty log holds no frames, so the database reads
+    /// exactly as before; the creation is exclusive, so a log that exists, an owner's this instant, is never replaced.
+    /// A failure is left to the open, which reports the file as it finds it.
+    static func ensure(beside url: URL) {
+        let path = url.path(percentEncoded: false)
+        guard FileManager.default.fileExists(atPath: path), !FileManager.default.fileExists(atPath: path + "-wal") else {
+            return
+        }
+        let log = URL(filePath: path + "-wal", directoryHint: .notDirectory)
+        do {
+            try Data().write(to: log, options: .withoutOverwriting)
+            if let mode = try FileManager.default.attributesOfItem(atPath: path)[.posixPermissions] {
+                try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: log.path(percentEncoded: false))
+            }
+        } catch {
+            Log.store.debug("no empty log was made beside a store file: \(error.localizedDescription, privacy: .private)")
         }
     }
 }

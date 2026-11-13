@@ -49,6 +49,10 @@
 //                                           only its own windows). It works while the screen is locked, when macOS
 //                                           gives an outside process no windows; what it sees can differ from what
 //                                           VoiceOver gets, so only the outside backend's results are the record
+//   axdrive quit-event <pid> [logout]       sends <pid> the quit Apple event (with loginwindow's log-out reason when
+//                                           `logout` is given), only after macOS says no consent would be asked for
+//                                           (AEDeterminePermissionToAutomateTarget without asking): prints `sent`, or
+//                                           `would ask <status>` and exits 5 without sending anything
 //
 // A query is `key=value` pairs joined by `;`: role, subrole, label (contained, ignoring case, in the title,
 // description, value, placeholder, help or identifier), exact (the whole title or description), id (AXIdentifier),
@@ -614,6 +618,33 @@ case "area":
         fail(4, "no built-in display")
     }
     print("\(Int(area.minX)) \(Int(area.minY)) \(Int(area.width)) \(Int(area.height))")
+case "quit-event":
+    guard arguments.count >= 2, let pid = pid_t(arguments[1]), pid > 1 else {
+        fail(64, "usage: axdrive quit-event <pid> [logout] (one process, above 1)")
+    }
+    let target = NSAppleEventDescriptor(processIdentifier: pid)
+    guard let identifier = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier else {
+        fail(3, "no application with pid \(pid)")
+    }
+    // Consent is kept per bundle identifier, so the check names the identifier; the event goes to the pid.
+    let consent = NSAppleEventDescriptor(bundleIdentifier: identifier)
+    let permission = AEDeterminePermissionToAutomateTarget(consent.aeDesc, AEEventClass(kCoreEventClass), AEEventID(kAEQuitApplication), false)
+    guard permission == noErr else {
+        print("would ask \(permission)")
+        exit(5)
+    }
+    let event = NSAppleEventDescriptor(
+        eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEQuitApplication), targetDescriptor: target,
+        returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+    if arguments.count >= 3, arguments[2] == "logout" {
+        event.setAttribute(NSAppleEventDescriptor(typeCode: OSType(kAEReallyLogOut)), forKeyword: AEKeyword(kAEQuitReason))
+    }
+    do {
+        _ = try event.sendEvent(options: [.noReply], timeout: 5)
+        print("sent")
+    } catch {
+        fail(4, "the quit event was not sent: \(error)")
+    }
 default:
     fail(64, "unknown command \(command)")
 }

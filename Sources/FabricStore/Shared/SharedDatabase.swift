@@ -149,7 +149,7 @@ package actor SharedDatabase {
         let exists = FileManager.default.fileExists(atPath: url.path(percentEncoded: false))
         let records: [SchemaModuleRecord]
         if exists {
-            let inspection = try opener.open(url, as: .inspection, mode: .existingOnly)
+            let inspection = try opener.open(url, as: .inspection)
             defer { inspection.close() }
             records = try catalogRecords(on: inspection)
         } else {
@@ -160,16 +160,17 @@ package actor SharedDatabase {
         case .unreadable(let version):
             throw .schemaTooNew(version)
         case .readOnly:
-            let connection = try opener.open(url, as: .inspection, mode: .existingOnly)
+            let connection = try opener.open(url, as: .inspection)
             return PreparedDatabase(access: verdict.access, connection: connection, checkpointer: nil, recovery: recovery)
         case .writable:
             try prepareFolder(of: url, kind: kind)
-            let connection = try opener.open(url, as: .writer, mode: .createIfMissing)
+            let connection = try opener.open(url, as: .writer(.sharedFile, creation: .createIfMissing))
             if !exists {
                 try StatementRunner.script("PRAGMA auto_vacuum = INCREMENTAL; VACUUM", on: connection)
             }
             let checkpointer = try BackgroundCheckpointer.attached(
-                to: connection, file: url, kind: kind, profile: profile, policy: settings.checkpoints, census: opener.census)
+                to: connection, file: url, kind: kind, grant: .sharedFile, profile: profile, policy: settings.checkpoints,
+                census: opener.census)
             try applyPending(verdict.pending, on: connection, kind: kind, file: url)
             return PreparedDatabase(access: .writable, connection: connection, checkpointer: checkpointer, recovery: recovery)
         }
