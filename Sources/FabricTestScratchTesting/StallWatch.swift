@@ -88,7 +88,7 @@ package struct StallWatch: Equatable, Sendable {
         output.write(Data("test process stall: no test ended for \(seconds) s; the stack of \(name):\n".utf8))
         switch fabric_test_stall_dump(thread, descriptor, stackTimeoutMilliseconds) {
         case 1:
-            break
+            fabric_test_stall_write_images(descriptor)
         case 0:
             output.write(Data("test process stall: \(name) did not write its stack within \(stackTimeoutMilliseconds) ms\n".utf8))
         default:

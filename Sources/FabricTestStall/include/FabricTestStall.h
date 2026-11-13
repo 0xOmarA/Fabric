@@ -37,7 +37,13 @@ int fabric_test_stall_register_current_thread(void);
 /// Has registered thread `thread` write its own stack to descriptor `descriptor`, one frame a line, and returns 1 once
 /// it is written, 0 when it is not written within `timeoutMilliseconds` (the thread never ran the handler, say with the
 /// signal blocked), and -1 when no thread has that number or the dump is not installed. One dump runs at a time.
+/// Registering a thread unblocks SIGUSR2 on it.
 int fabric_test_stall_dump(int thread, int descriptor, int timeoutMilliseconds);
+
+/// Writes to `descriptor`, once each, the images that hold frames of the last stack written whose symbols `dladdr`
+/// cannot name (a stripped image, such as SwiftPM's testing helper), with their load addresses, so
+/// `atos -o <image> -l <address> <frame addresses>` names them later without attaching to anything.
+void fabric_test_stall_write_images(int descriptor);
 
 /// 1 once the process's font warm-up finished, 0 before.
 int fabric_test_fonts_warmed(void);

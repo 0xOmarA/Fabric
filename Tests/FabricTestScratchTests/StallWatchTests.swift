@@ -80,7 +80,9 @@ struct StallWatchTests {
     }
 
     /// The report names how long no test ended, then the stack the stalled thread writes from its own signal handler
-    /// (the frames of the function it is parked in among them), then the tests started and not ended.
+    /// (the handler's frame, the semaphore wait it is parked in and the function it is parked from), then the tests
+    /// started and not ended. The thread was started from a worker of the cooperative pool, which blocks the signal;
+    /// registering it unblocks it.
     @Test func aReportShowsTheStackTheStalledThreadWritesAndTheTestsStillRunning() throws {
         // Arrange
         let parked = ParkedThread()
@@ -100,8 +102,9 @@ struct StallWatchTests {
         #expect(parked.place > 0)
         #expect(lines.first == "test process stall: no test ended for 240 s; the stack of thread \(parked.place):")
         #expect(lines.last == "test process stall: 2 tests started and not ended: S/first(), S/second()")
-        #expect(lines.contains { $0.contains("_sigtramp") })
-        #expect(lines.contains { $0.contains("parkedForTheStallDump") })
+        #expect(lines.contains { $0.contains("_sigtramp") }, "\(lines)")
+        #expect(lines.contains { $0.contains("_dispatch_semaphore_wait_slow") }, "\(lines)")
+        #expect(lines.contains { $0.contains("parkedForTheStallDump") }, "\(lines)")
     }
 
     /// The process's first font requests were made, one at a time, before this test, as before any main-actor test:

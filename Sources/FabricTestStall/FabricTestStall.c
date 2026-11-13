@@ -1,5 +1,6 @@
 // The stall stack dump (see the header).
 #include <dispatch/dispatch.h>
+#include <dlfcn.h>
 #include <errno.h>
 #include <execinfo.h>
 #include <fcntl.h>
@@ -8,6 +9,9 @@
 #include <signal.h>
 #include <stdatomic.h>
 #include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
 #include <unistd.h>
 #include "FabricTestStall.h"
 
@@ -27,6 +31,9 @@ static int written[2] = {-1, -1};
 static atomic_bool installed = false;
 /// One dump at a time.
 static pthread_mutex_t dumping = PTHREAD_MUTEX_INITIALIZER;
+/// The frames of the last stack the handler wrote, and how many, for `fabric_test_stall_write_images`.
+static void *lastFrames[FabricStallFrames];
+static atomic_int lastFrameCount = 0;
 
 /// The default watch, used when FabricTestScratchTesting is not linked: nothing to follow.
 __attribute__((weak)) void fabric_test_stall_watch(void) {
@@ -42,14 +49,22 @@ static void writeStack(int signal) {
     int descriptor = atomic_load(&dumpDescriptor);
     if (descriptor >= 0) {
         backtrace_symbols_fd(frames, count, descriptor);
+        memcpy(lastFrames, frames, (size_t)count * sizeof(void *));
+        atomic_store(&lastFrameCount, count);
     }
     char done = 1;
     (void)write(written[1], &done, 1);
     errno = saved;
 }
 
-/// Publishes the calling thread at `place`.
+/// Publishes the calling thread at `place`, with SIGUSR2 unblocked on it: a thread started from a thread that blocks it
+/// (a worker of the cooperative pool blocks most signals, and a new thread inherits the mask) would otherwise never
+/// run the handler.
 static void notePlace(int place) {
+    sigset_t usr2;
+    sigemptyset(&usr2);
+    sigaddset(&usr2, SIGUSR2);
+    pthread_sigmask(SIG_UNBLOCK, &usr2, NULL);
     threads[place] = pthread_self();
     atomic_store(&ready[place], true);
 }
@@ -76,6 +91,27 @@ int fabric_test_stall_register_current_thread(void) {
     return place;
 }
 
+void fabric_test_stall_write_images(int descriptor) {
+    const void *bases[FabricStallFrames];
+    int known = 0;
+    int count = atomic_load(&lastFrameCount);
+    for (int index = 0; index < count; index++) {
+        Dl_info info;
+        if (dladdr(lastFrames[index], &info) == 0 || info.dli_sname != NULL || info.dli_fname == NULL) {
+            continue;
+        }
+        bool listed = false;
+        for (int seen = 0; seen < known; seen++) {
+            listed = listed || bases[seen] == info.dli_fbase;
+        }
+        if (!listed) {
+            bases[known++] = info.dli_fbase;
+            dprintf(descriptor, "test process stall: image %s loaded at %p (atos -o <image> -l <address> names its frames)\n",
+                info.dli_fname, info.dli_fbase);
+        }
+    }
+}
+
 int fabric_test_stall_dump(int thread, int descriptor, int timeoutMilliseconds) {
     if (!atomic_load(&installed) || thread < 0 || thread >= FabricStallThreads || !atomic_load(&ready[thread])) {
         return -1;
@@ -85,6 +121,7 @@ int fabric_test_stall_dump(int thread, int descriptor, int timeoutMilliseconds) 
     while (read(written[0], &byte, 1) == 1) {
     }
     atomic_store(&dumpDescriptor, descriptor);
+    atomic_store(&lastFrameCount, 0);
     int outcome = 0;
     if (pthread_kill(threads[thread], SIGUSR2) == 0) {
         struct pollfd poller = {.fd = written[0], .events = POLLIN, .revents = 0};
