@@ -14,7 +14,7 @@ internal import os
 /// schedule is on the server's clock and the Mac's clock is never consulted (auth report A6).
 ///
 /// ```swift
-/// let flows = SignInFlows(sender: coordinator, authenticator: browser, channel: .release, estimate: estimate, time: .system)
+/// let flows = SignInFlows(sender: coordinator, authenticator: browser, channel: BuildIdentity.channel, estimate: estimate, time: .system)
 /// guard case .ready(let profile) = await flows.discover(.serverName(name)) else { return }
 /// let session = try await flows.signIn(user: .user("alice"), password: password, on: profile.baseURL)
 /// ```
