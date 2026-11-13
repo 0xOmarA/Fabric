@@ -139,8 +139,7 @@ struct TestChannelGuardTests {
     /// `Packaging/Identity.plist`'s `Bundles`, entry by entry.
     private static func identityPlist() throws -> [String: [String: String]] {
         let data = try Data(contentsOf: Tooling.repositoryRoot.appending(path: "Packaging/Identity.plist"))
-        let plist = try #require(try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
-        return try #require(plist["Bundles"] as? [String: [String: String]])
+        return try PropertyListDecoder().decode(IdentityFile.self, from: data).bundles
     }
 
     /// A copy of the checked-in `BuildIdentity.swift` in `folder`.
@@ -180,13 +179,36 @@ struct TestChannelGuardTests {
 
     /// The `Label` of the plist at `url`.
     private static func label(of url: URL) throws -> String {
-        let plist = try PropertyListSerialization.propertyList(from: try Data(contentsOf: url), format: nil) as? [String: Any]
-        return try #require(plist?["Label"] as? String)
+        try PropertyListDecoder().decode(AgentLabel.self, from: try Data(contentsOf: url)).label
     }
 
     /// Every Swift file under `folder`.
     private static func swiftFiles(under folder: URL) throws -> [URL] {
         let walk = try #require(FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil))
         return walk.compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+    }
+}
+
+/// The part of `Packaging/Identity.plist` these tests read.
+private struct IdentityFile: Decodable {
+    /// `Bundles`: each entry's `BundleIdentifier`, `DisplayName` and `BundleName`.
+    let bundles: [String: [String: String]]
+
+    /// The plist key.
+    private enum CodingKeys: String, CodingKey {
+        /// `Bundles`.
+        case bundles = "Bundles"
+    }
+}
+
+/// The label of a launch-agent plist.
+private struct AgentLabel: Decodable {
+    /// `Label`.
+    let label: String
+
+    /// The plist key.
+    private enum CodingKeys: String, CodingKey {
+        /// `Label`.
+        case label = "Label"
     }
 }
