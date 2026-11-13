@@ -114,6 +114,80 @@ def windows_unreachable() -> bool:
     return screen_locked()
 
 
+class StoreOwnership:
+    """One reading, from outside, of who owns an account store (backbone 3.2): `owner.lock` and a writer connection.
+
+    The kernel shows no `flock` to `lsof`, and a process waiting for the lock keeps the lock file open too, so the lock
+    file's openers are the holder and its waiters. A SQLite connection that can write holds the store's write-ahead log
+    (`store.sqlite-wal`) open read-write; a read-only connection holds it read-only. A process whose store file is open
+    read-write (`u`) without a read-write log is not a writer: that is the descriptor SQLite parks when it closes a
+    writer connection beside read-only connections of the same process (closing it would drop the process's locks on
+    the file); no connection uses it, and it closes with the process's last connection on the store.
+
+    The owner is the one process with a writer connection that has `owner.lock` open. It is a violation when two
+    processes have writer connections at once, or one has a writer connection without the lock file open."""
+
+    def __init__(self, store: Path, lock_open: Dict[int, str], writers: Dict[int, str], store_writable: Dict[int, str]):
+        self.store = store
+        self.lock_open = lock_open
+        self.writers = writers
+        self.parked = {pid: name for pid, name in store_writable.items() if pid not in writers}
+
+    @property
+    def owner(self) -> Optional[int]:
+        holders = [pid for pid in self.writers if pid in self.lock_open]
+        return holders[0] if len(holders) == 1 and not self.violations else None
+
+    @property
+    def violations(self) -> List[str]:
+        found = []
+        if len(self.writers) > 1:
+            found.append("writer connections in two processes at once: " + ", ".join(f"{pid} {name}" for pid, name in sorted(self.writers.items())))
+        for pid, name in sorted(self.writers.items()):
+            if pid not in self.lock_open:
+                found.append(f"a writer connection in {pid} {name}, which does not have owner.lock open")
+        return found
+
+    def evidence(self) -> str:
+        parts = [f"owner {self.owner}" if self.owner else "no owner"]
+        if self.parked:
+            parts.append("a parked descriptor of a closed connection in " + ", ".join(f"{pid} {name}" for pid, name in sorted(self.parked.items())))
+        waiting = {pid: name for pid, name in self.lock_open.items() if pid not in self.writers}
+        if waiting:
+            parts.append("owner.lock open without a writer connection (waiting for it) in " + ", ".join(f"{pid} {name}" for pid, name in sorted(waiting.items())))
+        parts.extend(self.violations)
+        return "; ".join(parts)
+
+
+def store_ownership(stores: List[Path]) -> List[StoreOwnership]:
+    """The ownership of each of `stores` (`StoreOwnership`) from one `lsof` of their lock, store and log files."""
+    if not stores:
+        return []
+    files: Dict[str, Tuple[Path, str]] = {}
+    for store in stores:
+        files[os.path.realpath(store)] = (store, "store")
+        files[os.path.realpath(str(store) + "-wal")] = (store, "log")
+        files[os.path.realpath(store.parent / "owner.lock")] = (store, "lock")
+    out = run(["/usr/sbin/lsof", "-n", "-P", "-F", "pcan", *files.keys()], check=False).stdout
+    seen: Dict[Path, Dict[str, Dict[int, str]]] = {store: {"lock": {}, "log": {}, "store": {}} for store in stores}
+    pid, command, mode = 0, "", ""
+    for line in out.splitlines():
+        field, value = line[:1], line[1:]
+        if field == "p":
+            pid = int(value)
+        elif field == "c":
+            command = value
+        elif field == "f":
+            mode = ""
+        elif field == "a":
+            mode = value
+        elif field == "n" and value in files:
+            store, kind = files[value]
+            if kind == "lock" or mode in ("u", "w"):
+                seen[store][kind][pid] = command
+    return [StoreOwnership(store, seen[store]["lock"], seen[store]["log"], seen[store]["store"]) for store in stores]
+
+
 def run(command: List[str], check: bool = True, timeout: float = 120, env: Optional[Dict[str, str]] = None,
         cwd: Optional[Path] = None) -> subprocess.CompletedProcess:
     result = subprocess.run(command, capture_output=True, text=True, timeout=timeout, env=env,
@@ -1378,22 +1452,17 @@ class Row:
         return sorted(self.root.glob("accounts/*/store.sqlite"))
 
     def store_writers(self) -> Dict[int, str]:
-        """The processes that hold an account store of the row open for writing, as the kernel lists them (lsof),
-        with their command names."""
-        files = [str(f) for f in self.stores()]
-        if not files:
-            return {}
-        out = run(["/usr/sbin/lsof", "-F", "pca", *files], check=False).stdout
+        """The processes with a writer connection on an account store of the row (`store_ownership`), with their command
+        names: who writes the store now. A read-write descriptor SQLite parked for a closed writer connection is not
+        one."""
         writers: Dict[int, str] = {}
-        pid, command = 0, ""
-        for line in out.splitlines():
-            if line.startswith("p"):
-                pid = int(line[1:])
-            elif line.startswith("c"):
-                command = line[1:]
-            elif line.startswith("a") and line[1:] in ("u", "w"):
-                writers[pid] = command
+        for reading in self.store_ownership():
+            writers.update(reading.writers)
         return writers
+
+    def store_ownership(self) -> List["StoreOwnership"]:
+        """How each account store of the row is owned now, as the kernel lists the open files (`lsof`)."""
+        return store_ownership(self.stores())
 
     def connected(self, pid: int, port: int) -> bool:
         """Whether `pid` has an established TCP connection to the server on `port` (lsof)."""
