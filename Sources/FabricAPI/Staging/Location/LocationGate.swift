@@ -1,7 +1,7 @@
 package import FabricCrypto
 internal import FabricCore
-internal import FabricJSON
-internal import Foundation
+package import FabricJSON
+package import Foundation
 
 /// The one way staged ciphertext becomes something a send can upload (ES 1.5.7): `admit` reads the staged file back
 /// through its key and checks it for a location, and only it makes a `CheckedCiphertext`, the one input of the send
@@ -24,9 +24,23 @@ package enum LocationGate {
     /// `staged` admitted for upload when it carries no location; otherwise `.found` (a location is there) or
     /// `.unreadable` (metadata the check cannot read). A file that cannot be read back fails with `.file`.
     package static func admit(_ staged: StagedCiphertext, as declared: DeclaredContent) throws(LocationRefusal) -> CheckedCiphertext {
+        try admit(staged, as: declared) { url throws(AttachmentRangeFailure) in
+            do {
+                return try FileByteSource(url: url)
+            } catch {
+                throw .unreadable
+            }
+        }
+    }
+
+    /// `admit(_:as:)` reading the staged file through `opening` (a test counts what is read).
+    package static func admit(
+        _ staged: StagedCiphertext, as declared: DeclaredContent,
+        opening: (URL) throws(AttachmentRangeFailure) -> any JSONByteSource
+    ) throws(LocationRefusal) -> CheckedCiphertext {
         let traces: Set<LocationTrace>
         do {
-            traces = try self.traces(of: staged, as: declared)
+            traces = try self.traces(of: staged, as: declared, opening: opening)
         } catch {
             throw .file(error)
         }
@@ -36,18 +50,24 @@ package enum LocationGate {
         return CheckedCiphertext(staged)
     }
 
-    /// What the check finds in the plaintext of `staged`, read back through the attachment's key after the file's hash
-    /// matched.
-    static func traces(of staged: StagedCiphertext, as declared: DeclaredContent) throws(AttachmentRangeFailure) -> Set<LocationTrace> {
-        let source: FileByteSource
-        do {
-            source = try FileByteSource(url: staged.file.url)
-        } catch {
-            throw .unreadable
+    /// The bytes a signature is read from.
+    static let signatureLength = 32
+
+    /// What the check finds in the plaintext of `staged`. Its first `signatureLength` bytes are decrypted alone to tell
+    /// what it is; a plain file (no picture or media signature, declared a file) is admitted with nothing more read, so
+    /// a large document costs one small read. A picture or media is read through the attachment's key after the whole
+    /// file's hash matched, as the check reads all of it anyway.
+    static func traces(
+        of staged: StagedCiphertext, as declared: DeclaredContent, opening: (URL) throws(AttachmentRangeFailure) -> any JSONByteSource
+    ) throws(AttachmentRangeFailure) -> Set<LocationTrace> {
+        let source = try opening(staged.file.url)
+        let head = try AttachmentRangeReader.unverifiedHead(signatureLength, of: source, encryption: staged.encryption)
+        let kind = ContentSignature.of(head) ?? declared
+        guard kind != .file else {
+            return []
         }
         let plaintext = StagedPlaintextSource(reader: try AttachmentRangeReader(source: source, encryption: staged.encryption))
-        let head = (try? plaintext.read(0..<min(32, plaintext.byteCount))) ?? []
-        switch ContentSignature.of(head) ?? declared {
+        switch kind {
         case .picture: return LocationCheck.traces(in: plaintext)
         case .media: return MediaLocationCheck.traces(in: plaintext)
         case .file: return []
