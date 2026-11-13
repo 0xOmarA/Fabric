@@ -1479,6 +1479,18 @@
 /* Button that applies the link address the user entered. */
 "composerLinkApply" = "Add Link";
 
+/* Label of the link prompt's field for the words the link shows; it starts with the selected text. */
+"composerLinkText" = "Text";
+
+/* Label of the link prompt's field for the link's address. */
+"composerLinkAddress" = "Link";
+
+/* Placeholder of the link prompt's address field. */
+"composerLinkAddressPlaceholder" = "https://";
+
+/* The link prompt's line when the address can't be used as a link. */
+"composerLinkInvalid" = "Enter a web or email address, such as https://example.org.";
+
 /* Placeholder of the quick switcher's search field. */
 "quickSwitcherPlaceholder" = "Go to room";
 

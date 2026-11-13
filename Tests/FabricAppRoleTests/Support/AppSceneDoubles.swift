@@ -1078,6 +1078,16 @@ final class ScriptedPrompts: WindowPrompting {
         return hold(choices.joined(separator: " "), on: window) { _ in answer(reaction) }
     }
 
+    /// Cancels the composer's Add Link and counts it.
+    func askForLink(text: String, on window: NSWindow?, answer: @escaping @MainActor (LinkAnswer) -> Void) -> ShownPrompt {
+        linkPrompts += 1
+        answer(.cancelled)
+        return .gone
+    }
+
+    /// Times the composer's Add Link was asked.
+    private(set) var linkPrompts = 0
+
     /// Records the prompt and answers it, or holds it open.
     func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) -> ShownPrompt {
         personPrompts += 1

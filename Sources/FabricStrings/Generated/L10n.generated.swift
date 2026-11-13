@@ -1400,6 +1400,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Button that applies the link address the user entered.
     case composerLinkApply
 
+    /// Label of the link prompt's field for the words the link shows; it starts with the selected text.
+    case composerLinkText
+
+    /// Label of the link prompt's field for the link's address.
+    case composerLinkAddress
+
+    /// Placeholder of the link prompt's address field.
+    case composerLinkAddressPlaceholder
+
+    /// The link prompt's line when the address can't be used as a link.
+    case composerLinkInvalid
+
     /// Placeholder of the quick switcher's search field.
     case quickSwitcherPlaceholder
 
@@ -5377,6 +5389,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerLinkApply:
             L10nTemplate(segments: [
                 .literal("Add Link"),
+            ])
+        case .composerLinkText:
+            L10nTemplate(segments: [
+                .literal("Text"),
+            ])
+        case .composerLinkAddress:
+            L10nTemplate(segments: [
+                .literal("Link"),
+            ])
+        case .composerLinkAddressPlaceholder:
+            L10nTemplate(segments: [
+                .literal("https://"),
+            ])
+        case .composerLinkInvalid:
+            L10nTemplate(segments: [
+                .literal("Enter a web or email address, such as https://example.org."),
             ])
         case .quickSwitcherPlaceholder:
             L10nTemplate(segments: [
@@ -12203,6 +12231,38 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerLinkApply(resolver: L10nResolver = .main) -> String {
         resolver.render(.composerLinkApply, arguments: [])
+    }
+
+    /// Label of the link prompt's field for the words the link shows; it starts with the selected text.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerLinkText(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerLinkText, arguments: [])
+    }
+
+    /// Label of the link prompt's field for the link's address.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerLinkAddress(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerLinkAddress, arguments: [])
+    }
+
+    /// Placeholder of the link prompt's address field.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerLinkAddressPlaceholder(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerLinkAddressPlaceholder, arguments: [])
+    }
+
+    /// The link prompt's line when the address can't be used as a link.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerLinkInvalid(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerLinkInvalid, arguments: [])
     }
 
     /// Placeholder of the quick switcher's search field.

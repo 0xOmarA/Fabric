@@ -411,13 +411,18 @@ extension ComposerController: ComposerTextViewActions {
         }
     }
 
-    /// The Format menu's Link: asks for the address, then links the range.
+    /// Add Link (the formatting row's cell, Format › Add Link…, ⌘K): asks for the link's words, starting with the
+    /// selected text, and its address, then puts the link in the selection's place, or at the caret when nothing was
+    /// selected.
     package func composer(_ view: ComposerTextView, requestsLinkFor range: NSRange) {
-        prompts?.composerAsksForLink { [weak self] answer in
-            guard let self, case .link(let url) = answer, range.length > 0 else {
+        guard let prompts else {
+            return
+        }
+        prompts.composerAsksForLink(text: view.plainText(in: range)) { [weak self] answer in
+            guard let self, case .link(let url, let text) = answer else {
                 return
             }
-            self.textView.applyLink(url, to: range)
+            self.textView.insertLink(url, text: text, replacing: range)
         }
     }
 }

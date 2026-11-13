@@ -631,9 +631,14 @@ extension RoomPaneController: ComposerPrompting {
         ask("This text is too long to paste. Send it as a file?", confirm: "Send as File", answer: answer)
     }
 
-    /// The address of a link for the selection: cancelled until this window offers the link sheet.
-    package func composerAsksForLink(answer: @escaping @MainActor (LinkAnswer) -> Void) {
-        answer(.cancelled)
+    /// Slack's Add link sheet on the window for the account whose composer asks: the link's words, starting as `text`,
+    /// and its address; cancelled when the pane is not in a window or shows no account.
+    package func composerAsksForLink(text: String, answer: @escaping @MainActor (LinkAnswer) -> Void) {
+        guard let window = hostWindow, let ui = accountUI() else {
+            answer(.cancelled)
+            return
+        }
+        ui.askForLink(text: text, on: window, answer: answer)
     }
 
     /// A yes-or-no sheet on the window for the account whose composer asks (`accountUI`), or a cancellation when the
