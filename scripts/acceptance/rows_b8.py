@@ -245,7 +245,10 @@ def b8(t: Row) -> None:
                 t.wait("a receipt of alice at bob's newest message after Mark as Read",
                        lambda: newest in alice_view.receipts_of(alice.user_id).values(), 20)
             except Fail as failure:
-                raise Fail(f"{failure}; {server_state()}") from None
+                # Known until suite-seams is in the shared app: a test copy is never frontmost, has no main window,
+                # and drops menu commands without a fixed target (defect file b10.md).
+                raise Fail(f"{failure}; {server_state()}; a test copy without a main window drops this command "
+                           f"(b10.md, fix on suite-seams)") from None
             t.wait("the server to count 0 for alice after Mark as Read", lambda: alice_view.notification_count() == 0, 15)
             t.wait(f"the sidebar row of “{name}” to drop its count after Mark as Read",
                    lambda: not sidebar_unread(app, name), 20)
