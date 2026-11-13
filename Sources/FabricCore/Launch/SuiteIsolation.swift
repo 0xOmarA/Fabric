@@ -222,7 +222,7 @@ nonisolated package struct SuiteIsolation: Sendable, Equatable {
 
     /// Logs `refusal` as the process's one line, on `Log.launch` and on standard error, and exits with `EX_CONFIG`.
     package static func refuse(_ refusal: SuiteRefusal) -> Never {
-        Log.launch.fault("refused to start: \(refusal.description, privacy: .public)")
+        Log.launch.fault("refused to start: \(cases: refusal)")
         FileHandle.standardError.write(Data("fabric: refused to start: \(refusal.description)\n".utf8))
         exit(EX_CONFIG)
     }
