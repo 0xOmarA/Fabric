@@ -23,7 +23,9 @@ struct SignInOwnershipTimingTests {
     static let sync = "/_matrix/client/v3/sync"
 
     /// With the sweep held open from launch until after the check, a sign-in made once the app has settled is owned and
-    /// sends its first `/sync` with at most one second of the scene's clock passed.
+    /// sends its first `/sync` with at most one second of the scene's clock passed. The scene rests before the sign-in, as
+    /// in the app, where a person types for seconds: everything the launch started has run or parked before the account
+    /// exists.
     @Test func newAccountIsOwnedAndSyncsWithinASecondWhileThePlaintextSweepRuns() async throws {
         // Arrange
         let release = WakeSignal()
@@ -36,8 +38,6 @@ struct SignInOwnershipTimingTests {
         let signIn = try #require(composition.signIn)
         signIn.model.submitServer(SignInCompositionTests.server)
         await scene.settle { if case .discovering = signIn.model.state { false } else { true } }
-        // As in the app, where a person types for seconds: everything the launch started has run or parked before the
-        // account exists.
         let restedBeforeSignIn = await scene.rest()
         signIn.model.signIn(user: "me", password: "secret")
         await scene.settle { composition.window?.session != nil }
