@@ -11,6 +11,15 @@ internal import Synchronization
 package protocol FreshnessReporting: Sendable {
     /// `account`'s stream now stands as `standing`.
     func report(_ standing: StreamStanding, for account: AccountKey)
+    /// `account`'s room snapshots now stand as `bootstrap` (DC 6.5): the footer says when the server is too slow to send
+    /// them.
+    func report(_ bootstrap: BootstrapStanding, for account: AccountKey)
+}
+
+/// Reporters that draw no footer ignore the snapshots' standing.
+extension FreshnessReporting {
+    /// Discards the report.
+    package func report(_ bootstrap: BootstrapStanding, for account: AccountKey) {}
 }
 
 /// Nobody hears freshness: the roots that draw no list or timeline (the agent, the test host) and runtime tests of
@@ -112,6 +121,11 @@ package final class AccountFreshness: Sendable {
     /// What the facts show now (diagnostics and tests).
     package var shown: ShownFreshness {
         state.withLock { $0.facts.shown }
+    }
+
+    /// The bootstrap job reported `standing`: passed on as it comes, since only the job reports it.
+    package func bootstrapReported(_ standing: BootstrapStanding) {
+        reporting.report(standing, for: account)
     }
 
     /// The engine reported `freshness`.

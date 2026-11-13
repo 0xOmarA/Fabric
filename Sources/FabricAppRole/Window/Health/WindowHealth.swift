@@ -95,6 +95,7 @@ package final class WindowHealth {
         withObservationTracking {
             _ = session.serverNotices.current
             _ = session.listModel.standing
+            _ = session.listModel.bootstrap
         } onChange: { [weak self, weak session] in
             MainActor.assumeIsolated {
                 self?.tasks.onNextTurn { [weak self, weak session] in
@@ -122,7 +123,7 @@ package final class WindowHealth {
         let drawn = Self.drawn(
             tiers: session.health.tiers, restriction: session.health.restriction, notices: session.serverNotices.current.notices,
             dismissedNotices: dismissedNotices, migration: session.migrationProgress, wording: HealthWording(user: session.surface.account.userId),
-            standing: session.listModel.standing, pathOffline: session.health.isOffline)
+            standing: session.listModel.standing, bootstrap: session.listModel.bootstrap, pathOffline: session.health.isOffline)
         card.show(drawn.card)
         let lines = footer.lines
         footer.show(drawn.lines)
@@ -148,10 +149,11 @@ package final class WindowHealth {
     /// up) is "Can't reach example.org · Fabric will keep trying" at once, since the freshness board counted the failures
     /// first (ES 1.3.7), in place of the offline line; no path (`noPath`) adds nothing, the path's own offline line
     /// says it after its 3 s (C36). While the path is gone (`pathOffline`) the list's offline adds nothing either way,
-    /// so the two never show together.
+    /// so the two never show together. A server too slow to send the rooms' details (`bootstrap` `serverSlow`, DC 6.5)
+    /// is a tier-1 line after them, unless the account is restricted.
     package static func drawn(
         tiers: HealthTiers, restriction: RestrictionFact, notices: [ActiveServerNotice], dismissedNotices: Set<EventId>, migration: MigrationProgress,
-        wording: HealthWording, standing: StreamStanding = .answering(.live), pathOffline: Bool = false
+        wording: HealthWording, standing: StreamStanding = .answering(.live), bootstrap: BootstrapStanding = .fetching, pathOffline: Bool = false
     ) -> (card: HealthCard?, lines: [HealthLine], banner: DrawnBanner?) {
         let banner = tiers.lines.lazy.compactMap { fact -> DrawnBanner? in
             guard case .delivery(let problem) = fact, let content = NotificationsBannerContent.of(problem) else {
@@ -163,7 +165,11 @@ package final class WindowHealth {
         let drawn = drawnCardAndLines(
             tiers: tiers, restriction: restriction, notices: notices, dismissedNotices: dismissedNotices, migration: migration, wording: wording,
             except: banner?.fact, standing: unrestricted && !(pathOffline && standing.freshness == .offline) ? standing : .answering(.live))
-        return (drawn.card, drawn.lines, banner)
+        var lines = drawn.lines
+        if unrestricted, case .serverSlow = bootstrap {
+            lines.append(HealthLine.snapshotsSlow(wording))
+        }
+        return (drawn.card, lines, banner)
     }
 
     /// The card and the lines of the facts but `banner`'s.

@@ -55,6 +55,25 @@ nonisolated package final class FreshnessBoard: FreshnessReporting {
         }
     }
 
+    /// The standing of `account`'s room snapshots; `fetching` until the bootstrap job reports otherwise.
+    package func bootstrap(of account: AccountKey) -> BootstrapStanding {
+        state.withLock { $0.bootstrap[account] ?? .fetching }
+    }
+
+    /// Records `bootstrap` for `account` and wakes its watchers.
+    package func report(_ bootstrap: BootstrapStanding, for account: AccountKey) {
+        let watchers = state.withLock { state -> [TrackedStream<Void>.Continuation] in
+            guard state.bootstrap[account, default: .fetching] != bootstrap else {
+                return []
+            }
+            state.bootstrap[account] = bootstrap
+            return Array(state.watchers[account, default: [:]].values)
+        }
+        for watcher in watchers {
+            watcher.yield(())
+        }
+    }
+
     /// Records what `stored`, `account`'s store, alone shows (`neverLoaded`, or `catchingUp` since the commit it was read
     /// at), only while nothing was recorded for the account: the composition's seed when it opens the account's
     /// session, so a session opened after the account's runtime reported (a second account, a sign-in while the runtime
@@ -98,6 +117,8 @@ nonisolated package final class FreshnessBoard: FreshnessReporting {
 nonisolated private struct BoardState: Sendable {
     /// The reported standing per account.
     var reported: [AccountKey: StreamStanding] = [:]
+    /// The reported standing of the room snapshots per account.
+    var bootstrap: [AccountKey: BootstrapStanding] = [:]
     /// Watchers per account by number.
     var watchers: [AccountKey: [UInt64: TrackedStream<Void>.Continuation]] = [:]
     /// The number of the last watcher.

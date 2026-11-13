@@ -39,6 +39,8 @@ package final class RoomListModel: Observable {
     private var storedFreshness: StreamFreshness
     /// The standing the freshness comes from.
     private var storedStanding: StreamStanding
+    /// The standing of the room snapshots.
+    private var storedBootstrap: BootstrapStanding
 
     /// The list of `own`'s account, read through `reader` and refreshed by `feed`'s commits at `scheduler`'s frames.
     package init(
@@ -52,6 +54,7 @@ package final class RoomListModel: Observable {
         let standing = board.standing(of: account)
         storedStanding = standing
         storedFreshness = standing.freshness
+        storedBootstrap = board.bootstrap(of: account)
         query = LiveQuery(
             definition: RoomListDefinition(own: own),
             parameters: RoomListParameters(filter: .all, rows: .roomListFirstPage, locale: locale), reader: reader,
@@ -84,6 +87,13 @@ package final class RoomListModel: Observable {
     package var standing: StreamStanding {
         registrar.access(self, keyPath: \.standing)
         return storedStanding
+    }
+
+    /// The standing of the account's room snapshots (DC 6.5), which the footer words when the server is too slow to send
+    /// them.
+    package var bootstrap: BootstrapStanding {
+        registrar.access(self, keyPath: \.bootstrap)
+        return storedBootstrap
     }
 
     /// The current filter.
@@ -149,6 +159,12 @@ package final class RoomListModel: Observable {
 
     /// Shows the board's standing and freshness when they changed.
     private func refreshFreshness() {
+        let bootstrap = board.bootstrap(of: account)
+        if bootstrap != storedBootstrap {
+            registrar.withMutation(of: self, keyPath: \.bootstrap) {
+                storedBootstrap = bootstrap
+            }
+        }
         let standing = board.standing(of: account)
         guard standing != storedStanding else {
             return
