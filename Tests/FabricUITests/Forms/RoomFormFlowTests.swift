@@ -169,8 +169,10 @@ struct RoomFormFlowTests {
 
     /// Step 3 with the People field holding the keyboard, as the sheet leaves it: a Matrix ID entered there and then
     /// Create invites that person, whether it was typed (the field editor's text) or set through Accessibility (a value
-    /// VoiceOver, Voice Control or a password manager's fill sets on the field, which must reach the field editor too,
-    /// or the editor writes its old empty text back when editing ends and Create finds no one to invite).
+    /// VoiceOver, Voice Control or a password manager's fill sets on the field). While a field has the keyboard AppKit
+    /// keeps its text in the window's field editor, which an assistive application sees as well as the field: a value
+    /// set on the field alone left the two disagreeing (the field read the ID, the editor nothing), and the editor wrote
+    /// its empty text back when editing ended, so Create found no one to invite.
     @Test(arguments: [PeopleEntry.typed, .setThroughAccessibility])
     func aMatrixIDEnteredInThePeopleFieldIsInvited(_ entry: PeopleEntry) async throws {
         // Arrange
@@ -190,6 +192,8 @@ struct RoomFormFlowTests {
         let input = try #require(sheet.picker?.field.input)
         window.makeFirstResponder(input)
         let editing = input.currentEditor() != nil
+        let fields = AccessibilityAudit.audit(window.contentView).elements.filter { $0.label == FormsCopy.peoplePlaceholder }
+        let views = Self.views(of: PeopleTokenField.self, in: window.contentView ?? sheet.view).count
 
         // Act
         switch entry {
@@ -198,6 +202,7 @@ struct RoomFormFlowTests {
         case .setThroughAccessibility:
             input.setAccessibilityValue(Self.bob.rawValue)
         }
+        let edited = input.currentEditor()?.string
         window.makeFirstResponder(nil)
         let shown = input.stringValue
         sheet.createPressed()
@@ -206,7 +211,45 @@ struct RoomFormFlowTests {
 
         // Assert
         #expect(editing)
+        #expect(fields.count == 1 && views == 1, "the window holds \(views) People fields, \(fields.count) read: \(fields.map(\.path))")
+        #expect(edited == Self.bob.rawValue, "the field editor, which holds the field's text while it has the keyboard, kept \(edited ?? "nothing")")
         #expect(shown == Self.bob.rawValue)
+        #expect(specs.values.map(\.invitees) == [[Self.bob]])
+    }
+
+    /// Step 3 drawn again while a Matrix ID is typed but not yet a chip (the model moved to another state, the co-creator
+    /// line came or went) keeps the same People field with what it holds, so the ID typed is still invited: a rebuilt step
+    /// with a fresh field had dropped it, and had left an earlier copy that an assistive application could fill instead.
+    @Test func stepThreeDrawnAgainKeepsTheFieldAndWhatItHolds() async throws {
+        // Arrange
+        let specs = Recorded<CreateRoomSpec>()
+        var script = ScriptedRoomGateways.Script()
+        script.create = { spec in
+            specs.append(spec)
+            return .created(Self.room)
+        }
+        let model = CreateRoomModel(creator: ScriptedRoomGateways(script), offer: .plainRoomsOnly, time: ManualTimeSource().timeSource)
+        let sheet = CreateRoomSheetController(model: model)
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 520, height: 400), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = sheet
+        sheet.next()
+        sheet.next()
+        let before = try #require(sheet.picker?.field.input)
+        window.makeFirstResponder(before)
+        before.currentEditor()?.insertText(Self.bob.rawValue)
+
+        // Act
+        sheet.showStep(3)
+        let after = sheet.picker?.field.input
+        let fields = Self.views(of: PeopleTokenField.self, in: window.contentView ?? sheet.view).count
+        sheet.createPressed()
+        await model.settled()
+        window.close()
+
+        // Assert
+        #expect(after === before)
+        #expect(fields == 1)
         #expect(specs.values.map(\.invitees) == [[Self.bob]])
     }
 
