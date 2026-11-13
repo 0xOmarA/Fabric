@@ -167,7 +167,7 @@ final class CapabilityApp {
             frames: frames, presentation: .offscreen(surfaces), exporter: NoLogExport(), chooser: files,
             activator: RecordedActivations(), recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource),
             locale: Locale(identifier: "en_US_POSIX"), webSessions: browser, prompts: prompts, preferences: MemoryWindowPreferences(),
-            calls: calls, systemSettings: RecordedSettingsPanes(), timeZone: SystemTimeZone(center: NotificationCenter(), current: { .gmt }),
+            calls: calls, systemSettings: RecordedSettingsPanes(), timeZone: SystemTimeZone(center: mac.zone.center, current: { [zone = mac.zone] in zone.current }),
             appActivity: ActiveApplication(), poster: announcements, screenReader: VoiceOverRunning(), agentHelperPath: Self.agentHelperPath,
             displayOptions: .fixed(display), sounds: SilentAlertSounds(), capture: .silent())
         self.parts = parts
