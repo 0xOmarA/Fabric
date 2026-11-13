@@ -1,4 +1,5 @@
 import FabricAppRole
+import FabricRuntime
 import FabricTestHarness
 import FabricUI
 import Foundation
@@ -79,13 +80,14 @@ final class CapabilityScenario {
         try closed.get()
     }
 
-    /// Launches the app as it ships on the scenario's server (`CapabilityApp.launch(on:mac:calls:display:)`), on `mac`
-    /// (a Mac of its own by default), its calls over `calls`' media, drawing with the accessibility display settings
-    /// `display`.
+    /// Launches the app as it ships on the scenario's server (`CapabilityApp.launch(on:mac:calls:display:location:)`), on
+    /// `mac` (a Mac of its own by default), its calls over `calls`' media, drawing with the accessibility display settings
+    /// `display`, reading positions from `location` (a stand-in: a test never asks macOS for one).
     func launchApp(
-        on mac: CapabilityMac? = nil, calls: any CallMediaMaking = RefusingCallMedia(), display: DisplayOptions = .standard
+        on mac: CapabilityMac? = nil, calls: any CallMediaMaking = RefusingCallMedia(), display: DisplayOptions = .standard,
+        location: any LocationSource = FixedLocationSource(.refused(.restricted))
     ) async throws -> CapabilityApp {
-        let app = try await CapabilityApp.launch(on: server, mac: mac, calls: calls, display: display)
+        let app = try await CapabilityApp.launch(on: server, mac: mac, calls: calls, display: display, location: location)
         apps.append(app)
         return app
     }

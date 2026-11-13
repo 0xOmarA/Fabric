@@ -108,11 +108,11 @@ final class CapabilityApp {
     /// them, or a `TestSheet` the test ends as the person in the sheet would.
     static func launch(
         on server: CapabilityServer, mac: CapabilityMac? = nil, calls: any CallMediaMaking = RefusingCallMedia(), display: DisplayOptions = .standard,
-        browser: any WebAuthSessionStarting = RecordedBrowser()
+        browser: any WebAuthSessionStarting = RecordedBrowser(), location: any LocationSource = FixedLocationSource(.refused(.restricted))
     ) async throws -> CapabilityApp {
         let listener = try await server.openListener()
         let app = try CapabilityApp(
-            server: server, listener: listener, mac: try mac ?? CapabilityMac(), calls: calls, display: display, browser: browser)
+            server: server, listener: listener, mac: try mac ?? CapabilityMac(), calls: calls, display: display, browser: browser, location: location)
         try await server.join(app.host, through: listener)
         return app
     }
@@ -121,7 +121,7 @@ final class CapabilityApp {
     /// clock.
     private init(
         server: CapabilityServer, listener: FaultProxy, mac: CapabilityMac, calls: any CallMediaMaking, display: DisplayOptions,
-        browser: any WebAuthSessionStarting
+        browser: any WebAuthSessionStarting, location: any LocationSource
     ) throws {
         self.server = server
         self.mac = mac
@@ -138,7 +138,7 @@ final class CapabilityApp {
             presenter: RecordingPresenter(center: mac.notifications, build: build, label: "app"), platformSignals: mac.signals.app,
             systemEvents: NoSystemEvents(), inputIdle: RecentInput(), host: FixedHost(), build: build, probe: mac.probe,
             registration: mac.registration, migrations: .current, time: time.timeSource, syncJitter: .none,
-            location: FixedLocationSource(.refused(.restricted)), census: census)
+            location: location, census: census)
         self.system = system
         let frames = HandFrames()
         self.frames = frames
