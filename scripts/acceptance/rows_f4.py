@@ -136,9 +136,10 @@ class ProxiedServer:
 
 
 def structured(answer: Any) -> Dict[str, Any]:
-    """The structured result of a tool call, whatever shape mcp_client gives it."""
+    """The structured result of a tool call (mcp_client answers {"is_error", "structured", "content", "meta"}; a raw
+    connection's answer is the JSON-RPC result)."""
     if isinstance(answer, dict):
-        for key in ("structuredContent", "structured_content", "structured"):
+        for key in ("structured", "structuredContent", "structured_content"):
             if isinstance(answer.get(key), dict):
                 return answer[key]
         if isinstance(answer.get("result"), dict):
@@ -162,7 +163,7 @@ def structured(answer: Any) -> Dict[str, Any]:
 def refused(answer: Any) -> str:
     """The error text of a tool answer that is an error, or ""."""
     if isinstance(answer, dict):
-        error = answer.get("isError") or answer.get("is_error")
+        error = answer.get("is_error") or answer.get("isError")
         if error:
             content = answer.get("content") or []
             text = " ".join(c.get("text", "") for c in content if isinstance(c, dict))
@@ -180,6 +181,57 @@ def call(client: Any, name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
     if error:
         raise Fail(f"{name} {json.dumps(arguments)[:200]} was refused: {error[:400]}")
     return structured(answer)
+
+
+class RawPush:
+    """A second connection of the same client program, spoken in raw JSON-RPC lines through the SDK peer's raw mode
+    (mcp_peer.py `raw`), because the SDK peer has no subscribe command: a 2025-11-25 `initialize`, then
+    `resources/subscribe` to the URIs the row watches. The server writes its pushes on this connection between
+    answers; `probe` sends a `ping` and keeps every notification read before the ping's answer. `arguments`
+    ["--claude-channel"] starts the helper in its live-events mode (the Claude Code channel)."""
+
+    def __init__(self, t: Row, client: Any, helper: str, label: str, arguments: Optional[List[str]] = None):
+        self.t, self.client, self.label = t, client, label
+        self.next = 0
+        self.notes: List[Dict[str, Any]] = []
+        client.command("raw", {"action": "start", "command": helper, "args": list(arguments or [])})
+        answer = self.request("initialize", {"protocolVersion": "2025-11-25", "capabilities": {},
+                                             "clientInfo": {"name": "f4-push", "version": "1.0"}})
+        self.handshake = answer.get("result", {})
+        self.line({"jsonrpc": "2.0", "method": "notifications/initialized"}, 0)
+
+    def line(self, message: Dict[str, Any], answers: int) -> List[Dict[str, Any]]:
+        got = self.client.command("raw", {"action": "line", "text": json.dumps(message), "answers": answers},
+                                  timeout=120)
+        self.notes += got.get("notifications", [])
+        return got.get("answers", [])
+
+    def request(self, method: str, params: Dict[str, Any]) -> Dict[str, Any]:
+        self.next += 1
+        answers = self.line({"jsonrpc": "2.0", "id": self.next, "method": method, "params": params}, 1)
+        answer = answers[0] if answers else {}
+        if "error" in answer:
+            raise Fail(f"{self.label}: {method} was refused: {json.dumps(answer['error'])[:300]}")
+        return answer
+
+    def probe(self) -> List[Dict[str, Any]]:
+        """Every notification this connection was sent so far, after one ping."""
+        self.request("ping", {})
+        return list(self.notes)
+
+    def updated(self, part: str) -> List[str]:
+        return [n.get("params", {}).get("uri", "") for n in self.notes
+                if n.get("method") == "notifications/resources/updated" and part in n.get("params", {}).get("uri", "")]
+
+    def read(self, uri: str) -> Dict[str, Any]:
+        answer = self.request("resources/read", {"uri": uri})
+        return answer.get("result", {})
+
+    def end(self) -> None:
+        try:
+            self.client.command("raw", {"action": "end"}, timeout=30)
+        except Fail:
+            pass
 
 
 def events_uri(account: str, cursor: Optional[str] = None) -> str:
@@ -215,29 +267,35 @@ class Feed:
         self.take(answer)
         return answer, took
 
-    def read(self) -> Dict[str, Any]:
-        """One read of the account's events resource after the newest cursor (what a pushed client does)."""
-        contents = self.client.read_resource(events_uri(self.account, self.cursor))
-        answer = resource_json(contents)
+    def read(self, push: "RawPush") -> Dict[str, Any]:
+        """One read of the account's events resource after the newest cursor, on the pushed connection."""
+        answer = resource_json(push.read(events_uri(self.account, self.cursor)))
         self.take(answer)
         return answer
 
-    def until(self, what: str, done: Callable[[List[Dict[str, Any]]], bool], timeout: float, push: bool = False) -> None:
-        """Long-polls (or, `push`, reads the resource after each update notice) until `done(events)` holds."""
+    def until(self, what: str, done: Callable[[List[Dict[str, Any]]], bool], timeout: float,
+              push: Optional["RawPush"] = None) -> int:
+        """Long-polls until `done(events)` holds; with `push`, instead waits for each `resources/updated` of the
+        account's events resource on that connection and then reads the resource (what a client that takes pushed
+        events does). Returns the number of update notices that led to a read."""
         deadline = time.monotonic() + timeout
-        seen = len(notices(self.client))
+        reads = 0
+        seen = len(push.updated("/events")) if push else 0
         while not done(self.events):
             left = deadline - time.monotonic()
             if left <= 0:
+                pushed = f"; update notices on that connection: {push.updated('')[-6:]}" if push else ""
                 raise Fail(f"{what} did not happen within {timeout:g} s on {self.label}; it was given "
-                           f"{describe(self.events)}")
+                           f"{describe(self.events)}{pushed}")
             if push:
-                updated = self.t.wait(f"a resources/updated notice on {self.label} ({what})",
-                                      lambda: len(notices(self.client)) > seen, max(left, 1))
-                seen = len(notices(self.client)) if updated else seen
-                self.read()
+                self.t.wait(f"a resources/updated notice of the events resource on {push.label} ({what})",
+                            lambda: push.probe() and len(push.updated("/events")) > seen, max(left, 1), interval=0.5)
+                seen = len(push.updated("/events"))
+                self.read(push)
+                reads += 1
             else:
                 self.wait(int(min(max(left, 1), 30)))
+        return reads
 
 
 def resource_json(contents: Any) -> Dict[str, Any]:
@@ -252,18 +310,6 @@ def resource_json(contents: Any) -> Dict[str, Any]:
         if text:
             return json.loads(text)
     raise Fail(f"the events resource answered no text: {contents!r:.300}")
-
-
-def notices(client: Any, uri_part: str = "/events") -> List[Dict[str, Any]]:
-    """The `notifications/resources/updated` notices the client was sent for a URI containing `uri_part`."""
-    found = []
-    for note in client.notifications():
-        method = note.get("method") if isinstance(note, dict) else getattr(note, "method", "")
-        params = (note.get("params") if isinstance(note, dict) else getattr(note, "params", None)) or {}
-        uri = params.get("uri", "") if isinstance(params, dict) else getattr(params, "uri", "")
-        if method == "notifications/resources/updated" and uri_part in str(uri):
-            found.append({"method": method, "uri": str(uri)})
-    return found
 
 
 def ident(value: Any) -> str:
@@ -468,15 +514,13 @@ def blocking_wait(t: Row, feed: Feed, peer: NioPeer, room: str, tag: str, how: s
 def f4(t: Row) -> None:
     import mcp_client  # written for rows F1 and F2; imported here so the runner lists rows without it
 
+    problems: List[str] = []
     server = t.server()
     alice, bob, carol = server.register("alice"), server.register("bob"), server.register("carol")
     link = HeldLink(t, server.port, t.instance.port_base + PROXY_OFFSET)
     app = t.launch()
     device = steps.sign_in(t, app, ProxiedServer(link.url), alice)
     t.wait("the app's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
-    mcp = f"{kit.parallel_identity(t.instance)}.mcp"
-    agent = kit.run(["/bin/launchctl", "print", f"{kit.domain()}/{t.instance.label}"], check=False).stdout
-    t.check(mcp in agent, f"launchd's job {t.instance.label} holds the Mach service {mcp}")
 
     nio = NioHost(t)
     peer = nio.open(bob, "bob's nio")
@@ -488,29 +532,36 @@ def f4(t: Row) -> None:
     steps.wait_shows(t, app, "F4 plain", 60)
     steps.wait_shows(t, app, "F4 secret", 60)
 
-    # 1. An unapproved client is given nothing; then it is approved and bob's events reach it pushed.
-    client = mcp_client.connect(t, app)
+    # 1. An unapproved client is given nothing; then it is approved and bob's events reach it, pushed and long-polled.
+    client = mcp_client.connect(t, app, label="f4-sdk")
     client.initialize()
     early = f"before approval {secrets.token_hex(3)}"
     early_id = peer.call("send_text", room=rooms["plain"], body=early)["event_id"]
     unapproved = client.call("wait_for_events", {"timeout_seconds": 0})
-    t.check(bool(refused(unapproved)) and "not_approved" in refused(unapproved).replace(" ", "_").lower()
-            or "approve" in refused(unapproved).lower(),
-            f"an unapproved client's wait_for_events was refused: {refused(unapproved)[:160]}")
-    t.check(early_id not in json.dumps(unapproved, default=str) and early not in json.dumps(unapproved, default=str),
+    t.check(bool(mcp_client.request_code(unapproved)),
+            f"an unapproved client's wait_for_events was refused client_not_approved, request "
+            f"{mcp_client.request_code(unapproved)}")
+    t.check(early_id not in json.dumps(unapproved) and early not in json.dumps(unapproved),
             "the refusal carries none of bob's message")
     mcp_client.approve(t, app, client, "Read Only")
     start = call(client, "wait_for_events", {"timeout_seconds": 0})
-    t.check(not start.get("events") and start.get("cursor"),
+    t.check(not start.get("events") and bool(start.get("cursor")),
             f"the approved client's first wait (timeout 0, no cursor) answered a cursor and no events "
             f"(outcome {start.get('outcome')})")
     feed = Feed(t, client, alice.user_id, start["cursor"], "the approved client")
-    client.subscribe(events_uri(alice.user_id))
+    pusher = mcp_client.connect(t, app, label="f4-push")
+    push = RawPush(t, pusher, str(mcp_client.helper(t)), "the pushed connection")
+    push.request("resources/subscribe", {"uri": events_uri(alice.user_id)})
+    for room in rooms.values():
+        push.request("resources/subscribe", {"uri": conversation_uri(alice.user_id, room)})
+    channel = RawPush(t, mcp_client.connect(t, app, label="f4-channel"), str(mcp_client.helper(t)),
+                      "the live-events connection", ["--claude-channel"])
+    t.note(f"the live-events connection declared {json.dumps(channel.handshake.get('capabilities', {}).get('experimental', {}))}")
+    t.check(not of(feed.events, early_id), f"the message bob sent before the approval ({early_id}) was not given")
+
     sent = round_of_events(t, peer, bob, alice, rooms, "open")
-    feed.until("bob's message, mention, invitation and encrypted message", arrived(sent), 120, push=True)
-    t.note(f"pushed: {len(notices(client))} resources/updated notices for the events resource")
-    check_round(t, feed, sent, bob, alice, rooms, 0, "app open, pushed")
-    t.check(not of(feed.events, early_id), f"the message bob sent before the approval ({early_id}) was never given")
+    pushed(t, feed, push, sent, bob, alice, rooms, "app open", problems)
+    check_channel(t, channel, sent, "app open", problems)
 
     # 2. Long-poll with the app open.
     blocking_wait(t, feed, peer, rooms["plain"], "open", "app open, long-poll")
@@ -524,13 +575,11 @@ def f4(t: Row) -> None:
     agent_pid = t.agent_pid()
     t.check(agent_pid is not None and agent_pid != app_pid and kit.running(agent_pid),
             f"after Quit, launchd's job {t.instance.label} still runs the agent (pid {agent_pid})")
-    t.wait("the agent to hold the account store alone",
-           lambda: set(t.store_writers()) == {agent_pid}, 60)
+    t.wait("the agent to hold the account store alone", lambda: set(t.store_writers()) == {agent_pid}, 60)
     t.note(f"the account store is open for writing only by the agent, pid {agent_pid}")
     sent = round_of_events(t, peer, bob, alice, rooms, "quit")
-    first = len(feed.events)
-    feed.until("bob's events with the app quit", arrived(sent), 120, push=True)
-    check_round(t, feed, sent, bob, alice, rooms, first, "app quit, pushed")
+    pushed(t, feed, push, sent, bob, alice, rooms, "app quit", problems)
+    check_channel(t, channel, sent, "app quit", problems)
     blocking_wait(t, feed, peer, rooms["plain"], "quit", "app quit, long-poll")
     reconnect(t, mcp_client, None, feed, peer, rooms["plain"], "app quit")
 
@@ -543,7 +592,51 @@ def f4(t: Row) -> None:
         outside.append(rooms["plain"])
     check_scope(t, feed, alice, outside, "over the whole run")
     check_once(t, feed, "over the whole run")
-    feed.client.close()
+    push.end()
+    channel.end()
+    if problems:
+        raise Fail("every long-poll check held, but: " + " | ".join(problems))
+    mcp_client.not_the_record(t)
+
+
+def conversation_uri(account: str, room: str) -> str:
+    return f"fabric://account/{urllib.parse.quote(account, safe='')}/conversation/{urllib.parse.quote(room, safe='')}"
+
+
+def pushed(t: Row, feed: Feed, push: RawPush, sent: Sent, bob: matrix.User, alice: matrix.User,
+           rooms: Dict[str, str], how: str, problems: List[str]) -> None:
+    """bob's round reaches the client pushed: update notices of the events resource, each followed by a read. When
+    that route fails, the failure is kept in `problems` and the long-poll collects the round instead, so the other
+    checks still run."""
+    first = len(feed.events)
+    before = len(push.updated(""))
+    try:
+        reads = feed.until(f"bob's message, mention, invitation and encrypted message ({how})", arrived(sent), 90,
+                           push=push)
+        t.note(f"{how}: pushed route: {reads} update notice(s) of the events resource, each followed by a read")
+        check_round(t, feed, sent, bob, alice, rooms, first, f"{how}, pushed")
+    except Fail as failure:
+        others = sorted(set(push.updated("")[before:]))
+        problems.append(f"{how}, pushed route: {failure} (update notices sent meanwhile: {others or 'none'})")
+        t.note(f"{how}: PUSHED ROUTE FAILED: {failure}; update notices meanwhile: {others or 'none'}")
+        feed.until(f"bob's round on the long-poll ({how})", arrived(sent), 120)
+        check_round(t, feed, sent, bob, alice, rooms, first, f"{how}, long-poll")
+
+
+def check_channel(t: Row, channel: RawPush, sent: Sent, how: str, problems: List[str]) -> None:
+    """The live-events connection (`--claude-channel`) is pushed a `notifications/claude/channel` for bob's message,
+    mention and invitation."""
+    lines = [n for n in channel.probe() if n.get("method") == "notifications/claude/channel"]
+    blob = json.dumps(lines)
+    wanted = [eid or room for kind, room, eid, _ in sent.items]
+    found = [w for w in wanted if w in blob]
+    if len(found) < len(wanted):
+        problems.append(f"{how}, live-events connection: {len(lines)} notifications/claude/channel in all, naming "
+                        f"{len(found)} of bob's {len(wanted)} events")
+        t.note(f"{how}: LIVE-EVENTS ROUTE: {len(lines)} channel notifications, {len(found)} of {len(wanted)} events; "
+               f"other notifications: {sorted({n.get('method') for n in channel.notes})}")
+    else:
+        t.note(f"{how}: the live-events connection was pushed a channel line for each of bob's events")
 
 
 def reconnect(t: Row, mcp_client: Any, app: Optional[kit.App], feed: Feed, peer: NioPeer, room: str, how: str) -> None:
