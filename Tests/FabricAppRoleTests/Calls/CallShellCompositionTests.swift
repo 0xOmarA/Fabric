@@ -2,6 +2,7 @@ import AppKit
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricPresentation
 import FabricProtocol
 import FabricRuntime
 import FabricTestScratchTesting
@@ -366,6 +367,7 @@ struct CallShellCompositionTests {
         let list = open.window.shell.split.view.convert(open.window.shell.split.view.bounds, to: nil)
         let top = lines > 0 ? footer.convert(footer.bounds, to: nil).maxY : list.minY
         await board.report(.problem(.loginItemNeedsApproval), from: .poster, account: open.account.key)
+        await open.scene.time.advance(by: DeliveryNoticeHold.settle)
         await open.scene.settle { footer.lines.count > lines }
         open.window.shell.view.layoutSubtreeIfNeeded()
         let moved = window.convertPoint(fromScreen: panel.panel.frame.origin)
