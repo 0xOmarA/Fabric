@@ -143,7 +143,7 @@ extension MainWindowController {
         }
         var next = page.content
         if case .named(let name) = stored.name {
-            next = next.with(name: name.revealForDisplay())
+            next = next.with(name: MenuText.name(name))
         }
         if let uri = stored.photo.uri {
             requestProfilePhoto(uri, in: session)
