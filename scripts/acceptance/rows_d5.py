@@ -12,11 +12,13 @@ What checks it from outside the app:
   each backed-up Megolm session is imported into vodozemac and must decrypt the sender's event as the server holds it;
 - restore is judged by the window of a second Mac on a fresh data folder, whose old messages are unreadable until the
   recovery key is entered and then show their text, while the first Mac is not running and so cannot share keys;
-- the unified log of every process of the row's bundle copy is scanned for the recovery key, the secret-storage key,
+- the unified log of the row's app processes (by process id) is scanned for the recovery key, the secret-storage key,
   the backup key, every backed-up session key, the export passphrase typed, the password and the message texts.
 
 Weak points: the secret-storage cipher and recovery-key codec are this repository's reading of the spec (level L3); a
-misreading Fabric shares would pass. The backup and Megolm checks are vodozemac's own code. Export and import cannot be
+misreading Fabric shares would pass. The backup and Megolm checks are vodozemac's own code. The log scan leaves out
+Apple's connection-level subsystems (network, CFNetwork, xpc, runningboard) to keep the stream small, and sees only
+what the stream delivered (the app's private values are redacted there, as on any Mac). Export and import cannot be
 driven at all: the suite bundle has no way to choose a file other than the system save and open panels.
 """
 
@@ -370,15 +372,16 @@ def close_settings(t: Row, app: kit.App) -> None:
 
 
 def log_leaks(t: Row, watch: kit.LogWatch, words: List[str]) -> List[str]:
-    """Unified log entries of every process of the row's bundle copy, streamed live from before the first launch (info
-    and debug entries live only in memory, so a `log show` at the end misses them), and those `log show` still has,
-    that contain any of `words`. Fails when the stream caught nothing at all, so the scan is never vacuous."""
+    """Unified log entries of the row's own app processes, picked by process id (the log labels every test copy with
+    the path of whichever copy it saw first), streamed live from before the first launch (info and debug entries live
+    only in memory, so a `log show` at the end misses them), that contain any of `words`. Fails when the stream caught
+    nothing of those processes, so the scan is never vacuous."""
     words = [w for w in words if w]
-    streamed = watch.matching(lambda e: "eventMessage" in e)
-    shown = t.log(f'processImagePath BEGINSWITH "{t.bundle}"')
-    t.check(len(streamed) > 0, f"the live log stream caught {len(streamed)} entries of the row's bundle copy "
-                               f"({len(shown)} more still in the store)")
-    return [f"[{e.get('category')}] {e.get('eventMessage', '')[:160]}" for e in streamed + shown
+    pids = {app.pid for app in t.apps}
+    streamed = watch.matching(lambda e: "eventMessage" in e and e.get("processID") in pids)
+    t.check(len(streamed) > 0, f"the live log stream caught {len(streamed)} entries of the row's app processes "
+                               f"(pids {sorted(pids)})")
+    return [f"[{e.get('category')}] {e.get('eventMessage', '')[:160]}" for e in streamed
             if any(w in e.get("eventMessage", "") for w in words)]
 
 
@@ -444,7 +447,8 @@ def d5_steps(t: Row) -> None:
     texts: List[str] = []
     key_material: List[str] = []
 
-    watch = t.watch_log(f'processImagePath BEGINSWITH "{t.bundle}"')
+    watch = t.watch_log('process == "Fabric" AND NOT (subsystem IN {"com.apple.network", "com.apple.CFNetwork", '
+                        '"com.apple.xpc", "com.apple.runningboard"})')
     app = t.launch(agent=False)
     mac = steps.sign_in(t, app, server, alice)
     t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, mac), 90)
@@ -623,7 +627,7 @@ def d5_steps(t: Row) -> None:
     t.check(not unreadable_rows(second_mac), "no message of the room shows as unreadable any more")
 
     leaks = log_leaks(t, watch, key_material + texts + [passphrase, alice.password])
-    t.check(not leaks, f"the unified log of the row's bundle copy holds none of: the recovery key, the secret-storage "
+    t.check(not leaks, f"the unified log of the row's app processes holds none of: the recovery key, the secret-storage "
                        f"key, the backup key, the {opened} backed-up session keys, the export passphrase, the password "
                        f"or the message texts" + (f": LEAKED {leaks[:3]}" if leaks else ""))
 
