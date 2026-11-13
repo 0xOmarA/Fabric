@@ -2681,6 +2681,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The VoiceOver action of a rich reply that scrolls to the message it answers (DESIGN.md 3.9, C52).
     case actionsShowOriginal
 
+    /// The VoiceOver action of a message that opens its sender's profile, as a click on their picture or name does (DESIGN.md 3.13.3).
+    case actionsShowProfile
+
     /// A reply quote whose original came from a device its owner has not verified (DESIGN.md C52).
     case actionsQuoteUnverified
 
@@ -7932,6 +7935,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .actionsShowOriginal:
             L10nTemplate(segments: [
                 .literal("Show Original"),
+            ])
+        case .actionsShowProfile:
+            L10nTemplate(segments: [
+                .literal("Show Profile"),
             ])
         case .actionsQuoteUnverified:
             L10nTemplate(segments: [
@@ -17608,6 +17615,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionsShowOriginal(resolver: L10nResolver = .main) -> String {
         resolver.render(.actionsShowOriginal, arguments: [])
+    }
+
+    /// The VoiceOver action of a message that opens its sender's profile, as a click on their picture or name does (DESIGN.md 3.13.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsShowProfile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsShowProfile, arguments: [])
     }
 
     /// A reply quote whose original came from a device its owner has not verified (DESIGN.md C52).

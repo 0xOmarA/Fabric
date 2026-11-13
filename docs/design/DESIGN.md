@@ -4333,9 +4333,14 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   is weather, 3.21). Then, 6 pt after the name, the time in 12 pt `metaText`
   with tabular figures in the locale's short time style ("9:44 AM"). Then,
   8 pt after the time, the reply context [C52] when the message is a rich
-  reply. Then, 6 pt after, the badge slot (encryption marks, below). The
-  avatar and the name are one button that opens the person's profile card
-  [S13] in [C66]'s frame; it is not a separate VoiceOver stop.
+  reply. Then, 6 pt after, the badge slot (encryption marks, below). A
+  click on the avatar or the name opens the person's profile card [S13] in
+  [C66]'s frame where it was clicked (`SenderTargetView`, a target over each
+  that takes the click itself); over either the pointer is
+  the pointing hand and the name is underlined while hovered, by the shared
+  `PointerCursor` and `PointerHover`. Neither is a separate VoiceOver stop:
+  every message, a continuation too, offers the action Show Profile, which
+  opens the person page in the profile panel.
 - Times. The name-row time is always shown. A continuation row shows its
   time in the gutter, 10.5 pt `metaText` tabular, right-aligned to the
   avatar column's trailing edge and baseline-aligned with its first line,
@@ -9822,7 +9827,9 @@ Rows and runs:
 - Own messages are ordinary rows under the account's own name and avatar. There is no own-side layout and no own
   colour in any room. Names are never coloured per person (D22 kept); the monogram tile carries the colour (2.11 part
   1, from the Matrix ID).
-- A click on a run's avatar or name opens the person's profile card [S13].
+- A click on a run's avatar or name opens the person's profile card [S13]; the card's Message opens the one-to-one
+  conversation (3.13.3), View Profile the person page. Checks: `clickOnThePictureOrTheNameOpensTheSendersProfile`,
+  `showProfileActionOpensTheSendersProfile`.
 - Checks: `runsGroupWithinTheRunInterval` [C40]; `shieldedMessageStartsARun` (a run of three where the second message
   draws `exclamationmark.shield`: the second shows its name row and the shield, the third continues it).
 

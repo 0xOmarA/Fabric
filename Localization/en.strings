@@ -2916,6 +2916,9 @@
 /* The VoiceOver action of a rich reply that scrolls to the message it answers (DESIGN.md 3.9, C52). */
 "actionsShowOriginal" = "Show Original";
 
+/* The VoiceOver action of a message that opens its sender's profile, as a click on their picture or name does (DESIGN.md 3.13.3). */
+"actionsShowProfile" = "Show Profile";
+
 /* A reply quote whose original came from a device its owner has not verified (DESIGN.md C52). */
 /* @args name:user */
 "actionsQuoteUnverified" = "Sent from a device %1$@ hasn't verified";
