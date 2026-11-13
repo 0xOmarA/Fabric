@@ -104,8 +104,12 @@ package actor AgentRegistrar {
     }
 
     /// Runs steps 1 to 7 once, after any pass already running, and returns the state reached; when a pass that started
-    /// after this call arrived has ended meanwhile, its state is the answer and no pass runs again.
+    /// after this call arrived has ended meanwhile, its state is the answer and no pass runs again. A call whose task is
+    /// already cancelled (the app quits) ends with `cancelled` at once and starts nothing.
     package func reconcile() async throws(RegistrarFailure) -> RegistrationState {
+        guard !Task.isCancelled else {
+            throw .cancelled
+        }
         requests += 1
         let request = requests
         while passRunning {
