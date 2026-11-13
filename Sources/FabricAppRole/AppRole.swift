@@ -121,7 +121,7 @@ package enum AppRole {
         let composition = AppComposition(
             parts: .production(
                 recording: recording, frames: frames, time: time, devices: options.devices, paths: paths, browser: options.browser,
-                files: options.files),
+                files: options.files, activation: options.activation),
             interval: interval,
             signIn: options.signIn,
             call: options.call,

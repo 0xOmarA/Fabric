@@ -158,17 +158,17 @@ package struct InterfaceParts {
     /// agent's through the data root `paths` for a user who is not an administrator), the browser session `browser`
     /// opens (the system's in the shipping app); calls, alert sounds and capture devices on `devices`, the Mac's own in
     /// the shipping app and silent stand-ins in a suite bundle; every request for a file through `files`, the system
-    /// panels in the shipping app.
+    /// panels in the shipping app; the activator follows `activation`.
     package static func production(
         recording: any LaunchRecording, frames: any FrameSourceMaking, time: TimeSource, devices: AppDevices, paths: FabricPaths,
-        browser: AppBrowser = .system, files: FileChoiceSource = .panels
+        browser: AppBrowser = .system, files: FileChoiceSource = .panels, activation: AppActivationChoice = .activates
     ) -> InterfaceParts {
         let screen = WindowScreenPlacement.process
         let panels = files.panels
         let logs = AppLogExport(folder: LogExportFolder(paths: paths), source: OSLogExporter(), signals: DistributedProcessSignals(), time: time)
         return InterfaceParts(
             frames: frames, presentation: .onScreen, exporter: AppLogExporter(logs), chooser: PanelFileChooser(panels: panels),
-            activator: SystemActivation(), recording: recording, time: time, clock: TimeSourceInstantClock(time), locale: .autoupdatingCurrent,
+            activator: SystemActivation(choice: activation), recording: recording, time: time, clock: TimeSourceInstantClock(time), locale: .autoupdatingCurrent,
             webSessions: browser.sessionStarter(), prompts: SheetPrompts(windows: .running(screen: screen)),
             preferences: DefaultsWindowPreferences(defaults: .standard),
             calls: WebRTCMedia(time: time, configuration: devices.callMedia), systemSettings: WorkspaceSettingsOpener(),
@@ -231,10 +231,20 @@ extension SuiteFramesChoice {
 }
 
 /// Brings the app forward with `NSApp.activate()` and, when macOS leaves another app frontmost, bounces the Dock tile
-/// once (`requestUserAttention(.informationalRequest)`), the W0-3 fallback order of PN 0.3.
+/// once (`requestUserAttention(.informationalRequest)`), the W0-3 fallback order of PN 0.3. A test copy whose run asks
+/// never to take the person's focus (`AppActivationChoice.withinApp`) does neither: the destination's window is brought
+/// forward within the app by its caller, and the person's keyboard, menu bar and Dock stay as they were.
 package final class SystemActivation: ApplicationActivating {
-    /// The activator.
-    package init() {}
+    /// Whether the app may activate itself.
+    package let choice: AppActivationChoice
+    /// The application activated: the running one, or a test's recorder.
+    private let application: any ActivatableApplication
+
+    /// An activator that follows `choice`, on `application`.
+    package init(choice: AppActivationChoice = .activates, application: any ActivatableApplication = NSApplication.shared) {
+        self.choice = choice
+        self.application = application
+    }
 
     /// `NSApplication.terminate`, the Quit menu item's action: the delegate is asked, and the quit sheet may ask first.
     package func requestQuit() {
@@ -243,13 +253,32 @@ package final class SystemActivation: ApplicationActivating {
 
     /// Activates; asks for attention on the next turn of the run loop if the app is still not active.
     package func activateForDestination() {
-        NSApplication.shared.activate()
+        guard case .activates = choice else {
+            Log.ui.info("a destination was shown without activating: the run asks never to take the focus")
+            return
+        }
+        let application = application
+        application.activate()
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
-                if !NSApplication.shared.isActive {
-                    _ = NSApplication.shared.requestUserAttention(.informationalRequest)
+                if !application.isActive {
+                    _ = application.requestUserAttention(.informationalRequest)
                 }
             }
         }
     }
 }
+
+/// The application an activator brings forward: AppKit's, or a test's recorder.
+@MainActor
+package protocol ActivatableApplication: AnyObject {
+    /// Whether the app is the active one.
+    var isActive: Bool { get }
+    /// Activates the app.
+    func activate()
+    /// Bounces the Dock tile.
+    func requestUserAttention(_ requestType: NSApplication.RequestUserAttentionType) -> Int
+}
+
+/// AppKit's application.
+extension NSApplication: ActivatableApplication {}

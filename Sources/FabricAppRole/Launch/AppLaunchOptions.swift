@@ -25,6 +25,7 @@ package import Foundation
 /// | `FABRIC_SUITE_CALL=<room ID>` (environment, ES-S5) | once the runtime runs, the shown account places a voice call in that room as soon as it is a one-to-one room |
 /// | `FABRIC_SUITE_FRAMES=timer` (environment) | the window's frames come from a 60 Hz timer (`TimerFrameSource`) instead of its display link, so it updates whether or not a display shows it; any other value keeps the display link |
 /// | `FABRIC_SUITE_DRIVER=<socket>` (environment, with `FABRIC_DATA_ROOT`) | the acceptance driver's in-app backend listens on that Unix socket, a path inside the data root (`SuiteDriverChoice`) |
+/// | `FABRIC_WINDOW_SCREEN=builtin` (environment) | the app never activates itself or bounces its Dock tile to show a destination; its window comes forward within the app (`AppActivationChoice`), so a test copy never takes the person's focus |
 /// | `FABRIC_SUITE_CHOOSE=<folder>` (environment) | no open or save panel: an open request answers the folder's files sorted by name, a save request the folder with the suggested name (`FilePanels.folder`) |
 ///
 /// None is role-like, so `LaunchRole.parse` ignores them. The activation argument (`--activation <seq>`, PN 1.8.7) is
@@ -71,6 +72,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package let driver: SuiteDriverChoice
     /// Where requests for a file are answered: AppKit's panels, or a suite's folder.
     package let files: FileChoiceSource
+    /// Whether the app may activate itself to show a destination.
+    package let activation: AppActivationChoice
 
     /// The production options: the channel's root and namespace, registration on, no report, no scenario, no self-test,
     /// no sign-in started by itself, the Mac's devices.
@@ -83,9 +86,11 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         root: AppDataRoot, keychain: AppKeychainChoice, registration: AgentRegistrationChoice, report: SuiteReportChoice, scenario: PerfScenarioChoice,
         selfTest: SelfTestChoice, signIn: SuiteSignInChoice, call: SuiteCallChoice, devices: AppDevices,
         attendance: PerfAttendance = .unattended, agentJob: AgentJobChoice = .bundleItem, browser: AppBrowser = .system,
-        frames: SuiteFramesChoice = .display, driver: SuiteDriverChoice = .none, files: FileChoiceSource = .panels
+        frames: SuiteFramesChoice = .display, driver: SuiteDriverChoice = .none, files: FileChoiceSource = .panels,
+        activation: AppActivationChoice = .activates
     ) {
         self.files = files
+        self.activation = activation
         self.root = root
         self.keychain = keychain
         self.registration = registration
@@ -163,7 +168,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         return AppLaunchOptions(
             root: root, keychain: keychain, registration: registration, report: report, scenario: scenario, selfTest: selfTest(in: arguments),
             signIn: signIn, call: call, devices: .silent, attendance: attendance, agentJob: agentJob, browser: browser, frames: frames,
-            driver: SuiteDriverChoice(environment[SuiteDriverChoice.variable], root: root), files: files(in: environment))
+            driver: SuiteDriverChoice(environment[SuiteDriverChoice.variable], root: root), files: files(in: environment),
+            activation: WindowScreenRequest.allowsActivation(environment) ? .activates : .withinApp)
     }
 
     /// The data root's paths.
@@ -376,4 +382,14 @@ nonisolated package enum SelfTestChoice: Sendable, Equatable {
 nonisolated extension FileChoiceSource {
     /// The environment variable that names a suite bundle's folder.
     package static let variable = "FABRIC_SUITE_CHOOSE"
+}
+
+/// Whether the app activates itself to show a destination (a clicked notification, an opened link, the Dock's New
+/// Message): always in the shipping app; in a test copy only while its run allows the person's focus to be taken
+/// (`WindowScreenRequest.allowsActivation`), never while it asks for the built-in display.
+nonisolated package enum AppActivationChoice: Sendable, Equatable {
+    /// `NSApp.activate()`, and a Dock bounce when macOS refuses.
+    case activates
+    /// Neither: the window comes forward within the app only.
+    case withinApp
 }
