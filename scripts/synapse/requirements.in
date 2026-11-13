@@ -1,0 +1,4 @@
+# Synapse for the test harness (SynapseInstance), never part of the app. Pinned; scripts/install-synapse.sh compiles
+# this into requirements.lock with hashes and installs exactly that into .tools/synapse/venv.
+# The oidc extra brings authlib, which Synapse's OpenID Connect sign-in needs (SynapseOptions.identityProvider).
+matrix-synapse[oidc]==1.165.0

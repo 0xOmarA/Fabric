@@ -18,8 +18,8 @@ struct ReplyCapabilityTests {
     /// Alice takes Reply on Bob's message's row, types her answer and presses Return: tuwunel holds her message with
     /// `m.in_reply_to` naming Bob's and no `rel_type` (a reply in the main timeline), nio delivers it to Bob, and her row
     /// shows it quoting Bob's message.
-    @Test func replyFromTheRowReachesNioAndTuwunel() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func replyFromTheRowReachesNioAndTuwunel(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -51,8 +51,8 @@ struct ReplyCapabilityTests {
     }
 
     /// Bob replies to Alice's message from nio: her open room shows his message quoting hers.
-    @Test func replyFromNioShowsTheQuoteInTheOpenTimeline() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func replyFromNioShowsTheQuoteInTheOpenTimeline(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")

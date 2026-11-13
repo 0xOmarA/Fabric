@@ -53,8 +53,10 @@ package final class ComposerController: NSObject {
     package let draftKey: DraftKey
     /// Where drafts are kept.
     let drafts: any DraftStoring
-    /// The composer's tasks: sends, draft saves and loads.
-    let tasks = ModelTasks()
+    /// The composer's tasks: sends, draft saves and loads, counted in its clock's activity whichever task built the
+    /// composer (an edit in place opens from a menu, a click or a key, outside any task of the window): on a manual
+    /// clock a send is then work the rest waits for, never a task it cannot see.
+    let tasks: ModelTasks
     /// Saves the draft after the last change.
     let draftSaver: DraftSaveScheduler
     /// The autocomplete.
@@ -96,6 +98,7 @@ package final class ComposerController: NSObject {
         draftKey = configuration.draftKey
         drafts = configuration.drafts
         time = configuration.time
+        tasks = ModelTasks(census: ResourceCensus(activity: configuration.time.activity))
         suggestionSource = configuration.suggestions
         presentation = configuration.presentation
         draftSaver = DraftSaveScheduler(clock: .continuous(of: configuration.time))

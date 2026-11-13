@@ -314,7 +314,7 @@ package final class RoomPreviewPageController: NSViewController {
                 parts: [(message.sender, FabricFont.font(size: 13, weight: .bold, design: .standard), .nameText), ("  " + message.body, FormKit.bodyFont, .bodyText)],
                 lines: 0)
             label.alphaValue = 0.6
-            label.setAccessibilityLabel(message.line)
+            label.setVoiceOverLabel(message.line)
             return label
         }
         let list = FormKit.column(rows, spacing: 8)
