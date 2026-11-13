@@ -52,6 +52,10 @@ package final class TimelineRowView: NSTableRowView {
     /// The direct conversation intro's View Profile button over the outline and title the row draws: it draws Slack's
     /// hover, pressed and focus states itself (`IntroProfileButtonView`).
     private let profileButton = IntroProfileButtonView()
+    /// The click target over the run's sender picture: opens their profile (3.13.3).
+    package let senderPictureTarget = SenderTargetView()
+    /// The click target over the run's sender name: opens their profile, underlined while hovered (3.13.3).
+    package let senderNameTarget = SenderTargetView()
     /// The person whose profile the intro's button opens.
     private var profilePerson: UserId?
     /// A rich reply's context in the name row.
@@ -143,9 +147,16 @@ package final class TimelineRowView: NSTableRowView {
         layerContentsRedrawPolicy = .onSetNeedsDisplay
         for view in [
             lines, avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext,
-            replyQuote, pills, repliesBar, inlineActionButton,
+            replyQuote, pills, repliesBar, inlineActionButton, senderPictureTarget, senderNameTarget,
         ] as [NSView] {
             addSubview(view)
+        }
+        for target in [senderPictureTarget, senderNameTarget] {
+            target.isHidden = true
+            target.hideFromVoiceOver(because: .rowAction)
+            target.onOpen = { [weak self] user in
+                self?.openSender(user)
+            }
         }
         fixButton.isBordered = false
         fixButton.target = self
@@ -284,7 +295,7 @@ package final class TimelineRowView: NSTableRowView {
     private var parts: [NSView] {
         [
             avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills,
-            repliesBar, inlineActionButton,
+            repliesBar, inlineActionButton, senderPictureTarget, senderNameTarget,
         ] + previewCards
     }
 
@@ -574,6 +585,7 @@ package final class TimelineRowView: NSTableRowView {
         } else {
             avatar.isHidden = true
         }
+        placeSenderTargets(over: drawing)
         if let shown = drawing.introAvatar {
             introAvatar.isHidden = false
             let photo = shown.photo.flatMap { configuration.photos[PersonPhoto(uri: $0, pixels: TimelinePeoplePhotos.introPixels)] }
@@ -717,6 +729,7 @@ package final class TimelineRowView: NSTableRowView {
     package override func prepareForReuse() {
         super.prepareForReuse()
         configuration = nil
+        inlineEditor = nil
         dividerPillHidden = false
         thread = .closed
         messageText.show(nil)
@@ -726,6 +739,8 @@ package final class TimelineRowView: NSTableRowView {
         repliesBar.setHovered(false)
         avatar.isHidden = true
         introAvatar.isHidden = true
+        senderPictureTarget.isHidden = true
+        senderNameTarget.isHidden = true
         profileButton.isHidden = true
         profileButton.setHovering(false)
         profilePerson = nil
@@ -902,6 +917,13 @@ package final class TimelineRowView: NSTableRowView {
                     return true
                 })
         }
+        if let sender = TimelineRowHeader.header(of: configuration.item.content)?.sender {
+            actions.append(
+                NSAccessibilityCustomAction(name: L10n.actionsShowProfile()) { [weak self] in
+                    TimelineMessageElement.afterAnswering { self?.openSender(sender) }
+                    return true
+                })
+        }
         return actions
     }
 
@@ -928,6 +950,9 @@ package final class TimelineRowView: NSTableRowView {
         if !repliesBar.isHidden {
             views.append(repliesBar)
         }
+        if let inlineEditor, !inlineEditor.isHiddenOrHasHiddenAncestor {
+            views.append(inlineEditor)
+        }
         // A control's element is its cell, which AppKit serves to an assistive application; the control itself reads
         // as an element of unknown role from outside (`VoiceOverGroup.element(of:)`).
         let elements = views.map(VoiceOverGroup.element(of:))
@@ -951,6 +976,10 @@ package final class TimelineRowView: NSTableRowView {
     package var messageElement: TimelineMessageElement? {
         subviews.lazy.compactMap { ($0 as? TimelineRowCell)?.element }.first
     }
+
+    /// The editor of the row's message while it is edited in place: the last of the message's parts, so VoiceOver finds
+    /// it where it reads the message, although it floats over the row outside the table (`InlineEditCover`).
+    package weak var inlineEditor: NSView?
 
     /// The parent of the row's parts.
     private var accessibilityHost: NSView {
@@ -1043,6 +1072,35 @@ package final class TimelineRowView: NSTableRowView {
     /// The gap button was pressed.
     @objc private func loadMissing(_ sender: Any?) {
         perform(.loadMissing)
+    }
+
+    /// Places the click targets over the run's sender picture and name (3.13.3): shown only on a run's first row of a
+    /// message from a person, over the picture the row draws and over the line that names them.
+    private func placeSenderTargets(over drawing: RowDrawing) {
+        let sender = configuration.flatMap { TimelineRowHeader.header(of: $0.item.content)?.sender }
+        guard let sender, let shown = drawing.avatar, shown.user == sender.rawValue else {
+            senderPictureTarget.isHidden = true
+            senderNameTarget.isHidden = true
+            return
+        }
+        senderPictureTarget.sender = sender
+        senderPictureTarget.part = .picture
+        senderPictureTarget.frame = shown.frame
+        senderPictureTarget.isHidden = false
+        if let name = drawing.lines.first(where: { $0.style == .sender && $0.text == shown.name }), name.frame.width > 0 {
+            senderNameTarget.sender = sender
+            senderNameTarget.part = .name(font: RowLineStyle.sender.font, colour: RowLineStyle.sender.color)
+            senderNameTarget.frame = name.frame
+            senderNameTarget.isHidden = false
+        } else {
+            senderNameTarget.isHidden = true
+        }
+    }
+
+    /// The sender's picture or name was clicked, or the message's Show Profile chosen: the sender's profile opens as a
+    /// pill of them opens it, the card where a click was, the person page otherwise.
+    private func openSender(_ user: UserId) {
+        configuration?.handler?.open(.mention(.user(user)))
     }
 
     /// The intro's View Profile was pressed: the person's profile opens as a pill of them opens it (DESIGN C41).

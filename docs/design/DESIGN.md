@@ -4333,9 +4333,14 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   is weather, 3.21). Then, 6 pt after the name, the time in 12 pt `metaText`
   with tabular figures in the locale's short time style ("9:44 AM"). Then,
   8 pt after the time, the reply context [C52] when the message is a rich
-  reply. Then, 6 pt after, the badge slot (encryption marks, below). The
-  avatar and the name are one button that opens the person's profile card
-  [S13] in [C66]'s frame; it is not a separate VoiceOver stop.
+  reply. Then, 6 pt after, the badge slot (encryption marks, below). A
+  click on the avatar or the name opens the person's profile card [S13] in
+  [C66]'s frame where it was clicked (`SenderTargetView`, a target over each
+  that takes the click itself); over either the pointer is
+  the pointing hand and the name is underlined while hovered, by the shared
+  `PointerCursor` and `PointerHover`. Neither is a separate VoiceOver stop:
+  every message, a continuation too, offers the action Show Profile, which
+  opens the person page in the profile panel.
 - Times. The name-row time is always shown. A continuation row shows its
   time in the gutter, 10.5 pt `metaText` tabular, right-aligned to the
   avatar column's trailing edge and baseline-aligned with its first line,
@@ -8038,7 +8043,7 @@ Every item is centred on x 36.
 | Space column | 64 pt wide, left of the rail, from the band down | Slack's workspace switcher; shown while the account has spaces (C31). |
 | Space tiles [C31 Rail tiles] | 36 pt, tops on a 48 pt pitch from y 294 | The account's top-level spaces [S5]. The region from y 288 to 12 pt above the + circle scrolls when the tiles overflow, with no scroller, and fades its clipped edge over 12 pt. |
 | + | 36 pt circle, top at the window bottom minus 108 (y 792) | `railCreateFill` with `plus` in `railGlyph`; hover `railTileHover`. Opens the create menu. |
-| Own avatar | 36 pt [C28 Avatar and monogram], top at the window bottom minus 60 (y 840) | Presence dot cut into the bottom trailing corner, ringed 2 pt in `ringGap`: filled `presenceOnline` when online, a ring when away, none when offline or when Show When I'm Online is off. Opens the profile menu. |
+| Own avatar | 36 pt [C28 Avatar and monogram], top at the window bottom minus 60 (y 840) | The account's own photo as its profile names it (the monogram only while the profile has none), shown as soon as the picture arrives after the window opens and replaced when a new photo is set here or on another device; the account menu's rows [S19] and the profile menu's header show the same photo. Presence dot cut into the bottom trailing corner, ringed 2 pt in `ringGap`: filled `presenceOnline` when online, a ring when away, none when offline or when Show When I'm Online is off. Opens the profile menu. |
 
 - Badges [C29 Marks: unread, counts and presence]: 17 pt high pills (at least 17 pt wide, 11 pt Bold
   digits, "99+" above 99) in `railBadge` with `railBadgeText`, ringed 2 pt in
@@ -9888,7 +9893,9 @@ Rows and runs:
 - Own messages are ordinary rows under the account's own name and avatar. There is no own-side layout and no own
   colour in any room. Names are never coloured per person (D22 kept); the monogram tile carries the colour (2.11 part
   1, from the Matrix ID).
-- A click on a run's avatar or name opens the person's profile card [S13].
+- A click on a run's avatar or name opens the person's profile card [S13]; the card's Message opens the one-to-one
+  conversation (3.13.3), View Profile the person page. Checks: `clickOnThePictureOrTheNameOpensTheSendersProfile`,
+  `showProfileActionOpensTheSendersProfile`.
 - Checks: `runsGroupWithinTheRunInterval` [C40]; `shieldedMessageStartsARun` (a run of three where the second message
   draws `exclamationmark.shield`: the second shows its name row and the shield, the third continues it).
 

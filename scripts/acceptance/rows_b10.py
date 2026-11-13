@@ -320,19 +320,33 @@ def b10(t: Row) -> None:
     before = joined_rooms(alice)
     new_group_or_room(t, app, name, topic, anyone=True, encrypted=False, people=[bob.user_id])
     room = new_room(t, alice, before, f"the room “{name}” on the server")
+    # The room is listed as alice's as soon as the server made it; the invitation the same request carries can land a
+    # moment later, so its member event is waited for before the state is judged (it stays a failure if it never comes).
+    try:
+        t.wait(f"bob's member event in “{name}”", lambda: content(room_state(alice, room), "m.room.member", bob.user_id), 15)
+    except Fail:
+        pass
     state = room_state(alice, room)
     alias = f"#plans-{suffix}:localhost"
-    t.check(state[("m.room.create", "")]["sender"] == alice.user_id
-            and content(state, "m.room.name").get("name") == name
-            and content(state, "m.room.topic").get("topic") == topic
-            and content(state, "m.room.join_rules").get("join_rule") == "public"
-            and content(state, "m.room.canonical_alias").get("alias") == alias
-            and ("m.room.encryption", "") not in state
-            and content(state, "m.room.member", bob.user_id).get("membership") == "invite"
-            and not content(state, "m.room.member", bob.user_id).get("is_direct")
-            and room not in sum(direct_chats(alice).values(), []),
+    held = {
+        "created by alice": state[("m.room.create", "")]["sender"] == alice.user_id,
+        f"name {content(state, 'm.room.name').get('name')!r}": content(state, "m.room.name").get("name") == name,
+        f"topic {content(state, 'm.room.topic').get('topic')!r}": content(state, "m.room.topic").get("topic") == topic,
+        f"join rule {content(state, 'm.room.join_rules').get('join_rule')!r}":
+            content(state, "m.room.join_rules").get("join_rule") == "public",
+        f"address {content(state, 'm.room.canonical_alias').get('alias')!r}":
+            content(state, "m.room.canonical_alias").get("alias") == alias,
+        f"m.room.encryption {content(state, 'm.room.encryption') or 'absent'}": ("m.room.encryption", "") not in state,
+        f"bob {content(state, 'm.room.member', bob.user_id).get('membership')!r}":
+            content(state, "m.room.member", bob.user_id).get("membership") == "invite",
+        f"bob is_direct {content(state, 'm.room.member', bob.user_id).get('is_direct')!r}":
+            not content(state, "m.room.member", bob.user_id).get("is_direct"),
+        "not in alice's m.direct": room not in sum(direct_chats(alice).values(), []),
+    }
+    t.check(all(held.values()),
             f"“{name}” ({room}) on the server: created by alice, name and topic as typed, join rule public, address "
-            f"{alias}, no m.room.encryption (the switch was off), bob invited and not as direct, not in alice's m.direct")
+            f"{alias}, no m.room.encryption (the switch was off), bob invited and not as direct, not in alice's m.direct"
+            + ("" if all(held.values()) else f"; NOT HELD: {[k for k, v in held.items() if not v]}"))
     words = open_conversation(t, app, name)
     t.check("not encrypted" in words, f"the window says of “{name}”: “{words}”, which says it is not encrypted")
     bobs.wait_invited(t, room)
