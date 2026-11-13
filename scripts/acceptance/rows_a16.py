@@ -269,23 +269,29 @@ def a16(t: Row) -> None:
         except Fail as failure:
             failures.append(f"step 5: {failure}")
 
-    # 6. Quit from the menu: the process ends, and nothing of the copy runs but the background agent.
+    # 6. Quit from the menu: the process ends, nothing of the copy runs but the background agent, and the Dock shows the
+    # app as not running (read for up to 10 s: the Dock catches up with an app's end a little after it).
     agent = t.agent_pid()
     try:
         took = app.quit()
+        others = lambda: [p for p in kit.processes_under(t.app_folder) if p != agent]  # noqa: E731
+        try:
+            t.wait("nothing of the copy to run but its agent after Quit", lambda: not others(), 15)
+            t.note(f"Quit from the menu ended the app in {took:.1f} s and nothing of the copy runs but its agent (pid {agent})")
+        except Fail:
+            failures.append(f"step 6: After Quit from the menu, parts of the app kept running in the background besides "
+                            f"its agent: {[(p, kit.executable(p).rsplit('/', 1)[-1]) for p in others()]}")
     except Fail:
-        raise Fail("A person who chose Quit from the menu would still see the app running 20 s later") from None
-    others = lambda: [p for p in kit.processes_under(t.app_folder) if p != agent]  # noqa: E731
+        failures.append("step 6: A person who chose Quit from the menu would still see the app running 20 s later")
+
+    def tile() -> Optional[Dict[str, Any]]:
+        dock = kit.run([str(kit.AXDRIVE), "dock", str(t.bundle)], check=False).stdout.strip()
+        return json.loads(dock) if dock.startswith("{") else None
+
     try:
-        t.wait("nothing of the copy to run but its agent after Quit", lambda: not others(), 15)
+        t.wait("the Dock to show the app as not running after Quit", lambda: (lambda d: d is None or not d.get("running"))(tile()), 10)
+        t.note("the Dock shows the app as not running after Quit")
     except Fail:
-        raise Fail(f"After Quit from the menu, parts of the app kept running in the background besides its agent: "
-                   f"{[(p, kit.executable(p).rsplit('/', 1)[-1]) for p in others()]}") from None
-    t.note(f"Quit from the menu ended the app in {took:.1f} s and nothing of the copy runs but its agent (pid {agent})")
-    dock = kit.run([str(kit.AXDRIVE), "dock", str(t.bundle)], check=False).stdout.strip()
-    tile = json.loads(dock) if dock.startswith("{") else None
-    t.check(tile is None or not tile.get("running"),
-            "the Dock shows the app as not running after Quit" if tile is None or not tile.get("running") else
-            f"A person would still see the app as running in the Dock after Quit: {tile}")
+        failures.append(f"step 6: A person would still see the app as running in the Dock 10 s after Quit: {tile()}")
     if failures:
         raise Fail(f"{len(failures)} step(s) of the basic path failed: " + " | ".join(failures))
