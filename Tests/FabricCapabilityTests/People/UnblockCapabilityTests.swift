@@ -1,6 +1,7 @@
 import FabricAppRole
 import FabricCore
 import FabricJSON
+import FabricNotify
 import FabricPresentation
 import FabricSync
 import FabricTestHarness
@@ -37,13 +38,14 @@ struct UnblockCapabilityTests {
             // Act
             try await world.unblock(in: app, from: .fromTheApp)
             try await app.settle("the refetch at rest") { true }
-            let notifiedAfter = try app.deliveredNotifications().count
+            let delivered = try app.deliveredNotifications()
+            let notifiedAfter = delivered.count
             try await app.open(world.plans)
             try await app.settle("Bob's messages from the block shown") { app.shownIDs().contains(unread) }
 
             // Assert
             #expect(written.withheld)
-            #expect(notifiedAfter == notified)
+            #expect(notifiedAfter == notified, "delivered after the unblock: \(delivered.map { "\($0.content.subtitle ?? "") | \($0.content.body)" })")
             try await world.expectWhole(in: app, written: written)
         }
     }
