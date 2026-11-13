@@ -21,9 +21,19 @@ struct CancelOutgoingHandler: CommandHandler {
     /// The shared queue operations.
     let queue: QueueEditing
 
-    /// Cancels the item while it is editable.
+    /// Cancels the item while nothing of it can have reached the server.
     func handle(_ command: ImportedCommand<CancelOutgoingCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
-        try queue.cancel(command.payload.item, in: &txn)
+        _ = try handleReporting(command, in: &txn)
+    }
+
+    /// Cancels the item and says whether it could: an item that may already have been delivered stays, and the
+    /// cancel ends declined (`preconditionFailed`: the item is no longer unsent), which the cancel's status reads as
+    /// `CancelOutgoingCommand.tooLate`.
+    func handleReporting(_ command: ImportedCommand<CancelOutgoingCommand>, in txn: inout WriteTransaction) throws(StoreFailure) -> ImportEnd {
+        switch try queue.cancel(command.payload.item, in: &txn) {
+        case .cancelled, .absent: .done
+        case .declined: .declined(.preconditionFailed)
+        }
     }
 }
 

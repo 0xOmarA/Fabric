@@ -72,19 +72,22 @@ struct QueueEditing {
         }
     }
 
-    /// Cancels `item` while it is editable, and dismisses it once it failed for good (a definitive rejection
-    /// delivered nothing); a frozen item that may have been delivered is left for "delete" (a redaction). The item's
-    /// share watch ends first, and a share wait on it with it: a frozen item has none.
+    /// Cancels `item` while nothing of it can have reached the server: while it is editable, or frozen with every
+    /// attempt ended before a byte of its request was written (`IntentControl.cancel`, `IntentTransmission`); and
+    /// dismisses it once it failed for good (a definitive rejection delivered nothing). A frozen item that may have been
+    /// delivered is left for "delete" (a redaction) and the cancel is `declined`, which the caller reports. The item's
+    /// share watch ends first, and a share wait on it with it.
     ///
     /// Deleting the intent is what stops an upload on the wire: the engine cancels a running step whose row left the
     /// store, which closes its request. A cancel that came after a file of the item reached the server, or may have,
     /// keeps the item's row as `withdrawn` with what the server kept (`LeftUploads`), the window's notice until the user
     /// dismisses it, which is a cancel of the row alone; a cancel in time deletes the row. Delete Message on a send that
     /// failed for good after its files reached the server keeps the same notice.
-    func cancel(_ item: TransactionId, in txn: inout WriteTransaction) throws(StoreFailure) {
+    @discardableResult
+    func cancel(_ item: TransactionId, in txn: inout WriteTransaction) throws(StoreFailure) -> QueueCancel {
         shareWatches.release(for: item)
         guard case .found(let record) = try OutgoingRows.record(of: item, in: txn) else {
-            return
+            return .absent
         }
         switch try frozenness(of: record, in: txn) {
         case .frozen(let header) where header.state == .failed:
@@ -97,25 +100,31 @@ struct QueueEditing {
             } else {
                 try OutgoingRows.delete(record, in: &txn)
             }
-        case .editable(let header):
+            return .cancelled
+        case .editable(let header), .frozen(let header):
             let left = try LeftUploads(transfers: transfers).left(by: header, item: item, in: txn)
             switch try control.cancel(header.id, in: &txn) {
             case .cancelled, .noRow:
                 guard let left else {
                     try OutgoingRows.delete(record, in: &txn)
-                    return
+                    return .cancelled
                 }
                 Log.sync.notice("cancelled after an upload reached the server: the item stays as a notice")
                 try OutgoingRows.setPhase(.withdrawn(left), of: record, in: &txn)
-            case .bytesFrozen, .alreadySettled, .notThisBuild: Log.sync.notice("cancel ignored: the item's bytes are frozen")
+                return .cancelled
+            case .bytesFrozen, .alreadySettled, .notThisBuild:
+                Log.sync.notice("cancel declined: the item may already have been delivered")
+                return .declined
             }
         case .settled:
             if case .sent = record.phase {
-                return
+                return .declined
             }
             try OutgoingRows.delete(record, in: &txn)
-        case .frozen, .foreign:
-            Log.sync.notice("cancel ignored: the item's bytes are frozen")
+            return .cancelled
+        case .foreign:
+            Log.sync.notice("cancel declined: the item is not a message this build sends")
+            return .declined
         }
     }
 
@@ -227,4 +236,14 @@ enum Replacement {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "m.room.message is not an event type"))
         }
     }
+}
+
+/// What a cancel of an outgoing item did (`QueueEditing.cancel`).
+enum QueueCancel: Sendable, Equatable {
+    /// The item is gone, or kept only as a notice of what its uploads left on the server.
+    case cancelled
+    /// The item may already have been delivered, or it was sent: it stays, and is sent if it was not.
+    case declined
+    /// No outgoing item has that transaction ID.
+    case absent
 }

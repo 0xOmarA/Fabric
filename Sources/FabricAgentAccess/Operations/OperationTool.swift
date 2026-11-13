@@ -73,11 +73,16 @@ package struct OperationDesk: Sendable {
     }
 
     /// Cancels `handle` through the cancel route and answers its report: `cancelled` for a withdrawn command, its
-    /// final report unchanged for a finished one, `not_cancellable` for a kind with no cancel rule past the inbox.
-    package func cancel(_ handle: OperationHandle) async throws(ToolError) -> OperationReport<CatalogOutcome> {
+    /// final report unchanged for a finished one, `not_cancellable` for a kind with no cancel rule past the inbox, and
+    /// `tooLate` when the owner's import of the cancel declined it (the operation may already have taken effect).
+    package func cancel(_ handle: OperationHandle) async throws(ToolError) -> CancelAnswer {
         let found = try await find(handle)
-        let record = try await gateway.cancel(handle.command, account: found.grant.account, client: client, tool: tool)
-        return try await report(record, grant: found.grant)
+        switch try await gateway.cancel(handle.command, account: found.grant.account, client: client, tool: tool) {
+        case .record(let record):
+            return .report(try await report(record, grant: found.grant))
+        case .declined:
+            return .tooLate
+        }
     }
 
     /// The operation and the grant of its account: the index's account first, then every grant in order.
@@ -126,4 +131,12 @@ private struct FoundOperation {
 struct OperationReporter: Sendable {
     /// Builds the report of an operation the tool started, its outcome encoded by the tool's shape.
     let report: @Sendable (OperationRecord, AccessGrant, CommandGateway) async throws(ToolError) -> OperationReport<CatalogOutcome>
+}
+
+/// What `cancel_operation`'s cancel route answered.
+package enum CancelAnswer: Sendable {
+    /// The operation's report after the cancel: `cancelled`, or its final report when it had finished.
+    case report(OperationReport<CatalogOutcome>)
+    /// The cancel was declined: the operation may already have taken effect, and it goes on.
+    case tooLate
 }

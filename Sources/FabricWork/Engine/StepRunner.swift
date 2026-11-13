@@ -120,7 +120,7 @@ struct StepRunner: Sendable {
             return frozen
         }
         let next = StepPlan(header: header, kind: plan.kind, action: .remote(.preparedHere), localAttempt: .first)
-        return try await runRemote(next, origin: .preparedHere)
+        return try await runRemote(next, origin: .preparedHere, armedByFreeze: true)
     }
 
     /// One remote step. When its committed bytes may already have been sent (a restart, a handover, an
@@ -128,7 +128,11 @@ struct StepRunner: Sendable {
     /// back first, so a request whose response was lost is never repeated blindly (backbone 4.4, 4.5:
     /// a lost `createRoom` response never creates a second room). Otherwise readiness, one request and its
     /// recording.
-    private func runRemote(_ plan: StepPlan, origin: RemoteOrigin) async throws(StoreFailure) -> StepCompletion {
+    ///
+    /// Before a request of a step whose bytes are frozen leaves, its transmission marker says so (`IntentTransmission`):
+    /// the freeze armed it when this task froze the bytes (`armedByFreeze`); otherwise a `clear` marker is armed again,
+    /// and an `armed` one, whose attempt never recorded its end, is dropped, since that attempt may have left.
+    private func runRemote(_ plan: StepPlan, origin: RemoteOrigin, armedByFreeze: Bool = false) async throws(StoreFailure) -> StepCompletion {
         let behaviour = plan.kind.behaviour
         let step = plan.header.step
         guard case .remote(let idempotency, let verification) = behaviour.placement(ofStep: step) else {
@@ -152,6 +156,9 @@ struct StepRunner: Sendable {
         guard case .satisfied = now.path else {
             return .waitForPath(then: .runStep)
         }
+        if !armedByFreeze, behaviour.editability(atStep: step) == .bytesFrozen, try await !armTransmission(plan) {
+            return .superseded
+        }
         switch await behaviour.runRemote(step, payload, trace: plan.header.trace) {
         case .response(let response):
             switch verification {
@@ -163,6 +170,29 @@ struct StepRunner: Sendable {
         case .failure(let failure):
             return try await handleFailure(
                 failure, plan: plan, idempotency: idempotency, epoch: now.credentials, then: .runStep)
+        }
+    }
+
+    /// Arms the transmission marker of a frozen step's retry (`IntentTransmission`): `clear` becomes `armed`, `armed`
+    /// (an attempt whose end was never recorded) is dropped, and no row stays none. False when the row changed, so the
+    /// request must not go out.
+    private func armTransmission(_ plan: StepPlan) async throws(StoreFailure) -> Bool {
+        let id = plan.header.id
+        let stored = try await readers.read { snapshot throws(StoreFailure) in try IntentTransmission.state(of: id, in: snapshot) }.value
+        guard let stored else {
+            return true
+        }
+        let step = plan.header.step
+        let written = try await writeGuarded(plan) { _, txn throws(StoreFailure) in
+            switch stored {
+            case .clear: try IntentTransmission.set(.armed, for: id, in: &txn)
+            case .armed: try IntentTransmission.forget(id, in: &txn)
+            }
+            return .entered(step: step)
+        }
+        switch written {
+        case .applied: return true
+        case .superseded: return false
         }
     }
 

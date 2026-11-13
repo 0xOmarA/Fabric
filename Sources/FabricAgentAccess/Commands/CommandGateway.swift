@@ -256,20 +256,27 @@ package struct CommandGateway: Sendable {
 
     /// The cancel route (4.2 rule 5, 7.3): no class check and no step. The operation must be the caller's own. An
     /// operation still waiting for its Fabric-side step has its step withdrawn, so a later Allow submits nothing.
-    func cancel(_ id: CommandID, account key: AccountKey, client: ClientKey, tool: ToolName) async throws(ToolError) -> OperationRecord {
+    ///
+    /// An imported operation's cancel value is a command of its own, which the account's owner imports: the route
+    /// follows it until it is imported (at most `cancelImportWait`), and a cancel whose import declined, because the
+    /// operation may already have taken effect (a message that may have been delivered), is `declined`, never the
+    /// operation's report as if the cancel had worked. A cancel the owner has not imported within the wait answers the
+    /// operation's report as committed data shows it, still running.
+    func cancel(_ id: CommandID, account key: AccountKey, client: ClientKey, tool: ToolName) async throws(ToolError) -> GatewayCancel {
         let account = try await operations.operations(for: key)
         if case .unknown = try await lookup(id, on: account), try await withdrawStep(id, client: client),
             let withdrawn = try await stepOperation(id, on: account), withdrawn.belongs(to: client)
         {
-            return withdrawn
+            return .record(withdrawn)
         }
         guard case .found(let record) = try await lookup(id, on: account), record.belongs(to: client) else {
             throw .operationNotFound
         }
         let cancelValue: PreparedCommand
+        let imported: Bool
         switch record.status {
         case .succeeded, .failed, .cancelled:
-            return record
+            return .record(record)
         case .queued:
             guard let version = try? PayloadVersionRange(WithdrawCommand.payloadVersions).current else {
                 throw .internalFault(FaultReference.logged("the withdrawal declares no usable payload version"))
@@ -278,11 +285,13 @@ package struct CommandGateway: Sendable {
             cancelValue = PreparedCommand(
                 kind: WithdrawCommand.kind, payloadVersion: version, lane: .independent, payload: withdrawal.jsonValue(),
                 actionClass: withdrawal.actionClass, submission: WithdrawCommand.submission, consent: .agentSubmits)
+            imported = false
         case .running, .waiting, .needsUser:
             guard let payload = record.payload, let value = cancels.cancelValue(of: record.kind, operation: id, payload: payload) else {
                 throw .notCancellable
             }
             cancelValue = value
+            imported = true
         }
         let origin = AgentAccessOrigin(client: client, tool: try Self.tag(tool), arguments: try CommandIdentity.digest(of: .object(["operation": .string(OperationHandle(id).text)])))
         let command = Command(
@@ -293,8 +302,19 @@ package struct CommandGateway: Sendable {
         } catch {
             throw ToolError(submitting: error)
         }
-        return try await follow(record, on: account, as: FollowUp(wait: .zero, progress: CallProgress(reporter: nil)))
+        if imported {
+            let cancel = OperationRecord(command: command.id, kind: command.kind, origin: command.origin, payload: cancelValue.payload, status: .queued)
+            let followed = try await follow(cancel, on: account, as: FollowUp(wait: Self.cancelImportWait, progress: CallProgress(reporter: nil)))
+            if case .failed = followed.status {
+                return .declined
+            }
+        }
+        return .record(try await follow(record, on: account, as: FollowUp(wait: .zero, progress: CallProgress(reporter: nil))))
     }
+
+    /// How long the cancel route waits for the owner to import an imported operation's cancel: the owner imports its
+    /// inbox as soon as a row lands, so this bounds only an owner that is starting or handing over.
+    static let cancelImportWait: Duration = .seconds(10)
 
     /// The caller's own operation `id` on `account`, as committed data shows it now; another client's, or one nothing
     /// names, is `operation_not_found`.
@@ -634,4 +654,13 @@ final class OnceSubmissions: Sendable {
             }
         }
     }
+}
+
+/// What the cancel route did (`CommandGateway.cancel`).
+enum GatewayCancel: Sendable {
+    /// The operation as committed data shows it after the cancel: cancelled, finished, or (a cancel not yet imported,
+    /// or a withdrawal the owner will import) as it was.
+    case record(OperationRecord)
+    /// The owner's import of the cancel declined it: the operation may already have taken effect, and it goes on.
+    case declined
 }

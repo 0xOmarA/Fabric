@@ -15,7 +15,7 @@ package import FabricWork
 /// | `sync.setState` | `m.room.name`, `m.room.topic`, `m.room.avatar` `roomSettings`; every other type `moderation` | the room's state at the key holds the event the server returned | `not_permitted` (403) |
 /// | `sync.markRead` | `converse` | the marker is stored and, for a member, its publishing intent (the command's ID) succeeded | none |
 /// | `sync.openDM` | `converse` | its kept intent names the created room (`RoomCreations`) and, with a first message (version 2), that message's send has its event; until then the send's own state (running, waiting, needing the user for its park) | `not_permitted` (403), `first_message_not_sent` (the chat exists and its first message failed or was cancelled or dismissed in Fabric) |
-/// | `sync.cancelOutgoing` | `.cancellation` | it is imported: the import cancels the item | none |
+/// | `sync.cancelOutgoing` | `.cancellation` | it is imported and the import cancelled the item | `too_late_to_cancel` (the item may already have been delivered, so it stays and is sent if it was not) |
 /// | `sync.fillHistory` | `read` (`.localOnly`) | its intent (the command's ID) succeeded: the fill's pages are placed, or the gap was already gone or `unavailable` | none |
 ///
 /// Once a command's intent row is gone, the payload `AgentCommands` kept at import and the end it recorded when the
@@ -768,8 +768,13 @@ extension CancelOutgoingCommand: RegisteredCommandPayload {
     package static let submission = SubmissionRule.anyContext
     /// The agent submits it.
     package static let consent = ConsentRule.agentSubmits
-    /// None of its own.
-    package static let failureReasons: [KindFailureReason] = []
+    /// The message may already have been delivered, so the cancel came too late: the message stays and is sent if it
+    /// was not (`too_late_to_cancel`).
+    package static let tooLate = KindFailureReason(
+        code: "too_late_to_cancel", retry: .final,
+        sentence: "This message may already have been delivered, so it can no longer be cancelled. If it was not delivered, Fabric will still send it. Call get_operation for its state.")
+    /// A cancel that came too late.
+    package static let failureReasons: [KindFailureReason] = [tooLate]
     /// It never waits.
     package static let waits: [RegisteredWait] = []
     /// It is never cancelled.
@@ -780,18 +785,22 @@ extension CancelOutgoingCommand: RegisteredCommandPayload {
         .followIntent
     }
 
-    /// The import cancelled the item (the send's own status reads `cancelled`): imported is succeeded.
+    /// The import cancelled the item (the send's own status reads `cancelled`): imported is succeeded. An import that
+    /// declined ends failed (`failure(of:)`), which the kept row records, so this reading is never asked then.
     package static func reading(
         afterIntentOf command: CommandID, payload: CancelOutgoingCommand, after: AfterIntent, in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> FinishedReading<RoomSuccess> {
         .succeeded(RoomSuccess(room: payload.room))
     }
 
-    /// It makes no intent, so it never fails.
+    /// Its import declines with `preconditionFailed` when the item may already have been delivered: `tooLate`.
     package static func failure(of reason: TerminalReason, payload: CancelOutgoingCommand, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
         -> FailureMeaning
     {
-        .shared
+        switch reason {
+        case .preconditionFailed: .registered(tooLate)
+        case .rejected, .gaveUp, .cancelled, .localFault, .concurrentEditing, .notPermittedByServer: .shared
+        }
     }
 
     /// It creates no intent.

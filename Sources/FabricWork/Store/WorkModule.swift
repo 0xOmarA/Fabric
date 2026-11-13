@@ -10,7 +10,10 @@ package enum WorkModule: SchemaModule {
     /// `work`.
     package static let id = SchemaModuleID("work")
     /// Version 2: version 1 plus `withdrawn_command` and `agent_command` (agent access 6.3, 7.3, CR-W12-50, CR-W12-93).
-    package static let currentVersion = SchemaVersion.second
+    /// Version 3: plus `intent_transmission`, whether a request of an intent with frozen bytes may have left this Mac
+    /// (`IntentTransmission`). A build that does not know the table leaves it alone; an intent it froze has no row, which
+    /// reads as "may have left", so its cancel stays refused as before.
+    package static let currentVersion = SchemaVersion.third
     /// Every build reads version 1.
     package static let minReaderBuild = BuildFloor.anyBuild
     /// Every build writes version 1; rows a build cannot interpret are protected by `payload_version`, not by
@@ -76,9 +79,13 @@ package enum WorkModule: SchemaModule {
         ) STRICT, WITHOUT ROWID
         """,
         "CREATE INDEX job_mark_order ON job_mark (job, priority, item)",
-    ] + versionTwo
-    /// Version 1 to 2: the withdrawal markers' and the agent commands' tables, created empty.
-    package static let steps: [MigrationStep] = [MigrationStep(from: .first, statements: versionTwo, followUp: .schemaOnly)]
+    ] + versionTwo + versionThree
+    /// Version 1 to 2: the withdrawal markers' and the agent commands' tables, created empty; 2 to 3: the transmission
+    /// markers' table, created empty (every intent frozen before it reads "may have left").
+    package static let steps: [MigrationStep] = [
+        MigrationStep(from: .first, statements: versionTwo, followUp: .schemaOnly),
+        MigrationStep(from: .second, statements: versionThree, followUp: .schemaOnly),
+    ]
 
     /// What version 2 adds (agent access 6.3, 7.3): `withdrawn_command`, the commands `work.withdrawCommand` dropped
     /// unimported, and `agent_command`, the sealed payloads of the imported agent-access commands their status is read
@@ -101,6 +108,19 @@ package enum WorkModule: SchemaModule {
           ending           TEXT,                  -- how its intent ended when the engine deleted it (IntentEnd), else NULL
           final_state      BLOB,                  -- a deleted success's last intent state, sealed under the command ID
           CHECK (final_state IS NULL OR ending = '["succeeded"]')
+        ) STRICT, WITHOUT ROWID
+        """,
+    ]
+
+    /// What version 3 adds: `intent_transmission`, one row per intent whose bytes are frozen and of which no request is
+    /// known to have left this Mac yet (`IntentTransmission`): `state` 1 while only the request about to go out, or going
+    /// out, is unproven, 0 once every attempt so far ended before any byte of it was written. An intent with no row may
+    /// have reached the server.
+    private static let versionThree: [StaticString] = [
+        """
+        CREATE TABLE intent_transmission (
+          intent_id  BLOB    PRIMARY KEY,
+          state      INTEGER NOT NULL CHECK (state IN (0, 1))
         ) STRICT, WITHOUT ROWID
         """,
     ]
