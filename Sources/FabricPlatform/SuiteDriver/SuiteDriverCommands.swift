@@ -68,6 +68,7 @@ package enum SuiteDriverCommands {
         }
         let rest = Array(argv.dropFirst(2))
         let application = app()
+        announceClient(to: application)
         switch command {
         case "tree":
             let depth = rest.first.flatMap { Int($0) } ?? defaultDepth
@@ -107,6 +108,29 @@ package enum SuiteDriverCommands {
             standIn.set(attendance)
         }
         return .done(standIn.attendance.rawValue + "\n")
+    }
+
+    // MARK: The assistive client
+
+    /// Whether this process was told an assistive client reads it.
+    package static var announced = false
+
+    /// Tells `application` once that an assistive client reads it, as VoiceOver does when it starts reading an app:
+    /// it sets the application's `AXEnhancedUserInterface`. SwiftUI builds the accessibility tree of its hosted
+    /// content only once it knows a client is there (an outside client's first request tells it; a request from
+    /// inside the process does not), so without this the walk finds a hosted control without the label and the place
+    /// SwiftUI gives it, or none of the hosted content at all. SwiftUI builds the tree in a later update, so the
+    /// listener announces the client when it starts; each request announces it too, for a listener started before
+    /// the application had windows. The windows' content is laid out again so the tree exists as soon as it can.
+    package static func announceClient(to application: NSApplication) {
+        guard !announced, let app = AccessibilityElement(application) else {
+            return
+        }
+        announced = true
+        _ = app.set("AXEnhancedUserInterface", to: NSNumber(value: true))
+        for window in application.windows {
+            window.contentView?.layoutSubtreeIfNeeded()
+        }
     }
 
     // MARK: Walking
@@ -178,7 +202,7 @@ package enum SuiteDriverCommands {
     /// The element's frame as a client reads it (`AXPosition` and `AXSize`): x, y from the top left of the primary
     /// display, width, height; nil for an element without one.
     static func frame(of element: AccessibilityElement) -> [Double]? {
-        guard let frame = element.modern?.accessibilityFrame(), !frame.isEmpty || frame.origin != .zero else {
+        guard let frame = element.frame, !frame.isEmpty || frame.origin != .zero else {
             return nil
         }
         let top = NSScreen.screens.first?.frame.maxY ?? 0
@@ -357,7 +381,8 @@ package enum SuiteDriverCommands {
 
     /// Answers `what: ok` when `element` performs `action`, and performs it after answering.
     static func later(_ what: String, _ element: AccessibilityElement, _ action: String) -> Outcome {
-        guard element.actions.contains(action) else {
+        let standard = AccessibilityElement.performers.contains { $0.name == action }
+        guard element.actions.contains(action) || (standard && element.object.responds(to: NSSelectorFromString(AccessibilityElement.performers.first { $0.name == action }?.selector ?? ""))) else {
             return Outcome(answer: unsupported(what), then: nil)
         }
         return Outcome(answer: .done("\(what): ok\n")) { _ = element.perform(action) }
@@ -371,7 +396,7 @@ package enum SuiteDriverCommands {
         let element = node.element
         let picking = command == "popup-pick"
         guard !picking || !arguments.isEmpty else { return usage(command) }
-        guard let menu = MenuCapture.menu(of: element, in: application) else {
+        guard let menu = MenuCapture.menu(of: element, in: application.windows) else {
             return Outcome(
                 answer: .failed(
                     3,
