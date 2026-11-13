@@ -532,17 +532,26 @@ package final class RoomListViewController: NSViewController, FrameClient {
             return
         }
         focusedHeader = section
-        showHeaderFocus()
+        showKeyboardFocus()
     }
 
-    /// Tells each loaded header view whether it holds the keyboard cursor (only while the table has keyboard focus).
-    private func showHeaderFocus() {
+    /// Tells each loaded header and room row whether it holds the keyboard cursor (only while the table has keyboard
+    /// focus), which draws its focus ring.
+    private func showKeyboardFocus() {
         let shown = table.keyboardFocus == .focused ? focusedHeader : nil
-        table.enumerateAvailableRowViews { view, _ in
+        table.enumerateAvailableRowViews { view, index in
             if let view = view as? SidebarSectionHeaderView {
                 view.keyboardFocused = view.header.map { $0.section == shown } ?? false
+            } else if let view = view as? RoomListRowView {
+                view.keyboardFocused = holdsKeyboardCursor(index)
             }
         }
+    }
+
+    /// Whether the room row at `index` holds the list's keyboard cursor: the list has keyboard focus, no header has
+    /// the cursor, and the row is the selected one (C33, C34).
+    private func holdsKeyboardCursor(_ index: Int) -> Bool {
+        table.keyboardFocus == .focused && focusedHeader == nil && index == table.selectedRow
     }
 
     /// Collapses or expands `section`.
@@ -612,10 +621,10 @@ package final class RoomListViewController: NSViewController, FrameClient {
         return menu
     }
 
-    /// Keyboard or accessibility focus moved: frozen moves may apply, and a focused header shows its ring only while the
-    /// list has keyboard focus.
+    /// Keyboard or accessibility focus moved: frozen moves may apply, and the header or row holding the keyboard cursor
+    /// shows its ring only while the list has keyboard focus.
     private func focusChanged() {
-        showHeaderFocus()
+        showKeyboardFocus()
         requestFrame()
     }
 
@@ -690,7 +699,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         statistics.heightNotes += resized.count
         restoringSelection = .idle
         restoreSelection()
-        showHeaderFocus()
+        showKeyboardFocus()
         rowsMovedUnderThePointer()
         updateMentionsCapsule()
         loadMoreIfNeeded()
@@ -1118,6 +1127,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
                 return Self.customActions(of: self.rowMenu(self.rows[index]))
             }
             view.showHover(rows[row].id == hover.current)
+            view.keyboardFocused = holdsKeyboardCursor(row)
             return view
         }
     }
@@ -1193,6 +1203,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
     /// A user's selection opens the room, saying whether the pointer or the keyboard chose it (which decides where
     /// keyboard focus goes, ES 1.8.7).
     package func tableViewSelectionDidChange(_ notification: Notification) {
+        showKeyboardFocus()
         let index = table.selectedRow
         guard case .idle = restoringSelection, rows.indices.contains(index), case .room(let item, let section) = rows[index] else {
             return

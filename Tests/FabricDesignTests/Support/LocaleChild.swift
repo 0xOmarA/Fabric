@@ -9,10 +9,11 @@ import Foundation
 /// A locale is a property of the process, not of a window: AppKit reads the layout direction once, before its first
 /// window, Foundation reads the region and languages once, and the app's strings come from `L10nResolver.main`, which
 /// reads the `Localizable.strings` of `Bundle.main` in the user's first language once. So each locale renders in a
-/// process of its own that takes them before anything reads them. Its `Bundle.main` is the folder of the helper it was
-/// started through (a plain executable's bundle is its folder), so the copy of the helper in a folder holding
-/// `<language>.lproj/Localizable.strings` gives the child the app bundle's layout for that language, and the app's
-/// strings load from it exactly as they load from `Fabric.app/Contents/Resources` (ES 1.8.13).
+/// process of its own, started with the locale as launch arguments (`launchArguments(_:)`), so the locale is set before
+/// anything reads it. Its `Bundle.main` is the folder of the helper it was started through (a plain executable's bundle
+/// is its folder), so the copy of the helper in a folder holding `<language>.lproj/Localizable.strings` gives the child
+/// the app bundle's layout for that language, and the app's strings load from it exactly as they load from
+/// `Fabric.app/Contents/Resources` (ES 1.8.13).
 enum LocaleChild {
     /// The environment value naming the locale the child renders.
     nonisolated static let variable = "FABRIC_LOCALE_RENDER_CHILD"
@@ -27,9 +28,22 @@ enum LocaleChild {
         locale != nil
     }
 
+    /// The launch arguments that set `locale` for a process from its start, as a Mac set to it would: the region, the
+    /// first language and, for a right-to-left language, the writing and layout direction, each in the argument domain
+    /// (`-Key value`) before any code of the process runs. Setting them later is too late: a test process makes its first
+    /// font requests as its bundle loads (FabricTestBeeps' font warm-up), and once it did, Arabic set by the child's test
+    /// no longer reached AppKit's layout direction (2026-11-13).
+    nonisolated static func launchArguments(_ locale: RenderLocale) -> [String] {
+        var arguments = ["-AppleLocale", locale.identifier, "-AppleLanguages", "(\"\(locale.language)\")"]
+        if locale.direction == .rightToLeft {
+            arguments += ["-AppleTextDirection", "YES", "-NSForceRightToLeftWritingDirection", "YES"]
+        }
+        return arguments
+    }
+
     /// Takes `locale` as the process's region, first language and, for a right-to-left language, writing and layout
-    /// direction, as the launch arguments of a Mac set to them would; the application's layout direction afterwards,
-    /// which is the locale's only when AppKit had not read it before.
+    /// direction, the values the child was started with (`launchArguments(_:)`) set again in the argument domain; the
+    /// application's layout direction afterwards, which is the locale's only when AppKit had not read it before.
     @MainActor
     static func take(_ locale: RenderLocale) -> NSUserInterfaceLayoutDirection {
         var domain = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
@@ -64,7 +78,8 @@ enum LocaleChild {
         let log = try FileHandle(forWritingTo: logURL)
         let process = Process()
         process.executableURL = helperCopy
-        process.arguments = ["--test-bundle-path", bundle, "--filter", "LocaleRendersChild", bundle, "--testing-library", "swift-testing"]
+        process.arguments =
+            ["--test-bundle-path", bundle, "--filter", "LocaleRendersChild", bundle, "--testing-library", "swift-testing"] + launchArguments(locale)
         var environment = ProcessInfo.processInfo.environment
         environment[variable] = locale.rawValue
         environment["FABRIC_DESIGN_RENDERS"] = folder.path(percentEncoded: false)

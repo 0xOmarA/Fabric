@@ -680,6 +680,8 @@ package final class SettingsPanes {
             }
         case .setScope(let client, let scope):
             change { parts, _ in await parts.setScope(client, scope) }
+        case .setPushes(let client, let pushes):
+            change { parts, _ in await parts.setPushes(client, pushes) }
         case .ask(let confirmation):
             showAgents {
                 $0.confirming = confirmation

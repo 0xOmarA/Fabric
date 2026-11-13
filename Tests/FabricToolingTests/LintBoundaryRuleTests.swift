@@ -74,7 +74,8 @@ struct LintBoundaryRuleTests {
             "L27/bad-test-vfs", "L27/bad-store-templates", "L27/bad-crash-scope-actions",
             "L27/bad-test-support-import", "L27/bad-new-target", "L27/bad-untagged-entry", "L27/good",
             "L41/bad-real-engine", "L41/bad-sounds", "L41/bad-capture", "L41/bad-untagged-entry", "L41/bad-approval",
-            "L41/bad-approval-undocumented", "L41/bad-prompts", "L41/bad-production-beep", "L41/good",
+            "L41/bad-approval-undocumented", "L41/bad-prompts", "L41/bad-production-beep", "L41/bad-script-capture", "L41/bad-preflighted",
+            "L41/good",
         ].filter { !names.contains($0) }
 
         // Assert

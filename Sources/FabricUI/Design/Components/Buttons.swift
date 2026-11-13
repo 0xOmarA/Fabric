@@ -74,7 +74,9 @@ nonisolated package enum ContentButtonStyle: Sendable, Hashable, CaseIterable {
 }
 
 /// A content button of C67: a borderless `NSButton` whose layer draws the style's fill, edge and radius in the
-/// current appearance, with `rowHover` while the pointer is over it. Keyboard focus is the system's ring.
+/// current appearance, with `rowHover` while the pointer is over it and one step more while it is pressed (a filled
+/// button darkens a step on hover and two while pressed, `ContentButtonLook`), and the pointing hand where a click on
+/// it acts. Keyboard focus is the system's ring.
 ///
 /// ```swift
 /// let retry = ContentButton(title: "Try Again", style: .smallOutlined)
@@ -83,6 +85,8 @@ nonisolated package enum ContentButtonStyle: Sendable, Hashable, CaseIterable {
 package final class ContentButton: NSButton, PointerHoverable {
     /// The hover: only where the pointer is over the view and a click there would reach it.
     private let pointerHover = PointerHover(activity: .activeInActiveApp)
+    /// The pointing hand where a click on the button acts.
+    package let pointerHand = PointerHand()
     /// Shows or drops the hover look as the pointer hover changed.
     package func pointerHoverChanged(_ hovered: Bool) {
         self.isHovered = hovered
@@ -96,6 +100,21 @@ package final class ContentButton: NSButton, PointerHoverable {
     /// Whether the pointer is over the button.
     package private(set) var isHovered = false {
         didSet { applyLook() }
+    }
+    /// Whether the button is pressed: the cell's tracking highlights it while the mouse is down on it.
+    package private(set) var isPressed = false {
+        didSet { applyLook() }
+    }
+
+    /// The cell's tracking highlights or unhighlights the button: the pressed look follows.
+    override package func highlight(_ flag: Bool) {
+        super.highlight(flag)
+        isPressed = flag
+    }
+
+    /// The state the button draws: pressed over hovered over rest.
+    package var lookState: ContentButtonState {
+        isPressed ? .pressed : isHovered ? .hovered : .rest
     }
     /// The role of the title or symbol: the style's, or `metaText` for a quiet symbol such as C37's close button.
     package let ink: ColourRole
@@ -146,6 +165,7 @@ package final class ContentButton: NSButton, PointerHoverable {
         let size = intrinsicContentSize
         setFrameSize(size)
         pointerHover.install(on: self)
+        pointerHand.install(on: self)
         applyLook()
     }
 
@@ -179,8 +199,7 @@ package final class ContentButton: NSButton, PointerHoverable {
         let appearance = designAppearance
         layer?.cornerRadius = style.radius
         layer?.cornerCurve = .continuous
-        let fill: ColourRole? = isHovered && (style.hasEdge || style == .plain) ? .rowHover : style.fill
-        layer?.backgroundColor = fill.map { FabricColor.resolved($0, in: appearance).color.cgColor }
+        layer?.backgroundColor = ContentButtonLook.fill(of: style, in: lookState, appearance: appearance)?.cgColor
         layer?.borderWidth = 0
         edge.place(in: bounds, radius: style.radius, width: style.hasEdge ? 1 : 0, colour: FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
         let ink = FabricColor.resolved(ink, in: appearance).color
@@ -198,6 +217,41 @@ package final class ContentButton: NSButton, PointerHoverable {
         paragraph.alignment = .center
         return paragraph
     }
+}
+
+/// What a content button draws in each state (DESIGN C67): outlined and plain buttons fill `rowHover` while hovered and
+/// that fill once more while pressed; filled buttons (green, destructive) darken their fill a step on hover and two while
+/// pressed, as the lead's decision for Slack's primary buttons asks (2026-11-13).
+nonisolated package enum ContentButtonLook {
+    /// How much darker a filled button gets per step.
+    package static let filledStep: CGFloat = 0.1
+
+    /// The fill of `style` in `state`, in `appearance`; nil where the button has none.
+    package static func fill(of style: ContentButtonStyle, in state: ContentButtonState, appearance: DesignAppearance) -> NSColor? {
+        switch (style, state) {
+        case (_, .rest):
+            return style.fill.map { FabricColor.resolved($0, in: appearance).color }
+        case (.outlined, .hovered), (.smallOutlined, .hovered), (.plain, .hovered):
+            return FabricColor.resolved(.rowHover, in: appearance).color
+        case (.outlined, .pressed), (.smallOutlined, .pressed), (.plain, .pressed):
+            let hover = FabricColor.resolved(.rowHover, in: appearance).color
+            return hover.withAlphaComponent(min(1, hover.alphaComponent * 2))
+        case (.green, _), (.destructive, _):
+            let base = style.fill.map { FabricColor.resolved($0, in: appearance).color } ?? .clear
+            let steps: CGFloat = state == .pressed ? 2 : 1
+            return base.blended(withFraction: filledStep * steps, of: .black) ?? base
+        }
+    }
+}
+
+/// A content button's state as it draws.
+nonisolated package enum ContentButtonState: Sendable, Hashable, CaseIterable {
+    /// At rest.
+    case rest
+    /// The pointer is over it where a click reaches it.
+    case hovered
+    /// The mouse is down on it.
+    case pressed
 }
 
 /// A system push button tinted through `bezelColor` with a colour role (C38's full page: the one `primaryGreen` push
@@ -226,7 +280,11 @@ package final class TintedPushButton: NSButton {
         controlSize = size
         applyTint()
         sizeToFit()
+        pointerHand.install(on: self)
     }
+
+    /// The pointing hand where a click on the button acts; the system draws its hover and pressed bezel.
+    package let pointerHand = PointerHand()
 
     /// Buttons are never decoded from archives.
     package required init?(coder: NSCoder) {

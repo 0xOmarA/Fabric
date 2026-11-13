@@ -331,7 +331,8 @@ extension ConnectionServer {
         }
     }
 
-    /// One change on a listen stream: only kinds the stream asked for, each carrying its `subscriptionId`.
+    /// One change on a listen stream: only kinds the stream asked for, each carrying its `subscriptionId`. A subscribed URI
+    /// matches an update in the handler's canonical form, so a client that spelt it otherwise is told (agent access 9).
     private func deliver(_ change: ServerChange, subscription: RPCID, interest: ChangeInterest) {
         guard listens[subscription] != nil else {
             return
@@ -342,15 +343,17 @@ extension ConnectionServer {
             notify("notifications/tools/list_changed", Self.params([:], meta: meta))
         case .listChanged(.resources) where interest.lists.contains(.resources):
             notify("notifications/resources/list_changed", Self.params([:], meta: meta))
-        case .resourceUpdated(let uri) where Self.uris(of: interest).contains(uri):
+        case .resourceUpdated(let uri) where Self.uris(of: interest).contains(where: { handler.canonicalURI($0) == uri }):
             notify("notifications/resources/updated", Self.params(["uri": .string(uri)], meta: meta))
-        case .listChanged, .resourceUpdated, .elicitationCompleted:
+        case .listChanged, .resourceUpdated, .elicitationCompleted, .channel:
             break
         }
     }
 
-    /// One change on a legacy session: list changes unsolicited, updates for subscribed URIs only, and
-    /// `notifications/elicitation/complete` only on 2025-11-25.
+    /// One change on a legacy session: list changes unsolicited, updates for subscribed URIs only,
+    /// `notifications/elicitation/complete` only on 2025-11-25, and `notifications/claude/channel` only on a
+    /// `--claude-channel` connection (agent access 8.7), whose `meta` values are written as Claude Code's labelled
+    /// attributes.
     private func deliverLegacy(_ change: ServerChange, revision: ProtocolRevision) {
         guard let session = legacy, session.revision == revision else {
             return
@@ -360,11 +363,17 @@ extension ConnectionServer {
             notify("notifications/tools/list_changed", [:])
         case .listChanged(.resources):
             notify("notifications/resources/list_changed", [:])
-        case .resourceUpdated(let uri) where session.subscriptions[uri] != nil:
+        case .resourceUpdated(let uri) where session.subscriptions.keys.contains(where: { handler.canonicalURI($0) == uri }):
             notify("notifications/resources/updated", ["uri": .string(uri)])
         case .elicitationCompleted(let elicitationId) where revision.hasIconsAndURLElicitation:
             notify("notifications/elicitation/complete", ["elicitationId": .string(elicitationId)])
-        case .resourceUpdated, .elicitationCompleted:
+        case .channel(let notice) where context?.mode == .claudeChannel:
+            var meta = JSONObject()
+            for key in notice.meta.keys.sorted() {
+                meta[JSONKey(key)] = .string(notice.meta[key] ?? "")
+            }
+            notify("notifications/claude/channel", ["content": .string(notice.content), "meta": .object(meta)])
+        case .resourceUpdated, .elicitationCompleted, .channel:
             break
         }
     }
