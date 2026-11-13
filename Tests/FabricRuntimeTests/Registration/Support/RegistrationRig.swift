@@ -82,9 +82,10 @@ struct RegistrationRig {
         }
     }
 
-    /// A launchd stand-in whose item starts with `status` and whose agent does what `agent` says.
-    func launchd(status: AgentRegistrationStatus, agent: StandInAgent) -> LaunchdStandIn {
-        LaunchdStandIn(status: status, agent: agent, rig: self)
+    /// A launchd stand-in whose item starts with `status` and whose agent does what `agent` says; `status()` first gives
+    /// the `scripted` answers, in order.
+    func launchd(status: AgentRegistrationStatus, agent: StandInAgent, scripted: [AgentRegistrationStatus] = []) -> LaunchdStandIn {
+        LaunchdStandIn(status: status, agent: agent, rig: self, scripted: scripted)
     }
 
     /// A registrar for the copy under test over `registration`.
@@ -163,6 +164,8 @@ enum StandInAgent: Sendable, Equatable {
     case reusesTheOldInstance
     /// Reports `running` with a new instance, but its pid is gone.
     case dies
+    /// Reports `launching` with a new instance and a live pid, and stays there until the test writes another phase.
+    case launchesSlowly
     /// `register()` fails with this code.
     case refused(code: Int)
 }
@@ -177,6 +180,11 @@ final class LaunchdStandIn: AgentRegistration {
 
     /// The item's status.
     private let state: Mutex<AgentRegistrationStatus>
+    /// The answers `status()` gives before it reports the item's state, in order: Service Management's status can lag
+    /// behind a registration made a moment before.
+    private let scriptedStatus: Mutex<[AgentRegistrationStatus]>
+    /// The `status()` reads so far: one per reconcile pass (step 2), besides stopping a not-wanted item.
+    private let reads = Mutex(0)
     /// The calls, by name.
     private let log = Mutex<[String]>([])
     /// The stamps `register()` found, in order.
@@ -189,8 +197,9 @@ final class LaunchdStandIn: AgentRegistration {
     private let rig: RegistrationRig
 
     /// A stand-in starting at `status`.
-    init(status: AgentRegistrationStatus, agent: StandInAgent, rig: RegistrationRig) {
+    init(status: AgentRegistrationStatus, agent: StandInAgent, rig: RegistrationRig, scripted: [AgentRegistrationStatus] = []) {
         state = Mutex(status)
+        scriptedStatus = Mutex(scripted)
         self.agent = agent
         self.rig = rig
     }
@@ -210,9 +219,18 @@ final class LaunchdStandIn: AgentRegistration {
         standings.withLock { $0 }
     }
 
-    /// The item's status.
+    /// The `status()` reads so far.
+    var statusReads: Int {
+        reads.withLock { $0 }
+    }
+
+    /// The item's status, or the next scripted answer.
     func status() async -> AgentRegistrationStatus {
-        state.withLock { $0 }
+        reads.withLock { $0 += 1 }
+        if let scripted = scriptedStatus.withLock({ $0.isEmpty ? nil : $0.removeFirst() }) {
+            return scripted
+        }
+        return state.withLock { $0 }
     }
 
     /// Records the stamp, then starts the stand-in agent from the registered copy's path.
@@ -267,6 +285,8 @@ final class LaunchdStandIn: AgentRegistration {
             try? await rig.writeStatus(build: RegistrationRig.build, pid: Self.agentPid, instance: old, phase: phase)
         case .dies:
             try? await rig.writeStatus(build: RegistrationRig.build, pid: Self.deadPid, instance: fresh, phase: phase)
+        case .launchesSlowly:
+            try? await rig.writeStatus(build: RegistrationRig.build, pid: Self.agentPid, instance: fresh, phase: .launching)
         }
     }
 }

@@ -31,8 +31,8 @@ struct MediaCapabilityTests {
     /// Alice chooses a picture from the composer's Add › Photos… and presses Return: tuwunel holds her `m.image` with
     /// the file's name, its PNG type and its 3 × 2 size, nio receives the same event and downloads a 3 × 2 PNG of the
     /// declared size, and her own timeline shows the image row under that event.
-    @Test func mediaUploadFromPhotosReachesNioAsAnImageItDownloads() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func mediaUploadFromPhotosReachesNioAsAnImageItDownloads(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.mediaExtensions)
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -72,8 +72,8 @@ struct MediaCapabilityTests {
     /// Bob uploads a picture from nio and sends it as an `m.image`: Alice's open timeline shows Bob's image row with its
     /// name and URI, and her double click opens it in Quick Look with the original her app downloaded through the
     /// authenticated media endpoint, byte for byte what Bob uploaded.
-    @Test func mediaDownloadOfNiosImageShowsItsRowAndOpensItsOriginal() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func mediaDownloadOfNiosImageShowsItsRowAndOpensItsOriginal(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.mediaExtensions)
             let alice = try await scenario.server.registerUser(prefix: "alice")

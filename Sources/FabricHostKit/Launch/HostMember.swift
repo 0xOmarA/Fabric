@@ -102,6 +102,7 @@ final class HostMember: Sendable {
                 JSONObject.Member(key: "pid", value: .number(JSONNumber(Int64(platform.process.pid)))),
                 JSONObject.Member(key: "agentStatus", value: .string(environment.agentStatusOpening.name)),
                 JSONObject.Member(key: "uiState", value: .string(environment.uiState?.opening.name ?? "none")),
+                JSONObject.Member(key: "storeSyncs", value: .string(options.storeSyncs == .declared ? "declared" : "skipped")),
             ]))
         return member
     }

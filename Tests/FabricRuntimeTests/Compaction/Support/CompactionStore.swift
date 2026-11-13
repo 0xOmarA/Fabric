@@ -96,7 +96,7 @@ struct CompactionStore: Sendable {
     func job(policy: CompactionPolicy, now: ServerInstant = ServerInstant(milliseconds: 1_800_000_000_000)) -> CompactionJob {
         AccountCompaction.job(
             account: Self.me, decryption: crypto.decryption, clock: StoppedHomeserverClock(instant: now),
-            checkpointer: WALCheckpointer(store: store, profile: .host), policy: policy)
+            checkpointer: WALCheckpointer(writer: writer, profile: .host), policy: policy)
     }
 
     /// The policy of the tests: the user's 4 GB replaced by `budget`, every room evictable, `kept` newest events, a run

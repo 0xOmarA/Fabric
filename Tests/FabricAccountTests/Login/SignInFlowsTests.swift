@@ -262,8 +262,10 @@ struct SignInFlowsTests {
         // Assert
         let presented = await browser.presented
         #expect(presented.count == 1)
-        #expect(presented.first?.completion == .callback(scheme: "app.fabric.mac"))
-        #expect(presented.first.flatMap { ScriptedBrowser.query("redirectUrl", of: $0.url) }?.hasPrefix("app.fabric.mac:/sso/callback?attempt=") == true)
+        let redirect = presented.first.flatMap { ScriptedBrowser.query("redirectUrl", of: $0.url) }
+        #expect(redirect?.hasPrefix("app.fabric.mac:/sso/callback?attempt=") == true)
+        let attempt = redirect.flatMap { URLComponents(string: $0)?.queryItems?.first { $0.name == "attempt" }?.value }
+        #expect(presented.first?.completion == .callback(scheme: "app.fabric.mac", claim: CallbackClaim(name: "attempt", value: attempt ?? "")))
         #expect(presented.first?.url.path() == "/_matrix/client/v3/login/sso/redirect/oidc-1")
         let body = try JSONDocument.parse(try #require(sender.requests(.login).first?.body)).root
         #expect(try body.decode(String.self, at: "type") == "m.login.token")
@@ -438,6 +440,10 @@ struct SignInFlowsTests {
         let presented = await browser.presented
         let exchanges = sender.requests(.oauthToken).map(\.text)
         #expect(presented.count == 2)
+        #expect(
+            presented.map(\.completion) == presented.map {
+                .callback(scheme: "app.fabric.mac", claim: CallbackClaim(name: "state", value: ScriptedBrowser.query("state", of: $0.url) ?? ""))
+            })
         #expect(exchanges.count == 1)
         #expect(exchanges.first?.contains("grant_type=authorization_code&code=code-1&") == true)
         #expect(exchanges.first?.contains("code_verifier=") == true)

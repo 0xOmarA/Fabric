@@ -34,11 +34,20 @@ final class CapabilityScenario {
     }
 
     /// Runs `body` in a new scenario for the test `test` of `file` (the calling test's own by default, which names the
-    /// tenant) on a tenant configured as `configuration`, then ends it.
+    /// tenant) on a tenant of the shared `homeserver` server configured as `configuration`, then ends it. A test that
+    /// holds on Synapse as well takes the server as its argument (`@Test(arguments: HomeserverKind.allCases)`) and
+    /// passes it here.
     static func run(
-        test: String = #function, file: String = #fileID, configuration: ServerConfiguration = .standard, _ body: (CapabilityScenario) async throws -> Void
+        test: String = #function, file: String = #fileID, configuration: ServerConfiguration = .standard, on homeserver: HomeserverKind = .tuwunel,
+        _ body: (CapabilityScenario) async throws -> Void
     ) async throws {
-        let scenario = CapabilityScenario(server: try await CapabilityServer.open(test: test, file: file, configuration: configuration))
+        try await run(server: try await CapabilityServer.open(test: test, file: file, configuration: configuration, homeserver: homeserver), body)
+    }
+
+    /// Runs `body` in a new scenario on `server`, a capability server the test opened itself (one over a Synapse of its
+    /// own, `CapabilityServer.open(test:file:on:)`), then ends it as `run(test:file:configuration:on:_:)` does.
+    static func run(server: CapabilityServer, _ body: (CapabilityScenario) async throws -> Void) async throws {
+        let scenario = CapabilityScenario(server: server)
         let outcome: Result<Void, any Error>
         do {
             try await body(scenario)
@@ -88,6 +97,14 @@ final class CapabilityScenario {
         location: any LocationSource = FixedLocationSource(.refused(.restricted))
     ) async throws -> CapabilityApp {
         let app = try await CapabilityApp.launch(on: server, mac: mac, calls: calls, display: display, location: location)
+        apps.append(app)
+        return app
+    }
+
+    /// Launches the app as it ships on `mac` (a Mac of its own by default) whose system browser sheet is `sheet`, which the
+    /// test ends as the person in it would (`TestSheet`).
+    func launchApp(on mac: CapabilityMac? = nil, sheet: TestSheet) async throws -> CapabilityApp {
+        let app = try await CapabilityApp.launch(on: server, mac: mac, browser: sheet)
         apps.append(app)
         return app
     }
