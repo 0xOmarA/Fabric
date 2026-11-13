@@ -59,7 +59,6 @@ struct KeyCancellationReportTests {
             ["setup", "--homeserver", instance.baseURL.absoluteString, "--alice", alice.userID.rawValue, "--alice-password", alice.password,
              "--bob", bob.userID.rawValue, "--bob-password", bob.password, "--count", String(Self.count), "--rooms", String(Self.rooms), "--state", state.path(percentEncoded: false)],
             log: folder.appending(path: "setup.log"))
-        let rooms = try Self.stateRooms(state).map { try RoomId($0) }
         let observer = try InboxObserver.start(
             database: instance.databaseDirectory.appending(path: "homeserver.db", directoryHint: .notDirectory), sender: alice.userID,
             folder: try TestScratch.newFolder(named: "inbox"))
@@ -70,6 +69,9 @@ struct KeyCancellationReportTests {
                 let app = try await scenario.launchApp()
                 let clock = WallVirtual(app: app)
                 _ = try await app.signIn(alice)
+                let session = try app.session
+                try await app.settle("the late-keys rooms listed") { session.listModel.content.items.count >= Self.rooms }
+                let rooms = session.listModel.content.items.map(\.id)
                 for room in rooms {
                     try await app.open(room)
                 }
@@ -80,6 +82,12 @@ struct KeyCancellationReportTests {
                 }
                 let requests = Set(observer.lines().filter { $0.action == "request" }.compactMap(\.request))
                 figures["requests_sent"] = requests.count
+                var held: [Int64] = []
+                for room in rooms {
+                    held.append(try await app.storedEvents(of: room).messages)
+                }
+                figures["messages_held_per_room_before_delivery"] = held
+                figures["app_store_before_delivery"] = try await Self.storeReading(sessions, app: app)
                 let delivered = clock.now
                 try await Self.peer(
                     ["deliver", "--homeserver", instance.baseURL.absoluteString, "--state", state.path(percentEncoded: false)],
@@ -141,27 +149,23 @@ struct KeyCancellationReportTests {
         return most
     }
 
-    /// What the app's store says of each session at the end: how many of its events are still undecryptable and where
-    /// its key request stands, counted, with the sessions (index and ID) whose events are undecryptable or whose request
-    /// is not fulfilled.
+    /// What the app's store says of each session: how many of its events are undecryptable and where its key request
+    /// stands, counted, with the sessions (index and ID) whose events are undecryptable or whose request is not
+    /// fulfilled. Read by the sessions' text from the store's own rows, so the test builds no session ID.
     static func storeReading(_ sessions: [String], app: CapabilityApp) async throws -> [String: Any] {
         let readers = try app.session.surface.readers
-        let reading = try await readers.read { snapshot throws(StoreFailure) -> StoreReading in
-            var reading = StoreReading()
-            for (index, text) in sessions.enumerated() {
-                guard let session = try? FabricCore.MegolmSessionId(text) else { continue }
-                let state: String
-                switch try KeyRequestStore.request(for: session, in: snapshot) {
-                case .found(let request): state = "\(request.state)"
-                case .confirmedAbsent: state = "none"
-                }
-                reading.states[state, default: 0] += 1
-                if state != "fulfilled" { reading.open.append("\(index) \(text) \(state)") }
-                let waiting = try UndecryptableStore.count(of: session, in: snapshot)
-                if waiting > 0 { reading.unreadable.append("\(index) \(text) \(waiting)") }
-            }
-            return reading
+        let rows = try await readers.read { snapshot throws(StoreFailure) -> (states: [SessionValue], waiting: [SessionValue]) in
+            (try snapshot.query(SessionValuesQuery.requestStates, NoBindings()), try snapshot.query(SessionValuesQuery.undecryptable, NoBindings()))
         }.value
+        let states = Dictionary(rows.states.map { ($0.session, $0.value) }, uniquingKeysWith: { first, _ in first })
+        let waiting = Dictionary(rows.waiting.map { ($0.session, $0.value) }, uniquingKeysWith: { first, _ in first })
+        var reading = StoreReading()
+        for (index, text) in sessions.enumerated() {
+            let state = states[text].map { code in RequestState(rawValue: code).map { "\($0)" } ?? "code \(code)" } ?? "none"
+            reading.states[state, default: 0] += 1
+            if state != "fulfilled" { reading.open.append("\(index) \(text) \(state)") }
+            if let count = waiting[text], count > 0 { reading.unreadable.append("\(index) \(text) \(count)") }
+        }
         return ["request_states": reading.states, "undecryptable_sessions": reading.unreadable, "requests_not_fulfilled": reading.open]
     }
 
@@ -184,15 +188,6 @@ struct KeyCancellationReportTests {
     static func stateSessions(_ file: URL) throws -> [String] {
         let object = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any]
         return ((object?["sessions"] as? [[String: Any]]) ?? []).compactMap { $0["session_id"] as? String }
-    }
-
-    /// The rooms the setup made.
-    static func stateRooms(_ file: URL) throws -> [String] {
-        let object = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any]
-        guard let rooms = object?["rooms"] as? [String], !rooms.isEmpty else {
-            throw CapabilityFailure.noForm("the late-keys state names no room")
-        }
-        return rooms
     }
 
     /// Runs `late_keys_peer.py` with `arguments`.
@@ -231,4 +226,42 @@ extension CapabilityApp {
             clock.checkpoint()
         }
     }
+}
+
+/// One session's value in the app's store, keyed by the session's text.
+nonisolated private struct SessionValue: SQLRowDecodable, Sendable {
+    /// The session ID as the store holds it.
+    let session: String
+    /// The value.
+    let value: Int64
+
+    /// Decodes `session_id, value`.
+    init(row: borrowing RowCursor) throws(StoreFailure) {
+        session = try row.text(0)
+        value = try row.int64(1)
+    }
+}
+
+/// The app's key request states and undecryptable events by session (EI 1.22; `key_request`, `undecryptable`).
+nonisolated private enum SessionValuesQuery: StoreQuery {
+    /// Each session's request state code.
+    case requestStates
+    /// Each session's undecryptable events, counted.
+    case undecryptable
+
+    /// None.
+    typealias Bindings = NoBindings
+    /// One session's value.
+    typealias Row = SessionValue
+
+    /// The SQL.
+    var sql: StaticString {
+        switch self {
+        case .requestStates: "SELECT session_id, state FROM key_request"
+        case .undecryptable: "SELECT session_id, count(*) FROM undecryptable GROUP BY session_id"
+        }
+    }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
 }
