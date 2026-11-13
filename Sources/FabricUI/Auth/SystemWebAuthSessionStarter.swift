@@ -7,8 +7,9 @@ internal import Foundation
 /// `prefersEphemeralWebBrowserSession = false`, so the user's existing browser sign-ins are used (ES 1.4.6).
 ///
 /// The callback is the request's own scheme (the bundle identifier). A request that ends by the user closing the
-/// sheet never redirects, so it still names the scheme and ends with `canceledLogin`. Its behaviour in the signed
-/// bundle is the gui acceptance test ES-S1; no unattended test can click through a browser sheet.
+/// sheet never redirects, so it still names the scheme and ends with `canceledLogin`. On a Mac whose default browser is
+/// not Safari the session opens in that browser, in the person's own profile, so no test starts one: test copies sign
+/// in through the loopback browser (`AppBrowser.loopback`).
 ///
 /// ```swift
 /// let authenticator = SystemWebAuthenticator(starter: SystemWebAuthSessionStarter())
@@ -35,17 +36,12 @@ package final class SystemWebAuthSessionStarter: NSObject, WebAuthSessionStartin
         case .userDismissal: callback = .customScheme(Self.unreachableScheme)
         }
         let generation = generations.begin()
-        let started = ASWebAuthenticationSession(url: request.url, callback: callback) { [weak self] callbackURL, error in
-            let end = Self.end(callbackURL: callbackURL, error: error)
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated {
-                    guard let self, self.generations.end(generation) else {
-                        return
-                    }
-                    self.session = nil
-                    ended(end)
-                }
+        let started = Self.session(url: request.url, callback: callback) { [weak self] end in
+            guard let self, self.generations.end(generation) else {
+                return
             }
+            self.session = nil
+            ended(end)
         }
         started.presentationContextProvider = self
         started.prefersEphemeralWebBrowserSession = false
@@ -77,8 +73,35 @@ package final class SystemWebAuthSessionStarter: NSObject, WebAuthSessionStartin
         NSApp.keyWindow ?? NSApp.windows.first { $0.isVisible }
     }
 
+    /// A session of `url` ending at `callback`, whose end reaches `deliver` on the main actor, however the system ends it.
+    package static func session(
+        url: URL, callback: ASWebAuthenticationSession.Callback, deliver: @escaping @MainActor (WebAuthSessionEnd) -> Void
+    ) -> ASWebAuthenticationSession {
+        ASWebAuthenticationSession(url: url, callback: callback, completionHandler: completion(deliver))
+    }
+
+    /// The session's completion handler, which hands the end to `deliver` on the main actor.
+    ///
+    /// AuthenticationServices calls it on a queue of its own (the reply queue of its connection to the browser), so it
+    /// must not be isolated to the main actor. A closure written inline in this main-actor class is: the session's
+    /// handler type is not `@Sendable`, so the closure inherits the class's isolation, and Swift's isolation check trapped
+    /// on that queue (SIGTRAP) before the closure's own hop to the main queue ran, ending the app whenever a session ended,
+    /// by its callback or by the person closing the browser window.
+    nonisolated package static func completion(
+        _ deliver: @escaping @MainActor (WebAuthSessionEnd) -> Void
+    ) -> @Sendable (URL?, (any Error)?) -> Void {
+        { callbackURL, error in
+            let finished = Self.end(callbackURL: callbackURL, error: error)
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    deliver(finished)
+                }
+            }
+        }
+    }
+
     /// The end a system completion stands for.
-    private static func end(callbackURL: URL?, error: (any Error)?) -> WebAuthSessionEnd {
+    nonisolated private static func end(callbackURL: URL?, error: (any Error)?) -> WebAuthSessionEnd {
         if let callbackURL {
             return .callback(callbackURL)
         }

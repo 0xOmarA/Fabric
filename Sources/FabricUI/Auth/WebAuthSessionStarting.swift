@@ -2,7 +2,7 @@ package import FabricAccount
 package import Foundation
 
 /// How one system browser session ended, as the system reports it.
-package enum WebAuthSessionEnd: Equatable {
+nonisolated package enum WebAuthSessionEnd: Equatable, Sendable {
     /// The server redirected to this callback URL.
     case callback(URL)
     /// The user closed the sheet.
