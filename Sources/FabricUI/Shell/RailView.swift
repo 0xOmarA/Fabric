@@ -77,8 +77,6 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
     package let kind: RailTileKind
     /// The hover, by the rule of `receivesClick(at:)`, active while the app is (C31's hover looks).
     package let hover = PointerHover(activity: .activeInActiveApp)
-    /// The pointing hand while hovered (the lead's decision of 2026-11-13: a hand over everything a click acts on).
-    package let pointerCursor = PointerCursor()
     /// Whether the pointer is over the tile where a click would reach it, while the tile is enabled.
     package private(set) var isHovered = false
     /// Whether AppKit tracks a click on the tile with the pointer inside it.
@@ -263,15 +261,10 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
         }
     }
 
-    /// The pointer came over the tile where a click would reach it, or left it: the hover look of the tile's kind and the
-    /// pointing hand while it is enabled.
+    /// The pointer came over the tile where a click would reach it, or left it: the hover look of the tile's kind while it
+    /// is enabled. The pointing hand is `KeyStopButton`'s (`PointerHand`), as on every key-stop control.
     package func pointerHoverChanged(_ hovered: Bool) {
         let shown = hovered && isEnabled
-        if shown {
-            pointerCursor.follow(.pointingHand)
-        } else {
-            pointerCursor.leave()
-        }
         guard shown != isHovered else {
             return
         }

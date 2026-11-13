@@ -138,27 +138,24 @@ struct RailTilePointerTests {
         #expect(open.1 == nil)
     }
 
-    /// Every enabled tile shows the pointing hand while hovered and gives the arrow back when the pointer leaves; a
-    /// disabled tile is never hovered and keeps the arrow.
+    /// Every enabled tile shows the pointing hand over it (`KeyStopButton`'s `PointerHand`); a disabled tile keeps the
+    /// arrow and is never hovered.
     @Test(arguments: [RailTileKind.tab(.mentions), .account, .create, .profile])
-    func everyEnabledTileShowsTheHandWhileHovered(_ kind: RailTileKind) {
+    func everyEnabledTileShowsTheHandOverIt(_ kind: RailTileKind) {
         // Arrange
         let tile = Self.tile(kind)
         let disabled = Self.tile(kind)
         disabled.isEnabled = false
-        var shapes: [PointerShape] = []
-        var disabledShapes: [PointerShape] = []
-        tile.pointerCursor.show = { shapes.append($0) }
-        disabled.pointerCursor.show = { disabledShapes.append($0) }
+        let middle = CGPoint(x: tile.bounds.midX, y: tile.bounds.midY)
 
         // Act
-        tile.pointerHoverChanged(true)
-        tile.pointerHoverChanged(false)
+        let shape = tile.pointerHand.shape(at: middle)
+        let disabledShape = disabled.pointerHand.shape(at: middle)
         disabled.pointerHoverChanged(true)
 
         // Assert
-        #expect(shapes == [.pointingHand, .arrow])
-        #expect(disabledShapes.isEmpty)
+        #expect(shape == .pointingHand)
+        #expect(disabledShape == .arrow)
         #expect(!disabled.isHovered)
     }
 
