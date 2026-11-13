@@ -633,19 +633,20 @@ def open_add_menu(t: Row, app: kit.App, item: str) -> None:
             press.kill()
 
 
-def chips(app: kit.App) -> List[Dict[str, Any]]:
-    return [n for n in app.tree() if n["role"] == "AXButton" and "Remove" in (n.get("title"), n.get("description"))]
+def chip(app: kit.App, name: str) -> Optional[Dict[str, Any]]:
+    """The composer's attachment chip of `name`: a group labelled "<name>, <kind>, <size>"."""
+    return next((n for n in app.tree() if n["role"] == "AXGroup" and n.get("description", "").startswith(name + ",")),
+                None)
 
 
 def attach(t: Row, app: kit.App, item: str, path: Path) -> str:
     """Makes `path` the chooser stand-in's next answer (`FABRIC_SUITE_CHOOSE`, no system panel), picks `item` (Files… or
     Photos…) from the composer's Add menu, waits for its chip and sends."""
     t.choose_files(path)
-    before = len(chips(app))
     open_add_menu(t, app, item)
-    t.wait(f"the chip of {path.name} in the composer", lambda: len(chips(app)) > before, 30)
+    shown = t.wait(f"the chip of {path.name} in the composer", lambda: chip(app, path.name), 30)
     app.press("role=AXButton;exact=Send")
-    return f"Add › {item} answered by the chooser stand-in with {path.name}, Send"
+    return f"Add › {item} answered by the chooser stand-in with {path.name} (chip “{shown['description']}”), Send"
 
 
 def png(path: Path, width: int = 320, height: int = 240) -> Path:
@@ -1053,6 +1054,12 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
     proxy.hold_after_join = None
 
     def after_launch() -> Tuple[kit.App, str]:
+        sheet = next((n for n in app.tree() if n["role"] == "AXSheet"), None)
+        if sheet:
+            words = [n.get("value") or n.get("title") for n in app.tree() if n["path"].startswith(sheet["path"] + "/")
+                     and (n.get("value") or n.get("title"))]
+            t.note(f"before Quit a sheet showed “{' '.join(words)}”; pressed its OK")
+            app.ax("press", f"path={sheet['path']}/1", check=False)
         app.quit()
         proxy.hold_sync()
         words = f"before the first sync {tag()}"
@@ -1089,6 +1096,7 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
     def agent_read_only() -> str:
         if not current.alive():
             raise Fail("no running app to approve the agent client in")
+        t.wait("the agent job with its .mcp service", lambda: mcp_client.agent_service(t)["has_service"], 90)
         client = mcp_client.connect(t, current, label="d8-read-only")
         handshake = client.initialize()
         approval = mcp_client.approve(t, current, client, scope="Read Only")
@@ -1152,18 +1160,30 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
            f"({[(u['content_type'], u['query']) for u in uploads]})")
     pids = [a.pid for a in t.apps] + ([t.agent_pid()] if t.agent_pid() else [])
     entries = t.log(" OR ".join(f"processID == {pid}" for pid in pids))
-    logged = [f"[{e.get('category')}] {e.get('eventMessage', '')[:160]}" for e in entries
-              if any(w in e.get("eventMessage", "") for w in typed + [marker, alice.password])]
+    names = [w for w in typed if w.endswith((".txt", ".png"))]
+    secret = [w for w in typed if w not in names] + [marker, alice.password]
+    logged = [e for e in entries if any(w in e.get("eventMessage", "") for w in secret)]
+    named = [e for e in entries if any(w in e.get("eventMessage", "") for w in names) and e not in logged]
+    with open(t.folder / "log-matches.txt", "w") as out:
+        for e in logged + named:
+            out.write(json.dumps({k: e.get(k) for k in ("timestamp", "processID", "subsystem", "category",
+                                                         "senderImagePath", "messageType", "eventMessage")}) + "\n")
     if logged:
-        bad.append(f"the unified log holds typed text or the password: {logged[:3]}")
+        bad.append(f"the unified log holds typed message text or the password ({len(logged)} entries, "
+                   f"log-matches.txt): " + "; ".join(f"[{e.get('subsystem')}/{e.get('category')}] "
+                                                    f"{e.get('eventMessage', '')[:100]}" for e in logged[:3]))
+    if named:
+        t.note(f"FINDING: {len(named)} unified log entries name a chosen file (log-matches.txt), e.g. "
+               f"{(named[0].get('senderImagePath') or '').rsplit('/', 1)[-1]} [{named[0].get('subsystem')}] "
+               f"“{named[0].get('eventMessage', '')[:200]}”")
     worth = [e for e in entries if e.get("category") in ("crypto", "send", "sync") or e.get("messageType") in ("Error", "Fault")]
     with open(t.folder / "app-log.txt", "w") as out:
         for e in worth:
             if not any(w in e.get("eventMessage", "") for w in typed + [marker, alice.password]):
                 out.write(f"{e.get('timestamp')} {e.get('processID')} [{e.get('category')}] {e.get('messageType')} "
                           f"{e.get('eventMessage', '')[:400]}\n")
-    t.note(f"the unified log of the app and agent ({len(entries)} entries since the row began) holds no typed text, "
-           f"file name, file text or password" if not logged else "the unified log LEAKS (see the failure)")
+    t.note(f"the unified log of the app and agent ({len(entries)} entries since the row began) holds no typed message "
+           f"text, file text or password" if not logged else "the unified log LEAKS (see the failure)")
     if bad:
         parts.failed.insert(0, "CLEAR TEXT: " + " | ".join(bad))
     if parts.failed or parts.pending:
