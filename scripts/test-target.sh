@@ -52,10 +52,14 @@ done
 
 # The executables a test target's tests start, `<Target>:<Executable>[ <Executable>...]`, as scripts/test.sh's table of
 # the same name: FabricHost (through `HostExecutable` and FABRIC_HOST_BIN), the app beside it, and the programs a test
-# finds beside its own test bundle (the bridge). `swift build --target` builds none of them, so each is built with its
-# target, and a test never runs a program older than the code it checks or fails for one this folder never built;
+# finds beside its own test bundle (the bridge; the app the platform checks' role dispatch checks start, which run
+# without the platform suite's opt-in). `swift build --target` builds none of them, so each is built with its target,
+# and a test never runs a program older than the code it checks or fails for one this folder never built;
 # FabricToolingTests' TestTargetProductsTests checks both tables against the targets' sources.
-RUNTIME_EXECUTABLES=("FabricSystemTests:FabricHost Fabric" "FabricInteropTests:FabricHost" "FabricCapabilityTests:FabricHost" "FabricMCPRelayTests:FabricMCPBridge")
+RUNTIME_EXECUTABLES=(
+    "FabricSystemTests:FabricHost Fabric" "FabricInteropTests:FabricHost" "FabricCapabilityTests:FabricHost" "FabricMCPRelayTests:FabricMCPBridge"
+    "FabricPlatformChecks:Fabric"
+)
 
 cd "$REPO_ROOT" || fail "cannot enter $REPO_ROOT"
 for target in "${TARGETS[@]}"; do
