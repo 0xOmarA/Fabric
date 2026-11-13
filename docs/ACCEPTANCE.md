@@ -41,7 +41,7 @@ runs the rows that are not marked as one batch.
 | B9 | Typing notices both ways. | not automated yet |
 | B10 | Create a room, a direct chat with a new person, a group chat. | not automated yet |
 | B11 | Room settings: name, topic, picture, join rule, history visibility, power levels, addresses, guest access. | not automated yet |
-| B12 | Moderation: kick, ban, unban, knock and approve, report, ignore a user. | not automated yet |
+| B12 | Moderation: kick, ban, unban, knock and approve, report, ignore a user. | `scripts/acceptance.sh --only B12`; needs an unlocked screen (the window is driven through Accessibility). The app signs in through a recording proxy: Block Someone… and Unblock in Settings › Privacy & Security against the server's m.ignored_user_list, the blocked person's messages gone and back across a relaunch; /kick, /ban, /unban read back as the server's m.room.member (sender, reason); refused in a room without the power with nothing reaching the server; Report conversation… and a person's Report… received by the server with the reason; a knock shown in the window. Approving a knock has no control yet (left out, fails) |
 | B13 | Leave and forget; follow a room upgrade. | not automated yet |
 | B14 | Spaces: list, hierarchy, add and remove rooms, join through a space. | not automated yet |
 | B15 | Public room directory and a preview before joining. | not automated yet |
