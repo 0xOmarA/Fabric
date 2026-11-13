@@ -82,7 +82,7 @@ struct FirstClickTests {
         // Assert
         #expect(flipped == true, "the real window's content view is flipped")
         #expect(answers.count >= 9, "\(visible.map(\.0))")
-        #expect(answers.allSatisfy(\.holds), "\(answers)")
+        #expect(answers.filter { !$0.holds }.isEmpty, "\(answers)")
     }
 
     /// Whether a text region is a link (not a pill, a spoiler or a disclosure).
@@ -142,7 +142,7 @@ struct FirstClickTests {
         await open.close()
 
         // Assert
-        #expect(!answers.isEmpty && answers.allSatisfy(\.holds), "\(answers)")
+        #expect(!answers.isEmpty && answers.filter { !$0.holds }.isEmpty, "\(answers)")
         #expect(takes == [true, true])
     }
 
@@ -160,7 +160,7 @@ struct FirstClickTests {
         await open.close()
 
         // Assert
-        #expect(answers.count == 2 && answers.allSatisfy(\.holds), "\(answers)")
+        #expect(answers.count == 2 && answers.filter { !$0.holds }.isEmpty, "\(answers)")
     }
 
     @Test func theSettingsPaneListsRowsTakeTheFirstClick() async throws {
@@ -183,7 +183,7 @@ struct FirstClickTests {
         await open.close()
 
         // Assert
-        #expect(answers.count >= 3 && answers.allSatisfy(\.holds), "\(answers)")
+        #expect(answers.count >= 3 && answers.filter { !$0.holds }.isEmpty, "\(answers)")
     }
 }
 
