@@ -72,7 +72,14 @@ def skip_first_run(t: kit.Row, app: kit.App, timeout: float = 60, required: bool
         if page == "You're signed in":
             app.press("role=AXButton;exact=Done")
         else:
-            skip = next((s for s in FIRST_RUN_SKIPS if app.find(role="AXButton", exact=s, quick=True)), None)
+            # The page's title can be read before its buttons are drawn (Get notified's second half shares the first's
+            # title), so the skip is waited for, not looked up once.
+            def offered() -> Optional[str]:
+                return next((s for s in FIRST_RUN_SKIPS if app.find(role="AXButton", exact=s, quick=True)), None)
+            try:
+                skip = t.wait(f"a way to skip the first-run page “{page}”", offered, 20)
+            except kit.Fail:
+                skip = None
             t.check(skip is not None, f"the first-run page “{page}” offers a way to skip it")
             app.press(f"role=AXButton;exact={skip}")
         t.wait(f"first run past “{page}”", lambda: app.texts() != before, 20)
