@@ -778,6 +778,7 @@ package final class TimelineRowView: NSTableRowView {
             return
         }
         self.hovering = hovering
+        HoverWork.lookChanges += 1
         needsDisplay = true
         needsLayout = true
         pills.showAddPill(hovering)
