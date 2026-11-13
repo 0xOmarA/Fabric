@@ -252,6 +252,8 @@ class Instance:
         self._lock: Optional[int] = None
         # The runner of the instance's `launchctl` commands, from `acquire` to `release` (`LaunchdRunner`).
         self.launchd: Optional[LaunchdRunner] = None
+        # What boots out the instance's agent job if this runner ends without its clean-up (`InstanceGuard`).
+        self.guard: Optional[InstanceGuard] = None
 
     def acquire(self) -> None:
         SCRATCH.mkdir(parents=True, exist_ok=True)
@@ -269,6 +271,7 @@ class Instance:
         self.sweep()
         self.folder.mkdir(parents=True, exist_ok=True)
         self.launchd = LaunchdRunner(self).start()
+        self.guard = InstanceGuard(self).start()
 
     def sweep(self) -> None:
         """Removes what an earlier run of this number left behind (killed before its clean-up)."""
@@ -280,6 +283,9 @@ class Instance:
             shutil.rmtree(guarded_folder(self.folder), ignore_errors=True)
 
     def release(self, keep: bool) -> None:
+        if self.guard is not None:
+            self.guard.stop()
+            self.guard = None
         if self.launchd is not None:
             self.launchd.stop()
             self.launchd = None
@@ -764,6 +770,75 @@ class LaunchdRunner:
         if services - {f"{parallel_identity(self.instance)}.mcp", f"{NOTIFYING}.mcp"}:
             return f"the job names Mach services {sorted(services)} other than those of the instance's identities"
         return ""
+
+
+# An instance's agent job label, the one thing an `InstanceGuard` acts on.
+INSTANCE_LABEL = re.compile(r"app\.fabric\.acceptance\.[0-9]+\.agent")
+# Seconds between an `InstanceGuard`'s looks at the runner and its token.
+GUARD_POLL = "0.2"
+# The guard's whole program, run by /bin/sh with its arguments as $1 to $4 (never as code): the runner's pid, the label,
+# the token file and the token. While the token file holds the token and the pid is the same process (its start time
+# unchanged) it waits; when the token changes (the runner released the instance, or the instance's next run took it)
+# it exits; when the runner is gone it boots out the label once and exits. It signals nothing.
+GUARD_SCRIPT = (
+    'started="$(/bin/ps -o lstart= -p "$1" 2>/dev/null)"; [ -n "$started" ] || exit 0; '
+    'while :; do '
+    '[ "$(/bin/cat "$3" 2>/dev/null)" = "$4" ] || exit 0; '
+    '[ "$(/bin/ps -o lstart= -p "$1" 2>/dev/null)" = "$started" ] || break; '
+    '/bin/sleep ' + GUARD_POLL + '; '
+    'done; '
+    '[ "$(/bin/cat "$3" 2>/dev/null)" = "$4" ] || exit 0; '
+    'exec /bin/launchctl bootout "gui/$(/usr/bin/id -u)/$2"'
+)
+
+
+class InstanceGuard:
+    """Boots out the instance's agent job when this runner ends without its clean-up (SIGKILL, a crash), so the job
+    never outlives the run: a job left running is the one way a run can still make macOS present its
+    background-activity notice, for the runner's own host app if that app then quits.
+
+    `start` runs `GUARD_SCRIPT` in a session of its own, so the end of the runner or its process group does not end it.
+    The label is built from the instance number and checked against `INSTANCE_LABEL` first; the only other inputs are
+    the runner's pid, which it only watches, and a token file beside the instance lock with a fresh token, which it
+    only reads. `stop` (the runner's release) and the instance's next `acquire` replace the token, and the guard then
+    exits without acting."""
+
+    def __init__(self, instance: "Instance"):
+        self.label = instance.label
+        self.token_file = SCRATCH / f"{instance.number}.guard"
+        self.token = secrets.token_hex(8)
+        self.process: Optional[subprocess.Popen] = None
+
+    def start(self) -> "InstanceGuard":
+        if not INSTANCE_LABEL.fullmatch(self.label):
+            raise SetupError(f"refusing to guard {self.label!r}: not an instance's agent label")
+        self.token_file.write_text(self.token)
+        self.process = subprocess.Popen(["/bin/sh", "-c", GUARD_SCRIPT, "instance-guard", str(os.getpid()), self.label,
+                                         str(self.token_file), self.token], stdin=subprocess.DEVNULL,
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return self
+
+    def stop(self) -> None:
+        """Replaces the token, so the guard exits without acting at its next look."""
+        try:
+            if self.token_file.read_text() == self.token:
+                self.token_file.write_text("released")
+        except OSError:
+            pass
+
+
+def install_stop_signals() -> None:
+    """Makes SIGTERM (the machine limiter's end of a job at its time limit or on cancel) and SIGHUP end the runner as
+    Ctrl-C does: `KeyboardInterrupt`, whose handling runs the row's clean-up and releases the instance. Once one of
+    them arrived, SIGTERM, SIGHUP and SIGINT are ignored, so a second one does not cut the clean-up short."""
+
+    def stop(number: int, _frame: Any) -> None:
+        for name in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+            signal.signal(name, signal.SIG_IGN)
+        raise KeyboardInterrupt(f"signal {number}")
+
+    for name in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        signal.signal(name, stop)
 
 
 # MARK: Bundles

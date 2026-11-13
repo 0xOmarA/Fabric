@@ -426,6 +426,8 @@ def main(argv: List[str]) -> int:
     parser.add_argument("--check-notification-permission", action="store_true")
     parser.add_argument("--prepare-notification-identity", action="store_true")
     args = parser.parse_args(argv)
+    # The machine limiter ends a job with SIGTERM at its time limit and on cancel: clean up as on Ctrl-C.
+    kit.install_stop_signals()
 
     try:
         load_rows()
