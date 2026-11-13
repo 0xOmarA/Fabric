@@ -28,6 +28,27 @@ extension CapabilityServer {
             .requiring(status: 200..<300, path: path)
     }
 
+    /// Sets `account`'s photo to `uri` (an `mxc://` URI) straight at the server, as another device of the same person
+    /// does (`PUT /profile/{userId}/avatar_url`).
+    package func setAvatar(_ uri: String, of account: TestAccount) async throws(HarnessFailure) {
+        let path = "/_matrix/client/v3/profile/\(Self.escaped(account.userID.rawValue))/avatar_url"
+        _ = try await tenant.request(RawAdminRequest(method: .put, path: path, body: ["avatar_url": .string(uri)]), as: account)
+            .requiring(status: 200..<300, path: path)
+    }
+
+    /// Sets `account`'s profile field `field` to `value` straight at the server, as another device of the same person does
+    /// (`PUT /profile/{userId}/{keyName}`, v1.16), or removes it when `value` is nil (`DELETE`).
+    package func setProfileField(_ field: String, to value: String?, of account: TestAccount) async throws(HarnessFailure) {
+        let path = "/_matrix/client/v3/profile/\(Self.escaped(account.userID.rawValue))/\(Self.escaped(field))"
+        let request =
+            if let value {
+                RawAdminRequest(method: .put, path: path, body: .object(JSONObject(members: [JSONObject.Member(key: JSONKey(field), value: .string(value))])))
+            } else {
+                RawAdminRequest(method: .delete, path: path)
+            }
+        _ = try await tenant.request(request, as: account).requiring(status: 200..<300, path: path)
+    }
+
     /// `user`'s `m.room.member` state in `room` as tuwunel serves it to `reader`, a member.
     package func member(_ user: UserId, in room: RoomId, as reader: TestAccount) async throws(HarnessFailure) -> CapabilityMember {
         let path = "/_matrix/client/v3/rooms/\(Self.escaped(room.rawValue))/state/m.room.member/\(Self.escaped(user.rawValue))"
