@@ -11,7 +11,7 @@ import Testing
 @Suite(.scratchDirectory)
 struct AcceptanceBackgroundNoticeTests {
     /// The number of checks `test_kit_background.py` holds.
-    static let checks = 19
+    static let checks = 22
 
     /// Every check passes, and the module ran as many checks as it holds.
     @Test func backgroundNoticeChecksPassEveryCheck() async throws {
