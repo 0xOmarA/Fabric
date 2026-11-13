@@ -40,8 +40,13 @@ final class CapabilityScenario {
         test: String = #function, file: String = #fileID, configuration: ServerConfiguration = .standard, on homeserver: HomeserverKind = .tuwunel,
         _ body: (CapabilityScenario) async throws -> Void
     ) async throws {
-        let scenario = CapabilityScenario(
-            server: try await CapabilityServer.open(test: test, file: file, configuration: configuration, homeserver: homeserver))
+        try await run(server: try await CapabilityServer.open(test: test, file: file, configuration: configuration, homeserver: homeserver), body)
+    }
+
+    /// Runs `body` in a new scenario on `server`, a capability server the test opened itself (one over a Synapse of its
+    /// own, `CapabilityServer.open(test:file:on:)`), then ends it as `run(test:file:configuration:on:_:)` does.
+    static func run(server: CapabilityServer, _ body: (CapabilityScenario) async throws -> Void) async throws {
+        let scenario = CapabilityScenario(server: server)
         let outcome: Result<Void, any Error>
         do {
             try await body(scenario)

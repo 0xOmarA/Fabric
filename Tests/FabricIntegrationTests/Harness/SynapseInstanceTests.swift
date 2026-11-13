@@ -42,7 +42,10 @@ struct SynapseInstanceTests {
     /// With registration closed, as a company server runs, `/register` refuses and the instance has no token; its users
     /// still come through the shared secret.
     @Test func closedRegistrationRefusesRegisterButNotTheSharedSecret() async throws {
-        try await SynapseInstance.withInstance(SynapseOptions(registration: .disabled), using: await Self.ownSlot()) { instance in
+        // Arrange
+        let options = SynapseOptions(registration: .disabled)
+
+        try await SynapseInstance.withInstance(options, using: await Self.ownSlot()) { instance in
             // Act
             let register = try await instance.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/register", body: [:]), as: nil)
             let alice = try await instance.registerUser(prefix: "alice")
@@ -123,7 +126,14 @@ struct SynapseInstanceTests {
     /// The shared-secret MAC is the hex HMAC-SHA1 of the NUL-joined parts, as Synapse's admin API documents it; the
     /// value was computed with Python's `hmac.new(b"secret", b"n\x00u\x00p\x00notadmin", hashlib.sha1).hexdigest()`.
     @Test func sharedSecretMacMatchesPythonsHmac() {
-        #expect(SharedSecretRegistration.mac(secret: "secret", parts: ["n", "u", "p", "notadmin"]) == Self.pythonMac)
+        // Arrange
+        let parts = ["n", "u", "p", "notadmin"]
+
+        // Act
+        let mac = SharedSecretRegistration.mac(secret: "secret", parts: parts)
+
+        // Assert
+        #expect(mac == Self.pythonMac)
     }
 
     /// `hmac.new(b"secret", b"n\x00u\x00p\x00notadmin", hashlib.sha1).hexdigest()`.

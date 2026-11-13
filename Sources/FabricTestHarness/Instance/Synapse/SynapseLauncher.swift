@@ -42,11 +42,15 @@ struct SynapseLauncher: Sendable {
         let registrationToken: String?
     }
 
-    /// Starts Synapse with `options` in `directory`: clones the template database into `directory/db`, starts the
-    /// server with a shared secret of its own and, when the options require a registration token, creates one as the
-    /// admin.
+    /// Starts Synapse with `options` in `directory`: clones the options' database (the template of the server name, or
+    /// a prebuilt one) into `directory/db`, starts the server with a shared secret of its own and, when the options
+    /// require a registration token, creates one as the admin.
     func startFromTemplate(options: SynapseOptions, directory: URL) async throws(HarnessFailure) -> Started {
-        let template = try await SynapseTemplateStore.template(serverName: options.serverName, environment: environment)
+        let template: Template =
+            switch options.database {
+            case .template: try await SynapseTemplateStore.template(serverName: options.serverName, environment: environment)
+            case .prebuilt(let folder): try TemplateManifest.read(from: folder)
+            }
         try TemplateBuilder.clone(template.database, to: directory.appending(path: "db", directoryHint: .isDirectory))
         let running = try await start(options: options, directory: directory, sharedSecret: Self.secret())
         do throws(HarnessFailure) {
@@ -211,8 +215,9 @@ enum SynapseTemplateStore {
             path: "synapse-templates/\(name)-\(MachineCache.digest(of: parts))", directoryHint: .isDirectory)
     }
 
-    /// The operator's localpart and password in every template.
+    /// The operator's localpart in every template.
     private static let operatorLocalpart = "operator"
+    /// The operator's password in every template.
     private static let operatorPassword = "fabric-test-operator"
 
     /// Builds a template into `folder`: writes a signing key, starts Synapse on the empty database (which creates the

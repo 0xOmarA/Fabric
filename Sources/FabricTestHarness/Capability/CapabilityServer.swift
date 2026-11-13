@@ -46,6 +46,12 @@ package final class CapabilityServer: Sendable {
         CapabilityServer(tenant: try await ServerFarm.shared.tenant(configuration, on: homeserver, test: test, file: file))
     }
 
+    /// The only tenant of `instance`, a Synapse of the test's own (a seeded large account, options a shared server
+    /// cannot take), named after `test` in `file`.
+    package static func open(test: String, file: String, on instance: SynapseInstance) throws(HarnessFailure) -> CapabilityServer {
+        CapabilityServer(tenant: TestTenant(server: try instance.farmServer(), naming: TenantNaming(test: "\(file)/\(test)", ordinal: 0)))
+    }
+
     /// The server's parts.
     private init(tenant: TestTenant) {
         self.tenant = tenant

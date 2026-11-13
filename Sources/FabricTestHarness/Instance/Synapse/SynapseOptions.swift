@@ -47,6 +47,8 @@ package struct SynapseOptions: Sendable, Hashable {
     package var serverNotices: SynapseServerNotices
     /// Who may list rooms in the public room directory.
     package var roomPublication: SynapseRoomPublication
+    /// The database the server starts from.
+    package var database: SynapseDatabase
 
     /// Options; every default is the test default.
     package init(
@@ -54,7 +56,7 @@ package struct SynapseOptions: Sendable, Hashable {
         registration: SynapseRegistration = .tokenRequired, passwordSignIn: SynapsePasswordSignIn = .offered,
         tokens: SynapseTokens = .serverDefaults, maxUploadBytes: Int? = nil, guests: SynapseGuests = .refused,
         identityProvider: OIDCProvider? = nil, ssoClientWhitelist: [String] = [], serverNotices: SynapseServerNotices = .absent,
-        roomPublication: SynapseRoomPublication = .anyone
+        roomPublication: SynapseRoomPublication = .anyone, database: SynapseDatabase = .template
     ) {
         self.serverName = serverName
         self.presence = presence
@@ -68,6 +70,7 @@ package struct SynapseOptions: Sendable, Hashable {
         self.ssoClientWhitelist = ssoClientWhitelist
         self.serverNotices = serverNotices
         self.roomPublication = roomPublication
+        self.database = database
     }
 
     /// The options of a shared Synapse for `configuration`, the tuwunel configuration a farm tenant asks for: what
@@ -150,6 +153,15 @@ package enum SynapseGuests: Sendable, Hashable {
     case refused
     /// `allow_guest_access: true`.
     case allowed
+}
+
+/// The database a Synapse starts from; either is cloned into the instance's folder, never used in place.
+package enum SynapseDatabase: Sendable, Hashable {
+    /// The empty template of the server name (`SynapseTemplateStore`): only its operator exists.
+    case template
+    /// A folder holding `db/` (`homeserver.db` and the signing key of the options' server name) and `operator.json`
+    /// (`TemplateManifest`), such as a seeded large account (`SynapseLargeAccount`).
+    case prebuilt(URL)
 }
 
 /// Who may list a room in Synapse's public room directory (`room_list_publication_rules`).

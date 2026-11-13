@@ -41,11 +41,11 @@ package actor SynapseInstance {
     package nonisolated let registrationToken: String?
 
     /// The shared secret users are registered with.
-    private let sharedSecret: String
+    nonisolated let sharedSecret: String
     /// Raw requests.
     private let http: HarnessHTTP
     /// The admin the template registered first.
-    private let operatorAccount: TestAccount
+    nonisolated let operatorAccount: TestAccount
     /// The pool slot `stop` gives back.
     private let slot: PoolSlot
     /// Whether `stop` already ran.
@@ -53,6 +53,7 @@ package actor SynapseInstance {
 
     /// Wraps a started server.
     private init(started: SynapseLauncher.Started, directory: URL, slot: PoolSlot) {
+        /// What the server was started with.
         let configuration = started.running.configuration
         baseURL = configuration.baseURL
         serverName = configuration.options.serverName
@@ -161,5 +162,16 @@ package actor SynapseInstance {
         case (.keep, _), (_, .keep):
             break
         }
+    }
+
+    /// The instance as the server of a tenant (`TestTenant`): what a capability test of a server of its own needs,
+    /// such as a seeded large account. Its users register through the shared secret; it needs a registration token.
+    nonisolated func farmServer() throws(HarnessFailure) -> FarmServer {
+        guard let registrationToken else {
+            throw .invalidVariant(reason: "a tenant's Synapse takes registration tokens, as a shared tuwunel does")
+        }
+        return FarmServer(
+            homeserver: .synapse, registrar: .sharedSecret(sharedSecret), configuration: ServerConfiguration(serverName: serverName),
+            process: process, serverURL: baseURL, registrationToken: registrationToken, operatorAccount: operatorAccount, broker: nil)
     }
 }
