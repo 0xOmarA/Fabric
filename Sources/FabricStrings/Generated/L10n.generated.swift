@@ -3365,6 +3365,36 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The setup window's primary footer button on most pages.
     case setupContinue
 
+    /// Title row of the New Message pane over the conversation card.
+    case newMessagePaneTitle
+
+    /// Label before New Message's people field, as Slack's "To:".
+    case newMessageTo
+
+    /// Accessibility label of New Message's people field.
+    case newMessageToLabel
+
+    /// Placeholder of New Message's people field while no one is chosen.
+    case newMessageToPlaceholder
+
+    /// New Message's button that starts the conversation with the chosen people.
+    case newMessageStartChat
+
+    /// Line under New Message's To row when Start Chat is pressed with no one chosen.
+    case newMessageNobodyChosen
+
+    /// Line under New Message's To row when Start Chat is pressed while a grey chip finds no one.
+    case newMessageUnknownChosen
+
+    /// Accessibility label of a people suggestion: the person's name, then their Matrix ID.
+    case peopleSuggestionSpoken
+
+    /// Line ending New Message's suggestions when no one matches what was typed; the server is the account's.
+    case peopleSearchNoMatch
+
+    /// Line ending New Message's suggestions when the server's people directory could not be searched; the server is the account's.
+    case peopleSearchDirectoryFailed
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -8264,6 +8294,52 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .setupContinue:
             L10nTemplate(segments: [
                 .literal("Continue"),
+            ])
+        case .newMessagePaneTitle:
+            L10nTemplate(segments: [
+                .literal("New Message"),
+            ])
+        case .newMessageTo:
+            L10nTemplate(segments: [
+                .literal("To:"),
+            ])
+        case .newMessageToLabel:
+            L10nTemplate(segments: [
+                .literal("To"),
+            ])
+        case .newMessageToPlaceholder:
+            L10nTemplate(segments: [
+                .literal("Name or Matrix ID"),
+            ])
+        case .newMessageStartChat:
+            L10nTemplate(segments: [
+                .literal("Start Chat"),
+            ])
+        case .newMessageNobodyChosen:
+            L10nTemplate(segments: [
+                .literal("Choose who to write to by name or Matrix ID."),
+            ])
+        case .newMessageUnknownChosen:
+            L10nTemplate(segments: [
+                .literal("A name in To: finds no one. Remove it, or type the person's full Matrix ID."),
+            ])
+        case .peopleSuggestionSpoken:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .peopleSearchNoMatch:
+            L10nTemplate(segments: [
+                .literal("No one found. Type their full Matrix ID, such as @name:"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
+            ])
+        case .peopleSearchDirectoryFailed:
+            L10nTemplate(segments: [
+                .literal("The people directory couldn't be searched. Type their full Matrix ID, such as @name:"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("."),
             ])
         }
     }
@@ -17555,5 +17631,89 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func setupContinue(resolver: L10nResolver = .main) -> String {
         resolver.render(.setupContinue, arguments: [])
+    }
+
+    /// Title row of the New Message pane over the conversation card.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func newMessagePaneTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.newMessagePaneTitle, arguments: [])
+    }
+
+    /// Label before New Message's people field, as Slack's "To:".
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func newMessageTo(resolver: L10nResolver = .main) -> String {
+        resolver.render(.newMessageTo, arguments: [])
+    }
+
+    /// Accessibility label of New Message's people field.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func newMessageToLabel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.newMessageToLabel, arguments: [])
+    }
+
+    /// Placeholder of New Message's people field while no one is chosen.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func newMessageToPlaceholder(resolver: L10nResolver = .main) -> String {
+        resolver.render(.newMessageToPlaceholder, arguments: [])
+    }
+
+    /// New Message's button that starts the conversation with the chosen people.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func newMessageStartChat(resolver: L10nResolver = .main) -> String {
+        resolver.render(.newMessageStartChat, arguments: [])
+    }
+
+    /// Line under New Message's To row when Start Chat is pressed with no one chosen.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func newMessageNobodyChosen(resolver: L10nResolver = .main) -> String {
+        resolver.render(.newMessageNobodyChosen, arguments: [])
+    }
+
+    /// Line under New Message's To row when Start Chat is pressed while a grey chip finds no one.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func newMessageUnknownChosen(resolver: L10nResolver = .main) -> String {
+        resolver.render(.newMessageUnknownChosen, arguments: [])
+    }
+
+    /// Accessibility label of a people suggestion: the person's name, then their Matrix ID.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - userID: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func peopleSuggestionSpoken(name: UserText, userID: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.peopleSuggestionSpoken, arguments: [.user(name), .plain(userID)])
+    }
+
+    /// Line ending New Message's suggestions when no one matches what was typed; the server is the account's.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func peopleSearchNoMatch(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.peopleSearchNoMatch, arguments: [.plain(server)])
+    }
+
+    /// Line ending New Message's suggestions when the server's people directory could not be searched; the server is the account's.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func peopleSearchDirectoryFailed(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.peopleSearchDirectoryFailed, arguments: [.plain(server)])
     }
 }

@@ -38,7 +38,9 @@ package struct ServerPeopleDirectory: PeopleDirectorySource {
         let options = ReadOptions(base: SendOptions(priority: .userInitiated, whenOffline: .failImmediately, trace: .random()))
         do {
             let received = try await sender.read(SearchUserDirectory(request: request), scope: .account(account), options: options)
-            return received.value.results.map { DirectoryPerson(user: $0.userId, displayName: $0.displayName.map(UserText.init)) }
+            return received.value.results.map {
+                DirectoryPerson(user: $0.userId, displayName: $0.displayName.map(UserText.init), photo: $0.avatarUrl.flatMap { try? MxcUri($0) })
+            }
         } catch {
             throw Self.directoryFailure(error)
         }

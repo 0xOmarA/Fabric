@@ -172,6 +172,8 @@ package final class MainWindowController: NSWindowController {
     }
     /// The form sheet shown (New Room, Join Room), if any.
     package internal(set) var form: PresentedForm?
+    /// The New Message pane over the conversation card, while it shows (3.17.1).
+    package internal(set) var newMessage: NewMessagePresence?
     /// The Help window, once opened.
     package internal(set) var help: HelpWindowController?
     /// The View Source windows opened.

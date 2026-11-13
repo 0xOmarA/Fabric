@@ -33,18 +33,14 @@ struct DirectChatReuseCapabilityTests {
             let directBefore = try await scenario.server.directChats(of: alice)
 
             // Act
-            let session = try app.session
-            let window = try app.window
-            app.prompts.person = .person(bob.user)
-            await app.act { window.perform(.newMessage) }
-            try await app.settle("the existing chat shown") { session.shownRoom == chat }
+            let shown = try await app.startDirectMessage(with: bob.user)
 
             // Assert
             #expect(try await scenario.server.joinedRooms(of: alice).sorted { $0.rawValue < $1.rawValue } == joinedBefore.sorted { $0.rawValue < $1.rawValue })
             #expect(try await scenario.server.directChats(of: alice) == directBefore)
             #expect(directBefore[bob.user.rawValue] == [chat])
             #expect(try await bob.invitedRooms().isEmpty)
-            #expect(try app.session.shownRoom == chat)
+            #expect(shown == chat)
         }
     }
 

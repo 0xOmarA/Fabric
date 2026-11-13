@@ -308,17 +308,12 @@ extension MainWindowController: MenuCommandHandling {
         }
     }
 
-    /// File › New Message: asks for the person, then writes to them.
+    /// File › New Message: the New Message pane, its To field taking names and Matrix IDs.
     private func askForNewMessage() {
         guard let session, offered(.startDirectChat, in: session) else {
             return
         }
-        session.ui.askForPerson(on: window) { [weak self, weak session] answer in
-            guard case .person(let user) = answer, let session else {
-                return
-            }
-            self?.openDirectMessage(with: user, in: session)
-        }
+        showNewMessage(in: session)
     }
 
     /// Opens the direct chat with `user`, the one path of every place that starts one (File › New Message, a profile's
