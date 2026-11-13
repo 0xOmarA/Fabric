@@ -14,7 +14,8 @@ internal import FabricStore
 /// A request held at FabricNet's admission (offline, paused) never passes the gate, so a send waiting there stays
 /// `clear`, and a cancel removes it. A started request that ends with anything but `notSent` (an answer, a rejection, an
 /// unknown outcome), and a gate that finds `armed` (a request whose end was never recorded: a crash, a handover), delete
-/// the row. `IntentControl.cancel` removes a frozen intent only while its row is `clear`.
+/// the row. `IntentControl.cancel` removes a frozen intent only while its row is `clear`; while it is `armed` the cancel
+/// answers `attemptInFlight`, which its caller may ask again once the request ended.
 enum IntentTransmission {
     /// The stored state.
     enum State: Int64, Sendable {
@@ -32,11 +33,6 @@ enum IntentTransmission {
     /// The row of `id`, `nil` when it has none.
     static func state(of id: IntentID, in txn: borrowing WriteTransaction) throws(StoreFailure) -> State? {
         try state(rows: txn.query(IntentTransmissionQuery.byID, id.bytes))
-    }
-
-    /// Whether a cancel may remove the frozen intent `id`: no request of it can have reached the server.
-    static func nothingLeft(_ id: IntentID, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
-        try state(of: id, in: txn) == .clear
     }
 
     /// Writes `state` for `id`.

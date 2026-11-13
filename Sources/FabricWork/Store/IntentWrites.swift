@@ -78,7 +78,7 @@ enum IntentWrites {
         for id in ids {
             switch try control.cancel(id, in: &txn) {
             case .cancelled, .noRow: continue
-            case .bytesFrozen, .alreadySettled, .notThisBuild:
+            case .bytesFrozen, .attemptInFlight, .alreadySettled, .notThisBuild:
                 Log.intents.notice("intent \(id, privacy: .public) kept: a failure owner discarded it after its bytes froze")
             }
         }
@@ -101,12 +101,14 @@ enum IntentWrites {
         try txn.execute(DependencyDeleteStatement.onTarget, header.id.bytes, effect: .bookkeeping)
     }
 
-    /// Parks an intent.
+    /// Parks an intent. A park of a frozen step follows its request's answer (a refusal that needs the user), so the
+    /// request left this Mac: its transmission marker goes (`IntentTransmission`).
     static func park(_ header: IntentHeader, reason: ParkReason, in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(
             IntentParkStatement.park, Parameters(StoredReasonText.text(reason.jsonValue()), header.id.bytes),
             effect: visibleEffect(header.lane))
         try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)
+        try IntentTransmission.forget(header.id, in: &txn)
     }
 
     /// Fails an intent for good and parks its `mustSucceedFirst` dependents (DC 5.1).
@@ -117,6 +119,7 @@ enum IntentWrites {
             IntentFailStatement.fail, Parameters(StoredReasonText.text(reason.jsonValue()), header.id.bytes),
             effect: visibleEffect(header.lane))
         try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)
+        try IntentTransmission.forget(header.id, in: &txn)
         try parkDependents(of: header.id, kinds: kinds, in: &txn)
     }
 

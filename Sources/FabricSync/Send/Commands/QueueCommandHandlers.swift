@@ -30,11 +30,14 @@ struct CancelOutgoingHandler: CommandHandler {
     /// the item is no longer unsent), which the cancel's status reads as `CancelOutgoingCommand.tooLate`. That is an item
     /// that may already have been delivered, and one no longer in the queue: its message came back from the server
     /// (sync took the item out while its send was still being confirmed), or it was already sent or cancelled. The
-    /// agent's cancel route then answers the send's own report when the send has ended.
+    /// agent's cancel route then answers the send's own report when the send has ended. A cancel that met a request of
+    /// the item on the wire, nothing of it having left before, ends declined with `concurrentEditing`, read as
+    /// `CancelOutgoingCommand.inFlight`, which the cancel route asks again once that request ended.
     func handleReporting(_ command: ImportedCommand<CancelOutgoingCommand>, in txn: inout WriteTransaction) throws(StoreFailure) -> ImportEnd {
         switch try queue.cancel(command.payload.item, in: &txn) {
         case .cancelled: .done
         case .declined, .absent: .declined(.preconditionFailed)
+        case .inFlight: .declined(.concurrentEditing)
         }
     }
 }

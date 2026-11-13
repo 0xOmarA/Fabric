@@ -260,8 +260,10 @@ package struct CommandGateway: Sendable {
     /// An imported operation's cancel value is a command of its own, which the account's owner imports: the route
     /// follows it until it is imported (at most `cancelImportWait`), and a cancel whose import declined, because the
     /// operation may already have taken effect (a message that may have been delivered), is `declined`, never the
-    /// operation's report as if the cancel had worked. A cancel the owner has not imported within the wait answers the
-    /// operation's report as committed data shows it, still running.
+    /// operation's report as if the cancel had worked. A cancel whose import met a request of the operation on the wire
+    /// (`mayRetry`), nothing having left before, is asked again, at most `cancelRounds` times in all, each waiting for the
+    /// owner's import; one that meets a request every time is `declined`. A cancel the owner has not imported within the
+    /// wait answers the operation's report as committed data shows it, still running.
     func cancel(_ id: CommandID, account key: AccountKey, client: ClientKey, tool: ToolName) async throws(ToolError) -> GatewayCancel {
         let account = try await operations.operations(for: key)
         if case .unknown = try await lookup(id, on: account), try await withdrawStep(id, client: client),
@@ -303,9 +305,27 @@ package struct CommandGateway: Sendable {
             throw ToolError(submitting: error)
         }
         if imported {
-            let cancel = OperationRecord(command: command.id, kind: command.kind, origin: command.origin, payload: cancelValue.payload, status: .queued)
-            let followed = try await follow(cancel, on: account, as: FollowUp(wait: Self.cancelImportWait, progress: CallProgress(reporter: nil)))
-            if case .failed = followed.status {
+            var submitted = command
+            for round in 1...Self.cancelRounds {
+                let cancel = OperationRecord(
+                    command: submitted.id, kind: submitted.kind, origin: submitted.origin, payload: cancelValue.payload, status: .queued)
+                let followed = try await follow(cancel, on: account, as: FollowUp(wait: Self.cancelImportWait, progress: CallProgress(reporter: nil)))
+                guard case .failed(let failure) = followed.status else {
+                    break
+                }
+                // The import met a request of the operation on the wire, nothing of it having left before: ask again,
+                // as a new cancel the owner imports after that request ended.
+                if case .registered(let reason) = failure, reason.retry == .mayRetry, round < Self.cancelRounds {
+                    submitted = Command(
+                        id: CommandID.random(), kind: cancelValue.kind, payloadVersion: cancelValue.payloadVersion, lane: cancelValue.lane,
+                        origin: .agentAccess(origin), payload: cancelValue.payload, trace: TraceID.random())
+                    do {
+                        _ = try await account.submit(submitted)
+                    } catch {
+                        throw ToolError(submitting: error)
+                    }
+                    continue
+                }
                 // The cancel removed nothing: a send that has ended answers its own report, one still going on is
                 // declined, never answered as if the cancel had worked.
                 let now = try await follow(record, on: account, as: FollowUp(wait: .zero, progress: CallProgress(reporter: nil)))
@@ -314,6 +334,9 @@ package struct CommandGateway: Sendable {
         }
         return .record(try await follow(record, on: account, as: FollowUp(wait: .zero, progress: CallProgress(reporter: nil))))
     }
+
+    /// How many cancels the route submits for one call while each meets a request of the operation on the wire.
+    static let cancelRounds = 3
 
     /// How long the cancel route waits for the owner to import an imported operation's cancel: the owner imports its
     /// inbox as soon as a row lands, so this bounds only an owner that is starting or handing over.

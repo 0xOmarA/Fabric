@@ -112,6 +112,9 @@ struct QueueEditing {
                 Log.sync.notice("cancelled after an upload reached the server: the item stays as a notice")
                 try OutgoingRows.setPhase(.withdrawn(left), of: record, in: &txn)
                 return .cancelled
+            case .attemptInFlight:
+                Log.sync.notice("cancel deferred: a request of the item is on the wire now")
+                return .inFlight
             case .bytesFrozen, .alreadySettled, .notThisBuild:
                 Log.sync.notice("cancel declined: the item may already have been delivered")
                 return .declined
@@ -244,6 +247,9 @@ enum QueueCancel: Sendable, Equatable {
     case cancelled
     /// The item may already have been delivered, or it was sent: it stays, and is sent if it was not.
     case declined
+    /// Nothing of the item has left this Mac, but a request of it is on the wire now: it stays; a cancel once that
+    /// request ended may remove it.
+    case inFlight
     /// No outgoing item has that transaction ID.
     case absent
 }

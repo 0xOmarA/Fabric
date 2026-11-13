@@ -161,6 +161,39 @@ import Testing
         #expect(await server.requests(of: .send).isEmpty)
     }
 
+    /// A cancel that arrives while a request of the send is on the wire, nothing of it having left before, answers
+    /// `attemptInFlight` and leaves the send; once that request ended refused, a cancel removes it.
+    @Test func aCancelDuringARequestOnTheWireIsAskedAgainAfterItEnds() async throws {
+        // Arrange
+        let fixture = try await WorkFixture.fresh()
+        let server = FakeServer()
+        let time = ManualTimeSource()
+        let conditions = TestConditions()
+        let wire = ReadinessGate()
+        var kinds = IntentKindRegistry()
+        try kinds.register(HookedSendKind(send: SendKind(server: server), onWire: wire, refused: { conditions.setPath(.unsatisfied) }))
+        let harness = EngineHarness(owner: try await fixture.owner(), kinds: kinds, conditions: conditions, time: time.timeSource)
+        let item = newIntent(HookedSendKind.self, SendPayload(room: try TestRooms.r(), body: "on the wire", txnId: .generate()))
+        _ = try await harness.insert(item)
+        let engine = harness.engine()
+        _ = try await engine.runUntilQuiescent()
+
+        // Act
+        let duringTheRequest = try await engine.cancel(item.id)
+        wire.open()
+        await time.settle()
+        let afterTheRequest = try await engine.cancel(item.id)
+        conditions.setPath(.satisfied)
+        await time.settle()
+        await engine.stop()
+
+        // Assert
+        #expect(duringTheRequest == .attemptInFlight)
+        #expect(afterTheRequest == .cancelled)
+        #expect(try await harness.owner.header(item.id) == .noRow)
+        #expect(await server.requests(of: .send).isEmpty)
+    }
+
     /// The longest first retry delay of the test send's profile.
     static let firstRetry = RetryPolicy.backoff(profile: .userVisible, attempt: .first, jitter: .none) + .seconds(1)
 }
@@ -187,6 +220,11 @@ struct HookedSendKind: IntentKind {
     var drop: @Sendable () -> Void = {}
     /// Holds the request before it starts, until opened; `nil` holds nothing.
     var admission: ReadinessGate? = nil
+    /// Holds the request after it started (it passed the task's `RequestStartGate`), until opened, then fails it as a
+    /// refused connection and runs `refused`; `nil` sends it to the server.
+    var onWire: ReadinessGate? = nil
+    /// What a refusal on the wire also does (the client's path drops).
+    var refused: @Sendable () -> Void = {}
 
     /// As `SendKind`.
     func placement(of step: SendStep) -> StepPlacement {
@@ -215,6 +253,14 @@ struct HookedSendKind: IntentKind {
             guard !Task.isCancelled else {
                 throw .classified(.outcomeUnknown)
             }
+        }
+        if let onWire {
+            if let gate = RequestStartGate.current, await !gate() {
+                throw .classified(.outcomeUnknown)
+            }
+            await onWire.pass()
+            refused()
+            throw .notSent(.connectivity)
         }
         return try await send.runRemote(step, payload, trace: trace)
     }

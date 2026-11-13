@@ -40,8 +40,10 @@ package struct IntentControl: Sendable {
             if case .inPlace = registered.behaviour.editability(atStep: header.step) {
                 break
             }
-            guard try IntentTransmission.nothingLeft(id, in: txn) else {
-                return .bytesFrozen
+            switch try IntentTransmission.state(of: id, in: txn) {
+            case .clear: break
+            case .armed: return .attemptInFlight
+            case nil: return .bytesFrozen
             }
         case .failed:
             break
@@ -206,6 +208,9 @@ package enum CancelOutcome: Sendable, Equatable {
     case cancelled
     /// Committed bytes exist and count as possibly delivered; the kind decides the compensating action.
     case bytesFrozen
+    /// Committed bytes exist and nothing of them has left this Mac, but a request of them is starting or on the wire
+    /// now (`IntentTransmission.State.armed`): asked again once that request ended, a cancel may remove the intent.
+    case attemptInFlight
     /// The intent already succeeded or was cancelled.
     case alreadySettled
     /// The row belongs to a newer build's kind, step or version; this build does not touch it.

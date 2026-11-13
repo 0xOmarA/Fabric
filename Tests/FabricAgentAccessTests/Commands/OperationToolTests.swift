@@ -258,6 +258,41 @@ struct OperationToolTests {
         #expect(report.state == "running")
     }
 
+    /// A cancel whose import met a request of the send on the wire (`cancel_in_flight`, may retry) is submitted again,
+    /// and the second import's answer decides: here it cancelled, so the answer is the send's report, no error. One that
+    /// meets a request on the wire every time, three times, is `too_late_to_cancel`.
+    @Test func cancelThatMetARequestOnTheWireIsAskedAgain() async throws {
+        // Arrange
+        let succeeded = KindStatus.succeeded(RegisteredSuccess(kind: CancelOutgoingCommand.kind, success: RoomSuccess(room: AccessWorld.room)))
+        let inFlight = KindStatus.failed(.registered(CancelOutgoingCommand.inFlight))
+        let world = CommandWorld()
+        world.alice.importSubmissions(of: CancelOutgoingCommand.kind, as: [inFlight, succeeded])
+        let busyWorld = CommandWorld()
+        busyWorld.alice.importSubmissions(of: CancelOutgoingCommand.kind, as: [inFlight])
+        let origin = AgentAccessOrigin(
+            client: AccessWorld.client, tool: try CommandTag("probe_converse"), arguments: try ArgumentDigest(bytes: Array(repeating: 1, count: 32)))
+        let send = SendRoomEventCommand(
+            room: AccessWorld.room, transaction: try TransactionId("fixed"), eventType: try EventType("m.room.message"), content: ["body": "hi"])
+        let sendID = CommandID.random()
+        for target in [world, busyWorld] {
+            target.alice.insert(
+                OperationRecord(command: sendID, kind: SendRoomEventCommand.kind, origin: .agentAccess(origin), payload: send.jsonValue(), status: .running(.unmeasured)))
+        }
+
+        let server = try Self.server(world)
+        let busyServer = try Self.server(busyWorld)
+
+        // Act
+        let askedAgain = await server.callTool(try AccessWorld.call("cancel_operation", Self.naming(OperationHandle(sendID).text)), for: AccessWorld.peer())
+        let alwaysBusy = await busyServer.callTool(try AccessWorld.call("cancel_operation", Self.naming(OperationHandle(sendID).text)), for: AccessWorld.peer())
+
+        // Assert
+        #expect(askedAgain.errorCode == nil)
+        #expect(world.alice.submitted.map(\.kind) == [CancelOutgoingCommand.kind, CancelOutgoingCommand.kind])
+        #expect(alwaysBusy.errorCode == "too_late_to_cancel")
+        #expect(busyWorld.alice.submitted.count == 3)
+    }
+
     /// `get_operation`'s outcome is listed as the union of the catalog's command tools' outcomes, generated when the
     /// catalog is built, so a new command tool extends it with no edit: the production tools' outcomes, then the
     /// probes'.
