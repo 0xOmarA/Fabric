@@ -1327,5 +1327,21 @@ def c3(t: Row) -> None:
     else:
         t.note(f"none of the app's {len(entries)} unified log entries since launch holds alice's password, the files' "
                f"contents or an attachment key")
+    # The decrypted copies leave with the app (ES 1.5.6, the lead's ruling of 2026-11-13): Quit through the menu with the
+    # Quick Look windows still open; afterwards the app's private temporary folder holds no file, decrypted or not.
+    area = plaintext_area(app.pid)
+    originals = {p.name: sha(p.read_bytes()) for p in (peer_picture, peer_file)}
+    held = sorted(p.name for p in area.iterdir()) if area.exists() else []
+    decrypted = {k: v for k, v in files_holding(area, originals).items() if v}
+    seconds = app.quit()
+    left = sorted(p.name for p in area.iterdir()) if area.exists() else []
+    named = ", ".join(sorted(decrypted)) or "neither of nio's attachments"
+    t.note(f"before Quit the app's private folder {area} held {len(held)} file(s), holding decrypted: {named}; the app "
+           f"ended {seconds:.1f} s after Quit")
+    if left:
+        problems.append(f"after Quit the app's private folder {area} still holds {len(left)} file(s): {left[:3]}")
+    else:
+        t.note(f"after Quit the app's private folder {area} holds no file"
+               f"{' (the folder is gone)' if not area.exists() else ''}")
     problems.sort(key=lambda p: 0 if "LOCATION LEFT" in p else 1)
     t.check(not problems, "; ".join(problems))

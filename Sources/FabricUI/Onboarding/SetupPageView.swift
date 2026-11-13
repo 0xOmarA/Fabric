@@ -450,7 +450,7 @@ package final class SetupPageView: NSView {
         if let existing = fields[field.id] {
             return existing
         }
-        let view: NSTextField = field.kind == .secure ? AccessibleSecureField() : AccessibleTextField()
+        let view: NSTextField = field.kind == .secure ? SetupSecureInput() : SetupTextInput()
         view.isEditable = true
         view.isSelectable = true
         view.usesSingleLineMode = true
