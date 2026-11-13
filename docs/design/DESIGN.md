@@ -14972,7 +14972,8 @@ logos.
   Back and the primary (`states/026`). The leading button sits 20 pt from the leading edge, the trailing one 20 pt
   from the trailing edge, at least 96 pt wide. They are [C67]'s sheet buttons, drawn by Fabric on borderless
   `NSButton`s with the system font: Back is the outlined secondary button (28 pt tall, radius 6, a 1 pt `controlEdge`
-  on `cardBackground`, 13 pt Semibold `labelColor`, `rowHover` while hovered), and Escape presses it; Continue (or the
+  on `cardBackground`, 13 pt Semibold `labelColor`, `rowHover` while hovered and darker while pressed, as 3.22.2's
+  "Hover, press and pointer" gives), and Escape presses it; Continue (or the
   page's primary verb) is the green primary button (the same shape filled `primaryGreen`, its title in `onPrimary`),
   the window's default button, and Return presses it. The footer is drawn on every page, empty where a page has no
   button, so pages never jump.
@@ -15031,7 +15032,8 @@ bottom, each present only where its page says.
 - "or" divider: the word "or" in 13 pt Regular `metaText`, a 1 pt `hairline` on each side running to the column's
   edges, 12 pt between each line and the word, 16 pt above and below. One static text element reading "or". Lowercase,
   as Fabric writes no all-caps (2.2), where Slack writes "OR".
-- Link buttons: `.buttonStyle(.link)` in `link`, underlined on hover, at the sizes each page gives.
+- Link buttons: `.buttonStyle(.link)` in `link`, underlined on hover, at the sizes each page gives (see "Hover, press and
+  pointer" below).
 - Notice slot: 12 pt under the field or method it concerns, the column's width, holding at most one of: a status line
   (Slack's 12 pt spinner, `SetupSpinner`: a ring in `metaText` at 25 percent with a quarter of it at full strength
   turning once every 0.8 s, standing still under Reduce Motion, never AppKit's spoked wheel; 6 pt, then the words in
@@ -15055,8 +15057,22 @@ bottom, each present only where its page says.
   over an empty field it sends nothing and refuses that field with the sentence that asks for it ("Enter your
   password.", "Enter the sign-in code.", "Enter an email address.", "Enter a user name.", "Enter the code.", "Enter a
   new password.") under it.
+- Hover, press and pointer (the owner's first day, 2026-11-13; no capture shows Slack's buttons under the pointer, so
+  the steps are Fabric's). Every button and link of these pages answers the pointer where a click would reach it
+  (`PointerHover`), and only while it can be pressed:
+  - The quiet leading button (Back, Cancel, Skip for Now, Later, Not Now; `SetupQuietButton`) shows a `rowHover`
+    rounded plate round its words while hovered, 10 pt past the button on each side and 4 pt above and below, radius
+    6, lying under the title; while pressed the plate is `rowHover` twice over (its alpha `1 − (1 − a)²`), one step
+    darker. At rest it draws nothing.
+  - The aubergine primary and the prominent method button lay black over `signInPrimary`: 12 percent while hovered,
+    24 percent while pressed (light: #4A154B at rest, #411242 hovered, #381039 pressed). A busy primary keeps its fill.
+  - An outlined method button shows `rowHover` while hovered and keeps it while pressed.
+  - Links are underlined while hovered and act on the first click while Fabric's window is not the active one.
+  - The pointer is the pointing hand over every button, link, checkbox and the region select, the text cursor over a
+    field's whole box (a click anywhere in the box edits the field), and the arrow elsewhere.
 Check: `everySignInStateRenders` (each part in each state, light and dark, Increase Contrast for the fields and method
-buttons); `inputErrorsOnlyForWhatWasTyped` (new; `ColourAudit` over every 3.22 render: `inputError` appears exactly in
+buttons); `SetupPointerTests` (each control's hovered and pressed ink against its rest, and its pointer);
+`inputErrorsOnlyForWhatWasTyped` (new; `ColourAudit` over every 3.22 render: `inputError` appears exactly in
 the states 3.22.13 lists as refusals of input).
 
 #### 3.22.3 The app icon

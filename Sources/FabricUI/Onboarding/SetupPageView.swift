@@ -284,7 +284,8 @@ package final class SetupPageView: NSView {
     /// The leading button for `button`: Slack's quiet text button, which Escape presses, in Slack's 18 pt "Skip this
     /// step" on an onboarding step.
     private func quietButton(_ button: SetupFooterButton) -> SetupQuietButton {
-        let view = SetupQuietButton(title: button.title, font: page.layout == .step ? SetupText.stepSkipFont : SetupText.quietButtonFont)
+        let view = SetupQuietButton(
+            title: button.title, font: page.layout == .step ? SetupText.stepSkipFont : SetupText.quietButtonFont, contrast: contrast)
         view.isEnabled = button.isEnabled
         bind(view, to: button.action)
         return view
