@@ -17,16 +17,16 @@ struct SelfTestTests {
         .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         .appending(path: "Packaging/Sounds/fabric-ring.caf")
 
-    /// No self-test is chosen by `.none`; `.webrtc` and `.media` choose their own.
+    /// No self-test is chosen by `.none`; every other choice chooses its own.
     @Test func eachChoiceSelectsItsOwnSelfTest() {
         // Arrange
-        let choices: [SelfTestChoice] = [.none, .webrtc, .media]
+        let choices: [SelfTestChoice] = [.none, .webrtc, .media, .deliveredNotifications, .removeNotifications]
 
         // Act
         let selected = choices.map(SelfTest.init)
 
         // Assert
-        #expect(selected == [nil, .webrtc, .media])
+        #expect(selected == [nil, .webrtc, .media, .deliveredNotifications, .removeNotifications])
     }
 
     /// A bundle without the ring sound, and a "ring sound" that is no media at all, each fail the media self-test with

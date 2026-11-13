@@ -139,7 +139,7 @@ nonisolated package struct AppSystem: Sendable {
         return AppSystem(
             paths: paths, namespace: options.namespace, keychain: ProcessKeychain.backend(for: options.namespace, paths: paths),
             transport: systemTransport(appVersion: version, census: census),
-            presenter: presenter, platformSignals: DistributedProcessSignals(namespace: options.signalNamespace), systemEvents: WorkspaceSystemEvents(), inputIdle: SystemInputIdle(),
+            presenter: presenter, platformSignals: DistributedProcessSignals(namespace: options.signalNamespace), systemEvents: WorkspaceSystemEvents(), inputIdle: options.input.source,
             host: HostIdentity(), build: build, probe: RunningProcessProbe(), registration: registration, migrations: .current, time: time,
             syncJitter: .random, location: CoreLocationSource(time: time), census: census)
     }
