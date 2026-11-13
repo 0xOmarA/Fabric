@@ -220,7 +220,6 @@ class Via:
 @row("E8", "No gap and no duplicate across launch, quit, kill -9, network loss, and a freeze standing in for sleep",
      notifications=True, unlocked=True)
 def e8(t: Row) -> None:
-    import os
     import signal
     import threading
 
@@ -276,14 +275,14 @@ def e8(t: Row) -> None:
 
     say("kill -9 of the app")
     posted(9, "the post before the kill")
-    os.kill(second.pid, signal.SIGKILL)
+    t.signal(second.pid, signal.SIGKILL)
     say("kill -9 of the app")
     agent = agent_owns()
     say("kill -9 of the app")
     posted(11, "the posts after the app was killed", 60)
     t.note(f"kill -9 of the app: the agent (pid {agent}) took the account store over from the killed app (pid {second.pid})")
 
-    os.kill(agent, signal.SIGKILL)
+    t.signal(agent, signal.SIGKILL)
     killed = time.monotonic()
     say("kill -9 of the agent"), say("kill -9 of the agent")
     restarted = t.wait("launchd to restart the killed agent and it to hold the store",
@@ -305,13 +304,13 @@ def e8(t: Row) -> None:
     t.note(f"network loss: the two messages sent while the server was unreachable were posted "
            f"{time.monotonic() - restored:.1f} s after the network came back")
 
-    os.kill(agent, signal.SIGSTOP)
+    t.signal(agent, signal.SIGSTOP)
     frozen = time.monotonic()
     try:
         say("freeze and resume")
         time.sleep(30)
     finally:
-        os.kill(agent, signal.SIGCONT)
+        t.signal(agent, signal.SIGCONT)
     posted(16, "the post after the agent resumed", 120)
     t.note(f"freeze and resume: the agent was stopped (SIGSTOP) {time.monotonic() - frozen:.0f} s with a message "
            f"arriving meanwhile, and posted it once resumed")
@@ -376,7 +375,7 @@ def e10(t: Row) -> None:
     post, sent = notified(t, log, lambda: bob.send_text(room, text), "a notification from the login item's agent")
     t.note(f"the app quit {took:.1f} s after Quit; {log.describe(post, sent)}")
     agent = int(kit_job(label)["pid"])
-    os.kill(agent, signal.SIGKILL)
+    t.signal(agent, signal.SIGKILL)
     killed = time.monotonic()
     again = t.wait("launchd to start the login item's agent again",
                    lambda: (lambda j: int(j["pid"]) if j and j.get("pid", "").isdigit() and int(j["pid"]) != agent else None)(kit_job(label)), 40)
@@ -544,8 +543,7 @@ def e4(t: Row) -> None:
         banner_action(t, text, "press")
         if phase == "agent only":
             pid = t.wait("the agent to start the app", lambda: (interfaces(t) or [None])[0], 30)
-            app = kit.App(t, pid)
-            t.apps.append(app)
+            app = t.adopt(pid)
             t.note(f"agent only: the click started a new app process (pid {pid}) beside the agent (pid {t.agent_pid()})")
         app.wait_for(f"the window to open “{name}” ({phase})", 30, role="AXTextArea", label="Message")
         shown = t.wait(f"the window to show “{name}” and the message ({phase})",

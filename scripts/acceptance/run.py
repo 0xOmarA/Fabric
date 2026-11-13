@@ -12,8 +12,10 @@ Usage: scripts/acceptance.sh [--only ROW...] [--instance N] [--no-build] [--keep
                   while one on the timer frame source (every row not marked "display frames") still updates.
                   Accessibility still reaches a hidden window while the screen is unlocked; with the screen locked it
                   reaches no window at all, hidden or not
-  --when-locked   wait (reading only the session's lock state, every 30 s) until the screen is locked, then run; rows
-                  marked "needs an unlocked screen" are skipped while it is locked
+  --when-locked   wait (reading only the session's lock state, every 30 s) until the screen is locked, then run. While
+                  it is locked, rows marked "needs an unlocked screen" are skipped, and so is any row that launches
+                  the app, whatever its marks: macOS gives the outside driver no windows then. Only rows that drive
+                  no window run
   --record        write each row's result and date under .build/acceptance/records
   --list          list the automated rows and exit
 
@@ -23,6 +25,7 @@ Exit status: 0 every row passed, 1 a row failed, 2 the runner could not set up.
 from __future__ import annotations
 
 import argparse
+import os
 import importlib
 import re
 import sys
@@ -78,6 +81,7 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
     passed = False
     skipped = ""
     blind = False
+    refused = ""
     try:
         t = kit.Row(instance, spec.id, identity, bundles, hidden=hidden, frames=spec.frames)
         spec.body(t)
@@ -88,6 +92,8 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
         skipped = f"skipped: {reason}"
     except kit.WindowsUnreachable:
         blind = True
+    except kit.LaunchRefused as refusal:
+        refused = str(refusal) or "refused"
     except kit.Fail as failure:
         if t:
             t.note(f"FAILED: {failure}")
@@ -110,7 +116,7 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
             except Exception as error:  # noqa: BLE001
                 t.note(f"clean-up failed: {error}")
                 passed = blind = False
-            for line in ([] if blind else t.evidence):
+            for line in ([] if blind or refused else t.evidence):
                 print(f"  - {line}")
     if kit.channel_state() != channel_before:
         print(f"  !! a channel data folder ({', '.join(str(r) for r in kit.CHANNEL_ROOTS)}) changed during {spec.id}; "
@@ -125,12 +131,25 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
     if blind:
         print(f"SKIP {spec.id}: {kit.LOCKED_SKIP[len('skipped: '):]}", flush=True)
         return kit.LOCKED_SKIP
+    if refused and not passed:
+        print(f"SKIP {spec.id}: {kit.REFUSED_SKIP[len('skipped: '):]} ({refused[:160]})", flush=True)
+        return kit.REFUSED_SKIP
     verdict = "PASS" if passed else "FAIL"
     conditions = ", ".join(c for c in ("screen locked" if locked or kit.screen_locked() else "screen unlocked",
                                        "windows hidden" if hidden else "", f"{spec.frames} frames") if c)
     print(f"{verdict} {spec.id} ({time.monotonic() - started:.1f} s, {conditions})"
           + (f", kept in {instance.folder / spec.id}" if keep else ""), flush=True)
     return "pass" if passed else "fail"
+
+
+def wait_for_load(limit: float = 600) -> None:
+    """Waits, at most `limit` seconds, until the one-minute load average is below twice the number of cores: after
+    macOS refused to start an app because its policy check timed out."""
+    ceiling = 2 * (os.cpu_count() or 8)
+    started = time.monotonic()
+    while os.getloadavg()[0] >= ceiling and time.monotonic() - started < limit:
+        time.sleep(10)
+    print(f"  load {os.getloadavg()[0]:.0f} after {time.monotonic() - started:.0f} s (waits below {ceiling})", flush=True)
 
 
 def main(argv: List[str]) -> int:
@@ -181,11 +200,16 @@ def main(argv: List[str]) -> int:
     try:
         for row_id in selected:
             spec = kit.ROWS[row_id]
-            if spec.notifications:
-                with kit.NotificationLock():
+            for attempt in (1, 2):
+                if spec.notifications:
+                    with kit.NotificationLock():
+                        results[row_id] = run_row(instance, spec, bundles, args.keep, args.hidden)
+                else:
                     results[row_id] = run_row(instance, spec, bundles, args.keep, args.hidden)
-            else:
-                results[row_id] = run_row(instance, spec, bundles, args.keep, args.hidden)
+                if results[row_id] != kit.REFUSED_SKIP or attempt == 2:
+                    break
+                wait_for_load()
+                print(f"  retrying {row_id} once", flush=True)
     except KeyboardInterrupt:
         print("interrupted; cleaning up", file=sys.stderr)
     finally:
