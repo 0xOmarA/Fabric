@@ -10,7 +10,8 @@ internal import FabricStrings
 /// cells that need them are disabled.
 ///
 /// The timeline owns one bar (one per card) and places it 18 pt above the row's top, 18 pt inside the card's trailing
-/// edge, so it covers the row's own top padding and the previous row's bottom, never text. Every cell is also an item of
+/// edge, so it covers the row's own top padding and the previous row's bottom, never text. Its whole area belongs to its
+/// row: the pointer over the part above the row's top keeps the bar and its row hovered, as Slack's does. Every cell is also an item of
 /// the message menu and a custom action of the row, so the bar is a shortcut, never the only way.
 ///
 /// The bar is the card's floating-controls view of its glass (DESIGN.md 2.9.2, 5.5): it floats over the rows, outside
@@ -20,6 +21,14 @@ package final class TimelineHoverBar: NSView {
     /// The bar's identifier: the `floating-controls` glass host (`fabric.design.<region>`) and the `hover-bar` part the
     /// geometry check measures (`fabric.part.<part>`).
     package static let identifier = NSUserInterfaceItemIdentifier("fabric.design.floating-controls fabric.part.hover-bar")
+
+    /// The pointer entering or leaving the bar.
+    package enum PointerMove: Sendable {
+        /// It entered.
+        case entered
+        /// It left.
+        case left
+    }
 
     /// The cells' actions, in the bar's order.
     nonisolated package enum Cell: Hashable, Sendable {
@@ -52,8 +61,8 @@ package final class TimelineHoverBar: NSView {
 
     /// Where a pressed cell goes, with the cell's view to anchor a menu or popover to.
     package var onCell: (Cell, NSView) -> Void = { _, _ in }
-    /// Called when the pointer leaves the bar, with where it left in window coordinates.
-    package var onExit: (CGPoint) -> Void = { _ in }
+    /// Called when the pointer enters or leaves the bar, with where, in window coordinates.
+    package var onPointer: (PointerMove, CGPoint) -> Void = { _, _ in }
     /// The bar's tracking area.
     private var tracking: NSTrackingArea?
     /// The glass bar.
@@ -167,9 +176,6 @@ package final class TimelineHoverBar: NSView {
         tracking = area
     }
 
-    /// Whether the pointer is over the bar.
-    package private(set) var pointerInside = false
-
     /// Draws More pressed while its message menu shows, as Slack keeps its ⋮ pressed (`message-actions/015`).
     package func pressMore(_ pressed: Bool) {
         buttons.first { $0.barCell == .more }?.isPressedLook = pressed
@@ -182,13 +188,12 @@ package final class TimelineHoverBar: NSView {
 
     /// The pointer entered the bar.
     override package func mouseEntered(with event: NSEvent) {
-        pointerInside = true
+        onPointer(.entered, event.locationInWindow)
     }
 
     /// The pointer left the bar.
     override package func mouseExited(with event: NSEvent) {
-        pointerInside = false
-        onExit(event.locationInWindow)
+        onPointer(.left, event.locationInWindow)
     }
 
     /// A cell was pressed.

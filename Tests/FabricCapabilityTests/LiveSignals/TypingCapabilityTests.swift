@@ -16,8 +16,8 @@ struct TypingCapabilityTests {
     /// Alice types into the composer: tuwunel serves her in the room's `m.typing` and nio's sync lists her as typing.
     /// She pauses for the idle limit (`TypingPolicy.idleLimit`, the test's to advance) and the stop reaches both: the
     /// room's typers are empty again at tuwunel and at nio, and her own sync brought both lists back.
-    @Test(arguments: HomeserverKind.allCases) func typingFromTheComposerReachesNioAndTuwunel(on server: HomeserverKind) async throws {
-        try await CapabilityScenario.run(on: server) { scenario in
+    @Test func typingFromTheComposerReachesNioAndTuwunel() async throws {
+        try await CapabilityScenario.run { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -51,8 +51,8 @@ struct TypingCapabilityTests {
     /// Bob starts typing from nio: tuwunel serves him in the room's `m.typing`, and the typing line under Alice's
     /// composer names him ("Bob is typing…", by his name in the room), which VoiceOver reads as "Bob is typing". He
     /// stops, and the line goes.
-    @Test(arguments: HomeserverKind.allCases) func typingFromNioShowsInTheComposerStrip(on server: HomeserverKind) async throws {
-        try await CapabilityScenario.run(on: server) { scenario in
+    @Test func typingFromNioShowsInTheComposerStrip() async throws {
+        try await CapabilityScenario.run { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")

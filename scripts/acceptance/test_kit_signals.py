@@ -243,6 +243,56 @@ class InAppDriver(Guarded):
         self.assertEqual(self.refused, [])
 
 
+class SynapseGuard(Guarded):
+    """Synapse runs on the tools' uv Python, which the nio peers run on too: the clean-up takes that interpreter only as a
+    Synapse homeserver whose configuration lies inside the folder (kit.instance_synapse). A copy of the sleeper stands
+    in for the interpreter, outside every instance folder, as the real one is."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        self.interpreter = self.base / "uv-python" / "python3.13"
+        self.interpreter.parent.mkdir()
+        shutil.copy2(compiled_sleeper(), self.interpreter)
+        patch = mock.patch.object(kit, "SYNAPSE_PYTHON", self.interpreter)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def synapse(self, folder: Path) -> subprocess.Popen:
+        return self.start([str(self.interpreter), "-I", "-m", kit.SYNAPSE_MODULE, "-c", str(folder / "server0" / "homeserver.json")])
+
+    def test_a_recorded_synapse_of_the_folder_stops(self) -> None:
+        server = self.synapse(self.folder)
+        stopped = kit.stop_processes(self.folder, [server.pid])
+        self.assertEqual(stopped, [server.pid])
+        server.wait(5)
+        self.assertIn((server.pid, signal.SIGTERM), self.sent)
+
+    def test_a_synapse_of_the_folder_left_running_is_a_stray(self) -> None:
+        server = self.synapse(self.folder)
+        self.assertEqual(kit.stop_processes(self.folder), [server.pid])
+        server.wait(5)
+        self.assertNotIn((server.pid, signal.SIGKILL), self.sent)
+
+    def test_the_interpreter_running_a_peer_signals_nothing(self) -> None:
+        peer = self.start([str(self.interpreter), "-I", str(self.folder / "peer.py")])
+        with self.assertRaises(kit.SignalRefused):
+            kit.stop_processes(self.folder, [peer.pid])
+        self.assert_nothing_sent()
+        self.assertIsNone(peer.poll())
+        self.assertEqual(kit.stop_processes(self.folder), [])
+        self.assertIsNone(peer.poll())
+
+    def test_another_instances_synapse_signals_nothing(self) -> None:
+        other = self.root / "8" / "R1"
+        other.mkdir(parents=True)
+        server = self.synapse(other)
+        with self.assertRaises(kit.SignalRefused):
+            kit.stop_processes(self.folder, [server.pid])
+        self.assertEqual(kit.stop_processes(self.folder), [])
+        self.assert_nothing_sent()
+        self.assertIsNone(server.poll())
+
+
 def tearDownModule() -> None:
     for binary in COMPILED:
         shutil.rmtree(binary.parent, ignore_errors=True)

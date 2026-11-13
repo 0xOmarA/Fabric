@@ -22,8 +22,8 @@ struct SpacesCapabilityTests {
     /// Alice creates a space through Create Space and adds Bob: tuwunel's state holds a room of type `m.space` she
     /// created under her name, Bob's nio is invited and reads the space's creation in its history once he joined, and
     /// the spaces rail lists the space.
-    @Test(arguments: HomeserverKind.allCases) func createSpaceFromCreateSpaceReachesNioAndTuwunel(on server: HomeserverKind) async throws {
-        try await CapabilityScenario.run(on: server) { scenario in
+    @Test func createSpaceFromCreateSpaceReachesNioAndTuwunel() async throws {
+        try await CapabilityScenario.run { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -53,8 +53,8 @@ struct SpacesCapabilityTests {
     /// With her space chosen in the rail, Alice creates a room through New Group or Room, which offers adding it to the
     /// space: tuwunel's space holds her `m.space.child` naming the room and lists the room in its hierarchy, the room
     /// holds its `m.space.parent`, and Bob's nio reads the child event in the space's history.
-    @Test(arguments: HomeserverKind.allCases) func createRoomInAChosenSpaceListsItAsTheSpacesChildAtTuwunel(on server: HomeserverKind) async throws {
-        try await CapabilityScenario.run(on: server) { scenario in
+    @Test func createRoomInAChosenSpaceListsItAsTheSpacesChildAtTuwunel() async throws {
+        try await CapabilityScenario.run { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")

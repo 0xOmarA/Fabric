@@ -57,9 +57,6 @@ package final class TimelineRowView: NSTableRowView {
     let repliesBar = RepliesBarView()
     /// Whether the pointer is over the row (the Add Reaction pill shows while it is).
     package private(set) var hovering = false
-    /// Where the pointer last left the row, in window coordinates (the timeline keeps its hover bar when the pointer
-    /// moved onto it).
-    package private(set) var exitPoint: CGPoint?
     /// What the pointer over the row reveals: `rowHover` and a continuation's gutter time (DESIGN C40).
     private var hovered: RowReveal { hovering ? .revealed : .resting }
     /// The configuration shown.
@@ -621,7 +618,6 @@ package final class TimelineRowView: NSTableRowView {
         media.show(box: nil, image: nil)
         accessibilityFocus = .unfocused
         hovering = false
-        pointerInside = false
         repliesBar.setHovered(false)
         avatar.isHidden = true
         introAvatar.isHidden = true
@@ -658,31 +654,24 @@ package final class TimelineRowView: NSTableRowView {
         tracking = area
     }
 
-    /// The pointer entered: the timeline shows its hover bar over the row, the Add Reaction pill shows and the row reveals
-    /// its hover fill and a continuation's gutter time. While another row's message menu card shows, the card covers the
-    /// transcript and the pointer only crosses this row on its way to the card's items: the row stays as it is, and the
-    /// menu's row keeps its hover and the bar (Slack's do, `message-actions/015`).
+    /// The pointer entered: the timeline decides what it hovers (the row, or the message of the hover bar over the row's
+    /// top), which shows its hover bar, the Add Reaction pill, the hover fill and a continuation's gutter time. Without a
+    /// timeline the row takes the hover itself.
     package override func mouseEntered(with event: NSEvent) {
-        pointerInside = true
-        if configuration?.handler?.menuCovers(self) == true {
+        guard let handler = configuration?.handler else {
+            setHovering(true)
             return
         }
-        setHovering(true)
+        handler.pointerEntered(self, at: event.locationInWindow)
     }
 
-    /// Whether the pointer is over the row (its hover look may outlast it while the row's message menu shows).
-    package private(set) var pointerInside = false
-
-    /// The pointer left: the hover bar, the fill, the gutter time and the Add Reaction pill go, unless the row's message
-    /// menu is open: Slack keeps the row tinted and its bar showing for as long as the menu shows (`message-actions/015`).
+    /// The pointer left: the timeline decides what it hovers now (another row, the bar of this row, or nothing).
     package override func mouseExited(with event: NSEvent) {
-        pointerInside = false
-        if configuration?.handler?.holdsHover(of: self) == true {
+        guard let handler = configuration?.handler else {
+            setHovering(false)
             return
         }
-        exitPoint = event.locationInWindow
-        setHovering(false)
-        exitPoint = nil
+        handler.pointerLeft(self, at: event.locationInWindow)
     }
 
     /// Shows or hides the row's hover state: the timeline's hover bar over it, the Add Reaction pill, the fill and the
@@ -968,10 +957,11 @@ package protocol TimelineRowHandling: AnyObject {
     /// A secondary click at `point` (window coordinates) on `row`: its message menu opens as Slack's card there (C65);
     /// false when the handler shows no card, so the row's menu shows as the system's.
     func openMessageMenu(of row: TimelineRowView, at point: NSPoint) -> Bool
-    /// Whether `row` keeps its hover look although the pointer left it: its message menu is open (`message-actions/015`).
-    func holdsHover(of row: TimelineRowView) -> Bool
-    /// Whether another row's message menu card shows over the transcript, so the pointer crossing `row` does not hover it.
-    func menuCovers(_ row: TimelineRowView) -> Bool
+    /// The pointer entered `row` at `point` (window coordinates): the handler decides which row it hovers, as the
+    /// timeline's hover bar over the row's top belongs to the row below (DESIGN.md C51).
+    func pointerEntered(_ row: TimelineRowView, at point: CGPoint)
+    /// The pointer left `row` at `point` (window coordinates).
+    func pointerLeft(_ row: TimelineRowView, at point: CGPoint)
 }
 
 /// Whether a row holds focus.

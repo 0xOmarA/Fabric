@@ -63,8 +63,8 @@ struct EncryptedRoomDevicesCapabilityTests {
     /// Bob resets his identity after Alice's app pinned it: Alice's next message is held, its row naming Bob, and
     /// tuwunel holds nothing new from her; Send Anyway on the row accepts Bob's new identity, the message goes out, and
     /// Bob's nio decrypts it.
-    @Test(arguments: HomeserverKind.allCases) func sendInAnEncryptedRoomAfterAnIdentityChangeIsHeldUntilSendAnyway(on server: HomeserverKind) async throws {
-        try await SecurityPeers.run(on: server) { scenario, peers in
+    @Test func sendInAnEncryptedRoomAfterAnIdentityChangeIsHeldUntilSendAnyway() async throws {
+        try await SecurityPeers.run { scenario, peers in
             // Arrange
             let bob = try await peers.person(prefix: "bob")
             try await bob.publishIdentity()

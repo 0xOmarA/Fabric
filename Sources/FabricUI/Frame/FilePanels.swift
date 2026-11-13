@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricCore
 internal import FabricMedia
 
 /// The open or save panel a form or the composer asks for (`FilePanels`).
@@ -20,6 +21,16 @@ nonisolated package enum FilePanelKind: Sendable, Equatable {
         switch self {
         case .openFiles: true
         case .save, .openFile, .openPicture: false
+        }
+    }
+
+    /// The kind's name in the log, which never holds a file name.
+    var logName: String {
+        switch self {
+        case .save: "save"
+        case .openFile: "open file"
+        case .openPicture: "open picture"
+        case .openFiles(let visual): visual ? "open photos" : "open files"
         }
     }
 
@@ -58,6 +69,32 @@ package struct FilePanels {
 
     /// AppKit's panels.
     package static let system = FilePanels(sheet: FilePanels.runAsSheet(_:on:chosen:))
+
+    /// No panel at all: a test copy's stand-in (`FileChoiceSource.folder`). An open request answers the files of
+    /// `folder` sorted by name (only the first for a kind that takes one file), a save request answers `folder` with the
+    /// suggested name, and each answer is logged. Whatever asked then reads or writes that file as it would the user's
+    /// choice.
+    package static func folder(_ folder: URL) -> FilePanels {
+        FilePanels { kind, _, chosen in
+            let files = Self.answer(kind, from: folder)
+            Log.ui.info("the suite's file chooser answered a \(kind.logName, privacy: .public) request with \(files.count, privacy: .public) files from its folder")
+            chosen(files)
+        }
+    }
+
+    /// The answer a request of `kind` gets from `folder` without a panel: the folder's visible regular files sorted by
+    /// name for an open (the first alone for a one-file kind), the suggested name in the folder for a save.
+    package static func answer(_ kind: FilePanelKind, from folder: URL) -> [URL] {
+        switch kind {
+        case .save(let suggestedName):
+            return [folder.appending(path: suggestedName, directoryHint: .notDirectory)]
+        case .openFile, .openPicture, .openFiles:
+            let listed = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isRegularFileKey], options: .skipsHiddenFiles)) ?? []
+            let files = listed.filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true }
+                .sorted { $0.lastPathComponent < $1.lastPathComponent }
+            return kind.allowsMultipleSelection ? files : Array(files.prefix(1))
+        }
+    }
 
     /// Shows a panel of `kind` as a sheet on `window` and tells `chosen` the files the user chose, none when they
     /// cancelled. With no window, or one not on screen, no panel shows and `chosen` hears none at once.
@@ -109,5 +146,24 @@ package struct FilePanels {
             return open.urls
         }
         return panel.url.map { [$0] } ?? []
+    }
+}
+
+/// Where the app's requests for a file are answered: AppKit's panels in every production bundle, a folder in a test copy
+/// started with `FABRIC_SUITE_CHOOSE=<folder>` (`AppLaunchOptions`), so an acceptance row chooses and saves files
+/// without a panel the owner would see.
+nonisolated package enum FileChoiceSource: Sendable, Equatable {
+    /// AppKit's open and save panels, each a sheet on the window that asked.
+    case panels
+    /// No panel: the files of this folder (`FilePanels.folder`).
+    case folder(URL)
+
+    /// The panels this source runs.
+    @MainActor
+    package var panels: FilePanels {
+        switch self {
+        case .panels: .system
+        case .folder(let folder): .folder(folder)
+        }
     }
 }

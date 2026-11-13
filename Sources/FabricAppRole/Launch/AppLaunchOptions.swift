@@ -1,6 +1,7 @@
 package import FabricAccount
 package import FabricCore
 package import FabricPlatform
+package import FabricUI
 package import Foundation
 
 /// The test-suite settings the app role honours after dispatch (backbone 1.4.1 "Test-suite arguments"), read only in a
@@ -24,6 +25,7 @@ package import Foundation
 /// | `FABRIC_SUITE_CALL=<room ID>` (environment, ES-S5) | once the runtime runs, the shown account places a voice call in that room as soon as it is a one-to-one room |
 /// | `FABRIC_SUITE_FRAMES=timer` (environment) | the window's frames come from a 60 Hz timer (`TimerFrameSource`) instead of its display link, so it updates whether or not a display shows it; any other value keeps the display link |
 /// | `FABRIC_SUITE_DRIVER=<socket>` (environment, with `FABRIC_DATA_ROOT`) | the acceptance driver's in-app backend listens on that Unix socket, a path inside the data root (`SuiteDriverChoice`) |
+/// | `FABRIC_SUITE_CHOOSE=<folder>` (environment) | no open or save panel: an open request answers the folder's files sorted by name, a save request the folder with the suggested name (`FilePanels.folder`) |
 ///
 /// None is role-like, so `LaunchRole.parse` ignores them. The activation argument (`--activation <seq>`, PN 1.8.7) is
 /// not a suite setting: every bundle reads it (`ActivationArgument`). A suite bundle also plays and captures through
@@ -67,6 +69,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package let frames: SuiteFramesChoice
     /// Whether the acceptance driver's in-app backend listens, and where.
     package let driver: SuiteDriverChoice
+    /// Where requests for a file are answered: AppKit's panels, or a suite's folder.
+    package let files: FileChoiceSource
 
     /// The production options: the channel's root and namespace, registration on, no report, no scenario, no self-test,
     /// no sign-in started by itself, the Mac's devices.
@@ -79,8 +83,9 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         root: AppDataRoot, keychain: AppKeychainChoice, registration: AgentRegistrationChoice, report: SuiteReportChoice, scenario: PerfScenarioChoice,
         selfTest: SelfTestChoice, signIn: SuiteSignInChoice, call: SuiteCallChoice, devices: AppDevices,
         attendance: PerfAttendance = .unattended, agentJob: AgentJobChoice = .bundleItem, browser: AppBrowser = .system,
-        frames: SuiteFramesChoice = .display, driver: SuiteDriverChoice = .none
+        frames: SuiteFramesChoice = .display, driver: SuiteDriverChoice = .none, files: FileChoiceSource = .panels
     ) {
+        self.files = files
         self.root = root
         self.keychain = keychain
         self.registration = registration
@@ -158,7 +163,7 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         return AppLaunchOptions(
             root: root, keychain: keychain, registration: registration, report: report, scenario: scenario, selfTest: selfTest(in: arguments),
             signIn: signIn, call: call, devices: .silent, attendance: attendance, agentJob: agentJob, browser: browser, frames: frames,
-            driver: SuiteDriverChoice(environment[SuiteDriverChoice.variable], root: root))
+            driver: SuiteDriverChoice(environment[SuiteDriverChoice.variable], root: root), files: files(in: environment))
     }
 
     /// The data root's paths.
@@ -196,6 +201,15 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
             return .none
         }
         return .scenario(name: name, root: URL(filePath: root, directoryHint: .isDirectory))
+    }
+
+    /// Where a suite bundle's requests for a file are answered: the absolute folder `FABRIC_SUITE_CHOOSE` names, else the
+    /// panels.
+    private static func files(in environment: [String: String]) -> FileChoiceSource {
+        switch environment[FileChoiceSource.variable] {
+        case .some(let path) where path.hasPrefix("/"): .folder(URL(filePath: path, directoryHint: .isDirectory))
+        case .some, .none: .panels
+        }
     }
 
     /// The self-test `--self-test <case>` names.
@@ -356,4 +370,10 @@ nonisolated package enum SelfTestChoice: Sendable, Equatable {
     /// Decode the bundled ring sound and render it through an offline `AVAudioEngine`, report, exit: media playback in
     /// the hardened bundle, with no device opened.
     case media
+}
+
+/// The suite setting that picks the source.
+nonisolated extension FileChoiceSource {
+    /// The environment variable that names a suite bundle's folder.
+    package static let variable = "FABRIC_SUITE_CHOOSE"
 }
