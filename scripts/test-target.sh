@@ -20,7 +20,9 @@
 # runs nothing.
 #
 # It is not a suite run: no watchdog, no run report, no history. Run it through the machine limiter, whose timeout
-# ends a run that hangs. A target whose tests start FabricHost or servers (integration, interop, system, design,
+# ends a run that hangs. Each bundle writes its event stream into the run folder, so the in-process stall watch
+# (FabricTestScratchTesting's `StallWatch`) follows it and, once no test ended for FABRIC_STALL_STACK_SECONDS (240
+# unless set), writes the main thread's stack and the tests started and not ended into the output. A target whose tests start FabricHost or servers (integration, interop, system, design,
 # capability) runs through scripts/test.sh, and the suites a brief names and lint always do.
 set -uo pipefail
 
@@ -91,7 +93,7 @@ for target in "${TARGETS[@]}"; do
         DYLD_FRAMEWORK_PATH="$PLATFORM/Developer/Library/Frameworks:$PLATFORM/Developer/Library/PrivateFrameworks" \
         DYLD_LIBRARY_PATH="$BIN_PATH:$PLATFORM/Developer/usr/lib" SDKROOT="$SDK" \
         "$HELPER" --test-bundle-path "$executable" --skip Keychain --skip Gui --skip 'CallsTests(/|$)' --skip WireBytes "$@" \
-        "$executable" --testing-library swift-testing
+        --event-stream-output-path "$RUN_TMP/events-$target.jsonl" "$executable" --testing-library swift-testing
     status=$?
     case $status in
         0) tested=1 ;;
