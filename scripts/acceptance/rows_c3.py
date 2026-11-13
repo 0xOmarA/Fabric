@@ -508,12 +508,12 @@ MOVIE_FRAME = b"\x80" * (16 * 16 * 2)
 SUBTITLE_TEXT = f"GPS 51.4780 N 13.4092 E {PLANTED_PLACE['City']}".encode()
 
 
-def planted_movie(subtitles: bool = False) -> bytes:
+def planted_movie(subtitles: bool = False, metadata: bool = True) -> bytes:
     """A QuickTime movie of four uncompressed 16x16 frames (AVFoundation reads one video track; it renders no poster
     from them), its location planted as an iPhone writes it: udta/©xyz, and the mdta items
-    com.apple.quicktime.location.ISO6709 and com.apple.quicktime.location.name. With `subtitles`, a second track
-    (`sbtl`, `tx3g`) whose one subtitle names the position and the place, where drones write their GPS. Written without a
-    media library."""
+    com.apple.quicktime.location.ISO6709 and com.apple.quicktime.location.name (left out without `metadata`). With
+    `subtitles`, a second track (`sbtl`, `tx3g`) whose one subtitle names the position and the place, where drones write
+    their GPS. Written without a media library."""
     be32 = lambda v: struct.pack(">I", v)
     be16 = lambda v: struct.pack(">H", v)
     box = lambda kind, content: be32(len(content) + 8) + kind + content
@@ -553,7 +553,7 @@ def planted_movie(subtitles: bool = False) -> bytes:
                + box(be32(2), box(b"data", be32(1) + be32(0) + PLANTED_PLACE["City"].encode())))
     udta = box(b"udta", box(b"\xa9xyz", be16(len(position)) + be16(0x15C7) + position))
     meta = box(b"meta", full(b"hdlr", be32(0) + b"mdta" + b"\0" * 13) + keys_box + ilst)
-    return ftyp + mdat + box(b"moov", mvhd + trak + udta + meta)
+    return ftyp + mdat + box(b"moov", mvhd + trak + (udta + meta if metadata else b""))
 
 
 def silent_wave(seconds: float = 0.5, rate: int = 8000) -> bytes:
@@ -1069,7 +1069,7 @@ def c3(t: Row) -> None:
     my_video = folder / f"mac-video-{tag}.mov"
     my_video.write_bytes(planted_movie())
     my_subtitled = folder / f"mac-drone-{tag}.mov"
-    my_subtitled.write_bytes(planted_movie(subtitles=True))
+    my_subtitled.write_bytes(planted_movie(subtitles=True, metadata=False))
     my_memo = folder / f"mac-memo-{tag}.m4a"
     memo_problem = planted_memo(t, my_memo)
     my_file = folder / f"mac-notes-{tag}.txt"
