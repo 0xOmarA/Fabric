@@ -12696,7 +12696,18 @@ sentence; the sheet's own Cancel renders no failed step);
   in 3.14.9's sheet.
 - Recovery key entry: a [C67] field in SF Mono 14 pt, placeholder "Recovery key or passphrase", and Continue in
   `primaryGreen`. A key that does not open the storage shows the typed reason in 13 pt `metaText` with an outline
-  `exclamationmark.triangle` under the field, never red.
+  `exclamationmark.triangle` under the field, never red. Above the field, what a recovery key is: "Your recovery key is
+  48 characters in groups of four, shown when recovery was set up on another device (in Element: Recovery or Security
+  Key). You can type the passphrase chosen for it instead. An exported keys file is something else: import it in
+  Settings › Privacy & Security › Import Keys." Settings' Enter Recovery Key… sheet says the same above its field.
+- Both recovery key fields (first run's and Settings' Enter Recovery Key…) take at most 512 characters: a recovery
+  key is 59 with its spaces, a passphrase a sentence. A longer entry (a paste, a drop, a value set through
+  Accessibility) is refused before it reaches the field, so nothing lays out or scans it, and the line under the field
+  says what it was: an exported keys file (text that begins `-----BEGIN MEGOLM SESSION DATA-----`, pasted, or typed and
+  sent with Continue) reads "This is an exported keys file, not a recovery key. To read your older messages, import it
+  in Settings › Privacy & Security › Import Keys with the passphrase you chose when you exported it."; anything else
+  reads "That paste was 5000000 characters, much longer than a recovery key or passphrase, so Fabric didn't take it. A
+  recovery key is 48 characters in groups of four." An exported keys file is never sent as a recovery key.
 - Recovery key shown (setup, from Settings and first run): a key card on `codeBlockFill` with a 1 pt `codeBlockEdge`,
   radius 12, 16 pt padding, holding the key in SF Mono 16 pt Medium in groups of four separated by spaces, four groups
   per line, centred; under it Copy (`doc.on.doc`) and Save to File… (`square.and.arrow.down`) as small outlined

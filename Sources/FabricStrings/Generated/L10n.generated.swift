@@ -1928,8 +1928,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// First run's recovery key page: its title, after Use Recovery Key on Verify This Mac.
     case firstRunRecoveryTitle
 
-    /// First run's recovery key page: what to type.
+    /// First run's recovery key page: what to type, what a recovery key looks like and where it came from, and what an exported keys file is (the owner brought one here, 2026-11-13). Also Settings' Enter Recovery Key sheet.
     case firstRunRecoveryBody
+
+    /// Under a recovery key field, after an exported keys file was pasted or typed into it: it is not a recovery key, and where it goes.
+    case recoveryEntryExportedKeys
+
+    /// Under a recovery key field, after something far longer than a recovery key or passphrase was pasted into it: nothing was taken.
+    case recoveryEntryTooLong
 
     /// First run's recovery key field placeholder, also its VoiceOver label.
     case firstRunRecoveryField
@@ -6766,7 +6772,17 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .firstRunRecoveryBody:
             L10nTemplate(segments: [
-                .literal("Type the recovery key or passphrase you saved when you set up recovery on another device."),
+                .literal("Your recovery key is 48 characters in groups of four, shown when recovery was set up on another device (in Element: Recovery or Security Key). You can type the passphrase chosen for it instead. An exported keys file is something else: import it in Settings › Privacy & Security › Import Keys."),
+            ])
+        case .recoveryEntryExportedKeys:
+            L10nTemplate(segments: [
+                .literal("This is an exported keys file, not a recovery key. To read your older messages, import it in Settings › Privacy & Security › Import Keys with the passphrase you chose when you exported it."),
+            ])
+        case .recoveryEntryTooLong:
+            L10nTemplate(segments: [
+                .literal("That paste was "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" characters, much longer than a recovery key or passphrase, so Fabric didn't take it. A recovery key is 48 characters in groups of four."),
             ])
         case .firstRunRecoveryField:
             L10nTemplate(segments: [
@@ -15469,12 +15485,29 @@ package enum L10n {
         resolver.render(.firstRunRecoveryTitle, arguments: [])
     }
 
-    /// First run's recovery key page: what to type.
+    /// First run's recovery key page: what to type, what a recovery key looks like and where it came from, and what an exported keys file is (the owner brought one here, 2026-11-13). Also Settings' Enter Recovery Key sheet.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func firstRunRecoveryBody(resolver: L10nResolver = .main) -> String {
         resolver.render(.firstRunRecoveryBody, arguments: [])
+    }
+
+    /// Under a recovery key field, after an exported keys file was pasted or typed into it: it is not a recovery key, and where it goes.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func recoveryEntryExportedKeys(resolver: L10nResolver = .main) -> String {
+        resolver.render(.recoveryEntryExportedKeys, arguments: [])
+    }
+
+    /// Under a recovery key field, after something far longer than a recovery key or passphrase was pasted into it: nothing was taken.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func recoveryEntryTooLong(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.recoveryEntryTooLong, arguments: [.integer(count)])
     }
 
     /// First run's recovery key field placeholder, also its VoiceOver label.

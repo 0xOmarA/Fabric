@@ -81,6 +81,12 @@ package final class FirstRunController: NSViewController {
             self?.values[field] = text
             self?.redraw()
         }
+        pageView.onRefused = { [weak self] field, refused in
+            guard field == .recoveryKey else {
+                return
+            }
+            self?.refuseEntry(refused)
+        }
         redraw()
     }
 
@@ -119,6 +125,10 @@ package final class FirstRunController: NSViewController {
         case (.verify, .submitRecoveryKey):
             let typed = (values[.recoveryKey] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !typed.isEmpty else {
+                return
+            }
+            if let keys = ExportedKeysText(typed) {
+                refuseEntry(.exportedKeys(keys))
                 return
             }
             stage = .checkingKey
@@ -177,6 +187,17 @@ package final class FirstRunController: NSViewController {
         }
         stage = .page
         refusal = sentence
+        redraw()
+    }
+
+    /// The recovery key field refused an entry, or an exported keys file was entered: the page stays and says what it
+    /// got (an exported keys file and where it goes, or a paste far longer than a key). Nothing is sent and the file's
+    /// text is not kept.
+    private func refuseEntry(_ refused: RefusedEntry) {
+        guard step == .verify, stage == .enteringKey else {
+            return
+        }
+        refusal = RecoveryEntryWords.refusal(refused)
         redraw()
     }
 
@@ -247,7 +268,9 @@ package final class FirstRunController: NSViewController {
             return base.adding(.notice(.refusal(refusal ?? "")))
         case (.verify, .enteringKey), (.verify, .checkingKey):
             let typed = (values[.recoveryKey] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            var parts: [SetupPart] = [.field(SetupField(.recoveryKey, placeholder: L10n.firstRunRecoveryField(), kind: .secure))]
+            var parts: [SetupPart] = [
+                .field(SetupField(.recoveryKey, placeholder: L10n.firstRunRecoveryField(), kind: .secure, limit: EntryLimit.recoveryCharacters))
+            ]
             if stage == .checkingKey {
                 parts.append(.notice(.status(L10n.firstRunRecoveryChecking())))
             } else if let refusal {
