@@ -37,7 +37,8 @@ package final class RoomStandingModel: Observable {
         query = LiveQuery(
             definition: RoomStandingDefinition(),
             parameters: RoomStandingParameters(
-                room: room, own: own, access: capabilities.current.tokenAccess, versions: capabilities.current.versions), reader: reader, feed: feed,
+                room: room, own: own, access: capabilities.current.tokenAccess, versions: capabilities.current.versions,
+                sendsInEncryptedRooms: capabilities.current.availability(of: .sendInEncryptedRoom) == .offered), reader: reader, feed: feed,
             scheduler: scheduler)
         query.start { [weak self] application in
             self?.applied(application)
@@ -67,6 +68,13 @@ nonisolated package enum RoomStanding: Sendable, Equatable {
     case notRead
     /// Joined: the composer.
     case joined
+    /// Joined to a room another replaced (its `m.room.tombstone`): the room no longer takes the account's messages, so a
+    /// line naming the new room and Go to New Room take the composer's place.
+    case replaced(ReplacedRoom)
+    /// Joined to a room whose rules refuse the account its messages (its level below the message's, as in an
+    /// announcement or server notices room, or a guest in an encrypted room on a server before v1.2): a line instead of
+    /// the composer.
+    case readOnly
     /// Invited: Accept and Decline.
     case invited(InviteStanding)
     /// Left after someone refused the account's request to join: "Your request to join wasn't accepted" instead of the
@@ -76,6 +84,20 @@ nonisolated package enum RoomStanding: Sendable, Equatable {
     case left(DepartureLine)
     /// Knocked, banned, or not stored: nothing replaces the composer.
     case other
+}
+
+/// The room that replaced the shown one.
+nonisolated package struct ReplacedRoom: Sendable, Equatable {
+    /// The new room.
+    package let successor: RoomId
+    /// Whether the account has joined it already.
+    package let joined: Bool
+
+    /// A replacement from its parts.
+    package init(successor: RoomId, joined: Bool) {
+        self.successor = successor
+        self.joined = joined
+    }
 }
 
 /// A refused request to join as the bar shows it.
@@ -156,7 +178,7 @@ nonisolated package struct RoomStandingDefinition: LiveQueryDefinition {
     package func read(_ parameters: RoomStandingParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RoomStanding {
         switch try RoomFacts(account: parameters.own).ownMembership(of: parameters.room, in: snapshot) {
         case .known(.joined):
-            return .joined
+            return try Self.joinedStanding(parameters, in: snapshot)
         case .known(.invited):
             guard case .failed(let failed) = try FailedJoins.newest(in: parameters.room, in: snapshot) else {
                 return .invited(.open)
@@ -180,6 +202,22 @@ nonisolated package struct RoomStandingDefinition: LiveQueryDefinition {
         }
     }
 
+    /// The standing in a joined room: replaced when its state names a new room, read-only where its rules refuse the
+    /// account a message (an unknown answer keeps the composer, for the server to decide), joined otherwise.
+    private static func joinedStanding(_ parameters: RoomStandingParameters, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> RoomStanding {
+        if let successor = try RoomUpgradeLinks.read(parameters.room, account: parameters.own, in: snapshot).successor {
+            return .replaced(ReplacedRoom(successor: successor.room, joined: successor.isJoined))
+        }
+        let rules = try RoomFacts(account: parameters.own).capabilities(of: parameters.room, in: snapshot)
+        if let message = try? EventType("m.room.message"), case .denied = rules.send(message) {
+            return .readOnly
+        }
+        if !parameters.sendsInEncryptedRooms, rules.encryption == .encrypted {
+            return .readOnly
+        }
+        return .joined
+    }
+
     /// The standing as read.
     package func build(_ page: RoomStanding, parameters: RoomStandingParameters, prior: Prior<RoomStanding>) -> RoomStanding {
         page
@@ -196,4 +234,6 @@ nonisolated package struct RoomStandingParameters: Sendable, Equatable {
     package let access: TokenAccess
     /// The versions the account's server advertises, which a refused request's knock conditions read.
     package let versions: Knowledge<SupportedVersions>
+    /// Whether the account may send in an encrypted room (a guest only from v1.2, ES 1.4.7).
+    package let sendsInEncryptedRooms: Bool
 }

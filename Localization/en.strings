@@ -1415,6 +1415,15 @@
 /* The button that upgrades the conversation. */
 "roomUpgradeConfirm" = "Upgrade";
 
+/* Line in place of the message box in a conversation another member replaced with a new one. */
+"standingReplacedLine" = "This conversation was replaced by a new one. The conversation continues there.";
+
+/* Button beside that line that joins the new conversation where needed and opens it. */
+"standingGoToNewRoom" = "Go to New Room";
+
+/* Line in place of the message box in a conversation where the user may not send messages. */
+"standingReadOnlyLine" = "You can't send messages in this conversation.";
+
 /* Conversation menu item that verifies the person of the conversation, when no name is known. */
 "menuVerify" = "Verify…";
 

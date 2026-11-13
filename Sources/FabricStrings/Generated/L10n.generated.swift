@@ -1340,6 +1340,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The button that upgrades the conversation.
     case roomUpgradeConfirm
 
+    /// Line in place of the message box in a conversation another member replaced with a new one.
+    case standingReplacedLine
+
+    /// Button beside that line that joins the new conversation where needed and opens it.
+    case standingGoToNewRoom
+
+    /// Line in place of the message box in a conversation where the user may not send messages.
+    case standingReadOnlyLine
+
     /// Conversation menu item that verifies the person of the conversation, when no name is known.
     case menuVerify
 
@@ -5468,6 +5477,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .roomUpgradeConfirm:
             L10nTemplate(segments: [
                 .literal("Upgrade"),
+            ])
+        case .standingReplacedLine:
+            L10nTemplate(segments: [
+                .literal("This conversation was replaced by a new one. The conversation continues there."),
+            ])
+        case .standingGoToNewRoom:
+            L10nTemplate(segments: [
+                .literal("Go to New Room"),
+            ])
+        case .standingReadOnlyLine:
+            L10nTemplate(segments: [
+                .literal("You can't send messages in this conversation."),
             ])
         case .menuVerify:
             L10nTemplate(segments: [
@@ -12459,6 +12480,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomUpgradeConfirm(resolver: L10nResolver = .main) -> String {
         resolver.render(.roomUpgradeConfirm, arguments: [])
+    }
+
+    /// Line in place of the message box in a conversation another member replaced with a new one.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func standingReplacedLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.standingReplacedLine, arguments: [])
+    }
+
+    /// Button beside that line that joins the new conversation where needed and opens it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func standingGoToNewRoom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.standingGoToNewRoom, arguments: [])
+    }
+
+    /// Line in place of the message box in a conversation where the user may not send messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func standingReadOnlyLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.standingReadOnlyLine, arguments: [])
     }
 
     /// Conversation menu item that verifies the person of the conversation, when no name is known.

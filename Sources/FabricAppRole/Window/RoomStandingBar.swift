@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricPresentation
+internal import FabricStrings
 package import FabricUI
 
 /// The bar that takes the composer's place when the account cannot send in the shown room ([C60], ES 1.4.7): an invite
@@ -23,6 +24,8 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
     package let declineButton = ComposerBarButton(title: AppCopy.declineInvite, forward: false)
     /// Ask Again (a refused request's new request, written in the popover it opens): the bar's forward action.
     package let askAgainButton = ComposerBarButton(title: FormsCopy.askAgain, forward: true)
+    /// Go to New Room (a replaced room's successor, joined first where the account is not in it): the bar's forward action.
+    package let goToNewRoomButton = ComposerBarButton(title: L10n.standingGoToNewRoom(), forward: true)
     /// What the buttons do.
     private let actions: RoomStandingActions
     /// What the bar shows.
@@ -47,10 +50,13 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
         declineButton.action = #selector(decline(_:))
         askAgainButton.target = self
         askAgainButton.action = #selector(askAgain(_:))
+        goToNewRoomButton.target = self
+        goToNewRoomButton.action = #selector(goToNewRoom(_:))
         addSubview(line)
         addSubview(declineButton)
         addSubview(acceptButton)
         addSubview(askAgainButton)
+        addSubview(goToNewRoomButton)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
     }
@@ -79,6 +85,10 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
             .bar(StandingBarContent(line: FormsCopy.requestNotAccepted, buttons: request.askAgain ? [.askAgain] : []))
         case .left(let departure):
             .bar(StandingBarContent(line: GuestCopy.departureLine(departure), buttons: []))
+        case .replaced:
+            .bar(StandingBarContent(line: L10n.standingReplacedLine(), buttons: [.goToNewRoom]))
+        case .readOnly:
+            .bar(StandingBarContent(line: L10n.standingReadOnlyLine(), buttons: []))
         }
     }
 
@@ -91,6 +101,7 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
         acceptButton.isHidden = !content.buttons.contains(.accept)
         declineButton.isHidden = !content.buttons.contains(.decline)
         askAgainButton.isHidden = !content.buttons.contains(.askAgain)
+        goToNewRoomButton.isHidden = !content.buttons.contains(.goToNewRoom)
         line.alignment = content.buttons.isEmpty ? .center : .natural
         needsLayout = true
     }
@@ -102,7 +113,7 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
 
     /// The buttons shown, in their order on the trailing side: Decline, then the forward action.
     private var shownButtons: [ComposerBarButton] {
-        [declineButton, acceptButton, askAgainButton].filter { !$0.isHidden }
+        [declineButton, acceptButton, askAgainButton, goToNewRoomButton].filter { !$0.isHidden }
     }
 
     /// The caption's width in a bar `barWidth` wide, beside the buttons.
@@ -149,6 +160,11 @@ package final class RoomStandingBar: NSView, ComposerReplacementBar {
     @objc package func askAgain(_ sender: Any?) {
         actions.askAgain(askAgainButton)
     }
+
+    /// Go to New Room.
+    @objc package func goToNewRoom(_ sender: Any?) {
+        actions.goToNewRoom()
+    }
 }
 
 /// What the pane shows below the timeline.
@@ -181,6 +197,8 @@ package enum StandingBarButton: Hashable {
     case decline
     /// Ask to join again after a refused request.
     case askAgain
+    /// Go to the room that replaced this one.
+    case goToNewRoom
 }
 
 /// What the standing bar's buttons do.
@@ -191,11 +209,16 @@ package struct RoomStandingActions {
     package let decline: () -> Void
     /// Opens a refused request's new request under the given button.
     package let askAgain: (NSView) -> Void
+    /// Goes to the room that replaced this one, joining it first where needed.
+    package let goToNewRoom: () -> Void
 
     /// Actions from their closures.
-    package init(accept: @escaping () -> Void, decline: @escaping () -> Void, askAgain: @escaping (NSView) -> Void = { _ in }) {
+    package init(
+        accept: @escaping () -> Void, decline: @escaping () -> Void, askAgain: @escaping (NSView) -> Void = { _ in }, goToNewRoom: @escaping () -> Void = {}
+    ) {
         self.accept = accept
         self.decline = decline
         self.askAgain = askAgain
+        self.goToNewRoom = goToNewRoom
     }
 }
