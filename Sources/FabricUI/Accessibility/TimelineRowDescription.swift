@@ -323,7 +323,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
                 case .account(let taken): capabilities.availability(of: taken, in: room.encryption) != .needsFullAccount
                 case .local: true
                 }
-            return account && room.allows(action)
+            let roomAllows = action == .delete ? room.allowsDeletion(ofOwn: TimelineRowHeader.header(of: item.content)?.authorship == .own) : room.allows(action)
+            return account && roomAllows
         }
     }
 
@@ -363,14 +364,16 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         switch item.content {
         case .message(let message):
             let own: [TimelineRowAction] = message.header.authorship == .own ? [.edit] : []
-            let deletion: [TimelineRowAction] = message.header.authorship == .own ? [.delete] : []
+            // Delete on anyone's message, which the room's rules then decide: an own one by the account's right to redact,
+            // another person's only where the account's power reaches the room's `redact` level (a moderator's removal).
+            let deletion: [TimelineRowAction] = [.delete]
             let report: [TimelineRowAction] = message.header.authorship == .own ? [] : [.report]
             return [.reply, .react, .replyInThread] + own + [.copy, .copyLink, .forward, pinning(message.header)] + deletion + [.viewSource] + report
         case .media, .location, .poll:
             let header = TimelineRowHeader.header(of: item.content)
             let own = header?.authorship == .own
             let pin = header.map { [pinning($0)] } ?? []
-            return [.reply, .react, .replyInThread, .copyLink] + pin + (own ? [.delete] : []) + [.viewSource] + (own ? [] : [.report])
+            return [.reply, .react, .replyInThread, .copyLink] + pin + [.delete] + [.viewSource] + (own ? [] : [.report])
         case .call:
             return [.copyLink, .viewSource]
         case .stateChange, .verificationRequest, .redacted, .awaitingDecryption, .undecryptable, .unsupported:
@@ -447,6 +450,15 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
             (.sendAnyway, _), (.deleteUnsent, _):
             true
         }
+    }
+
+    /// Whether the room's rules allow Delete on an event, the account's own (`own`) or another person's: a known answer
+    /// only, as for `allows(.delete)`; another person's needs the room's `redact` level (`redaction.yaml`).
+    package func allowsDeletion(ofOwn own: Bool) -> Bool {
+        guard case .read(let capabilities) = self else {
+            return false
+        }
+        return capabilities.redact(own ? .own : .others) == .allowed
     }
 
     /// Whether `capabilities` refuse sending an event of the plaintext type `type`: a denial, never an unknown answer.
