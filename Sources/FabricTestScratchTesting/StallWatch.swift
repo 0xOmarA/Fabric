@@ -1,12 +1,12 @@
-internal import FabricTestStall
+internal import FabricTestBeeps
 package import Foundation
 
-/// The stall watch of every test process (FabricTestStall): when tests are running and none ended for the bound, the
-/// process writes the stack of its main thread and the tests it started and has not ended to its standard error, which
-/// the runner keeps in the call's log. So a hang names its own cause, and no tool attaches to the process (each attach
-/// raises the Developer Tools prompt on the owner's Mac).
+/// The stall watch of every test process (FabricTestBeeps' `FabricTestStall.h`): when tests are running and none ended
+/// for the bound, the process writes the stack of its main thread and the tests it started and has not ended to its
+/// standard error, which the runner keeps in the call's log. So a hang names its own cause, and no tool attaches to the
+/// process (each attach raises the Developer Tools prompt on the owner's Mac).
 ///
-/// FabricTestStall starts the watch on a thread of its own as the test bundle loads. The watch follows the event stream
+/// FabricTestBeeps starts the watch on a thread of its own as the test bundle loads. The watch follows the event stream
 /// the process writes where its `--event-stream-output-path` argument names (scripts/test.sh and scripts/test-target.sh
 /// pass one to every test process); a process without one is not watched. The bound is `FABRIC_STALL_STACK_SECONDS`
 /// (scripts/test.sh sets it to four fifths of its watchdog's interval, so the dump lands before the watchdog stops the
@@ -56,7 +56,7 @@ package struct StallWatch: Equatable, Sendable {
     }
 
     /// Registers the calling thread with the stall dump, so `report(_:thread:to:)` can show its stack, and returns its
-    /// number, or -1 when every place is taken (FabricTestStall keeps 15 besides the main thread's).
+    /// number, or -1 when every place is taken (the stall dump keeps 15 besides the main thread's).
     package static func registerCurrentThread() -> Int32 {
         fabric_test_stall_register_current_thread()
     }
@@ -79,8 +79,8 @@ package struct StallWatch: Equatable, Sendable {
         }
     }
 
-    /// Writes `stall` to `descriptor`: a header, the stack of registered thread `thread` (FabricTestStall; the main
-    /// thread is 0), written by that thread itself, and the tests started and not ended.
+    /// Writes `stall` to `descriptor`: a header, the stack of registered thread `thread` (`fabric_test_stall_dump`; the
+    /// main thread is 0), written by that thread itself, and the tests started and not ended.
     package static func report(_ stall: Stall, thread: Int32, to descriptor: Int32) {
         let output = FileHandle(fileDescriptor: descriptor, closeOnDealloc: false)
         let seconds = stall.quiet.components.seconds
@@ -135,14 +135,14 @@ package struct StreamTail {
     }
 }
 
-/// Where FabricTestStall's watch thread runs, once, as the test bundle loads.
+/// Where FabricTestBeeps' watch thread runs, once, as the test bundle loads.
 @_cdecl("fabric_test_stall_watch")
 func watchForStalls() {
     StallWatch.configured(arguments: ProcessInfo.processInfo.arguments, environment: ProcessInfo.processInfo.environment)?.run()
 }
 
-/// The font warm-up every test process makes as its bundle loads (FabricTestStall): the process's first font requests,
-/// one at a time, finished before any main-actor test runs.
+/// The font warm-up every test process makes as its bundle loads (FabricTestBeeps' `FabricTestStall.h`): the process's
+/// first font requests, one at a time, finished before any main-actor test runs.
 package enum FontWarmUp {
     /// Whether the warm-up finished.
     package static var finished: Bool {

@@ -82,8 +82,7 @@ let nodes: [Node] = [
     Node(name: "WebRTC", level: 0, kind: .binary(path: ".tools/vendor/WebRTC.xcframework"), deps: []),
     Node(name: "FabricTestScratch", level: 0, kind: .testSupport, deps: []),
     Node(name: "FabricTestBeeps", level: 0, kind: .cTestSupport, deps: []),
-    Node(name: "FabricTestStall", level: 0, kind: .cTestSupport, deps: []),
-    Node(name: "FabricTestScratchTesting", level: 1, kind: .testSupport, deps: ["FabricTestScratch", "FabricTestBeeps", "FabricTestStall"]),
+    Node(name: "FabricTestScratchTesting", level: 1, kind: .testSupport, deps: ["FabricTestScratch", "FabricTestBeeps"]),
     Node(name: "FabricWebRTCAudio", level: 1, kind: .headers, deps: ["WebRTC"]),
     Node(name: "FabricCore", level: 1, kind: .library, deps: ["FabricJSON"]),
     Node(name: "FabricMCPRelay", level: 1, kind: .library, deps: []),
@@ -163,14 +162,14 @@ for node in nodes {
 let agentForbidden: Set<String> = [
     "FabricPresentation", "FabricUI", "FabricTextLayout", "FabricMedia", "FabricCallMedia", "WebRTC", "FabricWebRTCAudio",
     "FabricAppRole", "FabricTestHarness", "FabricTestDoubles", "FabricTestScratch", "FabricTestScratchTesting", "FabricTestBeeps",
-    "FabricTestStall", "FabricTestTime", "FabricTestStore", "FabricTestServer", "FabricMCPTesting", "FabricHostKit", "FabricAgentAccessFixtures",
+    "FabricTestTime", "FabricTestStore", "FabricTestServer", "FabricMCPTesting", "FabricHostKit", "FabricAgentAccessFixtures",
 ]
 precondition(
     closure(of: "FabricAgentRole").isDisjoint(with: agentForbidden),
     "agent role reaches app-only code")  // G3
 let testSupport: Set<String> = [
-    "FabricTestHarness", "FabricTestDoubles", "FabricTestScratch", "FabricTestScratchTesting", "FabricTestBeeps", "FabricTestStall",
-    "FabricTestTime", "FabricTestStore", "FabricTestServer", "FabricMCPTesting", "FabricHostKit", "FabricAgentAccessFixtures",
+    "FabricTestHarness", "FabricTestDoubles", "FabricTestScratch", "FabricTestScratchTesting", "FabricTestBeeps", "FabricTestTime",
+    "FabricTestStore", "FabricTestServer", "FabricMCPTesting", "FabricHostKit", "FabricAgentAccessFixtures",
 ]
 precondition(closure(of: "Fabric").isDisjoint(with: testSupport), "bundled executable links test support")  // G4
 precondition(

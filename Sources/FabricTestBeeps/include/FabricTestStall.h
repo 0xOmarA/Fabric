@@ -2,11 +2,12 @@
 // thread's stack and the tests it started and has not ended into its own log, so a hang names its cause without any
 // tool that attaches to the process (each attach raises the Developer Tools prompt on the owner's Mac).
 //
-// Linked into every test bundle (through FabricTestScratchTesting, which Package.swift's everyTestSupport gives every
-// test target), it installs itself as the bundle loads, before any test runs: it notes the main thread, installs a
-// SIGUSR2 handler and starts a thread of its own that runs `fabric_test_stall_watch`. FabricTestScratchTesting defines
-// that (`StallWatch`): it follows the process's event stream and, when no test ends for the bound, writes a header,
-// asks for the main thread's stack (`fabric_test_stall_dump`) and lists the tests started and not ended after it.
+// Part of FabricTestBeeps, the C test support linked into every test bundle (through FabricTestScratchTesting, which
+// Package.swift's everyTestSupport gives every test target), it installs itself as the bundle loads, before any test
+// runs: it notes the main thread, installs a SIGUSR2 handler and starts a thread of its own that runs
+// `fabric_test_stall_watch`. FabricTestScratchTesting defines that (`StallWatch`): it follows the process's event
+// stream and, when no test ends for the bound, writes a header, asks for the main thread's stack
+// (`fabric_test_stall_dump`) and lists the tests started and not ended after it.
 //
 // The handler runs on the signalled thread and calls only async-signal-safe functions: `backtrace` and
 // `backtrace_symbols_fd`, which walk the thread's frames and print them (symbols through `dladdr`) to the descriptor

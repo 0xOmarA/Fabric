@@ -4,7 +4,7 @@ import Foundation
 import Synchronization
 import Testing
 
-/// The stall watch of every test process (`StallWatch`, FabricTestStall): what counts as a stall, where the watch reads
+/// The stall watch of every test process (`StallWatch`, FabricTestBeeps' `FabricTestStall.h`): what counts as a stall, where the watch reads
 /// its process's tests and bound, and the report, whose stack the stalled thread writes itself.
 @Suite(.scratchDirectory)
 struct StallWatchTests {
