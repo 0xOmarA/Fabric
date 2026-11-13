@@ -177,3 +177,72 @@ struct ReactionGridAccessibilityTests {
         #expect(elements.allSatisfy { ($0.accessibilityParent() as AnyObject?) === grid && $0.accessibilityRole() == .button && $0.accessibilityLabel()?.isEmpty == false })
     }
 }
+
+/// Elements of the app's own (no view) answer that they are enabled: `NSAccessibilityElement` answers false by
+/// default, which VoiceOver reads as "dimmed" around controls that work (the rail's tab group "Views").
+@MainActor
+struct OwnElementsEnabledTests {
+    /// A group, a pressable part and an emoji of the reaction grid are enabled.
+    @Test func ownElementsAreEnabled() throws {
+        // Arrange
+        let host = NSView(frame: NSRect(x: 0, y: 0, width: 100, height: 40))
+        let member = NSButton(title: "Home", target: nil, action: nil)
+        host.addSubview(member)
+        let group = VoiceOverGroup(role: .tabGroup, label: "Views", host: host, members: [member])
+        let part = PressableElement(label: "Grinning face", frame: NSRect(x: 0, y: 0, width: 10, height: 10), in: host) {}
+        let picker = EmojiPickerView(frequentlyUsed: ["👍"])
+        let emoji = try #require(ReactionGridAccessibilityTests.grids(under: picker).first?.accessibilityChildren()?.first as? NSAccessibilityElement)
+
+        // Act
+        let enabled = [group.isAccessibilityEnabled(), part.isAccessibilityEnabled(), emoji.isAccessibilityEnabled()]
+
+        // Assert
+        #expect(enabled == [true, true, true])
+    }
+}
+
+/// Out of process every element is listed by the element it names as its parent: a group gathered into a host that is
+/// no element names the host's own element parent (the details sheet's "Details Sections"), and the search scope's
+/// chips are listed as their cells, which VoiceOver presses, each naming the scope control.
+@MainActor
+struct ParentNamesTheListerTests {
+    /// A group in a host that is no element names the element around the host; in a host that is one, the host.
+    @Test func groupNamesTheElementThatListsIt() {
+        // Arrange
+        let outer = NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 40))
+        outer.setAccessibilityElement(true)
+        outer.setAccessibilityRole(.group)
+        let host = NSView(frame: outer.bounds)
+        host.setAccessibilityElement(false)
+        outer.addSubview(host)
+        let member = NSButton(title: "About", target: nil, action: nil)
+        host.addSubview(member)
+        let group = VoiceOverGroup(role: .tabGroup, label: "Details Sections", host: host, members: [member])
+        let element = NSView(frame: outer.bounds)
+        element.setAccessibilityElement(true)
+        let named = VoiceOverGroup(role: .tabGroup, label: "Views", host: element, members: [])
+
+        // Act
+        _ = group.gather(host.accessibilityChildren())
+        _ = named.gather(element.accessibilityChildren())
+
+        // Assert
+        #expect((group.accessibilityParent() as AnyObject?) === outer)
+        #expect((named.accessibilityParent() as AnyObject?) === element)
+    }
+
+    /// The scope control lists its chips' cells, each naming the control as its parent.
+    @Test func scopeChipsAreListedAsTheirCells() {
+        // Arrange
+        let scope = SearchScopeControl()
+
+        // Act
+        scope.show(labels: ["Everywhere", "In Design"], privateName: nil, selected: 0)
+        let children = scope.accessibilityChildren() ?? []
+
+        // Assert
+        #expect(children.count == 2)
+        #expect(children.allSatisfy { $0 is NSCell })
+        #expect(children.allSatisfy { (($0 as? NSCell)?.accessibilityParent() as AnyObject?) === scope })
+    }
+}

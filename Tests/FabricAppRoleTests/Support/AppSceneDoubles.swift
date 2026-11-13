@@ -163,6 +163,12 @@ final class HeldTransport: HTTPTransport {
         deliver(state.withLock { $0.script { $0.prefixed["\(method) \(prefix)"] = .fixed(ScriptedAnswer.of(status: status, body: body)) } })
     }
 
+    /// Answers every later `method` request whose path starts with `prefix`, and the ones held now, with `status` and the
+    /// raw `bytes` (a download's ciphertext).
+    func answer(_ method: HTTPMethod, pathPrefix prefix: String, status: Int, bytes: [UInt8]) {
+        deliver(state.withLock { $0.script { $0.prefixed["\(method) \(prefix)"] = .fixed(ScriptedAnswer(status: status, body: bytes)) } })
+    }
+
     /// Answers every later `method` request whose path starts with `prefix` and that carries `authorization`, and the
     /// ones held now, with `status` and the JSON text `body`, before any other answer: one account's refusal on a path
     /// several accounts of the same user share (the account's one rollback-marker document).
@@ -1166,7 +1172,7 @@ final class ScriptedPrompts: WindowPrompting {
     private func hold(_ message: String, on window: NSWindow?, reply: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt {
         var sheet: (window: NSWindow, holder: any SheetHolding)?
         if let sheets, let window {
-            let alert = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 260, height: 120), styleMask: [.titled], backing: .buffered, defer: true)
+            let alert = SheetWindow(contentRect: NSRect(x: 0, y: 0, width: 260, height: 120), styleMask: [.titled], backing: .buffered, defer: true)
             alert.isReleasedWhenClosed = false
             sheets.begin(alert, on: window)
             sheet = (alert, sheets.holder(of: window))

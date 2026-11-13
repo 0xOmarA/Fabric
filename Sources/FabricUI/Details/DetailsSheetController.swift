@@ -94,7 +94,7 @@ package final class DetailsSheetController: NSViewController, NSMenuItemValidati
     }
 
     /// The sheet's window, sized for a window `windowHeight` tall: what `beginSheet` attaches, and what renders draw.
-    package func makeWindow(windowHeight: CGFloat) -> NSWindow {
+    package func makeWindow(windowHeight: CGFloat) -> SheetWindow {
         let window = SheetWindow(
             contentRect: CGRect(x: 0, y: 0, width: DetailsMetrics.sheetWidth, height: DetailsMetrics.sheetHeight(windowHeight: windowHeight)),
             styleMask: [.titled, .fullSizeContentView], backing: .buffered, defer: true)

@@ -67,21 +67,31 @@ package struct StallWatch: Equatable, Sendable {
         let start = clock.now
         var ledger = StallLedger(bound: bound)
         var tail = StreamTail(file: stream)
+        var samples: [(instant: Duration, microseconds: UInt64)] = []
         while true {
             Thread.sleep(forTimeInterval: 1)
             let now = start.duration(to: clock.now)
+            samples.append((now, fabric_test_process_processor_microseconds()))
+            samples.removeAll { now - $0.instant > bound + .seconds(60) }
             for line in tail.newLines() {
                 ledger.record(line, at: now)
             }
             if let stall = ledger.stall(at: now) {
-                Self.report(stall, thread: 0, to: STDERR_FILENO)
+                let from = samples.first { $0.instant >= now - stall.quiet } ?? samples[0]
+                let usage = StallUsage(
+                    processorSeconds: Double(samples[samples.count - 1].microseconds - from.microseconds) / 1_000_000,
+                    seconds: (now - from.instant) / .seconds(1), load: fabric_test_machine_load(),
+                    processors: Int(fabric_test_machine_processors()))
+                Self.report(stall, thread: 0, usage: usage, to: STDERR_FILENO)
             }
         }
     }
 
     /// Writes `stall` to `descriptor`: a header, the stack of registered thread `thread` (`fabric_test_stall_dump`; the
-    /// main thread is 0), written by that thread itself, and the tests started and not ended.
-    package static func report(_ stall: Stall, thread: Int32, to descriptor: Int32) {
+    /// main thread is 0), written by that thread itself, every thread of the process with its run state, share of a
+    /// processor and stack, read by the watch (`fabric_test_stall_dump_threads`), what `usage` and the threads' states
+    /// make of the stall (`StallVerdict`: busy, starved, parked or slow), and the tests started and not ended.
+    package static func report(_ stall: Stall, thread: Int32, usage: StallUsage, to descriptor: Int32) {
         let output = FileHandle(fileDescriptor: descriptor, closeOnDealloc: false)
         let seconds = stall.quiet.components.seconds
         let name = thread == 0 ? "the main thread" : "thread \(thread)"
@@ -94,8 +104,80 @@ package struct StallWatch: Equatable, Sendable {
         default:
             output.write(Data("test process stall: \(name) is not known to the stall dump\n".utf8))
         }
+        fabric_test_stall_dump_threads(descriptor)
+        let verdict = usage.verdict(runningThreads: Int(fabric_test_stall_last_running_threads()))
+        output.write(Data("test process stall: \(verdict.description)\n".utf8))
         let count = stall.running.count == 1 ? "1 test" : "\(stall.running.count) tests"
         output.write(Data("test process stall: \(count) started and not ended: \(stall.running.joined(separator: ", "))\n".utf8))
+    }
+}
+
+/// The processor time a stalled process used over the stall and the machine's load then, which tell a process that
+/// works from one that waits and from one the machine starves (`verdict(runningThreads:)`).
+package struct StallUsage: Equatable, Sendable {
+    /// The processor time the process used over the window, user and system, in seconds.
+    package let processorSeconds: Double
+    /// The window's length in seconds.
+    package let seconds: Double
+    /// The machine's load average over the last minute (-1 when unread).
+    package let load: Double
+    /// The machine's logical processors.
+    package let processors: Int
+
+    /// The usage of `processorSeconds` over `seconds` on a machine at `load` with `processors` processors.
+    package init(processorSeconds: Double, seconds: Double, load: Double, processors: Int) {
+        self.processorSeconds = processorSeconds
+        self.seconds = seconds
+        self.load = load
+        self.processors = processors
+    }
+
+    /// What the usage and the number of threads running or ready to run make of the stall: busy when the process used
+    /// at least half a processor; otherwise parked when no thread could run, starved when one could on a machine
+    /// whose load reached its processors, and slow when one could on a machine with processors to spare.
+    package func verdict(runningThreads: Int) -> StallVerdict {
+        let share = seconds > 0 ? processorSeconds / seconds : 0
+        if share >= 0.5 {
+            return .busy(self)
+        }
+        if runningThreads <= 0 {
+            return .parked(self)
+        }
+        return processors > 0 && load >= Double(processors) ? .starved(self, runningThreads: runningThreads) : .slow(self, runningThreads: runningThreads)
+    }
+
+    /// The usage in words.
+    var words: String {
+        let share = seconds > 0 ? Int((processorSeconds / seconds * 100).rounded()) : 0
+        let machine = load < 0 ? "the machine's load could not be read" : "the machine's load was \(Self.tenths(load)) on \(processors) processors"
+        return "the process used \(Self.tenths(processorSeconds)) s of processor in \(Int(seconds.rounded())) s (\(share)% of one processor); \(machine)"
+    }
+
+    /// `value` to one decimal.
+    private static func tenths(_ value: Double) -> String {
+        "\((value * 10).rounded() / 10)"
+    }
+}
+
+/// What a stall was, by the stalled process's own processor time, the machine's load and its threads' states.
+package enum StallVerdict: Equatable, Sendable, CustomStringConvertible {
+    /// The process kept at least half a processor busy: a test works without ending (a loop, a slow render).
+    case busy(StallUsage)
+    /// No thread could run: every thread waits (a deadlock, or a wait nothing ends).
+    case parked(StallUsage)
+    /// Threads could run and got little processor on a machine whose load reached its processors.
+    case starved(StallUsage, runningThreads: Int)
+    /// Threads could run and got little processor on a machine with processors to spare.
+    case slow(StallUsage, runningThreads: Int)
+
+    /// The verdict's line of the report.
+    package var description: String {
+        switch self {
+        case .busy(let usage): "busy: \(usage.words)"
+        case .parked(let usage): "parked: every thread waits; \(usage.words)"
+        case .starved(let usage, let running): "starved: \(running) threads could run; \(usage.words)"
+        case .slow(let usage, let running): "slow: \(running) threads could run on a machine with processors to spare; \(usage.words)"
+        }
     }
 }
 

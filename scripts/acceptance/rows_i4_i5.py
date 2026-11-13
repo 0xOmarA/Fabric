@@ -45,6 +45,11 @@ AGENT_WAKEUPS_BUDGET = 1.0     # per second
 APP_WAKEUPS_BUDGET = 2.0       # per second
 BUSY_WAKEUPS = 50.0            # per second
 BUSY_CPU = 5.0                 # percent
+# N7 "No sub-minute timers": a token refresh is a request the server demands (Synapse's refreshable access tokens last
+# 5 minutes by default; the tokens of this runner's tuwunel outlast the window), so an idle process may refresh, but
+# never twice within this many seconds, which would be a loop.
+REFRESH_SPACING = 60.0
+REFRESH = re.compile(r"/_matrix/client/(?:v3|r0)/refresh$")
 ID_IN_PATH = re.compile(r"![^/]+|@[^/]+|\$[^/]+|/send/[^/]+/[^/]+$")
 
 
@@ -537,13 +542,17 @@ def judge(t: Row, name: str, figure: Dict[str, Any], cpu_budget: float, wakeup_b
 def judge_requests(t: Row, who: str, requests: Dict[str, Any], failures: List[str]) -> None:
     exchanges: List[Exchange] = requests["all"]
     syncs = [e for e in exchanges if e.is_sync]
-    others = sorted({f"{e.method} {ID_IN_PATH.sub('…', e.path)}" for e in exchanges if not e.is_sync})
+    refreshes = sorted(e.arrived for e in exchanges if e.method == "POST" and REFRESH.search(e.path))
+    others = sorted({f"{e.method} {ID_IN_PATH.sub('…', e.path)}" for e in exchanges
+                     if not e.is_sync and not (e.method == "POST" and REFRESH.search(e.path))})
     periods = math.ceil(requests["span"] / POLL_PERIOD)
     # ES-B12: one long poll per 30 s period, and under tuwunel's presence re-send one immediate repoll per held poll.
     ceiling = 2 * periods + 1
     t.note(f"requests in the {requests['span']:.0f} s window with {who} owning: {len(syncs)} long polls "
            f"(ceiling {ceiling}: one per {POLL_PERIOD:g} s period and one presence repoll each), at most "
-           f"{requests['overlap']} open at once, {len(exchanges) - len(syncs)} other requests"
+           f"{requests['overlap']} open at once, {len(refreshes)} token refreshes"
+           + (f" (closest {min(b - a for a, b in zip(refreshes, refreshes[1:])):.0f} s apart)" if len(refreshes) > 1 else "")
+           + f", {len(exchanges) - len(syncs) - len(refreshes)} other requests"
            + (f" ({', '.join(others[:6])})" if others else ""))
     if not syncs:
         failures.append(f"no long poll went out in the window with {who} owning: it was not syncing at all")
@@ -554,6 +563,10 @@ def judge_requests(t: Row, who: str, requests: Dict[str, Any], failures: List[st
                         f"other process none)")
     if others:
         failures.append(f"{len(others)} kinds of request besides the long poll while idle: {', '.join(others[:6])}")
+    close = [round(b - a) for a, b in zip(refreshes, refreshes[1:]) if b - a < REFRESH_SPACING]
+    if close:
+        failures.append(f"token refreshes {close} s apart with {who} owning, closer than {REFRESH_SPACING:g} s: a refresh "
+                        f"loop, not the server's token lifetime")
 
 
 # The display path, as shipped: a test copy's timer frames would replace the frame scheduler whose idle cost this measures.

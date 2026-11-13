@@ -71,22 +71,23 @@ Appendix. Superseded facts
 | F-PN15 | Tests that write the Keychain launch the bundle through LaunchServices or launchd (EI); `FabricHost` never touches the real Keychain. |
 | F-PN16 | W0-1: no process can be assumed; both roles install the same `NotificationResponseRouter` (PN-D12, 1.8.7), and the headless role's warm path (an activator that yields to the running UI) is exercised in normal use, not only as a fallback. |
 | F-PN17 | W0-2, expected branch: `ActivationRelay`'s cold path (1.8.7). |
-| F-PN18 | W0-3, other outcome: the warm fallback order (`activate(from:options:)`, then `requestUserAttention`) is primary, and the cold path hands activation to the launched UI role and repeats the hand-over while macOS still activates the headless role (1.8.7 step 2). A click delivered to the headless role can show it briefly as an application (menu bar, switcher) until the hand-over. |
+| F-PN18 | W0-3, other outcome: the warm fallback order (`activate(from:options:)`, then `requestUserAttention`) is primary. Superseded for the headless role on 2026-11-13: it creates no `NSApplication` (1.2.4), so macOS cannot activate it and it never owns the menu bar or shows as an application; its cold path hands no activation over (1.8.7 step 2). Whether the UI role it launches ends up in front after a click is row E4's to show. |
 | F-PN19 | W0-4, primary design: the release bundle's `CFBundleName` is "Fabric"; `.requiresApproval` maps to `needsApproval` (1.2.3). The icon is checked later, with the real bundle (PLAN W11.1). |
 | F-PN20 | W0-5: the headless role's request is a real prompt, so the primary design stands. The headless role requests only while the user is present (1.8.1), a precaution that holds whatever an unanswered request does. |
 | F-PN21 | W0-6, primary branch (both yes); `codeIdentityBoundList` stays a tested branch only (1.8.5). |
 | F-PN22 | W0-7: branch `restartOnUpdate` is primary (1.4); PN-D2's re-registration per build stays. |
-| F-PN23 | W0-8, other outcome: the headless role's reopen and open handlers hand the request to `ActivationRelay`'s cold path (1.8.7); without them a Finder or Dock open would do nothing while the agent runs. |
+| F-PN23 | W0-8, other outcome, superseded on 2026-11-13: the open handed to the headless process left the Dock tile of that open shown running after the UI role quit, for as long as the agent ran (row A14 on develop 21c8ecfeb). The headless role now creates no `NSApplication`, so LaunchServices does not know it: a Finder or Dock open starts the UI role itself (row A14), and the reopen and open-URL handlers are removed. |
 | F-PN24 | W0-9, primary branch (1.2.4); the dormant agent never waits for the completion. |
 | F-PN25 | W0-10: such notifications stay `presented` until removed or dismissed (1.7.5, 1.8.3); the release notes need no caveat. |
 | F-PN26 | W0-11, primary branch: one executable links everything (1.2.5); PN-P7 measures the real agent role (PLAN W11.1). |
-| F-PN27 | W0-12, primary branch: `RunningProcessProbe` confirms a holder pid by executable URL and policy (1.2.3, 1.3.3); the instance-id fallback stays unused. |
+| F-PN27 | W0-12, superseded on 2026-11-13: the headless role creates no `NSApplication`, so `NSRunningApplication` no longer resolves it. `RunningProcessProbe` recognises it from the kernel, by its executable (`proc_pidpath`) and its role argument (`KERN_PROCARGS2`, read with `LaunchRole.parse`), the only way the package recognises it (1.2.3, 1.3.3); it finds the UI role through `NSRunningApplication` (policy `.regular`). The instance-id fallback stays unused. |
 | F-PN28 | A restart can take up to 10 s after an exit that follows a recent launch; the update branch of 1.4 waits 20 s before raising `agentOutdated`. |
 | F-PN29 | F-PN5 and F-PN6 hold for the one executable (1.5, 1.8.7). |
 | F-PN30 | F-PN12, F-PN13 and F-PN15 hold on the one-bundle layout; F-PN15's open point is answered (shell-launched writes succeed silently), and tests still write only through LaunchServices or launchd (EI). |
 | F-PN31 | Quiet delivery behaves as 1.7.9 assumes; Do Not Disturb itself is not yet verified on this Mac and PN-M6 records it in a run without an active Focus. |
 | F-PN32 | The rule of 1.8.1 (post only under `.authorized` or `.provisional`) is enforced by reading the setting before every post, never by an `add` failure; the loss is a health state of both roles (PN-D11). |
 | F-PN33 | The agent's plist sets `MallocSpaceEfficient=1` (1.2.1, 1.15). In the default mode BB-A22's agent peaked at 143.7 MB with 12 to 18 MB in use; in the space-efficient mode its peak follows what it uses. |
+| F-PN34 | Evidence, never a pass condition: the shipping app does not load its job itself; it registers through Service Management, which associates the agent with the app by design (Apple: launch agents in the app bundle "automatically associate with that app in the Login Items panel"). Whether the Dock keeps the shipping app's tile running is unverified; the owner's hand-over check (quit, look at the Dock; open again, quit, look again) shows it. A nested helper bundle with its own identifier is no way out (F-PN11). |
 
 ### 0.3 Platform checks run in wave 0, unattended
 
@@ -131,16 +132,16 @@ and tested where 4.4 exercises it.
 |---|--------|----------------|
 | W0-1 | Either process, not consistently between runs (F-PN16). | Either: the shared router in both roles; the warm path through an activator is a normal path. |
 | W0-2 | Delivered to the running headless process (F-PN17). | Expected branch: `ActivationRelay`'s cold path. |
-| W0-3 | The process that receives a response is activated, the headless role included; a launched UI role does not stay in front by itself (F-PN18). | Other outcome: the cold path hands activation to the launched UI role (`yieldActivation(to:)`, then `activate(from:)`) and repeats it whenever macOS activates the headless role in the next 5 s; the warm fallback order is primary; the UI navigates and requests attention when it is not frontmost. |
+| W0-3 | The process that receives a response is activated, the headless role included; a launched UI role does not stay in front by itself (F-PN18). | Other outcome: the warm fallback order is primary; the UI navigates and requests attention when it is not frontmost. The cold path's hand-over to the launched UI role (`yieldActivation(to:)`, then `activate(from:)`, repeated for 5 s) was removed on 2026-11-13 with the headless role's `NSApplication`, which macOS can no longer activate. |
 | W0-4 | Listed by `CFBundleName`; off reads `.requiresApproval` and stops the agent (F-PN19). | Primary design. |
 | W0-5 | The headless role's request shows the prompt and completes once answered (F-PN20). What it does when nobody answers is UNVERIFIED. | Primary design; the headless role requests only while the user is present (1.8.1), a precaution that holds whatever an unanswered request does. |
 | W0-6 | (a) yes, (b) yes (F-PN21). | Primary design; `codeIdentityBoundList` stays a tested branch. |
 | W0-7 | Yes (F-PN22). | `restartOnUpdate` (1.4). |
-| W0-8 | Invisible while it runs alone; a Finder or Dock open reaches the headless role's reopen handler, not a new UI role (F-PN23). | Other outcome: the headless role's reopen and open handlers relay through the cold path. |
+| W0-8 | Invisible while it runs alone; a Finder or Dock open reached the headless role's reopen handler, not a new UI role (F-PN23), and the Dock kept that open's tile shown running after the UI role quit (row A14). | Superseded on 2026-11-13: the headless role creates no `NSApplication`, so a Finder or Dock open starts the UI role itself; the reopen and open handlers are removed. |
 | W0-9 | Yes; the caller ends before its completion handler runs (F-PN24). | Primary design. |
 | W0-10 | Still listed after the banner went away (F-PN25). | Recorded; nothing changes. |
 | W0-11 | 147,456 bytes attributed in every run; the footprint stays within about ±0.35 MB of the baseline, run-to-run noise (F-PN26). | Primary design: one executable. |
-| W0-12 | Resolved with executable URL and `.prohibited` (F-PN27). | Primary design: `RunningProcessProbe` by executable URL and policy. |
+| W0-12 | Resolved with executable URL and `.prohibited` (F-PN27) while the headless role created `NSApplication`. | Superseded on 2026-11-13: `RunningProcessProbe` by executable and role argument, read from the kernel; the headless role is no application. |
 
 ---
 
@@ -162,7 +163,7 @@ and tested where 4.4 exercises it.
 | FabricRuntime | `NotificationResponseRouter`, `ActivationRelay` | main actor | Handles a notification response in whichever role receives it; opens the UI from the headless role (1.8.7). They import `ActivationURL` (value codec, FabricNotify, CR-W8-2). |
 | FabricRuntime | `ReceiptGate` and its `ReceiptGateDriver` (one-shot dwell and idle timers), over backbone `AttentionFacts` (and `ReadEvidence`, declared in FabricCore) | values, pure, plus a main-actor driver | When the app may mark events read (C5). |
 | FabricPlatform (8) | `UserNotificationPresenter`, `ServiceManagementRegistration`, `WorkspaceSystemEvents`, `SystemInputIdle`, `DistributedProcessSignals`, `RunningProcessProbe`, `ApplicationLauncher`, `OSLogExporter`, `BundleBuildReader` | actors, adapters | The only code touching UserNotifications, ServiceManagement, `NSWorkspace`, `NSRunningApplication`, `DistributedNotificationCenter`, `OSLogStore` and the CoreGraphics input-idle call. |
-| FabricAgentRole (9, library) | `AgentRole.run()`, `AgentDelegate` | main run loop | The headless role: `NSApplication` with policy `.prohibited`, signal handling, `ProcessRuntime(role: .agent)`. Its closure contains no UI, media or WebRTC target (backbone G3, 1.2.5). |
+| FabricAgentRole (9, library) | `AgentRole.run()` | main run loop | The headless role: no `NSApplication` (1.2.4), the main run loop, signal handling, `ProcessRuntime(role: .agent)`. Its closure contains no UI, media or WebRTC target (backbone G3, 1.2.5). |
 | Fabric (11, executable, PN) | `main.swift` role dispatch | | Exactly the canonical dispatch of backbone 1.4.1: `LaunchRole.select(CommandLine.arguments)` before any other work; the agent argument calls `AgentRole.run()`, no role argument calls `AppRole.run()` (`FabricAppRole`, level 10, ES), and any other role-like argument exits with `EX_USAGE` and a `fault` log, so a plist and parser that disagree fail loudly at launch instead of starting a UI from launchd (backbone G8, L15, BB-A32; 1.2.5; round 3: R3-NOTIFICATIONS-02). |
 | FabricPlatformProbe (10, executable, test only) | wave-0 probes | | The platform probes that need code of their own (backbone 1.1), bundled only by the `platform` suite under the scratch identifier with its own `--platform-probe=<name>`; probes about the two roles start the production `Fabric` executable (0.3, 4.2). |
 | FabricTestDriver (10, executable, test only) | Accessibility driver | JSON lines | Drives macOS's own interface for the platform suite (banners, Notification Center, the permission prompt, System Settings, Control Center, Dock and menu-bar presence) so PN-M1 to PN-M8 run unattended; its own bundle `build/Fabric Test Driver.app`, never part of `Fabric.app` (ES 1.13.7). |
@@ -273,7 +274,8 @@ package enum RegistrationState: Sendable, Equatable {
     case notWanted(NotWantedReason)
     /// `register()` or the unregister-register pair is in progress.
     case registering
-    /// Registered; waiting up to 10 s of awake time for a live agent of this build.
+    /// Registered; waiting for a live agent of this build: up to 30 s of awake time after a registration this pass
+    /// made, 10 s for an item found registered (step 6).
     case verifying(attempt: RegistrationAttempt)
     /// A live agent of this build runs from this bundle.
     case running(AgentInstance)
@@ -284,7 +286,8 @@ package enum RegistrationState: Sendable, Equatable {
     case serving(AgentInstance, ServingReason)
     /// The user must enable the item in System Settings (`.requiresApproval`).
     case needsApproval
-    /// Registered but no live agent of this build after two attempts.
+    /// Registered but no live agent of this build within the bound: after a registration this pass made, or after one
+    /// more unregister-register pair for an item found registered without a live agent.
     case notRunning(RegistrationFailure)
 }
 
@@ -306,9 +309,9 @@ package enum ServingReason: Sendable, Equatable {
 
 /// Which verification attempt is running.
 package enum RegistrationAttempt: Int, Sendable, Equatable {
-    /// After the first `register()` or re-registration.
+    /// The first look: after this pass's own `register()`, or at an item found registered.
     case first = 1
-    /// After one more unregister-register pair.
+    /// After one more unregister-register pair, for an item found registered with no live agent.
     case second = 2
 }
 
@@ -344,7 +347,7 @@ when both preferences say so:
 | 3 | `.notRegistered` or `.notFound`: write the stamp (own build, own bundle path), then `register()`. |
 | 4 | `.enabled` and (stamp build ≠ own build or stamp path ≠ own bundle path): write the stamp (own build, own bundle path), then `unregister()` and `register()`. The stamp is written before `register()`, so the agent launchd starts reads its own path and runs (1.2.4); an agent of another copy that reads the new stamp idles and never unregisters anything (1.2.4), so it can never race this registration. The old agent has already yielded every account because the app holds `app.lock` (1.3.3), so no lease is held while migrations run later; nothing about its notifications needs a handshake (1.8.5). |
 | 5 | `.requiresApproval`: state `needsApproval`; the banner offers `SMAppService.openSystemSettingsLoginItems()`. Re-checked on activation. |
-| 6 | Verify, at every launch whether or not step 3 or 4 ran: within 10 s of awake time (`SuspendingClock`), `agent.sqlite`'s `agent_status` shows `build_id == own` and `phase` is `running`, `servingNoAccounts` or `servingOnDemand` (a `dormant` agent never passes, and a serving agent that owns nothing costs no unregister-register pair), its `instance_id` differs from the one read before this reconcile's `register()` (when step 3 or 4 ran), and `RunningProcessProbe` confirms that pid runs this bundle's `Contents/MacOS/Fabric` with activation policy `.prohibited` (the headless role; the UI role is `.regular`), or, if `NSRunningApplication` cannot resolve the headless role (0.3 W0-12), that the pid is alive (`kill(pid, 0)`); no `LoginItems` path is ever checked. On failure: one more unregister-register pair (`attempt: .second`; the stamp already names this copy), then `notRunning(.noLiveAgent)`. |
+| 6 | Verify, at every launch whether or not step 3 or 4 ran: `agent.sqlite`'s `agent_status` shows `build_id == own` and `phase` is `running`, `servingNoAccounts` or `servingOnDemand` (a `dormant` agent never passes, and a serving agent that owns nothing costs no unregister-register pair), its `instance_id` differs from the one read before this reconcile's `register()` (when step 3 or 4 ran, during the wait's first 10 s; after that an agent still running that instance is the item's own, which `register()` left running when Service Management had it loaded while its status lagged, and is accepted), and `RunningProcessProbe` confirms the pid as this bundle's headless role (its executable `Contents/MacOS/Fabric` and its agent argument, read from the kernel; the headless role is no application `NSRunningApplication` resolves, 1.2.4); no `LoginItems` path is ever checked. After this pass's own `register()` (step 3 or 4) the agent is waited for up to 30 s of awake time (`SuspendingClock`) and the item is never removed: launchd starts a newly loaded job about 10 s late on a loaded Mac and holds a job whose agent ended less than 10 s before for its 10 s throttle (F-PN28), and the agent then needs about half a second, a few seconds while its stores open, to report `running`; 30 s covers a late start and one throttled restart. The state stays `verifying` meanwhile, which the notification pane shows as waiting for the helper and which neither the health banner nor the quit sheet names (1.10.1, 1.10.4). An item found registered (step 2 read `enabled` with this copy's stamp) is looked for 10 s; on failure one more unregister-register pair (`attempt: .second`; the stamp already names this copy), unless the agent there is healthy (this build, `launching` or live, its pid confirmed), which is kept and looked for 10 s more; the pair's agent is waited for up to 30 s. No live agent by then: `notRunning(.noLiveAgent)`; an agent that starts later posts `agentStatusChanged`, which asks for another pass. |
 | 7 | On success set `running`, or `serving(instance, .noAccounts)` when no initialised account exists and `serving(instance, .deliveryOff)` when background delivery is off (agent access on). Nothing is written: the next launch verifies again, so a stamp can never stand in for a live agent (round 3: R3-NOTIFICATIONS-01). |
 
 Every write of the preference posts `agentStatusChanged`, which makes a
@@ -401,12 +404,18 @@ package enum DormantReason: Sendable, Equatable {
 
 - `main.swift` of the `Fabric` executable calls `LaunchRole.select` (backbone
   1.4.1) before any other work; with the agent argument it calls
-  `AgentRole.run()`, which never returns (1.2.5). It
-  creates `NSApplication.shared`, sets activation policy `.prohibited` before
-  `finishLaunching`, installs `AgentDelegate` (also the
-  `UNUserNotificationCenterDelegate`, through the shared
-  `NotificationResponseRouter`, 1.8.7) and runs the run loop. Distributed
-  notification observers use `.deliverImmediately`.
+  `AgentRole.run()`, which never returns (1.2.5). It never creates
+  `NSApplication`: an application object makes the process an instance of the
+  bundle that LaunchServices counts as Fabric running, so a Finder or Dock open
+  was handed to it and the Dock kept the tile of that open shown running after
+  the UI role quit, for as long as the agent ran (F-PN23, row A14). Without one
+  the process has no Dock tile, switcher entry, window or menu bar, macOS never
+  activates it, a Finder or Dock open starts the UI role itself, and a quit
+  addressed to Fabric reaches only the UI role; the end of the session reaches
+  it as launchd's `SIGTERM`. It installs the `SIGTERM` source and the
+  `UNUserNotificationCenterDelegate` (the shared `NotificationResponseRouter`,
+  1.8.7) and runs the main run loop (`CFRunLoopRun`, which also runs the main
+  queue). Distributed notification observers use `.deliverImmediately`.
 - Singleton: `flock(agent.lock, LOCK_EX | LOCK_NB)` at launch. LaunchServices
   never starts the headless role (it never passes the agent argument), so a failure
   means a stray manual start: that instance logs at `notice` and exits 0.
@@ -587,7 +596,7 @@ R2-INTEGRITY-13); only then does `wipingLocal` run
 |-------|----------|--------|
 | App launches, agent owns | `app.lock`; EI's `CreationRecovery` finishes or undoes each registry row an earlier process left `creating`, reading the creation transaction's own row, before the coordinator acquires anything (local only, no request; a row whose store cannot be read is left for the next launch; nothing to do on almost every launch, EI 1.9); registration reconcile (1.2.3, never blocks the first frame); per account `LOCK_NB` fails, post `yieldRequested`, wait on the lock thread; the agent yields (1.3.2), cancelling a `/sync` request without a response byte and finishing first a response that is receiving bytes, while the app renders from readers and its commands wait in the inbox for the finishing owner's import (ES 1.3.7); the app acquires and issues its first `/sync` from the stored position; that response's window is `unobserved`, so its events are classified by clamped age (1.3.4): a handover of seconds yields live events. | p95 300 ms from launch to `owning` when the agent has no response receiving bytes (a request without a byte is cancelled at the yield); otherwise that response's completion (download, every segment) plus 300 ms (backbone 9.1). |
 | Agent shows no yield progress | Escalation by liveness (backbone 3.3): the app measures awake time (`SuspendingClock`) since the agent's last liveness, which is the `yieldRequested` post itself, each change of `agent_account.yield_liveness` (a response byte or a committed segment of the response being finished, published at most once per second, 1.10.2) and each commit it observes in the account store; when that exceeds twice the idle deadline (2 × 60 s, ES 1.2.1) while the agent finishes a response that is receiving bytes, and 10 s otherwise (backbone 3.3; a yielding agent keeps no request without a byte): holder record (role `agent`), `RunningProcessProbe` confirms the pid runs this bundle's executable with activation policy `.prohibited` (the headless role, never the UI; the instance-id fallback of 0.3 W0-12), `SIGTERM`; launchd restarts it (F-PN4); the new instance sees `app.lock` and observes. The app shows "Waiting for Fabric's background helper" meanwhile and keeps accepting commands. | |
-| App quits | `applicationShouldTerminate`: if background delivery is unavailable, the quit sheet of 1.10.4 first; then per account: yield; then exit. Nothing about notifications is handed over: the next owner's reconciler sees the same delivered list and the same presented rows (1.8.5). | p95 1 s until the agent's first segment commits. |
+| App quits | The open sheets first, in `FabricApplication` (backbone 3.3, App quits), so no route of Quit is refused by AppKit; then `applicationShouldTerminate`: if background delivery is unavailable, the quit sheet of 1.10.4 first; then per account: yield; then exit. Nothing about notifications is handed over: the next owner's reconciler sees the same delivered list and the same presented rows (1.8.5). | p95 1 s until the agent's first segment commits. |
 | App crashes or is killed | Kernel releases `app.lock` and every `owner.lock`; the agent acquires within 1 s and classifies its first response by clamped age (1.3.4). | p95 1 s. |
 | Agent crashes | launchd restarts it (throttle 10 s); while the app runs nothing changes; otherwise the new agent acquires and classifies by clamped age. | |
 | Machine sleeps | `willSleep`: the owner cancels the long poll (acknowledges nothing, backbone 2.6); grace timers pause with `SuspendingClock`; ring deadlines keep running on `ContinuousClock` (a lifetime is real time). | |
@@ -2459,12 +2468,13 @@ identifier:
    Bundle.main.bundleURL, configuration:)` with
    `createsNewApplicationInstance = true`, `activates = true` and the arguments
    `["--activation", "<seq>"]`. It can never start the headless role, which
-   needs the agent argument (backbone 1.4.1). macOS activates the headless
-   role for the response it delivered, possibly only after the launch (F-PN18),
-   so once `openApplication` returns the launched process, the headless role
-   calls `NSApp.yieldActivation(to:)` and `activate(from: .current)` for it, and
-   again each time it becomes active during the next 5 s; without that
-   hand-over the launched UI is put behind the headless role.
+   needs the agent argument (backbone 1.4.1). The headless role is no
+   application (1.2.4), so macOS does not activate it for the response it
+   delivered (F-PN18 measured that it did while the role created
+   `NSApplication`), and it hands no activation over (`ApplicationLauncher`
+   with `HandOver.none`): `NSApplication.shared` would make it an application
+   again. The launch's `activates` brings the UI role forward; row E4 is to
+   show it does.
 3. The new process is a UI-role instance, running with activation policy
    `.accessory` until it holds `app.lock` (1.13). In its `instanceLock` phase:
    - it takes `app.lock` (cold path): it is the UI; it switches to `.regular`
@@ -2495,11 +2505,9 @@ CREATE TABLE activation_request (
 ) STRICT;
 ```
 
-The agent's `NSApplicationDelegate` also hands `applicationShouldHandleReopen`
-and `application(_:open:)` to `ActivationRelay`'s cold path: LaunchServices
-routes a Finder or Dock open of `Fabric.app` to the running headless process
-instead of starting the UI (0.3 W0-8, F-PN23), so this relay is what gives the
-user the UI. The URL is
+A Finder or Dock open of `Fabric.app` never reaches the agent: it is no
+application LaunchServices knows, so the open starts the UI role itself (0.3
+W0-8, F-PN23 superseded, row A14). The URL is
 `x-fabric-open://n?v=1&k=<kind>&a=<AccountKey>&r=<room nid>&e=<event
 nid>&t=<thread root nid>` (parameters in this order, only those the kind
 uses; kind `health` carries an optional `a`, a verification destination
@@ -2604,7 +2612,7 @@ package enum DeliveryHealth: Sendable, Equatable {
 
 /// Why sync has not committed yet although it is healthy.
 package enum CatchUpProgress: Sendable, Equatable {
-    /// Response bytes are arriving on a slow link.
+    /// An answer's bytes have been arriving for 5 s of satisfied time without it completing (1.10.2).
     case slowLink
     /// A computed request (server-side catch-up; never a repeated long poll, 1.10.2) is inside its
     /// first-byte deadline.
@@ -2615,7 +2623,7 @@ package enum CatchUpProgress: Sendable, Equatable {
 package enum DeliveryProblem: Sendable, Equatable {
     /// Agent scope: the login item must be approved in System Settings.
     case loginItemNeedsApproval
-    /// Agent scope: registered but not running (F-PN3 class) after two attempts.
+    /// Agent scope: registered but no live agent within the registrar's bound (F-PN3 class, step 6 of 1.2.3).
     case agentNotRunning(RegistrationFailure)
     /// Agent scope: an update is installed and the app has not been opened since.
     case agentOutdated
@@ -2690,7 +2698,7 @@ unsatisfied unless stated.
 | Check | Process | Threshold | Effect |
 |-------|---------|-----------|--------|
 | Sync loop progress | owner | no committed segment, completed request or received response byte for twice the current request's deadline (first-byte deadline before the first byte, idle deadline after; ES 1.2.1) of awake time on a satisfied path | loop restarted, `fault` log (backbone 6.4); a response that is still arriving is never cut (attack R1-P2) |
-| `syncStalled` | owner | 10 minutes awake on a satisfied path without a committed segment and without received bytes, excluding time in which a computed request (ES 1.2.1 `TimeoutProfile.computed`: skeleton, `timeout = 0`, bootstrap chunk) is inside its first-byte deadline; a run of computed attempts counts as stalled only once their cumulative first-byte waiting exceeds 30 minutes. A long poll repeated with an escalated first-byte deadline after a first-byte timeout is never excluded: it stays a long poll for health (backbone 9.1), because a missed first byte is as likely a dead path as a computing server (round 3: R3-PERFORMANCE-01) | degraded. While bytes flow without a commit the state is `catchingUp(.slowLink)`, and while a computed request waits within its deadline it is `catchingUp(.serverPreparing)`: both are shown as progress, never as a problem and never as a health notice (round 2: R2-PERFORMANCE-12) |
+| `syncStalled` | owner | 10 minutes awake on a satisfied path without a committed segment and without received bytes, excluding time in which a computed request (ES 1.2.1 `TimeoutProfile.computed`: skeleton, `timeout = 0`, bootstrap chunk) is inside its first-byte deadline; a run of computed attempts counts as stalled only once their cumulative first-byte waiting exceeds 30 minutes. A long poll repeated with an escalated first-byte deadline after a first-byte timeout is never excluded: it stays a long poll for health (backbone 9.1), because a missed first byte is as likely a dead path as a computing server (round 3: R3-PERFORMANCE-01) | degraded. While an answer's bytes have been arriving for 5 s of satisfied time without the answer completing (`SyncLivenessModel.slowLinkAfter`), the state is `catchingUp(.slowLink)`: a slow link is judged over that window, never from one moment of one answer, so a long poll waiting for news, an answer that completes sooner whatever its size, and bytes counted after their answer completed are progress (counting every answer's last millisecond as a slow link flipped the health hundreds of times an hour on a server answering in a third of a second, 2026-11-13). While a computed request waits within its deadline it is `catchingUp(.serverPreparing)`: both are shown as progress, never as a problem and never as a health notice (round 2: R2-PERFORMANCE-12) |
 | `serverResponsesUnreadable` | owner | backbone 2.7 rule | degraded |
 | `resourceLimited` | owner | a request of the account refused with `M_RESOURCE_LIMIT_EXCEEDED` (`ResourceLimitWatch`, source `requests`); cleared when a later state-changing request (its endpoint's `EffectClass` is a write, never a `GET` or a query `POST` such as `/keys/query`), or a request of a refused kind (the sync engine's own retry of `/sync`), is answered (CR-W6-16) | degraded |
 | `ownershipUnavailable` | agent | `app.lock` free, store initialised, not owning for 2 minutes awake, counted from the first of a run of blocked waits: neither a change that finds the account still blocked nor a retry after a transient failure (1.3.2) restarts it, and a UI role's priority, a stage or scope that rules the account out, or an owned lease ends the run (CR-W13-163) | degraded, holder record logged |
@@ -3026,7 +3034,7 @@ pure) computes the patch from the latest server rules:
 | App | `registration` (1.2.3), concurrent with the first frame | 15 s | registration banner |
 | App | `ownership` per account (yield, wait, escalation) | 10 s without agent liveness (2 × 60 s while it finishes a response that is receiving bytes, 1.3.3), then `SIGTERM` | "Waiting for Fabric's background helper" |
 | App | `owning`: schema steps, owner components, first sync | backbone 3.8 | health per account |
-| Agent | role dispatch in `main.swift`, activation policy `.prohibited` before `finishLaunching` (1.2.4, 1.2.5) | immediate | |
+| Agent | role dispatch in `main.swift`; no `NSApplication`, the main run loop (1.2.4, 1.2.5) | immediate | |
 | Agent | `launching`: `agent.lock` | immediate | a second instance logs and exits 0 |
 | Agent | `status`: `agent.sqlite`, build IDs, authorisation | 1 s | `fault` log, continue with defaults |
 | Agent | `wanted`: preference, account set and registration stamp path (1.2.4) | immediate | `dormant(reason)`: self-unregister only when not wanted; idle when not the registered copy |
@@ -3041,11 +3049,15 @@ No phase needs the network, a keychain prompt or another server to advance
 - `OSLogExporter` (FabricPlatform) reads `OSLogStore.local()` with the predicate
   `subsystem == <bundle id>` for the last 24 hours; for admin users this
   includes the agent and earlier and crashed app instances (backbone 7.6).
-- Non-admin users: the app exports its own process store and writes a request
-  row (target path in the account-independent staging directory) to
-  `ui.sqlite`, then posts `logExportRequested`; the agent writes its own entries
-  to that path and records completion in `agent.sqlite`; the app merges both
-  by timestamp.
+- Non-admin users (`AppLogExport`, `AgentLogExportResponder`): the app exports
+  its own process store to `log-export-app-<id>.log` in the data root, writes
+  `log-export-request` (the request's ID and the start of the window), then
+  posts `logExportRequested`. The agent writes its own entries since that start
+  to `log-export-agent-<id>.partial`, renames it to `log-export-agent-<id>.log`
+  once complete, so a file under that name is always whole, and posts
+  `logExportWritten`. The app merges whatever of the two files exists, by
+  timestamp, after the signal or after 10 seconds on its clock (no agent runs,
+  or it is an older build), and removes the exchange's files.
 - Entries are streamed to the file (bounded memory, MEM-09) after the
   recovery-key and token scan of backbone 7.6.
 - `OSLogExporter` only reads: it maps each store entry to a `LogExportEntry`,
@@ -3387,7 +3399,7 @@ Opt-in platform (`scripts/test.sh platform --opt-in`, scratch identifier `app.fa
 | PN-P4 | `headlessRoleReceivesProcessSignals` | F-PN6 for the headless role. |
 | PN-P5 | `headlessRoleSharesPermissionAndKeychainAcrossRebuilds` | The headless role, launchd-spawned, reads `.authorized`, posts, and reads a login-keychain item the UI role created through LaunchServices, silently, before and after a rebuild and re-sign (F-PN12, F-PN13). This is the check EI 5.2 and PLAN cite as "PN-P5" (Keychain continuity for the headless role). |
 | PN-P6 | `deliveredListIsSharedByBothRolesAndSurvivesRebuild` | A notification posted by either role is listed and removed by the other; after a rebuild the new build lists the previous build's notifications (W0-6). |
-| PN-P7 | `AgentBundleGuiTests/headlessRoleHoldsNoAppOnlyStateIdleAndAfterACatchUp` and `AgentBundleGuiTests/headlessRoleOwnsNoWindowAndRunsProhibited`; the report `AgentBundleGuiReportTests/headlessRoleFootprintReport` | The bundled executable in the headless role, idle and after a 10,000-event catch-up: BB-A28's class and thread censuses find no app-only object or thread (`headlessRoleHoldsNoAppOnlyStateIdleAndAfterACatchUp`, BB CR-W13-94), and it owns no window and its activation policy is `.prohibited` (`headlessRoleOwnsNoWindowAndRunsProhibited`); these gate (`gui`). Its footprint (`footprint -j`, target under 25 MB idle and under 40 MB after the catch-up) and the dirty memory attributed to WebRTC and the UI frameworks (target under 3 MB; W0-11, 1.2.5) are figures of the report, which never fails on a number and fails only when the agent never mapped WebRTC (docs/TESTING.md rule 3; BB CR-W13-134, CR-W13-136). |
+| PN-P7 | `AgentBundleGuiTests/headlessRoleHoldsNoAppOnlyStateIdleAndAfterACatchUp` and `AgentBundleGuiTests/headlessRoleOwnsNoWindowAndIsNoApplication`; the report `AgentBundleGuiReportTests/headlessRoleFootprintReport` | The bundled executable in the headless role, idle and after a 10,000-event catch-up: BB-A28's class and thread censuses find no app-only object or thread (`headlessRoleHoldsNoAppOnlyStateIdleAndAfterACatchUp`, BB CR-W13-94), and it owns no window, is no application LaunchServices knows and is confirmed as the headless role by the production probe (`headlessRoleOwnsNoWindowAndIsNoApplication`); these gate (`gui`). Its footprint (`footprint -j`, target under 25 MB idle and under 40 MB after the catch-up) and the dirty memory attributed to WebRTC and the UI frameworks (target under 3 MB; W0-11, 1.2.5) are figures of the report, which never fails on a number and fails only when the agent never mapped WebRTC (docs/TESTING.md rule 3; BB CR-W13-134, CR-W13-136). |
 
 Former manual checklist, now automated in the same suite (wave 0, then each
 release; results recorded as facts F-PN16 onward, the facts recorded by wave-0
@@ -3821,7 +3833,7 @@ the decision and where it lives:
 | A gap whose events are all younger than 7 days but longer than 50 pages (5,000 events) is not fully evaluated by the gap fill; later events placed by scrolling still notify once by age. | "More messages" in the room summary; `atLeast` counts |
 | Only under the `codeIdentityBoundList` branch (if wave 0 finds that a rebuilt app does not list the previous build's notifications): after an update the previous build's copies stay visible as orphans, beside silent re-presentations that keep withdrawals working. | `notice` log; release note |
 | While no process can own an account (agent not running or unable to read the sealing key) and the app is closed, nothing is delivered or withdrawn for it; a notification permission revoked while the app is closed cannot be announced by any process. | quit sheet where foreseeable; banner at next launch |
-| Which process receives a notification click varies between runs while both roles run (F-PN16), and macOS activates whichever receives it (F-PN18): both routings are built and tested, the headless role hands activation to the UI it launches, and if no activation path brings the UI to the front (another application the user is working in may keep it), the UI navigates and bounces in the Dock instead. | platform checks PN-M1, PN-M2 (`FabricTestDriver`), re-run on each macOS update |
+| Which process receives a notification click varies between runs while both roles run (F-PN16), and macOS activates whichever receives it (F-PN18): both routings are built and tested, the headless role is no application (so macOS no longer activates it, and it hands nothing over), and if no activation path brings the UI to the front (another application the user is working in may keep it), the UI navigates and bounces in the Dock instead. | platform checks PN-M1, PN-M2 (`FabricTestDriver`), re-run on each macOS update |
 | A user who touches nothing anywhere in the session for more than 120 s sends no receipts until the next input (then every visible row is receipted); after 5 minutes the open room's messages produce banners again. | none needed |
 | dyld maps WebRTC and the UI frameworks into the headless role; PN-P7 gates on the class and thread censuses and reports the cost (footprint and dirty memory), with a plug-in fallback if the reported figures exceed their targets. | platform test PN-P7 and its report `AgentBundleGuiReportTests/headlessRoleFootprintReport` |
 | A signing certificate whose leaf common name changes (another Apple ID) changes the designated requirement: the permission must be granted again and Keychain items ask once (EI). | permission prompt; EI's custody states |

@@ -22,8 +22,8 @@ struct SelfVerificationRelayTests {
     /// three cross-signing keys and, since it has not read a backup version yet, the backup key without waiting for it
     /// (EI 1.24 step 2). The driver withholds the secrets: the owner's deadline timer, once the homeserver clock passes the deadline, ends the flow
     /// `verifiedWithoutSecrets` naming the three cross-signing keys, not verified. "Retry transfer" asks again with new
-    /// request IDs and no new SAS; the driver answers over Olm; Fabric validates the self-signing key against the
-    /// published one, signs itself, reads the signature back, and the flow ends verified, the relay listing the
+    /// request IDs and no new SAS, the flow staying ended (an ended flow never moves again); the driver answers over Olm;
+    /// Fabric validates the self-signing key against the published one and signs itself, the relay listing the
     /// self-signing key's signature on Fabric's device and Fabric holding the key from the secret share.
     @Test func selfVerificationWithoutSecretsEndsTypedOverTheRelay() async throws {
         try await RelayScenario.with { scenario in
@@ -64,9 +64,7 @@ struct SelfVerificationRelayTests {
             #expect(retried.map(\.name).sorted() == Self.crossSigningNames)
             #expect(Set(retried.map(\.id)).isDisjoint(with: firstRequests.map(\.id)))
             #expect(scenario.relay.outbox(type: "m.key.verification.start").count == 1)
-            #expect(
-                try await scenario.device.phase(run.flow)
-                    == .done(.verified(VerifiedSubjects(user: scenario.alice, device: holder.device, masterKey: scenario.identity.master.publicKey))))
+            #expect(try await scenario.device.phase(run.flow) == withoutSecrets, "an ended flow never moves again")
             #expect(try await scenario.listsSelfSigningSignature(on: scenario.device.own.device))
             let held = try await scenario.device.store.read { txn throws(StoreFailure) in try PrivateKeyStore.key(.selfSigning, in: txn) }
             guard case .found(let key) = held else {

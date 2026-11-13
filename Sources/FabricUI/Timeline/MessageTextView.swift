@@ -109,6 +109,18 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         return .pointingHand
     }
 
+    /// The link or pill under `point` (window coordinates), if any: a message's context menu opened there leads with it.
+    package func linkTarget(at point: CGPoint) -> RegionTarget? {
+        let local = convert(point, from: nil)
+        guard let prepared, let region = prepared.region(at: LayoutPoint(x: local.x, y: local.y)) else {
+            return nil
+        }
+        switch region.target {
+        case .link, .mention: return region.target
+        case .spoiler, .disclosure: return nil
+        }
+    }
+
     /// The pointer came over the text: its shape follows.
     package override func cursorUpdate(with event: NSEvent) {
         pointerCursor.follow(cursor(at: event.locationInWindow))
@@ -513,7 +525,8 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
 
     /// Starts a click on a region or a selection.
     package override func mouseDown(with event: NSEvent) {
-        guard let prepared else {
+        // A control-click is a secondary click: it opens the message's context menu, never a selection or a link.
+        guard let prepared, !event.modifierFlags.contains(.control) else {
             super.mouseDown(with: event)
             return
         }

@@ -432,6 +432,7 @@ extension RoomPaneController: TimelineActionHandling {
             }
         case .edit:
             guard case .message(let message) = item.content, message.header.authorship == .own else {
+                Log.ui.notice("Edit opened nothing: the row is not an own message")
                 return
             }
             editInPlace(EditableMessage(event: event, document: message.document, mentions: message.mentions))
@@ -537,15 +538,26 @@ extension RoomPaneController: TimelineActionHandling {
     /// Edits `message` in place in its row (DESIGN.md C61, Slack's `message-actions/033`), with focus in the editor; the
     /// composer keeps its draft and stays live. An edit already open ends first, with nothing saved.
     package func editInPlace(_ message: EditableMessage) {
-        guard let composer, let key = timeline.model?.key, key.room == composer.model.room else {
+        guard let composer else {
+            Log.ui.notice("Edit opened nothing: the pane has no composer")
+            return
+        }
+        guard let key = timeline.model?.key else {
+            Log.ui.notice("Edit opened nothing: the timeline shows no conversation")
+            return
+        }
+        guard key.room == composer.model.room else {
+            Log.ui.notice("Edit opened nothing: the composer belongs to another conversation than the timeline")
             return
         }
         endInlineEdit()
         let editor = InlineEditor(message: message, from: composer, formatting: composerSurface.formatting, in: key)
         guard install(editor) else {
+            Log.ui.notice("Edit opened nothing: the timeline does not show the message's row")
             editor.close()
             return
         }
+        Log.ui.notice("Edit opened the message's editor in its row")
         hostWindow?.makeFirstResponder(editor.composer.textView)
     }
 
