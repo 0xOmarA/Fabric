@@ -962,7 +962,8 @@ def plist_value(app: Path, key: str) -> Any:
 
 def derive_identity(source: Path, target: Path, identifier: str, display_name: Optional[str] = None) -> None:
     """A copy of `source` under `identifier` (shown as `display_name` when given), its agent plist renamed and the copy
-    signed again by bundle.sh. Never under one of the owner's identities."""
+    signed again by bundle.sh. Never under one of the owner's identities. A copy bundle.sh refuses to sign or verify is
+    removed with its folder, so no later run takes it for a copy of this build."""
     if identifier in OWNER_IDENTITIES:
         raise SetupError(f"refusing to make a bundle under the owner's identity {identifier}")
     if target.parent.exists():
@@ -987,7 +988,11 @@ def derive_identity(source: Path, target: Path, identifier: str, display_name: O
          str(agents / f"{identifier}.agent.plist")])
     run(["/usr/bin/plutil", "-replace", "MachServices", "-json", json.dumps({f"{identifier}.mcp": True}),
          str(agents / f"{identifier}.agent.plist")])
-    run([str(REPO / "scripts" / "bundle.sh"), "sign", str(target)], timeout=300)
+    try:
+        run([str(REPO / "scripts" / "bundle.sh"), "sign", str(target)], timeout=300)
+    except (SetupError, subprocess.TimeoutExpired):
+        shutil.rmtree(target.parent, ignore_errors=True)
+        raise
 
 
 def driver_fresh() -> bool:
@@ -1311,6 +1316,12 @@ class DriverCheck:
                 f"{len(self.differences)} differences")
 
 
+# The driver's commands that act on an element of a window (axdrive.swift's `case "press", "action", ...`).
+ACTIONS = ("press", "action", "set", "focus", "insert", "select")
+# Seconds an action that met no window waits for the next one (`App.ax`).
+ACTION_WINDOW_WAIT = 5.0
+
+
 class App:
     """One running UI-role process of the row's bundle, driven by its pid only."""
 
@@ -1354,6 +1365,16 @@ class App:
                 break
             time.sleep(1)
             result = run(command, check=False, timeout=60)
+        # Status 2 to an action: the app listed no window at that moment, as it does for seconds while a page of the
+        # window gives way to the next (Continue on the server page, the password page, Done on the last first-run
+        # page). A person waits for the next page; so does the action, for up to ACTION_WINDOW_WAIT, while the screen is
+        # lit (a locked screen gives an outside client no windows at all). The driver acts on nothing before it has a
+        # window, so asking again never acts twice.
+        if not quick and not inside and arguments[0] in ACTIONS:
+            deadline = time.monotonic() + ACTION_WINDOW_WAIT
+            while result.returncode == 2 and time.monotonic() < deadline and not windows_unreachable():
+                time.sleep(0.5)
+                result = run(command, check=False, timeout=60)
         if check and result.returncode != 0:
             state = "still running" if alive(self.pid) else "no longer running"
             raise Fail(f"axdrive {' '.join(arguments)}{' (in-app)' if inside else ''}: {result.stderr.strip()} "
