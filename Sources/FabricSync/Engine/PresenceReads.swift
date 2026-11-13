@@ -91,7 +91,7 @@ package actor PresenceReads {
                 GetPresence(userId: user), scope: scope, options: ReadOptions(base: SendOptions(priority: .userInitiated, trace: TraceID.random()))
             ).value
         } catch {
-            Log.sync.notice("a presence read failed: \(String(describing: error), privacy: .public)")
+            Log.sync.notice("a presence read failed: \(cases: error)")
             return .unavailable
         }
         let report = PresenceReport(

@@ -30,6 +30,27 @@ extension RequestCoordinator: RequestSender {
             return try await attempt(endpoint, request: request, attempt: 1)
         case .retryRead(let profile):
             return try await retrying(endpoint, request: request, profile: profile)
+        case .waitOutRateLimits:
+            return try await waitingOutRateLimits(endpoint, request: request)
+        }
+    }
+
+    /// Sends `endpoint` again after each rate limit and returns its first other outcome. The 429 recorded the
+    /// operation's pause, so the next attempt waits at admission for exactly the server's delay (at least the gate's
+    /// minimum), never a hot loop.
+    private func waitingOutRateLimits<E: ReadEndpoint>(_ endpoint: E, request: PreparedRequest)
+        async throws(NetworkFailure) -> Received<E.Response>
+    {
+        var wireAttempt = 1
+        while true {
+            do {
+                return try await attempt(endpoint, request: request, attempt: wireAttempt)
+            } catch {
+                guard case .rateLimited = error else {
+                    throw error
+                }
+                wireAttempt += 1
+            }
         }
     }
 
@@ -122,7 +143,7 @@ extension RequestCoordinator: RequestSender {
             if record.novelty == .started {
                 Signposts.emit(.netRateLimited)
                 Log.network.notice(
-                    "rate limited: \(request.operation.rawValue, privacy: .public) paused for \(now.duration(to: record.until).description, privacy: .public)"
+                    "rate limited: \(request.operation.rawValue, privacy: .public) paused for \(now.duration(to: record.until), privacy: .public)"
                 )
             }
         }
@@ -191,9 +212,10 @@ extension RequestCoordinator: RequestSender {
     /// The largest body decoded inline.
     private static let inlineDecodeLimit = 64 * 1_024
 
-    /// The homeserver's clock from the response's `Date` header (backbone 3.7).
+    /// The homeserver's clock from the response's `Date` header (backbone 3.7), the latest date when a proxy added its
+    /// own (`HTTPDate.serverDate(in:)`).
     static func serverDate(of response: TransportResponse) -> Knowledge<ServerInstant> {
-        guard let instant = response.headers.value(of: "Date").flatMap(HTTPDate.parse) else {
+        guard let instant = HTTPDate.serverDate(in: response.headers) else {
             return .unknown(.notReportedByServer)
         }
         return .known(instant)

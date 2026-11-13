@@ -6,8 +6,8 @@ package import FabricAccount
 /// was changed." Only what the user typed wrong is a refusal of input; what the server answered about a well-formed
 /// address is a weather line.
 nonisolated package enum SetupResetPages {
-    /// The page of the reset's `state` on `server`, whose probe found `media`; `mismatch` marks a Verify Password that
-    /// differs.
+    /// The page of the reset's `state` on `server`, asking for a contact by `media`; `mismatch` marks a Verify
+    /// Password that differs.
     package static func page(_ state: PasswordResetState, media: ResetMedia, server: SetupServer, context: SetupContext, mismatch: Bool) -> SetupPage {
         switch state {
         case .askingContact(let notice):
@@ -31,7 +31,7 @@ nonisolated package enum SetupResetPages {
         }
     }
 
-    /// Step 1: the field the probe's media allow, with the region pop-up while it reads as a number. Continue stays
+    /// Step 1: the field `media` allows, with the region pop-up while it reads as a number. Continue stays
     /// pressable over the empty field, as Slack's sign-in button does; pressed there it asks for the address or number
     /// (`SetupContext.unfilled`).
     private static func contactPage(media: ResetMedia, server: SetupServer, notice: PasswordResetNotice?, busy: Bool, context: SetupContext) -> SetupPage {

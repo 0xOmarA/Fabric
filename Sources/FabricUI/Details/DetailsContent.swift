@@ -470,6 +470,8 @@ nonisolated package enum DetailsCommand: Sendable, Hashable {
     case approveRequest(UserId)
     /// Decline on an Asked to Join row: refuse the person's request.
     case declineRequest(UserId)
+    /// A pending invitation by email's Revoke: the invitation of this token.
+    case revokeInvite(String)
     /// "Send message keys to:" chose a policy for the conversation; nil is Use Default.
     case keySharing(DetailsKeySharing?)
     /// A conversation row of Shared Conversations: open the conversation.

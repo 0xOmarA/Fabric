@@ -140,7 +140,7 @@ package struct StoreDestinationResolver: DestinationResolving {
         do {
             return try await pool.read(body).value
         } catch {
-            Log.notifications.error("a notification response could not be resolved: \(String(describing: error), privacy: .public)")
+            Log.notifications.error("a notification response could not be resolved: \(cases: error)")
             return .unresolvable
         }
     }

@@ -80,6 +80,8 @@ extension GateOwner {
                 throw GateDeviceError.notSent("blocked: \(block)")
             case .notEncrypted(let decision):
                 throw GateDeviceError.notSent("not encrypted: \(decision)")
+            case .failed(let failure):
+                throw GateDeviceError.notSent("the shares could not be prepared: \(failure)")
             }
         }
     }

@@ -87,6 +87,9 @@ package enum SuppressionReason: Int64, PersistedCode, CaseIterable, Sendable {
     /// `server_notices.md`, DC 9.9), so a notice any member of another room sends never notifies; the row keeps
     /// PN 1.7.11's one-row audit exact (CR-W7-14).
     case serverNoticeOutsideNoticeRoom = 12
+    /// First placed by the refetch after the user stopped ignoring its sender (`sync.unignoreRefetch`): the server
+    /// withheld it while the sender was ignored, so it is old news when it arrives and is never presented.
+    case missedWhileIgnored = 13
 }
 
 /// Why a shown candidate was withdrawn.

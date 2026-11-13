@@ -30,7 +30,7 @@ nonisolated package enum MenuCommand: Sendable, Hashable {
     case toggleSidebar
     /// View › Show Details, and a click on the title chip.
     case toggleInspector
-    /// The thread list in the inspector.
+    /// View › Threads, and the header's Threads tab: the shown conversation's threads in place of its messages.
     case threads
     /// The member list in the inspector.
     case members

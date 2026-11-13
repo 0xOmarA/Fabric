@@ -53,7 +53,7 @@ package enum BackupKeys {
         if state.trust != .notApplicable {
             try BackupStateStore.setTrust(trust.code, in: &txn)
         }
-        Log.backup.info("backup key adopted; trust \(String(describing: trust.code), privacy: .public)")
+        Log.backup.info("backup key adopted; trust \(cases: trust.code)")
         return .adopted(trust)
     }
 }

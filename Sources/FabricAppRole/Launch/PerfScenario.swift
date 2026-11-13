@@ -88,7 +88,7 @@ nonisolated package final class PerfScenarioRecording: LaunchRecording {
         do {
             try Data(JSONValue.object(object).encoded()).write(to: result)
         } catch {
-            Log.launch.error("the scenario result could not be written: \(String(describing: error), privacy: .public)")
+            Log.launch.error("the scenario result could not be written: \(cases: error)")
         }
     }
 }

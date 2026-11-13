@@ -212,6 +212,36 @@ struct OwnEphemeralTests {
         #expect(left.isEmpty)
     }
 
+    /// A typing start the server's rate limit refuses waits the thirty seconds it was told, and the user stops meanwhile:
+    /// once the wait is over the intent sends the newest state, the stop, and never the stale start again, so the room
+    /// never shows a typer who stopped, and a limited server gets one request, not two.
+    @Test func rateLimitedTypingSendsTheNewestStateAfterTheWaitNotTheStaleOne() async throws {
+        // Arrange
+        let harness = try await EphemeralHarness.make(room: Self.room)
+        harness.server.rateLimitNextTyping(retryAfter: .seconds(30))
+        try await harness.submitThenImport([SetTypingCommand(room: Self.room, typing: .typing)])
+        let engine = try await harness.startEngine()
+        let sentBeforeTheWait = harness.server.typing
+
+        // Act
+        try await harness.submitThenImport([SetTypingCommand(room: Self.room, typing: .stopped)])
+        await harness.time.settle()
+        let sentDuringTheWait = harness.server.typing
+        await harness.time.advance(by: .seconds(30))
+        await harness.time.settle()
+        let left = try await harness.intents()
+        await engine.stop()
+
+        // Assert
+        #expect(sentBeforeTheWait == [ServedTyping(room: Self.room, typing: true, timeout: 10_000)])
+        #expect(sentDuringTheWait == sentBeforeTheWait)
+        #expect(
+            harness.server.typing == [
+                ServedTyping(room: Self.room, typing: true, timeout: 10_000), ServedTyping(room: Self.room, typing: false, timeout: nil),
+            ])
+        #expect(left.isEmpty)
+    }
+
     /// A typing request the server refuses for good (the user left the room) is dropped: no failed row stays behind to
     /// wait for a Retry nobody is shown, and the next state queues a new intent that is sent.
     @Test func typingRefusedForGoodLeavesNoRowAndTheNextStateIsSent() async throws {

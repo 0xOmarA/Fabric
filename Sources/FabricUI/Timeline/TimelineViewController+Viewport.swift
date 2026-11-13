@@ -24,6 +24,10 @@ extension TimelineViewController {
         guard let model else {
             return
         }
+        guard attention == .reported else {
+            environment.publisher.timelineChanged(.none, in: environment.slot)
+            return
+        }
         let viewport = scrollView.contentView.documentVisibleRect
         let visible = visibility.update(rowFrames(in: viewport), viewport: viewport, at: environment.clock.now())
         let facts = visible.compactMap { TimelineRowHeader.visibleFact(of: $0.item, in: model.room, since: $0.since) }
@@ -39,8 +43,7 @@ extension TimelineViewController {
         let newestVisible = displayed.last.map { last in visible.contains { $0.item.id == last.id } } ?? false
         let edge: LiveEdgeVisibility = atLiveEnd && newestVisible ? .visible : .scrolledAway
         environment.publisher.timelineChanged(
-            .showing(VisibleTimeline(account: model.account, room: model.room, thread: model.thread, liveEdge: edge, rows: facts)),
-            in: environment.attentionSlot)
+            .showing(VisibleTimeline(account: model.account, room: model.room, thread: model.thread, liveEdge: edge, rows: facts)), in: environment.slot)
     }
 
     /// Asks the model for older history when the viewport's top comes within 1.5 screens of the window's top, for newer
@@ -180,8 +183,14 @@ extension TimelineViewController: TimelineRowHandling {
                 gapRequests[gap.gap] = nil
             }
             requestGap(gap.gap)
+        case .showMessage:
+            // Shown in this timeline only, never stored (`UnverifiedDeviceHold`).
+            guard case .item(.event(let event)) = item.id else {
+                return
+            }
+            model.showFromUnverifiedDevice(event)
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .tryAgain, .sendAsFile, .learnMore,
-            .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .saveToFile, .cancelUpload:
+            .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .openEncryptionSettings, .saveToFile, .cancelUpload:
             environment.actions.perform(action, on: item, in: model.key)
         }
     }

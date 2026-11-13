@@ -1,0 +1,6 @@
+L47 Sources/FabricSync/Engine.swift:3: String(describing:) prints a value by reflection in a .public log interpolation; log it with \(cases: value), a PublicLogValue, or a private or hashed privacy (requirement 8)
+L47 Sources/FabricSync/Engine.swift:4: String(describing:) prints a value by reflection in a .public log interpolation; log it with \(cases: value), a PublicLogValue, or a private or hashed privacy (requirement 8)
+L47 Sources/FabricSync/Engine.swift:5: a description prints a value its own way in a .public log interpolation; log it with \(cases: value), a PublicLogValue, or a private or hashed privacy (requirement 8)
+L47 Sources/FabricSync/Engine.swift:6: a description prints a value its own way in a .public log interpolation; log it with \(cases: value), a PublicLogValue, or a private or hashed privacy (requirement 8)
+L47 Sources/FabricSync/Engine.swift:7: a string literal builds text from values in a .public log interpolation; log it with \(cases: value), a PublicLogValue, or a private or hashed privacy (requirement 8)
+L47 Sources/FabricSync/Engine.swift:8: a description prints a value its own way in a .public log interpolation; log it with \(cases: value), a PublicLogValue, or a private or hashed privacy (requirement 8)

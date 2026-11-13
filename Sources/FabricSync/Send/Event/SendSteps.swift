@@ -120,6 +120,17 @@ struct SendSteps {
             return .park(.blockedByPolicy)
         case .notEncrypted:
             return .next(.awaitPrerequisites, payload.at(.fresh))
+        case .failed(let failure):
+            try OutgoingRows.setPhase(.failed(Self.failure(of: failure)), of: record, in: &txn)
+            return .failed(.gaveUp)
+        }
+    }
+
+    /// The failure a share failure shows.
+    private static func failure(of failure: ShareFailure) -> SendFailure {
+        switch failure {
+        case .serverNotAnswering: .serverNotAnswering
+        case .identityUnconfirmed: .identityUnconfirmed
         }
     }
 
@@ -226,7 +237,9 @@ struct SendSteps {
         switch wait {
         case .ownMembershipPending: .ownJoinObserved
         case .membersIncomplete: .completeMembership
-        case .gateUnconfirmed, .homeserverTimeUnknown, .deviceListsQuerying, .olmSessionsClaiming: .keyShares
+        case .gateUnconfirmed: .identityCheck
+        case .homeserverTimeUnknown: .serverAnswer
+        case .deviceListsQuerying, .olmSessionsClaiming: .keyShares
         }
     }
 

@@ -62,7 +62,7 @@ extension MainWindowController {
             }
             row = found
         } catch {
-            Log.ui.error("the registry could not be read for re-authentication: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the registry could not be read for re-authentication: \(cases: error)")
             return .unavailable
         }
         guard case .softLoggedOut = row.stage else {
@@ -85,7 +85,7 @@ extension MainWindowController {
             }
             keys = read
         } catch {
-            Log.ui.error("the device keys could not be read for re-authentication: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the device keys could not be read for re-authentication: \(cases: error)")
             return .unavailable
         }
         guard case .ready(let profile) = await parts.flows.discover(.url(row.homeserver)) else {

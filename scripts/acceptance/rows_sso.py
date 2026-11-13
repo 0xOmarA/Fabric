@@ -15,13 +15,23 @@ authorisation code and checks what the app sends back. What stands in: Google (`
 a local OpenID Connect provider) and the system browser session with the person in it. Unproven here: the system
 session itself (the consent alert, the default browser, the callback scheme's return, Cancel and quit closing it).
 
+Servers: the row signs in on tuwunel (single sign-on and OAuth through tuwunel's OAuth server) and on Synapse, the
+server a company most likely runs, through Synapse's own OpenID Connect sign-in in two set-ups: (a) single sign-on
+beside passwords and (b) single sign-on only. Neither whitelists Fabric's redirect, so Synapse shows its "Continue to
+your account" page after the provider, as a company server that does not know Fabric would, and the loopback browser
+continues on it. `FABRIC_A3_SERVERS` (`tuwunel`, `synapse`, or both, comma-separated; both by default) picks the
+servers.
+
 Fold-in note: the runner loads every rows_*.py; this module adds A3 and needs only kit, matrix and steps.
 """
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import http.cookiejar
 import json
+import os
 import re
 import secrets
 import subprocess
@@ -41,6 +51,12 @@ PROVIDER = kit.REPO / "Tests" / "Peers" / "sso" / "identity_provider.py"
 PYTHON = kit.TOOLS / "venv" / "bin" / "python"
 CLIENT_ID = "fabric-google"
 CLIENT_SECRET = "stand-in-google-secret"
+# Synapse's client at the stand-in, and Synapse's own Python (scripts/install-synapse.sh).
+SYNAPSE_CLIENT_ID = "fabric-synapse"
+SYNAPSE_CLIENT_SECRET = "stand-in-synapse-secret"
+SYNAPSE_PYTHON = kit.TOOLS / "synapse" / "venv" / "bin" / "python"
+# Which servers the row signs in on.
+SERVERS_SETTING = "FABRIC_A3_SERVERS"
 
 
 class StandInGoogle:
@@ -55,6 +71,7 @@ class StandInGoogle:
         self.next_id = 0
         self.issuer = self.command("add_issuer", issuer="google", title="Google")["issuer"]
         self.command("add_client", issuer="google", client_id=CLIENT_ID, client_secret=CLIENT_SECRET)
+        self.command("add_client", issuer="google", client_id=SYNAPSE_CLIENT_ID, client_secret=SYNAPSE_CLIENT_SECRET)
 
     def command(self, command_name: str, **arguments: Any) -> Dict[str, Any]:
         self.next_id += 1
@@ -160,6 +177,93 @@ class GoogleServer(kit.Server):
         return user
 
 
+class SynapseServer(kit.Server):
+    """A Synapse of the row's own whose single sign-on goes to the stand-in Google, configured as the test harness's
+    `SynapseConfiguration` configures one (OpenID Connect provider `google`, offered as `oidc-google` named "Google",
+    the Matrix user named after the email's local part); with `password` False it offers no password sign-in at all."""
+
+    def __init__(self, folder: Path, port: int, issuer: str, password: bool):
+        super().__init__(folder, port)
+        self.issuer = issuer
+        self.password = password
+        self.secret = secrets.token_hex(16)
+        self.log = folder / "homeserver.log"
+
+    def start(self) -> "SynapseServer":
+        if not SYNAPSE_PYTHON.exists():
+            raise kit.SetupError(f"Synapse is not installed at {SYNAPSE_PYTHON}; run scripts/install-synapse.sh")
+        self.folder.mkdir(parents=True, exist_ok=True)
+        (self.folder / "db").mkdir(exist_ok=True)
+        logging = self.folder / "log.yaml"
+        logging.write_text(json.dumps({
+            "version": 1, "disable_existing_loggers": False,
+            "formatters": {"plain": {"format": "%(asctime)s %(name)s %(levelname)s %(message)s"}},
+            "handlers": {"file": {"class": "logging.FileHandler", "filename": str(self.log), "formatter": "plain"}},
+            "root": {"level": "INFO", "handlers": ["file"]},
+        }) + "\n")
+        raised = {"per_second": 100000, "burst_count": 100000}
+        settings: Dict[str, Any] = {
+            "server_name": "localhost", "public_baseurl": self.url + "/",
+            "pid_file": str(self.folder / "homeserver.pid"),
+            "listeners": [{"port": self.port, "bind_addresses": ["127.0.0.1"], "type": "http", "tls": False,
+                           "x_forwarded": False, "resources": [{"names": ["client"], "compress": False}]}],
+            "database": {"name": "sqlite3", "args": {"database": str(self.folder / "db" / "homeserver.db")}},
+            "log_config": str(logging), "media_store_path": str(self.folder / "media"),
+            "signing_key_path": str(self.folder / "db" / "signing.key"),
+            "registration_shared_secret": self.secret, "macaroon_secret_key": secrets.token_hex(16),
+            "form_secret": secrets.token_hex(16), "report_stats": False, "enable_metrics": False,
+            "trusted_key_servers": [], "suppress_key_server_warning": True, "federation_domain_whitelist": [],
+            "url_preview_enabled": False, "enable_registration": False,
+            "rc_login": {"address": raised, "account": raised, "failed_attempts": raised}, "rc_message": raised,
+            "rc_invites": {"per_room": raised, "per_user": raised, "per_issuer": raised}, "rc_room_creation": raised,
+            "oidc_providers": [{
+                "idp_id": "google", "idp_name": "Google", "idp_brand": "google", "issuer": self.issuer,
+                "client_id": SYNAPSE_CLIENT_ID, "client_secret": SYNAPSE_CLIENT_SECRET,
+                "scopes": ["openid", "profile", "email"], "skip_verification": True, "discover": True,
+                "allow_existing_users": False,
+                "user_mapping_provider": {"config": {"subject_claim": "sub",
+                                                     "localpart_template": "{{ user.email.split('@')[0] }}",
+                                                     "display_name_template": "{{ user.name }}"}},
+            }],
+        }
+        if not self.password:
+            settings["password_config"] = {"enabled": False}
+        config = self.folder / "homeserver.yaml"
+        config.write_text(json.dumps(settings) + "\n")
+        command = [str(SYNAPSE_PYTHON), "-I", "-m", "synapse.app.homeserver", "-c", str(config)]
+        kit.run(command + ["--generate-keys"], timeout=120)
+        output = open(self.folder / "synapse.out", "w")
+        self.process = subprocess.Popen(command, stdout=output, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
+                                        start_new_session=True)
+        try:
+            matrix.wait_until_up(self.url, 120)
+        except TimeoutError:
+            self.stop()
+            raise kit.SetupError(f"Synapse did not start on port {self.port}; see {self.log}") from None
+        return self
+
+    def register(self, localpart: str, admin: bool = False) -> matrix.User:
+        """Registers `localpart` with the shared secret (Synapse's admin registration), as an admin when `admin`."""
+        path = "/_synapse/admin/v1/register"
+        nonce = matrix.request(self.url, "GET", path)["nonce"]
+        password = "pw-" + secrets.token_hex(8)
+        kind = "admin" if admin else "notadmin"
+        signed = "\x00".join([nonce, localpart, password, kind]).encode()
+        mac = hmac.new(self.secret.encode(), signed, hashlib.sha1).hexdigest()
+        answer = matrix.request(self.url, "POST", path, body={"nonce": nonce, "username": localpart, "password": password,
+                                                              "admin": admin, "mac": mac})
+        user = matrix.User(self.url, answer["user_id"], password, answer["access_token"], answer["device_id"])
+        self.users[localpart] = user
+        return user
+
+    def callback_pages(self) -> int:
+        """How often Synapse answered its OpenID Connect callback with a page (its "Continue to your account" page)
+        rather than a redirect, read from its access log."""
+        if not self.log.exists():
+            return 0
+        return len(re.findall(r'\s200 "GET /_synapse/client/oidc/callback\?', self.log.read_text()))
+
+
 class _Redirects(urllib.request.HTTPRedirectHandler):
     """Hands every redirect back, so the walk follows it with its own cookies and sees the app callback."""
 
@@ -206,18 +310,79 @@ def signed_in(t: Row, report: Path) -> Dict[str, Any]:
 
 # Needs a lit screen: with no display (`--hidden`, as when the screen is locked) the sign-ins complete, but the window
 # does not show the invitation that proves the account syncs (as for A1).
+def selected_servers() -> List[str]:
+    """The servers `FABRIC_A3_SERVERS` names, both when it names none; an unknown name stops the row before it starts."""
+    names = [n.strip() for n in os.environ.get(SERVERS_SETTING, "tuwunel,synapse").split(",") if n.strip()]
+    unknown = [n for n in names if n not in ("tuwunel", "synapse")]
+    if unknown or not names:
+        raise kit.SetupError(f"{SERVERS_SETTING} names {unknown or 'no server'}; use tuwunel, synapse or both")
+    return names
+
+
 @row("A3", "Sign in through the browser: single sign-on and OAuth, with a stand-in for Google", unlocked=True)
 def a3(t: Row) -> None:
+    servers = selected_servers()
     google = StandInGoogle(t.folder)
     try:
-        sso(t, google)
-        t.new_root()
-        oauth(t, google)
+        if "tuwunel" in servers:
+            sso(t, google)
+            t.new_root()
+            oauth(t, google)
+            t.new_root()
+        if "synapse" in servers:
+            synapse_sso(t, google, password=True)
+            t.new_root()
+            synapse_sso(t, google, password=False)
         endpoints = [(e["endpoint"], e["status"]) for e in google.log() if e["endpoint"] != "discovery"]
         t.check(all(status in (200, 302) for _, status in endpoints),
-                f"the stand-in provider answered every request of both sign-ins without an error: {endpoints}")
+                f"the stand-in provider answered every request of the sign-ins without an error: {endpoints}")
     finally:
         google.stop()
+
+
+def synapse_sso(t: Row, google: StandInGoogle, password: bool) -> None:
+    """Synapse's own single sign-on through the stand-in Google: (a) beside passwords, (b) as the only way in."""
+    setup = "beside passwords" if password else "as the only way in"
+    port = t.instance.port_base + (2 if password else 3)
+    server = SynapseServer(t.folder / ("synapse-passwords" if password else "synapse-sso-only"), port, google.issuer,
+                           password).start()
+    t.servers.append(server)
+    flows = matrix.request(server.url, "GET", "/_matrix/client/v3/login")["flows"]
+    sso_flow = next((f for f in flows if f.get("type") == "m.login.sso"), {})
+    t.note(f"Synapse ({setup}) lists the flows {[f.get('type') for f in flows]} and the providers "
+           f"{[(p.get('id'), p.get('name')) for p in sso_flow.get('identity_providers', [])]}")
+    tag = secrets.token_hex(3)
+    ada = google.add_account(f"ada-{tag}", "Ada", "Lovelace")
+    report = t.folder / f"report-synapse-{'passwords' if password else 'sso-only'}.jsonl"
+    app = launch_with_loopback_browser(t, ada, report)
+    continue_to_methods(t, app, server)
+    buttons = [n["title"] for n in app.tree() if n["role"] == "AXButton" and n.get("title")
+               and n["title"] not in ("Back", "Continue", "Create Account…")]
+    fields = app.find(subrole="AXSecureTextField") is not None
+    if password:
+        t.check(fields, f"the methods page of Synapse with passwords offers its password field beside {buttons}")
+    else:
+        t.check(not fields, f"the methods page of Synapse with single sign-on only offers no password field: {buttons}")
+    t.check(buttons.count("Google") == 1, f"the methods page offers the provider by the name Synapse gives it: {buttons}")
+    pages = server.callback_pages()
+    app.press("role=AXButton;exact=Google")
+    line = signed_in(t, report)
+    steps.skip_first_run(t, app)
+    user_id = f"@ada-{tag}:localhost"
+    t.check(server.callback_pages() == pages + 1,
+            "Synapse answered its callback from the provider with its “Continue to your account” page, and the "
+            "loopback browser continued on it")
+    admin = server.register(f"admin{tag}", admin=True)
+    devices = admin.call("GET", f"/_synapse/admin/v2/users/{matrix.quote(user_id)}/devices").get("devices", [])
+    listed = {d["device_id"]: d.get("display_name") for d in devices}
+    t.check(line.get("deviceId") in listed,
+            f"Synapse lists the app's device {line.get('deviceId')} ({listed.get(line.get('deviceId'))}) for {user_id}")
+    bob = server.register(f"bob{tag}")
+    name = f"Synapse {tag}"
+    bob.create_room(name, invite=[user_id])
+    steps.wait_shows(t, app, name, 30)
+    t.note(f"the account syncs on Synapse ({setup}): Bob's invitation to “{name}” shows in the window")
+    app.quit()
 
 
 def sso(t: Row, google: StandInGoogle) -> None:
@@ -235,6 +400,7 @@ def sso(t: Row, google: StandInGoogle) -> None:
     t.note(f"the methods page draws the buttons {[n['title'] for n in methods]}")
     app.press("role=AXButton;exact=Google")
     line = signed_in(t, report)
+    steps.skip_first_run(t, app)
     user_id = f"@ada-{tag}:localhost"
     t.check(line.get("account") is not None, f"the app reported signing in, device {line.get('deviceId')}")
     own = server.login_as(ada)
@@ -264,6 +430,7 @@ def oauth(t: Row, google: StandInGoogle) -> None:
     t.note(f"the methods page offers “{oauth_button.get('title')}” (OAuth) beside “Google” (single sign-on)")
     app.press(f"role=AXButton;exact={oauth_button['title']}")
     line = signed_in(t, report)
+    steps.skip_first_run(t, app)
     user_id = f"@grace-{tag}:localhost"
     own = server.login_as(grace)
     t.check(own.user_id == user_id, f"the row's own sign-in as Grace reaches the same user {own.user_id}")

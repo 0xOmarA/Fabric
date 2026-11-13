@@ -126,7 +126,7 @@ package struct VerificationCommandHandler: CommandHandler {
             }
         case .act(let flow, let action):
             if case .ignored(let reason) = try service.perform(action, on: flow, in: &txn) {
-                Log.verification.notice("verification command not applied: \(String(describing: reason), privacy: .public)")
+                Log.verification.notice("verification command not applied: \(cases: reason)")
             }
         }
     }

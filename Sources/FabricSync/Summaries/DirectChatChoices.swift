@@ -36,18 +36,27 @@ package struct DirectChatChoices: AgentReadable {
             guard case .bound(let own) = try IdentityBindingStore.user(in: snapshot) else {
                 return .none
             }
-            let facts = RoomFacts(account: own)
-            if case .existing(let room) = try DirectRooms.existing(with: person, account: own, presence: .joined, in: snapshot) {
-                return try Self.shown(room, facts: facts, rooms: rooms, in: snapshot) ? .joined(room) : .hidden
-            }
-            if case .interned(let inviter) = try snapshot.lookup(person), let room = try snapshot.query(DirectInvitationQuery.from, inviter).first?.room {
-                return try Self.shown(room, facts: facts, rooms: rooms, in: snapshot) ? .invited(room) : .hidden
-            }
-            if case .existing(let room) = try DirectRooms.existing(with: person, account: own, presence: .joinedOrInvited, in: snapshot) {
-                return try Self.shown(room, facts: facts, rooms: rooms, in: snapshot) ? .invited(room) : .hidden
-            }
-            return .none
+            return try Self.choice(with: person, account: own, rooms: rooms, in: snapshot)
         }.value
+    }
+
+    /// The chat of `account` with `person` in DC 9.5's order, read in `snapshot`, with `rooms` hiding what the grant
+    /// leaves out: the one lookup behind every place that starts a direct chat (File › New Message, a profile's
+    /// Message, a search result's person, a `chat` link, the agent's message tool), so each reuses the same room.
+    package static func choice(
+        with person: UserId, account: UserId, rooms: GrantRoomFilter, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> DirectChatChoice {
+        let facts = RoomFacts(account: account)
+        if case .existing(let room) = try DirectRooms.existing(with: person, account: account, presence: .joined, in: snapshot) {
+            return try shown(room, facts: facts, rooms: rooms, in: snapshot) ? .joined(room) : .hidden
+        }
+        if case .interned(let inviter) = try snapshot.lookup(person), let room = try snapshot.query(DirectInvitationQuery.from, inviter).first?.room {
+            return try shown(room, facts: facts, rooms: rooms, in: snapshot) ? .invited(room) : .hidden
+        }
+        if case .existing(let room) = try DirectRooms.existing(with: person, account: account, presence: .joinedOrInvited, in: snapshot) {
+            return try shown(room, facts: facts, rooms: rooms, in: snapshot) ? .invited(room) : .hidden
+        }
+        return .none
     }
 
     /// Whether `rooms` shows `room`: always, unless it leaves encrypted conversations out and the room's state, or an

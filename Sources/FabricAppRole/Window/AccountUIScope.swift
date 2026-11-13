@@ -355,6 +355,15 @@ package final class AccountUIScope {
         }
     }
 
+    /// Asks on `window` for a link's words, starting as `text`, and its address for the account; as `confirm`.
+    package func askForLink(text: String, on window: NSWindow?, answer: @escaping @MainActor (LinkAnswer) -> Void) {
+        ask(.question) { [prompts] answered in
+            prompts.askForLink(text: text, on: window) { choice in
+                answered { answer(choice) }
+            }
+        }
+    }
+
     /// Shows the prompt `show` makes and registers it until it is answered or gone; `show` hands its answer to the
     /// closure it receives, which drops it once the account left.
     private func ask(_ kind: AccountPresentationKind, _ show: (_ deliver: @escaping @MainActor (() -> Void) -> Void) -> ShownPrompt) {
@@ -534,6 +543,8 @@ nonisolated package enum AccountPresentationKind: Sendable, Hashable {
     case settingsPanes
     /// The quit alert, while it names the account.
     case quitQuestion
+    /// The first-run pages after the account's sign-in (`FirstRunCoordinator`), a sheet on its window.
+    case firstRun
     /// A question on a window.
     case question
     /// A message on a window.

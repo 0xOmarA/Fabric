@@ -1,6 +1,7 @@
 import FabricCore
 import FabricPlatform
 import Foundation
+import Synchronization
 import Testing
 
 /// The agent's background item in a suite bundle that names a launchd label of its own (`FABRIC_AGENT_LABEL`), and the
@@ -95,6 +96,26 @@ struct AgentJobChoiceTests {
         #expect(LaunchdJobRegistration.machService(of: "app.fabric.mac.acceptance.7") == XPCAccessListener.serviceName(bundleIdentifier: "app.fabric.mac.acceptance.7"))
     }
 
+    /// A suite job's removal (`unregister()`) waits for launchd to stop listing the label, paced, and never longer than its
+    /// limit; a cancelled wait (the app quits) stops at once, since launchd goes on removing the job whoever waits. A
+    /// quit that once waited on 2,000 back-to-back `launchctl print` processes, because another registration had loaded
+    /// the job again meanwhile, waits on none.
+    @Test func theRemovalWaitEndsWhenTheJobGoesAtItsLimitAndAtOnceWhenCancelled() async {
+        // Arrange
+        let answers = Mutex([true, true, false])
+        let listed = { () -> Bool in answers.withLock { $0.isEmpty ? false : $0.removeFirst() } }
+
+        // Act
+        let removed = await LaunchdJobRegistration.waitUntilRemoved(clock: SteppedClock(step: .seconds(1)), listed: listed)
+        let stillListed = await LaunchdJobRegistration.waitUntilRemoved(clock: SteppedClock(step: .seconds(10))) { true }
+        let cancelled = await LaunchdJobRegistration.waitUntilRemoved(clock: SteppedClock(step: .seconds(1), cancelsSleep: true)) { true }
+
+        // Assert
+        #expect(removed == .removed(checks: 3))
+        #expect(stillListed == .stillListed(checks: 4))
+        #expect(cancelled == .cancelled(checks: 1))
+    }
+
     /// The channel's roles keep the channel's namespace; each suite root has a namespace of its own, the same for every
     /// role on that root and for every spelling of its path.
     @Test func eachSuiteRootHasASignalNamespaceOfItsOwn() {
@@ -115,5 +136,41 @@ struct AgentJobChoiceTests {
         #expect(one == oneAgain)
         #expect(one.hasPrefix(BuildIdentity.bundleIdentifier + ".root."))
         #expect(one.count == BuildIdentity.bundleIdentifier.count + ".root.".count + 16)
+    }
+}
+
+/// A clock that moves by `step` at each sleep and never waits, or whose sleep is cancelled at once.
+private final class SteppedClock: Clock, Sendable {
+    /// A point on the clock.
+    struct Instant: InstantProtocol {
+        /// The time since the clock's start.
+        let offset: Duration
+
+        func advanced(by duration: Duration) -> Instant { Instant(offset: offset + duration) }
+        func duration(to other: Instant) -> Duration { other.offset - offset }
+        static func < (lhs: Instant, rhs: Instant) -> Bool { lhs.offset < rhs.offset }
+    }
+
+    /// Where the clock reads.
+    private let position = Mutex(Duration.zero)
+    /// How far each sleep moves it.
+    private let step: Duration
+    /// Whether each sleep throws `CancellationError` instead.
+    private let cancelsSleep: Bool
+
+    /// A clock at zero moving by `step` per sleep, or cancelling each sleep.
+    init(step: Duration, cancelsSleep: Bool = false) {
+        self.step = step
+        self.cancelsSleep = cancelsSleep
+    }
+
+    var now: Instant { Instant(offset: position.withLock { $0 }) }
+    var minimumResolution: Duration { .nanoseconds(1) }
+
+    func sleep(until deadline: Instant, tolerance: Duration?) async throws {
+        if cancelsSleep {
+            throw CancellationError()
+        }
+        position.withLock { $0 += step }
     }
 }

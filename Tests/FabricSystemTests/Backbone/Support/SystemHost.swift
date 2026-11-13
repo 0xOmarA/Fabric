@@ -216,6 +216,9 @@ struct EventState: Sendable, Equatable {
     let placements: Int64
     /// EI's decrypted body, `nil` when none is stored.
     let body: String?
+    /// Why EI recorded the event undecryptable (`UndecryptableReason`'s case as the probe writes it), `nil` when it
+    /// recorded no reason.
+    var undecryptable: String? = nil
 }
 
 /// One event of a room's main sequence as a host's probe reports it.

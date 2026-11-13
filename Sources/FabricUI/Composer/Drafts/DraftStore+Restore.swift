@@ -20,7 +20,7 @@ extension DraftStore: DraftRestoring {
                 try txn.unseal(sealed, column: DraftModule.documentColumn, rowKey: row.sealingKey, with: sealing)
             }
         } catch {
-            Log.ui.notice("a salvaged draft does not open with the account's key: \(String(describing: error), privacy: .public)")
+            Log.ui.notice("a salvaged draft does not open with the account's key: \(cases: error)")
             return .couldNotUnseal
         }
         do {
@@ -33,7 +33,7 @@ extension DraftStore: DraftRestoring {
             }
             return stored ? .restored : .couldNotStore
         } catch {
-            Log.ui.error("a salvaged draft could not be stored: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a salvaged draft could not be stored: \(cases: error)")
             return .couldNotStore
         }
     }

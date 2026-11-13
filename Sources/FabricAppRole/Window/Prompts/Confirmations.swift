@@ -1,6 +1,8 @@
 package import AppKit
 package import FabricCore
 package import FabricUI
+internal import FabricRichText
+internal import FabricStrings
 
 /// The questions the window's commands ask the user before they run: confirming Room › Leave, choosing a reaction for
 /// Room › React, and naming the person of File › New Message. The running app asks with sheets on the window; tests
@@ -33,6 +35,10 @@ package protocol WindowPrompting: AnyObject {
     /// Asks on `window` for the Matrix ID of the person to write to and calls `answer` once.
     @discardableResult
     func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) -> ShownPrompt
+    /// Asks on `window` for a link's words, starting as `text`, and its address (the composer's Add Link) and calls
+    /// `answer` once.
+    @discardableResult
+    func askForLink(text: String, on window: NSWindow?, answer: @escaping @MainActor (LinkAnswer) -> Void) -> ShownPrompt
     /// Offers the conversations of `choices` on `window` (Forward…'s chooser, DESIGN.md 3.8.5) and calls `answer` once with
     /// the one chosen.
     @discardableResult
@@ -508,6 +514,45 @@ package final class SheetPrompts: WindowPrompting {
                 return
             }
             answer(.person(user))
+        }
+    }
+}
+
+/// The composer's Add Link as Slack asks it.
+extension SheetPrompts {
+    /// Slack's Add link sheet on `window`: Text, starting with `text` (the selection), and Link, which has the focus
+    /// when the text is already there; Add Link refuses an address Fabric can't link to and says why under the
+    /// fields, and Return in either field presses it.
+    @discardableResult
+    package func askForLink(text: String, on window: NSWindow?, answer: @escaping @MainActor (LinkAnswer) -> Void) -> ShownPrompt {
+        guard let window else {
+            answer(.cancelled)
+            return .gone
+        }
+        let words = FormTextBox(text: text, placeholder: L10n.composerLinkText())
+        let address = FormTextBox(placeholder: L10n.composerLinkAddressPlaceholder())
+        let sheet = PromptSheet(
+            question: PromptQuestion(title: L10n.composerLinkTitle(), detail: "", confirm: L10n.composerLinkApply(), cancel: AppCopy.cancel),
+            fields: [(L10n.composerLinkText(), words), (L10n.composerLinkAddress(), address)], focused: text.isEmpty ? 0 : 1)
+        _ = sheet.view
+        sheet.confirms = { sheet in
+            guard (try? LinkURL(address.field.stringValue)) != nil else {
+                sheet.showError(L10n.composerLinkInvalid())
+                return false
+            }
+            return true
+        }
+        for box in [words, address] {
+            box.onReturn = { [weak sheet] in
+                sheet?.confirmButton?.performClick(nil)
+            }
+        }
+        return begin(sheet, on: window) { response in
+            guard response == .alertFirstButtonReturn, let url = try? LinkURL(address.field.stringValue) else {
+                answer(.cancelled)
+                return
+            }
+            answer(.link(url, text: words.field.stringValue))
         }
     }
 }

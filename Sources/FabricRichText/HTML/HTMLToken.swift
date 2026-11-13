@@ -14,6 +14,8 @@ struct HTMLStartTag: Sendable, Hashable {
     let name: String
     /// The attributes, without duplicates.
     let attributes: [HTMLAttribute]
+    /// Whether the tag ended with `/>`, which only foreign content (`svg`, `math`) honours.
+    var selfClosing = false
 }
 
 /// One attribute.

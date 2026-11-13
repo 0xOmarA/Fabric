@@ -168,7 +168,7 @@ package struct StopBound: Sendable {
         } catch {
             return
         }
-        Log.launch.error("the agent's stop after \(String(describing: request), privacy: .public) exceeded 5 s; exiting now")
+        Log.launch.error("the agent's stop after \(cases: request) exceeded 5 s; exiting now")
         exit.exit()
     }
 

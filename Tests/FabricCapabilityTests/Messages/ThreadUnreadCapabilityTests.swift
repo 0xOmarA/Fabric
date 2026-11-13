@@ -2,6 +2,7 @@ import AppKit
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricStrings
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricUI
@@ -9,8 +10,8 @@ import Foundation
 import Testing
 
 /// A thread's unread state through the app as it ships (the spec's threaded read receipts, `threading.md`): Bob replies
-/// in a thread from nio while Alice looks at the conversation; the root's replies bar shows the unread dot and View ›
-/// Threads lists the thread as unread. Alice opens the thread from the list and reads the reply: tuwunel serves her
+/// in a thread from nio while Alice looks at the conversation; the root's replies bar shows the unread dot and the header's
+/// Threads tab lists the thread as unread. Alice opens the thread from the list and reads the reply: tuwunel serves her
 /// receipt for that thread, and both the replies bar and the list show the thread read.
 ///
 /// Breakage (recorded 2026-11-12): the thread's own unread count left unread by the replies bar and the thread list, as
@@ -40,9 +41,9 @@ struct ThreadUnreadCapabilityTests {
             let bar = try #require(try Self.repliesBar(of: root, in: app))
             let barUnread = bar.unread
             let barWords = bar.accessibilityLabel() ?? ""
-            await app.act { window.perform(.threads) }
+            await app.act { Self.pressTab(L10n.headerTabThreads(), in: window) }
             try await app.settle("the thread listed unread") { Self.listed(root, in: window)?.unread == .unread }
-            let threads = try #require(window.inspector.shown as? ThreadListViewController)
+            let threads = try #require(window.threadsTab)
             let listedUnread = Self.listed(root, in: window).map(threads.text(of:)) ?? ""
             let row = try #require(threads.displayed.firstIndex { $0.id == root })
             await app.act { threads.table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false) }
@@ -50,16 +51,17 @@ struct ThreadUnreadCapabilityTests {
             try await app.settle("Alice's receipt for the thread at tuwunel", untilAsync: {
                 (try? await scenario.server.served(room, as: bob.account).receipts.contains { $0.user == alice.userID && $0.thread == root.rawValue }) == true
             })
-            try await app.settle("the root's replies bar read") { Self.barMark(of: root, in: app) == .read }
-            await app.act { window.perform(.threads) }
             try await app.settle("the thread listed read") { Self.listed(root, in: window)?.unread == .read }
+            let listedRead = Self.listed(root, in: window).map { window.threadsTab?.text(of: $0) ?? "" }
+            await app.act { Self.pressTab(L10n.headerTabMessages(), in: window) }
+            try await app.settle("the root's replies bar read") { Self.barMark(of: root, in: app) == .read }
 
             // Assert
             let receipts = try await scenario.server.served(room, as: bob.account).receipts.filter { $0.user == alice.userID && $0.thread == root.rawValue }
             #expect(receipts == [CapabilityReceipt(user: alice.userID, event: reply, thread: root.rawValue)])
             #expect(barWords.contains("New replies"), "\(barWords)")
             #expect(listedUnread.hasSuffix("· New replies"), "\(listedUnread)")
-            #expect(Self.listed(root, in: window).map { (window.inspector.shown as? ThreadListViewController)?.text(of: $0) ?? "" }?.contains("New replies") == false)
+            #expect(listedRead?.contains("New replies") == false)
             #expect(barUnread == .unread)
             #expect(try Self.repliesBar(of: root, in: app)?.unread == .read)
         }
@@ -80,6 +82,11 @@ struct ThreadUnreadCapabilityTests {
 
     /// The thread of `root` as the shown thread list lists it.
     static func listed(_ root: EventId, in window: MainWindowController) -> ThreadListItem? {
-        (window.inspector.shown as? ThreadListViewController)?.displayed.first { $0.id == root }
+        window.threadsTab?.displayed.first { $0.id == root }
+    }
+
+    /// Presses the conversation header's tab labelled `label`, as a click on it does.
+    static func pressTab(_ label: String, in window: MainWindowController) {
+        _ = window.header.tabs.first { $0.accessibilityLabel() == label }?.accessibilityPerformPress()
     }
 }

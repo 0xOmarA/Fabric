@@ -5,6 +5,10 @@ in the thread card's composer twice, and the server shows each reply's thread re
 the reply fallback to the newest event of the thread) and lists the thread as one alice took part in. Bob uses the
 server's API: he replies in a thread under another root, and the app shows the reply count under that root, shows the
 reply in the thread card, lists the thread under View › Threads, and marks the thread unread until it is opened.
+
+The copy runs with a stand-in person looking at its window (`attention="attended"`, `FABRIC_SUITE_ATTENTION`), so the
+receipt gate is open as for someone reading: the thread's read receipt is the app's to send once the thread is opened,
+and none before.
 """
 
 from __future__ import annotations
@@ -256,7 +260,7 @@ def room_row_label(app: kit.App, name: str) -> str:
 def b6(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
-    app = t.launch(agent=False)
+    app = t.launch(agent=False, attention="attended")
     steps.sign_in(t, app, server, alice)
     tag = secrets.token_hex(2)
     name = f"Thread room {tag}"
@@ -362,9 +366,8 @@ def b6(t: Row) -> None:
     except kit.Fail:
         seen = {k: v for k, v in receipts.poll().items() if k[0] == alice.user_id}
         problems.append(f"no read receipt of alice's covering bob's reply reached the server within 45 s of opening "
-                        f"the thread (alice's receipts the server shows: {seen or 'none'}); the app sends receipts only "
-                        f"from its key window, and a test copy is never frontmost until the suite-seams fix is in the "
-                        f"shared app, so this step does not yet tell an app defect from the test's limits")
+                        f"the thread (alice's receipts the server shows: {seen or 'none'}), with the copy's stand-in "
+                        f"person attending its window")
     unread_after = thread_count(server_thread_unread(alice, room), root_b)
     t.note(f"the server counts {unread_after} unread notification(s) for alice in bob's thread after it was opened")
     if not (unread_before and unread_after == 0):

@@ -1,6 +1,7 @@
 package import FabricCore
 package import FabricPresentation
 package import FabricRichText
+internal import FabricE2EE
 internal import FabricStrings
 internal import FabricWork
 package import FabricSync
@@ -70,6 +71,12 @@ package struct TimelineRowDescription {
             parts.append(words.line)
         }
         parts.append(text(of: item.content, context: context))
+        // The name row's shield in words: VoiceOver hears the warning a sighted user sees (DESIGN 3.8.3). A collapsed
+        // row's own text already says it.
+        if case .fromUnverifiedDevice = item.content {
+        } else if let warning = authenticityWarning(of: header) {
+            parts.append(warning)
+        }
         switch header.edit {
         case .edited, .editNotDecrypted: parts.append(L10n.a11yEdited())
         case .unedited: break
@@ -79,7 +86,8 @@ package struct TimelineRowDescription {
             parts.append(L10n.a11yReactions(list: reactions.formatted(.list(type: .and).locale(context.locale))))
         }
         if case .root(let replies, _) = header.thread {
-            parts.append(L10n.a11yThreadReplies(count: Int(clamping: replies.shownCount)))
+            let count = Int(clamping: replies.shownCount)
+            parts.append(count == 1 ? L10n.a11yThreadRepliesOne() : L10n.a11yThreadReplies(count: count))
         }
         return parts.filter { !$0.isEmpty }.joined(separator: ", ")
     }
@@ -109,11 +117,32 @@ package struct TimelineRowDescription {
             if case .parked(.accountRestricted) = echo.queue, let reason = fixes?.reasons.first {
                 return reason
             }
+            if case .slowedByServer = echo.queue {
+                switch echo.phase {
+                case .queued, .sending, .uploading, .waiting: return L10n.a11ySendingSlowed()
+                case .sent, .blocked, .failed: return nil
+                }
+            }
             switch echo.phase {
             case .queued, .sending, .uploading, .waiting(.targetSent): return L10n.a11ySending()
             case .waiting: return words
             case .sent, .blocked, .failed: return nil
             }
+        }
+    }
+
+    /// The words of the shield the name row draws for `header`'s authenticity (`TimelineRowLines.shield`), or nil where
+    /// it draws none.
+    package static func authenticityWarning(of header: EventHeader) -> String? {
+        let name = SenderText.text(of: header.senderLabel)
+        switch header.authenticity {
+        case .notEncrypted, .decrypted(.verified), .decrypted(.crossSignedUnverifiedUser), .decrypted(.sharedByInviter): return nil
+        case .decrypted(.identitylessDevice): return L10n.a11yAuthenticityIdentityless(name: name)
+        case .decrypted(.notCrossSigned): return L10n.a11yAuthenticityUnverifiedDevice(name: name)
+        case .decrypted(.unauthenticatedSource): return L10n.a11yAuthenticityUnconfirmedKey()
+        case .decrypted(.deletedDevice): return L10n.a11yAuthenticityDeletedDevice()
+        case .decrypted(.otherUsersDevice(let owner)): return L10n.a11yAuthenticityOtherUsersDevice(owner: UserText(owner.rawValue))
+        case .decrypted(.senderIdentityChanged): return L10n.a11yAuthenticityIdentityChanged(name: name)
         }
     }
 
@@ -266,6 +295,11 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     case sendAnyway
     /// Remove a message that never left this Mac (Delete Message, DESIGN 3.12.3).
     case deleteUnsent
+    /// Show a message collapsed because a device its sender has not cross-signed sent it (`UnverifiedDeviceHold`).
+    case showMessage
+    /// Open Settings › Privacy & Security, where verifying this Mac or entering the recovery key may bring the key of a
+    /// message this Mac cannot decrypt (`UndecryptableText.remedy`).
+    case openEncryptionSettings
     /// Save a picture's, video's, audio's or file's original to a place the user chooses (Save to File…, DESIGN C42).
     case saveToFile
     /// Stop a picture's, video's, audio's or file's upload before its message is sent, and remove the message (Cancel
@@ -295,6 +329,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .reviewDevices: L10n.timelineFixReviewDevices()
         case .sendAnyway: L10n.timelineFixSendAnyway()
         case .deleteUnsent: L10n.timelineFixDeleteMessage()
+        case .showMessage: L10n.timelineShowMessage()
+        case .openEncryptionSettings: L10n.timelineEncryptionSettings()
         case .saveToFile: L10n.actionSaveToFile()
         case .cancelUpload: L10n.actionCancelUpload()
         }
@@ -355,7 +391,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .delete: .account(.redact)
         case .report: .account(.report)
         case .copy, .copyLink, .viewSource, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway,
-            .deleteUnsent, .saveToFile, .cancelUpload:
+            .deleteUnsent, .showMessage, .openEncryptionSettings, .saveToFile, .cancelUpload:
             .local
         // Forward… sends nothing to this room, and its sends go through each destination's own gates; Pin and Unpin
         // send a state event, which guests may send on every server Fabric offers them (DESIGN.md 3.8.5).
@@ -384,8 +420,13 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
             return [.reply, .react, .replyInThread, .copyLink] + save + pin + [.delete] + [.viewSource] + (own ? [] : [.report])
         case .call:
             return [.copyLink, .viewSource]
-        case .stateChange, .verificationRequest, .redacted, .awaitingDecryption, .undecryptable, .unsupported:
+        case .undecryptable(_, let reason):
+            return (UndecryptableText.remedy(of: reason).map { [$0] } ?? []) + [.copyLink, .viewSource]
+        case .stateChange, .verificationRequest, .redacted, .awaitingDecryption, .unsupported:
             return [.copyLink, .viewSource]
+        case .fromUnverifiedDevice:
+            // Nothing that would read, answer, copy or show the hidden content: its source is its content.
+            return [.showMessage, .copyLink]
         case .gap:
             return [.loadMissing]
         case .outgoing(let echo):
@@ -467,7 +508,7 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
         case (.react, .read(let capabilities)): !Self.refuses(capabilities, "m.reaction")
         case (.reply, .notRead), (.react, .notRead), (.replyInThread, .notRead), (.edit, .notRead), (.copy, _), (.copyLink, _), (.forward, _),
             (.viewSource, _), (.report, _), (.loadMissing, _), (.tryAgain, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
-            (.sendAnyway, _), (.deleteUnsent, _), (.saveToFile, _), (.cancelUpload, _):
+            (.sendAnyway, _), (.deleteUnsent, _), (.showMessage, _), (.openEncryptionSettings, _), (.saveToFile, _), (.cancelUpload, _):
             true
         }
     }

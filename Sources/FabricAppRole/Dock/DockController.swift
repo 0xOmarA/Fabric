@@ -185,7 +185,7 @@ package final class DockController {
                 key: row.key, user: user, name: found.name ?? user.rawValue, standing: .readable, mentions: found.mentions, undelivered: found.undelivered)
             return (account, found.badge)
         } catch {
-            Log.ui.error("the Dock could not read an account's store: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the Dock could not read an account's store: \(cases: error)")
             return (DockAccount(key: row.key, user: user, name: user.rawValue, standing: .storeUnavailable, mentions: [], undelivered: []), [])
         }
     }
@@ -215,7 +215,7 @@ package final class DockController {
         do {
             return try await DockReads.oldestUndelivered(in: room, readers: readers)
         } catch {
-            Log.ui.error("the Dock could not read a conversation's undelivered messages: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the Dock could not read a conversation's undelivered messages: \(cases: error)")
             return nil
         }
     }

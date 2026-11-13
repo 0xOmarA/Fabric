@@ -214,7 +214,7 @@ extension TokenRefresher {
                 try GuestUpgradeRecord.read(in: txn)
             }.value
         } catch {
-            Log.identity.error("the upgrade journal could not be read: \(String(describing: error), privacy: .public)")
+            Log.identity.error("the upgrade journal could not be read: \(cases: error)")
             return .none
         }
     }
@@ -234,7 +234,7 @@ extension TokenRefresher {
             case .lostRace: await recordInRegistry(end, attemptsLeft: attemptsLeft - 1)
             }
         } catch {
-            Log.identity.error("could not record the session's end in the registry: \(String(describing: error), privacy: .public)")
+            Log.identity.error("could not record the session's end in the registry: \(cases: error)")
         }
     }
 
@@ -247,7 +247,7 @@ extension TokenRefresher {
             return .ownershipLost
         case .io, .busy, .corruptProjection, .diskFull, .corrupt, .schemaTooNew, .positionMoved, .corruptRow, .constraint,
             .projectionOrder, .sealingKeyUnavailable:
-            Log.identity.fault("credentials transaction failed: \(String(describing: failure), privacy: .public)")
+            Log.identity.fault("credentials transaction failed: \(cases: failure)")
             return .retryLater(.localFault(.unclassifiedTransportOutcome))
         }
     }

@@ -39,6 +39,7 @@ extension MainWindowController {
         details.owner = session
         details.presentation = presentation
         details.panelPerson = PanelPerson(user: user, name: user.rawValue, photo: nil)
+        peopleTrust?.follow(user)
         let panel = ProfilePanelController(content: personPanelContent(of: user, name: user.rawValue, in: session), embedsHeader: false) {
             [weak self, weak session] command in
             guard let self, let session else {
@@ -122,7 +123,7 @@ extension MainWindowController {
         return DetailsPlan.personPage(
             of: user, name: name, own: session.surface.account.userId, account: account, photo: photo,
             offersMessage: account.availability(of: .startDirectChat) == .offered, presence: presence.line, status: presence.status,
-            localTime: localTime(of: user))
+            localTime: localTime(of: user), trust: trust(of: user))
     }
 
     /// Follows the account's presence reports while the profile panel of `user` is open: a change of their presence or
@@ -156,7 +157,11 @@ extension MainWindowController {
         let guest = account.tokenAccess == .guest
         let room = clicked ?? session.shownRoom
         session.ui.spawn { [weak self, weak session] ui in
-            let stored = try? await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.profile(of: user, preferring: room, in: snapshot) }.value
+            let read = try? await readers.read { snapshot throws(StoreFailure) in
+                (try StoredMemberNames.profile(of: user, preferring: room, in: snapshot), try PeopleTrust.person(user, in: snapshot))
+            }.value
+            let stored = read?.0
+            let trust = user == me ? PersonTrust.unverified : read?.1 ?? .unverified
             guard let self, let session, self.session === session else {
                 return
             }
@@ -167,7 +172,7 @@ extension MainWindowController {
             let photo = stored?.photo.uri
             let presence = Self.presenceMark(of: report, guest: guest)
             let content = ProfileCardContent(
-                name: name, userID: user.rawValue, avatar: .defaultAvatar(userID: user.rawValue), isVerified: false, presence: presence,
+                name: name, userID: user.rawValue, avatar: .defaultAvatar(userID: user.rawValue), isVerified: trust.isVerified, presence: presence,
                 status: guest ? nil : report?.statusMessage, localTime: nil,
                 offersMessage: user != me && account.availability(of: .startDirectChat) == .offered, isYou: user == me)
             let card = ProfileCardController(content: content) { [weak self, weak session] command in
@@ -343,6 +348,18 @@ extension MainWindowController {
             return
         }
         page.show(next)
+    }
+
+    /// The trust of the person page pushed inside the sheet changed (3.14.5): it is built again with the seal and the
+    /// Verified row, or Verify…, keeping the photo, presence and local time it shows.
+    func pushedPersonPageTrustChanged(_ page: ProfileBodyView, of user: UserId, in session: AccountSession) {
+        let account = session.capabilities.current
+        let shown = page.content
+        let rebuilt = DetailsPlan.personPage(
+            of: user, name: shown.name, own: session.surface.account.userId, account: account,
+            offersMessage: shown.buttons.contains(.message), presence: shown.presence, status: shown.status, localTime: shown.localTime,
+            trust: trust(of: user))
+        page.show(rebuilt.with(photo: shown.photo))
     }
 
     /// The mark a person's presence `report` draws (C29): Slack's dot while online, its ring while away, nothing while

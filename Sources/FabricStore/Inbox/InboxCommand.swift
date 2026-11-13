@@ -72,7 +72,7 @@ package enum InboxAppend: Sendable, Equatable {
 }
 
 /// The identity of one command (backbone 4.2, 7.4): 16 random bytes, logged `.public`.
-package struct CommandID: Sendable, Hashable, CustomStringConvertible {
+package struct CommandID: Sendable, Hashable, PublicLogValue {
     /// The bytes.
     package let bytes: [UInt8]
 

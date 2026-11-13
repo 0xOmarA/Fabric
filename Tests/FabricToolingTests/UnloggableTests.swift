@@ -31,9 +31,10 @@ struct UnloggableScriptTests {
     /// `cannot find type` for a type of none of its lists. In that function a line that logs through `Logger(` answers
     /// os.Logger's `requires that '<Type>' conform to` for a type of `FAKE_SWIFTC_UNLOGGABLE` or
     /// `FAKE_SWIFTC_FACADE_LOGGABLE`, and a line that logs through `Log.platform.debug(` answers the facade's for a type
-    /// of `FAKE_SWIFTC_UNLOGGABLE` only; a type of `FAKE_SWIFTC_LOGGABLE` gets nothing on either. Every diagnostic
-    /// starts with the file name as passed, as the compiler's do.
-    private func makeCompiler(unloggable: String, loggable: String, facadeLoggable: String = "") throws -> Compiler {
+    /// of `FAKE_SWIFTC_UNLOGGABLE` only; a type of `FAKE_SWIFTC_LOGGABLE` gets nothing on either. The public snippet's
+    /// `.public` line answers the facade's `requires that 'Described' conform to 'PublicLogValue'` unless
+    /// `FAKE_SWIFTC_PUBLIC_LOGGABLE` is set. Every diagnostic starts with the file name as passed, as the compiler's do.
+    private func makeCompiler(unloggable: String, loggable: String, facadeLoggable: String = "", publicLoggable: Bool = false) throws -> Compiler {
         let scratch = try Tooling.makeScratchDirectory()
         let bin = scratch.appending(path: "bin", directoryHint: .isDirectory)
         let modules = scratch.appending(path: "modules", directoryHint: .isDirectory)
@@ -71,6 +72,10 @@ struct UnloggableScriptTests {
                 type=""
                 while IFS= read -r text; do
                     number=$((number + 1))
+                    if [[ "$file" == public.swift && "$text" == *"privacy: .public)"* && -z "$FAKE_SWIFTC_PUBLIC_LOGGABLE" ]]; then
+                        echo "$file:$number:26: error: instance method 'appendInterpolation(_:privacy:)' requires that 'Described' conform to 'PublicLogValue'"
+                        status=1
+                    fi
                     case "$text" in
                         func\ *)
                             type="$(echo "$text" | sed -n 's/^func log[0-9]*(_ value: \(.*\)) {$/\1/p')"
@@ -104,6 +109,7 @@ struct UnloggableScriptTests {
             environment: [
                 "PATH": path, "SWIFTC_LOG": log.path(percentEncoded: false), "FAKE_SWIFTC_MODULES": "Wrap FabricCore",
                 "FAKE_SWIFTC_UNLOGGABLE": unloggable, "FAKE_SWIFTC_LOGGABLE": loggable, "FAKE_SWIFTC_FACADE_LOGGABLE": facadeLoggable,
+                "FAKE_SWIFTC_PUBLIC_LOGGABLE": publicLoggable ? "1" : "",
             ])
     }
 
@@ -145,6 +151,21 @@ struct UnloggableScriptTests {
         #expect(calls.first?.hasPrefix(flags) == true)
         #expect(calls.first?.contains(" -continue-building-after-errors ") == true)
         #expect(calls.first?.hasSuffix(" control.swift module-Wrap.swift") == true)
+    }
+
+    /// A type that is not marked `PublicLogValue` and still compiles in a `.public` interpolation of `Log` fails the
+    /// check, whatever the wrappers do: the facade's general overload has lost its `.public` (requirement 8).
+    @Test func checkFailsWhenAnUnmarkedTypeCompilesInAPublicInterpolation() async throws {
+        // Arrange
+        let compiler = try makeCompiler(unloggable: "Safe", loggable: "", publicLoggable: true)
+
+        // Act
+        let result = try await check(compiler, table: "Wrap Safe\n")
+
+        // Assert
+        #expect(result.status == 1)
+        #expect(result.standardError.contains("check-unloggable: Wrap.Safe is unloggable"))
+        #expect(result.standardError.contains("check-unloggable: a type not marked PublicLogValue compiles in a .public interpolation of Log"))
     }
 
     /// A wrapper that gained `CustomStringConvertible` compiles inside a logger and fails the check, while its

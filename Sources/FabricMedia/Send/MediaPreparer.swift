@@ -170,6 +170,8 @@ package enum MediaPreparationFailure: Error, Sendable, Equatable {
     case storage(MediaStorageFailure)
     /// The attachment cipher failed.
     case cipher
+    /// Where the picture was taken could not be removed from it, so it is not sent.
+    case locationNotRemovable
 
     /// The preparation failure of a staging failure.
     package init(_ failure: StagingFailure) {

@@ -129,13 +129,14 @@ extension HostEndpoint {
         }
     }
 
-    /// The placements and decrypted bodies of `events` in `account`'s store, read without the rest of their rooms.
+    /// The placements, decrypted bodies and undecryptable reasons of `events` in `account`'s store, read without the rest
+    /// of their rooms.
     func eventStates(_ events: [EventId], account: AccountKey) async throws -> [EventState] {
         try await command("probe", ["account": .string(account.rawValue), "probe": "events", "events": .array(events.map { .string($0.rawValue) })])
             .member("events").elements().map { element in
                 EventState(
                     event: try element.decode(String.self, at: "event"), placements: try element.decode(Int64.self, at: "placements"),
-                    body: try? element.decode(String.self, at: "body"))
+                    body: try? element.decode(String.self, at: "body"), undecryptable: try? element.decode(String.self, at: "undecryptable"))
             }
     }
 

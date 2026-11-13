@@ -29,7 +29,10 @@ nonisolated package enum MessageMenu {
 
     /// The groups of `actions`, in the menu's order; empty groups are left out.
     package static func groups(of actions: [TimelineRowAction]) -> [[Entry]] {
-        let order: [[TimelineRowAction]] = [[.edit], [.react, .replyInThread, .reply, .forward], [.saveToFile], [.copyLink, .copy], [.pin, .unpin], [.viewSource], [.report], [.cancelUpload], [.delete]]
+        let order: [[TimelineRowAction]] = [
+            [.showMessage, .openEncryptionSettings], [.edit], [.react, .replyInThread, .reply, .forward], [.saveToFile], [.copyLink, .copy], [.pin, .unpin],
+            [.viewSource], [.report], [.cancelUpload], [.delete],
+        ]
         return order.map { group in group.filter(actions.contains).map(entry) }.filter { !$0.isEmpty }
     }
 
@@ -51,6 +54,9 @@ nonisolated package enum MessageMenu {
         case .delete: Entry(action: action, title: L10n.messageMenuDelete(), symbol: .trash, key: "\u{8}", modifiers: [], destructive: true)
         case .report: Entry(action: action, title: L10n.messageMenuReport(), symbol: .flag, key: "", modifiers: [], destructive: false)
         case .loadMissing: Entry(action: action, title: L10n.timelineGapLoad(), symbol: .arrowDown, key: "", modifiers: [], destructive: false)
+        case .showMessage: Entry(action: action, title: L10n.timelineShowMessage(), symbol: .eye, key: "", modifiers: [], destructive: false)
+        case .openEncryptionSettings:
+            Entry(action: action, title: L10n.timelineEncryptionSettings(), symbol: .checkmarkShield, key: "", modifiers: [], destructive: false)
         case .cancelUpload: Entry(action: action, title: L10n.actionCancelUpload(), symbol: .xmark, key: "", modifiers: [], destructive: true)
         case .saveToFile: Entry(action: action, title: L10n.actionSaveToFile(), symbol: .squareAndArrowDown, key: "", modifiers: [], destructive: false)
         case .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent:

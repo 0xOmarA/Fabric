@@ -265,7 +265,7 @@ package struct ProcessGrantRoomVisibility: GrantRoomVisibility {
         do {
             return try await !readers.read { snapshot throws(StoreFailure) in try RoomVisibilityReading.read(room, in: snapshot) }.value.encrypted
         } catch {
-            Log.agentAccess.error("a room's encryption could not be read for the grant view: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("a room's encryption could not be read for the grant view: \(cases: error)")
             return false
         }
     }
@@ -327,7 +327,7 @@ package struct RegistryGrantedUsers: GrantedAccountUsers {
         do {
             return try await registry.accounts().first { $0.key == account }?.userId
         } catch {
-            Log.agentAccess.error("the registry could not be read for a grant's user: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("the registry could not be read for a grant's user: \(cases: error)")
             return nil
         }
     }

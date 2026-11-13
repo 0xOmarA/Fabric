@@ -9,10 +9,16 @@ import Testing
 /// The test-suite settings of the app role (backbone 1.4.1 "Test-suite arguments"): honoured only in a suite bundle,
 /// and the benchmark scenario only in a build that compiled the benchmark arguments in.
 struct AppLaunchOptionsTests {
+    /// `environment` with a data root and keychain run of the test's own where it names none, as every test copy is
+    /// started (`SuiteIsolation`); the paths are never created.
+    static func isolated(_ environment: [String: String]) -> [String: String] {
+        environment.merging(["FABRIC_DATA_ROOT": "/Volumes/Scratch/suite/root", "FABRIC_KEYCHAIN_RUN": "suite"]) { own, _ in own }
+    }
+
     /// A production bundle (no `FabricTestSuite` key) ignores every suite setting, so a stray environment value or
     /// argument can never move a user's app onto another data root, skip agent registration or replace the system browser
     /// session of sign-in with the loopback browser.
-    @Test func productionBundleIgnoresEverySuiteSetting() {
+    @Test func productionBundleIgnoresEverySuiteSetting() throws {
         // Arrange
         let environment = [
             "FABRIC_DATA_ROOT": "/Users/someone/elsewhere", "FABRIC_KEYCHAIN_RUN": "run", "FABRIC_APP_REPORT": "/Users/someone/report",
@@ -23,7 +29,7 @@ struct AppLaunchOptionsTests {
         let arguments = ["/Applications/Fabric.app/Contents/MacOS/Fabric", "--no-agent-registration", "--self-test", "webrtc"]
 
         // Act
-        let options = AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: arguments, environment: environment, benchmarks: .included)
+        let options = try AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: arguments, environment: environment, benchmarks: .included)
 
         // Assert
         #expect(options == .production)
@@ -42,7 +48,7 @@ struct AppLaunchOptionsTests {
         let arguments = ["Fabric", "--no-agent-registration", "--self-test", "webrtc"]
 
         // Act
-        let options = AppLaunchOptions.suite(arguments: arguments, environment: environment, benchmarks: .excluded)
+        let options = try AppLaunchOptions.suite(arguments: arguments, environment: environment, benchmarks: .excluded)
 
         // Assert
         #expect(options.root == .folder(URL(filePath: "/Users/someone/root", directoryHint: .isDirectory)))
@@ -54,29 +60,30 @@ struct AppLaunchOptionsTests {
         #expect(options.signIn == .oauth(server: "http://127.0.0.1:8448"))
         #expect(options.call == .voice(room: try RoomId("!call:127.0.0.1")))
         #expect(options.browser == .loopback(account: "sub-ada"))
-        #expect(AppLaunchOptions.suite(arguments: arguments, environment: [:], benchmarks: .excluded).browser == .system)
+        #expect(try AppLaunchOptions.suite(arguments: arguments, environment: Self.isolated([:]), benchmarks: .excluded).browser == .system)
     }
 
     /// A suite bundle on its own data root runs its agent as the launchd job `FABRIC_AGENT_LABEL` names, and its signals
-    /// carry that root's namespace; on the channel's root it keeps the bundle's item and the channel's namespace; a
+    /// carry that root's namespace; without a root of its own it is refused rather than put on the channel's; a
     /// production bundle ignores the label.
-    @Test func suiteBundleOnItsOwnRootNamesItsAgentJobAndSignalNamespace() {
+    @Test func suiteBundleOnItsOwnRootNamesItsAgentJobAndSignalNamespace() throws {
         // Arrange
         let environment = ["FABRIC_DATA_ROOT": "/Volumes/Scratch/acceptance/2/root", AgentJobChoice.variable: "app.fabric.mac.dev.acceptance.2"]
         let root = URL(filePath: "/Volumes/Scratch/acceptance/2/root", directoryHint: .isDirectory)
 
         // Act
-        let suite = AppLaunchOptions.suite(arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
-        let channelRoot = AppLaunchOptions.suite(arguments: ["Fabric"], environment: [AgentJobChoice.variable: "app.fabric.x"], benchmarks: .excluded)
-        let production = AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
+        let suite = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: Self.isolated(environment), benchmarks: .excluded)
+        let noRoot = Result { () throws(SuiteRefusal) in
+            try AppLaunchOptions.suite(arguments: ["Fabric"], environment: [AgentJobChoice.variable: "app.fabric.x", "FABRIC_KEYCHAIN_RUN": "suite"], benchmarks: .excluded)
+        }
+        let production = try AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
 
         // Assert
         #expect(suite.agentJob == .launchdJob(label: "app.fabric.mac.dev.acceptance.2", root: root))
         #expect(suite.registration == .reconcile)
         #expect(suite.signalNamespace == DistributedProcessSignals.namespace(root: root))
         #expect(suite.signalNamespace != BuildIdentity.bundleIdentifier)
-        #expect(channelRoot.agentJob == .bundleItem)
-        #expect(channelRoot.signalNamespace == BuildIdentity.bundleIdentifier)
+        #expect(throws: SuiteRefusal.noDataRoot) { try noRoot.get() }
         #expect(production.agentJob == .bundleItem)
         #expect(production.signalNamespace == BuildIdentity.bundleIdentifier)
     }
@@ -85,10 +92,10 @@ struct AppLaunchOptionsTests {
     /// run on the suite bundle's media configuration, which opens no device, and its alert sounds are recorded, never
     /// played. The shipping app keeps the Mac's devices, and the suite key the call engine's gate refuses is the one the
     /// options read.
-    @Test @MainActor func suiteBundleUsesSilentDevicesAndTheShippingAppTheMacs() {
+    @Test @MainActor func suiteBundleUsesSilentDevicesAndTheShippingAppTheMacs() throws {
         // Arrange
-        let suite = AppLaunchOptions.suite(arguments: ["Fabric"], environment: [:], benchmarks: .excluded)
-        let production = AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: [:], benchmarks: .excluded)
+        let suite = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: Self.isolated([:]), benchmarks: .excluded)
+        let production = try AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: [:], benchmarks: .excluded)
 
         // Act
         let suiteMedia = suite.devices.callMedia
@@ -109,15 +116,15 @@ struct AppLaunchOptionsTests {
     /// The window's frames come from its display link in a production bundle whatever `FABRIC_SUITE_FRAMES` says, so a
     /// stray environment value can never take the shipping app off the display path; a suite bundle takes a timer only
     /// for exactly `timer`.
-    @Test func onlyASuiteBundleTakesTheTimerFrameSource() {
+    @Test func onlyASuiteBundleTakesTheTimerFrameSource() throws {
         // Arrange
         let timer = [SuiteFramesChoice.variable: "timer"]
 
         // Act
-        let production = AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: timer, benchmarks: .included)
-        let suite = AppLaunchOptions.suite(arguments: ["Fabric"], environment: timer, benchmarks: .excluded)
-        let unset = AppLaunchOptions.suite(arguments: ["Fabric"], environment: [:], benchmarks: .excluded)
-        let other = AppLaunchOptions.suite(arguments: ["Fabric"], environment: [SuiteFramesChoice.variable: "Timer "], benchmarks: .excluded)
+        let production = try AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: timer, benchmarks: .included)
+        let suite = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: Self.isolated(timer), benchmarks: .excluded)
+        let unset = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: Self.isolated([:]), benchmarks: .excluded)
+        let other = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: Self.isolated([SuiteFramesChoice.variable: "Timer "]), benchmarks: .excluded)
 
         // Assert
         #expect(production.frames == .display)
@@ -143,28 +150,84 @@ struct AppLaunchOptionsTests {
     }
 
     /// A suite bundle reads `--self-test media` (CR-W12-88) as the media self-test, and a production bundle ignores it.
-    @Test func suiteBundleReadsTheMediaSelfTestAndProductionIgnoresIt() {
+    @Test func suiteBundleReadsTheMediaSelfTestAndProductionIgnoresIt() throws {
         // Arrange
         let arguments = ["Fabric", "--self-test", "media"]
 
         // Act
-        let suite = AppLaunchOptions.suite(arguments: arguments, environment: [:], benchmarks: .excluded)
-        let production = AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: arguments, environment: [:], benchmarks: .excluded)
+        let suite = try AppLaunchOptions.suite(arguments: arguments, environment: Self.isolated([:]), benchmarks: .excluded)
+        let production = try AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: arguments, environment: [:], benchmarks: .excluded)
 
         // Assert
         #expect(suite.selfTest == .media)
         #expect(production.selfTest == .none)
     }
 
+    /// A suite bundle reads `--self-test delivered-notifications` and `--self-test remove-notifications` as the
+    /// notification self-tests the acceptance runner reads and empties Notification Center with, and a production bundle
+    /// ignores both.
+    @Test func suiteBundleReadsTheNotificationSelfTestsAndProductionIgnoresThem() throws {
+        // Arrange
+        let names = ["delivered-notifications", "remove-notifications"]
+
+        // Act
+        let suite = try names.map {
+            try AppLaunchOptions.suite(arguments: ["Fabric", "--self-test", $0], environment: Self.isolated([:]), benchmarks: .excluded).selfTest
+        }
+        let production = try names.map {
+            try AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric", "--self-test", $0], environment: [:], benchmarks: .excluded)
+                .selfTest
+        }
+
+        // Assert
+        #expect(suite == [.deliveredNotifications, .removeNotifications])
+        #expect(production == [.none, .none])
+    }
+
+    /// A suite bundle on a data root of its own reads `--self-test notification-permission` and `--self-test
+    /// request-notification-permission`; one without a data root of its own, or with a relative one, is refused before
+    /// it reads either (`SuiteRefusal`, the gate of every suite setting), and a production bundle ignores both, so only
+    /// a run on its own folder can ask macOS for the permission.
+    @Test func onlyASuiteBundleOnItsOwnDataRootReadsThePermissionSelfTests() throws {
+        // Arrange
+        let names = ["notification-permission", "request-notification-permission"]
+        let folder = ["FABRIC_DATA_ROOT": "/Users/someone/permission-run", "FABRIC_KEYCHAIN_RUN": "suite"]
+        let elsewhere: [[String: String]] = [["FABRIC_KEYCHAIN_RUN": "suite"], ["FABRIC_DATA_ROOT": "permission-run", "FABRIC_KEYCHAIN_RUN": "suite"]]
+
+        // Act
+        let own = try names.map {
+            try AppLaunchOptions.suite(arguments: ["Fabric", "--self-test", $0], environment: Self.isolated([:]), benchmarks: .excluded).selfTest
+        }
+        let refused = elsewhere.flatMap { environment in
+            names.map { name in
+                Result { () throws(SuiteRefusal) in
+                    try AppLaunchOptions.suite(arguments: ["Fabric", "--self-test", name], environment: environment, benchmarks: .excluded)
+                }
+            }
+        }
+        let production = try names.map {
+            try AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric", "--self-test", $0], environment: folder, benchmarks: .excluded)
+                .selfTest
+        }
+
+        // Assert
+        #expect(own == [.notificationPermission, .requestNotificationPermission])
+        #expect(refused.count == 4)
+        for (index, refusal) in refused.enumerated() {
+            #expect(throws: index < 2 ? SuiteRefusal.noDataRoot : SuiteRefusal.relativeDataRoot) { try refusal.get() }
+        }
+        #expect(production == [.none, .none])
+    }
+
     /// The benchmark scenario needs both arguments and a bench build; its seeded root becomes the data root.
     @Test(arguments: [BenchmarkSupport.included, .excluded])
-    func perfScenarioNeedsABenchBuildAndUsesItsSeededRoot(benchmarks: BenchmarkSupport) {
+    func perfScenarioNeedsABenchBuildAndUsesItsSeededRoot(benchmarks: BenchmarkSupport) throws {
         // Arrange
         let arguments = ["Fabric", "--perf-scenario", "app.coldLaunch", "--perf-root", "/Users/someone/seeded"]
         let environment = ["FABRIC_DATA_ROOT": "/Users/someone/root"]
 
         // Act
-        let options = AppLaunchOptions.suite(arguments: arguments, environment: environment, benchmarks: benchmarks)
+        let options = try AppLaunchOptions.suite(arguments: arguments, environment: Self.isolated(environment), benchmarks: benchmarks)
 
         // Assert
         switch benchmarks {
@@ -179,17 +242,17 @@ struct AppLaunchOptionsTests {
 
     /// ES-B11: the owner is at the Mac only when a bench scenario's launch says so with `--perf-owner-present`; without
     /// it, without a scenario, or in a production bundle, nobody is (`app.idleCPU` then refuses to take the focus).
-    @Test func ownerIsAtTheMacOnlyWhenABenchScenarioSaysSo() {
+    @Test func ownerIsAtTheMacOnlyWhenABenchScenarioSaysSo() throws {
         // Arrange
         let scenario = ["Fabric", "--perf-scenario", "app.idleCPU", "--perf-root", "/Users/someone/seeded"]
 
         // Act
-        let present = AppLaunchOptions.suite(arguments: scenario + ["--perf-owner-present"], environment: [:], benchmarks: .included)
-        let unsaid = AppLaunchOptions.suite(arguments: scenario, environment: [:], benchmarks: .included)
-        let noScenario = AppLaunchOptions.suite(arguments: ["Fabric", "--perf-owner-present"], environment: [:], benchmarks: .included)
-        let noBench = AppLaunchOptions.suite(arguments: scenario + ["--perf-owner-present"], environment: [:], benchmarks: .excluded)
-        let production = AppLaunchOptions.read(
-            bundle: Bundle(for: BundleMarker.self), arguments: scenario + ["--perf-owner-present"], environment: [:], benchmarks: .included)
+        let present = try AppLaunchOptions.suite(arguments: scenario + ["--perf-owner-present"], environment: Self.isolated([:]), benchmarks: .included)
+        let unsaid = try AppLaunchOptions.suite(arguments: scenario, environment: Self.isolated([:]), benchmarks: .included)
+        let noScenario = try AppLaunchOptions.suite(arguments: ["Fabric", "--perf-owner-present"], environment: Self.isolated([:]), benchmarks: .included)
+        let noBench = try AppLaunchOptions.suite(arguments: scenario + ["--perf-owner-present"], environment: Self.isolated([:]), benchmarks: .excluded)
+        let production = try AppLaunchOptions.read(
+            bundle: Bundle(for: BundleMarker.self), arguments: scenario + ["--perf-owner-present"], environment: Self.isolated([:]), benchmarks: .included)
 
         // Assert
         #expect(present.attendance == .ownerPresent)
@@ -202,13 +265,13 @@ struct AppLaunchOptionsTests {
     /// The acceptance driver's in-app socket (`FABRIC_SUITE_DRIVER`) can press any control, so a production bundle
     /// ignores the setting even when it names a path inside the data root the same environment gives; a suite bundle
     /// on that data root reads it.
-    @Test func productionBundleNeverOpensTheDriverSocket() {
+    @Test func productionBundleNeverOpensTheDriverSocket() throws {
         // Arrange
         let environment = ["FABRIC_DATA_ROOT": "/Volumes/Scratch/acceptance/3/A2/root", SuiteDriverChoice.variable: "/Volumes/Scratch/acceptance/3/A2/root/driver/socket"]
 
         // Act
-        let production = AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
-        let suite = AppLaunchOptions.suite(arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
+        let production = try AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
+        let suite = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: Self.isolated(environment), benchmarks: .excluded)
 
         // Assert
         #expect(production.driver == .none)
@@ -220,10 +283,10 @@ struct AppLaunchOptionsTests {
                     root: URL(filePath: "/Volumes/Scratch/acceptance/3/A2/root", directoryHint: .isDirectory)))
     }
 
-    /// A suite bundle takes the driver's socket only strictly inside a data root of its own: not on the channel's
-    /// root, not outside its root, not the root itself, not a relative path, not one with `.` or `..` parts and not
+    /// A suite bundle takes the driver's socket only strictly inside a data root of its own: not inside another root,
+    /// not outside its root, not the root itself, not a relative path, not one with `.` or `..` parts and not
     /// one inside an account directory.
-    @Test func suiteBundleTakesTheDriverSocketOnlyInsideItsDataRoot() {
+    @Test func suiteBundleTakesTheDriverSocketOnlyInsideItsDataRoot() throws {
         // Arrange
         let root = "/Volumes/Scratch/acceptance/3/A2/root"
         let refused = [
@@ -240,27 +303,64 @@ struct AppLaunchOptionsTests {
         ]
 
         // Act
-        let choices = refused.map { AppLaunchOptions.suite(arguments: ["Fabric"], environment: $0, benchmarks: .excluded).driver }
+        let choices = try refused.map { try AppLaunchOptions.suite(arguments: ["Fabric"], environment: Self.isolated($0), benchmarks: .excluded).driver }
 
         // Assert
         #expect(choices == Array(repeating: SuiteDriverChoice.none, count: refused.count))
     }
 
-    /// A relative data root, an empty Keychain run, a repeated option, an unknown self-test and a call room that is not a
-    /// room ID are each refused, leaving the channel's value (or none) in place.
-    @Test func malformedSuiteSettingsFallBackToTheChannel() {
+    /// The attention stand-in (`FABRIC_SUITE_ATTENTION`) replaces what the app knows of the person at the Mac, which
+    /// decides when read receipts go out, so a production bundle ignores it even on a data root the same environment
+    /// gives; a suite bundle on its own data root takes `attended` or `idle`, and nothing else. A suite bundle without
+    /// a data root of its own is refused before any setting is read (`AppLaunchRefusalTests`).
+    @Test func onlyASuiteBundleOnItsOwnRootTakesTheAttentionStandIn() throws {
         // Arrange
-        let environment = [
-            "FABRIC_DATA_ROOT": "relative/root", "FABRIC_KEYCHAIN_RUN": "", "FABRIC_APP_REPORT": "report.jsonl", "FABRIC_SUITE_CALL": "not a room",
-        ]
+        let attended = Self.isolated([SuiteAttendance.variable: "attended"])
+        let idling = Self.isolated([SuiteAttendance.variable: "idle"])
+        let unknown = [[SuiteAttendance.variable: "Attended"], [SuiteAttendance.variable: ""], [:]].map(Self.isolated)
+
+        // Act
+        let production = try AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: attended, benchmarks: .excluded)
+        let suite = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: attended, benchmarks: .excluded)
+        let idle = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: idling, benchmarks: .excluded)
+        let choices = try unknown.map { try AppLaunchOptions.suite(arguments: ["Fabric"], environment: $0, benchmarks: .excluded).attention }
+
+        // Assert
+        #expect(production.attention == .observed)
+        #expect(production == .production)
+        #expect(suite.attention == .standIn(.attended))
+        #expect(idle.attention == .standIn(.idle))
+        #expect(choices == Array(repeating: SuiteAttentionChoice.observed, count: unknown.count))
+    }
+
+    /// The process's reading of each choice: as observed, or a stand-in at the chosen value.
+    @Test func eachAttentionChoiceMakesItsReading() {
+        // Arrange
+        let choices = [SuiteAttentionChoice.observed, .standIn(.idle)]
+
+        // Act
+        let observed = choices[0].reading()
+        let idle = choices[1].reading()
+
+        // Assert
+        #expect({ if case .observed = observed { true } else { false } }())
+        #expect({ if case .standIn(let standIn) = idle { standIn.attendance == .idle } else { false } }())
+    }
+
+    /// A report file that is not absolute, a repeated option, an unknown self-test and a call room that is not a room ID
+    /// are each ignored, leaving none in place; a relative data root or an empty keychain run refuse the copy
+    /// (`AppLaunchRefusalTests`).
+    @Test func malformedSuiteSettingsAreIgnored() throws {
+        // Arrange
+        let environment = Self.isolated(["FABRIC_APP_REPORT": "report.jsonl", "FABRIC_SUITE_CALL": "not a room"])
         let arguments = ["Fabric", "--self-test", "webrtc", "--self-test", "webrtc", "--perf-scenario", "app.coldLaunch"]
 
         // Act
-        let options = AppLaunchOptions.suite(arguments: arguments, environment: environment, benchmarks: .included)
+        let options = try AppLaunchOptions.suite(arguments: arguments, environment: environment, benchmarks: .included)
 
         // Assert
-        #expect(options.root == .channel)
-        #expect(options.keychain == .channel)
+        #expect(options.root == .folder(URL(filePath: "/Volumes/Scratch/suite/root", directoryHint: .isDirectory)))
+        #expect(options.keychain == .testRun("suite"))
         #expect(options.report == .none)
         #expect(options.selfTest == .none)
         #expect(options.scenario == .none)

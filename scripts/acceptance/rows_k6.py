@@ -32,6 +32,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import kit
 import matrix
+import steps
 from kit import Fail, Row, row
 
 # Roles a person operates, and the action each needs to be operated.
@@ -385,6 +386,7 @@ def finish_sign_in(ctx: "Context") -> None:
     drive(ctx, "press", "role=AXButton;exact=Continue")
     ctx.t.wait(f"a new device of {alice.user_id} on the server",
                lambda: [d for d in alice.devices() if d["device_id"] not in before], 60)
+    steps.skip_first_run(ctx.t, ctx.app)
     ctx.room_name = f"Reach room {secrets.token_hex(2)}"
     ctx.room = ctx.bob.create_room(ctx.room_name, invite=[alice.user_id])
     alice.join(ctx.room)

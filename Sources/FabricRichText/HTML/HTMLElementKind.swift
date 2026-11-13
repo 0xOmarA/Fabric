@@ -47,10 +47,11 @@ enum HTMLElementKind: Sendable, Hashable {
     case summary
     /// `mx-reply`, removed with its content.
     case replyFallback
-    /// `html`, `body`: unwrapped.
+    /// `html`, `head`, `body`: unwrapped. Message HTML is a fragment, and fragment parsing ignores these tags, so text
+    /// after a `head` tag shows as browsers show it.
     case document
-    /// An element removed with its content: `head`, `template`, `script`, `style`, `noscript`, `title` and
-    /// the embedding elements.
+    /// An element removed with its content: `template`, `script`, `style`, `noscript`, `title` and the embedding
+    /// elements.
     case dropped(String)
     /// A void element outside the allowlist, such as `input` or `wbr`.
     case otherVoid(String)
@@ -80,13 +81,15 @@ enum HTMLElementKind: Sendable, Hashable {
         "font": .font, "img": .image, "pre": .preformatted, "table": .table, "thead": .tableSection(.head),
         "tbody": .tableSection(.body), "tfoot": .tableSection(.foot), "tr": .tableRow, "th": .tableCell(.header),
         "td": .tableCell(.data), "caption": .caption, "details": .details, "summary": .summary,
-        "mx-reply": .replyFallback, "html": .document, "body": .document,
+        "mx-reply": .replyFallback, "html": .document, "head": .document, "body": .document,
+        // Tree construction reads an `image` start tag as `img`.
+        "image": .image,
     ]
 
     /// Elements removed with their content: metadata, scripts and styles, and embedded content whose text is
     /// only a fallback.
     private static let droppedNames = [
-        "head", "template", "script", "style", "noscript", "title", "iframe", "object", "embed", "xmp", "noembed",
+        "template", "script", "style", "noscript", "title", "iframe", "object", "embed", "xmp", "noembed",
         "noframes", "frameset", "frame", "svg", "math", "canvas", "audio", "video", "picture", "map",
     ]
 

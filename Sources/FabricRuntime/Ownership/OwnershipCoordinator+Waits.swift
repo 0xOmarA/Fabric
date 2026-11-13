@@ -19,7 +19,7 @@ extension OwnershipCoordinator {
         do throws(RegistryFailure) {
             lookup = try await environment.accountSetSource.account(account)
         } catch {
-            Log.ownership.error("the account's registry row could not be read: \(String(describing: error), privacy: .public)")
+            Log.ownership.error("the account's registry row could not be read: \(cases: error)")
             return .unreadable(error)
         }
         guard case .found(let row) = lookup else {
@@ -133,7 +133,7 @@ extension OwnershipCoordinator {
         }
         slot.state = state
         Log.ownership.notice(
-            "account \(account.rawValue, privacy: .private(mask: .hash)) is \(String(describing: state), privacy: .public) as \(self.environment.role.processRole.rawValue, privacy: .public)")
+            "account \(account.rawValue, privacy: .private(mask: .hash)) is \(cases: state) as \(self.environment.role.processRole.rawValue, privacy: .public)")
         changes.publish(OwnershipChange(account: account, state: state))
     }
 }
