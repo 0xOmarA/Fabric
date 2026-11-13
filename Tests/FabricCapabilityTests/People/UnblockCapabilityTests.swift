@@ -122,7 +122,8 @@ struct UnblockCapabilityTests {
 
     /// Alice is also in six conversations Bob never joined, whose member lists the app holds only in part (lazily loaded,
     /// never opened): the Unblock pages only Plans, and learns that the six are not his by one `/mutual_rooms` list from a
-    /// server that advertises v1.19, or one member read per room otherwise, never a page.
+    /// server that says it serves it (v1.19, or MSC2666's stable-path flag), or one member read per room otherwise, never a
+    /// page.
     @Test(arguments: HomeserverKind.allCases) func anUnblockPagesOnlyTheConversationsThePersonIsIn(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
@@ -169,18 +170,20 @@ struct UnblockCapabilityTests {
                 #expect(others.allSatisfy { room in memberReads.contains { $0.contains(room.rawValue) } })
                 #expect(memberReads.count <= others.count + 1)
             }
-            print("unblock requests on \(server): /mutual_rooms \(lists.count), member reads \(memberReads.count), refetched rooms \(paged.count)")
+            print("unblock requests on \(server): listed \(listsShared), /mutual_rooms \(lists.count), /versions \(paths.filter { $0.hasSuffix("/versions") }.count), member reads \(memberReads.count), refetched rooms \(paged.count)")
             try await world.expectWhole(in: app, written: written)
         }
     }
 
-    /// Whether the server advertises v1.19 or later to `account`, the version that serves `/mutual_rooms`.
+    /// Whether the server says to `account` that it serves `/mutual_rooms`: it advertises v1.19 or later, or lists MSC2666's
+    /// stable-path flag as true in `unstable_features` (read here from the raw answer, not through the app's route).
     static func advertisesMutualRooms(_ scenario: CapabilityScenario, as account: TestAccount) async throws -> Bool {
         let path = "/_matrix/client/versions"
         let root = try await scenario.server.tenant.request(RawAdminRequest(method: .get, path: path), as: account)
             .requiring(status: 200..<300, path: path).document().root
         let versions = (try? root.decode([String].self, at: "versions")) ?? []
-        return versions.contains { version in
+        let flagged = (try? root.member("unstable_features").decode(Bool.self, at: "uk.half-shot.msc2666.query_mutual_rooms.stable")) ?? false
+        return flagged || versions.contains { version in
             let parts = version.dropFirst().split(separator: ".").compactMap { Int($0) }
             return version.hasPrefix("v") && parts.count == 2 && (parts[0] > 1 || (parts[0] == 1 && parts[1] >= 19))
         }
