@@ -1,4 +1,4 @@
-"""FC1. A first click from another app acts (batch B24, the lead's decision 4 of 2026-11-13).
+"""K10. A first click from another app acts (batch B24, the lead's decision 4 of 2026-11-13).
 
 A test copy is never the active application, so every real click the driver posts to it is a click from another app:
 AppKit spends it on bringing the window forward unless the view under it takes the first click
@@ -6,7 +6,7 @@ AppKit spends it on bringing the window forward unless the view under it takes t
 buttons take the first click by themselves), and one real click on the list header's scope name must open its menu,
 which only `FirstClick.swift` makes happen: run on an app without it, that click does nothing.
 
-    scripts/acceptance.sh --only FC1
+    scripts/acceptance.sh --only K10
 """
 
 from __future__ import annotations
@@ -25,8 +25,8 @@ def tab_selected(app: kit.App, name: str) -> bool:
     return bool(node) and str(node.get("value")) in ("1", "True", "true")
 
 
-@row("FC1", "A first click from another app selects a header tab and opens the scope menu", unlocked=True)
-def fc1(t: Row) -> None:
+@row("K10", "A first click from another app selects a header tab and opens the scope menu", unlocked=True)
+def k10(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
     app = t.launch()
