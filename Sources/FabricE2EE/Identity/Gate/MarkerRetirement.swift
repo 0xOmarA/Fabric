@@ -1,3 +1,4 @@
+package import FabricCore
 package import FabricJSON
 internal import FabricProtocol
 package import FabricStore
@@ -44,11 +45,12 @@ package enum MarkerRetirement: Sendable, Hashable, CaseIterable, JSONCodable {
     /// were restored together to an older state (a snapshot revert) after the marker advanced.
     case serverAhead
 
-    /// The reason a failed precondition against `latest` means for `store`: the same store can only have
-    /// failed by being behind; anything else does not name this store.
-    package init(latest: MarkerCopy, store: MarkerStoreIdentity) {
-        guard case .present(let content) = latest, case .named(let named) = Self.storeNamed(in: content),
-            named.utf8.elementsEqual(store.text.utf8)
+    /// The reason a failed precondition against `latest` (the whole `app.fabric.rollback_markers` document)
+    /// means for `device`'s `store`: the same store can only have failed by being behind; anything else, an entry of
+    /// another store or one that is no marker, does not name this store.
+    package init(latest: MarkerCopy, of device: DeviceId, store: MarkerStoreIdentity) {
+        guard case .present(let document) = latest, case .present(let content) = RollbackMarkerDocument.entry(of: device.rawValue, in: document),
+            case .named(let named) = Self.storeNamed(in: content), named.utf8.elementsEqual(store.text.utf8)
         else {
             self = .storeIdentityConflict
             return
