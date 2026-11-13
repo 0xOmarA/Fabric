@@ -75,4 +75,40 @@ struct AgentActivityLogCapabilityTests {
             #expect(!action.contains("_"), "\(action)")
         }
     }
+
+    /// A read of a conversation that does not exist fails with `conversation_not_found`; the sheet says what happened in
+    /// words, "Failed: no such conversation" (read without the direction marks the sheet puts around an inserted
+    /// phrase), and no entry's action or result shows a program's code, the refused send beside it included.
+    @Test func aFailedCallSaysWhatHappenedInWords() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let room = try await bob.createRoom(named: "Plans", members: [alice])
+            let (app, agent) = try await scenario.launchAppWithAgent()
+            _ = try await app.signIn(alice)
+            try await app.open(room)
+            let client = try await scenario.connectClient(to: agent, as: "capability-agent")
+            try await app.approve(client, readAndSend: false)
+            let missing = try await client.call("read_messages", ["conversation": .string("!nothere:\(alice.userID.server.rawValue)")])
+            _ = try await client.call("send_message", ["conversation": .string(room.rawValue), "markdown": "Not allowed", "wait_seconds": 0])
+            let agents = try app.agentsPane
+            let id = try app.chooseApp(named: "capability-agent", in: agents)
+            let action = AgentActivityWords.action(tool: "read_messages", outcome: .failed(code: "conversation_not_found"))
+
+            // Act
+            await app.act { agents.perform(.showActivity(id)) }
+            try await app.settle("the failed read listed") { agents.facts.activity?.entries.contains { $0.action == action } == true }
+            let entries = try #require(agents.facts.activity?.entries)
+
+            // Assert
+            #expect(missing.errorCode == "conversation_not_found", "\(missing.text)")
+            let result = entries.first { $0.action == action }?.result.filter { !"\u{2068}\u{2069}".contains($0) }
+            #expect(result == "Failed: no such conversation")
+            let coded = entries.filter { entry in
+                [entry.action, entry.result].contains { $0.range(of: "[a-z]+_[a-z_]+", options: .regularExpression) != nil }
+            }
+            #expect(coded.isEmpty, "\(coded.map { "\($0.action): \($0.result)" })")
+        }
+    }
 }
