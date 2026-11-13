@@ -113,6 +113,30 @@ struct SignOutCapabilityTests {
         }
     }
 
+    /// Alice signs out and signs in again to the same account on the same Mac: the account comes back under a new key
+    /// with a folder of its own, and the old key is not registered again. A process that let go of the old key for good
+    /// when it logged out (`ProcessAccess.forget(_:)`) therefore never refuses the account that came back.
+    @Test func signingInAgainAfterSigningOutRegistersTheAccountUnderANewKey() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let app = try await scenario.launchApp()
+            let first = try await app.signIn(alice).surface.account.key
+            let firstFolder = app.mac.paths.account(first).directory
+            try await Self.signOut(app)
+            try await app.settle("the first key's folder gone from the Mac") { !FileManager.default.fileExists(atPath: firstFolder.path(percentEncoded: false)) }
+
+            // Act
+            let second = try await app.signIn(alice).surface.account.key
+            let registered = try await #require(app.composition.process).registry.accounts().map(\.key)
+
+            // Assert
+            #expect(second != first)
+            #expect(registered == [second])
+            #expect(FileManager.default.fileExists(atPath: app.mac.paths.account(second).directory.path(percentEncoded: false)))
+        }
+    }
+
     /// Waits until the open image shows in one Quick Look window, keeping nothing of the session's viewing.
     private static func settleQuickLook(_ app: CapabilityApp) async throws {
         let viewing = try app.session.viewing

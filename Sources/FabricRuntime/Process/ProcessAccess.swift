@@ -117,7 +117,9 @@ package actor ProcessAccess: ResponseSubmitters, AccountReaders {
     /// wipes the account's folder no descriptor of this process keeps the deleted store, its log or its inbox readable
     /// and their blocks allocated. A wipe does not wait for other processes' readers (only the owner lock is taken), so
     /// letting go is each process's own part; the running episode forgets its own when it yields the logging-out account
-    /// (`ProcessRuntime`), and agent access calls this when it hears the registry change.
+    /// (`ProcessRuntime`), and agent access calls this when it hears the registry change. The account is forgotten for
+    /// the life of the process: a key never comes back once its account logs out (`loggingOut` only moves forward, and a
+    /// sign-in, the same account's again included, registers a new random key, `AccountCreation`).
     package func forget(_ account: AccountKey) async {
         forgotten.insert(account)
         await idle.accounts.forget(account)
