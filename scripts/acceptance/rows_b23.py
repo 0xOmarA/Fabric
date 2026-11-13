@@ -112,7 +112,10 @@ class CapabilityProxy:
                         self.send_header(key, value)
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
-                self.wfile.write(data)
+                try:
+                    self.wfile.write(data)
+                except (BrokenPipeError, ConnectionResetError):
+                    pass  # the app gave up on this request (a long poll it replaced)
 
             do_GET = do_POST = do_PUT = do_DELETE = do_OPTIONS = forward
 
@@ -164,7 +167,7 @@ class Outcomes:
         """Runs one case; a case that could not even be reached is a failed case, and the row goes on."""
         try:
             body()
-        except Fail as failure:
+        except (Fail, matrix.MatrixError) as failure:
             self.t.note(f"GAP: {what}: {failure}")
             self.failed.append(f"{what}: {failure}")
             if self.app and self.app.alive():
@@ -214,25 +217,44 @@ def message_row(app: kit.App, text: str) -> Optional[Dict[str, Any]]:
 # MARK: Steps of this row
 
 
-def open_account_settings(t: Row, app: kit.App) -> None:
-    """Opens Settings… from the application menu and its account's Account information."""
+def open_account_settings(t: Row, app: kit.App, user: matrix.User) -> None:
+    """Opens Fabric › Settings… and its account's Account information. The Settings list's rows carry no label through
+    Accessibility (see the defect file), so the row is found by selecting each in turn until the account's Profile
+    section shows, and the Matrix ID beside it is checked."""
     name = kit.plist_value(t.bundle, "CFBundleName")
     app.menu(f"{name}/Settings…")
-    app.wait_for("the Settings window's account row", 20, label=", account")
-    app.select("label=, account")
-    app.wait_for("the account's Profile section", 30, exact="Profile")
+    rows = t.wait("the Settings window's list of sections", lambda: [
+        n for n in app.tree() if n["role"] == "AXRow" and "/" in n["path"]
+        and any(p["description"] == "Settings sections" and n["path"].startswith(p["path"] + "/")
+                for p in nodes(app, role="AXList"))], 20)
+    t.note(f"the Settings list has {len(rows)} rows; their labels: {[r.get('description') or r.get('title') for r in rows]}")
+    def account_pane() -> bool:
+        texts = app.texts()
+        return "Profile" in texts and "Matrix ID" in texts
+
+    for index, entry in enumerate(rows):
+        if account_pane():
+            break
+        app.ax("select", f"path={entry['path']}", check=False)
+        try:
+            t.wait("the selected row's pane", account_pane, 6)
+            t.note(f"the account's pane is row {index + 1} of the Settings list")
+            break
+        except Fail:
+            continue
+    t.wait("the account's Profile section", account_pane, 10)
 
 
 def close_settings(t: Row, app: kit.App) -> None:
-    """Closes the Settings window by its close button: the window that is not the main one (the main one holds Home)."""
+    """Closes the Settings window by its own Close button (the window that holds the “Settings sections” list)."""
     tree = app.tree()
-    main = {n["path"].split("/")[0] for n in tree if n["role"] == "AXRadioButton" and "Home" in (n.get("description") or "")
-            + (n.get("title") or "")}
-    buttons = [n for n in tree if n["subrole"] == "AXCloseButton" and n["path"].split("/")[0] not in main]
+    windows = {n["path"].split("/")[0] for n in tree if n["role"] == "AXList" and n.get("description") == "Settings sections"}
+    buttons = [n for n in tree if n["role"] == "AXButton" and n["path"].split("/")[0] in windows
+               and (n.get("description") == "Close" or n["subrole"] == "AXCloseButton")]
     if not buttons:
-        raise Fail("no close button on a window other than the main one")
+        raise Fail("the Settings window has no Close button")
     app.press(f"path={buttons[0]['path']}")
-    t.wait("the Settings window to close", lambda: not nodes(app, exact="Profile"), 15)
+    t.wait("the Settings window to close", lambda: "Matrix ID" not in app.texts(), 15)
 
 
 def settled(app: kit.App, *markers: str) -> Optional[str]:
@@ -325,39 +347,62 @@ def open_room_named(t: Row, app: kit.App, name: str) -> None:
 
 
 def details_open(app: kit.App) -> bool:
-    return bool(nodes(app, exact="About")) and bool(nodes(app, exact="Members"))
+    texts = app.texts()
+    return "About" in texts and any(t.startswith("Members") for t in texts)
 
 
-def show_details(t: Row, app: kit.App) -> None:
-    if not details_open(app):
-        app.menu("View/Show Details")
-    t.wait("the Details pane with its About and Members tabs", lambda: details_open(app), 20)
+def show_details(t: Row, app: kit.App, room_name: str) -> None:
+    """Opens the room's Details: View › Show Details, and the header's room name button when the menu did not."""
+    if details_open(app):
+        return
+    answer = app.ax("menu", "View/Show Details", check=False)
+    t.note(f"View › Show Details: {(answer.stdout + answer.stderr).strip() or 'no answer'} (exit {answer.returncode})")
+    try:
+        t.wait("the Details pane after View › Show Details", lambda: details_open(app), 8)
+        t.note("View › Show Details opened Details")
+        return
+    except Fail:
+        dump(t, app, f"after Show Details in {room_name}")
+    header = [n for n in nodes(app, role="AXButton", exact=room_name) if "/" in n["path"]]
+    app.ax("press", f"path={header[-1]['path']}", check=False)
+    t.wait("the Details pane after the header's room name", lambda: details_open(app), 15)
+    t.note("the header's room name button opened Details")
 
 
 def press_tab(t: Row, app: kit.App, title: str) -> None:
-    tab = t.wait(f"the Details tab “{title}”", lambda: [n for n in nodes(app, exact=title)
-                                                        if n["role"] in ("AXRadioButton", "AXButton", "AXTab")], 15)
+    # A tab's label may carry a count after a comma ("Members, 2").
+    tab = t.wait(f"the Details tab “{title}”", lambda: [
+        n for n in nodes(app, role="AXRadioButton")
+        if (n.get("description") or n.get("title") or "").split(",")[0] == title], 15)
     app.press(f"path={tab[0]['path']}")
 
 
 def join_rule_choices(t: Row, app: kit.App, room_name: str) -> List[str]:
     """The choices the room's Settings › Who can join › Edit sheet lists, read and then cancelled."""
     open_room_named(t, app, room_name)
-    show_details(t, app)
+    show_details(t, app, room_name)
     press_tab(t, app, "Settings")
     row = t.wait("the Settings tab's “Who can join” row", lambda: nodes(app, label="Who can join"), 20)
     t.note(f"{room_name}: the Settings tab shows “Who can join” ({row[0]['role']})")
-    edits = t.wait("the Edit link of “Who can join”", lambda: nodes(app, role="AXButton", exact="Edit")
+    def common(a: str, b: str) -> int:
+        return len([1 for x, y in zip(a.split("/"), b.split("/")) if x == y])
+
+    edits = t.wait("an Edit link in the Settings tab", lambda: nodes(app, role="AXButton", exact="Edit")
                    or nodes(app, role="AXLink", exact="Edit"), 15)
+    # The Edit of the “Who can join” row: the one sharing the longest path with that row.
+    edits.sort(key=lambda e: -max(common(e["path"], r["path"]) for r in row))
     before = {n["path"] for n in app.tree() if n["role"] == "AXSheet"}
     pressed = False
     for edit in edits:
         app.press(f"path={edit['path']}")
         sheet = t.wait("a sheet", lambda: [n for n in app.tree() if n["role"] == "AXSheet" and n["path"] not in before], 10)
-        if nodes(app, exact="Who can join", under=sheet[0]["path"]) or steps.shows(app, "Only invited people"):
+        radios = nodes(app, role="AXRadioButton", under=sheet[0]["path"])
+        if any((r.get("title") or r.get("description") or "").startswith("Only invited people") for r in radios):
             pressed = True
             break
         app.press("role=AXButton;exact=Cancel")
+        t.wait("the wrong sheet to close", lambda: not [n for n in app.tree() if n["role"] == "AXSheet"
+                                                       and n["path"] not in before], 10)
     if not pressed:
         raise Fail(f"{room_name}: no Edit opened the “Who can join” sheet")
     sheet = [n for n in app.tree() if n["role"] == "AXSheet"][-1]["path"]
@@ -420,7 +465,7 @@ def b23(t: Row) -> None:
             app = out.app = t.launch(agent=False)
             steps.sign_in(t, app, proxy, alice)
             app.wait_for("the main window", 30, role="AXRadioButton", label="Home")
-            out.run("Settings on the stricter server", lambda: settings_cases(t, app, out, strict=True))
+            out.run("Settings on the stricter server", lambda: settings_cases(t, app, out, alice, strict=True))
             asked = sorted({p for m, p in proxy.seen if p in dict(CapabilityProxy.REWRITES)})
             t.check(bool(asked), f"the app read the proxy's rewritten answers ({', '.join(asked)})")
             app.quit()
@@ -430,7 +475,7 @@ def b23(t: Row) -> None:
         steps.sign_in(t, app, server, alice)
         app.wait_for("the main window", 30, role="AXRadioButton", label="Home")
         if "plain" in parts:
-            out.run("Settings on tuwunel", lambda: settings_cases(t, app, out, strict=False))
+            out.run("Settings on tuwunel", lambda: settings_cases(t, app, out, alice, strict=False))
         if "versions" in parts:
             out.run("room versions", lambda: room_version_cases(t, app, out, alice))
         if "power" in parts:
@@ -440,9 +485,9 @@ def b23(t: Row) -> None:
     out.finish()
 
 
-def settings_cases(t: Row, app: kit.App, out: Outcomes, strict: bool) -> None:
+def settings_cases(t: Row, app: kit.App, out: Outcomes, user: matrix.User, strict: bool) -> None:
     where = "stricter server" if strict else "tuwunel"
-    open_account_settings(t, app)
+    open_account_settings(t, app, user)
     seen = read_settings(t, app, "localhost")
     t.note(f"Settings on the {where}: {seen}")
     dump(t, app, f"settings on the {where}")
@@ -472,15 +517,18 @@ def room_version_cases(t: Row, app: kit.App, out: Outcomes, alice: matrix.User) 
             choices[key] = join_rule_choices(t, app, names[key])
             t.note(f"{names[key]} (version {versions[key]}): Who can join offers {choices[key]}")
         out.run(f"Who can join in {names[key]}", read)
+    def offers(key: str, label: str) -> bool:
+        return any(choice.split(",")[0] == label for choice in choices[key])
+
     if "v6" in choices:
-        out.check(knock not in choices["v6"], f"version {versions['v6']} has no knocking: no “{knock}” ({choices['v6']})")
+        out.check(not offers("v6", knock), f"version {versions['v6']} has no knocking: no “{knock}” ({choices['v6']})")
     if "v7" in choices:
-        out.check(knock in choices["v7"], f"version {versions['v7']} has knocking: “{knock}” offered ({choices['v7']})")
+        out.check(offers("v7", knock), f"version {versions['v7']} has knocking: “{knock}” offered ({choices['v7']})")
     if "v8r" in choices:
-        out.check(knock_restricted not in choices["v8r"],
+        out.check(not offers("v8r", knock_restricted),
                   f"version {versions['v8r']} has no knock_restricted: no “{knock_restricted}” ({choices['v8r']})")
     if "v10r" in choices:
-        out.check(knock_restricted in choices["v10r"],
+        out.check(offers("v10r", knock_restricted),
                   f"version {versions['v10r']} has knock_restricted: “{knock_restricted}” offered ({choices['v10r']})")
 
 
@@ -491,19 +539,19 @@ def power_cases(t: Row, app: kit.App, out: Outcomes, alice: matrix.User, bob: ma
              "m.room.power_levels": 100}
     room = bob.call("POST", "/_matrix/client/v3/createRoom", {
         "name": name, "preset": "private_chat", "invite": [alice.user_id],
-        "power_level_content_override": {"users": {bob.user_id: 100}, "users_default": 0, "invite": 50, "redact": 50,
+        "power_level_content_override": {"users": {}, "users_default": 0, "invite": 50, "redact": 50,
                                          "kick": 50, "ban": 50, "state_default": 50, "events_default": 0,
                                          "events": gated}})["room_id"]
     alice.join(room)
     message = f"a message of bob's {secrets.token_hex(3)}"
-    bob.send_text(room, message)
+    event = bob.send_text(room, message)
     levels = power_levels(bob, room)
     t.note(f"{name}: the server's power levels give alice {levels.get('users', {}).get(alice.user_id, 0)}; invite "
            f"{levels.get('invite')}, redact {levels.get('redact')}, m.room.name {levels['events'].get('m.room.name')}, "
            f"m.room.pinned_events {levels['events'].get('m.room.pinned_events')}")
     open_room_named(t, app, name)
     steps.wait_shows(t, app, message, timeout=30)
-    show_details(t, app)
+    show_details(t, app, name)
     press_tab(t, app, "About")
     row_node = t.wait(f"bob's message row with its actions", lambda: message_row(app, message), 20)
     t.wait("the room's power levels to reach the row (Reply offered)",
@@ -518,7 +566,7 @@ def power_cases(t: Row, app: kit.App, out: Outcomes, alice: matrix.User, bob: ma
                               f"({low['actions']})")
     out.check(not low["delete"], f"power 0 below redact 50: no Delete on bob's message ({low['actions']})")
 
-    levels["users"][alice.user_id] = 50
+    levels.setdefault("users", {})[alice.user_id] = 50
     bob.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/state/m.room.power_levels", levels)
     t.wait("the server to give alice 50", lambda: power_levels(alice, room).get("users", {}).get(alice.user_id) == 50, 15)
     press_tab(t, app, "About")
@@ -540,6 +588,10 @@ def power_cases(t: Row, app: kit.App, out: Outcomes, alice: matrix.User, bob: ma
     out.check(high["pin"], f"power 50 reaches m.room.pinned_events 50: “Pin to Conversation” on bob's message "
                            f"({high['actions']})")
     out.check(high["delete"], f"power 50 reaches redact 50: Delete on bob's message ({high['actions']})")
+    # The server's side of that case: alice, at 50, may remove bob's message (done last, over the API).
+    txn = secrets.token_hex(8)
+    redaction = alice.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/redact/{matrix.quote(event)}/{txn}", {})
+    t.note(f"the server accepted alice's redaction of bob's message at power 50 (event {redaction.get('event_id')})")
 
 
 def members_tab_invite(t: Row, app: kit.App) -> bool:
