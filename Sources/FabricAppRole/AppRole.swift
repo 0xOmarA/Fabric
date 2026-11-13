@@ -103,7 +103,7 @@ package enum AppRole {
         WindowScreenWatch.installForProcess()
         let presenter: UserNotificationPresenter
         do {
-            presenter = try UserNotificationPresenter(bundle: .main)
+            presenter = try UserNotificationPresenter(bundle: .main, time: time)
         } catch {
             Log.launch.fault("the app role runs outside an application bundle: \(String(describing: error), privacy: .public)")
             exit(EX_CONFIG)
@@ -121,8 +121,10 @@ package enum AppRole {
         let attention = options.attention.reading()
         let composition = AppComposition(
             parts: .production(
-                recording: recording, frames: frames, time: time, devices: options.devices, paths: paths, browser: options.browser, attention: attention),
-            interval: interval, signIn: options.signIn,
+                recording: recording, frames: frames, time: time, devices: options.devices, paths: paths, browser: options.browser,
+                files: options.files, attention: attention),
+            interval: interval,
+            signIn: options.signIn,
             call: options.call,
             scenario: scenario)
         let interface = AppInterface(composition: composition)

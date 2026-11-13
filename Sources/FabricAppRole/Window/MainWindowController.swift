@@ -322,6 +322,8 @@ package final class MainWindowController: NSWindowController {
         // kept in the window preferences so it comes back after a relaunch.
         let formatting = parts.formatting
         pane = RoomPaneController(timeline: timeline, formatting: formatting)
+        let panels = parts.panels
+        pane.composerSurface.choose = { visual, window, chosen in panels.choose(.openFiles(visual: visual), on: window, chosen: chosen) }
         let threadScheduler = scheduler
         let threadAttention = AttentionPublisher(scheduler: threadScheduler, clock: parts.clock, sink: QuietAttention())
         let pictures = inlineImages
@@ -337,6 +339,7 @@ package final class MainWindowController: NSWindowController {
                     typing: threadTyping, census: census, today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people),
                     reactions: reactions, options: parts.displayOptions))
         }
+        threadCard.composerSurface.choose = pane.composerSurface.choose
         conversationCard = ConversationCardController(pane: pane)
         sideCard = SideCardController(body: inspector)
         shell = ShellRootController(list: sidebar, conversation: conversationCard, right: sideCard, options: parts.displayOptions)

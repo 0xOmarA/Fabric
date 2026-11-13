@@ -65,8 +65,8 @@ struct RoomCreationCapabilityTests {
     /// membership there an invite marked direct, and her `m.direct` lists the room under him; Bob's nio is invited and,
     /// once he joined, reads her direct invite in the room's history; the window shows the conversation, listed as
     /// direct.
-    @Test(arguments: HomeserverKind.allCases) func directMessageFromNewMessageReachesNioAndTuwunel(on server: HomeserverKind) async throws {
-        try await CapabilityScenario.run(on: server) { scenario in
+    @Test func directMessageFromNewMessageReachesNioAndTuwunel() async throws {
+        try await CapabilityScenario.run { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")

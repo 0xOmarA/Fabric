@@ -83,7 +83,7 @@ struct SuiteAttentionTests {
         let pid = ProcessInfo.processInfo.processIdentifier
         let standIn = SuiteAttention(.attended)
         let answer = { (argv: [String], reading: AttentionReading) in
-            SuiteDriverCommands.answer(argv, pid: pid, application: NSApplication.shared, attention: reading).answer
+            SuiteDriverCommands.answer(argv, pid: pid, attention: reading) { NSApplication.shared }.answer
         }
 
         // Act

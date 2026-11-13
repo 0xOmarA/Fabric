@@ -30,7 +30,8 @@ struct DockCompositionTests {
     /// The space the window is scoped to.
     nonisolated static let space = try! RoomId("!space:fabric.test")
 
-    /// Two of three conversations hold a message that notifies, so the badge reads 2 and is set on the tile. The menu
+    /// Two of three group conversations hold a message that notifies and no mention, so the badge is Slack's dot and is
+    /// set on the tile. The menu
     /// lists the conversations with highlight records newest first, one outside the window's space scope included, and
     /// not the newer record of a room whose rule only notifies. With the window closed, Show All Mentions activates
     /// Fabric, brings the window forward and chooses the rail's Mentions tab; on return to Home the space scope is as it
@@ -44,7 +45,7 @@ struct DockCompositionTests {
         }
         let dock = try #require(open.composition.dock)
         let session = open.session
-        await open.scene.settle { dock.badge == .count(2) && dock.accounts.first?.mentions.count == 2 && !session.rail.displayed.isEmpty }
+        await open.scene.settle { dock.badge == .activity && dock.accounts.first?.mentions.count == 2 && !session.rail.displayed.isEmpty }
         let shown = (dock.tile as? RecordedDockTile)?.shown
         session.selectSpace(.one)
         let scoped = session.listModel.filter
@@ -76,7 +77,7 @@ struct DockCompositionTests {
         await open.close()
 
         // Assert
-        #expect(shown?.last == "2")
+        #expect(shown?.last == "•")
         #expect(DockSeeds.titles(menu) == ["[Mentions]", "Room 1", "Room 0", "Show All Mentions", "---", "New Message"])
         #expect(showAll.isEnabled && menu.items.last?.isEnabled == newMessage && newMessage)
         #expect(dock.accounts.map(\.standing) == [.readable])
@@ -221,6 +222,43 @@ struct DockCompositionTests {
         #expect(badge == .count(1))
         #expect(read.badge.count == 3)
         #expect(read.badge.filter { $0 == .invited(.notIgnored) }.count == 1)
+    }
+
+    /// A direct chat (`m.direct`) with three unread messages and a group room with one: the badge counts the direct
+    /// chat's messages, 3, not the rooms, and leaves the group room's message to the dot it would show alone (Slack's
+    /// badge, owner decision 2026-11-12). The store's read marks the direct chat and the group room as such.
+    @Test func dockBadgeCountsDirectMessagesNotGroupActivity() async throws {
+        // Arrange
+        let direct = #"{"\#(AppScene.alice.rawValue)":["!room0:fabric.test"]}"#
+
+        // Act
+        let open = try await OpenWindow.launch(rooms: 2, messages: 0, unreadIn: [1], extra: Self.texts(3, in: "!room0:fabric.test")) { scene, account in
+            try await scene.syncGlobalAccountData(type: "m.direct", content: direct, in: account.key)
+        }
+        let dock = try #require(open.composition.dock)
+        await open.scene.settle { dock.badge != .hidden }
+        let read = try await DockReads.read(user: AppScene.me, account: open.account.key, readers: open.session.surface.readers, locale: DockSeeds.locale)
+        let badge = dock.badge
+        let shown = (dock.tile as? RecordedDockTile)?.shown
+        await open.close()
+
+        // Assert
+        #expect(badge == .count(3))
+        #expect(shown?.last == "3")
+        let conversations = read.badge.compactMap { room -> BadgeConversation? in
+            guard case .joined(let joined) = room else {
+                return nil
+            }
+            return joined.conversation
+        }
+        #expect(conversations.sorted { "\($0)" < "\($1)" } == [.direct, .group])
+    }
+
+    /// `count` text messages from Alice in `room`, a second apart.
+    static func texts(_ count: Int, in room: String) -> [SceneMessage] {
+        (0..<count).map { index in
+            SceneMessage.text("$d\(index):fabric.test", in: try! RoomId(room), body: "direct \(index)", at: 1_700_000_500_000 + Int64(index) * 1_000)
+        }
     }
 
     /// The Not Delivered section lists the conversations whose newest message failed or is blocked, newest failure

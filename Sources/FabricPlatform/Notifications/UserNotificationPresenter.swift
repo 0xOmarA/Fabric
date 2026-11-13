@@ -19,6 +19,10 @@ internal import os
 /// autorelease pool and never kept, so none outlives its call however long the agent runs (PN-S28b's presenter clause,
 /// counted by FabricPlatformTests' weak-reference census).
 ///
+/// An add completes before the center lists the notification, so the delivered list also reports this process's
+/// adds the center has not listed yet, for at most `UnlistedAdds.grace` (`UnlistedAdds`): otherwise a pass in between
+/// reads the notification it just added as dismissed by the user and removes it on the next pass.
+///
 /// The permission is read from `notificationSettings()` at each call, never cached; posting is decided from it, not
 /// from an `add` failure, because macOS completes an add under `denied` without an error (F-PN32). An add the center
 /// refuses as invalid is `refused` (the row is rejected and the lane continues); any other failure is `unavailable`
@@ -33,7 +37,7 @@ internal import os
 /// holds that rule.
 ///
 /// ```swift
-/// let presenter = try UserNotificationPresenter()
+/// let presenter = try UserNotificationPresenter(time: time)
 /// await presenter.registerCategories(vocabulary: vocabulary)
 /// await presenter.install(delegate)
 /// ```
@@ -44,16 +48,21 @@ package actor UserNotificationPresenter: NotificationPresenter {
     package let sounds: NotificationSounds
     /// The bundle's permission, read and asked for over the center.
     private let permission: NotificationPermission
+    /// The clock the adds the center has not listed yet are timed on: the continuous clock of the role's time.
+    private let clock: OpenedClock
+    /// This process's adds the center has not listed yet.
+    private var unlisted = UnlistedAdds()
 
     /// The presenter of the running application bundle (or of `bundle`, which must be the running one), its sounds
-    /// read from that bundle.
-    package init(bundle: Bundle = .main) throws(PresenterSetupError) {
+    /// read from that bundle, timing the adds the center has not listed yet on `time`.
+    package init(bundle: Bundle = .main, time: TimeSource) throws(PresenterSetupError) {
         guard bundle.bundleURL.pathExtension == "app", bundle.bundleIdentifier != nil else {
             throw .notInAnApplicationBundle
         }
         center = UNUserNotificationCenter.current()
         sounds = NotificationSounds(of: bundle)
         permission = NotificationPermission(of: bundle, center: CenterPermission(center))
+        clock = OpenedClock.continuous(of: time)
     }
 
     /// Registers Fabric's categories, titled with `vocabulary`.
@@ -77,14 +86,16 @@ package actor UserNotificationPresenter: NotificationPresenter {
         await permission.request()
     }
 
-    /// Every delivered notification of the bundle with Fabric's identifier format, whichever process added it.
+    /// Every delivered notification of the bundle with Fabric's identifier format, whichever process added it, and this
+    /// process's adds the center has not listed yet (`UnlistedAdds`).
     package func delivered() async throws(PresenterFailure) -> [DeliveredNotification] {
         let center = center
-        return await ExternalWait.wait(on: "notify.center.delivered") { (resumer: TrackedResumer<[DeliveredNotification], Never>) in
+        let listed = await ExternalWait.wait(on: "notify.center.delivered") { (resumer: TrackedResumer<[DeliveredNotification], Never>) in
             center.getDeliveredNotifications { notifications in
                 resumer.resume(returning: autoreleasepool { Self.fabricEntries(of: notifications.map(\.request)) })
             }
         }
+        return unlisted.merged(with: listed, at: clock.now)
     }
 
     /// The delivered notifications with Fabric's identifier format among the requests of the center's delivered
@@ -110,8 +121,15 @@ package actor UserNotificationPresenter: NotificationPresenter {
         }
     }
 
-    /// Adds `request`, replacing a delivered notification with the same identifier.
+    /// Adds `request`, replacing a delivered notification with the same identifier, and reports it as delivered until
+    /// the center lists it.
     package func add(_ request: PresenterRequest) async throws(PresenterFailure) {
+        try await addToCenter(request)
+        unlisted.added(DeliveredNotification(identifier: request.identifier, marker: request.marker), at: clock.now)
+    }
+
+    /// Gives `request` to the center.
+    private func addToCenter(_ request: PresenterRequest) async throws(PresenterFailure) {
         let notification = Self.notificationRequest(for: request, sounds: sounds)
         let center = center
         try await ExternalWait.wait(on: "notify.center.add") { (resumer: TrackedResumer<Void, PresenterFailure>) in
@@ -128,11 +146,31 @@ package actor UserNotificationPresenter: NotificationPresenter {
         }
     }
 
+    /// How often `awaitListing()` reads the delivered list while adds wait to be listed.
+    static let listingPoll: Duration = .milliseconds(50)
+
+    /// Returns once the center lists every add of this process (or the grace of `UnlistedAdds` has passed for it), or
+    /// when the calling task is cancelled, reading the delivered list every `listingPoll`.
+    package func awaitListing() async {
+        while unlisted.count > 0 {
+            _ = try? await delivered()
+            guard unlisted.count > 0 else {
+                return
+            }
+            do {
+                try await clock.sleep(for: Self.listingPoll)
+            } catch {
+                return
+            }
+        }
+    }
+
     /// Removes delivered notifications by identifier.
     package func remove(_ identifiers: [NotificationIdentifier]) async {
         guard !identifiers.isEmpty else {
             return
         }
+        unlisted.removed(identifiers)
         center.removeDeliveredNotifications(withIdentifiers: identifiers.map(\.rawValue))
     }
 }

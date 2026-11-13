@@ -1,6 +1,7 @@
 package import FabricAccount
 package import FabricCore
 package import FabricPlatform
+package import FabricUI
 package import Foundation
 
 /// The test-suite settings the app role honours after dispatch (backbone 1.4.1 "Test-suite arguments"), read only in a
@@ -19,11 +20,15 @@ package import Foundation
 /// | `--perf-owner-present` (argument, ES-B11) | the owner is at the Mac: `app.idleCPU` may bring the app to the front and send its window to the Dock; without it the scenario refuses to run on screen |
 /// | `--self-test webrtc` (argument, ES-S2) | create a WebRTC peer connection, report and exit |
 /// | `--self-test media` (argument, CR-W12-88) | decode the bundled ring sound and render it offline with sound, report and exit |
+/// | `--self-test delivered-notifications` (argument) | report every notification Notification Center holds for the bundle, with its text, and exit |
+/// | `--self-test remove-notifications` (argument) | remove every delivered and pending notification of the bundle, report what is left, and exit |
 /// | `FABRIC_SIGN_IN_SERVER=<server>` (environment, ES-S1) | with no account, the sign-in form looks up `<server>` and starts its OAuth sign-in in the system browser sheet, where the owner continues |
 /// | `FABRIC_SUITE_BROWSER=loopback`, `FABRIC_SUITE_BROWSER_ACCOUNT=<sub>` (environment) | sign-in opens the loopback browser (`AppBrowser.loopback`) instead of the system browser session: loopback addresses only, continuing as the stand-in provider's account `<sub>` |
 /// | `FABRIC_SUITE_CALL=<room ID>` (environment, ES-S5) | once the runtime runs, the shown account places a voice call in that room as soon as it is a one-to-one room |
+/// | `FABRIC_SUITE_ATTENTION=attended\|idle` (environment, with `FABRIC_DATA_ROOT`) | a stand-in person replaces the window, session and input facts: `attended` as someone looking at the main window (active, key, recent input), `idle` as nobody; the driver's socket switches it while the app runs (`SuiteAttentionChoice`) |
 /// | `FABRIC_SUITE_FRAMES=timer` (environment) | the window's frames come from a 60 Hz timer (`TimerFrameSource`) instead of its display link, so it updates whether or not a display shows it; any other value keeps the display link |
 /// | `FABRIC_SUITE_DRIVER=<socket>` (environment, with `FABRIC_DATA_ROOT`) | the acceptance driver's in-app backend listens on that Unix socket, a path inside the data root (`SuiteDriverChoice`) |
+/// | `FABRIC_SUITE_CHOOSE=<folder>` (environment) | no open or save panel: an open request answers the folder's files sorted by name, a save request the folder with the suggested name (`FilePanels.folder`) |
 ///
 /// None is role-like, so `LaunchRole.parse` ignores them. The activation argument (`--activation <seq>`, PN 1.8.7) is
 /// not a suite setting: every bundle reads it (`ActivationArgument`). A suite bundle also plays and captures through
@@ -67,6 +72,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package let frames: SuiteFramesChoice
     /// Whether the acceptance driver's in-app backend listens, and where.
     package let driver: SuiteDriverChoice
+    /// Where requests for a file are answered: AppKit's panels, or a suite's folder.
+    package let files: FileChoiceSource
     /// Whether a stand-in replaces the window, session and input facts (`FABRIC_SUITE_ATTENTION`, `SuiteAttentionChoice`).
     package let attention: SuiteAttentionChoice
 
@@ -81,9 +88,11 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         root: AppDataRoot, keychain: AppKeychainChoice, registration: AgentRegistrationChoice, report: SuiteReportChoice, scenario: PerfScenarioChoice,
         selfTest: SelfTestChoice, signIn: SuiteSignInChoice, call: SuiteCallChoice, devices: AppDevices,
         attendance: PerfAttendance = .unattended, agentJob: AgentJobChoice = .bundleItem, browser: AppBrowser = .system,
-        frames: SuiteFramesChoice = .display, driver: SuiteDriverChoice = .none, attention: SuiteAttentionChoice = .observed
+        frames: SuiteFramesChoice = .display, driver: SuiteDriverChoice = .none, files: FileChoiceSource = .panels,
+        attention: SuiteAttentionChoice = .observed
     ) {
         self.attention = attention
+        self.files = files
         self.root = root
         self.keychain = keychain
         self.registration = registration
@@ -160,9 +169,9 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         let frames: SuiteFramesChoice = environment[SuiteFramesChoice.variable] == SuiteFramesChoice.timerValue ? .timer : .display
         return AppLaunchOptions(
             root: root, keychain: keychain, registration: registration, report: report, scenario: scenario, selfTest: selfTest(in: arguments),
-            signIn: signIn, call: call, devices: .silent, attendance: attendance, agentJob: agentJob, browser: browser, frames: frames,
-            driver: SuiteDriverChoice(environment[SuiteDriverChoice.variable], root: root),
-            attention: SuiteAttentionChoice(environment[SuiteAttendance.variable], root: root))
+            signIn: signIn, call: call, devices: .silent, attendance: attendance, agentJob: agentJob, browser: browser,
+            frames: frames, driver: SuiteDriverChoice(environment[SuiteDriverChoice.variable], root: root),
+            files: files(in: environment), attention: SuiteAttentionChoice(environment[SuiteAttendance.variable], root: root))
     }
 
     /// The data root's paths.
@@ -202,11 +211,22 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         return .scenario(name: name, root: URL(filePath: root, directoryHint: .isDirectory))
     }
 
+    /// Where a suite bundle's requests for a file are answered: the absolute folder `FABRIC_SUITE_CHOOSE` names, else the
+    /// panels.
+    private static func files(in environment: [String: String]) -> FileChoiceSource {
+        switch environment[FileChoiceSource.variable] {
+        case .some(let path) where path.hasPrefix("/"): .folder(URL(filePath: path, directoryHint: .isDirectory))
+        case .some, .none: .panels
+        }
+    }
+
     /// The self-test `--self-test <case>` names.
     private static func selfTest(in arguments: [String]) -> SelfTestChoice {
         switch value(after: "--self-test", in: arguments) {
         case "webrtc": .webrtc
         case "media": .media
+        case "delivered-notifications": .deliveredNotifications
+        case "remove-notifications": .removeNotifications
         case .some, .none: .none
         }
     }
@@ -360,4 +380,16 @@ nonisolated package enum SelfTestChoice: Sendable, Equatable {
     /// Decode the bundled ring sound and render it through an offline `AVAudioEngine`, report, exit: media playback in
     /// the hardened bundle, with no device opened.
     case media
+    /// Report every notification Notification Center holds for the bundle, with its text, exit: what a check of the real
+    /// app reads of what macOS delivered.
+    case deliveredNotifications
+    /// Remove every delivered and pending notification of the bundle, report what the center still lists, exit: how a
+    /// check of the real app takes away what it caused.
+    case removeNotifications
+}
+
+/// The suite setting that picks the source.
+nonisolated extension FileChoiceSource {
+    /// The environment variable that names a suite bundle's folder.
+    package static let variable = "FABRIC_SUITE_CHOOSE"
 }

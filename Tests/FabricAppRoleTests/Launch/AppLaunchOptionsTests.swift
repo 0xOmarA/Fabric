@@ -156,6 +156,25 @@ struct AppLaunchOptionsTests {
         #expect(production.selfTest == .none)
     }
 
+    /// A suite bundle reads `--self-test delivered-notifications` and `--self-test remove-notifications` as the
+    /// notification self-tests the acceptance runner reads and empties Notification Center with, and a production bundle
+    /// ignores both.
+    @Test func suiteBundleReadsTheNotificationSelfTestsAndProductionIgnoresThem() {
+        // Arrange
+        let names = ["delivered-notifications", "remove-notifications"]
+
+        // Act
+        let suite = names.map { AppLaunchOptions.suite(arguments: ["Fabric", "--self-test", $0], environment: [:], benchmarks: .excluded).selfTest }
+        let production = names.map {
+            AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric", "--self-test", $0], environment: [:], benchmarks: .excluded)
+                .selfTest
+        }
+
+        // Assert
+        #expect(suite == [.deliveredNotifications, .removeNotifications])
+        #expect(production == [.none, .none])
+    }
+
     /// The benchmark scenario needs both arguments and a bench build; its seeded root becomes the data root.
     @Test(arguments: [BenchmarkSupport.included, .excluded])
     func perfScenarioNeedsABenchBuildAndUsesItsSeededRoot(benchmarks: BenchmarkSupport) {

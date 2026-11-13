@@ -14,20 +14,32 @@ package struct TimeSource: Sendable {
     /// The tracked tasks of the process (CR-W13-19): `.untracked` with the system clocks, a tracked activity with a
     /// manual test clock, whose `advance` returns once it is quiescent.
     package let activity: Activity
+    /// The Mac's own wall clock, read only where the homeserver's clock is unknown and something the user asked for
+    /// must not wait for it (`MacClock`).
+    package let mac: MacClock
     /// The continuous clock read as `ContinuousClock` instants.
     private let continuousReading: ContinuousReading
 
-    /// A source over the given clocks whose tasks are counted by `activity`.
-    package init(continuous: any Clock<Duration>, suspending: any Clock<Duration>, activity: Activity) {
+    /// A source over the given clocks whose tasks are counted by `activity`, with `mac` as the Mac's clock.
+    package init(continuous: any Clock<Duration>, suspending: any Clock<Duration>, activity: Activity, mac: MacClock) {
         self.continuous = continuous
         self.suspending = suspending
         self.activity = activity
+        self.mac = mac
         continuousReading = ContinuousReading(continuous)
+    }
+
+    /// A source over the given clocks whose Mac clock reads `MacClock.reference` when the source is made and moves
+    /// with `continuous`: a source built by a test or a tool, which never reads the real wall clock.
+    package init(continuous: any Clock<Duration>, suspending: any Clock<Duration>, activity: Activity) {
+        self.init(
+            continuous: continuous, suspending: suspending, activity: activity,
+            mac: MacClock.following(continuous, from: MacClock.reference))
     }
 
     /// The system clocks; nothing is tracked.
     package static let system = TimeSource(
-        continuous: ContinuousClock(), suspending: SuspendingClock(), activity: .untracked)
+        continuous: ContinuousClock(), suspending: SuspendingClock(), activity: .untracked, mac: .system)
 
     /// The continuous clock's current reading as a `ContinuousClock` instant (CR-W6-4): the instant that stamps
     /// `Received.receivedAt`, `CommitContext.now` and attention facts, so arrival classification, the 120 s rules
@@ -35,6 +47,49 @@ package struct TimeSource: Sendable {
     /// `ContinuousClock.now` for the system clocks.
     package var continuousNow: ContinuousClock.Instant {
         continuousReading.now
+    }
+}
+
+/// The Mac's wall clock as an instant on the homeserver's scale (milliseconds since the Unix epoch).
+///
+/// Nothing decides on it while the homeserver's clock is known (Law 14): the homeserver's `Date` sets every persisted
+/// deadline. It stands in only where no response gave a readable `Date` (a proxy that drops or doubles the header), so
+/// that a send or a verification the user asked for never waits for a server clock that will not come
+/// (`ObservedHomeserverClock`). Production reads the system's realtime clock; a test's clock follows its manual
+/// continuous clock from an instant it chooses.
+///
+/// ```swift
+/// let mac = MacClock.following(manual.continuous, from: MacClock.reference.advanced(by: .seconds(86_400)))
+/// let now = time.mac.now()
+/// ```
+package struct MacClock: Sendable {
+    /// Produces the current reading.
+    private let read: @Sendable () -> ServerInstant
+
+    /// A clock answering `read`.
+    package init(reading read: @escaping @Sendable () -> ServerInstant) {
+        self.read = read
+    }
+
+    /// The system's realtime clock, to the millisecond.
+    package static let system = MacClock {
+        ServerInstant(milliseconds: Int64(clamping: clock_gettime_nsec_np(CLOCK_REALTIME) / 1_000_000))
+    }
+
+    /// The instant a test's Mac clock starts at unless it chooses another: 2026-10-26 09:00:00 UTC, the start of
+    /// `MemoryHomeserver`'s clock.
+    package static let reference = ServerInstant(milliseconds: 1_793_005_200_000)
+
+    /// A clock reading `start` now and moving with `clock`.
+    package static func following(_ clock: any Clock<Duration>, from start: ServerInstant) -> MacClock {
+        let reading = ContinuousReading(clock)
+        let origin = reading.now
+        return MacClock { start.advanced(by: origin.duration(to: reading.now)) }
+    }
+
+    /// The Mac's time now.
+    package func now() -> ServerInstant {
+        read()
     }
 }
 

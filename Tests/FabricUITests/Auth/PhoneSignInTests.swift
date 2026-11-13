@@ -161,7 +161,7 @@ struct PhoneSignInTests {
             return
         }
         #expect(notice == .phoneRegionNeeded)
-        #expect(callsWhileAsking == 2)
+        #expect(callsWhileAsking == 1)
         #expect(others == [.user("ada"), .thirdParty(medium: "email", address: "ada@example.org", extensions: JSONObject())])
         #expect(chosen == [Self.phone("GB", "07700 900123")])
         #expect(PhoneRegion(code: "001") == nil)

@@ -13,8 +13,8 @@ struct SetupPagesTests {
     /// The context of a method page reached from step 1 with a server address.
     nonisolated static let named = SetupContext(serverName: "example.org", values: [.server: "example.org"])
 
-    /// A legacy server with every method: the password, two identity providers and sign-in codes, its reset and
-    /// registration probes answered with an offer.
+    /// A legacy server with every method: the password (with its reset), two identity providers and sign-in codes,
+    /// its registration probe answered with an offer.
     nonisolated static func everyMethod() -> SignInOptions {
         SignInOptions(
             AuthFixtures.legacyProfile([
@@ -22,7 +22,7 @@ struct SetupPagesTests {
                 LoginFlow(type: .sso, identityProviders: [IdentityProvider(id: "github", name: UserText("GitHub")), IdentityProvider(id: "gitlab", name: UserText("GitLab"))]),
                 LoginFlow(type: .token, getLoginToken: true),
             ])
-        ).applying(.offered(.email), gaveUp: false).applying(registration: .offered(RegistrationOffer(flows: [])), gaveUp: false)
+        ).applying(registration: .offered(RegistrationOffer(flows: [])), gaveUp: false)
     }
 
     /// The kind of each part, in order, so a test reads the page's order at a glance.
@@ -694,12 +694,13 @@ struct SetupPagesTests {
             ]), "\(labels)")
     }
 
-    /// When both probes gave up, "example.org didn't answer. Go back and continue to try again." is drawn once, under
-    /// Create Account…, and both disabled links take it as their hint.
+    /// When the registration probe gave up, "example.org didn't answer. Go back and continue to try again." is drawn
+    /// once, under Create Account…, which takes it as its hint; Forgot Password? stays enabled, since it waits for no
+    /// probe.
     @Test func gaveUpLineIsDrawnOnceUnderCreateAccount() {
         // Arrange
         let gaveUp = SignInOptions(AuthFixtures.legacyProfile([LoginFlow(type: .password)]))
-            .applying(.temporary(.unavailable), gaveUp: true).applying(registration: .temporary(.unavailable), gaveUp: true)
+            .applying(registration: .temporary(.unavailable), gaveUp: true)
         let sentence = SetupCopy.didNotAnswer("example.org")
 
         // Act
@@ -710,13 +711,14 @@ struct SetupPagesTests {
         #expect(kinds.filter { $0 == "line:\(sentence)" }.count == 1)
         let index = kinds.firstIndex(of: "line:\(sentence)") ?? 0
         #expect(index > 0 && kinds[index - 1].hasPrefix("create:"))
-        let hints = page.parts.compactMap { part -> String? in
+        let links = page.parts.compactMap { part -> SetupLink? in
             switch part {
-            case .trailingLink(let link), .createAccount(let link, _): link.hint
+            case .trailingLink(let link), .createAccount(let link, _): link
             default: nil
             }
         }
-        #expect(hints == [sentence, sentence])
+        #expect(links.map(\.hint) == [nil, sentence])
+        #expect(links.map(\.isEnabled) == [true, false])
     }
 
     /// Try Again is drawn under a failure the same request can mend only when the window knows the attempt it repeats.

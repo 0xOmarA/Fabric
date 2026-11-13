@@ -48,14 +48,17 @@ package enum SuiteDriverCommands {
     /// The deepest walk.
     static let defaultDepth = 60
 
-    /// Answers `argv` (the driver's arguments after `--in-app <socket>`) for the process `pid`, over `application` and the
-    /// process's attention reading `attention`.
-    package static func answer(_ argv: [String], pid: pid_t, application: NSApplication, attention: AttentionReading = .observed) -> Outcome {
+    /// Answers `argv` (the driver's arguments after `--in-app <socket>`) for the process `pid`, over the application
+    /// `app` gives, which it asks for only once the request names this process, and the process's attention reading
+    /// `attention`.
+    package static func answer(
+        _ argv: [String], pid: pid_t, attention: AttentionReading = .observed, application app: () -> NSApplication
+    ) -> Outcome {
         guard let command = argv.first else {
             return Outcome(answer: .failed(64, "usage: axdrive --in-app <socket> tree|find|press|action|set|focus|select|menu|onscreen|windows ..."), then: nil)
         }
         if command == "windows" {
-            return Outcome(answer: windows(of: application, pid: pid), then: nil)
+            return Outcome(answer: windows(of: app(), pid: pid), then: nil)
         }
         guard argv.count >= 2, let asked = pid_t(argv[1]) else {
             return Outcome(answer: .failed(64, "usage: axdrive \(command) <pid> ..."), then: nil)
@@ -64,6 +67,7 @@ package enum SuiteDriverCommands {
             return Outcome(answer: .failed(64, "this socket answers for pid \(pid), not \(asked)"), then: nil)
         }
         let rest = Array(argv.dropFirst(2))
+        let application = app()
         switch command {
         case "tree":
             let depth = rest.first.flatMap { Int($0) } ?? defaultDepth

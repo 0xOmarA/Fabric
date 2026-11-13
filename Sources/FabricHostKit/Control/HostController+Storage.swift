@@ -35,7 +35,7 @@ extension HostController {
         let policy = CompactionPolicy.standard.lowered(
             keptNewestEvents: Int(clamping: kept), evictableRooms: everyRoom ? .every : CompactionPolicy.standard.evictableRooms, budget: .fixed(budget))
         let job = AccountCompaction.job(
-            account: parts.own.user, decryption: parts.decryption, clock: ObservedHomeserverClock(continuous: environment.time.source.continuous),
+            account: parts.own.user, decryption: parts.decryption, clock: ObservedHomeserverClock(time: environment.time.source),
             checkpointer: WALCheckpointer(writer: owner.writer, profile: ConnectionProfile(.host), census: environment.runtime.resources),
             policy: policy)
         var chunks = 0

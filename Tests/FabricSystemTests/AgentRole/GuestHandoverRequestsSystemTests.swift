@@ -95,9 +95,6 @@ struct GuestHandover {
         rig.server.answerAlways(
             RequestPattern(.get, "/.well-known/matrix/client"), with: .response(.matrixError(status: 404, errcode: "M_NOT_FOUND", message: "none")))
         rig.server.answerAlways(RequestPattern(.get, "/_matrix/client/v3/login"), with: .response(.ok(["flows": [["type": "m.login.password"]]])))
-        rig.server.answerAlways(
-            RequestPattern(.post, "/_matrix/client/v3/account/password"),
-            with: .response(.matrixError(status: 503, errcode: "M_UNKNOWN", message: "Temporarily unavailable")))
         let oracle = try GuestAccessOracle(specRoot: HarnessEnvironment.current.specDirectory.deletingLastPathComponent())
         rig.model.setGuestGate(.strict(oracle, advertising: advertised))
         let app = try await rig.launch(.app)

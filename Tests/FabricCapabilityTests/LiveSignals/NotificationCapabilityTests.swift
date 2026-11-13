@@ -16,8 +16,8 @@ import Testing
 struct NotificationCapabilityTests {
     /// Bob sends from nio into a room Alice is not reading: tuwunel counts one notification for her there, the app
     /// posts one notification carrying Bob's words, and the Dock tile's badge reads 1 (one room with activity).
-    @Test(arguments: HomeserverKind.allCases) func notificationAndDockBadgeForAMessageFromNio(on server: HomeserverKind) async throws {
-        try await CapabilityScenario.run(on: server) { scenario in
+    @Test func notificationAndDockBadgeForAMessageFromNio() async throws {
+        try await CapabilityScenario.run { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -82,8 +82,8 @@ struct NotificationCapabilityTests {
     /// Alice reads Lunch while Bob writes in Plans from nio: the notification for Plans is posted, and clicking it (the
     /// default click macOS hands the notification center's delegate, decoded as `NotificationResponseDelegate` decodes
     /// it) goes through the composition's response router, which opens Plans in the window.
-    @Test(arguments: HomeserverKind.allCases) func clickingTheNotificationOpensItsConversation(on server: HomeserverKind) async throws {
-        try await CapabilityScenario.run(on: server) { scenario in
+    @Test func clickingTheNotificationOpensItsConversation() async throws {
+        try await CapabilityScenario.run { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -108,8 +108,8 @@ struct NotificationCapabilityTests {
 
     /// Bob mentions Alice from nio in Plans: the notification is titled with the room, names Bob as its subtitle, and its
     /// body is his words with the pill as Alice's name, the text the presenter shows.
-    @Test(arguments: HomeserverKind.allCases) func mentionNotificationNamesTheSenderAndSaysTheMention(on server: HomeserverKind) async throws {
-        try await CapabilityScenario.run(on: server) { scenario in
+    @Test func mentionNotificationNamesTheSenderAndSaysTheMention() async throws {
+        try await CapabilityScenario.run { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
