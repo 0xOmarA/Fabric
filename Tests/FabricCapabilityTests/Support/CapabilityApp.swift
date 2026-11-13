@@ -157,7 +157,7 @@ final class CapabilityApp {
             activator: RecordedActivations(), recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource),
             locale: Locale(identifier: "en_US_POSIX"), webSessions: browser, prompts: prompts, preferences: MemoryWindowPreferences(),
             calls: calls, systemSettings: RecordedSettingsPanes(), timeZone: SystemTimeZone(center: NotificationCenter(), current: { .gmt }),
-            appActivity: ActiveApplication(), poster: announcements, agentHelperPath: Self.agentHelperPath,
+            appActivity: ActiveApplication(), poster: announcements, screenReader: VoiceOverRunning(), agentHelperPath: Self.agentHelperPath,
             displayOptions: .fixed(display), sounds: SilentAlertSounds(), capture: .silent())
         self.parts = parts
         let composition = AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none)

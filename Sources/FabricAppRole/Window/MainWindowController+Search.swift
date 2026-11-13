@@ -167,6 +167,8 @@ extension MainWindowController {
         }
         results.server = reach
         results.poster = parts.poster
+        results.screenReader = parts.screenReader
+        results.clock = parts.clock
         results.online = { [weak session] in
             session?.listModel.freshness != .offline
         }
