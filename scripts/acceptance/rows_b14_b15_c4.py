@@ -52,19 +52,15 @@ def under(app: App, parent: Dict[str, Any], role: str, exact: str) -> Optional[D
 
 
 def preview_sheet(app: App, name: str) -> Optional[Dict[str, Any]]:
-    """The room preview in front: a sheet holding the room's name and its "Recent messages" list. The app titles the
-    preview's window "Conversation Preview", but its form sheets hide their title bar and Accessibility then reports the
-    sheet with no name, so the sheet is known by what it shows (as the design draws it: the room's name, topic, member
-    count, recent messages, Join or Ask to Join)."""
+    """The room preview in front: the sheet VoiceOver announces as “Conversation Preview”, showing the room's name."""
     tree = app.tree()
-    sheet = next((n for n in tree if n["role"] == "AXSheet"), None)
+    sheet = next((n for n in tree if n["role"] == "AXSheet"
+                  and "Conversation Preview" in (plain(n.get("title")), plain(n.get("description")))), None)
     if sheet is None:
         return None
     inside = [n for n in tree if n["path"].startswith(sheet["path"] + "/")]
     named = any(name in plain(n.get(key)) for n in inside for key in ("title", "description", "value"))
-    recent = any(n["role"] == "AXList" and "Recent messages" in (plain(n.get("title")), plain(n.get("description")))
-                 for n in inside)
-    return sheet if named and recent else None
+    return sheet if named else None
 
 
 def row_named(app: App, name: str) -> Optional[Dict[str, Any]]:
@@ -191,7 +187,7 @@ def b15(t: Row) -> None:
 
     def preview(join: Dict[str, Any]) -> None:
         """The preview sheet in front: bob's message shows while alice is not in the room; Join joins her."""
-        t.wait(f"the preview of “{alpha_name}” (a sheet with its name and its recent messages)",
+        t.wait(f"the preview of “{alpha_name}” (the sheet named “Conversation Preview”, showing the room's name)",
                lambda: preview_sheet(app, alpha_name), 60)
         message = t.wait(f"bob's message “{said}” in the preview", lambda: find_label(app, said), 60)
         t.check(bob.membership(alpha, alice.user_id) is None,

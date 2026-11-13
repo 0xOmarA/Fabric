@@ -13,6 +13,10 @@ permission the owner grants it once), one run at a time machine-wide, announced 
 and the instance's launchd job. No bundle is ever made under the owner's identities `app.fabric.mac` and
 `app.fabric.mac.dev`.
 
+Every copy, that one too, is compiled as the tests channel (`scripts/bundle.sh --suite`): its app and agent log under
+`SUBSYSTEM` (`app.fabric.mac.tests`), never under a real identity's subsystem: rows read their own entries under
+`kit.SUBSYSTEM`, and the owner's exported logs hold none of them.
+
 Nothing here can run the real app by accident: `Row.launch` starts only the row's own copy of a bundle assembled with
 `--suite gui` (whose roles honour the data root, keychain run and agent label below and ignore them otherwise), on a
 data root inside the instance folder, with the agent as the instance's launchd job, never the login item; it refuses
@@ -72,6 +76,16 @@ OWNER_IDENTITIES = ("app.fabric.mac", "app.fabric.mac.dev")
 PERMISSION_ANSWER_SECONDS = 1800
 # A text only an executable with the permission self-tests contains (`AppLaunchOptions.selfTest(in:)`).
 PERMISSION_SELF_TEST_MARK = b"request-notification-permission"
+# The tests channel's entry of Packaging/Identity.plist, which every suite bundle is named by and compiled as: its
+# identifier is the log and signpost subsystem of every row's app and agent, the notification identity's included.
+with open(REPO / "Packaging" / "Identity.plist", "rb") as _identity:
+    _TESTS_ENTRY = plistlib.load(_identity)["Bundles"]["tests"]
+SUBSYSTEM: str = _TESTS_ENTRY["BundleIdentifier"]
+# The `Info.plist` key in which `scripts/bundle.sh` records the channel a suite bundle was compiled as, and the value
+# every bundle the runner launches must carry. A bundle without it was assembled before the tests channel, as the
+# development channel, and logs under the owner's subsystem.
+BUILD_CHANNEL_KEY = "FabricBuildChannel"
+TESTS_CHANNEL = "tests"
 PARALLEL_PREFIX = "app.fabric.mac.acceptance."
 SUITE = "gui"
 CHANNEL_ROOTS = [Path.home() / "Library" / "Application Support" / name for name in ("Fabric", "Fabric Dev")]
@@ -252,6 +266,8 @@ class Instance:
         self._lock: Optional[int] = None
         # The runner of the instance's `launchctl` commands, from `acquire` to `release` (`LaunchdRunner`).
         self.launchd: Optional[LaunchdRunner] = None
+        # What boots out the instance's agent job if this runner ends without its clean-up (`InstanceGuard`).
+        self.guard: Optional[InstanceGuard] = None
 
     def acquire(self) -> None:
         SCRATCH.mkdir(parents=True, exist_ok=True)
@@ -269,6 +285,7 @@ class Instance:
         self.sweep()
         self.folder.mkdir(parents=True, exist_ok=True)
         self.launchd = LaunchdRunner(self).start()
+        self.guard = InstanceGuard(self).start()
 
     def sweep(self) -> None:
         """Removes what an earlier run of this number left behind (killed before its clean-up)."""
@@ -280,6 +297,9 @@ class Instance:
             shutil.rmtree(guarded_folder(self.folder), ignore_errors=True)
 
     def release(self, keep: bool) -> None:
+        if self.guard is not None:
+            self.guard.stop()
+            self.guard = None
         if self.launchd is not None:
             self.launchd.stop()
             self.launchd = None
@@ -766,6 +786,75 @@ class LaunchdRunner:
         return ""
 
 
+# An instance's agent job label, the one thing an `InstanceGuard` acts on.
+INSTANCE_LABEL = re.compile(r"app\.fabric\.acceptance\.[0-9]+\.agent")
+# Seconds between an `InstanceGuard`'s looks at the runner and its token.
+GUARD_POLL = "0.2"
+# The guard's whole program, run by /bin/sh with its arguments as $1 to $4 (never as code): the runner's pid, the label,
+# the token file and the token. While the token file holds the token and the pid is the same process (its start time
+# unchanged) it waits; when the token changes (the runner released the instance, or the instance's next run took it)
+# it exits; when the runner is gone it boots out the label once and exits. It signals nothing.
+GUARD_SCRIPT = (
+    'started="$(/bin/ps -o lstart= -p "$1" 2>/dev/null)"; [ -n "$started" ] || exit 0; '
+    'while :; do '
+    '[ "$(/bin/cat "$3" 2>/dev/null)" = "$4" ] || exit 0; '
+    '[ "$(/bin/ps -o lstart= -p "$1" 2>/dev/null)" = "$started" ] || break; '
+    '/bin/sleep ' + GUARD_POLL + '; '
+    'done; '
+    '[ "$(/bin/cat "$3" 2>/dev/null)" = "$4" ] || exit 0; '
+    'exec /bin/launchctl bootout "gui/$(/usr/bin/id -u)/$2"'
+)
+
+
+class InstanceGuard:
+    """Boots out the instance's agent job when this runner ends without its clean-up (SIGKILL, a crash), so the job
+    never outlives the run: a job left running is the one way a run can still make macOS present its
+    background-activity notice, for the runner's own host app if that app then quits.
+
+    `start` runs `GUARD_SCRIPT` in a session of its own, so the end of the runner or its process group does not end it.
+    The label is built from the instance number and checked against `INSTANCE_LABEL` first; the only other inputs are
+    the runner's pid, which it only watches, and a token file beside the instance lock with a fresh token, which it
+    only reads. `stop` (the runner's release) and the instance's next `acquire` replace the token, and the guard then
+    exits without acting."""
+
+    def __init__(self, instance: "Instance"):
+        self.label = instance.label
+        self.token_file = SCRATCH / f"{instance.number}.guard"
+        self.token = secrets.token_hex(8)
+        self.process: Optional[subprocess.Popen] = None
+
+    def start(self) -> "InstanceGuard":
+        if not INSTANCE_LABEL.fullmatch(self.label):
+            raise SetupError(f"refusing to guard {self.label!r}: not an instance's agent label")
+        self.token_file.write_text(self.token)
+        self.process = subprocess.Popen(["/bin/sh", "-c", GUARD_SCRIPT, "instance-guard", str(os.getpid()), self.label,
+                                         str(self.token_file), self.token], stdin=subprocess.DEVNULL,
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return self
+
+    def stop(self) -> None:
+        """Replaces the token, so the guard exits without acting at its next look."""
+        try:
+            if self.token_file.read_text() == self.token:
+                self.token_file.write_text("released")
+        except OSError:
+            pass
+
+
+def install_stop_signals() -> None:
+    """Makes SIGTERM (the machine limiter's end of a job at its time limit or on cancel) and SIGHUP end the runner as
+    Ctrl-C does: `KeyboardInterrupt`, whose handling runs the row's clean-up and releases the instance. Once one of
+    them arrived, SIGTERM, SIGHUP and SIGINT are ignored, so a second one does not cut the clean-up short."""
+
+    def stop(number: int, _frame: Any) -> None:
+        for name in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+            signal.signal(name, signal.SIG_IGN)
+        raise KeyboardInterrupt(f"signal {number}")
+
+    for name in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        signal.signal(name, stop)
+
+
 # MARK: Bundles
 
 
@@ -812,12 +901,12 @@ SHARED = f"{PARALLEL_PREFIX}shared"
 
 
 def shared_identity_plist() -> Path:
-    """Packaging/Identity.plist with the development bundle identifier replaced by `SHARED`, for `bundle.sh
-    --identity-plist`: the build still compiles the development channel, signs with the same identity and keeps the
-    display name, but the assembled bundle and its agent plist name `SHARED`."""
+    """Packaging/Identity.plist with the tests channel's bundle identifier replaced by `SHARED`, for `bundle.sh
+    --identity-plist`: the build still compiles the tests channel, signs with the same identity and keeps the display
+    name, but the assembled bundle and its agent plist name `SHARED`."""
     with open(REPO / "Packaging" / "Identity.plist", "rb") as handle:
         values = plistlib.load(handle)
-    values["Bundles"]["development"]["BundleIdentifier"] = SHARED
+    values["Bundles"]["tests"]["BundleIdentifier"] = SHARED
     WORK.mkdir(parents=True, exist_ok=True)
     path = WORK / "shared-identity.plist"
     with open(path, "wb") as handle:
@@ -866,6 +955,12 @@ def build_shared(skip_build: bool, configuration: str = "debug") -> Path:
         raise SetupError(f"{shared} was not assembled with --suite {SUITE}; refusing it")
     if plist_value(shared, "CFBundleIdentifier") != SHARED:
         raise SetupError(f"{shared} is not under {SHARED}; assemble it again without --no-build")
+    compiled = plist_value(shared, BUILD_CHANNEL_KEY)
+    if compiled != TESTS_CHANNEL:
+        found = f"its Info.plist has no {BUILD_CHANNEL_KEY}" if compiled is None else f"{BUILD_CHANNEL_KEY} is {compiled!r}"
+        raise SetupError(f"{shared} was not compiled as the tests channel ({found}): it was assembled by an older "
+                         "checkout and would log under the owner's subsystem app.fabric.mac.dev; run again without "
+                         "--no-build to assemble it from this checkout")
     return shared
 
 
@@ -930,16 +1025,23 @@ def clear_defaults(identity: str) -> None:
 def install_notify_identity(source: Path) -> Path:
     """The test identity's bundle at its one fixed path, its contents replaced in place from `source` when `source` is
     another build: signed under `NOTIFYING`, shown as `NOTIFY_NAME`, never unregistered and never deleted, so macOS keeps
-    one app and its notification permission. Called only while the notification turn is held."""
+    one app and its notification permission. Compiled as the tests channel like every copy (`source` is the shared app,
+    which `build_shared` admits only so), so it logs under `SUBSYSTEM`; a bundle at the path that is not (one an older
+    runner installed, compiled as the development channel) is replaced in place like another build, which keeps the
+    identifier, the name, the path and so the permission. Called only while the notification turn is held."""
     target = NOTIFY_BUNDLE
     if target.exists() and plist_value(target, "FabricBuildID") == plist_value(source, "FabricBuildID") \
-            and plist_value(target, "CFBundleIdentifier") == NOTIFYING:
+            and plist_value(target, "CFBundleIdentifier") == NOTIFYING \
+            and plist_value(target, BUILD_CHANNEL_KEY) == TESTS_CHANNEL:
         return target
     if not supports_permission_self_tests(source):
         # A checkout that took develop's runner folder but not its app would put an app without the permission
         # self-tests at the fixed path: every notification row and the owner's step would then fail on it.
         raise SetupError(f"{source} has no permission self-tests (its checkout predates them): merge develop before "
                          f"running a notification row; {target} was left as it is")
+    if plist_value(source, BUILD_CHANNEL_KEY) != TESTS_CHANNEL:
+        raise SetupError(f"{source} was not compiled as the tests channel (it has no {BUILD_CHANNEL_KEY} "
+                         f"{TESTS_CHANNEL!r}); {target} was left as it is")
     staging = target.parent / ".staging" / target.name
     derive_identity(source, staging, NOTIFYING, display_name=NOTIFY_NAME)
     if target.exists():
@@ -962,7 +1064,8 @@ def plist_value(app: Path, key: str) -> Any:
 
 def derive_identity(source: Path, target: Path, identifier: str, display_name: Optional[str] = None) -> None:
     """A copy of `source` under `identifier` (shown as `display_name` when given), its agent plist renamed and the copy
-    signed again by bundle.sh. Never under one of the owner's identities."""
+    signed again by bundle.sh. Never under one of the owner's identities. A copy bundle.sh refuses to sign or verify is
+    removed with its folder, so no later run takes it for a copy of this build."""
     if identifier in OWNER_IDENTITIES:
         raise SetupError(f"refusing to make a bundle under the owner's identity {identifier}")
     if target.parent.exists():
@@ -987,7 +1090,11 @@ def derive_identity(source: Path, target: Path, identifier: str, display_name: O
          str(agents / f"{identifier}.agent.plist")])
     run(["/usr/bin/plutil", "-replace", "MachServices", "-json", json.dumps({f"{identifier}.mcp": True}),
          str(agents / f"{identifier}.agent.plist")])
-    run([str(REPO / "scripts" / "bundle.sh"), "sign", str(target)], timeout=300)
+    try:
+        run([str(REPO / "scripts" / "bundle.sh"), "sign", str(target)], timeout=300)
+    except (SetupError, subprocess.TimeoutExpired):
+        shutil.rmtree(target.parent, ignore_errors=True)
+        raise
 
 
 def driver_fresh() -> bool:
@@ -1311,6 +1418,12 @@ class DriverCheck:
                 f"{len(self.differences)} differences")
 
 
+# The driver's commands that act on an element of a window (axdrive.swift's `case "press", "action", ...`).
+ACTIONS = ("press", "action", "set", "focus", "insert", "select")
+# Seconds an action that met no window waits for the next one (`App.ax`).
+ACTION_WINDOW_WAIT = 5.0
+
+
 class App:
     """One running UI-role process of the row's bundle, driven by its pid only."""
 
@@ -1354,6 +1467,16 @@ class App:
                 break
             time.sleep(1)
             result = run(command, check=False, timeout=60)
+        # Status 2 to an action: the app listed no window at that moment, as it does for seconds while a page of the
+        # window gives way to the next (Continue on the server page, the password page, Done on the last first-run
+        # page). A person waits for the next page; so does the action, for up to ACTION_WINDOW_WAIT, while the screen is
+        # lit (a locked screen gives an outside client no windows at all). The driver acts on nothing before it has a
+        # window, so asking again never acts twice.
+        if not quick and not inside and arguments[0] in ACTIONS:
+            deadline = time.monotonic() + ACTION_WINDOW_WAIT
+            while result.returncode == 2 and time.monotonic() < deadline and not windows_unreachable():
+                time.sleep(0.5)
+                result = run(command, check=False, timeout=60)
         if check and result.returncode != 0:
             state = "still running" if alive(self.pid) else "no longer running"
             raise Fail(f"axdrive {' '.join(arguments)}{' (in-app)' if inside else ''}: {result.stderr.strip()} "
@@ -1895,7 +2018,8 @@ class Row:
         """Sends `sig` to a process of the row that is not an app (an app ends or stops through `App.kill`,
         `App.freeze` and `App.resume`): the agent its instance's launchd job runs, or a self-test it started, and only
         while that process runs the row's own bundle. Anything else is refused before a signal is sent (`_send`, the
-        runner's one place that signals, checks the pid again). For E8 and E10, which crash or freeze the agent."""
+        runner's one place that signals, checks the pid again). For E8 and E10, which crash or freeze the agent, and A13,
+        which sends it the SIGTERM launchd sends at a log out."""
         bundle = os.path.realpath(self.bundle) + "/"
         agent = self.agent_pid()
         own = set(self.self_tests) | ({agent} if agent else set())

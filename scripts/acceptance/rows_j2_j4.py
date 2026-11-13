@@ -36,7 +36,8 @@ import matrix
 import steps
 from kit import Fail, Row, row
 
-SUBSYSTEM = "app.fabric.mac.dev"
+# The tests channel every test copy is compiled as, whose identifier is its log subsystem.
+SUBSYSTEM = kit.SUBSYSTEM
 VENV_PYTHON = kit.TOOLS / "venv" / "bin" / "python"
 EXPORT_BUTTON = "Export Logs…"
 PRIVATE_LOGGING = {SUBSYSTEM: {"DEFAULT-OPTIONS": {"Level": {"Enable": "Debug", "Persist": "Debug"},

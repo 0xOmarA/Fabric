@@ -30,6 +30,7 @@ import time
 import urllib.error
 import urllib.request
 import zlib
+from datetime import datetime
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Optional, Tuple
@@ -855,12 +856,37 @@ def retry(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User
                                          f"the proxy: {proxy.since(first_upload)}")
 
 
+def app_closes(t: Row, app: Any, start: float, end: float) -> List[str]:
+    """The app's (or its agent's) log lines "upload closed by its caller" stamped between `start` and `end` (wall
+    seconds), each with its time: FabricNet writes one when the request's caller cancels it, so its stamp is the moment
+    the app closed the upload."""
+    pids = [str(app.pid)] + ([str(t.agent_pid())] if t.agent_pid() else [])
+    who = " OR ".join(f"processIdentifier == {pid}" for pid in pids)
+    found = []
+    for entry in t.log(f'({who}) AND eventMessage CONTAINS "upload closed by its caller"'):
+        stamp = entry.get("timestamp", "")
+        try:
+            when = datetime.strptime(stamp, "%Y-%m-%d %H:%M:%S.%f%z").timestamp()
+        except ValueError:
+            continue
+        if start - 0.05 <= when <= end:
+            found.append(f"{stamp[11:23]} {entry['eventMessage']}")
+    return found
+
+
 def cancel(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User, room: str, nio: NioPeer,
            files: Dict[str, Path], proxy: UploadProxy) -> None:
     """While a large upload runs, the window offers a way to cancel it; cancelling stops the upload and nothing of it
     reaches the room. Required by the owner's decision of 2026-11-13, over the design's C.6.1 (which said the upload row
     has no cancel); the control comes with branch spaces-media-gaps, so the part looks for it by its words: a button or
-    menu item, or an action of the uploading message's cell, named Cancel, Cancel Upload, Stop or Delete."""
+    menu item, or an action of the uploading message's cell, named Cancel, Cancel Upload, Stop or Delete.
+
+    What passes (the lead's decision of 2026-11-13): the app closed the upload request within 1 s of the press, read from
+    its own log ("upload closed by its caller", FabricNet); the proxy saw the body cut from the app's side; the server
+    stored no upload, serves none of the cut upload's media and holds no event of the file; nio received nothing; the
+    message left the window. The bytes the proxy still forwards after the press are noted as evidence, not judged: they
+    are what macOS had accepted into the connection's send buffer before the close (URL loading closes a connection
+    gracefully, so the system delivers them, then the FIN), and the server discards a body that never completes."""
     source = files["cancel.bin"]
     first_upload = proxy.count()
     proxy.rate = SLOW // 2
@@ -879,6 +905,7 @@ def cancel(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.Use
         if not controls and not cancels:
             raise Fail(f"nothing in the window cancels the running upload of {source.name} (no Cancel, Stop or Delete "
                        f"on its cell's actions ({actions or 'no cell found'}), the upload pill or the window)")
+        before_press = time.time()
         if cancels:
             name = next(a for a in own["actions"] if a.startswith(f"Name:{cancels[0]}"))
             app.ax("action", f"path={own['path']}", name)
@@ -890,6 +917,7 @@ def cancel(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.Use
             app.press(f"path={control['path']}")
             pressed = time.monotonic()
             t.note(f"pressed “{control.get('title') or control.get('description')}”")
+        pressed_wall = time.time() - (time.monotonic() - pressed)
         t.wait(f"{source.name}'s upload pill to leave the window", lambda: pill(app, source.name) is None, 30)
         t.note(f"the upload pill went {time.monotonic() - pressed:.1f} s after the press")
         remaining = LARGE / (SLOW // 2) + 30
@@ -901,7 +929,25 @@ def cancel(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.Use
             time.sleep(1)
         uploads = proxy.since(first_upload)
         flowing = [u for u in uploads if u.last_byte > pressed + 2]
+        drained = max((u.last_byte - pressed for u in uploads), default=0.0)
+        t.note(f"evidence, not a condition: the proxy forwarded its last byte of {source.name} {drained:.1f} s after the "
+               f"press ({len(flowing)} uploads still flowing more than 2 s after it): the bytes macOS had accepted "
+               f"before the app closed the request")
+        cut_by_app = [u for u in uploads if u.end == "cut" and u.app_end is not None]
         stored = [u for u in uploads if u.end == "answered" and u.status == 200]
+        closes = app_closes(t, app, before_press, pressed_wall + 1.0)
+        t.note(f"the app's log: {closes or 'no upload closed by its caller'} (press between "
+               f"{time.strftime('%H:%M:%S', time.localtime(before_press))}.{int(before_press % 1 * 1000):03d} and "
+               f"{pressed_wall - before_press:.3f} s later)")
+        served = []
+        for upload in uploads:
+            found = re.match(r"/_matrix/media/v\d+/upload/([^/?]+)/([^/?]+)", upload.path)
+            if found:
+                try:
+                    data, _ = download(server, bob, f"mxc://{found.group(1)}/{found.group(2)}")
+                    served.append(f"mxc://{found.group(1)}/{found.group(2)} ({len(data)} bytes)")
+                except Fail as refused:
+                    t.note(f"the server serves none of the cut upload's media: {refused}")
         landed = named(bob, room, alice.user_id, source.name)
         nio.sync()
         seen = nio.messages_named(room, source.name)
@@ -912,10 +958,12 @@ def cancel(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.Use
                 data, _ = download(server, bob, f"mxc://{found.group(1)}/{found.group(2)}")
                 t.note(f"the server serves mxc://{found.group(1)}/{found.group(2)} after the cancel: {len(data)} bytes, "
                        f"{'equal to' if data == source.read_bytes() else 'not'} {source.name}")
-        t.check(not landed and not seen and not stored and not flowing and in_window is None,
-                f"after the cancel: {len(landed)} events of {source.name} in the room on the server, {len(seen)} "
-                f"delivered to nio, {len(stored)} uploads the server stored, {len(flowing)} uploads still sending more "
-                f"than 2 s after it, its message {'still' if in_window else 'no longer'} in the window; uploads through "
-                f"the proxy: {uploads}")
+        t.check(bool(closes) and bool(uploads) and len(cut_by_app) == len(uploads) and not stored and not served
+                and not landed and not seen and in_window is None,
+                f"after the cancel: the app closed the request {'within 1 s of the press' if closes else 'not within 1 s'}, "
+                f"{len(cut_by_app)} of {len(uploads)} uploads cut from the app's side at the proxy, {len(stored)} uploads "
+                f"the server stored, {len(served)} of their media served ({served}), {len(landed)} events of "
+                f"{source.name} in the room on the server, {len(seen)} delivered to nio, its message "
+                f"{'still' if in_window else 'no longer'} in the window; uploads through the proxy: {uploads}")
     finally:
         proxy.rate = None

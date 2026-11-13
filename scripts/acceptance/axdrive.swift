@@ -65,6 +65,10 @@
 //                                           only its own windows). It works while the screen is locked, when macOS
 //                                           gives an outside process no windows; what it sees can differ from what
 //                                           VoiceOver gets, so only the outside backend's results are the record
+//   axdrive apps <bundle identifier>        the pids LaunchServices counts as applications of the identifier, one a line
+//   axdrive open <app> [--env K=V]...       opens the bundle as the Finder and the Dock do (no new instance,
+//                                           activating it; the environment applies only to a process LaunchServices
+//                                           starts) and prints the pid LaunchServices answered
 //   axdrive quit-event <pid> [logout]       sends <pid> the quit Apple event (with loginwindow's log-out reason when
 //                                           `logout` is given), only after macOS says no consent would be asked for
 //                                           (AEDeterminePermissionToAutomateTarget without asking): prints `sent`, or
@@ -552,18 +556,24 @@ func windows(of pid: pid_t) -> (AXUIElement, [AXUIElement]) {
         // Every element made from now on takes the short timeout, not only the application's.
         AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), messagingTimeout)
     }
-    // A busy app can miss the messaging timeout (kAXErrorCannotComplete): ask again before calling it windowless, and
-    // name the error rather than "no windows" when it never answers.
+    // A busy app can miss the messaging timeout (kAXErrorCannotComplete), and macOS refuses Accessibility to this
+    // driver process for a moment now and then (kAXErrorAPIDisabled; `AXIsProcessTrusted()` answers false for that
+    // moment, measured on 2026-11-13): ask again before calling it windowless, and name the error rather than "no
+    // windows" when it persists.
     var listed: CFTypeRef?
     var answer = AXError.cannotComplete
     let attempts = patient ? 3 : 1
+    let passing: Set<AXError> = [.cannotComplete, .notImplemented, .apiDisabled]
     for attempt in 0..<attempts {
         answer = AXUIElementCopyAttributeValue(application, kAXWindowsAttribute as CFString, &listed)
-        guard answer == .cannotComplete || answer == .notImplemented, attempt < attempts - 1 else { break }
+        guard passing.contains(answer), attempt < attempts - 1 else { break }
         usleep(500_000)
     }
     if answer == .cannotComplete {
         fail(5, "the app did not answer Accessibility within \(messagingTimeout) s, \(attempts) times (AXError \(answer.rawValue)); not a missing window")
+    }
+    if answer == .apiDisabled {
+        fail(5, "macOS refused this driver Accessibility, \(attempts) times (AXError \(answer.rawValue)); not a missing window")
     }
     var found = ((listed as? [AXUIElement]) ?? []).filter { !leftOut($0) }
     // A process that draws a system alert or a remote sheet may list it among its children and not its windows.
@@ -731,6 +741,52 @@ case "launch":
     case .success(let pid): print(pid)
     case .failure(let error): fail(4, "launch failed: \(error)")
     }
+case "apps":
+    // The processes LaunchServices counts as applications of a bundle identifier: what the Dock, the Finder, a quit
+    // addressed to the identifier and an open of the bundle can reach.
+    guard arguments.count == 2 else {
+        fail(64, "usage: axdrive apps <bundle identifier>")
+    }
+    for application in NSRunningApplication.runningApplications(withBundleIdentifier: arguments[1]) where !application.isTerminated {
+        print(application.processIdentifier)
+    }
+case "open":
+    // Opens the bundle as the Finder and the Dock do: no new instance and no arguments, activating it, so a running
+    // instance LaunchServices knows of the bundle receives the open. The --env pairs are the environment of a process
+    // LaunchServices starts when none does (a test copy needs the runner's data root; without it, it refuses to start).
+    guard arguments.count >= 2, arguments.count % 2 == 0 else {
+        fail(64, "usage: axdrive open <app> [--env K=V]...")
+    }
+    let configuration = NSWorkspace.OpenConfiguration()
+    configuration.createsNewApplicationInstance = false
+    configuration.activates = true
+    configuration.addsToRecentItems = false
+    var environment: [String: String] = [:]
+    for index in stride(from: 2, to: arguments.count, by: 2) {
+        guard arguments[index] == "--env" else {
+            fail(64, "unknown open option \(arguments[index])")
+        }
+        let pair = arguments[index + 1].split(separator: "=", maxSplits: 1).map(String.init)
+        if pair.count == 2 { environment[pair[0]] = pair[1] }
+    }
+    configuration.environment = environment
+    let done = DispatchSemaphore(value: 0)
+    nonisolated(unsafe) var outcome: Result<pid_t, any Error> = .failure(CocoaError(.featureUnsupported))
+    NSWorkspace.shared.openApplication(at: URL(filePath: arguments[1]), configuration: configuration) { application, error in
+        if let application {
+            outcome = .success(application.processIdentifier)
+        } else if let error {
+            outcome = .failure(error)
+        }
+        done.signal()
+    }
+    guard done.wait(timeout: .now() + 60) == .success else {
+        fail(4, "the open did not finish within 60 s")
+    }
+    switch outcome {
+    case .success(let pid): print(pid)
+    case .failure(let error): fail(4, "open failed: \(error)")
+    }
 case "tree":
     guard arguments.count >= 2, let pid = pid_t(arguments[1]) else {
         fail(64, "usage: axdrive tree <pid> [depth]")
@@ -853,9 +909,10 @@ case "menu":
     }
     let application = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(application, 5)
-    // The menu bar is out of reach for moments a person waits through: right after a sheet closes the copy answers
-    // kAXErrorAPIDisabled for up to about 2 s (measured after the first-run pages, 2026-11-13), and a busy app misses
-    // the messaging timeout (kAXErrorCannotComplete). Ask again for up to 5 s, and report a busy app (status 5, which
+    // The menu bar is out of reach for moments a person never meets: macOS refuses Accessibility to this driver
+    // process now and then (kAXErrorAPIDisabled; `AXIsProcessTrusted()` answers false for that moment, measured on
+    // 2026-11-13; the copy sets its menus once at launch), and a busy app misses the messaging timeout
+    // (kAXErrorCannotComplete). Ask again for up to 5 s, and report a busy app (status 5, which
     // the runner asks again) rather than "no menu bar".
     let transient: Set<AXError> = [.cannotComplete, .notImplemented, .apiDisabled]
     var bar: CFTypeRef?
