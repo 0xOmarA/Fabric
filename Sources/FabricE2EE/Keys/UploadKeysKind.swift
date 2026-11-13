@@ -45,12 +45,16 @@ package struct UploadKeysKind: IntentKind {
     private let sender: any RequestSender
     /// The custody mirror and identity gate the outbound steps wait for.
     private let custody: any OutboundCustody
+    /// The account's homeserver clock, which stamps a fallback key's supersession when the upload's answer carried no
+    /// readable `Date` (the Mac's clock standing in while the server never told its time); none outside an owner.
+    private let clock: (any HomeserverClock)?
 
-    /// A kind publishing `device`'s keys through `sender`, gated by `custody`.
-    package init(device: OwnDevice, sender: any RequestSender, custody: any OutboundCustody) {
+    /// A kind publishing `device`'s keys through `sender`, gated by `custody`, stamping undated answers on `clock`.
+    package init(device: OwnDevice, sender: any RequestSender, custody: any OutboundCustody, clock: (any HomeserverClock)? = nil) {
         self.device = device
         self.sender = sender
         self.custody = custody
+        self.clock = clock
     }
 
     /// `generate` freezes the request; `upload` is the idempotent request.
@@ -126,6 +130,17 @@ package struct UploadKeysKind: IntentKind {
             serverDate: received.serverDate)
     }
 
+    /// The instant a publication is stamped with: the answer's own `Date`, else the account clock's time (the server's
+    /// estimate, or the Mac's standing in while no answer told the server's time), so a superseded fallback key is
+    /// marked and expires (`PreKeyRetention.expireFallbacks`) even behind a proxy that drops the header. Unknown only
+    /// before any answer, or without a clock.
+    static func stamp(_ serverDate: Knowledge<ServerInstant>, clock: (any HomeserverClock)?) -> Knowledge<ServerInstant> {
+        if case .known = serverDate {
+            return serverDate
+        }
+        return clock?.now() ?? serverDate
+    }
+
     /// Records the authoritative count and publishes the batch.
     package func record(
         _ step: UploadKeysStep, _ response: UploadKeysOutcome, _ payload: UploadKeysPayload, in txn: inout WriteTransaction
@@ -143,7 +158,7 @@ package struct UploadKeysKind: IntentKind {
         if case .include = parts.deviceKeys {
             try OlmAccountStore.setDeviceKeysState(.published, in: &txn)
         }
-        switch (parts.fallback, response.serverDate) {
+        switch (parts.fallback, Self.stamp(response.serverDate, clock: clock)) {
         case (.include, .known(let now)):
             try PreKeyRetention.removeSupersededFallbacks(in: &txn)
             try PreKeyStore.markPublished(batch: frozen.batch, now: now, in: &txn)

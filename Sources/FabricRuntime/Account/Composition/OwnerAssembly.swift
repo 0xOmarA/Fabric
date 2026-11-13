@@ -73,7 +73,7 @@ package struct OwnerAssembly: Sendable {
             backup: context.access.backupStatus)
         let decryption = DecryptionService(device: context.own, creator: creator, sources: sources, requests: context.access.keyRequests)
         let encryptionContext = EncryptionContext(
-            device: context.own, facts: facts, policy: sharingPolicy, homeserverClock: context.homeserverClock, time: lease.time)
+            device: context.own, facts: facts, policy: sharingPolicy, homeserverClock: context.homeserverClock, time: lease.time, onlineTime: lease.onlineTime)
         let release = BlockedSendRelease(context: encryptionContext, kinds: kinds)
         let room = VerificationRoomSends(account: context.user, creator: creator, chats: context.access.verificationChats)
         let verification = VerificationService(
@@ -86,7 +86,8 @@ package struct OwnerAssembly: Sendable {
             facts: facts, decryption: decryption, verification: verification,
             ingest: CryptoIngest(
                 device: context.own, creator: creator, sources: sources, consumers: consumers,
-                keyBackup: context.access.keyBackupPreference(creator: creator), arrivals: context.arrivals, requests: context.access.keyRequests),
+                keyBackup: context.access.keyBackupPreference(creator: creator), arrivals: context.arrivals, requests: context.access.keyRequests,
+                clock: context.homeserverClock),
             encryptionContext: encryptionContext, encryption: EncryptionService(context: encryptionContext, creator: creator), release: release,
             gate: IdentityGate(creator: creator), keys: KeyMaintenance(creator: creator))
     }
@@ -134,8 +135,9 @@ package struct OwnerAssembly: Sendable {
                 .register(into: &kinds)
             try kinds.register(SharedDocumentEditKind<UserDocuments>(editor: editor))
             try kinds.register(SharedDocumentEditKind<IdentityDocuments>(editor: editor))
-            try kinds.register(UploadKeysKind(device: own, sender: sender, custody: custody))
-            try kinds.register(QueryKeysKind(device: own, sender: sender, changes: context.access.keyChanges, answers: services.verification))
+            try kinds.register(UploadKeysKind(device: own, sender: sender, custody: custody, clock: context.homeserverClock))
+            try kinds.register(QueryKeysKind(
+                device: own, sender: sender, changes: context.access.keyChanges, answers: services.verification, clock: context.homeserverClock))
             try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
             try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody))
             try kinds.register(RequestKeyKind(device: own, sender: sender, custody: custody))
@@ -360,15 +362,19 @@ package struct LeaseParts: Sendable {
     package let languages: [String]
     /// The process's census, where the lease's jobs meter what they hold (backbone 6.4).
     package let census: ResourceCensus
+    /// The process's time online so far (`ProcessConditions.onlineTime`), which the bounds of a send's waits for the
+    /// server count; nil where nobody follows the path.
+    package let onlineTime: @Sendable () -> Duration?
 
-    /// Parts from their values.
+    /// Parts from their values; all time counts as online unless the root gives the process's.
     package init(
         writer: FencedWriter, readers: ReaderPool, feed: ChangeFeed, projections: [any Projection], registryOfProjections: ProjectionRegistry,
         custody: GateCustody, registry: AccountRegistry, inputIdle: any InputIdleSource, time: TimeSource, salvage: any RetiredSalvageSources,
         held: any HeldValueSources, commitContext: @escaping @Sendable () -> CommitContext, languages: [String],
-        census: ResourceCensus = .standalone()
+        census: ResourceCensus = .standalone(), onlineTime: @escaping @Sendable () -> Duration? = { nil }
     ) {
         self.census = census
+        self.onlineTime = onlineTime
         self.writer = writer
         self.readers = readers
         self.feed = feed

@@ -61,7 +61,9 @@ struct DeviceListReadiness {
     }
 
     /// Whether a fresh list validated at `validation` is older than the revalidation period at `now`; a list
-    /// no response dated cannot be measured and is not re-queried for age.
+    /// no clock dated (an answer without a `Date` before any answer told a time, or a harness without a clock) cannot be
+    /// measured and is not re-queried for age. An owner stamps an undated answer on the account clock
+    /// (`QueryKeysKind`), so its lists are always measured.
     static func needsRevalidation(_ validation: ListValidation, now: ServerInstant) -> Bool {
         switch validation {
         case .never: false

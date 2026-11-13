@@ -26,7 +26,8 @@ extension EncryptionService {
     }
 
     /// `preparation`, or its failure once a wait that cannot be gone around (the server's time, the identity gate) lasted
-    /// its bound; a wait that a store change alone would end is also rechecked when its bound expires.
+    /// its bound in time online: time without a network path does not count, as a plain send does not give up offline
+    /// (`RetryProfile.roomSend`); the engine runs the step only on a path, so the wait is read again once one returns.
     private func bounded(_ preparation: SharePreparation, send: IntentID) -> SharePreparation {
         guard case .waiting(let wait, let recheck) = preparation else {
             return preparation
@@ -39,15 +40,15 @@ extension EncryptionService {
         case .gateUnconfirmed: (phase, bound, failure) = (.identityGate, context.bounds.identityGate, .identityUnconfirmed)
         case .ownMembershipPending, .membersIncomplete, .deviceListsQuerying, .olmSessionsClaiming: return preparation
         }
-        let waited = context.waits.elapsed(phase, of: send)
+        let waited = context.waits.onlineElapsed(phase, of: send, online: context.onlineTime())
         guard waited < bound else {
             Log.crypto.notice("a send's key shares gave up after the bound: \(failure.name, privacy: .public)")
             return .failed(failure)
         }
-        let left = bound - waited
+        let next = bound - waited
         switch recheck {
-        case .onStoreChange: return .waiting(wait, recheck: .onStoreChangeOrAfter(left))
-        case .onStoreChangeOrAfter(let after): return .waiting(wait, recheck: .onStoreChangeOrAfter(min(after, left)))
+        case .onStoreChange: return .waiting(wait, recheck: .onStoreChangeOrAfter(next))
+        case .onStoreChangeOrAfter(let after): return .waiting(wait, recheck: .onStoreChangeOrAfter(min(after, next)))
         }
     }
 
