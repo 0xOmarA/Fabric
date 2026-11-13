@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import argparse
 import importlib
+import inspect
 import re
 import sys
 import time
@@ -72,6 +73,16 @@ def record(results: Dict[str, str]) -> None:
         json.dump({"date": date.today().isoformat(), "results": results}, out, indent=2)
         out.write("\n")
     print(f"Acceptance results written to {out.name}", flush=True)
+
+
+def in_app_calls(spec: kit.RowSpec) -> int:
+    """How many in-app steps the row's code asks for (`App.in_app_menu`, `App.in_app_menu_items`), counted in its
+    source; a loop may run one more than once."""
+    try:
+        source = inspect.getsource(spec.body)
+    except (OSError, TypeError):
+        return 0
+    return len(re.findall(r"\.in_app_menu(?:_items)?\(", source))
 
 
 def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path], keep: bool, hidden: bool,
@@ -146,6 +157,9 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
     verdict = "PASS" if passed else "FAIL"
     conditions = ", ".join(c for c in ("screen locked" if locked or kit.screen_locked() else "screen unlocked",
                                        "windows hidden" if hidden else "", f"{spec.frames} frames") if c)
+    steps = t.in_app_steps if t else []
+    if steps:
+        conditions += f", {len(steps)} step{'s' if len(steps) != 1 else ''} done in-app: " + "; ".join(steps)
     print(f"{verdict} {spec.id} ({time.monotonic() - started:.1f} s, {conditions}, {backend} driver)"
           + (f", kept in {instance.folder / spec.id}" if keep else "")
           + ("; not the record: run on the in-app driver" if backend == backends.IN_APP else ""), flush=True)
@@ -179,7 +193,8 @@ def main(argv: List[str]) -> int:
         for row_id in sorted(kit.ROWS, key=order):
             spec = kit.ROWS[row_id]
             flags = (("[notifications] " if spec.notifications else "") + ("[needs an unlocked screen] " if spec.unlocked else "")
-                     + ("[display frames] " if spec.frames == "display" else "") + ("[needs pixels] " if spec.pixels else ""))
+                     + ("[display frames] " if spec.frames == "display" else "") + ("[needs pixels] " if spec.pixels else "")
+                     + (f"[in-app steps: {in_app_calls(spec)}] " if in_app_calls(spec) else ""))
             print(f"{row_id:5} {flags}{spec.title}")
         return 0
     selected = [r.upper() for r in args.only] or sorted(kit.ROWS, key=order)

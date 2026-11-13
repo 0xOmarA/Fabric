@@ -12,6 +12,8 @@ internal import Foundation
 /// | `press <pid> <query>`, `action <pid> <query> <action>` | performs the action, after the answer, so an action that opens a modal loop never holds the answer |
 /// | `set <pid> <query> <text>`, `focus <pid> <query>`, `select <pid> <query>` | sets the value, the focus, the selected row |
 /// | `menu <pid> <item>[/<item>...]` | presses a menu bar item by its titles, after the answer |
+/// | `popup-items <pid> <query>` | the items of the menu the element carries (`MenuCapture`), one JSON line each: path, title, enabled, state, separator, submenu, hidden, alternate; validated by the app, never shown |
+/// | `popup-pick <pid> <query> <item>[/<item>...]` | performs that item of the menu the element opens, after the answer; refuses a disabled item |
 /// | `onscreen <pid>` | how many of the app's windows show at the normal level |
 /// | `windows` | the app's own windows as JSON lines (owner pid and name, layer, bounds, titles); other processes' windows are the outside backend's |
 ///
@@ -73,6 +75,9 @@ package enum SuiteDriverCommands {
         case "menu":
             guard let path = rest.first else { return usage(command) }
             return menu(path, application: application)
+        case "popup-items", "popup-pick":
+            guard let query = rest.first else { return usage(command) }
+            return popup(command, query: query, arguments: Array(rest.dropFirst()), application: application)
         case "onscreen":
             let count = windowList(of: application).filter { $0.isVisible && $0.level == .normal }.count
             return Outcome(answer: .done("\(count)\n"), then: nil)
@@ -322,13 +327,83 @@ package enum SuiteDriverCommands {
         return Outcome(answer: .done("\(what): ok\n")) { _ = element.perform(action) }
     }
 
+    /// `popup-items` and `popup-pick` on the menu the element `query` matches carries.
+    static func popup(_ command: String, query: String, arguments: [String], application: NSApplication) -> Outcome {
+        guard let node = find(Query(query), in: application) else {
+            return Outcome(answer: noMatch(query, application), then: nil)
+        }
+        let element = node.element
+        let picking = command == "popup-pick"
+        guard !picking || !arguments.isEmpty else { return usage(command) }
+        guard let menu = MenuCapture.menu(of: element, in: application) else {
+            return Outcome(
+                answer: .failed(
+                    3,
+                    "\(name(of: element)) carries no menu AppKit would show (a menu its action builds and pops up exists only while it tracks, which a test copy that is not frontmost cannot leave)"
+                ), then: nil)
+        }
+        MenuCapture.validate(menu)
+        guard picking else {
+            return Outcome(answer: .done(items(of: menu, prefix: "").joined()), then: nil)
+        }
+        var current = menu
+        let titles = arguments[0].split(separator: "/").map(String.init)
+        for (index, title) in titles.enumerated() {
+            guard let item = current.items.first(where: { $0.title == title && !$0.isHidden }) else {
+                return Outcome(answer: .failed(3, "no menu item \(title); found \(current.items.filter { !$0.isSeparatorItem }.map(\.title))"), then: nil)
+            }
+            guard item.isEnabled else {
+                return Outcome(answer: .failed(4, "the menu item \(title) is disabled"), then: nil)
+            }
+            if index == titles.count - 1 {
+                let owner = current
+                let position = owner.index(of: item)
+                return Outcome(answer: .done("popup-pick: ok\n")) { owner.performActionForItem(at: position) }
+            }
+            guard let sub = item.submenu else {
+                return Outcome(answer: .failed(3, "the menu item \(title) has no submenu"), then: nil)
+            }
+            MenuCapture.validate(sub)
+            current = sub
+        }
+        return usage(command)
+    }
+
+    /// One JSON line per item of `menu` and of its submenus, each path its titles joined by `/` after `prefix`.
+    static func items(of menu: NSMenu, prefix: String) -> [String] {
+        menu.items.flatMap { item -> [String] in
+            let path = prefix + item.title
+            var line: [String: Any] = ["path": path, "title": item.title, "enabled": item.isEnabled, "separator": item.isSeparatorItem]
+            line["state"] = item.state == .on ? "on" : item.state == .mixed ? "mixed" : "off"
+            line["submenu"] = item.submenu != nil
+            line["hidden"] = item.isHidden
+            line["alternate"] = item.isAlternate
+            var lines = [json(line) + "\n"]
+            if let sub = item.submenu {
+                MenuCapture.validate(sub)
+                lines += items(of: sub, prefix: path + "/")
+            }
+            return lines
+        }
+    }
+
+    /// A short name of `element` for a message.
+    static func name(of element: AccessibilityElement) -> String {
+        let words = [element.label, element.title, element.identifier].first { !$0.isEmpty } ?? ""
+        return words.isEmpty ? element.role : "\(element.role) \u{201c}\(words)\u{201d}"
+    }
+
     /// `menu`: presses the menu bar item at `path`, its titles joined by `/`.
     static func menu(_ path: String, application: NSApplication) -> Outcome {
         guard let bar = AccessibilityElement(application)?.attribute("AXMenuBar").flatMap({ AccessibilityElement($0) }) else {
             return Outcome(answer: .failed(3, "no menu bar"), then: nil)
         }
         var current = bar
-        for title in path.split(separator: "/").map(String.init) {
+        let titles = path.split(separator: "/").map(String.init)
+        guard titles.first != "Apple" else {
+            return Outcome(answer: .failed(3, "the Apple menu is never pressed: it lists the person's recent items"), then: nil)
+        }
+        for title in titles {
             var level = current.children
             if level.count == 1, level[0].role == "AXMenu" {
                 level = level[0].children

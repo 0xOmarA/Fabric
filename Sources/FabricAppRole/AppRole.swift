@@ -141,7 +141,7 @@ package enum AppRole {
             await interface.run(system, replying: application)
             withExtendedLifetime(lock) {}
         }
-        let driver = suiteDriver(options.driver, application: application)
+        let driver = suiteDriver(options.driver)
         application.run()
         withExtendedLifetime(interface) {}
         withExtendedLifetime(driver) {}
@@ -149,13 +149,13 @@ package enum AppRole {
     }
 
     /// The acceptance driver's in-app backend when the suite settings name its socket (`SuiteDriverChoice`), started on
-    /// `application` for the bundle the process runs from, which the listener checks for the suite mark again.
-    private static func suiteDriver(_ choice: SuiteDriverChoice, application: NSApplication) -> SuiteDriverListener? {
+    /// the application of the bundle the process runs from, which the listener checks for the suite mark again.
+    private static func suiteDriver(_ choice: SuiteDriverChoice) -> SuiteDriverListener? {
         guard case .socket(let socket, let root) = choice else {
             return nil
         }
         do {
-            return try SuiteDriverListener.start(socket: socket, root: root, bundle: .main, application: application)
+            return try SuiteDriverListener.start(socket: socket, root: root, bundle: .main)
         } catch {
             Log.launch.error("the suite driver did not start: \(String(describing: error), privacy: .public)")
             return nil

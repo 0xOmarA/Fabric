@@ -1,4 +1,4 @@
-package import AppKit
+internal import AppKit
 internal import FabricCore
 package import Foundation
 internal import Network
@@ -23,7 +23,7 @@ internal import Synchronization
 /// what it did.
 ///
 /// ```swift
-/// let driver = SuiteDriverListener.start(socket: socket, root: root, bundle: .main, application: NSApp)
+/// let driver = try SuiteDriverListener.start(socket: socket, root: root, bundle: .main)
 /// withExtendedLifetime(driver) { application.run() }
 /// ```
 package final class SuiteDriverListener: Sendable {
@@ -51,19 +51,19 @@ package final class SuiteDriverListener: Sendable {
     /// The socket's path.
     package let socket: URL
 
-    /// Starts listening at `socket` inside `root` for `bundle`'s app, answering over `application`; refuses when the
-    /// bundle is not a test copy or the path is outside `root`.
+    /// Starts listening at `socket` inside `root` for `bundle`'s app, answering over the process's application;
+    /// refuses when the bundle is not a test copy or the path is outside `root`.
     @MainActor
-    package static func start(socket: URL, root: URL, bundle: Bundle, application: NSApplication) throws(Refusal) -> SuiteDriverListener {
+    package static func start(socket: URL, root: URL, bundle: Bundle) throws(Refusal) -> SuiteDriverListener {
         guard bundle.object(forInfoDictionaryKey: suiteKey) is String else {
             throw .notATestCopy
         }
-        return try SuiteDriverListener(socket: socket, root: root, application: application)
+        return try SuiteDriverListener(socket: socket, root: root)
     }
 
     /// A listener at `socket` inside `root`, already accepting; `start` checks the bundle first.
     @MainActor
-    init(socket: URL, root: URL, application: NSApplication) throws(Refusal) {
+    init(socket: URL, root: URL) throws(Refusal) {
         let path = socket.path(percentEncoded: false)
         let base = root.path(percentEncoded: false)
         let prefix = base.hasSuffix("/") ? base : base + "/"

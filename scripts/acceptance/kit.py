@@ -505,6 +505,34 @@ class App:
         lines = [line for line in result.stdout.splitlines() if line.startswith("{")]
         return json.loads(lines[0]) if result.returncode == 0 and lines else None
 
+    # In-app steps: the one way a run on the outside driver may use the in-app backend. A test copy is never the
+    # frontmost application, and in that state macOS closes a pop-up or context menu by itself or never shows its items
+    # to an outside client, so a row reads and picks a control's menu here. Each call is named in the row's evidence
+    # and on its result line ("step done in-app: Space menu › Browse Conversations").
+
+    def in_app_menu_items(self, query: str, what: str) -> List[Dict[str, Any]]:
+        """The items of the menu the element `query` matches carries, read in the app without showing it, after the
+        app's own validation: one dict per item with path, title, enabled, state ("on", "off", "mixed"), separator,
+        submenu, hidden and alternate. `what` names the menu in the evidence, such as "Space menu". An in-app step."""
+        result = self.in_app_step("popup-items", query, f"read {what}")
+        return [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
+
+    def in_app_menu(self, query: str, item: str, what: str) -> None:
+        """Performs the item `item` (titles joined by "/" for a submenu) of the menu the element `query` matches
+        carries, as a person's pick does, without showing the menu; refuses a disabled item. `what` names the menu in
+        the evidence. An in-app step."""
+        self.in_app_step("popup-pick", query, f"{what} \u203a {item.replace('/', ' \u203a ')}", item)
+
+    def in_app_step(self, command: str, query: str, step: str, *rest: str) -> subprocess.CompletedProcess:
+        if self.socket is None:
+            raise SetupError(f"{step}: an in-app step needs a process the row launched (it has the driver's socket)")
+        result = self.ax(command, query, *rest, check=False, backend=backends.IN_APP)
+        if result.returncode != 0:
+            raise Fail(f"step done in-app: {step}: {result.stderr.strip()}")
+        self.row.in_app_steps.append(step)
+        self.row.note(f"step done in-app: {step}")
+        return result
+
     def compare_query(self, command: str, query: str) -> None:
         """In a comparison run, what each backend's `query` finds before the outside backend acts on it."""
         if self.row.comparison is not None and self.socket is not None:
@@ -612,6 +640,8 @@ class Row:
         # in-app backend differs from the outside one.
         self.driver = driver
         self.comparison = comparison
+        # The steps done through the in-app backend on purpose (`App.in_app_menu`), named on the result line.
+        self.in_app_steps: List[str] = []
         self.instance = instance
         self.id = row_id
         self.identity = identity

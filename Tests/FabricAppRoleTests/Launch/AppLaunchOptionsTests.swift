@@ -193,6 +193,51 @@ struct AppLaunchOptionsTests {
         #expect(production.attendance == .unattended)
     }
 
+    /// The acceptance driver's in-app socket (`FABRIC_SUITE_DRIVER`) can press any control, so a production bundle
+    /// ignores the setting even when it names a path inside the data root the same environment gives; a suite bundle
+    /// on that data root reads it.
+    @Test func productionBundleNeverOpensTheDriverSocket() {
+        // Arrange
+        let environment = ["FABRIC_DATA_ROOT": "/Volumes/Scratch/acceptance/3/A2/root", SuiteDriverChoice.variable: "/Volumes/Scratch/acceptance/3/A2/root/driver/socket"]
+
+        // Act
+        let production = AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
+        let suite = AppLaunchOptions.suite(arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
+
+        // Assert
+        #expect(production.driver == .none)
+        #expect(production == .production)
+        #expect(
+            suite.driver
+                == .socket(
+                    URL(filePath: "/Volumes/Scratch/acceptance/3/A2/root/driver/socket", directoryHint: .notDirectory),
+                    root: URL(filePath: "/Volumes/Scratch/acceptance/3/A2/root", directoryHint: .isDirectory)))
+    }
+
+    /// A suite bundle takes the driver's socket only strictly inside a data root of its own: not on the channel's
+    /// root, not outside its root, not the root itself, not a relative path and not one with `.` or `..` parts.
+    @Test func suiteBundleTakesTheDriverSocketOnlyInsideItsDataRoot() {
+        // Arrange
+        let root = "/Volumes/Scratch/acceptance/3/A2/root"
+        let refused = [
+            [SuiteDriverChoice.variable: root + "/driver/socket"],
+            ["FABRIC_DATA_ROOT": root, SuiteDriverChoice.variable: "/Volumes/Scratch/acceptance/3/A2/other/socket"],
+            ["FABRIC_DATA_ROOT": root, SuiteDriverChoice.variable: root],
+            ["FABRIC_DATA_ROOT": root, SuiteDriverChoice.variable: root + "/"],
+            ["FABRIC_DATA_ROOT": root, SuiteDriverChoice.variable: "driver/socket"],
+            ["FABRIC_DATA_ROOT": root, SuiteDriverChoice.variable: root + "/../other/socket"],
+            ["FABRIC_DATA_ROOT": root, SuiteDriverChoice.variable: root + "/./socket"],
+            ["FABRIC_DATA_ROOT": root, SuiteDriverChoice.variable: root + "//socket"],
+            ["FABRIC_DATA_ROOT": root + "2", SuiteDriverChoice.variable: root + "/socket"],
+        ]
+
+        // Act
+        let choices = refused.map { AppLaunchOptions.suite(arguments: ["Fabric"], environment: $0, benchmarks: .excluded).driver }
+
+        // Assert
+        #expect(choices == Array(repeating: SuiteDriverChoice.none, count: refused.count))
+    }
+
     /// A relative data root, an empty Keychain run, a repeated option, an unknown self-test and a call room that is not a
     /// room ID are each refused, leaving the channel's value (or none) in place.
     @Test func malformedSuiteSettingsFallBackToTheChannel() {
