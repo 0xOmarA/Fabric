@@ -39,6 +39,12 @@ Usage: scripts/acceptance.sh [--only ROW...] [--instance N] [--no-build] [--keep
                   .tools/synapse, scripts/install-synapse.sh, on the instance's ports, cloned from the machine's
                   template). A run on Synapse is never recorded: records are reserved for the tuwunel outside driver
 
+  --plant-crash POINT
+                  every launch of the run's app gets FABRIC_CRASH_POINTS=POINT=trap, so a debug copy stops with a
+                  Swift runtime trap when it first reaches the crash point POINT (such as sync.afterParse): the proof
+                  that a crashed copy shows no Problem Reporter window and that its row fails with "the app crashed"
+                  and the crash's top frames. A run with it is never recorded
+
   --prepare-notification-identity
                   build the app (unless --no-build) and install it as the notification test identity's one bundle
                   (app.fabric.mac.notifytest, "Fabric Notify Test", in .tools/notify-identity/), under the
@@ -84,6 +90,8 @@ TABLE = kit.REPO / "docs" / "ACCEPTANCE.md"
 COMPARE = kit.WORK / "compare"
 # The backend each row of this run used, so only outside runs become the record.
 BACKEND_OF: Dict[str, str] = {}
+# Each row whose app or agent crashed, with the crash as the runner reports it (`kit.Crash.summary`).
+CRASHED: Dict[str, str] = {}
 
 
 def stale_files(files: List[Path]) -> List[Path]:
@@ -178,6 +186,7 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
     channel_before = kit.channel_state()
     watched_items = [f"{identity}.agent" for identity in (kit.NOTIFYING,) + kit.OWNER_IDENTITIES]
     items_before = {label: kit.job(label) for label in watched_items}
+    reporter_before = kit.problem_reporter_windows()
     t = None
     started = time.monotonic()
     passed = False
@@ -213,6 +222,20 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
         # or during it) is skipped: nothing it saw is about the app.
         if t and not passed and backend == backends.OUTSIDE and (t.blind or (t.apps and kit.windows_unreachable())):
             blind = True
+        # A crash of the row's app or agent is the row's failure, whatever the row saw after it (no windows, a
+        # timeout): read before the clean-up removes the data root that holds the crash file.
+        crashes = t.crashes(passed) if t else []
+        if crashes:
+            passed = blind = False
+            skipped = refused = ""
+            t.evidence[:0] = [f"FAILED: {crash.summary()}" for crash in crashes]
+            CRASHED[spec.id] = crashes[0].summary()
+            appeared = kit.new_problem_reporter_windows(reporter_before, kit.PROBLEM_REPORTER_WAIT)
+            t.evidence[len(crashes):len(crashes)] = [
+                f"!! {len(appeared)} {kit.PROBLEM_REPORTER} window(s) appeared after the crash: "
+                + "; ".join(f"pid {w.get('pid')} {w.get('titles')}" for w in appeared) if appeared
+                else f"no {kit.PROBLEM_REPORTER} window appeared within {kit.PROBLEM_REPORTER_WAIT:g} s of the crash "
+                     f"({len(reporter_before)} were on screen before the row, none new)"]
         if t and t.driver_check:
             t.note(t.driver_check.summary())
             for line in t.driver_check.differences:
@@ -249,6 +272,7 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
     if steps:
         conditions += f", {len(steps)} step{'s' if len(steps) != 1 else ''} done in-app: " + "; ".join(steps)
     print(f"{verdict} {spec.id} ({time.monotonic() - started:.1f} s, {conditions}, {backend} driver)"
+          + (f": {CRASHED[spec.id]}" if spec.id in CRASHED else "")
           + (f", kept in {instance.folder / spec.id}" if keep else "")
           + ("; not the record: run on the in-app driver" if backend == backends.IN_APP else ""), flush=True)
     if comparison is not None:
@@ -422,10 +446,17 @@ def main(argv: List[str]) -> int:
     parser.add_argument("--when-unlocked", action="store_true")
     parser.add_argument("--configuration", choices=kit.CONFIGURATIONS, default="debug")
     parser.add_argument("--server", choices=kit.HOMESERVERS, default="tuwunel")
+    parser.add_argument("--plant-crash", default=None)
     parser.add_argument("--request-notification-permission", action="store_true")
     parser.add_argument("--check-notification-permission", action="store_true")
     parser.add_argument("--prepare-notification-identity", action="store_true")
     args = parser.parse_args(argv)
+    if args.plant_crash is not None:
+        if not re.fullmatch(r"[A-Za-z0-9_.]+(\([0-9*]+\))?", args.plant_crash):
+            print(f"--plant-crash takes a crash point's name, such as sync.afterParse, not {args.plant_crash!r}",
+                  file=sys.stderr)
+            return 64
+        kit.PLANTED_CRASH = args.plant_crash
 
     try:
         load_rows()
@@ -500,7 +531,9 @@ def main(argv: List[str]) -> int:
         print("interrupted; cleaning up", file=sys.stderr)
     finally:
         instance.release(args.keep)
-    if args.record and results and args.server != "tuwunel":
+    if args.record and results and args.plant_crash:
+        print("not recorded, run with a planted crash", flush=True)
+    elif args.record and results and args.server != "tuwunel":
         print(f"not recorded, run on {args.server}: records are reserved for the tuwunel outside driver", flush=True)
     elif args.record and results:
         inside = [r for r in results if BACKEND_OF.get(r) == backends.IN_APP]
@@ -512,7 +545,9 @@ def main(argv: List[str]) -> int:
     failed = [r for r, v in results.items() if v == "fail"]
     skipped = [r for r, v in results.items() if v.startswith("skipped")]
     passed = len(results) - len(failed) - len(skipped)
+    crashed = [r for r in results if r in CRASHED]
     print(f"{passed} passed, {len(failed)} failed" + (f": {' '.join(failed)}" if failed else "")
+          + (f", {len(crashed)} crashed: {' '.join(crashed)}" if crashed else "")
           + (f", {len(skipped)} skipped while locked: {' '.join(skipped)}" if skipped else ""))
     return 1 if failed or len(results) < len(selected) else 0
 
