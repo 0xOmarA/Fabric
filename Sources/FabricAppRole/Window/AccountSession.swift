@@ -495,8 +495,8 @@ package final class AccountSession {
 
     /// Starts following the user's own display name, which asks the server: once the runtime runs, so a quit during the
     /// launch sends nothing. The name comes from the account's shared profile reads (`AccountSettings.ownProfile`),
-    /// which read the profile when they start and again whenever a commit changes the name the user's own member events
-    /// state (a rename on another device), once for this name and Settings' profile together.
+    /// which read the profile when they start and again whenever a commit changes the name or photo the user's own
+    /// member events state (a change on another device), once for this name and Settings' profile together.
     package func startFollowingOwnName() {
         guard !followingOwnName, !stopped else {
             return
@@ -510,6 +510,16 @@ package final class AccountSession {
             ownProfileRead(reads.latest)
         }
         reads.startFollowing()
+    }
+
+    /// The app became active: the own profile is read again, at most once per `OwnProfileReads.activationSpacing`, for
+    /// what another device may have changed that no member event carries (`m.tz`); nothing before the session follows
+    /// its own name or after it stopped.
+    package func activated() {
+        guard followingOwnName, !stopped else {
+            return
+        }
+        settings.reread(.activated)
     }
 
     /// A read of the own profile ended: its display name is the account's name, none when it names no one; an
