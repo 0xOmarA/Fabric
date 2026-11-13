@@ -509,7 +509,7 @@ def f4(t: Row) -> None:
     app = t.launch()
     device = steps.sign_in(t, app, ProxiedServer(link.url), alice)
     t.wait("the app's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
-    t.note(f"the app's agent registration settled: {mcp_client.agent_settled(t, app)}")
+    settle_agent(t, app, mcp_client)
 
     nio = NioHost(t)
     peer = nio.open(bob, "bob's nio")
@@ -586,6 +586,20 @@ def f4(t: Row) -> None:
     if problems:
         raise Fail("every long-poll check held, but: " + " | ".join(problems))
     mcp_client.not_the_record(t)
+
+
+def settle_agent(t: Row, app: kit.App, mcp_client: Any) -> None:
+    """Waits for the app's agent registration to settle. On a loaded Mac it can end "notRunning(noLiveAgent)" while
+    launchd runs the job anyway (f1-f2.md entry 2, known and for awareness): then the row notes it and goes on once
+    launchd runs the job with the copy's Mach service, which is what a client needs."""
+    try:
+        t.note(f"the app's agent registration settled: {mcp_client.agent_settled(t, app)}")
+    except Fail as failure:
+        t.note(f"the app's agent registration did not settle (f1-f2.md entry 2): {str(failure)[:240]}")
+        state = t.wait("launchd to run the agent job with its Mach service",
+                       lambda: (lambda s: s if s["has_service"] and s["pid"].isdigit() else None)(
+                           mcp_client.agent_service(t)), 90, interval=1)
+        t.note(f"launchd runs {t.instance.label} with {state['service']} (pid {state['pid']}); the row goes on")
 
 
 def conversation_uri(account: str, room: str) -> str:
