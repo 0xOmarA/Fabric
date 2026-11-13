@@ -344,6 +344,12 @@ def initialized(t: Row) -> bool:
     return store_read(t, "SELECT lifecycle FROM store_meta") == 3
 
 
+def whole(t: Row) -> bool:
+    """The account is whole: the store is initialized and no room's snapshot is left to fetch (no bootstrap_plan row
+    short of done, DC 6.5); the list is usable earlier, from the skeleton."""
+    return initialized(t) and store_read(t, "SELECT COUNT(*) FROM bootstrap_plan WHERE state != 3") == 0
+
+
 def window_rooms(app: kit.App) -> int:
     """The account's rooms the window's room list shows as rows (by the names the fill gave them)."""
     return sum(1 for n in app.tree() if n["role"] in ("AXRow", "AXCell")
@@ -372,7 +378,7 @@ class FirstSync:
         self.start_ns = uptime_ns()
         self.cpu["token"] = cpu_seconds(app.pid)
         want = joined(self.manifest)
-        required = {"store60", "initialized", "all"}
+        required = {"store60", "initialized", "all", "whole"}
         read_window = not kit.screen_locked() and not t.hidden
 
         def poll() -> bool:
@@ -386,16 +392,18 @@ class FirstSync:
                 self.marks["initialized"] = now
             if "all" not in self.marks and count >= want:
                 self.marks["all"] = now
+            if "whole" not in self.marks and "initialized" in self.marks and whole(t):
+                self.marks["whole"] = now
             if read_window and "window" not in self.marks and window_rooms(app) >= window_rows:
                 self.marks["window"] = time.monotonic() - start
             return required <= set(self.marks)
 
         try:
-            t.wait(f"the first sync of {want} rooms (60 listed, every room listed, store initialized)", poll, timeout,
-                   interval=0.5)
+            t.wait(f"the first sync of {want} rooms (60 listed, every room listed, store initialized, no snapshot "
+                   f"pending)", poll, timeout, interval=0.5)
         except Fail:
             raise Fail(f"the first sync of {want} rooms did not finish within {timeout:g} s (store lists {listed(t)} "
-                       f"rooms, initialized: {initialized(t)}, marks {self.marks})") from None
+                       f"rooms, initialized: {initialized(t)}, whole: {whole(t)}, marks {self.marks})") from None
         self.cpu["synced"] = cpu_seconds(app.pid)
         self.end_ns = uptime_ns()
         if "window" not in self.marks and read_window:
@@ -785,8 +793,11 @@ class TranscriptScroller:
 @row("I3", "First sync of a large account", unlocked=True)
 def i3(t: Row) -> None:
     """Signs in to the large account on an empty data root through a counting proxy; times a usable sidebar and the
-    whole first sync from outside (the store read-only, the window by Accessibility, ps for processor time). Gating:
-    the store lists every joined room and becomes initialized. Reported against ES-B18."""
+    whole first sync from outside (the store read-only, the window by Accessibility, ps for processor time). Two times
+    go in the owner's table: to the room list (60 rooms in the store, 10 in the window: what the person feels) and to
+    the account whole (no room's snapshot left pending, DC 6.5: when every room has its full state and receipts).
+    Gating: the store lists every joined room, becomes initialized and leaves no snapshot pending. The requests and the
+    processor time are counted to the account whole. Reported against ES-B18."""
     server, manifest = large_server(t)
     proxy = CountingProxy(t.instance.port_base + 5, server.port)
     watch = SignpostWatch()
@@ -797,17 +808,20 @@ def i3(t: Row) -> None:
         marks, cpu = sync.marks, sync.cpu
         requests = sync.requests()
         syncs = sum(1 for r in requests if r[2].endswith("/sync"))
-        t.check(listed(t) >= joined(manifest) and initialized(t),
-                f"first sync done: the store lists {listed(t)} rooms and spaces (main joined {joined(manifest)}) and is "
-                f"initialized, after {len(requests)} requests ({syncs} to /sync)")
+        t.check(listed(t) >= joined(manifest) and initialized(t) and whole(t),
+                f"first sync done: the store lists {listed(t)} rooms and spaces (main joined {joined(manifest)}), is "
+                f"initialized and has no snapshot pending, after {len(requests)} requests ({syncs} to /sync)")
+        t.note(f"owner's table: room list after {marks['store60']:.1f} s (60 rooms in the store); account whole after "
+               f"{marks['whole']:.1f} s (no room's snapshot pending)")
         t.note(f"from the new device on the server: store lists 60 rooms after {marks['store60']:.1f} s "
                f"(ES-B18 first 60 rooms, p95 under 10 s: {against(marks['store60'], 10, 's')}); "
                + (f"the window lists 10 of the account's rooms after {marks['window']:.1f} s; " if "window" in marks
                   else "the window's list was not read (no refresh); ")
                + f"store initialized after "
                f"{against(marks['initialized'], 120, 's')} (ES-B18); every room listed after {marks['all']:.1f} s; "
+               f"no snapshot pending after {marks['whole']:.1f} s; "
                f"{QUIET}")
-        t.note(f"processor time of the app: {cpu['synced'] - cpu['token']:.1f} s from the new device to fully synced, "
+        t.note(f"processor time of the app: {cpu['synced'] - cpu['token']:.1f} s from the new device to the account whole, "
                f"{cpu['synced']:.1f} s since launch (ps); no target")
         apply = [i["ms"] for i in watch.intervals("ui.apply", app.pid)]
         if apply:
