@@ -20,8 +20,8 @@ struct SynapseConfiguration: Sendable {
     let baseURL: URL
     /// The shared secret users are registered with (`/_synapse/admin/v1/register`).
     let sharedSecret: String
-    /// The socket folder of the instance's PostgreSQL server under `SynapseStorage.postgres`; `nil` for SQLite.
-    var postgresSocket: URL? = nil
+    /// The loopback port of the instance's PostgreSQL server under `SynapseStorage.postgres`; `nil` for SQLite.
+    var postgresPort: UInt16? = nil
 
     /// The configuration file.
     var file: URL {
@@ -191,17 +191,16 @@ struct SynapseConfiguration: Sendable {
 
         """
 
-    /// The `database` setting: SQLite in the instance's folder, or the instance's PostgreSQL server on its socket.
+    /// The `database` setting: SQLite in the instance's folder, or the instance's PostgreSQL server on its port.
     private var database: JSONValue {
-        guard let socket = postgresSocket else {
+        guard let port = postgresPort else {
             return ["name": "sqlite3", "args": ["database": .string(path(databaseDirectory.appending(path: "homeserver.db")))]]
         }
-        let host = path(socket)
         return [
             "name": "psycopg2",
             "args": [
-                "user": .string(SynapsePostgres.user), "dbname": .string(SynapsePostgres.database),
-                "host": .string(host.count > 1 && host.hasSuffix("/") ? String(host.dropLast()) : host), "cp_min": 5, "cp_max": 10,
+                "user": .string(SynapsePostgres.user), "dbname": .string(SynapsePostgres.database), "host": .string(SynapsePostgres.host),
+                "port": .number(JSONNumber(Int(port))), "cp_min": 5, "cp_max": 10,
             ],
         ]
     }

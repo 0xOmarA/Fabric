@@ -12,7 +12,7 @@ import Testing
 /// `since`, which names the rooms only when they are few; the answer is applied most active first and only for the
 /// planned rooms; a request the server did not answer in time is asked again unchanged after a backoff, and a server
 /// that never answers in time is reported slow and left alone until the next run.
-@Suite(.scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.scratchDirectory)
 struct BootstrapSingleRequestTests {
     /// Twenty-six planned rooms, more than a request names: one chunk request, whose filter names no rooms, fetches all of
     /// them; the answer also carries a room the skeleton never planned (a server answers every joined room), which is

@@ -34,46 +34,79 @@ import Testing
 @Suite(.serialized, .scratchDirectory, .reportRun)
 struct SynapseFirstSyncReportTests {
     @Test func firstSyncOfALargeAccountOnSynapse() async throws {
+        // Arrange
         let account = try await SynapseLargeAccount.prepare()
-        try await measure(account, report: "first-sync-synapse")
+
+        // Act
+        let outcome = await measure(account, report: "first-sync-synapse")
+
+        // Assert
+        try outcome.get()
     }
 
     /// The same account on a Synapse whose data are in PostgreSQL, as production runs it, instead of SQLite's one
     /// connection.
     @Test func firstSyncOfALargeAccountOnSynapseWithPostgres() async throws {
+        // Arrange
         let account = try await SynapseLargeAccount.prepare()
-        try await measure(account, storage: .postgres, report: "first-sync-synapse-postgres")
+
+        // Act
+        let outcome = await measure(account, storage: .postgres, report: "first-sync-synapse-postgres")
+
+        // Assert
+        try outcome.get()
     }
 
     @Test func firstSyncOfALargeAccountOnTuwunel() async throws {
+        // Arrange
         let account = try await LargeAccount.prepare(suite: "capability", shape: .firstSyncMeasurement)
-        try await measure(account, report: "first-sync-tuwunel")
+
+        // Act
+        let outcome = await measure(account, report: "first-sync-tuwunel")
+
+        // Assert
+        try outcome.get()
     }
 
     /// The account of acceptance rows I1 to I3 (385 joined rooms, 60 encrypted of 20 members, one of 10,000 messages),
     /// on Synapse: the like-for-like counterpart of the rows' tuwunel figures.
     @Test func firstSyncOfTheAcceptanceRowsAccountOnSynapse() async throws {
+        // Arrange
         let account = try await SynapseLargeAccount.prepareAcceptanceRows()
-        try await measure(account, report: "first-sync-rows-synapse")
+
+        // Act
+        let outcome = await measure(account, report: "first-sync-rows-synapse")
+
+        // Assert
+        try outcome.get()
     }
 
     /// The account of acceptance rows I1 to I3 on tuwunel.
     @Test func firstSyncOfTheAcceptanceRowsAccountOnTuwunel() async throws {
+        // Arrange
         let account = try await LargeAccount.prepareAcceptanceRows(suite: "capability")
-        try await measure(account, report: "first-sync-rows-tuwunel")
+
+        // Act
+        let outcome = await measure(account, report: "first-sync-rows-tuwunel")
+
+        // Assert
+        try outcome.get()
     }
 
     /// Measures the first sync of `account` on a Synapse started from its database, into `<report>.json` (and
     /// Synapse's log into `<report>.log`).
     private func measure(
         _ account: SynapseLargeAccount, storage: SynapseStorage = .sqlite, report name: String, test: String = #function
-    ) async throws {
-        // Arrange
-        let instance = try await SynapseInstance.start(account.options(storage: storage))
-        let server = try CapabilityServer.open(test: test, file: #fileID, on: instance)
+    ) async -> Result<Void, any Error> {
+        let instance: SynapseInstance
+        let server: CapabilityServer
+        do {
+            instance = try await SynapseInstance.start(account.options(storage: storage))
+            server = try CapabilityServer.open(test: test, file: #fileID, on: instance)
+        } catch {
+            return .failure(error)
+        }
         let report = Self.reportFile("\(name).json")
-
-        // Act
         let outcome: Result<Void, any Error>
         do {
             try await record(account.manifest, on: server, serverProcess: instance.process.processIdentifier, into: report)
@@ -85,30 +118,27 @@ struct SynapseFirstSyncReportTests {
             Self.keep(instance.directory.appending(path: "synapse.log"), beside: report, as: "\(name).log")
         }
         await instance.stop()
-
-        // Assert
-        try outcome.get()
+        return outcome
     }
 
     /// Measures the first sync of `account` on a tuwunel started from its database, into `<report>.json`.
-    private func measure(_ account: LargeAccount, report name: String, test: String = #function) async throws {
-        // Arrange
-        let instance = try await TuwunelInstance.start(account.variant)
+    private func measure(_ account: LargeAccount, report name: String, test: String = #function) async -> Result<Void, any Error> {
+        let instance: TuwunelInstance
+        do {
+            instance = try await TuwunelInstance.start(account.variant)
+        } catch {
+            return .failure(error)
+        }
         let server = CapabilityServer.open(test: test, file: #fileID, on: instance)
-        let report = Self.reportFile("\(name).json")
-
-        // Act
         let outcome: Result<Void, any Error>
         do {
-            try await record(account.manifest, on: server, serverProcess: instance.process.processIdentifier, into: report)
+            try await record(account.manifest, on: server, serverProcess: instance.process.processIdentifier, into: Self.reportFile("\(name).json"))
             outcome = .success(())
         } catch {
             outcome = .failure(error)
         }
         await instance.stop()
-
-        // Assert
-        try outcome.get()
+        return outcome
     }
 
     /// The file `name` in `FABRIC_REPORT_DIR`, when the run names one.

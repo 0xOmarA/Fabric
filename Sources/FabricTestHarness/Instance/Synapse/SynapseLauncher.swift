@@ -62,7 +62,7 @@ struct SynapseLauncher: Sendable {
         }
         var running: Running
         do throws(HarnessFailure) {
-            running = try await start(options: options, directory: directory, sharedSecret: Self.secret(), postgres: postgres?.socket)
+            running = try await start(options: options, directory: directory, sharedSecret: Self.secret(), postgres: postgres?.port)
         } catch {
             await postgres?.stop()
             throw error
@@ -85,7 +85,7 @@ struct SynapseLauncher: Sendable {
     }
 
     /// Starts Synapse with `options` in `directory`, whose `db/` already holds the database and the signing key.
-    func start(options: SynapseOptions, directory: URL, sharedSecret: String, postgres: URL? = nil) async throws(HarnessFailure) -> Running {
+    func start(options: SynapseOptions, directory: URL, sharedSecret: String, postgres: UInt16? = nil) async throws(HarnessFailure) -> Running {
         guard FileManager.default.isExecutableFile(atPath: environment.synapsePython.path(percentEncoded: false)) else {
             throw .toolMissing(name: "Synapse (scripts/install-synapse.sh)", path: environment.synapsePython.path(percentEncoded: false))
         }
@@ -106,13 +106,13 @@ struct SynapseLauncher: Sendable {
 
     /// Writes the configuration, launches and waits for readiness.
     private func attempt(
-        options: SynapseOptions, directory: URL, port: UInt16, sharedSecret: String, postgres: URL?
+        options: SynapseOptions, directory: URL, port: UInt16, sharedSecret: String, postgres: UInt16?
     ) async throws(HarnessFailure) -> Running {
         guard let baseURL = URL(string: "http://127.0.0.1:\(port)") else {
             throw .portUnavailable(reason: "port \(port) does not form a URL")
         }
         let configuration = SynapseConfiguration(
-            options: options, directory: directory, port: port, baseURL: baseURL, sharedSecret: sharedSecret, postgresSocket: postgres)
+            options: options, directory: directory, port: port, baseURL: baseURL, sharedSecret: sharedSecret, postgresPort: postgres)
         let files = [
             (configuration.file, configuration.rendered()), (configuration.logConfigurationFile, SynapseConfiguration.loggingText),
         ]

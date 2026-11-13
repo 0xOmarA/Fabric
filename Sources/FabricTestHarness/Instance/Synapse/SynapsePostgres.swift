@@ -5,9 +5,9 @@ internal import Foundation
 ///
 /// The server binaries come from the `pixeltable-pgserver` package in Synapse's own tool environment
 /// (`scripts/synapse/requirements.in`, `scripts/install-synapse.sh`), so nothing is installed outside `.tools`. The
-/// server listens on a Unix socket in a short folder of its own under `/tmp` (a socket path has at most 103 bytes) and
-/// on no TCP port, runs under the lifeline wrapper like every server of the harness, so it ends with the test process
-/// whatever happens, and its socket folder is removed by `stop()`.
+/// server listens on loopback only, on a port the harness reserved (`PortReservation`), with no Unix socket (a socket
+/// path in a scratch folder would outgrow its 103 bytes), and runs under the lifeline wrapper like every server of the
+/// harness, so it ends with the test process whatever happens.
 ///
 /// The data come from the SQLite database the instance would have used (the template's or a seeded account's), ported
 /// once into `postgres-data/` beside it in the machine's cache, under a lock, and cloned into the instance's folder at
@@ -21,9 +21,11 @@ internal import Foundation
 struct SynapsePostgres: Sendable {
     /// The server, under its lifeline.
     let process: ManagedProcess
-    /// The folder holding its socket: the `host` Synapse connects to.
-    let socket: URL
+    /// The loopback port it listens on.
+    let port: UInt16
 
+    /// The address it listens on: loopback only.
+    static let host = "127.0.0.1"
     /// The role and database Synapse uses.
     static let user = "synapse"
     /// The database's name.
@@ -43,12 +45,10 @@ struct SynapsePostgres: Sendable {
         return try await launch(data: data, binaries: binaries, logFile: directory.appending(path: "postgres.log", directoryHint: .notDirectory))
     }
 
-    /// Ends the server (`SIGTERM` through its lifeline: a smart shutdown once Synapse has gone) and removes its socket
-    /// folder.
+    /// Ends the server (`SIGTERM` through its lifeline: a smart shutdown once Synapse has gone).
     func stop() async {
         process.closeInput()
         _ = await process.exited()
-        try? FileManager.default.removeItem(at: socket)
     }
 
     /// The Postgres copy of `sqlite`, built now when the cache has none.
@@ -84,10 +84,10 @@ struct SynapsePostgres: Sendable {
             do throws(HarnessFailure) {
                 try await command(
                     binaries.appending(path: "createdb"),
-                    ["-h", path(server.socket), "-U", user, "--encoding=UTF8", "--lc-collate=C", "--lc-ctype=C", "--template=template0", database],
+                    ["-h", host, "-p", String(server.port), "-U", user, "--encoding=UTF8", "--lc-collate=C", "--lc-ctype=C", "--template=template0", database],
                     what: "createdb")
                 let configuration = copy.appending(path: "port.yaml")
-                try write(settings(serverName: serverName, key: key, database: postgresDatabase(socket: server.socket)), to: configuration)
+                try write(settings(serverName: serverName, key: key, database: postgresDatabase(port: server.port)), to: configuration)
                 try await command(
                     environment.synapsePython,
                     [
@@ -113,28 +113,15 @@ struct SynapsePostgres: Sendable {
         }
     }
 
-    /// Starts `postgres` on `data` with a new socket folder and waits until it accepts connections.
+    /// Starts `postgres` on `data` on a newly reserved loopback port and waits until it accepts connections.
     private static func launch(data: URL, binaries: URL, logFile: URL) async throws(HarnessFailure) -> SynapsePostgres {
-        let socket = URL(filePath: "/tmp", directoryHint: .isDirectory).appending(
-            path: "fabric-pg-\(UUID().uuidString.prefix(8).lowercased())", directoryHint: .isDirectory)
-        do {
-            try FileManager.default.createDirectory(at: socket, withIntermediateDirectories: false)
-        } catch {
-            /* FileManager throws Cocoa errors; their text is the reason. */
-            throw .fileSystem(operation: "create the Postgres socket folder", path: socket.path(), reason: "\(error)")
-        }
-        let process: ManagedProcess
-        do throws(HarnessFailure) {
-            process = try ManagedProcess.launch(
-                ProcessSpec(
-                    name: "postgres", executable: binaries.appending(path: "postgres"),
-                    arguments: ["-D", path(data), "-k", path(socket), "-c", "listen_addresses="], logFile: logFile, input: .lifeline,
-                    output: .watchedLog))
-        } catch {
-            try? FileManager.default.removeItem(at: socket)
-            throw error
-        }
-        let server = SynapsePostgres(process: process, socket: socket)
+        let port = try await PortReservation.reserve()
+        let process = try ManagedProcess.launch(
+            ProcessSpec(
+                name: "postgres", executable: binaries.appending(path: "postgres"),
+                arguments: ["-D", path(data), "-p", String(port), "-k", "", "-c", "listen_addresses=\(host)"], logFile: logFile, input: .lifeline,
+                output: .watchedLog))
+        let server = SynapsePostgres(process: process, port: port)
         let marker = Self.readyMarker
         let readiness = await PendingWaits.shared.awaiting("postgres to accept connections") {
             await process.output.firstLine(where: { $0.contains(marker) })
@@ -144,7 +131,6 @@ struct SynapsePostgres: Sendable {
             return server
         case .ended:
             let exit = await process.exited()
-            try? FileManager.default.removeItem(at: socket)
             throw .processExited(name: "postgres", exit: exit, logTail: process.logTail(lines: 40))
         case .cancelled:
             await server.stop()
@@ -166,9 +152,9 @@ struct SynapsePostgres: Sendable {
         #"{"name": "sqlite3", "args": {"database": "\#(path(folder.appending(path: "homeserver.db")))"}}"#
     }
 
-    /// The `database` section of a server on `socket`.
-    private static func postgresDatabase(socket: URL) -> String {
-        #"{"name": "psycopg2", "args": {"user": "\#(user)", "dbname": "\#(database)", "host": "\#(path(socket))", "cp_min": 5, "cp_max": 10}}"#
+    /// The `database` section of a server on `port`.
+    private static func postgresDatabase(port: UInt16) -> String {
+        #"{"name": "psycopg2", "args": {"user": "\#(user)", "dbname": "\#(database)", "host": "\#(host)", "port": \#(port), "cp_min": 5, "cp_max": 10}}"#
     }
 
     /// Writes `text` to `file`.
