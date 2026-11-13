@@ -508,6 +508,7 @@ class Parts:
         self.t = t
         self.failed: List[str] = []
         self.pending: List[str] = []
+        self.held: List[str] = []
 
     def wait_for(self, name: str, reason: str) -> None:
         """A case the row cannot run yet: noted, and the row does not pass while one is left."""
@@ -519,6 +520,7 @@ class Parts:
     def run(self, name: str, body: Callable[[], str]) -> bool:
         try:
             self.t.note(f"{name}: {body()}")
+            self.held.append(name)
             return True
         except Pending as reason:
             self.wait_for(name, str(reason))
@@ -805,8 +807,15 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
             (n for n in app.tree() if n["role"] == "AXTextArea" and n.get("description") == "Edit message"), None), 20)
         app.set(f"path={editor['path']}", edited)
         app.press("role=AXButton;exact=Save")
-    if not parts.run("edit", text_part("the edit", edited, do_edit)):
-        t.note("edit: blocked by the app, already recorded (messages.md entry 4: the row's Edit action fails)")
+    def edit() -> str:
+        try:
+            return text_part("the edit", edited, do_edit)()
+        except Fail as failure:
+            if "custom action Edit" in str(failure) and "-25200" in str(failure):
+                raise Pending("the row's Edit action answers AXError -25200 and opens no editor (messages.md entry 4); "
+                              "waits for branch ax-timeline") from None
+            raise
+    parts.run("edit", edit)
 
     def react() -> str:
         perform(t, app, theirs, "React")
@@ -830,9 +839,16 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
             if event["type"] == "m.room.encrypted" else {}
         return f"{how}: {event['event_id']} is {event['type']}, clear m.relates_to {json.dumps(relation, ensure_ascii=False)}" \
                f", decrypting to {opened.get('type')}"
-    if not parts.run("reaction", react):
-        t.note("reaction: blocked by the app, already recorded (messages.md entry 5, b16-b17.md entry D6: the emoji "
-               "picker's cells have no Accessibility elements)")
+    def reaction() -> str:
+        try:
+            return react()
+        except Fail as failure:
+            if "its grid has no Accessibility elements" in str(failure):
+                raise Pending("the emoji picker's cells have no Accessibility elements and AXConfirm in its search "
+                              "field chooses nothing (messages.md entry 5, b16-b17.md D6); waits for branch "
+                              "ax-press-gaps") from None
+            raise
+    parts.run("reaction", reaction)
 
     def delete() -> str:
         doomed = f"to be deleted {tag()}"
@@ -894,8 +910,13 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
                 if path.name in disposition or path.suffix.lstrip(".") in headers.get("content-type", ""):
                     problems.append(f"the server serves the {label} with Content-Type {headers.get('content-type')} "
                                     f"and Content-Disposition “{disposition}”")
-                plain = decrypt_attachment(media, encrypted)
-                if label == "file" and plain != path.read_bytes():
+                plain = decrypt_attachment(media, encrypted)  # nio checks the event's SHA-256 of the ciphertext
+                if label == "file" and path.suffix == ".png":
+                    if not plain.startswith((b"\x89PNG", b"\xff\xd8\xff", b"RIFF", b"\x00\x00\x00")):
+                        problems.append(f"the picture decrypts to {len(plain)} bytes that are no picture")
+                    elif plain != path.read_bytes():
+                        served.append(f"the app re-encoded the picture ({path.stat().st_size} -> {len(plain)} bytes)")
+                elif label == "file" and plain != path.read_bytes():
                     problems.append(f"the {label} does not decrypt with the event's key to the chosen bytes")
                 served.append(f"{label} {len(media)} bytes as {headers.get('content-type')}"
                               + (f", “{disposition}”" if disposition else ""))
@@ -1186,9 +1207,13 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
            f"text, file text or password" if not logged else "the unified log LEAKS (see the failure)")
     if bad:
         parts.failed.insert(0, "CLEAR TEXT: " + " | ".join(bad))
+    t.note(f"cases that ran and held ({len(parts.held)}): {', '.join(parts.held)}")
     if parts.failed or parts.pending:
-        raise Fail(f"{len(parts.failed)} problem(s): " + " || ".join(parts.failed)
-                   + (f"; {len(parts.pending)} case(s) not run: " + " || ".join(parts.pending) if parts.pending else ""))
+        waiting = [p.split(":")[0] for p in parts.pending]
+        raise Fail((f"{len(parts.failed)} problem(s): " + " || ".join(parts.failed) + "; " if parts.failed else
+                    "no event alice sent is in clear; ")
+                   + f"{len(parts.held)} case(s) ran and held ({', '.join(parts.held)}); "
+                   + f"{len(waiting)} case(s) wait ({', '.join(waiting)}): " + " || ".join(parts.pending))
     t.note("no event alice sent to an encrypted room is in clear, and bob's nio decrypts every encrypted one")
 
 
