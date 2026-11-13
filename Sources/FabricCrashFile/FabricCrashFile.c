@@ -182,7 +182,7 @@ static bool isAgent(void) {
     return false;
 }
 
-__attribute__((noinline, noreturn)) void fabric_crash_file_trap(void) {
+__attribute__((noinline)) void fabric_crash_file_trap(void) {
     sigset_t trap;
     sigemptyset(&trap);
     sigaddset(&trap, SIGTRAP);

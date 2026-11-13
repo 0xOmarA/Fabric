@@ -1703,11 +1703,19 @@ def read_crash_file(path: Path) -> Optional[Crash]:
         return None
     entries: List[Tuple[str, str, str]] = []
     loaded: Dict[str, Tuple[str, str]] = {}
+    section = ""
     for line in lines:
         # `backtrace_symbols_fd`: "<n> <image> 0x<address> <symbol> + <offset>"; then "image <load address> <path>".
+        # A stack frame's address is a return address, named by the byte before it (the call), as crash tools do; the
+        # interrupted frame's is the faulting instruction itself, and the stack repeats it after the trampoline.
         parts = line.split()
-        if len(parts) >= 4 and parts[0].isdigit() and parts[2].startswith("0x"):
-            entries.append((parts[1], parts[2], " ".join(parts[3:]).rsplit(" + ", 1)[0]))
+        if line in ("crashed at:", "stack:"):
+            section = line
+        elif len(parts) >= 4 and parts[0].isdigit() and parts[2].startswith("0x"):
+            address = parts[2] if section == "crashed at:" else hex(max(int(parts[2], 16) - 1, 0))
+            if section == "stack:" and entries and entries[0][1] == parts[2]:
+                continue
+            entries.append((parts[1], address, " ".join(parts[3:]).rsplit(" + ", 1)[0]))
         elif len(parts) >= 3 and parts[0] == "image" and parts[1].startswith("0x"):
             image_path = line.split(" ", 2)[2]
             loaded[Path(image_path).name] = (parts[1], image_path)

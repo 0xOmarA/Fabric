@@ -77,6 +77,22 @@ class CrashFile(Scratch):
         self.assertNotIn("handleCrash", summary)
         self.assertNotIn("_assertionFailure", summary)
 
+    def test_the_faulting_frame_the_stack_repeats_counts_once(self) -> None:
+        path = self.base / "crash-app-5.txt"
+        path.write_text("""fabric test crash: SIGTRAP (signal 5) in the app role, pid 5, fault address 0x0000000100000100
+crashed at:
+0   Fabric                              0x0000000100000100 fabric_crash_file_trap + 116
+stack:
+0   Fabric                              0x0000000100000900 handleCrash + 56
+1   libsystem_platform.dylib            0x0000000196976144 _sigtramp + 56
+2   Fabric                              0x0000000100000100 fabric_crash_file_trap + 116
+3   Fabric                              0x0000000100000200 $s10FabricCore11CrashPointsO4trap2ats5NeverOSS_tFZ + 40
+end of stack
+""")
+        crash = kit.read_crash_file(path)
+        self.assertEqual([symbol for _, symbol in crash.frames].count("fabric_crash_file_trap"), 1)
+        self.assertEqual(crash.top_frames(2), ["fabric_crash_file_trap (Fabric)", "static CrashPoints.trap(at:) (Fabric)"])
+
     def test_a_file_without_an_account_is_no_crash(self) -> None:
         path = self.base / "crash-app-1.txt"
         path.write_text("half a line")

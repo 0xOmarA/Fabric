@@ -235,6 +235,7 @@ package enum CrashPoints {
     static func trap(at text: String) -> Never {
         Log.launch.fault("crash point \(text, privacy: .public) traps the process on purpose")
         fabric_crash_file_trap()
+        _exit(EXIT_FAILURE)
     }
     #endif
 

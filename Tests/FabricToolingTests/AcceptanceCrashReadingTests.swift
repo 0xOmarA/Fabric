@@ -11,7 +11,7 @@ import Testing
 @Suite(.scratchDirectory)
 struct AcceptanceCrashReadingTests {
     /// The number of checks `test_kit_crash.py` holds.
-    static let checks = 7
+    static let checks = 8
 
     /// Every check passes, and the module ran as many checks as it holds.
     @Test func crashReadingChecksPassEveryCheck() async throws {
