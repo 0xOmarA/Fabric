@@ -20,7 +20,7 @@ runs the rows that are not marked as one batch.
 | A3 | Sign in through the system browser (SSO, OAuth). | not automated yet; needs an unlocked screen (a system consent alert and a browser window) |
 | A4 | Register an account (registration token, staged auth). | `scripts/acceptance.sh --only A4`; needs an unlocked screen (Accessibility withholds windows while the screen is locked); the server holds no account after a wrong token and signs the typed password in after the right one, listing the app's device; the store and its key are in the data root |
 | A5 | Sign out; soft logout keeps data; deactivate. | `scripts/acceptance.sh --only A5`; needs an unlocked screen (Accessibility withholds windows while the screen is locked); sign out, sign out of all devices, a soft logout from an expired refresh token with Sign In Again, and deactivation, each checked on the server (devices, the runner's own token, last-seen time, `M_USER_DEACTIVATED`) and in the data root (store and keychain items) |
-| A6 | Two accounts side by side and switching. | not automated yet |
+| A6 | Two accounts side by side and switching. | `scripts/acceptance.sh --only A6`; needs an unlocked screen (drives the window through Accessibility) |
 | A7 | Guest account and its upgrade. | not automated yet |
 | A8 | Quit from the menu ends the app and the background agent takes over. | `scripts/acceptance.sh --only A8`; needs an unlocked screen (the window is driven through Accessibility) |
 | A9 | The engine starts although no display shows the window. | `scripts/acceptance.sh --only A9`; needs an unlocked screen (the window is driven through Accessibility); display frames |
