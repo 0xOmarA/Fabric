@@ -359,20 +359,29 @@ def words(node: Dict[str, Any]) -> str:
     return " ".join(node.get(k, "") for k in ("title", "description", "value") if node.get(k))
 
 
-def main_window(app: kit.App, nodes: Optional[List[Dict[str, Any]]] = None) -> str:
+def main_window(app: Optional[kit.App], nodes: Optional[List[Dict[str, Any]]] = None) -> str:
     """The path of the window that holds the sidebar's Home."""
-    nodes = nodes if nodes is not None else app.tree()
+    nodes = nodes if nodes is not None else (app.tree() if app else [])
     for node in nodes:
         if node["role"] == "AXRadioButton" and "Home" in words(node):
             return node["path"].split("/")[0]
     return ""
 
 
+def messages_table(nodes: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """The main window's timeline: the table labelled “Messages”."""
+    window = main_window(None, nodes)
+    return next((n for n in inside(nodes, window) if n["role"] == "AXTable" and n.get("description") == "Messages"), None)
+
+
 def timeline_rows(app: kit.App) -> List[Dict[str, Any]]:
-    """The timeline's rows in the main window, top to bottom as the tree lists them."""
+    """The timeline's rows in the main window, top to bottom: each row's cell, which carries the row's words (sender,
+    time, text) in its description."""
     nodes = app.tree()
-    window = main_window(app, nodes)
-    return [n for n in inside(nodes, window) if n["role"] == "AXRow" and n.get("description")]
+    table = messages_table(nodes)
+    if table is None:
+        return []
+    return [n for n in inside(nodes, table["path"]) if n["role"] == "AXCell" and words(n)]
 
 
 def unreadable(rows: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
@@ -390,121 +399,170 @@ def open_room(t: Row, app: kit.App, name: str) -> None:
     app.wait_for(f"the composer of “{name}”", 30, role="AXTextArea", label="Message")
 
 
-def settings_window(app: kit.App) -> str:
+def settings_window(app: kit.App, nodes: Optional[List[Dict[str, Any]]] = None) -> str:
+    """The path of the Settings window: the window that holds the list “Settings sections”."""
+    nodes = nodes if nodes is not None else app.tree()
+    hit = next((n for n in nodes if n["role"] == "AXList" and n.get("description") == "Settings sections"), None)
+    return hit["path"].split("/")[0] if hit else ""
+
+
+def settings_nodes(app: kit.App) -> List[Dict[str, Any]]:
+    """Everything outside the main window: the Settings window and any sheet it presents."""
     nodes = app.tree()
-    main = main_window(app, nodes)
-    for window in window_paths(app):
-        path = window["path"]
-        if path != main and any("Privacy" in words(n) for n in inside(nodes, path)):
-            return path
-    return ""
+    main = main_window(None, nodes)
+    return [n for n in nodes if main and not (n["path"] == main or n["path"].startswith(main + "/"))]
 
 
 def settings_texts(app: kit.App) -> List[str]:
-    window = settings_window(app)
-    return [words(n) for n in inside(app.tree(), window) if words(n)]
+    return [words(n) for n in settings_nodes(app) if words(n)]
 
 
 def press_in_settings(t: Row, app: kit.App, title: str, timeout: float = 60) -> None:
-    """Presses the first button or link titled `title` in the Settings window (or its sheet), by path."""
+    """Presses the first enabled control titled `title` in Settings or its sheet, by path."""
     def find() -> Optional[Dict[str, Any]]:
-        window = settings_window(app)
-        return next((n for n in inside(app.tree(), window) if n["role"] in ("AXButton", "AXLink", "AXCheckBox")
-                     and title in (n.get("title"), n.get("description")) and n.get("enabled", True)), None)
-    node = t.wait(f"the enabled “{title}” control in Settings", find, timeout)
-    app.press(f"path={node['path']}")
+        return next((n for n in settings_nodes(app) if title in (n.get("title"), n.get("description"))
+                     and (n["role"] in ("AXButton", "AXLink", "AXCheckBox") or "AXPress" in n.get("actions", []))
+                     and n.get("enabled", True)), None)
+    act(t, app, "press", find, f"the enabled “{title}” control in Settings", timeout)
 
 
-def open_privacy(t: Row, app: kit.App) -> None:
+def act(t: Row, app: kit.App, verb: str, find: Callable[[], Optional[Dict[str, Any]]], what: str,
+        timeout: float = 60) -> None:
+    """Finds the element again and acts on it by path until the driver accepts: a path can move, and the driver
+    sometimes finds no window for an instant, between a read of the tree and the action."""
+    errors: List[str] = []
+
+    def done() -> bool:
+        node = find()
+        if node is None:
+            return False
+        result = app.ax(verb, f"path={node['path']}", check=False)
+        if result.returncode != 0:
+            errors.append(result.stderr.strip()[:80])
+        return result.returncode == 0
+    try:
+        t.wait(what, done, timeout, interval=1)
+    except Fail:
+        raise Fail(f"{what}: the driver did not {verb} it within {timeout:g} s ({errors[-3:]})") from None
+    if errors:
+        t.note(f"{what}: the driver missed {len(errors)} time(s) first ({errors[-1]})")
+
+
+# The rows of “Settings sections”: the account, Add Account…, the separator, then the eight panes in their fixed
+# order (SettingsPaneKind), Privacy & Security fifth.
+PRIVACY_ROW = 7
+
+
+def open_privacy(t: Row, app: kit.App, problems: Optional["Problems"] = None) -> None:
     name = kit.plist_value(app.row.bundle, "CFBundleName")
-    app.menu(f"{name}/Settings…")
-    window = t.wait("the Settings window with a Privacy & security pane", lambda: settings_window(app), 30)
-    pane = next(n for n in inside(app.tree(), window) if "Privacy & security" in words(n))
-    if pane["role"] == "AXButton" or "AXPress" in pane.get("actions", []):
-        app.press(f"path={pane['path']}")
-    else:
-        app.select(f"path={pane['path']}")
-    t.wait("the Privacy & security pane's This Mac group",
-           lambda: any(s.startswith("This Mac") for s in settings_texts(app)), 30)
+    if not settings_window(app):
+        app.menu(f"{name}/Settings…")
+    window = t.wait("the Settings window", lambda: settings_window(app), 30)
+    nodes = app.tree()
+    listing = next(n for n in inside(nodes, window) if n["role"] == "AXList" and n.get("description") == "Settings sections")
+    rows = [n for n in nodes if n["role"] == "AXRow" and n["path"].rsplit("/", 1)[0] == listing["path"]]
+    labelled = next((r for r in rows if "Privacy" in words(r)), None)
+    if problems is not None:
+        problems.check(labelled is not None or not rows,
+                       f"the Settings sections list names its rows through Accessibility (its {len(rows)} rows read "
+                       f"{[words(r) for r in rows][:4]}…)")
+    target = labelled or (rows[PRIVACY_ROW] if len(rows) > PRIVACY_ROW else None)
+    if target is None:
+        raise Fail(f"the Settings sections list has {len(rows)} rows; no Privacy & security row to choose")
+    act(t, app, "select", lambda: target, "the Privacy & security row", 30)
+    t.wait("the Privacy & security pane's This Mac group", lambda: "This Mac" in settings_texts(app), 30)
 
 
 def close_settings(t: Row, app: kit.App) -> None:
-    """Closes the Settings window by its close button, so it covers nothing of the main window."""
+    """Closes the Settings window, so it covers nothing of the main window."""
     window = settings_window(app)
     if not window:
         return
-    button = next((n for n in inside(app.tree(), window) if n["subrole"] == "AXCloseButton"), None)
+    inner = inside(app.tree(), window)
+    button = next((n for n in inner if n["subrole"] == "AXCloseButton"), None) or \
+        next((n for n in inner if n["role"] == "AXButton" and n.get("description") == "Close"
+              and n["path"].count("/") <= 2), None)
     if button is None:
         raise Fail("the Settings window has no close button through Accessibility")
-    app.press(f"path={button['path']}")
+    act(t, app, "press", lambda: button, "the Settings window's close button", 30)
     t.wait("the Settings window to close", lambda: not settings_window(app), 20)
 
 
-def enter_recovery_key(t: Row, app: kit.App, key: str) -> str:
+def enter_recovery_key(t: Row, app: kit.App, key: str, problems: Optional["Problems"] = None) -> str:
     """Settings > Privacy & security > Enter Recovery Key…, the key typed into the sheet's field, Continue; returns the
     result sentence the status strip shows."""
-    open_privacy(t, app)
+    open_privacy(t, app, problems)
     press_in_settings(t, app, "Enter Recovery Key…")
-    field = t.wait("the sheet's “Recovery key” field",
-                   lambda: next((n for n in inside(app.tree(), settings_window(app))
-                                 if n["subrole"] == "AXSecureTextField" or (n["role"] == "AXTextField"
-                                                                            and "Recovery key" in words(n))), None), 30)
-    app.set(f"path={field['path']}", key)
+    t.wait("the sheet's “Recovery key” field",
+           lambda: next((n for n in settings_nodes(app) if n["subrole"] == "AXSecureTextField"), None), 30)
+
+    def typed() -> bool:
+        # Never through `app.set`: its failure message would carry the key into the row's evidence.
+        return app.ax("set", "subrole=AXSecureTextField", key, check=False).returncode == 0
+    if not t.wait("the recovery key to be typed into the sheet's secure field", lambda: typed() or None, 30, interval=1):
+        raise Fail("the sheet's secure field refused the recovery key")
     press_in_settings(t, app, "Continue", 30)
     outcomes = ("Your recovery key was accepted.", "Your backup key was accepted.", "That ", "Something went wrong",
-                "This is taking longer")
-    sentence = t.wait("the status strip's result after Continue",
-                      lambda: next((s for s in settings_texts(app) if s.startswith(outcomes)), None), 180)
-    return sentence
+                "This is taking longer", "Fabric has not loaded", "None of your devices", "This device does not")
+    return t.wait("the status strip's result after Continue",
+                  lambda: next((s for s in settings_texts(app) if s.startswith(outcomes)), None), 180)
 
 
-def scroll_back(t: Row, app: kit.App, bodies: List[str], timeout: float = 240) -> Dict[str, Any]:
-    """Scrolls the timeline back by asking Accessibility to scroll its topmost row into view, again and again, until
-    the oldest of `bodies` shows or the top stops moving. Returns every body seen and every unreadable row met."""
+GAP = "Load missing messages"
+
+
+def scroll_back(t: Row, app: kit.App, bodies: List[str], timeout: float = 300) -> Dict[str, Any]:
+    """Scrolls the timeline back a page at a time (its scroll area's AXScrollUpByPage) until the oldest of `bodies`
+    shows or the top stops moving for a while. When the top stays on the gap row “Load missing messages” (scrolling
+    did not load what lies behind it), the row presses it and counts that. Returns every body seen, every unreadable
+    row met on the way, the pages scrolled, the gap presses and the top rows at the end."""
     seen: Dict[str, bool] = {}
     unreadable_met: List[str] = []
     deadline = time.monotonic() + timeout
-    last_top, still = "", 0
+    last_top, still, pages, presses, top_rows = "", 0, 0, 0, []
     while time.monotonic() < deadline:
-        rows = timeline_rows(app)
+        nodes = app.tree()
+        table = messages_table(nodes)
+        if table is None:
+            break
+        inner = inside(nodes, table["path"])
+        rows = [n for n in inner if n["role"] == "AXCell" and words(n)]
         for body in shown_bodies(rows, bodies):
             seen[body] = True
         unreadable_met += [words(r)[:80] for r in unreadable(rows) if words(r)[:80] not in unreadable_met]
+        top_rows = [words(r)[:60] for r in rows[:3]]
         if bodies[0] in seen or not rows:
             break
-        top = rows[0]
-        if words(top) == last_top:
-            still += 1
-            if still > 40:
-                break
-        else:
+        top = words(rows[0])
+        still = still + 1 if top == last_top else 0
+        if still > 30:
+            break
+        last_top = top
+        if GAP in top and still >= 4:
+            gap = next((n for n in inner if GAP in words(n) and (n["role"] == "AXButton" or "AXPress" in n.get("actions", []))),
+                       rows[0])
+            app.ax("press", f"path={gap['path']}", check=False)
+            presses += 1
             still = 0
-        last_top = words(top)
-        if "AXScrollToVisible" in top.get("actions", []):
-            app.ax("action", f"path={top['path']}", "AXScrollToVisible", check=False)
         else:
-            bar = timeline_scroll_bar(app)
-            if bar is None:
-                raise Fail("the timeline offers no way to scroll back through Accessibility: its rows have no "
-                           "AXScrollToVisible action and its scroll area no vertical scroll bar")
-            app.ax("set", f"path={bar['path']}", "0", check=False)
+            area = table["path"].rsplit("/", 1)[0]
+            app.ax("action", f"path={area}", "AXScrollUpByPage", check=False)
+            pages += 1
         time.sleep(0.5)
-    return {"seen": [b for b in bodies if b in seen], "unreadable": unreadable_met}
+    return {"seen": [b for b in bodies if b in seen], "unreadable": unreadable_met, "pages": pages, "presses": presses,
+            "top": top_rows}
 
 
-def timeline_scroll_bar(app: kit.App) -> Optional[Dict[str, Any]]:
-    """The vertical scroll bar of the scroll area that holds the timeline's rows."""
-    nodes = app.tree()
-    rows = [n for n in inside(nodes, main_window(app, nodes)) if n["role"] == "AXRow" and n.get("description")]
-    if not rows:
-        return None
-    path = rows[0]["path"]
-    areas = [n for n in nodes if n["role"] == "AXScrollArea" and path.startswith(n["path"] + "/")]
-    if not areas:
-        return None
-    area = max(areas, key=lambda n: len(n["path"]))
-    return next((n for n in nodes if n["role"] == "AXScrollBar" and n["path"].startswith(area["path"] + "/")
-                 and n["path"].count("/") == area["path"].count("/") + 1), None)
+def quit_app(t: Row, app: kit.App) -> None:
+    """Quits through the app's menu; a menu bar the driver did not find yet is asked for again (at most 5 times)."""
+    for attempt in range(5):
+        try:
+            app.quit(60)
+            return
+        except Fail as failure:
+            if "no menu bar" not in str(failure) or attempt == 4:
+                raise
+            t.wait("the app's menu bar", lambda: app.ax("tree", "0", check=False).returncode == 0, 10, interval=2)
 
 
 def leaks(t: Row, secrets_: List[str]) -> List[str]:
@@ -638,7 +696,7 @@ def d7(t: Row) -> None:
                    "each unreadable row says why it cannot be read and how to fix it (the key is in the key backup; "
                    f"enter the recovery key or verify this Mac): the rows say {[l[:100] for l in labels[:3]]}")
 
-    sentence = enter_recovery_key(t, app, recovery_key)
+    sentence = enter_recovery_key(t, app, recovery_key, problems)
     problems.check(sentence.startswith(("Your recovery key was accepted.", "Your backup key was accepted.")),
                    f"Settings answers the recovery key with “{sentence}”")
     t.wait("Settings to say “This Mac is verified.”", lambda: "This Mac is verified." in settings_texts(app), 120)
@@ -671,17 +729,20 @@ def d7(t: Row) -> None:
     open_room(t, app, before_name)
     walked = scroll_back(t, app, old[before_name])
     missing = [b for b in old[before_name] if b not in walked["seen"]]
+    problems.check(walked["presses"] == 0,
+                   f"scrolling back through “{before_name}” loads older history by itself; it needed "
+                   f"{walked['presses']} presses of “{GAP}”")
     problems.check(not missing and not walked["unreadable"],
                    f"scrolling back through “{before_name}”: {len(walked['seen'])} of 60 old messages read across its "
                    f"{per_room[before_name]} sessions, unreadable rows met: {len(walked['unreadable'])}"
                    + (f"; never read: {[m.split()[1] for m in missing][:20]}" if missing else "")
-                   + (f"; e.g. “{walked['unreadable'][0]}”" if walked["unreadable"] else ""))
-    app.quit()
+                   + (f"; e.g. “{walked['unreadable'][0]}”" if walked["unreadable"] else "")
+                   + f"; {walked['pages']} pages up, {walked['presses']} presses of “{GAP}”, the top rows "
+                     f"then read {walked['top']}")
+    quit_app(t, app)
 
     # 3. The other way round: Fabric makes the backup, loses its data folder, and signs in again.
-    first_root = t.root
-    t.new_root()
-    shutil.rmtree(first_root, ignore_errors=True)
+    t.new_root()  # alice's folder stays: `Row.new_root` numbers folders by counting them
     second = t.launch(agent=False)
     dana_mac = steps.sign_in(t, second, server, dana)
     t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(dana, dana_mac), 90)
@@ -708,7 +769,7 @@ def d7(t: Row) -> None:
                   lambda: next((s for s in settings_texts(second) if RECOVERY_KEY.match(s.strip())), None), 180)
     fabric_key = made.strip()
     secret_words += key_forms(fabric_key)
-    t.note(f"Settings > Set Up Recovery… showed a recovery key of 12 groups (“{fabric_key[:4]} … {fabric_key[-4:]}”)")
+    t.note("Settings > Set Up Recovery… showed a recovery key of 12 groups of 4 (not quoted here)")
     press_in_settings(t, second, "Done", 30)
     if "Message keys are backed up to your server." not in settings_texts(second):
         press_in_settings(t, second, "Back up message keys", 30)
@@ -734,7 +795,7 @@ def d7(t: Row) -> None:
             f"the backup key there matches the server's backup public key, and its {len(opened['sessions'])} sessions "
             f"decrypt all {len(events)} encrypted events of “{fabric_name}” to the texts sent, dana's own included")
     close_settings(t, second)
-    second.quit()
+    quit_app(t, second)
 
     root_before = t.root
     t.new_root()
