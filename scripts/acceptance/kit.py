@@ -18,6 +18,7 @@ anything else before launching.
 
 from __future__ import annotations
 
+import ctypes
 import fcntl
 import json
 import os
@@ -173,18 +174,85 @@ class NotificationLock:
             os.close(self.fd)
 
 
+class RowPlace:
+    """A row's place among the acceptance rows running on this Mac: a job of the machine limiter's `row` class, whose cap
+    (`classes.row.max_running` in .tools/testq/config.json, 8 to start) is counted apart from builds and tests. The job
+    is a holder that ends when the place is given back or this runner process dies, so a killed run never keeps one."""
+
+    def __init__(self, row: "Row") -> None:
+        self.row = row
+        self.token = SCRATCH / f"place-{row.instance.number}-{row.id}-{os.getpid()}"
+        self.job: Optional[str] = None
+
+    def take(self) -> None:
+        q = ["/usr/bin/python3", str(QUEUE)]
+        self.token.write_text(f"{self.row.id} of instance {self.row.instance.number}\n")
+        holder = ["/bin/sh", "-c", 'while [ -e "$1" ] && kill -0 "$2" 2>/dev/null; do sleep 1; done', "row-place",
+                  str(self.token), str(os.getpid())]
+        started = time.monotonic()
+        submitted = run(q + ["submit", "--class", "row", "--label", f"acceptance {self.row.id} instance {self.row.instance.number}",
+                             "--cwd", str(REPO), "--"] + holder, check=False, timeout=60)
+        if submitted.returncode != 0:
+            self.row.note(f"no row place taken: the machine limiter refused the row class ({submitted.stderr.strip()[-200:]})")
+            return
+        self.job = submitted.stdout.strip().splitlines()[-1].split()[0]
+        announced = False
+        while True:
+            status = run(q + ["status", self.job], check=False).stdout
+            if " running " in status:
+                break
+            if not any(word in status for word in (" waiting ", " running ")):
+                raise SetupError(f"the row place {self.job} ended before it started: {status.strip()}")
+            if not announced and time.monotonic() - started > 6:
+                print(f"  waiting for a row place ({self.job}; at most {row_cap()} rows run at once on this Mac)", flush=True)
+                announced = True
+            time.sleep(1)
+        waited = time.monotonic() - started
+        print(f"  row place {self.job} after {waited:.0f} s", flush=True)
+        if waited >= 10:
+            self.row.note(f"waited {waited:.0f} s for a row place ({self.job}) before launching the app")
+
+    def give_back(self) -> None:
+        self.token.unlink(missing_ok=True)
+
+
+def row_cap() -> Any:
+    """The row class's cap as the limiter's config.json sets it."""
+    try:
+        home = Path(os.environ.get("TESTQ_HOME") or os.path.dirname(os.path.realpath(QUEUE)))
+        return json.loads((home / "config.json").read_text())["classes"]["row"]["max_running"]
+    except (OSError, ValueError, KeyError):
+        return "?"
+
+
 # MARK: Processes and launchd
 
 
+_LIBPROC = ctypes.CDLL("/usr/lib/libproc.dylib", use_errno=True)
+
+
+def executable(pid: int) -> str:
+    """The path of the file `pid` runs (proc_pidpath), or "" when the process is gone or not this user's."""
+    buffer = ctypes.create_string_buffer(4096)
+    length = _LIBPROC.proc_pidpath(pid, buffer, ctypes.c_uint32(len(buffer)))
+    return buffer.value.decode(errors="replace") if length > 0 else ""
+
+
 def processes_under(folder: Path) -> List[int]:
-    """Pids whose command line names a path inside `folder`: the bundle copies' roles and the servers' configs."""
+    """Pids of what the runner started for `folder`: processes whose executable lies inside it (the bundle copies'
+    roles, the agent launchd runs from the copy, their helper tools) and tuwunel servers whose configuration lies inside
+    it. Never a process matched only by a path in its arguments: a shell, `tail` or wrapper that names a file of the
+    folder is someone else's and is left running."""
     out = run(["/bin/ps", "-axo", "pid=,command="], check=False).stdout
-    prefix = str(folder) + "/"
+    prefix = os.path.realpath(folder) + "/"
+    server = os.path.realpath(TUWUNEL)
     pids = []
     for line in out.splitlines():
-        line = line.strip()
-        pid, _, command = line.partition(" ")
-        if prefix in command and pid.isdigit() and int(pid) != os.getpid():
+        pid, _, command = line.strip().partition(" ")
+        if not pid.isdigit() or int(pid) == os.getpid():
+            continue
+        path = executable(int(pid))
+        if path.startswith(prefix) or (path == server and f" {prefix}" in f" {command}"):
             pids.append(int(pid))
     return pids
 
@@ -530,6 +598,8 @@ class Row:
         self.watches: List[LogWatch] = []
         # Whether a read found the windows unreachable (`windows_unreachable`) during the row.
         self.blind = False
+        # The row's place among the rows running on this Mac, taken at its first launch (`RowPlace`).
+        self.place: Optional[RowPlace] = None
         run(["/bin/cp", "-cR", str(self.source), str(self.bundle)])
 
     # Evidence and waits
@@ -581,6 +651,9 @@ class Row:
         (`-AppleInterfaceStyle Dark`)."""
         if windows_unreachable():
             raise WindowsUnreachable()
+        if self.place is None:
+            self.place = RowPlace(self)
+            self.place.take()
         frames = frames or self.frames
         if frames not in FRAME_SOURCES:
             raise SetupError(f"frames must be one of {', '.join(FRAME_SOURCES)}, not {frames!r}")
@@ -685,6 +758,13 @@ class Row:
         return [e for e in entries if "eventMessage" in e]
 
     def clean(self, keep: bool) -> None:
+        try:
+            self._clean(keep)
+        finally:
+            if self.place:
+                self.place.give_back()
+
+    def _clean(self, keep: bool) -> None:
         for watch in self.watches:
             watch.stop()
         for app in self.apps:
