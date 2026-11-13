@@ -8,13 +8,13 @@ with `wait_for_events`, its cursor chained from call to call.
 
 What decides the row, from outside the app:
 - who owns the store at each step: the kernel's list of processes holding the account's `store.sqlite` open for
-  writing (lsof, as row L3 reads it), sampled four times a second, and the instance's launchd job for the agent's pid;
+  writing (lsof, as row L3 reads it), sampled as often as lsof answers, and the instance's launchd job for the agent's pid;
 - which process sent each message: a small HTTP proxy of the row's own between the test copy and its tuwunel names the
   process behind every send request (lsof on the connection's port);
 - what arrived: the server's timeline, read directly by the second user (never through the proxy), and a matrix-nio peer
   of that user syncing on its own device; each message the client sent must be there exactly once, under the event id the
   client was given, or the client must have been told it failed in a way it can act on (and then it is not there);
-- that the client never reconnected: one SDK process and one `fabric-mcp` helper process (pid sampled four times a second)
+- that the client never reconnected: one SDK process and one `fabric-mcp` helper process (pid sampled with the store)
   for the whole row, one handshake, and no call answered `client_not_approved` after the approval.
 
 To see the row fail (each must make the row fail; nothing else changes):
@@ -24,6 +24,12 @@ To see the row fail (each must make the row fail; nothing else changes):
   connection dropped would.
 - `F6_BREAK=gap`: the client's cursor is not passed to the wait after the quit (it starts from now), so the messages that
   arrived during the hand-over are never read.
+
+Two diagnostics, each of which always ends the run failed (never the record):
+- `F6_SCOPE=read`: approve at Read Only and check everything but the sends (the window cannot raise a client to Read
+  and Send through the allowed in-app step yet, defect file f6.md).
+- `F6_STALE=1`: go on past an agent that still holds the store beside the app (f6.md 1); the two writers are still
+  reported at the end.
 """
 
 from __future__ import annotations
@@ -279,7 +285,7 @@ class NioPeer:
 
 
 class Sampler:
-    """Four times a second: who holds the account store open for writing (lsof), the agent job's pid (launchd), and
+    """As often as lsof answers (every 0.25 s at best; about every 3 s on a fully busy Mac): who holds the account store open for writing (lsof), the agent job's pid (launchd), and
     which `fabric-mcp` processes of the row's bundle run (the client's helper; by executable path)."""
 
     def __init__(self, t: Row):
@@ -642,6 +648,9 @@ def f6(t: Row) -> None:
 
     # F6_SCOPE=read: approve at Read Only and check everything but the sends; such a run always ends failed.
     sending = os.environ.get("F6_SCOPE", "send") != "read"
+    # F6_STALE=1: a diagnostic that goes on past an agent still holding the store beside the app (f6.md 1); the two
+    # writers are still reported at the end, so such a run always ends failed.
+    stale = os.environ.get("F6_STALE") == "1"
     breaking = os.environ.get("F6_BREAK", "")
     if breaking not in BREAKS:
         raise kit.SetupError(f"F6_BREAK must be one of {BREAKS}, not {breaking!r}")
@@ -678,10 +687,27 @@ def f6(t: Row) -> None:
     stream = Stream(bob, room)
     stream.start()
     owners: List[str] = []
+    failures: List[str] = []
+
+    def verdict(held: bool, evidence: str) -> None:
+        """A final check: noted when it held, kept for the end when it did not, so one run reports every failure."""
+        if held:
+            t.note(evidence)
+        else:
+            failures.append(evidence)
+            t.note(f"FAILED CHECK: {evidence}")
+
+    def holds(pid: int) -> bool:
+        """Whether `pid` holds the store for writing alone, or, under F6_STALE=1, beside nothing but an agent."""
+        writers = set(t.store_writers())
+        if writers == {pid}:
+            return True
+        return stale and pid in writers and all(w in sampler.agents or w == t.agent_pid() for w in writers - {pid})
 
     def phase(name: str, pid: int, role: str) -> None:
         """Confirms the owner from outside, then a read and a send through the client while it owns."""
-        t.check(owner_is(t, pid), f"{name}: the store is held for writing by {role} (pid {pid}) alone (lsof)")
+        writers = t.store_writers()
+        t.check(holds(pid), f"{name}: the store is held for writing by {role} (pid {pid}); lsof lists {writers}")
         owners.append(role)
         latest = t.wait(f"{name}: the second user's stream to have sent", stream.latest, 30)
         t.note(f"{name}: {me.read(name, [latest])}")
@@ -729,8 +755,8 @@ def f6(t: Row) -> None:
     def open_app() -> int:
         second["app"] = t.launch()
         apps[second["app"].pid] = "app 2"
-        return wait_owner(t, "the relaunched app to hold the store", lambda: second["app"].pid if owner_is(
-            t, second["app"].pid) else None, lambda: [second["app"].pid])
+        return wait_owner(t, "the relaunched app to hold the store", lambda: second["app"].pid if holds(
+            second["app"].pid) else None, lambda: [second["app"].pid])
 
     handover("the launch", "F6 just before the launch", open_app, "app")
     if breaking == "reconnect":
@@ -756,8 +782,8 @@ def f6(t: Row) -> None:
     def reopen() -> int:
         third["app"] = t.launch()
         apps[third["app"].pid] = "app 3"
-        return wait_owner(t, "the app launched after the kill to hold the store", lambda: third["app"].pid if owner_is(
-            t, third["app"].pid) else None, lambda: [third["app"].pid])
+        return wait_owner(t, "the app launched after the kill to hold the store", lambda: third["app"].pid if holds(
+            third["app"].pid) else None, lambda: [third["app"].pid])
 
     handover("the launch after the kill", "F6 just before the launch after the kill", reopen, "app")
     phase("app reopened after the kill", third["app"].pid, "app")
@@ -785,13 +811,11 @@ def f6(t: Row) -> None:
     where = {wanted[e["event_id"]]: e["_step"] for e in me.events if e.get("event_id") in wanted}
     if stream.errors:
         t.note(f"the stream's sends that the server refused: {stream.errors[:5]}")
-    if missing or doubled or gaps or got != sorted(got):
-        raise Fail(f"the client's events across the hand-overs: {len(numbers)} numbered messages sent, missing "
-                   f"{missing[:20]}, twice {doubled[:20]}, out of order {got != sorted(got)}, messages_missing events "
-                   f"{len(gaps)} {short(gaps, 200)}")
     steps_seen = sorted(set(where.values()), key=list(where.values()).index)
-    t.note(f"the client's chained waits gave each of the {len(numbers)} numbered messages exactly once, in order, "
-           f"read at {len(steps_seen)} steps across four hand-overs")
+    verdict(not (missing or doubled or gaps or got != sorted(got)),
+            f"the client's events across the hand-overs: {len(numbers)} numbered messages sent, missing "
+            f"{missing[:20]}, twice {doubled[:20]}, out of order {got != sorted(got)}, messages_missing events "
+            f"{len(gaps)} {short(gaps, 200)}; read by chained waits at {len(steps_seen)} steps")
 
     # Each message the client sent: once on the server and at the nio peer, under the event id it was given, from
     # the process that owned the store when it went out; or a failure the client can act on and nothing on the server.
@@ -811,52 +835,57 @@ def f6(t: Row) -> None:
         senders = [(apps.get(e["pid"]) or ("the agent" if e["pid"] in agents else f"pid {e['pid']}"), e.get("status"))
                    for e in proxy.sends_of(text)]
         if len(on_server) > 1 or len(at_nio) > 1:
-            raise Fail(f"“{text}” ({record['step']}) is on the server {len(on_server)} times and at the nio peer "
-                       f"{len(at_nio)} times; send requests through the proxy: {senders}; the client's last answer "
-                       f"{short(final, 300)}")
+            verdict(False, f"“{text}” ({record['step']}) is on the server {len(on_server)} times and at the nio peer "
+                           f"{len(at_nio)} times; send requests through the proxy: {senders}; the client's last answer "
+                           f"{short(final, 300)}")
+            continue
         if final.get("state") == "succeeded":
             event_id = (final.get("outcome") or {}).get("event_id")
-            t.check(len(on_server) == 1 and len(at_nio) == 1 and on_server[0]["event_id"] == event_id == at_nio[0].get(
+            verdict(len(on_server) == 1 and len(at_nio) == 1 and on_server[0]["event_id"] == event_id == at_nio[0].get(
                 "event_id"), f"“{text}” ({record['step']}): succeeded as {event_id}; the server and the nio peer each "
                              f"hold it once under that id; sent by {senders}")
             continue
         error = final.get("error") or final.get("failure")
         actionable = isinstance(error, dict) and bool(error.get("code"))
         if final.get("state") == "failed" or error:
-            t.check(actionable and not on_server and not at_nio,
+            verdict(actionable and not on_server and not at_nio,
                     f"“{text}” ({record['step']}): the client was told {short(error, 300)}; the server holds it "
                     f"{len(on_server)} times, the nio peer {len(at_nio)} times")
             continue
-        raise Fail(f"“{text}” ({record['step']}) never ended for the client: {short(final, 300)}; the server holds it "
-                   f"{len(on_server)} times; send requests through the proxy: {senders}")
+        verdict(False, f"“{text}” ({record['step']}) never ended for the client: {short(final, 300)}; the server "
+                       f"holds it {len(on_server)} times; send requests through the proxy: {senders}")
 
     # The owner across the row, from the samples: never two writers, and the expected passes.
     plain: List[str] = []
+    doubles = [(at, writers) for at, writers in sampler.samples if len(writers) > 1]
+    if doubles:
+        verdict(False, f"two processes held the account store open for writing at once in {len(doubles)} of "
+                       f"{len(sampler.samples)} samples, from {doubles[0][0] - started:.1f} s to "
+                       f"{doubles[-1][0] - started:.1f} s into the row: {doubles[0][1]} (apps {sorted(apps)})")
     for at, writers in sampler.samples:
-        if len(writers) > 1:
-            raise Fail(f"two processes held the account store open for writing at once, {at - started:.1f} s into "
-                       f"the row: {writers}")
-        for pid in writers:
-            role = "app" if pid in apps else "agent" if pid in agents else f"pid {pid}"
-            if not plain or plain[-1] != role:
-                plain.append(role)
-    t.check(plain == ["app", "agent", "app", "agent", "app"],
-            f"{len(sampler.samples)} store samples: never two writers; the store passed {' -> '.join(plain)} (apps "
+        names = sorted("app" if pid in apps else "agent" if pid in agents else f"pid {pid}" for pid in writers)
+        role = "+".join(names)
+        if role and (not plain or plain[-1] != role):
+            plain.append(role)
+    verdict(plain == ["app", "agent", "app", "agent", "app"],
+            f"{len(sampler.samples)} store samples: the store passed {' -> '.join(plain)} (apps "
             f"{sorted(apps)}, agent pids {sorted(agents)}); the owner confirmed by lsof at each phase: {owners}")
 
     # One connection for the whole row.
     helpers = sorted(sampler.helpers)
     alive_helper = [p for p in helpers if kit.alive(p)]
-    t.check(len(helpers) == 1 and alive_helper == helpers and client.process.pid == first_client
+    verdict(len(helpers) == 1 and alive_helper == helpers and client.process.pid == first_client
             and client.process.poll() is None and handshakes(client) == 1,
             f"one SDK client process ({first_client}) and one fabric-mcp helper ({helpers}, still running "
             f"{alive_helper}) for the whole row, {handshakes(client)} handshake; agent pids over the row "
             f"{sorted(agents)}")
     requests_now = access_requests(t)
-    t.check(requests_now is None or requests_now == requests_at_approval,
+    verdict(requests_now is None or requests_now == requests_at_approval,
             f"no new approval request after the approval (access_request rows {requests_at_approval} -> {requests_now}); "
             f"{len(me.calls)} calls, none answered client_not_approved")
     t.note(f"the row took {time.monotonic() - started:.0f} s")
+    if failures:
+        raise Fail(f"{len(failures)} final checks failed: " + " || ".join(failures))
     if not sending:
         raise Fail("every check above held at Read Only (F6_SCOPE=read), but no send was made: the client could not be "
                    "raised to Read and Send through the window (f6.md 1), so this run is not the record")
