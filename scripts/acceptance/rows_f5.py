@@ -620,9 +620,12 @@ def writes(t: Row, app: kit.App, client: Recorded, journal: Journal, server: kit
     """Read and Send chosen in the app's section, sends into both rooms, and a send queued while the homeserver is
     down with its later result. Returns what the later checks need; leaves the activity sheet closed."""
     found: Dict[str, Any] = {"handle": "", "state": "", "while_queued": []}
-    choose_app(t, app)
     try:
-        app.in_app_menu("role=AXPopUpButton;label=Access", "Read and Send", "the app's Access menu")
+        if hasattr(mcp_client, "set_scope"):
+            mcp_client.set_scope(t, app, "Read and Send")
+        else:
+            choose_app(t, app)
+            app.in_app_menu("role=AXPopUpButton;label=Access", "Read and Send", "the app's Access menu")
     except Fail as failure:
         in_app = [n for n in app.walk(80, backend=backends.IN_APP) if n["path"].startswith("w0/1")]
         problems.append(
