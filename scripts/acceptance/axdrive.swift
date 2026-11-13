@@ -4,22 +4,33 @@
 //
 //   axdrive trusted                         prints yes or no: whether this process may use Accessibility (never prompts)
 //   axdrive locked                          prints yes or no: whether the login session's screen is locked
+//   axdrive capturable                      prints yes or no: whether this Mac already lets this process capture a
+//                                           window's picture (CGPreflightScreenCaptureAccess; never prompts)
 //   axdrive launch <app> [--hide] [--env K=V]... [--arg A]...
 //                                           opens a new instance of <app> in the background (hidden with --hide)
 //                                           and prints its pid
 //   axdrive onscreen <pid>                  prints how many of the process's windows are on screen
-//   axdrive windows                         every on-screen window as a JSON line: owner pid and name, layer, bounds,
+//   axdrive windows                         every on-screen window as a JSON line: owner pid and name, layer, number, bounds,
 //                                           and its Accessibility title. A sign-in sheet or browser window another
 //                                           process draws for the app is found by diffing this list around the action
 //                                           that opens it; every other command then drives it by that owner's pid
-//   axdrive tree <pid> [depth]              the windows' elements as JSON lines: path, role, subrole, label, actions
+//   axdrive tree <pid> [depth]              the windows' elements as JSON lines: path, role, subrole, label, actions,
+//                                           and frame ([x, y, width, height] in screen points) where the element has one
+//   axdrive frames <pid> <query>            every element <query> matches as a JSON line: path, role, description,
+//                                           width and height in points, frame, and the names of its custom actions
+//   axdrive audit <pid> [depth]             the windows' elements as JSON lines for an accessibility audit: each
+//                                           element once, with how its parent reaches it (`via`: children, rows or
+//                                           navigation, the parent's AXChildren, AXRows or AXChildrenInNavigationOrder),
+//                                           whether its AXParent names that parent, the parent's raw counts of each,
+//                                           its frame, its AXTitleUIElement's text and which attributes are settable
 //   axdrive press <pid> <query>             performs AXPress on the first element matching <query>
 //   axdrive action <pid> <query> <action>   performs <action> on it
 //   axdrive set <pid> <query> <text>        sets its AXValue
 //   axdrive focus <pid> <query>             sets its AXFocused
 //   axdrive select <pid> <query>            selects the row of the match (a row, or a cell inside one): sets the
 //                                           AXSelectedRows of its table to it
-//   axdrive menu <pid> <item>[/<item>...]   presses a menu bar item by its titles, such as "Fabric/Quit Fabric"
+//   axdrive menu <pid> <item>[/<item>...]   presses a menu bar item by its titles, such as "Fabric/Quit Fabric"; never
+//                                           the Apple menu. No walk (tree, frames, audit, a query) enters the menu bar
 //   axdrive place <pid> <slot> <slots> [--raise]
 //                                           puts the process's standard windows at slot <slot> of <slots> on the
 //                                           built-in display (never another display): un-minimised, top-left corners
@@ -44,7 +55,7 @@
 // path (a path the tree printed) and nth (the n-th match, from 1). AppKit answers a press or a selection whose control
 // goes away while it acts (an invitation's Accept) with kAXErrorFailure although it acted; that answer is printed and
 // is not a failure, since every row checks the outcome from an independent side. Exit status: 0 done, 2 no windows,
-// 3 no match, 4 the action failed, 64 bad arguments.
+// 3 no match, 4 the action failed, 5 the app did not answer Accessibility in time (busy), 64 bad arguments.
 import AppKit
 import ApplicationServices
 import Foundation
@@ -81,9 +92,87 @@ func labels(_ element: AXUIElement) -> [String] {
         .map { text(element, $0) }.filter { !$0.isEmpty }
 }
 
+/// The element's frame in screen points (top-left origin) as [x, y, width, height], or nil when it reports none.
+func frame(_ element: AXUIElement) -> [Double]? {
+    guard let position = attribute(element, kAXPositionAttribute), let size = attribute(element, kAXSizeAttribute),
+          CFGetTypeID(position) == AXValueGetTypeID(), CFGetTypeID(size) == AXValueGetTypeID() else {
+        return nil
+    }
+    var point = CGPoint.zero, extent = CGSize.zero
+    guard AXValueGetValue(position as! AXValue, .cgPoint, &point), AXValueGetValue(size as! AXValue, .cgSize, &extent) else {
+        return nil
+    }
+    return [Double(point.x), Double(point.y), Double(extent.width), Double(extent.height)]
+}
+
 func settable(_ element: AXUIElement, _ name: String) -> Bool {
     var flag = DarwinBoolean(false)
     return AXUIElementIsAttributeSettable(element, name as CFString, &flag) == .success && flag.boolValue
+}
+
+/// The elements an audit walks under `element`, each with how the parent offers it: its AXChildren first, then what
+/// only its AXRows or only its AXChildrenInNavigationOrder add. VoiceOver moves through the children; an element offered
+/// only as a row is one the tree reports but VoiceOver's own walk does not enter.
+func auditKids(_ element: AXUIElement) -> (kids: [(AXUIElement, String)], children: Int, rows: Int, navigation: Int) {
+    let own = (attribute(element, kAXChildrenAttribute) as? [AXUIElement]) ?? []
+    let rows = attribute(element, kAXRowsAttribute) as? [AXUIElement]
+    let navigation = attribute(element, "AXChildrenInNavigationOrder") as? [AXUIElement]
+    var kids = own.map { ($0, "children") }
+    for (extra, via) in [(rows ?? [], "rows"), (navigation ?? [], "navigation")] {
+        for kid in extra where !kids.contains(where: { CFEqual($0.0, kid) }) {
+            kids.append((kid, via))
+        }
+    }
+    return (kids, own.count, rows?.count ?? -1, navigation?.count ?? -1)
+}
+
+/// Prints the audit lines of `pid`'s windows (see `axdrive audit`); an element reached twice is printed once.
+func audit(_ pid: pid_t, depth limit: Int) {
+    struct Visit {
+        let element: AXUIElement
+        let parent: AXUIElement?
+        let path: String
+        let depth: Int
+        let via: String
+    }
+    var seen: [CFHashCode: [AXUIElement]] = [:]
+    var stack = windows(of: pid).1.enumerated().reversed().map {
+        Visit(element: $0.element, parent: nil, path: "w\($0.offset)", depth: 0, via: "window")
+    }
+    while let visit = stack.popLast() {
+        let element = visit.element
+        let hash = CFHash(element)
+        if leftOut(element) || seen[hash, default: []].contains(where: { CFEqual($0, element) }) {
+            continue
+        }
+        seen[hash, default: []].append(element)
+        let offered = auditKids(element)
+        let parentOK: Bool = visit.parent.map { parent in
+            attribute(element, kAXParentAttribute).map { CFEqual($0, parent) } ?? false
+        } ?? true
+        let labelled = attribute(element, kAXTitleUIElementAttribute).map { $0 as! AXUIElement }
+        let value = text(element, kAXValueAttribute)
+        print(json([
+            "path": visit.path, "depth": visit.depth, "via": visit.via, "parentOK": parentOK,
+            "role": text(element, kAXRoleAttribute), "subrole": text(element, kAXSubroleAttribute),
+            "roleDescription": text(element, kAXRoleDescriptionAttribute), "title": text(element, kAXTitleAttribute),
+            "description": text(element, kAXDescriptionAttribute), "value": String(value.prefix(400)),
+            "placeholder": text(element, kAXPlaceholderValueAttribute), "help": text(element, kAXHelpAttribute),
+            "identifier": text(element, kAXIdentifierAttribute),
+            "titleElement": labelled.map { text($0, kAXTitleAttribute) + text($0, kAXValueAttribute) } ?? "",
+            "enabled": text(element, kAXEnabledAttribute) != "0", "focused": text(element, kAXFocusedAttribute) == "1",
+            "selected": text(element, kAXSelectedAttribute) == "1", "actions": actions(element),
+            "valueSettable": settable(element, kAXValueAttribute), "selectedSettable": settable(element, kAXSelectedAttribute),
+            "frame": frame(element) ?? [0, 0, 0, 0], "children": offered.children, "rows": offered.rows,
+            "navigation": offered.navigation,
+        ]))
+        guard visit.depth < limit else {
+            continue
+        }
+        for (index, kid) in offered.kids.enumerated().reversed() {
+            stack.append(Visit(element: kid.0, parent: element, path: visit.path + "/\(index)", depth: visit.depth + 1, via: kid.1))
+        }
+    }
 }
 
 /// One element and its path from the application: `w<window>/<child>/<child>...`.
@@ -93,9 +182,19 @@ struct Node {
     let depth: Int
 }
 
+/// Whether a walk must leave `element` out: the menu bar, whose Apple menu lists the owner's recent files and
+/// applications, and the application element, which a locked session hands out in place of every window. No walk from
+/// a window reaches either otherwise, so nothing of the system's menus can land in a row's evidence.
+func leftOut(_ element: AXUIElement) -> Bool {
+    ["AXMenuBar", "AXApplication"].contains(text(element, kAXRoleAttribute))
+}
+
 func walk(_ windows: [AXUIElement], depth limit: Int, _ visit: (Node) -> Bool) {
     var stack: [Node] = windows.enumerated().reversed().map { Node(element: $0.element, path: "w\($0.offset)", depth: 0) }
     while let node = stack.popLast() {
+        if leftOut(node.element) {
+            continue
+        }
         guard visit(node) else {
             return
         }
@@ -156,10 +255,10 @@ func json(_ value: Any) -> String {
     return String(decoding: data, as: UTF8.self)
 }
 
-/// The tree's JSON line of `node`.
+/// The tree's JSON line of `node`, with its frame where it has one.
 func entry(of node: Node) -> [String: Any] {
     let element = node.element
-    return [
+    var entry: [String: Any] = [
         "path": node.path, "role": text(element, kAXRoleAttribute), "subrole": text(element, kAXSubroleAttribute),
         "title": text(element, kAXTitleAttribute), "description": text(element, kAXDescriptionAttribute),
         "value": text(element, kAXValueAttribute), "placeholder": text(element, kAXPlaceholderValueAttribute),
@@ -167,6 +266,10 @@ func entry(of node: Node) -> [String: Any] {
         "focused": text(element, kAXFocusedAttribute) == "1", "actions": actions(element),
         "valueSettable": settable(element, kAXValueAttribute), "children": children(element).count,
     ]
+    if let frame = frame(element) {
+        entry["frame"] = frame
+    }
+    return entry
 }
 
 func fail(_ status: Int32, _ message: String) -> Never {
@@ -177,9 +280,21 @@ func fail(_ status: Int32, _ message: String) -> Never {
 func windows(of pid: pid_t) -> (AXUIElement, [AXUIElement]) {
     let application = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(application, 5)
-    var found = (attribute(application, kAXWindowsAttribute) as? [AXUIElement]) ?? []
+    // A busy app can miss the messaging timeout (kAXErrorCannotComplete): ask again before calling it windowless, and
+    // name the error rather than "no windows" when it never answers.
+    var listed: CFTypeRef?
+    var answer = AXError.cannotComplete
+    for attempt in 0..<3 {
+        answer = AXUIElementCopyAttributeValue(application, kAXWindowsAttribute as CFString, &listed)
+        guard answer == .cannotComplete || answer == .notImplemented, attempt < 2 else { break }
+        usleep(500_000)
+    }
+    if answer == .cannotComplete {
+        fail(5, "the app did not answer Accessibility within the timeout three times (AXError \(answer.rawValue)); not a missing window")
+    }
+    var found = ((listed as? [AXUIElement]) ?? []).filter { !leftOut($0) }
     // A process that draws a system alert or a remote sheet may list it among its children and not its windows.
-    for child in (attribute(application, kAXChildrenAttribute) as? [AXUIElement]) ?? [] where text(child, kAXRoleAttribute) != "AXMenuBar" {
+    for child in (attribute(application, kAXChildrenAttribute) as? [AXUIElement]) ?? [] where !leftOut(child) {
         if !found.contains(where: { CFEqual($0, child) }) {
             found.append(child)
         }
@@ -282,6 +397,8 @@ guard let command = arguments.first else {
 switch command {
 case "trusted":
     print(AXIsProcessTrusted() ? "yes" : "no")
+case "capturable":
+    print(CGPreflightScreenCaptureAccess() ? "yes" : "no")
 case "locked":
     let session = (CGSessionCopyCurrentDictionary() as? [String: Any]) ?? [:]
     print(session["CGSSessionScreenIsLocked"] as? Bool == true ? "yes" : "no")
@@ -328,6 +445,10 @@ case "launch":
         fail(4, "the launch did not finish within 60 s")
     }
     switch outcome {
+    case .success(let pid) where pid <= 1:
+        // NSRunningApplication answers -1 when the process ended at once (macOS refused it, or it crashed): a pid of -1
+        // passed to kill(2) means every process of the user, so the launch fails instead of printing it.
+        fail(4, "the app's process ended at launch (pid \(pid)); macOS may have refused to start it")
     case .success(let pid): print(pid)
     case .failure(let error): fail(4, "launch failed: \(error)")
     }
@@ -340,6 +461,11 @@ case "tree":
         print(json(entry(of: node)))
         return true
     }
+case "audit":
+    guard arguments.count >= 2, let pid = pid_t(arguments[1]) else {
+        fail(64, "usage: axdrive audit <pid> [depth]")
+    }
+    audit(pid, depth: arguments.count > 2 ? Int(arguments[2]) ?? 60 : 60)
 case "press", "action", "set", "focus", "select":
     guard arguments.count >= 3, let pid = pid_t(arguments[1]) else {
         fail(64, "usage: axdrive \(command) <pid> <query> ...")
@@ -399,6 +525,7 @@ case "windows":
         let bounds = entry[kCGWindowBounds as String] as? [String: Any] ?? [:]
         print(json([
             "pid": owner, "owner": entry[kCGWindowOwnerName as String] as? String ?? "", "layer": entry[kCGWindowLayer as String] as? Int ?? 0,
+            "number": entry[kCGWindowNumber as String] as? Int ?? 0,
             "x": bounds["X"] ?? 0, "y": bounds["Y"] ?? 0, "width": bounds["Width"] ?? 0, "height": bounds["Height"] ?? 0,
             "titles": titles[pid_t(owner)] ?? [],
         ]))
@@ -423,6 +550,10 @@ case "menu":
         if level.count == 1, text(level[0], kAXRoleAttribute) == "AXMenu" {
             level = children(level[0])
         }
+        // Never the Apple menu: it lists the owner's recent files and applications.
+        if text(current, kAXRoleAttribute) == "AXMenuBar" {
+            level = level.filter { text($0, kAXTitleAttribute) != "Apple" }
+        }
         guard let next = level.first(where: { text($0, kAXTitleAttribute) == title }) else {
             fail(3, "no menu item \(title); found \(level.map { text($0, kAXTitleAttribute) })")
         }
@@ -440,10 +571,7 @@ case "frames":
         guard query.matches(node) else {
             return true
         }
-        var size = CGSize.zero
-        if let value = attribute(node.element, kAXSizeAttribute) {
-            AXValueGetValue(value as! AXValue, .cgSize, &size)
-        }
+        let box = frame(node.element) ?? [0, 0, 0, 0]
         let custom = (attribute(node.element, "AXCustomActions") as? [AnyObject] ?? []).map { item -> String in
             if let entry = item as? [String: Any] {
                 return (entry["AXCustomActionName"] ?? entry["name"]).map { "\($0)" } ?? "\(entry)"
@@ -452,7 +580,7 @@ case "frames":
         }
         print(json([
             "path": node.path, "role": text(node.element, kAXRoleAttribute), "description": text(node.element, kAXDescriptionAttribute),
-            "width": Double(size.width), "height": Double(size.height), "customActions": custom, "children": children(node.element).count,
+            "width": box[2], "height": box[3], "frame": box, "customActions": custom, "children": children(node.element).count,
         ]))
         return true
     }

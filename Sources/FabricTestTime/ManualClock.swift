@@ -61,6 +61,8 @@ package final class ManualClock: ContinuousInstantClock, Sendable {
     private let parked = CountWaiters()
     /// Orders sleepers by registration across the clocks of one source.
     private let tickets: SleepTickets
+    /// Orders this clock's sleepers' arrivals against the steps that move it, with the other clock of its source.
+    let steps: ClockSteps
     /// What the driver of the clock is doing, for hang reports.
     let drive: DriveLog
     /// The system instant the clock's start stands for: readings are offsets from it, never compared with real time.
@@ -68,14 +70,16 @@ package final class ManualClock: ContinuousInstantClock, Sendable {
 
     /// A continuous clock at its starting instant with no sleepers, counting its own tracked activity.
     package convenience init() {
-        self.init(kind: .continuous, activity: .tracked(), tickets: SleepTickets(), drive: DriveLog())
+        self.init(kind: .continuous, activity: .tracked(), tickets: SleepTickets(), steps: ClockSteps(), drive: DriveLog())
     }
 
-    /// A clock of `kind` whose wakes await `activity`, ordering its sleepers with `tickets`.
-    init(kind: ManualClockKind, activity: Activity, tickets: SleepTickets, drive: DriveLog) {
+    /// A clock of `kind` whose wakes await `activity`, ordering its sleepers with `tickets` and their arrivals against
+    /// its moves with `steps`.
+    init(kind: ManualClockKind, activity: Activity, tickets: SleepTickets, steps: ClockSteps, drive: DriveLog) {
         self.kind = kind
         self.activity = activity
         self.tickets = tickets
+        self.steps = steps
         self.drive = drive
     }
 
@@ -125,16 +129,21 @@ package final class ManualClock: ContinuousInstantClock, Sendable {
     /// Parks until the clock reaches `deadline`; returns at once when it already has. Throws `CancellationError` when the
     /// task is cancelled first, which unparks the sleeper. While wakeups are held, a sleeper that would return or throw at
     /// once waits for `releaseWakeups()` instead.
+    ///
+    /// The sleeper arrives between two steps of an advance, never inside one (`ClockSteps`): a step that read the
+    /// sleepers before it arrived has also moved the clock, so it compares its deadline with where the clock stands.
     package func sleep(until deadline: Instant, tolerance: Duration?) async throws {
         let ticket = tickets.next()
         let label = Activity.currentLabel
         try await withTaskCancellationHandler {
             try await TrackedContinuation.wait { (resumer: TrackedResumer<Void, CancellationError>) in
                 let sleeper = ParkedSleeper(ticket: ticket, deadline: deadline.offset, label: label, resumer: resumer)
-                let arrival = state.withLock { state in
-                    let arrival = state.arrive(sleeper, cancelled: Task.isCancelled)
-                    parked.update(to: state.sleepers.count)
-                    return arrival
+                let arrival = steps.exclusive {
+                    state.withLock { state in
+                        let arrival = state.arrive(sleeper, cancelled: Task.isCancelled)
+                        parked.update(to: state.sleepers.count)
+                        return arrival
+                    }
                 }
                 switch arrival {
                 case .resumeNow: resumer.resume(returning: ())
@@ -163,8 +172,9 @@ package final class ManualClock: ContinuousInstantClock, Sendable {
 
     /// Moves this clock forward by `duration` (a negative duration moves nothing: a monotonic clock never runs
     /// backwards). Each sleeper whose deadline it passes wakes on its own, earliest deadline first and in `order` within
-    /// a deadline, with the clock reading exactly that deadline, and `activity` is quiescent before the next wakes and
-    /// before this returns. Call it from an untracked task (the test): a tracked caller is busy itself.
+    /// a deadline, with the clock reading exactly that deadline, and `activity` is quiescent before the clock first
+    /// moves, before the next sleeper wakes and before this returns. Call it from an untracked task (the test): a
+    /// tracked caller is busy itself.
     package func advance(by duration: Duration, order: WakeOrder = .registration) async {
         await ClockStepper(clocks: [self], activity: activity, drive: drive, order: order).advance(by: duration)
     }
@@ -187,7 +197,8 @@ package final class ManualClock: ContinuousInstantClock, Sendable {
         drive.enter(.idle)
     }
 
-    /// The parked sleeper that wakes next within `limit` of now, in `order` within a deadline.
+    /// The parked sleeper that wakes next within `limit` of now, in `order` within a deadline. A step reads it inside
+    /// `ClockSteps.step(over:within:choosing:)`, which moves the clock in the same exclusive section.
     func nextDue(within limit: Duration, order: WakeOrder) -> DueSleeper? {
         state.withLock { state in
             state.sleepers.filter { $0.deadline - state.now <= limit }.min(by: order.sleeperOrder.precedes).map {
@@ -196,8 +207,9 @@ package final class ManualClock: ContinuousInstantClock, Sendable {
         }
     }
 
-    /// Moves the position without waking anyone: the stepper wakes the due sleepers one by one.
-    func move(by duration: Duration) {
+    /// Moves the position without waking anyone: the stepper wakes the due sleepers one by one. Only
+    /// `ClockSteps.step(over:within:choosing:)` calls it.
+    fileprivate func move(by duration: Duration) {
         state.withLock { $0.now += max(duration, .zero) }
     }
 
@@ -297,8 +309,89 @@ final class SleepTickets: Sendable {
     }
 }
 
+/// The order of a source's clock moves against its sleepers' arrivals (backbone 3.7), shared by the clocks of one
+/// source.
+///
+/// An advance is a series of steps, each of which reads the due sleepers and moves the clocks. Were the reading and the
+/// move apart, a task still running could park a sleeper in between whose deadline the move then passes: the sleeper
+/// would stay parked behind the clock, and the next advance would wake it at once and count its negative distance as
+/// time still to move. So a step reads and moves inside `exclusive`, over the steps of every clock it moves, and a
+/// sleeper arrives inside it: a sleeper arrives before a step reads, or after the step moved and against the clock's
+/// new position (at once when its deadline is passed). A parked sleeper's deadline is therefore always ahead of its
+/// clock.
+final class ClockSteps: Sendable {
+    /// Held by a step and by an arrival.
+    private let gate = Mutex(())
+    /// What runs before each step, set by a test of the stepper.
+    private let probe = Mutex<StepProbe?>(nil)
+
+    /// Steps no arrival has interleaved with yet.
+    init() {}
+
+    /// Runs `body` while no sleeper of these clocks arrives and no step moves them.
+    func exclusive<Result: Sendable>(_ body: () -> Result) -> Result {
+        gate.withLock { _ in body() }
+    }
+
+    /// Sets what runs before each step of an advance of these clocks, after the step before it ended (nothing, by
+    /// default): a test of the stepper parks sleepers there, in the gap between two steps, which is the only gap a
+    /// sleeper can arrive in.
+    func probe(_ probe: StepProbe?) {
+        self.probe.withLock { $0 = probe }
+    }
+
+    /// Runs the probe of every distinct source of `clocks`, if one is set.
+    static func probe(_ clocks: [ManualClock]) async {
+        for steps in distinct(clocks) {
+            if let probe = steps.probe.withLock({ $0 }) {
+                await probe()
+            }
+        }
+    }
+
+    /// One step of an advance of `clocks` by at most `limit`: inside the exclusive section of every source of `clocks`,
+    /// `choosing` reads the sleeper to wake next (absent when none is due within `limit`), and every clock moves to its
+    /// deadline, or by `limit` when none is due. The move is never negative and never more than `limit`, so an advance
+    /// moves exactly its duration over its steps.
+    static func step(over clocks: [ManualClock], within limit: Duration, choosing: () -> DueSleeper?) -> ClockStep {
+        exclusive(distinct(clocks)[...]) {
+            let due = choosing()
+            let distance = min(max(due?.distance ?? limit, .zero), limit)
+            clocks.forEach { $0.move(by: distance) }
+            return ClockStep(moved: distance, due: due)
+        }
+    }
+
+    /// Runs `body` inside the exclusive sections of `steps`, entered in the order given.
+    private static func exclusive<Result: Sendable>(_ steps: ArraySlice<ClockSteps>, _ body: () -> Result) -> Result {
+        guard let first = steps.first else {
+            return body()
+        }
+        return first.exclusive { exclusive(steps.dropFirst(), body) }
+    }
+
+    /// The sources of `clocks`, each once, in one order for every caller, so two steps over the same sources enter
+    /// their sections alike.
+    private static func distinct(_ clocks: [ManualClock]) -> [ClockSteps] {
+        var seen = Set<ObjectIdentifier>()
+        return clocks.map(\.steps).filter { seen.insert(ObjectIdentifier($0)).inserted }.sorted { ObjectIdentifier($0) < ObjectIdentifier($1) }
+    }
+}
+
+/// What a test runs before each step of an advance (`ClockSteps.probe(_:)`).
+typealias StepProbe = @Sendable () async -> Void
+
+/// What one step of an advance did.
+struct ClockStep: Sendable {
+    /// How far every clock moved: zero or more, at most what was left of the advance.
+    let moved: Duration
+    /// The sleeper whose deadline the clocks now read, to wake; absent when none was due and the clocks moved the rest
+    /// of the way.
+    let due: DueSleeper?
+}
+
 /// The next sleeper to wake on a clock, with the distance the clock has to move to reach it.
-struct DueSleeper {
+struct DueSleeper: Sendable {
     /// The clock it sleeps on.
     let clock: ManualClock
     /// Its registration ticket.

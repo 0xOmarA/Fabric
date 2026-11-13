@@ -162,10 +162,10 @@ struct AccountLeavingCompositionTests {
         let window = open.window
         let first = open.session
         let second = window.accountScope(of: AppScene.secondAccount)
-        let context = TrackedMenu()
-        let accounts = TrackedMenu()
+        let context = TrackedMenu(center: open.scene.menuTracking)
+        let accounts = TrackedMenu(center: open.scene.menuTracking)
         accounts.identifier = NSUserInterfaceItemIdentifier("fabric.accountMenu")
-        let bar = TrackedMenu()
+        let bar = TrackedMenu(center: open.scene.menuTracking)
         let barItem = NSMenuItem(title: "Test", action: nil, keyEquivalent: "")
         barItem.submenu = bar
         window.menuBar.menu.addItem(barItem)
@@ -173,7 +173,7 @@ struct AccountLeavingCompositionTests {
 
         // Act
         for menu in [context, accounts, bar] {
-            NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+            open.scene.menuTracking.post(name: NSMenu.didBeginTrackingNotification, object: menu)
         }
         let open1 = (first.ui.presented.filter { $0 == .menu }.count, second.presented.filter { $0 == .menu }.count)
         try await Self.retire(open.account.key, in: open)
@@ -207,10 +207,10 @@ struct AccountLeavingCompositionTests {
         let settingsWindow = try #require(window.settings?.window)
         window.menuWindow = { _ in settingsWindow }
         let second = window.accountScope(of: AppScene.secondAccount)
-        let popUp = TrackedMenu()
+        let popUp = TrackedMenu(center: open.scene.menuTracking)
 
         // Act
-        NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: popUp)
+        open.scene.menuTracking.post(name: NSMenu.didBeginTrackingNotification, object: popUp)
         let registered = (first.ui.presented.filter { $0 == .menu }.count, second.presented.filter { $0 == .menu }.count)
         try await Self.retire(open.account.key, in: open)
         await open.scene.settle { window.signedInAccounts.map(\.key) == [AppScene.secondAccount] }
@@ -225,6 +225,31 @@ struct AccountLeavingCompositionTests {
         #expect(registered.1 == 1)
         #expect(afterTheFirstLeft == 0)
         #expect(afterTheSecondLeft >= 1)
+    }
+
+    /// Two compositions in one process, as the interface suite runs its tests side by side: a menu that begins tracking
+    /// in one composition's window is registered with that composition's shown account only, so the other composition's
+    /// account leaving (another test's departure, or its end) leaves it open. Heard on one center for the whole process,
+    /// the other composition's window registered it with its own shown account too, and its departure ended it.
+    @Test func aMenuOfOneCompositionStaysOpenWhenAnotherCompositionsAccountLeaves() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let other = try await OpenWindow.launch(rooms: 1)
+        let menu = TrackedMenu(center: open.scene.menuTracking)
+
+        // Act
+        open.scene.menuTracking.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+        let registered = (open.session.ui.presented.filter { $0 == .menu }.count, other.session.ui.presented.filter { $0 == .menu }.count)
+        try await Self.retire(other.account.key, in: other)
+        await other.scene.settle { other.window.signedInAccounts.isEmpty }
+        let afterTheOtherLeft = menu.cancels
+        await other.close()
+        await open.close()
+
+        // Assert
+        #expect(registered.0 == 1)
+        #expect(registered.1 == 0)
+        #expect(afterTheOtherLeft == 0)
     }
 
     /// The lookup the window's `menuWindow` makes over the window of the event at hand and the key window
@@ -263,11 +288,11 @@ struct AccountLeavingCompositionTests {
         let dock = try #require(open.composition.dock)
         let second = window.accountScope(of: AppScene.secondAccount)
         let built = dock.menu().identifier
-        let menu = TrackedMenu()
+        let menu = TrackedMenu(center: open.scene.menuTracking)
         menu.identifier = DockMenuBuilder.menuIdentifier
 
         // Act
-        NotificationCenter.default.post(name: NSMenu.didBeginTrackingNotification, object: menu)
+        open.scene.menuTracking.post(name: NSMenu.didBeginTrackingNotification, object: menu)
         let registered = (open.session.ui.presented.filter { $0 == .menu }.count, second.presented.filter { $0 == .menu }.count)
         try await Self.retire(AppScene.secondAccount, in: open)
         await open.scene.settle { window.signedInAccounts.map(\.key) == [open.account.key] }
@@ -627,11 +652,25 @@ struct AccountLeavingCompositionTests {
 private final class TrackedMenu: NSMenu {
     /// How many times its tracking was asked to end.
     private(set) var cancels = 0
+    /// Where its scene's window hears of menu tracking.
+    private let center: NotificationCenter
+
+    /// A menu whose tracking is told to `center`.
+    init(center: NotificationCenter) {
+        self.center = center
+        super.init(title: "")
+    }
+
+    /// Menus are built in code only.
+    required init(coder: NSCoder) {
+        center = .default
+        super.init(coder: coder)
+    }
 
     /// Records the end of its tracking and posts it.
     override func cancelTracking() {
         cancels += 1
-        NotificationCenter.default.post(name: NSMenu.didEndTrackingNotification, object: self)
+        center.post(name: NSMenu.didEndTrackingNotification, object: self)
     }
 }
 

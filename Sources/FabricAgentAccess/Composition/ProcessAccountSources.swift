@@ -365,16 +365,23 @@ struct ProcessServerClocks: AccessServerClock {
         await access.serverTime(of: account)
     }
 
-    /// The homeserver time now of the first registered account, in the registry's order, whose clock is known.
+    /// The homeserver time now of the first registered account, in the registry's order, whose clock this process
+    /// already knows, read without a request; only while it knows none does it ask the first account's server once.
+    /// Dating an entry never asks a server whose clock is unknown while another is known: such a request would be the
+    /// one in flight when that account's own call needs its clock, so the call would wait on it (one request per
+    /// account at a time) instead of asking for itself.
     func nowOnAnyAccount() async -> ServerInstant? {
-        guard let accounts = try? await access.registry.accounts() else {
+        guard let accounts = try? await access.registry.accounts(), let first = accounts.first else {
             return nil
         }
         for account in accounts {
-            if case .known(let now) = await access.serverTime(of: account.key) {
+            if case .known(let now) = access.serverClocks.now(on: account.key) {
                 return now
             }
         }
-        return nil
+        guard case .known(let now) = await access.serverTime(of: first.key) else {
+            return nil
+        }
+        return now
     }
 }

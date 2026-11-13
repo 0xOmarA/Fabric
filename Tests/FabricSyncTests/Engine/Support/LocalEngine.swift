@@ -262,9 +262,11 @@ struct LocalRun: Sendable {
 
     /// Ends each wait on `time`'s continuous clock as soon as it parks, by advancing the clocks exactly to its deadline
     /// (backbone 3.7), until the calling task is cancelled: a backoff sequence runs in no wall time while every delay
-    /// is still counted on the clock.
+    /// is still counted on the clock. The deadline is read once the engine is at rest, so a task still on its way to a
+    /// shorter wait parks first and the clock never moves past it.
     private static func wake(_ time: ManualTimeSource) async {
         while !Task.isCancelled, case .reached = await time.continuous.sleepers(atLeast: 1) {
+            await time.settle()
             guard let next = time.nextDeadline else {
                 continue
             }
