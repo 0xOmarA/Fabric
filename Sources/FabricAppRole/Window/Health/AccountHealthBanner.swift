@@ -87,6 +87,8 @@ package final class AccountHealthBanner {
     private let tasks = ModelTasks()
     /// Whether `start()` ran.
     private var started = false
+    /// Whether `stop()` ran: no hold is woken again, whatever refreshes the facts after it.
+    private var stopped = false
     /// Called when the selected banner changed.
     package var changed: () -> Void = {}
     /// The selection last shown.
@@ -115,6 +117,7 @@ package final class AccountHealthBanner {
     /// does nothing.
     package func stop() {
         started = true
+        stopped = true
         tasks.cancelAll()
         holdWake.cancelAll()
         session?.stop()
@@ -221,10 +224,11 @@ package final class AccountHealthBanner {
     }
 
     /// Wakes both holds at the earlier of their next decisions, replacing any earlier wake: each decides again, the
-    /// opening line follows its hold, and the delivery facts `showHeld()`.
+    /// opening line follows its hold, and the delivery facts `showHeld()`. Nothing is woken once stopped: the session's
+    /// last change after the account left refreshes the facts, and a wake armed then would outlive the account.
     private func wakeHolds() {
         holdWake.cancelAll()
-        guard let next = [deliveryDue, openingDue].compactMap({ $0 }).min() else {
+        guard !stopped, let next = [deliveryDue, openingDue].compactMap({ $0 }).min() else {
             return
         }
         let wait = next - inputs.time.continuousNow
