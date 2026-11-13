@@ -88,7 +88,7 @@ package struct ProcessController: Sendable {
 
 /// The text form of a rule in `FABRIC_CRASH_POINTS`, the inverse of `CrashPoints.parse`.
 extension CrashPointRule {
-    /// `name`, `name(k)` and `name=fail` forms joined as the environment variable expects.
+    /// `name`, `name(k)` and `name=fail` (or `=terminate`, `=trap`) forms joined as the environment variable expects.
     package var environmentText: String {
         let index =
             switch self.index {
@@ -99,6 +99,7 @@ extension CrashPointRule {
             switch self.action {
             case .terminate: "terminate"
             case .fail: "fail"
+            case .trap: "trap"
             }
         return "\(name)\(index)=\(action)"
     }
