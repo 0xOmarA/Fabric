@@ -274,7 +274,7 @@ enum RetryAfterHeader {
             return Int64(value).map { .seconds($0) }
         }
         guard let target = HTTPDate.parse(value),
-            let now = headers.value(of: "Date").flatMap({ HTTPDate.parse($0.trimmingASCIIBlanks) })
+            let now = headers.value(of: "Date").flatMap(HTTPDate.field)
         else {
             return nil
         }
@@ -282,10 +282,10 @@ enum RetryAfterHeader {
     }
 }
 
-/// Trimming header values without a locale.
+/// Trimming header values without a locale (`RetryAfterHeader`, `HTTPDate.field(_:)`).
 extension String {
     /// The text without leading and trailing spaces and tabs.
-    fileprivate var trimmingASCIIBlanks: String {
+    var trimmingASCIIBlanks: String {
         let scalars = unicodeScalars
         let start = scalars.firstIndex { $0 != " " && $0 != "\t" } ?? scalars.endIndex
         let end = scalars.lastIndex { $0 != " " && $0 != "\t" }.map { scalars.index(after: $0) } ?? start

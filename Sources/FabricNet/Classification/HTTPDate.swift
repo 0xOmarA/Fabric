@@ -11,8 +11,33 @@ package import FabricCore
 /// HTTPDate.parse("Sun, 06 Nov 1994 08:49:37 GMT")   // IMF-fixdate
 /// HTTPDate.parse("Sunday, 06-Nov-94 08:49:37 GMT")  // obsolete RFC 850
 /// HTTPDate.parse("Sun Nov  6 08:49:37 1994")        // obsolete asctime
+/// HTTPDate.field("Sun, 06 Nov 1994 08:49:37 GMT, Sun, 06 Nov 1994 08:49:38 GMT")   // a repeated `Date`: the newer
 /// ```
 package enum HTTPDate {
+    /// The instant a `Date` field value names: one HTTP date, or several joined by commas.
+    ///
+    /// A `Date` is a single value, but an intermediary that stamps its own before the server's leaves an answer with
+    /// two field lines, and the transport hands them over as one comma-joined value (RFC 9110 section 5.3; URLSession
+    /// does exactly that). Read as one date, such a value is no date at all, and every answer through that intermediary
+    /// would look undated: the homeserver clock estimate never forms and no token is ever scheduled for a proactive
+    /// refresh. Each of the dates is a reading of a clock in front of the client, so the newest is taken, as
+    /// `ServerClockEstimate` keeps the newest of the answers it sees. `nil` when any part is not an HTTP date.
+    package static func field(_ value: String) -> ServerInstant? {
+        var newest: ServerInstant?
+        var pending = ""
+        for piece in value.split(separator: ",", omittingEmptySubsequences: false) {
+            pending = pending.isEmpty ? String(piece) : pending + "," + piece
+            if let instant = parse(pending.trimmingASCIIBlanks) {
+                newest = max(newest ?? instant, instant)
+                pending = ""
+            }
+        }
+        guard pending.isEmpty else {
+            return nil
+        }
+        return newest
+    }
+
     /// The instant a header value names, or `nil` when it is not an HTTP date.
     package static func parse(_ text: String) -> ServerInstant? {
         let tokens = text.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
