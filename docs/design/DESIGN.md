@@ -7988,7 +7988,7 @@ Every item is centred on x 36.
 | Space column | 64 pt wide, left of the rail, from the band down | Slack's workspace switcher; shown while the account has spaces (C31). |
 | Space tiles [C31 Rail tiles] | 36 pt, tops on a 48 pt pitch from y 294 | The account's top-level spaces [S5]. The region from y 288 to 12 pt above the + circle scrolls when the tiles overflow, with no scroller, and fades its clipped edge over 12 pt. |
 | + | 36 pt circle, top at the window bottom minus 108 (y 792) | `railCreateFill` with `plus` in `railGlyph`; hover `railTileHover`. Opens the create menu. |
-| Own avatar | 36 pt [C28 Avatar and monogram], top at the window bottom minus 60 (y 840) | Presence dot cut into the bottom trailing corner, ringed 2 pt in `ringGap`: filled `presenceOnline` when online, a ring when away, none when offline or when Show When I'm Online is off. Opens the profile menu. |
+| Own avatar | 36 pt [C28 Avatar and monogram], top at the window bottom minus 60 (y 840) | The account's own photo as its profile names it (the monogram only while the profile has none), shown as soon as the picture arrives after the window opens and replaced when a new photo is set here or on another device; the account menu's rows [S19] and the profile menu's header show the same photo. Presence dot cut into the bottom trailing corner, ringed 2 pt in `ringGap`: filled `presenceOnline` when online, a ring when away, none when offline or when Show When I'm Online is off. Opens the profile menu. |
 
 - Badges [C29 Marks: unread, counts and presence]: 17 pt high pills (at least 17 pt wide, 11 pt Bold
   digits, "99+" above 99) in `railBadge` with `railBadgeText`, ringed 2 pt in
