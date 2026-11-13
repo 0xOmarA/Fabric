@@ -1181,7 +1181,7 @@ final class ScriptedPrompts: WindowPrompting {
     private func hold(_ message: String, on window: NSWindow?, reply: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt {
         var sheet: (window: NSWindow, holder: any SheetHolding)?
         if let sheets, let window {
-            let alert = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 260, height: 120), styleMask: [.titled], backing: .buffered, defer: true)
+            let alert = SheetWindow(contentRect: NSRect(x: 0, y: 0, width: 260, height: 120), styleMask: [.titled], backing: .buffered, defer: true)
             alert.isReleasedWhenClosed = false
             sheets.begin(alert, on: window)
             sheet = (alert, sheets.holder(of: window))

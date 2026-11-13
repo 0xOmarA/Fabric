@@ -27,11 +27,15 @@ extension CallSession {
             mute(party, track, state, &out)
         case (.sendTone(let tone), .connected(let party, let media)) where media.keypad == .available:
             out.append(.sendTone(party.session, tone))
+        case (.stopRinging, .incoming):
+            end(.inviteExpired, hangingUp: nil, &out)
         case (.answer, .preparingInvite), (.answer, .inviting), (.answer, .answering), (.answer, .connecting),
             (.answer, .connected), (.answer, .renegotiating), (.answer, .ended), (.decline, .ended), (.hangUp, .ended),
             (.setMute, .preparingInvite), (.setMute, .incoming), (.setMute, .answering), (.setMute, .ended),
             (.sendTone, .preparingInvite), (.sendTone, .inviting), (.sendTone, .incoming), (.sendTone, .answering),
-            (.sendTone, .connecting), (.sendTone, .connected), (.sendTone, .renegotiating), (.sendTone, .ended):
+            (.sendTone, .connecting), (.sendTone, .connected), (.sendTone, .renegotiating), (.sendTone, .ended),
+            (.stopRinging, .preparingInvite), (.stopRinging, .inviting), (.stopRinging, .answering), (.stopRinging, .connecting),
+            (.stopRinging, .connected), (.stopRinging, .renegotiating), (.stopRinging, .ended):
             return
         }
     }

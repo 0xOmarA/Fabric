@@ -150,6 +150,8 @@ package final class FirstRunCoordinator: FirstRunHandling {
             controller.recoveryRefused(SecurityCopy.result(result))
         case (.startVerification, _) where !result.succeeded:
             controller.verificationRefused(SecurityCopy.result(result))
+        case (.startVerification, _):
+            controller.verificationHandedOver()
         default:
             break
         }
