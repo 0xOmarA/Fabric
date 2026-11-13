@@ -105,17 +105,20 @@ final class CapabilityApp {
     /// to `server`'s timeline through a listener of its own; its calls use `calls`' media (an engine that refuses every
     /// session unless the test gives one that answers).
     static func launch(
-        on server: CapabilityServer, mac: CapabilityMac? = nil, calls: any CallMediaMaking = RefusingCallMedia(), display: DisplayOptions = .standard
+        on server: CapabilityServer, mac: CapabilityMac? = nil, calls: any CallMediaMaking = RefusingCallMedia(), display: DisplayOptions = .standard,
+        location: any LocationSource = FixedLocationSource(.refused(.restricted))
     ) async throws -> CapabilityApp {
         let listener = try await server.openListener()
-        let app = try CapabilityApp(server: server, listener: listener, mac: try mac ?? CapabilityMac(), calls: calls, display: display)
+        let app = try CapabilityApp(server: server, listener: listener, mac: try mac ?? CapabilityMac(), calls: calls, display: display, location: location)
         try await server.join(app.host, through: listener)
         return app
     }
 
     /// The composition's parts over `mac`, launched through the role's interface, its task a tracked task of the Mac's
     /// clock.
-    private init(server: CapabilityServer, listener: FaultProxy, mac: CapabilityMac, calls: any CallMediaMaking, display: DisplayOptions) throws {
+    private init(
+        server: CapabilityServer, listener: FaultProxy, mac: CapabilityMac, calls: any CallMediaMaking, display: DisplayOptions, location: any LocationSource
+    ) throws {
         self.server = server
         self.mac = mac
         self.listener = listener
@@ -131,7 +134,7 @@ final class CapabilityApp {
             presenter: RecordingPresenter(center: mac.notifications, build: build, label: "app"), platformSignals: mac.signals.app,
             systemEvents: NoSystemEvents(), inputIdle: RecentInput(), host: FixedHost(), build: build, probe: mac.probe,
             registration: mac.registration, migrations: .current, time: time.timeSource, syncJitter: .none,
-            location: FixedLocationSource(.refused(.restricted)), census: census)
+            location: location, census: census)
         self.system = system
         let frames = HandFrames()
         self.frames = frames
