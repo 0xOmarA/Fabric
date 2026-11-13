@@ -113,6 +113,32 @@ nonisolated package struct RoomLinks: Sendable {
         }
     }
 
+    /// The conversation New Message shows for `people` (DESIGN.md 3.17.1): for one person their direct chat, by the
+    /// rule `directChat(with:)` applies; for several the group that holds exactly them (`GroupConversations`); none when
+    /// nobody is chosen or no such conversation exists, and `unreadable` when the store cannot be read.
+    package func conversation(with people: [UserId]) async -> DirectChatLookup {
+        guard people.count > 1 else {
+            guard let person = people.first else {
+                return .none
+            }
+            return await directChat(with: person)
+        }
+        let account = user
+        let wanted = Set(people)
+        do {
+            let lookup = try await readers.read { snapshot throws(StoreFailure) in
+                try GroupConversations.existing(with: wanted, account: account, in: snapshot)
+            }.value
+            switch lookup {
+            case .existing(let room): return .existing(room)
+            case .none: return .none
+            }
+        } catch {
+            Log.ui.error("a group conversation could not be looked up: \(cases: error)")
+            return .unreadable
+        }
+    }
+
     /// The servers of a link to `room` (spec appendices, "Routing"; `PermalinkServers`), from the room's joined members,
     /// power levels and server ACL as the store holds them; none when the store cannot be read.
     package func permalinkServers(of room: RoomId) async -> [ServerName] {

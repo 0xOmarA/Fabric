@@ -3,6 +3,7 @@ package import FabricPlatform
 package import FabricPresentation
 package import FabricRichText
 package import FabricSync
+package import FabricWork
 
 /// What a composer asks of the room view that hosts it: the parts of a key's effect that reach beyond the composer.
 package protocol ComposerHost: AnyObject {
@@ -86,8 +87,8 @@ nonisolated package enum LinkAnswer: Sendable, Equatable {
 package struct ComposerConfiguration {
     /// The model (room, mode, sender).
     package let model: ComposerModel
-    /// Which draft this composer keeps.
-    package let draftKey: DraftKey
+    /// Which draft this composer keeps; none for New Message's composer before its conversation exists.
+    package let draftKey: DraftKey?
     /// Where drafts are kept.
     package let drafts: any DraftStoring
     /// Where autocomplete suggestions come from.
@@ -105,7 +106,7 @@ package struct ComposerConfiguration {
     /// A configuration from its parts, its draft delay and signal instants on `time`, its popup shown as
     /// `presentation` says.
     package init(
-        model: ComposerModel, draftKey: DraftKey, drafts: any DraftStoring, suggestions: any AutocompleteSource,
+        model: ComposerModel, draftKey: DraftKey?, drafts: any DraftStoring, suggestions: any AutocompleteSource,
         typography: ComposerTypography = .standard, time: TimeSource, presentation: SurfacePresentation, attention: AttentionReading = .observed
     ) {
         self.model = model
@@ -117,4 +118,24 @@ package struct ComposerConfiguration {
         self.presentation = presentation
         self.attention = attention
     }
+}
+
+/// Starts New Message's conversation when its composer first sends (DESIGN.md 3.17.1): nothing exists on the server
+/// before that send. The starter creates the conversation with `message` as its first message (or sends it into the
+/// conversation that came to exist meanwhile), then sends `attachments` there, and answers once the server made the
+/// conversation or refused it.
+@MainActor
+package protocol ConversationStarting: AnyObject {
+    /// Starts the conversation with `message` (none for an attachment-only send) and `attachments`.
+    func start(with message: FirstMessage?, attachments: [ComposerAttachment]) async -> ConversationStart
+}
+
+/// How starting New Message's conversation ended.
+nonisolated package enum ConversationStart: Sendable, Equatable {
+    /// The conversation exists and the message is on its way.
+    case started
+    /// The inbox could not record the creation; nothing was asked of the server.
+    case notRecorded(CommandSubmitFailure)
+    /// The server did not make the conversation; the sentence says why.
+    case notStarted(String)
 }
