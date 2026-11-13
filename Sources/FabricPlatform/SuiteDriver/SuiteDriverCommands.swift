@@ -97,8 +97,11 @@ package enum SuiteDriverCommands {
     /// menu bar (an alert or sheet it lists only among its children); when it reports none (as AppKit does for some
     /// states), its visible windows, front to back.
     package static func windows(of application: NSApplication) -> [AccessibilityElement] {
-        var found = AccessibilityElement.unignored(application.accessibilityWindows())
-        for child in AccessibilityElement.unignored(application.accessibilityChildren()) where child.role != "AXMenuBar" {
+        guard let app = AccessibilityElement(application) else {
+            return []
+        }
+        var found = AccessibilityElement.elements(app.attribute("AXWindows"))
+        for child in AccessibilityElement.elements(app.attribute("AXChildren")) where child.role != "AXMenuBar" {
             if !found.contains(where: { $0.same(as: child) }) {
                 found.append(child)
             }
@@ -241,15 +244,15 @@ package enum SuiteDriverCommands {
         let element = node.element
         switch command {
         case "press":
-            return later("press", element, AccessibilityAction.press.rawValue)
+            return later("press", element, "AXPress")
         case "action":
             guard let name = arguments.first else { return usage(command) }
             return later(name, element, name)
         case "set":
             guard let text = arguments.first else { return usage(command) }
-            return Outcome(answer: element.setValue(text) ? .done("set: ok\n") : unsupported("set"), then: nil)
+            return Outcome(answer: setText(text, on: element, application: application) ? .done("set: ok\n") : unsupported("set"), then: nil)
         case "focus":
-            return Outcome(answer: element.focus() ? .done("focus: ok\n") : unsupported("focus"), then: nil)
+            return Outcome(answer: element.set("AXFocused", to: NSNumber(value: true)) ? .done("focus: ok\n") : unsupported("focus"), then: nil)
         default:
             var row: AccessibilityElement? = element
             while let current = row, current.role != "AXRow" {
@@ -262,14 +265,58 @@ package enum SuiteDriverCommands {
             guard let row, let table else {
                 return Outcome(answer: .failed(3, "the match is in no table row"), then: nil)
             }
-            return Outcome(answer: table.selectRows([row]) ? .done("select: ok\n") : unsupported("select"), then: nil)
+            return Outcome(answer: table.set("AXSelectedRows", to: [row.object]) ? .done("select: ok\n") : unsupported("select"), then: nil)
         }
+    }
+
+    /// Sets the value of `element` to `text` as a client does. A set sent from inside the app reaches AppKit as the
+    /// app configuring its own element rather than as a client's edit, so a text field's cell ignores it; when the
+    /// value did not take on a text element, the text is typed into it instead: its control (the view whose cell the
+    /// element is, or the text view it is) becomes its window's first responder, and the text replaces the field
+    /// editor's contents through `insertText`, the path a keystroke takes, so the app's own change handling runs.
+    /// False when a client may not set the value.
+    static func setText(_ text: String, on element: AccessibilityElement, application: NSApplication) -> Bool {
+        guard element.set("AXValue", to: text) else {
+            return false
+        }
+        guard element.value != text, textRoles.contains(element.role) else {
+            return true
+        }
+        for window in application.windows {
+            guard let content = window.contentView, let control = editable(element.object, in: content) else {
+                continue
+            }
+            guard window.makeFirstResponder(control) else {
+                return false
+            }
+            let editor = (control as? NSText) ?? (control as? NSControl)?.currentEditor()
+            guard let editor else {
+                return false
+            }
+            editor.selectAll(nil)
+            editor.insertText(text)
+            return true
+        }
+        return false
+    }
+
+    /// The roles whose value is text a person types.
+    static let textRoles: Set<String> = ["AXTextField", "AXTextArea", "AXComboBox"]
+
+    /// The view below `view` that edits `object`: the object itself when it is a text view, or the control whose
+    /// cell it is.
+    static func editable(_ object: NSObject, in view: NSView) -> NSView? {
+        if view === object, view is NSText { return view }
+        if let control = view as? NSControl, control.cell === object { return control }
+        for sub in view.subviews {
+            if let found = editable(object, in: sub) { return found }
+        }
+        return nil
     }
 
     /// Answers `what: ok` when `element` performs `action`, and performs it after answering.
     static func later(_ what: String, _ element: AccessibilityElement, _ action: String) -> Outcome {
-        let known = AccessibilityAction(rawValue: action).map { element.performs($0) } ?? element.actions.contains { $0 == action || $0.hasPrefix("Name:\(action)\n") }
-        guard known else {
+        guard element.actions.contains(action) else {
             return Outcome(answer: unsupported(what), then: nil)
         }
         return Outcome(answer: .done("\(what): ok\n")) { _ = element.perform(action) }
@@ -277,7 +324,7 @@ package enum SuiteDriverCommands {
 
     /// `menu`: presses the menu bar item at `path`, its titles joined by `/`.
     static func menu(_ path: String, application: NSApplication) -> Outcome {
-        guard let bar = application.accessibilityMenuBar().flatMap({ AccessibilityElement($0) }) else {
+        guard let bar = AccessibilityElement(application)?.attribute("AXMenuBar").flatMap({ AccessibilityElement($0) }) else {
             return Outcome(answer: .failed(3, "no menu bar"), then: nil)
         }
         var current = bar
@@ -291,7 +338,7 @@ package enum SuiteDriverCommands {
             }
             current = next
         }
-        return later("menu", current, AccessibilityAction.press.rawValue)
+        return later("menu", current, "AXPress")
     }
 
     // MARK: Windows

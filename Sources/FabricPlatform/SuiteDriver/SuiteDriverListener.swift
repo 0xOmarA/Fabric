@@ -64,10 +64,11 @@ package final class SuiteDriverListener: Sendable {
     /// A listener at `socket` inside `root`, already accepting; `start` checks the bundle first.
     @MainActor
     init(socket: URL, root: URL, application: NSApplication) throws(Refusal) {
-        let path = socket.standardizedFileURL.path(percentEncoded: false)
-        let base = root.standardizedFileURL.path(percentEncoded: false)
+        let path = socket.path(percentEncoded: false)
+        let base = root.path(percentEncoded: false)
         let prefix = base.hasSuffix("/") ? base : base + "/"
-        guard path.hasPrefix(prefix), path.count > prefix.count else {
+        let parts = path.split(separator: "/", omittingEmptySubsequences: false).dropFirst()
+        guard path.hasPrefix(prefix), path.count > prefix.count, !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }) else {
             throw .outsideDataRoot
         }
         let files = FileManager.default

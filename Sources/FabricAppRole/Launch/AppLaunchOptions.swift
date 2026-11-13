@@ -290,6 +290,8 @@ nonisolated package enum SuiteFramesChoice: Sendable, Equatable {
     package static let variable = "FABRIC_SUITE_FRAMES"
     /// Its value that selects the timer.
     package static let timerValue = "timer"
+}
+
 /// Whether a suite bundle answers the acceptance driver's requests itself (`scripts/acceptance/axdrive.swift --in-app`):
 /// while the login session is locked, macOS hands an outside process none of the app's windows through Accessibility,
 /// so the runner asks the app to walk its own accessibility tree instead (`SuiteDriverListener`). The socket can press

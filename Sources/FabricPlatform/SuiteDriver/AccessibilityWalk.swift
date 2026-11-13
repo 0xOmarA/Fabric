@@ -1,146 +1,144 @@
 package import AppKit
 internal import Foundation
 
-/// One accessibility element of the app, read through the NSAccessibility methods macOS calls on the app's behalf when
-/// VoiceOver or another assistive client asks (`accessibilityRole`, `accessibilityChildren`, ...). The acceptance
-/// driver's in-app backend (`SuiteDriverCommands`) sees the app only through these: it knows nothing of Fabric's views.
+/// The requests an assistive client's calls become inside the app: when VoiceOver or another client asks the app
+/// for an attribute, whether it may set one, to set one, for the action names or to perform one, the system sends the
+/// element exactly these messages, and AppKit answers them from the NSAccessibility protocol methods of the element
+/// (`accessibilityRole()`, `accessibilityChildren()`, `accessibilityPerformPress()`, ...), leaving out ignored
+/// children and turning a value the client sets into an edit. The acceptance driver's in-app backend sends the same
+/// messages, so it sees what AppKit hands a client, never Fabric's views.
 ///
-/// What an outside client gets differs in one way the walk reproduces: AppKit hands it the unignored children
-/// (as `NSAccessibilityUnignoredChildren` does), skipping elements that are not accessibility elements themselves.
+/// The declarations name selectors AppKit implements on every object; the driver sends them through dynamic dispatch
+/// (`AnyObject` lookup), so no object adopts this protocol, and a message an object does not answer is not sent.
+@objc
+@MainActor
+protocol AccessibilityClientRequests {
+    /// `accessibilityAttributeValue:`: the value of `attribute`.
+    @objc(accessibilityAttributeValue:)
+    optional func clientValue(of attribute: String) -> Any?
+    /// `accessibilityIsAttributeSettable:`: whether a client may set `attribute`.
+    @objc(accessibilityIsAttributeSettable:)
+    optional func clientMaySet(_ attribute: String) -> Bool
+    /// `accessibilitySetValue:forAttribute:`: a client sets `attribute` to `value`.
+    @objc(accessibilitySetValue:forAttribute:)
+    optional func clientSet(_ value: Any?, of attribute: String)
+    /// `accessibilityActionNames`: the actions a client may ask for.
+    @objc(accessibilityActionNames)
+    optional func clientActionNames() -> [String]
+    /// `accessibilityPerformAction:`: a client asks for `action`.
+    @objc(accessibilityPerformAction:)
+    optional func clientPerform(_ action: String)
+}
+
+/// One accessibility element of the app as an assistive client reads it, through the requests the system sends the
+/// app on the client's behalf (`AccessibilityClientRequests`). The acceptance driver's in-app backend
+/// (`SuiteDriverCommands`) sees the app only through these.
 @MainActor
 package struct AccessibilityElement {
-    /// The element, an object that adopts the NSAccessibility protocol.
-    package let object: any NSAccessibilityProtocol
+    /// The element.
+    package let object: NSObject
 
-    /// The element of `object`, when it adopts the NSAccessibility protocol.
+    /// The element `object` is, when it is an Objective-C object.
     package init?(_ object: Any) {
-        guard let element = object as? any NSAccessibilityProtocol else {
+        guard let element = object as? NSObject else {
             return nil
         }
         self.object = element
     }
 
+    /// The value of the attribute `name`.
+    package func attribute(_ name: String) -> Any? {
+        (object as AnyObject).clientValue?(of: name) ?? nil
+    }
+
+    /// The text of the attribute `name`: a string, a number's decimal form, or an attributed string's characters.
+    package func text(_ name: String) -> String {
+        Self.text(attribute(name))
+    }
+
     /// Its role (`AXRole`), empty when it has none.
-    package var role: String { object.accessibilityRole()?.rawValue ?? "" }
+    package var role: String { text("AXRole") }
     /// Its subrole (`AXSubrole`).
-    package var subrole: String { object.accessibilitySubrole()?.rawValue ?? "" }
+    package var subrole: String { text("AXSubrole") }
     /// Its title (`AXTitle`).
-    package var title: String { object.accessibilityTitle() ?? "" }
-    /// Its label, which clients read as `AXDescription`.
-    package var label: String { object.accessibilityLabel() ?? "" }
-    /// Its value (`AXValue`) as text: a string, a number's decimal form, or an attributed string's characters.
-    package var value: String { Self.text(object.accessibilityValue()) }
+    package var title: String { text("AXTitle") }
+    /// Its description (`AXDescription`).
+    package var label: String { text("AXDescription") }
+    /// Its value (`AXValue`) as text.
+    package var value: String { text("AXValue") }
     /// Its placeholder (`AXPlaceholderValue`).
-    package var placeholder: String { object.accessibilityPlaceholderValue() ?? "" }
+    package var placeholder: String { text("AXPlaceholderValue") }
     /// Its help text (`AXHelp`).
-    package var help: String { object.accessibilityHelp() ?? "" }
+    package var help: String { text("AXHelp") }
     /// Its identifier (`AXIdentifier`).
-    package var identifier: String { object.accessibilityIdentifier() ?? "" }
-    /// Whether it is enabled (`AXEnabled`); an element that does not say is enabled.
-    package var enabled: Bool { object.isAccessibilityEnabled() }
+    package var identifier: String { text("AXIdentifier") }
+    /// Whether it is enabled (`AXEnabled`); an element that does not say is enabled, as the outside driver reads it.
+    package var enabled: Bool { text("AXEnabled") != "0" }
     /// Whether it has the keyboard focus (`AXFocused`).
-    package var focused: Bool { object.isAccessibilityFocused() }
+    package var focused: Bool { text("AXFocused") == "1" }
 
     /// The texts a query's `label` matches: title, description, value, placeholder, help and identifier.
     package var labels: [String] { [title, label, value, placeholder, help, identifier].filter { !$0.isEmpty } }
 
-    /// Its children as a client gets them; a table, outline or list without children gives its rows.
+    /// Its children (`AXChildren`); a table, outline or list without children gives its rows (`AXRows`).
     package var children: [AccessibilityElement] {
-        var found = Self.unignored(object.accessibilityChildren())
+        var found = Self.elements(attribute("AXChildren"))
         if found.isEmpty, Self.collections.contains(role) {
-            found = Self.unignored(object.accessibilityRows())
+            found = Self.elements(attribute("AXRows"))
         }
         return found
     }
 
-    /// Its parent as a client gets it: the nearest ancestor that is an accessibility element.
+    /// Its parent (`AXParent`).
     package var parent: AccessibilityElement? {
-        guard let parent = object.accessibilityParent() else {
-            return nil
-        }
-        var current: Any = parent
-        while let element = AccessibilityElement(current), !element.object.isAccessibilityElement(), let above = element.object.accessibilityParent() {
-            current = above
-        }
-        return AccessibilityElement(current)
+        attribute("AXParent").flatMap { AccessibilityElement($0) }
     }
 
-    /// The names of the actions it performs, as `AXUIElementCopyActionNames` lists them to a client: AppKit's answer
-    /// to the action-names request the system sends the app (`accessibilityActionNames`, read by key), which holds the
-    /// standard actions the element implements and its custom actions.
+    /// The names of the actions it performs, as `AXUIElementCopyActionNames` lists them to a client.
     package var actions: [String] {
-        guard let object = object as? NSObject else {
-            return []
-        }
-        return object.value(forKey: "accessibilityActionNames") as? [String] ?? []
+        (object as AnyObject).clientActionNames?() ?? []
     }
 
-    /// Whether a client may set its value (`AXUIElementIsAttributeSettable` of `AXValue`): an element of a role whose
-    /// value is typed or chosen that allows its value setter.
+    /// Whether a client may set its value (`AXUIElementIsAttributeSettable` of `AXValue`).
     package var valueSettable: Bool {
-        Self.settableRoles.contains(role) && object.isAccessibilitySelectorAllowed(#selector(NSAccessibilityElement.setAccessibilityValue(_:)))
+        maySet("AXValue")
     }
 
-    /// Whether it lists `action`.
-    package func performs(_ action: AccessibilityAction) -> Bool {
-        actions.contains(action.rawValue)
+    /// Whether a client may set the attribute `name`.
+    package func maySet(_ name: String) -> Bool {
+        (object as AnyObject).clientMaySet?(name) ?? false
     }
 
-    /// Performs the action named `name` (a standard action such as `AXPress`, or a custom action's `Name:` entry or
-    /// bare name); false when it does not list the action, the action has no handler, or it refused.
+    /// Asks it for the action `name` (a standard action such as `AXPress` or a custom action's entry of `actions`);
+    /// false when it does not list the action.
     package func perform(_ name: String) -> Bool {
-        if let action = AccessibilityAction(rawValue: name) {
-            return performs(action) && action.perform(on: object)
-        }
-        let wanted = name.hasPrefix("Name:") ? String(name.dropFirst(5).prefix { $0 != "\n" }) : name
-        let custom = object.accessibilityCustomActions() ?? []
-        guard let handler = custom.first(where: { $0.name == wanted })?.handler else {
+        guard actions.contains(name), let perform = (object as AnyObject).clientPerform else {
             return false
         }
-        return handler()
-    }
-
-    /// Sets its value to `text`; false when it takes no value.
-    package func setValue(_ text: String) -> Bool {
-        guard valueSettable else {
-            return false
-        }
-        object.setAccessibilityValue(text)
+        perform(name)
         return true
     }
 
-    /// Gives it the keyboard focus.
-    package func focus() -> Bool {
-        object.setAccessibilityFocused(true)
-        return true
-    }
-
-    /// Selects `rows` in this table, outline or list.
-    package func selectRows(_ rows: [AccessibilityElement]) -> Bool {
-        object.setAccessibilitySelectedRows(rows.map(\.object))
+    /// Sets the attribute `name` to `value` as a client does; false when a client may not set it.
+    package func set(_ name: String, to value: Any) -> Bool {
+        guard maySet(name), let set = (object as AnyObject).clientSet else {
+            return false
+        }
+        set(value, name)
         return true
     }
 
     /// Whether this is the same element as `other`.
     package func same(as other: AccessibilityElement) -> Bool {
-        (object as AnyObject) === (other.object as AnyObject) || object.isEqual(other.object)
+        object === other.object || object.isEqual(other.object)
     }
 
     /// The roles whose elements give their rows when they have no children.
     static let collections: Set<String> = ["AXTable", "AXOutline", "AXList"]
 
-    /// The roles whose value a client sets: text, numbers and choices.
-    static let settableRoles: Set<String> = ["AXTextField", "AXTextArea", "AXComboBox", "AXSearchField", "AXSlider", "AXIncrementor"]
-
-    /// The elements of `children` a client gets: each accessibility element, and in place of an ignored one its own
-    /// unignored children.
-    static func unignored(_ children: [Any]?) -> [AccessibilityElement] {
-        (children ?? []).flatMap { child -> [AccessibilityElement] in
-            guard let element = AccessibilityElement(child) else {
-                return []
-            }
-            return element.object.isAccessibilityElement() ? [element] : unignored(element.object.accessibilityChildren())
-        }
+    /// The elements of an attribute value that holds a list of them.
+    static func elements(_ value: Any?) -> [AccessibilityElement] {
+        ((value as? [Any]) ?? []).compactMap { AccessibilityElement($0) }
     }
 
     /// The text of an attribute value as an outside client reads it.
@@ -151,51 +149,5 @@ package struct AccessibilityElement {
         case let attributed as NSAttributedString: attributed.string
         default: ""
         }
-    }
-}
-
-/// The standard actions an element performs, by the name a client asks for (`kAXPressAction`, ...).
-package enum AccessibilityAction: String, CaseIterable, Sendable {
-    /// `AXPress`.
-    case press = "AXPress"
-    /// `AXIncrement`.
-    case increment = "AXIncrement"
-    /// `AXDecrement`.
-    case decrement = "AXDecrement"
-    /// `AXConfirm`.
-    case confirm = "AXConfirm"
-    /// `AXCancel`.
-    case cancel = "AXCancel"
-    /// `AXShowAlternateUI`.
-    case showAlternateUI = "AXShowAlternateUI"
-    /// `AXShowDefaultUI`.
-    case showDefaultUI = "AXShowDefaultUI"
-    /// `AXRaise`.
-    case raise = "AXRaise"
-    /// `AXShowMenu`.
-    case showMenu = "AXShowMenu"
-    /// `AXPick`.
-    case pick = "AXPick"
-    /// `AXDelete`.
-    case delete = "AXDelete"
-
-    /// Performs it on `object`; false when the element refused or does not implement it.
-    @MainActor
-    func perform(on object: any NSAccessibilityProtocol) -> Bool {
-        let method: (() -> Bool)? =
-            switch self {
-            case .press: object.accessibilityPerformPress
-            case .increment: object.accessibilityPerformIncrement
-            case .decrement: object.accessibilityPerformDecrement
-            case .confirm: object.accessibilityPerformConfirm
-            case .cancel: object.accessibilityPerformCancel
-            case .showAlternateUI: object.accessibilityPerformShowAlternateUI
-            case .showDefaultUI: object.accessibilityPerformShowDefaultUI
-            case .raise: object.accessibilityPerformRaise
-            case .showMenu: object.accessibilityPerformShowMenu
-            case .pick: object.accessibilityPerformPick
-            case .delete: object.accessibilityPerformDelete
-            }
-        return method?() ?? false
     }
 }

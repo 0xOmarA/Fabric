@@ -32,6 +32,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
+import backends
 import matrix
 
 REPO = Path(__file__).resolve().parents[2]
@@ -384,18 +385,46 @@ class Server:
 class App:
     """One running UI-role process of the row's bundle, driven by its pid only."""
 
-    def __init__(self, row: "Row", pid: int, launched: bool = False):
+    def __init__(self, row: "Row", pid: int, launched: bool = False, socket: Optional[Path] = None):
         self.row = row
         self.pid = pid
         self.launched = launched
         self.placed = 0.0
         self.shown = ""
+        # The in-app backend's socket of a process the row launched (`FABRIC_SUITE_DRIVER`); None for a process another
+        # program started, such as a browser sheet, which only the outside backend drives.
+        self.socket = socket
 
-    def ax(self, *arguments: str, check: bool = True) -> subprocess.CompletedProcess:
-        result = run([str(AXDRIVE), arguments[0], str(self.pid), *arguments[1:]], check=False, timeout=60)
+    def in_app(self, command: str) -> bool:
+        """Whether `command` goes to the in-app backend: the row runs on it, this process has its socket, and the
+        backend answers the command."""
+        return self.row.driver == backends.IN_APP and self.socket is not None and command in backends.IN_APP_COMMANDS
+
+    def ax(self, *arguments: str, check: bool = True, backend: Optional[str] = None) -> subprocess.CompletedProcess:
+        """Runs `axdrive <command> <pid> ...` on the row's backend (`backend` forces one)."""
+        inside = self.in_app(arguments[0]) if backend is None else (backend == backends.IN_APP and self.socket is not None)
+        prefix = ["--in-app", str(self.socket)] if inside else []
+        result = run([str(AXDRIVE), *prefix, arguments[0], str(self.pid), *arguments[1:]], check=False, timeout=60)
         if check and result.returncode != 0:
-            raise Fail(f"axdrive {' '.join(arguments)}: {result.stderr.strip()}")
+            raise Fail(f"axdrive {' '.join(arguments)}{' (in-app)' if inside else ''}: {result.stderr.strip()}")
         return result
+
+    def walk(self, depth: int, backend: Optional[str] = None) -> List[Dict[str, Any]]:
+        result = self.ax("tree", str(depth), check=False, backend=backend)
+        if result.returncode != 0:
+            return []
+        return [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
+
+    def found(self, query: str, backend: str) -> Optional[Dict[str, Any]]:
+        result = self.ax("find", query, check=False, backend=backend)
+        lines = [line for line in result.stdout.splitlines() if line.startswith("{")]
+        return json.loads(lines[0]) if result.returncode == 0 and lines else None
+
+    def compare_query(self, command: str, query: str) -> None:
+        """In a comparison run, what each backend's `query` finds before the outside backend acts on it."""
+        if self.row.comparison is not None and self.socket is not None:
+            self.row.comparison.query(command, query, self.found(query, backends.OUTSIDE),
+                                      self.found(query, backends.IN_APP))
 
     def place(self) -> str:
         """Puts the windows at the instance's slot on the built-in display and raises them over the other test windows
@@ -411,12 +440,11 @@ class App:
         return seen[0]
 
     def tree(self, depth: int = 60) -> List[Dict[str, Any]]:
-        if self.launched and time.monotonic() - self.placed > 1.0:
+        if self.launched and self.row.driver == backends.OUTSIDE and time.monotonic() - self.placed > 1.0:
             self.place()
-        result = self.ax("tree", str(depth), check=False)
-        if result.returncode != 0:
-            return []
-        return [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
+        if self.row.comparison is not None and self.socket is not None:
+            self.row.comparison.trees(lambda: self.walk(depth, backends.OUTSIDE), lambda: self.walk(depth, backends.IN_APP))
+        return self.walk(depth)
 
     def texts(self) -> List[str]:
         """Every non-empty title, description and value the windows show."""
@@ -446,12 +474,15 @@ class App:
         return self.row.wait(what, lambda: self.find(**query), timeout)
 
     def press(self, query: str) -> None:
+        self.compare_query("press", query)
         self.ax("press", query)
 
     def set(self, query: str, value: str) -> None:
+        self.compare_query("set", query)
         self.ax("set", query, value)
 
     def select(self, query: str) -> None:
+        self.compare_query("select", query)
         self.ax("select", query)
 
     def menu(self, path: str) -> None:
@@ -491,7 +522,11 @@ class Row:
     """One row's run: its folder, server, bundle copy, data root, launches and evidence; cleans up after itself."""
 
     def __init__(self, instance: Instance, row_id: str, identity: str, bundles: Dict[str, Path], hidden: bool = False,
-                 frames: str = "timer"):
+                 frames: str = "timer", driver: str = backends.OUTSIDE, comparison: Optional[backends.Comparison] = None):
+        # The driver's backend for the row's own app (`backends.choose`), and in a comparison run the record of how the
+        # in-app backend differs from the outside one.
+        self.driver = driver
+        self.comparison = comparison
         self.instance = instance
         self.id = row_id
         self.identity = identity
@@ -565,6 +600,8 @@ class Row:
                "FABRIC_WINDOW_SCREEN": "builtin", "FABRIC_AGENT_LABEL": self.instance.label}
         if frames == "timer":
             env["FABRIC_SUITE_FRAMES"] = "timer"
+        socket = self.root / "driver" / "socket"
+        env["FABRIC_SUITE_DRIVER"] = str(socket)
         env.update(extra_env or {})
         self.refuse_unless_contained(env)
         hidden = hidden or self.hidden
@@ -574,7 +611,8 @@ class Row:
         if not agent:
             command += ["--arg", "--no-agent-registration"]
         pid = int(run(command, timeout=90).stdout.strip().splitlines()[-1])
-        app = App(self, pid, launched=not hidden and frames == "display")
+        app = App(self, pid, launched=not hidden and frames == "display",
+                  socket=Path(env["FABRIC_SUITE_DRIVER"]) if env.get("FABRIC_SUITE_DRIVER") else None)
         self.apps.append(app)
         if not hidden:
             self.wait("the app's first window", lambda: app.tree(1), 30)
@@ -593,12 +631,19 @@ class Row:
             problems.append(f"the bundle's identifier is not {self.identity}")
         if not env.get("FABRIC_DATA_ROOT", "").startswith(str(self.instance.folder) + "/"):
             problems.append("the data root is not inside the instance folder")
+        if env.get("FABRIC_SUITE_DRIVER") and not env["FABRIC_SUITE_DRIVER"].startswith(env.get("FABRIC_DATA_ROOT", "") + "/"):
+            problems.append("the in-app driver's socket is not inside the data root")
         if not env.get("FABRIC_KEYCHAIN_RUN") or env.get("FABRIC_AGENT_LABEL") != self.instance.label:
             problems.append("the keychain run or the agent's launchd label is not the instance's")
         if problems:
             raise SetupError("refusing to launch: " + "; ".join(problems))
 
     def onscreen_windows(self, pid: int) -> int:
+        """How many of `pid`'s windows show at the normal level: from the window server, or on the in-app backend from
+        the app itself (the window server lists no window of the app while the screen is locked)."""
+        mine = next((app for app in self.apps if app.pid == pid), None)
+        if mine is not None and mine.in_app("onscreen"):
+            return int(mine.ax("onscreen").stdout.strip() or "0")
         return int(run([str(AXDRIVE), "onscreen", str(pid)]).stdout.strip() or "0")
 
     def stores(self) -> List[Path]:
@@ -724,8 +769,9 @@ class LogWatch:
 
 class RowSpec:
     def __init__(self, row_id: str, title: str, body: Callable[[Row], None], notifications: bool, unlocked: bool,
-                 frames: str = "timer"):
+                 frames: str = "timer", pixels: bool = False):
         self.frames = frames
+        self.pixels = pixels
         self.id = row_id
         self.title = title
         self.body = body
@@ -737,12 +783,15 @@ ROWS: Dict[str, RowSpec] = {}
 
 
 def row(row_id: str, title: str, notifications: bool = False, unlocked: bool = False,
-        frames: str = "timer") -> Callable[[Callable[[Row], None]], Callable[[Row], None]]:
+        frames: str = "timer", pixels: bool = False) -> Callable[[Callable[[Row], None]], Callable[[Row], None]]:
     """Declares an automated row: `body(t)` raises `Fail` with the evidence when the app does not do it.
     `notifications`: it needs real notification permission (the authorised identity, one run at a time).
     `unlocked`: it needs pixels on a lit screen or something macOS refuses while the screen is locked, which includes
     driving any window through Accessibility from outside (a locked session gives an outside process no windows); the
-    runner skips it while the screen is locked and says so.
+    runner skips it while the screen is locked on the outside driver, and runs it on the in-app driver, which reaches
+    the windows while the screen is locked.
+    `pixels`: it needs something a locked screen cannot give whichever driver runs it (pixels on a lit screen, a
+    window the window server lists, another process's window); the runner always skips it while the screen is locked.
     `frames`: "timer" (the default) gives the windows a timer frame source, so they update hidden or covered; "display"
     keeps the real display link, for the few rows that prove the display path."""
 
@@ -751,7 +800,7 @@ def row(row_id: str, title: str, notifications: bool = False, unlocked: bool = F
             raise SetupError(f"row {row_id} is declared twice")
         if frames not in FRAME_SOURCES:
             raise SetupError(f"row {row_id}: frames must be one of {', '.join(FRAME_SOURCES)}, not {frames!r}")
-        ROWS[row_id] = RowSpec(row_id, title, body, notifications, unlocked, frames)
+        ROWS[row_id] = RowSpec(row_id, title, body, notifications, unlocked, frames, pixels)
         return body
 
     return register

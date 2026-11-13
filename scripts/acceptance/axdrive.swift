@@ -48,7 +48,6 @@
 import AppKit
 import ApplicationServices
 import Foundation
-import Network
 
 func attribute(_ element: AXUIElement, _ name: String) -> AnyObject? {
     var value: CFTypeRef?
@@ -225,45 +224,43 @@ func report(_ result: AXError, _ what: String) -> Never {
 }
 
 /// Sends `argv` to the app listening at `socket` and ends as its answer says: its output, its error text, its status.
-func inApp(socket: String, _ argv: [String]) -> Never {
-    let connection = NWConnection(to: .unix(path: socket), using: .tcp)
-    let queue = DispatchQueue(label: "axdrive.in-app")
-    let done = DispatchSemaphore(value: 0)
-    nonisolated(unsafe) var received = Data()
-    nonisolated(unsafe) var problem: String?
-    func read() {
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 1 << 20) { data, _, complete, error in
-            if let data { received.append(data) }
-            if complete || error != nil {
-                done.signal()
-            } else {
-                read()
-            }
-        }
+/// A plain Unix-socket connection: an app that is not listening yet answers "no windows" (2), as a process without
+/// windows does on the outside backend, so a row's wait for the first window simply waits.
+func inApp(socket path: String, _ argv: [String]) -> Never {
+    let fd = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
+    guard fd >= 0 else { fail(4, "cannot create a socket: errno \(errno)") }
+    var address = sockaddr_un()
+    address.sun_family = sa_family_t(AF_UNIX)
+    let bytes = Array(path.utf8)
+    guard bytes.count < MemoryLayout.size(ofValue: address.sun_path) else { fail(64, "socket path too long: \(path)") }
+    withUnsafeMutableBytes(of: &address.sun_path) { buffer in
+        for (index, byte) in bytes.enumerated() { buffer[index] = byte }
     }
-    connection.stateUpdateHandler = { state in
-        switch state {
-        case .ready:
-            var request = (try? JSONSerialization.data(withJSONObject: ["argv": argv])) ?? Data()
-            request.append(UInt8(ascii: "\n"))
-            connection.send(content: request, completion: .contentProcessed { _ in read() })
-        case .failed(let error), .waiting(let error):
-            problem = "\(error)"
-            done.signal()
-        default:
-            break
-        }
+    var timeout = timeval(tv_sec: 50, tv_usec: 0)
+    setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size))
+    let connected = withUnsafePointer(to: &address) {
+        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_un>.size)) }
     }
-    connection.start(queue: queue)
-    guard done.wait(timeout: .now() + 50) == .success else {
-        fail(4, "the app did not answer on \(socket) within 50 s")
+    guard connected == 0 else {
+        let reason = String(cString: strerror(errno))
+        close(fd)
+        fail(2, "no windows: the app's driver socket \(path) does not answer (\(reason))")
     }
-    connection.cancel()
-    if let problem {
-        fail(2, "no windows: the app's driver socket \(socket) does not answer (\(problem))")
+    var request = (try? JSONSerialization.data(withJSONObject: ["argv": argv])) ?? Data()
+    request.append(UInt8(ascii: "\n"))
+    let sent = request.withUnsafeBytes { write(fd, $0.baseAddress, $0.count) }
+    guard sent == request.count else { close(fd); fail(4, "cannot send the request on \(path)") }
+    var received = Data()
+    var chunk = [UInt8](repeating: 0, count: 65536)
+    while true {
+        let count = read(fd, &chunk, chunk.count)
+        if count > 0 { received.append(contentsOf: chunk[0..<count]); continue }
+        if count < 0 { close(fd); fail(4, "the app did not answer on \(path) within 50 s (errno \(errno))") }
+        break
     }
+    close(fd)
     guard let answer = (try? JSONSerialization.jsonObject(with: received)) as? [String: Any], let status = answer["status"] as? Int else {
-        fail(4, "the app's answer on \(socket) is not JSON: \(String(decoding: received, as: UTF8.self).prefix(200))")
+        fail(4, "the app's answer on \(path) is not JSON: \(String(decoding: received, as: UTF8.self).prefix(200))")
     }
     FileHandle.standardOutput.write(Data((answer["out"] as? String ?? "").utf8))
     FileHandle.standardError.write(Data((answer["err"] as? String ?? "").utf8))
