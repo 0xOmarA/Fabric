@@ -10,6 +10,7 @@ package enum WindowHit {
     case view(NSView)
 }
 
+/// What a click at a point would reach, for the views that show a hover.
 extension NSView {
     /// What a click at `point` (window coordinates) would reach in this view's window, by the window's hit test.
     package func windowHit(at point: CGPoint) -> WindowHit {
