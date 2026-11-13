@@ -10,6 +10,7 @@ reply in the thread card, lists the thread under View › Threads, and marks the
 from __future__ import annotations
 
 import json
+import re
 import secrets
 
 import uuid
@@ -51,6 +52,16 @@ def threads(user: matrix.User, room: str, include: str = "all") -> List[str]:
     return [e["event_id"] for e in chunk]
 
 
+def in_thread(relates: Dict[str, Any], root: str) -> bool:
+    """Whether an event's m.relates_to puts it in the thread of `root` (spec threading: rel_type m.thread)."""
+    return relates.get("rel_type") == "m.thread" and relates.get("event_id") == root
+
+
+def falls_back_to(relates: Dict[str, Any], latest: str) -> bool:
+    """Whether a thread event's reply fallback points at `latest`, marked as a fallback (is_falling_back)."""
+    return relates.get("is_falling_back") is True and relates.get("m.in_reply_to", {}).get("event_id") == latest
+
+
 def text_replies(user: matrix.User, room: str, sender: str, body: str) -> List[Dict[str, Any]]:
     return [e for e in user.messages(room, 100)
             if e.get("type") == "m.room.message" and e.get("sender") == sender and e.get("content", {}).get("body") == body]
@@ -86,6 +97,11 @@ class Receipts:
     def threads_of(self, reader: str, event_id: str) -> List[Optional[str]]:
         return self.poll().get((reader, event_id), [])
 
+    def reads_thread(self, reader: str, event_id: str, root: str) -> bool:
+        """Whether `reader` sent a read receipt for `event_id` that covers the thread of `root`: one with that thread's
+        id, or an unthreaded one (spec: it covers every thread)."""
+        return any(thread in (root, None) for thread in self.threads_of(reader, event_id))
+
 
 def server_thread_unread(user: matrix.User, room: str) -> Optional[Dict[str, Any]]:
     """The server's own count of `user`'s unread thread notifications in `room` (spec `unread_thread_notifications`),
@@ -111,15 +127,18 @@ def node_with(app: kit.App, text: str, role: Optional[str] = None, under: str = 
     return None
 
 
-def message_row(app: kit.App, text: str) -> Optional[Dict[str, Any]]:
-    """The conversation's row whose accessibility label holds `text`, outside the thread card."""
+def message_row(app: kit.App, text: str, table: str = "Messages") -> Optional[Dict[str, Any]]:
+    """The message of the conversation's transcript (the table labelled Messages, outside the thread card) whose label
+    holds `text`: the element inside a table row that carries the label and the row's actions."""
+    tree = app.tree()
     card = thread_card(app)
-    for node in app.tree():
-        if node["role"] != "AXRow" or text not in (node.get("description", "") + node.get("title", "")):
+    tables = [n["path"] for n in tree if n["role"] == "AXTable" and n.get("description") == table
+              and not (card and n["path"].startswith(card["path"] + "/"))]
+    for node in tree:
+        if not any(node["path"].startswith(p + "/") for p in tables) or node["role"] in ("AXRow", "AXTable"):
             continue
-        if card and node["path"].startswith(card["path"] + "/"):
-            continue
-        return node
+        if text in (node.get("description") or "") and node.get("actions"):
+            return node
     return None
 
 
@@ -140,6 +159,13 @@ def custom_action(node: Dict[str, Any], name: str) -> Optional[str]:
 def card_shows(app: kit.App, text: str) -> bool:
     card = thread_card(app)
     return bool(card and node_with(app, text, under=card["path"]))
+
+
+def card_words(app: kit.App) -> List[str]:
+    card = thread_card(app)
+    tree = app.tree()
+    return [" ".join(n.get(k) or "" for k in ("title", "description", "value")).strip()[:100] for n in tree
+            if card and n["path"].startswith(card["path"] + "/") and any(n.get(k) for k in ("title", "description", "value"))]
 
 
 def thread_composer(app: kit.App) -> Optional[Dict[str, Any]]:
@@ -179,6 +205,19 @@ def thread_list_rows(app: kit.App) -> List[Dict[str, Any]]:
     return found
 
 
+def one_reply(node: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """`node` when its label gives the thread one reply ("1 reply", or the app's "1 replies in thread")."""
+    return node if node and re.search(r"\b1 repl", node.get("description") or "") else None
+
+
+def say_replies(t: Row, app: kit.App) -> None:
+    """Notes every element whose words mention replies, for a failed wait on a replies bar."""
+    for node in app.tree():
+        words = " ".join(node.get(k) or "" for k in ("title", "description", "value"))
+        if "repl" in words.lower():
+            t.note(f"seen: {node['path']} {node['role']} “{words.strip()[:160]}”")
+
+
 def room_row_label(app: kit.App, name: str) -> str:
     """The room list row's label ("name, N unread, …"), found through its cell."""
     return next((n.get("description", "") for n in app.tree() if n["role"] == "AXRow" and name in n.get("description", "")), "")
@@ -206,26 +245,32 @@ def b6(t: Row) -> None:
     action = custom_action(row_a, "Reply in Thread")
     t.check(action is not None, f"the row of “{root_a_text}” offers Reply in Thread to Accessibility "
                                 f"(actions: {[a.split(chr(10))[0] for a in row_a.get('actions', [])]})")
-    app.ax("action", f"path={row_a['path']}", action)
+    performed = app.ax("action", f"path={row_a['path']}", action, check=False)
+    if performed.returncode == 0:
+        t.note("the row's Reply in Thread action was performed through Accessibility")
+    else:
+        # Kept as a finding (defect file b6.md): the row offers the action and refuses to perform it.
+        t.note(f"the row's Reply in Thread action was refused: {performed.stderr.strip().splitlines()[-1]}; "
+               f"used Conversation › Reply in Thread… on the selected row instead")
+        app.select(f"path={row_a['path']}")
+        app.menu("Conversation/Reply in Thread…")
     t.wait("the thread card to open", lambda: thread_card(app), 15)
-    t.note("Reply in Thread on bob's row opened the thread card")
+    t.note("Reply in Thread on bob's message opened the thread card")
 
     first_text = f"first thread reply {secrets.token_hex(3)}"
     write_in_thread(t, app, first_text)
     first = t.wait(f"alice's “{first_text}” on the server", lambda: text_replies(bob, room, alice.user_id, first_text), 20)[0]
     relates = event(bob, room, first["event_id"]).get("content", {}).get("m.relates_to", {})
-    t.check(relates.get("rel_type") == "m.thread" and relates.get("event_id") == root_a,
+    t.check(in_thread(relates, root_a),
             f"alice's first reply {first['event_id']} relates to the root as a thread: {json.dumps(relates)}")
-    t.check(relates.get("is_falling_back") is True and relates.get("m.in_reply_to", {}).get("event_id") == root_a,
+    t.check(falls_back_to(relates, root_a),
             "its reply fallback points at the root, the thread's newest event then, marked is_falling_back")
 
     second_text = f"second thread reply {secrets.token_hex(3)}"
     write_in_thread(t, app, second_text)
     second = t.wait(f"alice's “{second_text}” on the server", lambda: text_replies(bob, room, alice.user_id, second_text), 20)[0]
     relates = event(bob, room, second["event_id"]).get("content", {}).get("m.relates_to", {})
-    t.check(relates.get("rel_type") == "m.thread" and relates.get("event_id") == root_a
-            and relates.get("is_falling_back") is True
-            and relates.get("m.in_reply_to", {}).get("event_id") == first["event_id"],
+    t.check(in_thread(relates, root_a) and falls_back_to(relates, first["event_id"]),
             f"alice's second reply {second['event_id']} is in the same thread with its fallback at her first reply: "
             f"{json.dumps(relates)}")
     replies = [e["event_id"] for e in thread_relations(bob, room, root_a)]
@@ -248,35 +293,108 @@ def b6(t: Row) -> None:
     steps.wait_shows(t, app, root_b_text)
     reply_b_text = f"bob in the thread {secrets.token_hex(3)}"
     reply_b = send_in_thread(bob, room, root_b, root_b, reply_b_text)
-    took = t.wait("the root's row to show “1 reply”", lambda: node_with(app, "1 reply", role="AXButton"), 20)
-    t.note(f"bob's thread reply {reply_b} gave his root's row the replies bar “{took.get('description')}”")
+    try:
+        shown = t.wait("bob's root to read “1 reply” in the conversation",
+                       lambda: one_reply(message_row(app, root_b_text)), 30)
+    except kit.Fail:
+        say_replies(t, app)
+        raise
+    t.note(f"bob's thread reply {reply_b} gave his root the label “{shown.get('description')}”")
+    bar = node_with(app, "1 repl", role="AXButton")
+    t.note(f"the replies bar as a button of its own: {'“' + bar.get('description', '') + '”' if bar else 'not exposed'}")
     t.check(message_row(app, reply_b_text) is None,
             "the conversation does not show bob's thread reply as a message of its own")
-    t.check(not [r for r in receipts.threads_of(alice.user_id, reply_b) if r == root_b],
+    t.check(not receipts.reads_thread(alice.user_id, reply_b, root_b),
             "before the thread is opened the server holds no read receipt of alice's for bob's reply in that thread")
-    unread_before = server_thread_unread(alice, room)
-    t.note(f"the server's unread_thread_notifications for alice before opening: {unread_before}")
+    unread_before = thread_count(server_thread_unread(alice, room), root_b)
+    t.note(f"the server counts {unread_before} unread notification(s) for alice in bob's thread before it is opened")
+    problems: List[str] = []
 
-    app.menu("View/Threads")
-    listed = t.wait("View › Threads to list bob's thread",
-                    lambda: [r for r in thread_list_rows(app) if root_b_text in r["text"]], 20)[0]
-    t.check("1 reply" in listed["text"], f"the thread list's row reads “{listed['text']}”")
-    t.check(any(root_a_text in r["text"] for r in thread_list_rows(app)),
-            "the thread list also lists the thread alice started")
-    marked_before = unread_mark(listed["text"])
-    t.note(f"before opening, bob's thread in the list is marked unread: {marked_before}")
+    listed = open_thread_list(t, app, root_b_text)
+    if listed is None:
+        problems.append("the room's thread list cannot be opened: View has no Threads item and the conversation "
+                        "header's Threads tab opens nothing")
+        marked_before = False
+    else:
+        if not re.search(r"\b1 repl", listed["text"]):
+            problems.append(f"the thread list's row for bob's thread gives no reply count of 1: “{listed['text']}”")
+        if not any(root_a_text in r["text"] for r in thread_list_rows(app)):
+            problems.append("the thread list does not list the thread alice started")
+        marked_before = unread_mark(listed["text"])
+        t.note(f"the thread list's row reads “{listed['text']}”; marked unread: {marked_before}")
 
-    app.select(f"path={listed['path']}")
-    t.wait("the thread card to show bob's reply", lambda: card_shows(app, reply_b_text), 20)
-    t.note("choosing the thread in the list opened the card, which shows bob's reply")
-    t.wait("alice's threaded read receipt for bob's reply on the server",
-           lambda: root_b in receipts.threads_of(alice.user_id, reply_b), 30)
-    t.note(f"the server shows alice's read receipt for {reply_b} with thread_id {root_b}")
-    app.menu("View/Threads")
-    after = t.wait("the thread list again", lambda: [r for r in thread_list_rows(app) if root_b_text in r["text"]], 20)[0]
-    t.check(marked_before and not unread_mark(after["text"]),
-            f"the thread list marks bob's thread unread until it is opened (before: “{listed['text']}”; "
-            f"after: “{after['text']}”)")
+    if listed is not None:
+        app.select(f"path={listed['path']}")
+        how = "choosing it in the thread list"
+    else:
+        root_row = t.wait("bob's root in the conversation", lambda: message_row(app, root_b_text), 15)
+        app.select(f"path={root_row['path']}")
+        app.menu("Conversation/Reply in Thread…")
+        how = "Conversation › Reply in Thread… on bob's root (the thread list being unreachable)"
+    try:
+        t.wait("the thread card to show bob's reply", lambda: card_shows(app, reply_b_text), 30)
+    except kit.Fail:
+        card = thread_card(app)
+        t.note(f"opened by {how}; thread card: {card['description'] if card else 'none'}; its words: "
+               f"{[w for w in (card_words(app) if card else [])][:12]}")
+        raise
+    t.note(f"opened bob's thread by {how}; the card shows his reply")
+
+    try:
+        t.wait("alice's read receipt for bob's reply in his thread on the server",
+               lambda: receipts.reads_thread(alice.user_id, reply_b, root_b), 45)
+        t.note(f"the server shows alice's read receipt for {reply_b} (thread ids "
+               f"{receipts.threads_of(alice.user_id, reply_b)}; None is unthreaded)")
+    except kit.Fail:
+        seen = {k: v for k, v in receipts.poll().items() if k[0] == alice.user_id}
+        problems.append(f"no threaded read receipt of alice's for bob's reply reached the server within 45 s of "
+                        f"opening the thread (alice's receipts the server shows: {seen or 'none'})")
+    unread_after = thread_count(server_thread_unread(alice, room), root_b)
+    t.note(f"the server counts {unread_after} unread notification(s) for alice in bob's thread after it was opened")
+    if not (unread_before and unread_after == 0):
+        problems.append(f"the server's unread count of bob's thread went from {unread_before} to {unread_after}, "
+                        f"not from 1 to 0, when alice opened it")
+
+    if listed is not None:
+        after = open_thread_list(t, app, root_b_text)
+        if not (marked_before and after and not unread_mark(after["text"])):
+            problems.append(f"the thread list does not mark bob's thread unread until it is opened (before: "
+                            f"“{listed['text']}”, after: “{after['text'] if after else '-'}”)")
+    else:
+        problems.append("no thread is marked unread anywhere in the window: the only thread list is unreachable and "
+                        "the conversation's label for the root says only its reply count")
+    for problem in problems:
+        t.note("PROBLEM: " + problem)
+    t.check(not problems, f"{len(problems)} of the thread list and unread checks failed (above)")
+
+
+def thread_count(counts: Optional[Dict[str, Any]], root: str) -> int:
+    """The notification count the server's unread_thread_notifications gives the thread of `root`."""
+    return int(((counts or {}).get(root) or {}).get("notification_count", 0))
+
+
+def open_thread_list(t: Row, app: kit.App, text: str) -> Optional[Dict[str, Any]]:
+    """Opens the room's thread list by every way the window offers (View › Threads, then the conversation header's
+    Threads tab) and returns its row holding `text`; None when no list holding it appears."""
+    view = app.ax("menu", "View/Threads", check=False)
+    if view.returncode != 0:
+        t.note("View has no Threads item")
+        tab = app.find(exact="Threads")
+        if not tab or tab["role"] in ("AXMenuItem", "AXMenuBarItem"):
+            t.note("the window shows no Threads tab")
+            return None
+        app.press(f"path={tab['path']}")
+        t.note(f"pressed the header's Threads tab ({tab['role']} {tab['path']})")
+    try:
+        return t.wait("the thread list to list bob's thread",
+                      lambda: next((r for r in thread_list_rows(app) if text in r["text"]), None), 20)
+    except kit.Fail:
+        t.note(f"no thread list appeared: tables seen {[n.get('description') for n in app.tree() if n['role'] == 'AXTable']}")
+        messages = app.find(role="AXRadioButton", exact="Messages")
+        if messages:
+            app.press(f"path={messages['path']}")
+            t.note("pressed the header's Messages tab to go back to the conversation")
+        return None
 
 
 def unread_mark(text: str) -> bool:

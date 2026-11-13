@@ -35,7 +35,7 @@ runs the rows that are not marked as one batch.
 | B3 | Send text once; it reaches the server. | `scripts/acceptance.sh --only B3`; needs an unlocked screen (the window is driven through Accessibility) |
 | B4 | Formatted text, emotes, notices, mentions of people and of the room. | not automated yet |
 | B5 | Edit, delete, reply, react and remove a reaction. | not automated yet |
-| B6 | Threads: reply in thread, thread list, thread unread. | not automated yet |
+| B6 | Threads: reply in thread, thread list, thread unread. | `scripts/acceptance.sh --only B6`; needs an unlocked screen (the window is driven through Accessibility); the server's event relations, thread list and per-thread unread count, and the other user's view of the receipts; fails on the app: no way to open the thread list, no thread shown unread (.build/acceptance-defects/b6.md) |
 | B7 | Scroll back to the beginning, jump to a date, open a permalink. | not automated yet |
 | B8 | Read receipts, read marker, unread counts, mark unread. | not automated yet |
 | B9 | Typing notices both ways. | not automated yet |
