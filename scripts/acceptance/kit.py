@@ -27,6 +27,7 @@ import json
 import mmap
 import os
 import plistlib
+import re
 import secrets
 import shutil
 import signal
@@ -898,6 +899,24 @@ def build_bundles(skip_build: bool, instance: "Instance", configuration: str = "
     return bundles
 
 
+def clear_defaults(identity: str) -> None:
+    """Deletes the user defaults of a test copy's identity, so each row starts from clean settings: a copy keeps them
+    under its bundle identifier, not in its data root, so without this a row inherits what earlier rows and runs on the
+    same identity left (Settings reopening on the last pane chosen, `FabricSettingsRow`). Only an instance identity
+    (`app.fabric.mac.acceptance.<n>`) or the notification test identity: the owner's identities are refused by name, and
+    so is every other domain. The notification permission is no default: Notification Center keeps it in a store of its
+    own, which this never touches; the only commands are `defaults delete` and `defaults read` of that one domain."""
+    if identity in OWNER_IDENTITIES:
+        raise SetupError(f"refusing to clear the user defaults of the owner's identity {identity}")
+    if identity != NOTIFYING and not re.fullmatch(re.escape(PARALLEL_PREFIX) + r"[0-9]+", identity):
+        raise SetupError(f"refusing to clear the user defaults of {identity}: not a test copy's identity")
+    run(["/usr/bin/defaults", "delete", identity], check=False)
+    left = run(["/usr/bin/defaults", "read", identity], check=False)
+    # A domain just deleted can still read as an empty dictionary, "{ }".
+    if left.returncode == 0 and "".join(left.stdout.split()) not in ("", "{}"):
+        raise SetupError(f"the user defaults of {identity} are still there after the delete: {left.stdout.strip()[:200]}")
+
+
 def install_notify_identity(source: Path) -> Path:
     """The test identity's bundle at its one fixed path, its contents replaced in place from `source` when `source` is
     another build: signed under `NOTIFYING`, shown as `NOTIFY_NAME`, never unregistered and never deleted, so macOS keeps
@@ -1608,10 +1627,13 @@ class Row:
         self.launchd_answered = len(instance.launchd.history) if instance.launchd else 0
         if identity == NOTIFYING:
             self.bundle = install_notify_identity(self.source)
+            clear_defaults(identity)
             return
         if self.app_folder.exists():
             stop_processes(self.app_folder)
             shutil.rmtree(guarded_folder(self.app_folder))
+        # After the copy's old processes are gone, which could write their cached settings back on the way out.
+        clear_defaults(identity)
         self.app_folder.mkdir(parents=True)
         run(["/bin/cp", "-cR", str(self.source), str(self.bundle)])
 
