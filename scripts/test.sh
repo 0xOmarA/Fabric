@@ -191,13 +191,13 @@
 # stack of the process's main thread and the tests it started and has not ended into the call's log, and its verdict
 # (busy, parked, starved or slow) into <run>/stall-<label>.txt, named in FABRIC_STALL_VERDICT. A call the watchdog
 # stopped whose verdict is starved (threads could run and the machine's load reached its processors) is no test
-# failure: the runner says "STARVED, NOT A TEST FAILURE", waits until the load is below the processors, at most
-# FABRIC_STARVED_WAIT_SECONDS (600), and runs the call's unfinished tests once more as <label>-rerun (`starved_rerun`);
+# failure: the runner says "STARVED, NOT A TEST FAILURE", waits until at least 10% of the processor time is idle over
+# a 5 s reading, at most FABRIC_STARVED_WAIT_SECONDS (180), and runs the call's unfinished tests once more as <label>-rerun (`starved_rerun`);
 # the rerun's verdict is final, and the report judges those tests by it. Busy, parked and slow stay hangs.
 #
 # Environment overrides: FABRIC_TUWUNEL, FABRIC_PYTHON, FABRIC_KEEP_RUN_DIRS=1, FABRIC_SCRATCH_PATH,
 # FABRIC_WATCHDOG_SECONDS and FABRIC_WATCHDOG_GRACE_SECONDS (whole seconds, the interval at least 1),
-# FABRIC_STARVED_WAIT_SECONDS (how long a starved call's rerun waits for the load at most, whole seconds),
+# FABRIC_STARVED_WAIT_SECONDS (how long a starved call's rerun waits for free processors at most, whole seconds),
 # FABRIC_LSREGISTER (LaunchServices' lsregister, replaced only by the runner's own tests), FABRIC_WATCHDOG_TICKS (the
 # watchdog's tick FIFO, set only by the runner's own tests; see `WATCHDOG`), FABRIC_UNIT_BUNDLE_WIDTH (how many unit
 # bundles run at once, at least 1; see `unit`), FABRIC_SUITE_WIDTH and FABRIC_SUITE_PROCESS_WIDTH (how many suites of
@@ -205,7 +205,7 @@
 # (SwiftPM's swiftpm-testing-helper, which launches a unit bundle; replaced only by the runner's own tests). Set only by
 # the runner's own tests, so none of them waits on a clock or touches the Mac: FABRIC_SLEEP (the program every pause of
 # the runner runs, `runner_sleep`), FABRIC_CLOCK (the program every time reading of the runner runs, `runner_clock`),
-# FABRIC_LOAD (the program that prints the machine's load and processors, `machine_load`), FABRIC_MOUNT and FABRIC_HDIUTIL (the tools that list and detach the volumes a killed
+# FABRIC_IDLE (the program that prints the machine's idle processor share, `machine_idle`), FABRIC_MOUNT and FABRIC_HDIUTIL (the tools that list and detach the volumes a killed
 # test left mounted) and FABRIC_DRIVER_TEST_OVERRIDES (a file sourced after scripts/lib/platform-driver.sh that
 # replaces the platform driver's tick and process seams with a scripted driver).
 # Refused: FABRIC_PROXY_PROFILE. A whole suite never runs under one fault-proxy profile; a test whose behaviour depends
@@ -494,7 +494,7 @@ run_call() {
 # starved_rerun LABEL INTERVAL console|bundle COMMAND...: the call LABEL, which the watchdog stopped while its test
 # process starved (the stall watch's verdict, <run>/stall-LABEL.txt: threads could run and the machine's load reached
 # its processors, so no test of it failed), runs once more: only its unfinished tests (started and cut off, or never
-# started), as the call LABEL-rerun, once the load allows (`wait_for_load`). The rerun's verdict is final: a rerun that
+# started), as the call LABEL-rerun, once processors are free (`wait_for_processors`). The rerun's verdict is final: a rerun that
 # starves again is not run a third time, and fails the run. The watchdog's file of LABEL records the rerun
 # (scripts/lib/starved-rerun.py), so the report judges LABEL's unfinished tests by the rerun and not as hangs. Returns
 # the rerun's exit status.
@@ -512,7 +512,7 @@ starved_rerun() {
         echo "test.sh: STARVED, NOT A TEST FAILURE: $label stopped while the Mac had no processor to give it ($line), and its stream names no unfinished test to run again" >&2
         return 1
     fi
-    echo "test.sh: STARVED, NOT A TEST FAILURE: $label stopped while the Mac had no processor to give it ($line); its ${#filters[@]} unfinished tests run again once, as $rerun, once the load allows" >&2
+    echo "test.sh: STARVED, NOT A TEST FAILURE: $label stopped while the Mac had no processor to give it ($line); its ${#filters[@]} unfinished tests run again once, as $rerun, once processors are free" >&2
     # The command without its selection (--filter and --skip), the unfinished tests selected instead, and the rerun's
     # own stream and xUnit report.
     local argument
@@ -531,41 +531,39 @@ starved_rerun() {
             *) args+=("$argument") ;;
         esac
     done
-    wait_for_load
+    wait_for_processors
     "$FABRIC_PYTHON" -I "$SCRIPT_DIR/lib/starved-rerun.py" mark "$hang" "$verdict" "$rerun"
     STARVED_RERUN=1 run_call "$rerun" "$interval" "$echo" "${args[@]}"
 }
 
-# machine_load: prints the machine's load average over the last minute and its logical processors, `LOAD PROCESSORS`,
-# from sysctl, unless the runner's own tests name in FABRIC_LOAD a stand-in that prints them, so none of them reads
-# the Mac's load.
-machine_load() {
-    if [[ -n "${FABRIC_LOAD-}" ]]; then
-        "$FABRIC_LOAD"
+# machine_idle: prints the share of the machine's processor time that was idle over the next 5 s, in percent (the
+# host's processor tick counters, scripts/lib/starved-rerun.py), unless the runner's own tests name in FABRIC_IDLE a
+# stand-in that prints it at once, so none of them reads the Mac or waits.
+machine_idle() {
+    if [[ -n "${FABRIC_IDLE-}" ]]; then
+        "$FABRIC_IDLE"
         return
     fi
-    local averages
-    averages="$(sysctl -n vm.loadavg)"
-    averages="${averages#\{ }"
-    echo "${averages%% *} $(sysctl -n hw.logicalcpu)"
+    "$FABRIC_PYTHON" -I "$SCRIPT_DIR/lib/starved-rerun.py" idle 5
 }
 
-# wait_for_load: returns once the machine's load is below its processors (a starved verdict needs it at or above them),
-# reading it every 15 s (`runner_sleep`), or once FABRIC_STARVED_WAIT_SECONDS (600 unless set) passed, saying which.
-wait_for_load() {
-    local waited=0 load processors bound="${FABRIC_STARVED_WAIT_SECONDS:-600}"
+# wait_for_processors: returns once at least 10% of the machine's processor time was idle over a 5 s reading
+# (`machine_idle`), reading again and again, or once FABRIC_STARVED_WAIT_SECONDS (180 unless set) of readings passed,
+# saying which. Not the load average: on this Mac it counts the background tier's runnable threads, which never compete
+# for a processor, and stays above the processors (2026-11-13).
+wait_for_processors() {
+    local waited=0 idle bound="${FABRIC_STARVED_WAIT_SECONDS:-180}"
     while :; do
-        read -r load processors < <(machine_load)
-        if awk -v load="$load" -v processors="$processors" 'BEGIN { exit !(load < processors) }'; then
-            echo "test.sh: the load is $load on $processors processors after $waited s; running the starved tests again" >&2
+        idle="$(machine_idle)"
+        waited=$((waited + 5))
+        if awk -v idle="$idle" 'BEGIN { exit !(idle >= 10) }'; then
+            echo "test.sh: the processors were $idle% idle after $waited s; running the starved tests again" >&2
             return
         fi
         if [[ $waited -ge $bound ]]; then
-            echo "test.sh: the load is still $load on $processors processors after $waited s; running the starved tests again anyway" >&2
+            echo "test.sh: the processors were still only $idle% idle after $waited s; running the starved tests again anyway" >&2
             return
         fi
-        runner_sleep 15
-        waited=$((waited + 15))
     done
 }
 

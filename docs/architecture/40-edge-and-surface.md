@@ -5956,8 +5956,10 @@ one fault-proxy profile.
    retry is a starved call's: when the stall watch's verdict file
    (`<run>/stall-<label>.txt`, named in `FABRIC_STALL_VERDICT`: the verdict's
    word, its line, the line of tests not ended and their IDs) says the process
-   starved, the runner says "STARVED, NOT A TEST FAILURE", waits until the load
-   is below the processors (at most `FABRIC_STARVED_WAIT_SECONDS`, 600), runs
+   starved, the runner says "STARVED, NOT A TEST FAILURE", waits until at least
+   10% of the processor time is idle over a 5 s reading of the host's tick
+   counters (not the load average, which on this Mac counts background-tier
+   threads that never compete), at most `FABRIC_STARVED_WAIT_SECONDS` (180), runs
    the call's unfinished tests once more as `<label>-rerun`
    (`scripts/lib/starved-rerun.py`), and the report judges them by that rerun
    and says STARVED on its first line; a rerun that starves too fails the run,
