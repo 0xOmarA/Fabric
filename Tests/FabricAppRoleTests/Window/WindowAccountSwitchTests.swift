@@ -3,6 +3,7 @@ import FabricAPI
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricNet
 import FabricPresentation
 import FabricRuntime
 import FabricStore
@@ -25,9 +26,11 @@ struct WindowAccountSwitchTests {
 
     /// Launches over two rooms of the first account and the second account with `others`, its own display name "Noor",
     /// after `prepare` wrote what else the test needs.
-    static func launch(prepare: @escaping (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }) async throws -> OpenWindow {
+    static func launch(
+        secondToken: AccessToken = AppScene.accessToken, prepare: @escaping (AppScene, RegisteredAccount) async throws -> Void = { _, _ in }
+    ) async throws -> OpenWindow {
         try await OpenWindow.launch(rooms: 2) { scene, _ in
-            let second = try await scene.signInSecondAccount()
+            let second = try await scene.signInSecondAccount(token: secondToken)
             try await scene.join(others.enumerated().map { SceneRoom(room: $0.element, name: "Other \($0.offset)") }, in: second.key)
             try await scene.name(AppScene.me, "Noor", in: others[0], of: second.key)
             try await prepare(scene, second)
@@ -376,16 +379,19 @@ struct WindowAccountSwitchTests {
     /// locked account shows its locked state at once, the search field, Back and Forward, the tabs and + disabled while
     /// the account tile still switches; choosing the first account again shows its list and conversation, all enabled.
     /// The window never showed the locked account unlocked. The second account's lock is stored before launch and its
-    /// owner start is refused as locked (its own rollback marker's path), so nothing lifts it while the test runs; the
+    /// owner start is refused as locked (its requests to the account's rollback-marker document, told apart from the
+    /// first account's by its own token), so nothing lifts it while the test runs; the
     /// restriction board also holds the lock, as a refused request reports it.
     @Test func lockedAccountWindowStateSwapsListAndTranscript() async throws {
         // Arrange
-        let open = try await Self.launch { scene, second in
+        let secondToken = AccessToken("second-account-token")
+        let open = try await Self.launch(secondToken: secondToken) { scene, second in
             let agent = try await AccountRegistry.open(scene.paths, writer: .agent, profile: .host, signals: LocalOnlySignals())
             try await agent.storeLock(AccountLock(reason: UserText("Locked while you were away")), for: second.key)
-            let marker = AppScene.rollbackMarkerPrefix
             for method in [HTTPMethod.get, .put] {
-                scene.transport.answer(method, pathPrefix: marker, status: 401, body: AccountRestrictionCompositionTests.lockedBody)
+                scene.transport.answer(
+                    method, pathPrefix: AppScene.rollbackMarkerPrefix, authorization: .bearer(secondToken), status: 401,
+                    body: AccountRestrictionCompositionTests.lockedBody)
             }
         }
         let window = open.window

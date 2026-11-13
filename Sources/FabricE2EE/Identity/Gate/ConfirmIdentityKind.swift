@@ -166,7 +166,8 @@ package struct ConfirmIdentityKind: IntentKind {
     private func merge(_ latest: MarkerCopy, _ payload: ConfirmIdentityPayload, in txn: inout WriteTransaction)
         throws(StoreFailure) -> StepResult<ConfirmIdentityStep, ConfirmIdentityPayload>
     {
-        guard case .bound(let binding) = try IdentityBindingStore.binding(in: txn), let device = try IdentityBindingStore.device(in: txn) else {
+        guard case .bound(let binding) = try IdentityBindingStore.binding(in: txn), case .bound(let device) = try IdentityBindingStore.device(in: txn)
+        else {
             Log.identity.fault("identity confirmation on a store without a binding")
             return .failed(.localFault)
         }

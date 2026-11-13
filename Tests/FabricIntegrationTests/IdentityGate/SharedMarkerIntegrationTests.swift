@@ -21,13 +21,16 @@ struct SharedMarkerIntegrationTests {
     /// alone, and no per-device entry.
     @Test func signInLeavesOneEntryWithThisDevicesKey() async throws {
         try await GateScenario.with { scenario in
+            // Arrange
+            let legacyType = "app.fabric.rollback_marker.\(scenario.alice.deviceID.rawValue)"
+
             // Act
             let types = try await scenario.markerTypes()
             let document = try #require(try await scenario.markerDocument())
             let legacy = try await scenario.server.request(
                 RawAdminRequest(
                     method: .get,
-                    path: "/_matrix/client/v3/user/\(scenario.alice.userID.rawValue)/account_data/app.fabric.rollback_marker.\(scenario.alice.deviceID.rawValue)"),
+                    path: "/_matrix/client/v3/user/\(scenario.alice.userID.rawValue)/account_data/\(legacyType)"),
                 as: scenario.alice)
 
             // Assert

@@ -51,14 +51,14 @@ package enum IdentityBindingStore {
         return rows.first.map { .bound(user: $0.user, device: $0.device) } ?? .unbound
     }
 
-    /// This store's device, as the binding row names it (EI 1.5), `nil` without a row; an invalid device ID is
-    /// `corruptRow`. The rollback marker's entry is keyed by it.
-    package static func device<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> DeviceId? {
+    /// This store's device, as the binding row names it (EI 1.5); an invalid device ID is `corruptRow`. The
+    /// rollback marker's entry is keyed by it.
+    package static func device<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> BoundDevice {
         let rows = try source.query(BoundDeviceQuery.read, NoBindings())
         guard rows.count <= 1 else {
             throw .corruptRow(RowLocation(module: accountModule, column: "identity_binding.id", defect: .outOfRange))
         }
-        return rows.first?.device
+        return rows.first.map { .bound($0.device) } ?? .unbound
     }
 
     /// Records a boot-session change at the owner's first acquisition of that boot session: the new boot
@@ -261,6 +261,14 @@ private struct BoundUserRow: SQLRowDecodable, Sendable {
         self.user = user
         self.device = device
     }
+}
+
+/// The device a store is bound to.
+package enum BoundDevice: Sendable, Hashable {
+    /// The binding row names this device.
+    case bound(DeviceId)
+    /// The store has no binding row.
+    case unbound
 }
 
 /// The binding row's device.

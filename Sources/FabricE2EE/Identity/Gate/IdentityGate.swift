@@ -102,7 +102,7 @@ package struct IdentityGate: Sendable {
     /// server marker (a pending gate's confirmation is already running; a guest has no marker).
     package func syncedMarkers(_ content: JSONObject, in txn: inout WriteTransaction) throws(StoreFailure) -> IntentID? {
         guard case .bound(let binding) = try IdentityBindingStore.binding(in: txn), binding.gate == .confirmed,
-            binding.basis == .serverMarker, let device = try IdentityBindingStore.device(in: txn)
+            binding.basis == .serverMarker, case .bound(let device) = try IdentityBindingStore.device(in: txn)
         else {
             return nil
         }
