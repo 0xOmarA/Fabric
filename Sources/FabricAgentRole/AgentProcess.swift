@@ -128,6 +128,8 @@ package enum AgentCompositionFailure: Error, Sendable {
     case notAnAssembledBundle(BuildReadError)
     /// The data root cannot be located.
     case dataRoot(FabricPathsError)
+    /// A test copy asked for what only the real app may use (`SuiteIsolation`).
+    case suite(SuiteRefusal)
     /// The notification presenter could not be set up.
     case presenter(PresenterSetupError)
     /// `registry.sqlite` or the pending logouts could not be opened.

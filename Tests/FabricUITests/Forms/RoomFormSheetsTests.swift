@@ -209,6 +209,25 @@ struct RoomFormSheetsTests {
         #expect(Self.words(in: guestPage.view).contains("on example.org"))
     }
 
+    /// Browse Public Rooms searches from an Accessibility confirm on its search box as from Return (VoiceOver, Voice
+    /// Control, any Accessibility client): the box's field sends its action, and the directory is asked for the words.
+    @Test func confirmingTheDirectorySearchBoxSearches() throws {
+        // Arrange
+        let model = DirectoryModel(directory: ScriptedRoomGateways(), time: ManualTimeSource().timeSource)
+        let page = DirectoryPageController(model: model, server: "example.org")
+        _ = page.view
+        let box = try #require(page.searchBox)
+        let action = try #require(box.field.action)
+        box.text = "design"
+
+        // Act
+        let sent = box.field.sendAction(action, to: box.field.target)
+
+        // Assert
+        #expect(sent)
+        #expect(model.state.query?.text == "design")
+    }
+
     /// The history footer per option (3.18.5): shared and world-readable histories warn in an encrypted room, joined and
     /// invited say what new members miss, and an unencrypted room has a footer only for world-readable history.
     @Test func historyFooterNamesSharedEncryptedHistory() {

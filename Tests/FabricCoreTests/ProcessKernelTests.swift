@@ -44,4 +44,37 @@ struct ProcessKernelTests {
         // Assert
         #expect(states == [.live, .live, .live, .stopped, .exited])
     }
+
+    /// This test process's arguments and executable as the kernel gives them are its own.
+    @Test func argumentsAndExecutableOfThisProcessAreItsOwn() throws {
+        // Arrange
+        let pid = getpid()
+
+        // Act
+        let arguments = try #require(ProcessKernel.arguments(of: pid))
+        let path = try #require(ProcessKernel.executablePath(of: pid))
+
+        // Assert
+        #expect(arguments == CommandLine.arguments)
+        #expect(path.hasSuffix("/" + (CommandLine.arguments.first?.split(separator: "/").last.map(String.init) ?? "")))
+    }
+
+    /// A `KERN_PROCARGS2` answer gives the arguments after the executable's path and its padding, as many as its count
+    /// says, without the environment that follows; an answer holding fewer than the count says gives none.
+    @Test func procargsAnswersParseToTheirArguments() {
+        // Arrange
+        let strings = "/Applications/Fabric.app/Contents/MacOS/Fabric\0\0\0\0Fabric\0--fabric-role=agent\0HOME=/Users/x\0"
+        let whole: [UInt8] = [2, 0, 0, 0] + Array(strings.utf8)
+        let short: [UInt8] = [3, 0, 0, 0] + Array("/bin/x\0\0x\0y\0".utf8)
+
+        // Act
+        let parsed = ProcessArguments.parse(whole)
+        let cut = ProcessArguments.parse(short)
+        let empty = ProcessArguments.parse([UInt8]([1, 0]))
+
+        // Assert
+        #expect(parsed == ["Fabric", "--fabric-role=agent"])
+        #expect(cut == nil)
+        #expect(empty == nil)
+    }
 }

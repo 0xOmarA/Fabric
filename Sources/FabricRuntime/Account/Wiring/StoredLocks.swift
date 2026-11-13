@@ -42,7 +42,7 @@ package struct StoredLocks: Sendable {
                 try await registry.clearLock(of: account)
             }
         } catch {
-            Log.identity.error("an account lock could not be kept in the registry: \(String(describing: error), privacy: .public)")
+            Log.identity.error("an account lock could not be kept in the registry: \(cases: error)")
         }
     }
 }

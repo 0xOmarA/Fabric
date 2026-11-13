@@ -54,10 +54,21 @@ package enum AgentJobChoice: Sendable, Equatable {
     }
 }
 
+/// How a wait for launchd to stop listing a job ended (`LaunchdJobRegistration.waitUntilRemoved`).
+package enum RemovalWait: Sendable, Equatable {
+    /// launchd lists it no more, at this check.
+    case removed(checks: Int)
+    /// It was still listed when the wait's limit passed.
+    case stillListed(checks: Int)
+    /// The calling task was cancelled first.
+    case cancelled(checks: Int)
+}
+
 /// The agent of a suite bundle as a launchd job of its own label in the user's GUI domain (`AgentJobChoice.launchdJob`):
 /// `register()` writes the job's plist into the data root and loads it with `launchctl bootstrap`, `unregister()` removes
-/// it with `launchctl bootout` (launchd sends the agent `SIGTERM`) and returns once launchd no longer lists the label, since
-/// `bootout` returns while the agent is still exiting and a `bootstrap` meanwhile would find the old job, and `status()`
+/// it with `launchctl bootout` (launchd sends the agent `SIGTERM`) and returns once launchd no longer lists the label (or
+/// after 25 s, or at once when its task is cancelled: `waitUntilRemoved`), since `bootout` returns while the agent is
+/// still exiting and a `bootstrap` meanwhile would find the old job, and `status()`
 /// is `enabled` while launchd knows the label. Like Service Management's, both are idempotent: registering a
 /// loaded job and removing an absent one succeed, so two reconciles that overlap never fail each other.
 ///
@@ -68,12 +79,14 @@ package enum AgentJobChoice: Sendable, Equatable {
 /// environment. Every call runs off the main thread (PN Law 12).
 ///
 /// ```swift
-/// let registration = LaunchdJobRegistration(label: "app.fabric.mac.dev.acceptance.3", root: root, bundle: .main, forwarded: [:])
+/// let registration = LaunchdJobRegistration(label: "app.fabric.acceptance.3.agent", root: root, bundle: .main, forwarded: [:])
 /// try await registration.register()
 /// ```
 package struct LaunchdJobRegistration: AgentRegistration {
     /// The suite settings the job's agent needs from the launch that registers it.
-    package static let forwardedVariables = ["FABRIC_DATA_ROOT", "FABRIC_KEYCHAIN_RUN", AgentJobChoice.variable, WindowScreenRequest.variable]
+    package static let forwardedVariables = [
+        "FABRIC_DATA_ROOT", "FABRIC_KEYCHAIN_RUN", AgentJobChoice.variable, WindowScreenRequest.variable, LaunchctlExecutor.variable,
+    ]
 
     /// The job's label.
     package let label: String
@@ -83,13 +96,22 @@ package struct LaunchdJobRegistration: AgentRegistration {
     private let bundle: URL
     /// The suite settings added to the job's environment.
     private let forwarded: [String: String]
+    /// Who executes the job's `launchctl` commands: the acceptance runner when the launch named its socket, so the job
+    /// is not tied to this process and the copy's quit never makes macOS show it as an app running in the background
+    /// (`LaunchctlExecutor`); otherwise this process.
+    package let executor: LaunchctlExecutor
+    /// How a command reaches the runner: `LaunchctlRunner.request`, or a test's stand-in.
+    private let ask: LaunchctlRunner.Ask
 
-    /// The job `label` of the agent of `bundle`, its plist in `root`, with `forwarded` added to its environment.
-    package init(label: String, root: URL, bundle: Bundle, forwarded: [String: String]) {
+    /// The job `label` of the agent of `bundle`, its plist in `root`, with `forwarded` added to its environment; `ask`
+    /// carries a command to the runner when `forwarded` names one.
+    package init(label: String, root: URL, bundle: Bundle, forwarded: [String: String], ask: @escaping LaunchctlRunner.Ask = LaunchctlRunner.request) {
         self.label = label
         plist = root.appending(path: label + ".plist", directoryHint: .notDirectory)
         self.bundle = bundle.bundleURL
         self.forwarded = forwarded
+        executor = .suite(forwarded: forwarded, root: root)
+        self.ask = ask
     }
 
     /// The values of `forwardedVariables` in `environment`.
@@ -120,17 +142,18 @@ package struct LaunchdJobRegistration: AgentRegistration {
 
     /// The agent-access Mach service a suite job carries for a copy whose bundle identifier is `identifier`
     /// (`<identifier>.mcp`, the name its agent listens on and its bridge connects to, agent access 3.2): the copy's own
-    /// only when `identifier` is not the channel's. A suite run gives each instance a bundle identifier of its own (the
-    /// acceptance runner's `app.fabric.mac.acceptance.<n>`), so each instance's agent serves its own name, and agent
-    /// access works on every instance at once. A copy under the channel's identifier gets none: the channel's login item
-    /// owns `<channel>.mcp` in the same launchd domain, and a test job must never take it from the person's own agent.
-    package static func machService(of identifier: String, channel: String = BuildIdentity.bundleIdentifier) -> String? {
-        identifier == channel ? nil : identifier + ".mcp"
+    /// only when `identifier` is not a real channel's. A suite run gives each instance a bundle identifier of its own
+    /// (the acceptance runner's `app.fabric.mac.acceptance.<n>`), so each instance's agent serves its own name, and
+    /// agent access works on every instance at once. A copy under a real channel's identifier gets none: that channel's
+    /// login item owns `<channel>.mcp` in the same launchd domain, and a test job must never take it from the person's
+    /// own agent, whichever channel the person runs.
+    package static func machService(of identifier: String) -> String? {
+        Channel.real.contains { $0.bundleIdentifier == identifier } ? nil : identifier + ".mcp"
     }
 
     /// `enabled` while launchd knows the label, otherwise `notRegistered`.
     @concurrent package func status() async -> AgentRegistrationStatus {
-        Self.launchctl(["print", "\(Self.domain)/\(label)"]) == 0 ? .enabled : .notRegistered
+        execute(.print) == 0 ? .enabled : .notRegistered
     }
 
     /// Writes the plist and loads the job; launchd starts the agent at once (`RunAtLoad`).
@@ -149,8 +172,8 @@ package struct LaunchdJobRegistration: AgentRegistration {
             Log.platform.error("writing the agent job's plist failed: code \(code, privacy: .public)")
             throw .failed(code: code)
         }
-        let status = Self.launchctl(["bootstrap", Self.domain, plist.path(percentEncoded: false)])
-        guard status == 0 || Self.launchctl(["print", "\(Self.domain)/\(label)"]) == 0 else {
+        let status = execute(.bootstrap)
+        guard status == 0 || execute(.print) == 0 else {
             Log.platform.error("loading the agent job \(label, privacy: .public) failed: launchctl status \(status, privacy: .public)")
             throw .failed(code: Int(status))
         }
@@ -159,17 +182,50 @@ package struct LaunchdJobRegistration: AgentRegistration {
 
     /// Removes the job; launchd stops the agent (`SIGTERM`). A label launchd does not know is already removed.
     @concurrent package func unregister() async throws(AgentRegistrationError) {
-        let status = Self.launchctl(["bootout", "\(Self.domain)/\(label)"])
+        let status = execute(.bootout)
         guard status == 0 || status == Self.noSuchService else {
             Log.platform.error("removing the agent job \(label, privacy: .public) failed: launchctl status \(status, privacy: .public)")
             throw .failed(code: Int(status))
         }
-        var checks = 0
-        while checks < Self.removalChecks, Self.launchctl(["print", "\(Self.domain)/\(label)"]) == 0 {
-            checks += 1
-        }
+        let label = label
+        let wait = await Self.waitUntilRemoved(clock: ContinuousClock()) { Self.launchctl(["print", "\(Self.domain)/\(label)"]) == 0 }
         try? FileManager.default.removeItem(at: plist)
-        Log.platform.notice("removed the agent job \(label, privacy: .public) after \(checks, privacy: .public) checks")
+        switch wait {
+        case .removed(let checks):
+            Log.platform.notice("removed the agent job \(label, privacy: .public) after \(checks, privacy: .public) checks")
+        case .stillListed(let checks):
+            Log.platform.error("launchd still lists the agent job \(label, privacy: .public) after \(checks, privacy: .public) checks")
+        case .cancelled(let checks):
+            Log.platform.notice("stopped waiting for launchd to remove the agent job \(label, privacy: .public) after \(checks, privacy: .public) checks")
+        }
+    }
+
+    /// Asks `listed` whether launchd still lists the job every `pause` until it does not, for at most `limit` (launchd
+    /// gives an agent 20 s to exit after its `SIGTERM`), and stops at once when the calling task is cancelled (the app
+    /// quits): the removal goes on in launchd whether anyone waits for it, so no quit waits on it. Each answer costs a
+    /// `launchctl` process, which is why the asking is paced rather than repeated as fast as the processes start.
+    package static func waitUntilRemoved<WaitClock: Clock<Duration>>(
+        limit: Duration = .seconds(25), pause: Duration = .milliseconds(50), clock: WaitClock, listed: () -> Bool
+    ) async -> RemovalWait {
+        let start = clock.now
+        var checks = 0
+        while true {
+            guard !Task.isCancelled else {
+                return .cancelled(checks: checks)
+            }
+            checks += 1
+            guard listed() else {
+                return .removed(checks: checks)
+            }
+            guard start.duration(to: clock.now) < limit else {
+                return .stillListed(checks: checks)
+            }
+            do {
+                try await clock.sleep(for: pause)
+            } catch {
+                return .cancelled(checks: checks)
+            }
+        }
     }
 
     /// A launchd job has no Login Items entry to approve.
@@ -182,9 +238,6 @@ package struct LaunchdJobRegistration: AgentRegistration {
         "gui/\(getuid())"
     }
 
-    /// How many times `unregister()` asks launchd whether it still lists the label (each `launchctl print` takes a few
-    /// milliseconds) before it returns anyway: the agent's exit, well beyond its normal stop.
-    private static let removalChecks = 2000
 
     /// `launchctl bootout`'s status for a label launchd does not know (`ESRCH`).
     private static let noSuchService: Int32 = 3
@@ -204,5 +257,21 @@ package struct LaunchdJobRegistration: AgentRegistration {
         }
         process.waitUntilExit()
         return process.terminationStatus
+    }
+
+    /// Runs `command` for this job and returns its exit status: through `executor`, with the job's own label and plist.
+    private func execute(_ command: LaunchctlCommand) -> Int32 {
+        switch executor {
+        case .direct:
+            switch command {
+            case .bootstrap: Self.launchctl(["bootstrap", Self.domain, plist.path(percentEncoded: false)])
+            case .bootout: Self.launchctl(["bootout", "\(Self.domain)/\(label)"])
+            case .print: Self.launchctl(["print", "\(Self.domain)/\(label)"])
+            }
+        case .runner(let socket):
+            ask(command, label, plist, socket)
+        case .refused:
+            LaunchctlRunner.unanswered
+        }
     }
 }

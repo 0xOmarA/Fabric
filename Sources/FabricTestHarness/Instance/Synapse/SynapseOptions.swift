@@ -49,6 +49,9 @@ package struct SynapseOptions: Sendable, Hashable {
     package var roomPublication: SynapseRoomPublication
     /// The database the server starts from.
     package var database: SynapseDatabase
+    /// Where the server keeps its data: SQLite in the instance's folder, the tests' default, or a PostgreSQL server of
+    /// the instance's own (`SynapsePostgres`), as production runs Synapse.
+    package var storage: SynapseStorage
 
     /// Options; every default is the test default.
     package init(
@@ -56,7 +59,7 @@ package struct SynapseOptions: Sendable, Hashable {
         registration: SynapseRegistration = .tokenRequired, passwordSignIn: SynapsePasswordSignIn = .offered,
         tokens: SynapseTokens = .serverDefaults, maxUploadBytes: Int? = nil, guests: SynapseGuests = .refused,
         identityProvider: OIDCProvider? = nil, ssoClientWhitelist: [String] = [], serverNotices: SynapseServerNotices = .absent,
-        roomPublication: SynapseRoomPublication = .anyone, database: SynapseDatabase = .template
+        roomPublication: SynapseRoomPublication = .anyone, database: SynapseDatabase = .template, storage: SynapseStorage = .sqlite
     ) {
         self.serverName = serverName
         self.presence = presence
@@ -71,6 +74,7 @@ package struct SynapseOptions: Sendable, Hashable {
         self.serverNotices = serverNotices
         self.roomPublication = roomPublication
         self.database = database
+        self.storage = storage
     }
 
     /// The options of a shared Synapse for `configuration`, the tuwunel configuration a farm tenant asks for: what
@@ -164,6 +168,14 @@ package enum SynapseDatabase: Sendable, Hashable {
     case prebuilt(URL)
 }
 
+/// Where a Synapse keeps its data.
+package enum SynapseStorage: Sendable, Hashable {
+    /// SQLite in the instance's folder: one connection, so the server's transactions queue on it.
+    case sqlite
+    /// A PostgreSQL server of the instance's own (`SynapsePostgres`), started and stopped with it.
+    case postgres
+}
+
 /// Who may list a room in Synapse's public room directory (`room_list_publication_rules`).
 package enum SynapseRoomPublication: Sendable, Hashable {
     /// Any member allowed to change the room's directory visibility, as on tuwunel: the tests' default, so a test of
@@ -185,7 +197,9 @@ package enum SynapseServerNotices: Sendable, Hashable {
 /// An OpenID Connect provider for Synapse's single sign-on (`oidc_providers`), such as a local stand-in for Google.
 ///
 /// Synapse fetches the provider's discovery document from `issuer` when `discovery` is `.discovered`, and otherwise
-/// uses the endpoints named. It accepts an `http` issuer because the harness turns off the checks of the discovered
+/// uses the endpoints named; in both cases it fetches the key set while it starts. A provider that is not answering yet
+/// does not stop Synapse (1.165): it logs CRITICAL "Error while preloading OIDC provider" and answers the SSO redirect
+/// 503 until a later fetch of the metadata succeeds, so a test starts its stand-in first. It accepts an `http` issuer because the harness turns off the checks of the discovered
 /// metadata (`skip_verification`), which also lets a loopback stand-in leave out what a real provider must publish.
 /// The provider's callback is `SynapseInstance.oidcCallbackURL`, the redirect URI the stand-in must accept.
 package struct OIDCProvider: Sendable, Hashable {

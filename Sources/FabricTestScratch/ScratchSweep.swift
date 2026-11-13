@@ -19,7 +19,7 @@ package enum ScratchSweep {
             names = try FileManager.default.contentsOfDirectory(atPath: root.path(percentEncoded: false))
         } catch {
             ScratchLog.logger.error(
-                "could not list the scratch root \(root.path(percentEncoded: false), privacy: .public): \(error.localizedDescription, privacy: .public)"
+                "could not list the scratch root \(root.path(percentEncoded: false), privacy: .private): \((error as NSError).domain, privacy: .public) \((error as NSError).code, privacy: .public)"
             )
             return SweepReport(entries: [])
         }
@@ -91,7 +91,7 @@ package enum ScratchSweep {
             return nil
         } catch {
             ScratchLog.logger.error(
-                "could not delete the abandoned scratch entry \(url.path(percentEncoded: false), privacy: .public): \(error.localizedDescription, privacy: .public)"
+                "could not delete the abandoned scratch entry \(url.path(percentEncoded: false), privacy: .private): \((error as NSError).domain, privacy: .public) \((error as NSError).code, privacy: .public)"
             )
             return ScratchSystemError(error)
         }

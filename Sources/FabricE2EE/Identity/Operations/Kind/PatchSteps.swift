@@ -142,7 +142,7 @@ struct PatchSteps {
             return
         }
         try BackupStateStore.setPreference(preference, in: &txn)
-        Log.backup.info("backup preference set by the user's operation: \(String(describing: preference), privacy: .public)")
+        Log.backup.info("backup preference set by the user's operation: \(cases: preference)")
     }
 
     /// The overwritten rounds after which a patch stops (DC 13.2).

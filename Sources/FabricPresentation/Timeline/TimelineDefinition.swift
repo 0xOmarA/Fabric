@@ -26,9 +26,10 @@ nonisolated package struct TimelineDefinition: LiveQueryDefinition {
         own.user
     }
 
-    /// The inputs a timeline row is made of, at its room or account-wide (the push rules decide each row's highlight).
+    /// The inputs a timeline row is made of, at its room or account-wide (the push rules decide each row's highlight, the
+    /// unread counts a thread root's unread mark).
     private static let rowInputs: Set<InputKind> = [
-        .timeline, .relations, .redactions, .decryption, .receipts, .membership, .summary, .health, .pushRules,
+        .timeline, .relations, .redactions, .decryption, .receipts, .membership, .summary, .health, .pushRules, .unreadCounts,
     ]
 
     /// The inputs a timeline row is made of, account data, which concerns it only when marked at its room, outgoing

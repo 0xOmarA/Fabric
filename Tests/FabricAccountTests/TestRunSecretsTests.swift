@@ -64,7 +64,8 @@ struct TestRunSecretsTests {
     }
 
     /// A role of a test run's namespace keeps its secrets in the run's keychain file in its data root; a channel's role
-    /// uses the login keychain.
+    /// uses the login keychain, the tests channel's too: its prefix is not under `app.fabric.test.`, so it is never
+    /// taken for a test run.
     @Test func aTestRunsRoleUsesTheRunFileAndAChannelsRoleTheLoginStore() throws {
         // Arrange
         let root = try TestScratch.newFolder(named: "run-root")
@@ -72,18 +73,37 @@ struct TestRunSecretsTests {
         let item = KeychainNamespace.testRun("gui").sealingKeyItem(try AccountKey("00112233445566778899aabbccddeeff"))
 
         // Act
-        let testRun = ProcessKeychain.backend(for: .testRun("gui"), paths: paths)
-        let channel = ProcessKeychain.backend(for: .channel(.release), paths: paths)
+        let testRun = try ProcessKeychain.backend(for: .testRun("gui"), paths: paths, mark: .suite("gui"))
+        let channels = try Channel.allCases.map { channel throws(SuiteRefusal) in
+            try ProcessKeychain.backend(for: .channel(channel), paths: paths, mark: .production)
+        }
         let added = testRun.add(item, value: SecretBytes([6]))
         let readThroughTheFile = Self.bytes(RunKeychain(root: root).read(item))
 
         // Assert
         #expect(testRun is RunKeychain)
-        #expect(channel is SystemKeychain)
+        #expect(channels.allSatisfy { $0 is SystemKeychain })
         #expect(KeychainNamespace.testRun("gui").isTestRun)
-        #expect(!KeychainNamespace.channel(.release).isTestRun)
+        #expect(Channel.allCases.allSatisfy { !KeychainNamespace.channel($0).isTestRun })
         #expect(added == .success)
         #expect(readThroughTheFile == [6])
+    }
+
+    /// A test copy is never given the login keychain: asked for a channel's namespace, its role is refused, for the
+    /// development channel the owner's build uses and for the release one alike.
+    @Test func aTestCopyIsRefusedTheLoginStoreAndTheChannelsNames() throws {
+        // Arrange
+        let paths = FabricPaths(root: try TestScratch.newFolder(named: "run-root"))
+
+        // Act
+        let refusals = Channel.allCases.map { channel in
+            Result { () throws(SuiteRefusal) in try ProcessKeychain.backend(for: .channel(channel), paths: paths, mark: .suite("gui")) }
+        }
+
+        // Assert
+        for refusal in refusals {
+            #expect(throws: SuiteRefusal.channelKeychain) { try refusal.get() }
+        }
     }
 
     /// The bytes of a read that found its item, or nil.

@@ -130,8 +130,10 @@ package struct AccountOperationKind<Operation: AccountOperation>: IntentKind {
 
     /// What `response` to `step` means for the intent, a pure function of the step, the response and the payload: a
     /// challenge is submitted again or parked for the user with its progress, an accepted request succeeds or goes on to
-    /// its read-back, and a read-back that found nothing sends again. Kept apart from `record` so the decision is
-    /// checked without a store.
+    /// its read-back, and a read-back that does not show the effect ends the intent `notConfirmed`: the server already
+    /// took the request, so sending it again would repeat it for as long as the server's read lags (a deleted device
+    /// it keeps listing), and the user is told instead. Kept apart from `record` so the decision is checked without a
+    /// store.
     package func decide(
         _ step: AccountOperationStep, _ response: AccountOperationResponse, _ payload: AccountOperationPayload<Operation>
     ) -> StepResult<AccountOperationStep, AccountOperationPayload<Operation>> {
@@ -146,7 +148,7 @@ package struct AccountOperationKind<Operation: AccountOperation>: IntentKind {
             }
         case (.send, .withheld(let refusal)):
             Log.identity.notice(
-                "account operation \(Operation.kindID, privacy: .public) withheld by the server: \(String(describing: refusal), privacy: .public)")
+                "account operation \(Operation.kindID, privacy: .public) withheld by the server: \(cases: refusal)")
             return .failed(.notPermittedByServer)
         case (.send, .accepted):
             switch Operation.confirmation {
@@ -156,8 +158,8 @@ package struct AccountOperationKind<Operation: AccountOperation>: IntentKind {
         case (.confirm, .confirmed):
             return .succeeded
         case (.confirm, .unconfirmed):
-            Log.identity.notice("account operation \(Operation.kindID, privacy: .public) not confirmed by its read-back; sent again")
-            return .next(.send, payload)
+            Log.identity.notice("account operation \(Operation.kindID, privacy: .public) accepted but not confirmed by its read-back; not sent again")
+            return .failed(.notConfirmed)
         case (.send, .confirmed), (.send, .unconfirmed), (.confirm, .accepted), (.confirm, .challenged), (.confirm, .withheld),
             (.awaitAuthentication, _):
             return .failed(.localFault)
@@ -248,7 +250,7 @@ package enum AccountOperationResponse: Sendable, Equatable {
     case challenged(UIAChallenge)
     /// The read-back shows the effect.
     case confirmed
-    /// The read-back does not show the effect: the request goes again.
+    /// The read-back does not show the effect: the intent ends `notConfirmed`.
     case unconfirmed
     /// The account's server withholds the request for this reason; nothing was sent.
     case withheld(ServerRefusal)

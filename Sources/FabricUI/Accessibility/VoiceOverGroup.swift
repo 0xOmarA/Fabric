@@ -75,6 +75,12 @@ package nonisolated final class VoiceOverGroup: NSAccessibilityElement {
         true
     }
 
+    /// Enabled: an element of the app's own (no view) answers false by default, which VoiceOver reads as "dimmed"
+    /// around controls that work.
+    override package func isAccessibilityEnabled() -> Bool {
+        true
+    }
+
     /// The members that show.
     override package func accessibilityChildren() -> [Any]? {
         shown

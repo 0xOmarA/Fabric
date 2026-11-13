@@ -30,13 +30,16 @@ package final class ManualTimeSource: Sendable {
     package let suspending: ManualClock
     /// The tracked tasks of everything composed over `timeSource`.
     package let activity: Activity
+    /// The Mac's wall clock: `macStart` moved by the continuous clock, so every copy of `timeSource` reads the same.
+    package let mac: MacClock
     /// What the driver is doing, shared with both clocks.
     private let drive: DriveLog
     /// The order of both clocks' moves against their sleepers' arrivals.
     let steps: ClockSteps
 
-    /// Both clocks at their starting instants over a fresh tracked activity.
-    package init() {
+    /// Both clocks at their starting instants over a fresh tracked activity, the Mac's clock reading `macStart` there
+    /// (`MacClock.reference`, the memory homeserver's start, unless a test sets the Mac apart from the server).
+    package init(macStart: ServerInstant = MacClock.reference) {
         let activity = Activity.tracked()
         let tickets = SleepTickets()
         let steps = ClockSteps()
@@ -44,13 +47,15 @@ package final class ManualTimeSource: Sendable {
         self.activity = activity
         self.drive = drive
         self.steps = steps
-        continuous = ManualClock(kind: .continuous, activity: activity, tickets: tickets, steps: steps, drive: drive)
+        let continuous = ManualClock(kind: .continuous, activity: activity, tickets: tickets, steps: steps, drive: drive)
+        self.continuous = continuous
         suspending = ManualClock(kind: .suspending, activity: activity, tickets: tickets, steps: steps, drive: drive)
+        mac = MacClock { macStart.advanced(by: continuous.now.offset) }
     }
 
     /// The clocks in the shape components take them, with the activity `advance` and `settle` await.
     package var timeSource: TimeSource {
-        TimeSource(continuous: continuous, suspending: suspending, activity: activity)
+        TimeSource(continuous: continuous, suspending: suspending, activity: activity, mac: mac)
     }
 
     /// The tasks parked on either clock now.

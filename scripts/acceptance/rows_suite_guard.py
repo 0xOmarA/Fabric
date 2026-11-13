@@ -1,8 +1,9 @@
 """K9. A test copy started without a data folder of its own refuses to run.
 
-Every test copy is compiled as the development channel, the owner's. macOS starts it with no environment at all through
-LaunchServices (a notification click, a `matrix:` link, the Finder) and launchd starts its Login Items job the same way,
-so its executable must refuse before it opens, creates or registers anything (`SuiteIsolation`, the first statement of
+Every test copy is compiled as the tests channel, whose names no real identity uses; this refusal is the second
+barrier, for a copy that still reaches a real folder or starts with none of its own. macOS starts it with no
+environment at all through LaunchServices (a notification click, a `matrix:` link, the Finder) and launchd starts its
+Login Items job the same way, so its executable must refuse before it opens, creates or registers anything (`SuiteIsolation`, the first statement of
 `main.swift`). This row starts the row's own copy's executable directly, never through LaunchServices, and reads only
 what is outside the app: the exit status, standard error, the folders.
 

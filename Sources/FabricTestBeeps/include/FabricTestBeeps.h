@@ -38,4 +38,7 @@ bool fabric_test_beeps_listening(void);
 /// How many beeps the guard recorded in this process so far.
 long fabric_test_beeps_heard(void);
 
+// The stall stack dump and the font warm-up every test process installs as its bundle loads.
+#include "FabricTestStall.h"
+
 #endif

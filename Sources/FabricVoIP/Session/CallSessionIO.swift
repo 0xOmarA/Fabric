@@ -201,7 +201,7 @@ enum CallSessionEffect: Sendable, Equatable {
 }
 
 /// The handle of one signalling send within a session.
-package struct SignalTicket: Sendable, Hashable, CustomStringConvertible {
+package struct SignalTicket: Sendable, Hashable, PublicLogValue {
     /// The session-local number.
     package let value: UInt64
 

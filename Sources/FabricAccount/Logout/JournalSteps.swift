@@ -41,7 +41,7 @@ extension JournalParts {
         case .notNow(let delay):
             return .settled(.waiting(.credentials(delay)))
         case .notPossible(let reason):
-            Log.identity.notice("logout: no server logout possible: \(String(describing: reason), privacy: .public)")
+            Log.identity.notice("logout: no server logout possible: \(cases: reason)")
             if case .settled(let progress) = await deletePendingItem(of: row, at: .savingServerLogout, consent: consent) {
                 return .settled(progress)
             }
@@ -200,7 +200,7 @@ extension JournalParts {
         do throws(LogoutItemFailure) {
             try await custodian.maintainer.savePendingLogout(record, for: row.key)
         } catch {
-            Log.identity.error("logout: the newer credentials could not be saved: \(String(describing: error), privacy: .public)")
+            Log.identity.error("logout: the newer credentials could not be saved: \(cases: error)")
         }
     }
 

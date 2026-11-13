@@ -1,0 +1,136 @@
+import FabricTestScratchTesting
+import Foundation
+import Testing
+
+/// `scripts/typecheck-tests.sh` names the compile errors of test code in function bodies, the two that broke test builds
+/// on 2026-11-13 (a call that throws without `try`, a switch missing a case), at their file and line, without colour
+/// codes, and passes a target with none.
+///
+/// The check runs the tool on copies of real test targets against the modules of the build folder this bundle was built
+/// in, with `--no-build` (the outer `swift test` holds that folder's lock, so the child may run no SwiftPM there):
+/// FabricCoreTests with both breaks appended to one of its files and FabricJSONTests unchanged, with the flags the tool
+/// picks (any test target's compile task SwiftPM still keeps, which need not be either copied target's: after
+/// `scripts/test.sh unit` it is whichever test target was built last); and a broken copy of FabricJSONTests with a
+/// library's flags taken on purpose, the tool's path when SwiftPM keeps no test target's task. Both targets depend only
+/// on modules this bundle depends on, so the folder holds them whenever this test runs, whatever else was built there.
+/// A folder with no usable description fails the test with the tool's reason in the issue, never passes it.
+@Suite(.scratchDirectory)
+struct TypecheckToolTests {
+    /// Gives the bundle this test runs from, whose build folder the tool checks against.
+    private final class Anchor {}
+
+    /// The code appended to a broken copy: a call without `try` and a switch missing a case.
+    static let planted = """
+
+        enum PlantedTypecheckLight { case red, green }
+
+        func plantedTypecheckThrows() throws {}
+
+        func plantedTypecheckMissingTry() throws {
+            plantedTypecheckThrows()
+        }
+
+        func plantedTypecheckSwitch(_ light: PlantedTypecheckLight) -> Int {
+            switch light {
+            case .red: return 0
+            }
+        }
+
+        """
+
+    /// The broken copy names both breaks, and only them, at the planted lines; the unchanged copy passes; the run fails;
+    /// the tool says whose flags it took.
+    @Test func bothPlantedBreaksAreNamedAndAnUnchangedTargetPasses() async throws {
+        // Arrange
+        let scratchPath = try Self.buildFolder()
+        let broken = try Self.copy(target: "FabricCoreTests")
+        let clean = try Self.copy(target: "FabricJSONTests")
+        let breaks = try Self.plant(in: broken)
+
+        // Act
+        let output = try await Self.typecheck(
+            scratchPath, ["--sources", "FabricCoreTests=\(broken.path(percentEncoded: false))", "--sources", "FabricJSONTests=\(clean.path(percentEncoded: false))"])
+
+        // Assert
+        let lines = output.text.split(separator: "\n")
+        #expect(output.status == 1, "\(output.text)")
+        #expect(lines.contains { $0.hasPrefix("typecheck-tests: compiler flags from ") }, "\(output.text)")
+        #expect(!output.text.contains("\u{1B}["), "colour codes in the output: \(output.text)")
+        #expect(Self.errors(in: output.text) == breaks, "\(output.text)")
+        #expect(lines.contains { $0.hasPrefix("typecheck-tests: FabricCoreTests: ") && $0.hasSuffix(", failed") }, "\(output.text)")
+        #expect(lines.contains { $0.hasPrefix("typecheck-tests: FabricJSONTests: ") && $0.hasSuffix(", ok") }, "\(output.text)")
+    }
+
+    /// With a library's compile flags taken on purpose, a broken copy of FabricJSONTests names both breaks and nothing
+    /// else, so the rest of the real target type-checks clean with them.
+    @Test func aLibrarysFlagsNameBothBreaksAndNothingElse() async throws {
+        // Arrange
+        let scratchPath = try Self.buildFolder()
+        let broken = try Self.copy(target: "FabricJSONTests")
+        let breaks = try Self.plant(in: broken)
+
+        // Act
+        let output = try await Self.typecheck(scratchPath, ["--flags-from-library", "--sources", "FabricJSONTests=\(broken.path(percentEncoded: false))"])
+
+        // Assert
+        #expect(output.status == 1, "\(output.text)")
+        #expect(output.text.contains("(--flags-from-library)"), "\(output.text)")
+        #expect(Self.errors(in: output.text) == breaks, "\(output.text)")
+    }
+
+    /// Appends ``planted`` to the first Swift file of `folder` and returns the two errors the compiler must print, each as
+    /// `path:line` and its message.
+    static func plant(in folder: URL) throws -> Set<String> {
+        let file = try #require(
+            FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+                .filter { $0.pathExtension == "swift" }.min { $0.lastPathComponent < $1.lastPathComponent })
+        let original = try String(contentsOf: file, encoding: .utf8)
+        let base = original.split(separator: "\n", omittingEmptySubsequences: false).count - (original.hasSuffix("\n") ? 1 : 0)
+        let plantedLines = planted.split(separator: "\n", omittingEmptySubsequences: false)
+        let tryLine = try #require(plantedLines.firstIndex { $0.contains("plantedTypecheckThrows()") && !$0.contains("func") })
+        let switchLine = try #require(plantedLines.firstIndex { $0.contains("switch light") })
+        try (original + planted).write(to: file, atomically: true, encoding: .utf8)
+        let path = file.path(percentEncoded: false)
+        return [
+            "\(path):\(base + tryLine + 1) call can throw but is not marked with 'try'",
+            "\(path):\(base + switchLine + 1) switch must be exhaustive",
+        ]
+    }
+
+    /// Each error line of `output` as `path:line` and its message.
+    static func errors(in output: String) -> Set<String> {
+        Set(output.split(separator: "\n").compactMap { line -> String? in
+            guard let match = line.firstMatch(of: /^(.+):(\d+):\d+: error: (.+)$/) else {
+                return nil
+            }
+            return "\(match.1):\(match.2) \(match.3)"
+        })
+    }
+
+    /// Runs the tool with `--no-build` on `scratchPath` and `arguments`; its exit status and everything it printed.
+    static func typecheck(_ scratchPath: String, _ arguments: [String]) async throws -> (status: Int32, text: String) {
+        let result = try await Tooling.run(
+            URL(filePath: "/bin/bash"),
+            arguments: [Tooling.script("typecheck-tests.sh").path(percentEncoded: false), "--no-build", "--scratch-path", scratchPath, "--slots", "4"] + arguments)
+        return (result.status, result.standardOutput + result.standardError)
+    }
+
+    /// The SwiftPM build folder of this bundle: the folder holding the `out` folder the bundle lies in.
+    static func buildFolder() throws -> String {
+        var folder = Bundle(for: Anchor.self).bundleURL
+        while folder.lastPathComponent != "out", folder.pathComponents.count > 1 {
+            folder = folder.deletingLastPathComponent()
+        }
+        let scratch = folder.deletingLastPathComponent()
+        let descriptions = folder.appending(path: "Intermediates.noindex/XCBuildData", directoryHint: .isDirectory)
+        try #require(FileManager.default.fileExists(atPath: descriptions.path(percentEncoded: false)), "no build folder above \(Bundle(for: Anchor.self).bundleURL.path())")
+        return scratch.path(percentEncoded: false)
+    }
+
+    /// A copy of a test target's folder in the test's scratch scope.
+    static func copy(target: String) throws -> URL {
+        let copy = try Tooling.makeScratchDirectory().appending(path: target, directoryHint: .isDirectory)
+        try FileManager.default.copyItem(at: Tooling.repositoryRoot.appending(path: "Tests/\(target)", directoryHint: .isDirectory), to: copy)
+        return copy
+    }
+}

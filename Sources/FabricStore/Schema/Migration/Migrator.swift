@@ -91,7 +91,7 @@ package struct Migrator: Sendable {
             return nil
         }
         Log.migration.notice(
-            "schema work applied to module \(work.module.id.rawValue, privacy: .public) in \(duration.description, privacy: .public)"
+            "schema work applied to module \(work.module.id.rawValue, privacy: .public) in \(duration, privacy: .public)"
         )
         return AppliedSchemaWork(
             module: work.module.id, kind: work.appliedKind, duration: duration, statementSteps: result.statementSteps)

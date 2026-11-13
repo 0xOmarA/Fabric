@@ -46,7 +46,7 @@ package struct OldSessionsOffer: Sendable {
                 try DeviceBootstrap.rows(in: snapshot).contains { $0.item == .retiredSessionsOffered && $0.state == .pending }
             }.value
         } catch {
-            Log.ui.error("the old-sessions offer could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the old-sessions offer could not be read: \(cases: error)")
             return []
         }
         guard waiting else {
@@ -55,7 +55,7 @@ package struct OldSessionsOffer: Sendable {
         do throws(RegistryFailure) {
             return try await RetiredStores.of(user: own.user, on: homeserver, in: registry, paths: paths).devices(except: own.device)
         } catch {
-            Log.ui.error("the retired accounts could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the retired accounts could not be read: \(cases: error)")
             return []
         }
     }

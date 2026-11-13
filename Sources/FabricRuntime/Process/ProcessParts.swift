@@ -21,7 +21,7 @@ struct ProcessParts: Sendable {
     static func build(environment: RuntimeEnvironment, agentStatus: AgentStatusAccess, logouts: PendingServerLogouts) throws(CompositionFailure)
         -> ProcessParts
     {
-        let conditions = ProcessConditions()
+        let conditions = ProcessConditions(time: environment.time)
         let coordinator = try OwnershipCoordinator(
             environment: environment, conditions: conditions, crashLoop: crashLoop(of: agentStatus, build: environment.build),
             liveness: liveness(of: agentStatus))

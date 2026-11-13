@@ -65,8 +65,11 @@ struct RegistrationRig {
     static let otherPath = BundlePath(stored: "/Users/someone/Downloads/Fabric.app")
     /// The stamp the copy under test writes.
     static let own = RegistrationStamp(build: build, path: path)
-    /// The production verification bound, which the tests advance through on the manual source.
+    /// The production verification bound for an item found registered, which the tests advance through on the manual
+    /// source.
     static let bound = VerificationTiming.production.bound
+    /// The production wait for the agent of a registration the registrar made itself.
+    static let registrationBound = VerificationTiming.production.afterRegistration
 
     /// Adds an `active` account to the registry.
     func addAccount() async throws {
@@ -84,8 +87,10 @@ struct RegistrationRig {
 
     /// A launchd stand-in whose item starts with `status` and whose agent does what `agent` says; `status()` first gives
     /// the `scripted` answers, in order.
-    func launchd(status: AgentRegistrationStatus, agent: StandInAgent, scripted: [AgentRegistrationStatus] = []) -> LaunchdStandIn {
-        LaunchdStandIn(status: status, agent: agent, rig: self, scripted: scripted)
+    func launchd(
+        status: AgentRegistrationStatus, agent: StandInAgent, scripted: [AgentRegistrationStatus] = [], holdsFirstRegister: Bool = false
+    ) -> LaunchdStandIn {
+        LaunchdStandIn(status: status, agent: agent, rig: self, scripted: scripted, holdsFirstRegister: holdsFirstRegister)
     }
 
     /// A registrar for the copy under test over `registration`.
@@ -100,21 +105,23 @@ struct RegistrationRig {
         await start("test.registrar.reconcile") { () async throws(RegistrarFailure) -> RegistrationState in try await registrar.reconcile() }
     }
 
-    /// `registrar`'s reconcile with the awake time advanced through both verification windows, where a reconcile that
+    /// `registrar`'s reconcile with the awake time advanced through every verification window, where a reconcile that
     /// accepts no agent gives up.
     func reconcileThroughBothWindows(_ registrar: AgentRegistrar) async throws(RegistrarFailure) -> RegistrationState {
         try await throughBothWindows { () async throws(RegistrarFailure) -> RegistrationState in try await registrar.reconcile() }
     }
 
-    /// `call` (a registrar call that reconciles, such as a preference write) with the awake time advanced through both
-    /// verification windows, so a call whose verification accepts no agent returns `notRunning(.noLiveAgent)` instead of
-    /// polling on a clock nobody advances; one that is accepted at once returns before the first advance.
+    /// `call` (a registrar call that reconciles, such as a preference write) with the awake time advanced through every
+    /// verification window (an item found registered: its bound, then the wait after one more registration; a
+    /// registration the registrar made: its wait alone), so a call whose verification accepts no agent returns
+    /// `notRunning(.noLiveAgent)` instead of polling on a clock nobody advances; one that is accepted at once returns
+    /// before the first advance.
     func throughBothWindows(
         _ call: @escaping @Sendable () async throws(RegistrarFailure) -> RegistrationState
     ) async throws(RegistrarFailure) -> RegistrationState {
         let calling = await start("test.registrar.call", call)
         await time.advance(by: Self.bound)
-        await time.advance(by: Self.bound)
+        await time.advance(by: Self.registrationBound)
         return try await calling.value.get()
     }
 
@@ -166,6 +173,9 @@ enum StandInAgent: Sendable, Equatable {
     case dies
     /// Reports `launching` with a new instance and a live pid, and stays there until the test writes another phase.
     case launchesSlowly
+    /// Reports nothing at `register()`, as an agent launchd starts late or holds for its throttle; the test writes its
+    /// first report.
+    case startsLate
     /// `register()` fails with this code.
     case refused(code: Int)
 }
@@ -185,6 +195,12 @@ final class LaunchdStandIn: AgentRegistration {
     private let scriptedStatus: Mutex<[AgentRegistrationStatus]>
     /// The `status()` reads so far: one per reconcile pass (step 2), besides stopping a not-wanted item.
     private let reads = Mutex(0)
+    /// Whether the first `register()` waits, as a launchd slow to load the job, until `releaseRegister()`.
+    private let holdsFirstRegister: Bool
+    /// Ends the held `register()` (a tracked wait, which the task's cancellation also ends, as a quit would see it).
+    private let registerReleased = WakeSignal()
+    /// The `register()` calls that waited on the hold and are waiting now.
+    private let held = Mutex(0)
     /// The calls, by name.
     private let log = Mutex<[String]>([])
     /// The stamps `register()` found, in order.
@@ -197,9 +213,13 @@ final class LaunchdStandIn: AgentRegistration {
     private let rig: RegistrationRig
 
     /// A stand-in starting at `status`.
-    init(status: AgentRegistrationStatus, agent: StandInAgent, rig: RegistrationRig, scripted: [AgentRegistrationStatus] = []) {
+    init(
+        status: AgentRegistrationStatus, agent: StandInAgent, rig: RegistrationRig, scripted: [AgentRegistrationStatus] = [],
+        holdsFirstRegister: Bool = false
+    ) {
         state = Mutex(status)
         scriptedStatus = Mutex(scripted)
+        self.holdsFirstRegister = holdsFirstRegister
         self.agent = agent
         self.rig = rig
     }
@@ -219,6 +239,16 @@ final class LaunchdStandIn: AgentRegistration {
         standings.withLock { $0 }
     }
 
+    /// The `register()` calls held now.
+    var heldRegisters: Int {
+        held.withLock { $0 }
+    }
+
+    /// Lets the held `register()` go on.
+    func releaseRegister() {
+        registerReleased.notify()
+    }
+
     /// The `status()` reads so far.
     var statusReads: Int {
         reads.withLock { $0 }
@@ -235,7 +265,15 @@ final class LaunchdStandIn: AgentRegistration {
 
     /// Records the stamp, then starts the stand-in agent from the registered copy's path.
     func register() async throws(AgentRegistrationError) {
-        log.withLock { $0.append("register") }
+        let first = log.withLock { log -> Bool in
+            log.append("register")
+            return log.filter { $0 == "register" }.count == 1
+        }
+        if holdsFirstRegister, first {
+            held.withLock { $0 += 1 }
+            await registerReleased.wait(since: 0)
+            held.withLock { $0 -= 1 }
+        }
         let stamp = (try? await rig.preferences.stamp()) ?? .absent
         stamps.withLock { $0.append(stamp) }
         if case .refused(let code) = agent {
@@ -287,6 +325,8 @@ final class LaunchdStandIn: AgentRegistration {
             try? await rig.writeStatus(build: RegistrationRig.build, pid: Self.deadPid, instance: fresh, phase: phase)
         case .launchesSlowly:
             try? await rig.writeStatus(build: RegistrationRig.build, pid: Self.agentPid, instance: fresh, phase: .launching)
+        case .startsLate:
+            break
         }
     }
 }

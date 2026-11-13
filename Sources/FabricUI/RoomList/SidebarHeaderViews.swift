@@ -8,7 +8,7 @@ internal import FabricStrings
 /// holds an unread row reads Bold in `listTextUnread`. Only the colours differ between the modes. A click anywhere on it
 /// collapses or expands the section; it has no menu. In a right-to-left language both are measured from the right edge
 /// and a collapsed section's caret points left, toward the name.
-package final class SidebarSectionHeaderView: NSTableRowView {
+package final class SidebarSectionHeaderView: NSTableRowView, PointerHoverable {
     /// The disclosure caret.
     private let chevron = SectionCaretView()
     /// The name.
@@ -29,10 +29,20 @@ package final class SidebarSectionHeaderView: NSTableRowView {
             }
         }
     }
-    /// The hover tracking area.
-    private var tracking: NSTrackingArea?
+    /// The hover: only where the pointer is over the view and a click there would reach it.
+    private let pointerHover = PointerHover()
+    /// Shows or drops the hover look as the pointer hover changed.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        self.hovered = hovered
+        restyle()
+    }
     /// The caret and the name, mirrored in a right-to-left language.
     private var mirrored = MirroredParts()
+    /// The element VoiceOver reads and presses for the header: a disclosure triangle named for the section and its
+    /// count, expanded or not, whose press collapses or expands it.
+    package let pressTarget = RowPressTarget()
+    /// What VoiceOver reads for the header ("Channels, 4 conversations, expanded").
+    package private(set) var spokenLabel: String?
 
     /// The reuse identifier of section headers.
     package static let reuseIdentifier = NSUserInterfaceItemIdentifier("roomList.section")
@@ -44,8 +54,15 @@ package final class SidebarSectionHeaderView: NSTableRowView {
         addSubview(chevron)
         addSubview(label)
         identifier = Self.reuseIdentifier
-        setAccessibilityElement(true)
-        setAccessibilityRole(.disclosureTriangle)
+        // VoiceOver reads and presses the header through its target (`RowPressTarget`): a press on the cell AppKit
+        // makes of the row view answers failure out of process although it acts.
+        pressTarget.install(in: self)
+        pressTarget.role = .disclosureTriangle
+        pressTarget.read = { [weak self] in self?.spokenLabel }
+        pressTarget.expanded = { [weak self] in self?.header.map { !$0.collapsed } }
+        pressTarget.value = { [weak self] in self?.header.map { $0.collapsed ? 0 : 1 } }
+        pressTarget.focused = { [weak self] in self?.keyboardFocused ?? false }
+        pressTarget.press = { [weak self] in self?.toggle() ?? false }
     }
 
     /// Views are built in code only.
@@ -118,11 +135,10 @@ package final class SidebarSectionHeaderView: NSTableRowView {
         chevron.colour = colour
         label.font = FabricFont.font(bold ? .listSection : .listRow, list: listSize)
         label.textColor = colour
-        setAccessibilityLabel(
+        spokenLabel =
             header.collapsed
-                ? L10n.a11yListSectionCollapsed(section: header.section.title, count: header.count)
-                : L10n.a11yListSectionExpanded(section: header.section.title, count: header.count))
-        setAccessibilityExpanded(!header.collapsed)
+            ? L10n.a11yListSectionCollapsed(section: header.section.title, count: header.count)
+            : L10n.a11yListSectionExpanded(section: header.section.title, count: header.count)
         needsLayout = true
         needsDisplay = true
     }
@@ -192,33 +208,11 @@ package final class SidebarSectionHeaderView: NSTableRowView {
     /// Tracks the pointer for the hover pill.
     package override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        if let tracking {
-            removeTrackingArea(tracking)
-        }
-        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
-        addTrackingArea(area)
-        tracking = area
+        pointerHover.install(on: self)
     }
 
-    /// The pointer entered the header.
-    package override func mouseEntered(with event: NSEvent) {
-        hovered = true
-        restyle()
-    }
-
-    /// The pointer left the header.
-    package override func mouseExited(with event: NSEvent) {
-        hovered = false
-        restyle()
-    }
-
-    /// The header is VoiceOver's focus while it holds the list's keyboard cursor.
-    package override func isAccessibilityFocused() -> Bool {
-        keyboardFocused
-    }
-
-    /// VoiceOver's press collapses or expands the section.
-    package override func accessibilityPerformPress() -> Bool {
+    /// VoiceOver's press collapses or expands the section, as a click does.
+    package func toggle() -> Bool {
         guard let header else {
             return false
         }
@@ -231,6 +225,7 @@ package final class SidebarSectionHeaderView: NSTableRowView {
         super.prepareForReuse()
         header = nil
         hovered = false
+        pointerHover.reset()
         keyboardFocused = false
         onToggle = { _ in }
     }
@@ -639,13 +634,18 @@ final class ClickThroughImageView: NSImageView {
 /// The list header's scope name and chevron (C32): one button with 4 pt of padding, a `listHover` fill on hover
 /// (radius 6), that opens the scope's menu below itself: the account menu in the whole account (Slack's workspace menu),
 /// the space menu in a space.
-package final class ListScopeButton: NSView {
+package final class ListScopeButton: NSView, PointerHoverable {
     /// The scope's menu, built when the button is clicked; nil leaves the click without a menu.
     package var scopeMenu: () -> NSMenu? = { nil }
     /// Whether the pointer is over the button.
     private var hovered = false
-    /// The hover tracking area.
-    private var tracking: NSTrackingArea?
+    /// The hover: only where the pointer is over the view and a click there would reach it.
+    private let pointerHover = PointerHover()
+    /// Shows or drops the hover look as the pointer hover changed.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        self.hovered = hovered
+        needsDisplay = true
+    }
 
     /// A button with no menu.
     package override init(frame frameRect: NSRect) {
@@ -718,24 +718,7 @@ package final class ListScopeButton: NSView {
     /// Tracks the pointer for the hover fill.
     package override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        if let tracking {
-            removeTrackingArea(tracking)
-        }
-        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
-        addTrackingArea(area)
-        tracking = area
-    }
-
-    /// The pointer entered.
-    package override func mouseEntered(with event: NSEvent) {
-        hovered = true
-        needsDisplay = true
-    }
-
-    /// The pointer left.
-    package override func mouseExited(with event: NSEvent) {
-        hovered = false
-        needsDisplay = true
+        pointerHover.install(on: self)
     }
 
     /// The header lays it out with its name.
@@ -874,7 +857,7 @@ package final class ListSwitch: NSControl {
 
 /// A list header button (C32): a 26 x 24 pt plain symbol in `listText` (`listTextUnread` while emphasised) with a
 /// `listHover` fill on hover.
-package final class ListHeaderButton: KeyStopButton {
+package final class ListHeaderButton: KeyStopButton, PointerHoverable {
     /// The symbol.
     package var symbol = SymbolName.line3HorizontalDecrease {
         didSet { restyle() }
@@ -885,8 +868,13 @@ package final class ListHeaderButton: KeyStopButton {
     }
     /// Whether the pointer is over the button.
     private var hovered = false
-    /// The hover tracking area.
-    private var tracking: NSTrackingArea?
+    /// The hover: only where the pointer is over the view and a click there would reach it.
+    private let pointerHover = PointerHover()
+    /// Shows or drops the hover look as the pointer hover changed.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        self.hovered = hovered
+        restyle()
+    }
 
     /// A plain button.
     package init() {
@@ -934,25 +922,9 @@ package final class ListHeaderButton: KeyStopButton {
     /// Tracks the pointer for the hover fill.
     package override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        if let tracking {
-            removeTrackingArea(tracking)
-        }
-        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
-        addTrackingArea(area)
-        tracking = area
+        pointerHover.install(on: self)
     }
 
-    /// The pointer entered.
-    package override func mouseEntered(with event: NSEvent) {
-        hovered = true
-        restyle()
-    }
-
-    /// The pointer left.
-    package override func mouseExited(with event: NSEvent) {
-        hovered = false
-        restyle()
-    }
 }
 
 /// The list pane's root view: it tells the list when it is about to move into a window, so the list follows that

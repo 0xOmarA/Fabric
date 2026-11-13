@@ -98,7 +98,7 @@ nonisolated package struct IntentFollower: Sendable {
                 }
             }.value
         } catch {
-            Log.ui.error("a creation could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a creation could not be read: \(cases: error)")
             return .running
         }
     }
@@ -131,7 +131,7 @@ nonisolated package struct IntentFollower: Sendable {
                 }
             }.value
         } catch {
-            Log.ui.error("a command's intent could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a command's intent could not be read: \(cases: error)")
             return .running(.notYetSeen)
         }
     }
@@ -175,7 +175,7 @@ nonisolated package struct FailedIntentDismissal: Sendable {
                 _ = try control.cancel(intent, in: &txn)
             }
         } catch {
-            Log.ui.error("a failed command could not be removed: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a failed command could not be removed: \(cases: error)")
         }
     }
 }

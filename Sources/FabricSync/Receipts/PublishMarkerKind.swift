@@ -151,9 +151,11 @@ package struct PublishMarkerKind: IntentKind {
         .notYet
     }
 
-    /// The same bytes again: publishing a value twice is harmless.
+    /// The newest value again, never the frozen one: a retry (after a rate limit's wait, a lost answer) goes back to
+    /// `prepare`, so a receipt refused while the user read further publishes the newer one only, and a limited server
+    /// gets one request, not the refused one and then the newer.
     package func resumption(of step: PublishMarkerStep) -> Resumption<PublishMarkerStep> {
-        .resendCommittedBytes
+        .rebaseFrom(.prepare)
     }
 }
 

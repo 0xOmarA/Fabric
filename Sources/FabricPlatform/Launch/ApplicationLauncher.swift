@@ -9,12 +9,14 @@ internal import os
 /// Cold path (`openFreshInstance`): `NSWorkspace.openApplication(at:configuration:)` on this bundle with
 /// `createsNewApplicationInstance` and `activates`, the activation argument of `ActivationArgument` and the run's
 /// window-screen request and signpost switch (`LaunchConfiguration`); the launch
-/// can never start the headless role, which needs the agent argument (backbone 1.4.1). macOS activates the process a
-/// notification response was delivered to, the headless role included, possibly after the launch (F-PN18), so once
-/// the launch returns the process this process hands its activation to the launched one (`yieldActivation(to:)`, then
-/// `activate(from:)`) and repeats the hand-over each time it becomes active during the next 5 s, measured on the
-/// continuous clock of the role's `TimeSource`. The launch itself is an external wait on `platform.openApplication`
-/// (backbone 3.7): LaunchServices answers it, not a tracked task.
+/// can never start the headless role, which needs the agent argument (backbone 1.4.1). The launch itself is an external
+/// wait on `platform.openApplication` (backbone 3.7): LaunchServices answers it, not a tracked task. A launcher in an
+/// application (`HandOver.yieldsActivation`) then hands its activation to the launched process (`yieldActivation(to:)`,
+/// then `activate(from:)`) and repeats it each time macOS activates it during the next 5 s, measured on the continuous
+/// clock of the role's `TimeSource`, since macOS can activate the process a response was delivered to after the launch
+/// (F-PN18). The headless role's launcher hands nothing over (`HandOver.none`): it is no application, so macOS never
+/// activates it, and `NSApplication.shared` would make it one, which LaunchServices would then count as Fabric running
+/// (its Dock tile kept running after the app quits).
 ///
 /// Warm path (`yieldToRunningInterface`): a UI-role process that found `app.lock` held is an activator; it yields
 /// to the running UI role (this bundle, `.regular`, another pid) and asks for its activation
@@ -42,14 +44,18 @@ package final class ApplicationLauncher: FreshInstanceLauncher {
     private let environment: [String: String]
     /// Opens the bundle through LaunchServices.
     private let opener: any ApplicationOpening
+    /// Whether a cold launch hands this process's activation to the launched one.
+    private let handsOver: HandOver
 
     /// A launcher of `bundle` (the running bundle by default) whose hand-over window runs on `time`, whose launches pass
-    /// on the window-screen request and signpost switch of `environment` (this process's by default) and go through
-    /// `opener` (`NSWorkspace` by default).
+    /// on the window-screen request and signpost switch of `environment` (this process's by default), go through
+    /// `opener` (`NSWorkspace` by default) and hand activation over as `handsOver` says (an application's launcher does).
     package init(
         time: TimeSource, bundle: URL = Bundle.main.bundleURL, probe: RunningProcessProbe = RunningProcessProbe(),
-        environment: [String: String] = WindowScreenRequest.currentEnvironment(), opener: any ApplicationOpening = WorkspaceOpener()
+        environment: [String: String] = WindowScreenRequest.currentEnvironment(), opener: any ApplicationOpening = WorkspaceOpener(),
+        handsOver: HandOver = .yieldsActivation
     ) {
+        self.handsOver = handsOver
         self.time = time
         self.bundle = bundle
         self.probe = probe
@@ -88,13 +94,23 @@ package final class ApplicationLauncher: FreshInstanceLauncher {
         switch opened {
         case .launched(let pid):
             handOver?.stop()
-            handOver = NSRunningApplication(processIdentifier: pid).map { ActivationHandOver.start(to: $0, for: Self.handOverWindow, on: time) }
+            if case .yieldsActivation = handsOver {
+                handOver = NSRunningApplication(processIdentifier: pid).map { ActivationHandOver.start(to: $0, for: Self.handOverWindow, on: time) }
+            }
             Log.platform.notice("launched a UI-role instance, pid \(pid, privacy: .public)")
             return .launched
         case .failed(let code):
             return .failed(code: code)
         }
     }
+}
+
+/// Whether a launcher's cold launch hands this process's activation to the launched UI role.
+package enum HandOver: Sendable, Equatable {
+    /// An application's launcher (the platform suite's): macOS may activate it for a response it received, so it yields.
+    case yieldsActivation
+    /// The headless role's: it is no application, macOS never activates it, and it must never create `NSApplication`.
+    case none
 }
 
 /// What LaunchServices answered a cold launch: the launched process by its pid, which the main actor looks up again for
@@ -147,7 +163,10 @@ package enum ActivatorOutcome: Sendable, Equatable {
 /// The open configuration of a cold launch: always a new instance, always activating, with the activation argument and
 /// this process's window-screen request and signpost switch (`LaunchForwarding`: LaunchServices passes none of the
 /// caller's environment on, so without them a UI role the headless role starts would open its windows on the main
-/// display and signpost in a quiet test run; nothing when they are unset).
+/// display and signpost in a quiet test run; nothing when they are unset), and the suite run's data root, Keychain run
+/// and agent job (`LaunchdJobRegistration.forwardedVariables`), which a suite's agent job carries: without them the UI
+/// role a suite agent starts for a notification click would open the channel's own data root and Keychain items and
+/// register the bundle's login item. The shipping agent's job sets none of them, and a production bundle ignores them.
 package struct LaunchConfiguration: Sendable, Equatable {
     /// `createsNewApplicationInstance`: the headless role is a running instance of the same bundle, so without a new
     /// instance LaunchServices hands the open to it (F-PN23).
@@ -157,7 +176,7 @@ package struct LaunchConfiguration: Sendable, Equatable {
     /// The launch arguments.
     package let arguments: [String]
     /// The variables set in the launched process: the window-screen request and signpost switch of `environment`
-    /// (`LaunchForwarding`).
+    /// (`LaunchForwarding`) and its suite run's settings (`LaunchdJobRegistration.forwarded(from:)`).
     package let environment: [String: String]
 
     /// The configuration of a launch naming `launch`, from a process whose environment is `environment` (a launcher's,
@@ -166,7 +185,9 @@ package struct LaunchConfiguration: Sendable, Equatable {
         instance = .newInstance
         activation = .activates
         arguments = ActivationArgument.arguments(for: launch)
-        self.environment = LaunchForwarding.variables(from: environment)
+        self.environment = LaunchForwarding.variables(from: environment).merging(LaunchdJobRegistration.forwarded(from: environment)) { forwarded, _ in
+            forwarded
+        }
     }
 
     /// The configuration as `NSWorkspace` takes it.

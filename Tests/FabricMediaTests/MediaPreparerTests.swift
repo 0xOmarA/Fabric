@@ -35,9 +35,9 @@ import Testing
         #expect(plan.kind == .audio)
         #expect(plan.duration == .measured(try MediaDuration(milliseconds: 500)))
         #expect(plan.thumbnail == .unavailable(.notApplicable))
-        #expect(names == [plan.content.file.url.lastPathComponent])
+        #expect(names == [plan.content.staged.file.url.lastPathComponent])
         #expect(names.allSatisfy { $0.count == 32 && $0.allSatisfy { "0123456789abcdef".contains($0) } })
-        #expect(try Self.decrypt(plan.content) == wave)
+        #expect(try Self.decrypt(plan.content.staged) == wave)
     }
 
     /// A file AVFoundation reads no track in is not this half's: nothing is staged and the caller sends it as a file.

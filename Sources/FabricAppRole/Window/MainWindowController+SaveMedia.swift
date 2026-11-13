@@ -38,7 +38,7 @@ extension MainWindowController {
                     try Self.write(file, to: destination)
                     self?.statistics.mediaSaved += 1
                 } catch {
-                    Log.media.error("a file could not be saved: \(String(describing: error), privacy: .public)")
+                    Log.media.error("a file could not be saved: \(cases: error)")
                     ui.inform(L10n.mediaNotSaved(), on: self?.window)
                 }
             }

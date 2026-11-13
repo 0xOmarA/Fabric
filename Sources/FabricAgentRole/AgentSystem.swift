@@ -98,7 +98,7 @@ package struct AgentSystem: Sendable {
         }
         let presenter: UserNotificationPresenter
         do {
-            presenter = try UserNotificationPresenter(bundle: bundle)
+            presenter = try UserNotificationPresenter(bundle: bundle, time: options.time)
         } catch {
             throw .presenter(error)
         }
@@ -108,15 +108,21 @@ package struct AgentSystem: Sendable {
         } catch {
             throw .dataRoot(error)
         }
+        let keychain: any KeychainBackend
+        do {
+            keychain = try ProcessKeychain.backend(for: options.namespace, paths: paths, mark: SuiteMark(bundle: bundle))
+        } catch {
+            throw .suite(error)
+        }
         let appVersion = bundle.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "development"
         let service = XPCAccessListener.serviceName(bundleIdentifier: bundle.bundleIdentifier ?? "app.fabric")
         let listener = XPCAccessListener(service: service, requirement: XPCAccessListener.helperRequirement(service: service))
         return AgentSystem(
             options: options, builds: builds, own: BundlePath(bundle.bundleURL), appVersion: appVersion, presenter: presenter,
             responses: PresenterResponses(presenter: presenter), platformSignals: DistributedProcessSignals(namespace: options.signalNamespace), systemEvents: WorkspaceSystemEvents(),
-            episodes: .production(appVersion: appVersion, keychain: ProcessKeychain.backend(for: options.namespace, paths: paths)),
+            episodes: .production(appVersion: appVersion, keychain: keychain),
             registration: options.agentJob.registration(bundle: bundle, environment: ProcessInfo.processInfo.environment),
-            launcher: ApplicationLauncher(time: options.time), access: AgentAccessEndpoint(listener: listener) { listener.start() },
+            launcher: ApplicationLauncher(time: options.time, handsOver: .none), access: AgentAccessEndpoint(listener: listener) { listener.start() },
             exit: ImmediateProcessExit(), logs: OSLogExporter())
     }
 }

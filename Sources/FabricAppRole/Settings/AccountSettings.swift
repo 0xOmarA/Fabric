@@ -53,6 +53,8 @@ package final class AccountSettings {
     private var accountSecurityModel: AccountSecuritySettings?
     /// Email and phone, once asked for.
     private var contactsModel: ContactSettings?
+    /// The identity server row, once asked for.
+    private var identityServerModel: IdentityServerSettings?
     /// "Show when I'm online", once asked for.
     private var presenceModel: PresenceSetting?
     /// The own profile's wait for the Mac's time zone changes, once the profile was asked for.
@@ -88,17 +90,29 @@ package final class AccountSettings {
         self.verify = verify
         let sender = context.environment.network.sender
         let (user, key, readers) = (surface.account.userId, surface.key, surface.readers)
+        let time = context.environment.time
         ownProfile = OwnProfileReads(
             feed: surface.feed, read: { await OwnProfileReads.profile(of: user, account: key, sender: sender) },
-            storedName: {
+            stored: {
                 do {
-                    return try await readers.read { snapshot throws(StoreFailure) in try StoredMemberNames.displayName(of: user, in: snapshot) }.value
+                    return try await readers.read { snapshot throws(StoreFailure) in
+                        try StoredMemberNames.profile(of: user, preferring: nil, in: snapshot)
+                    }.value
                 } catch {
-                    Log.ui.error("the own member events could not be read: \(String(describing: error), privacy: .public)")
+                    Log.ui.error("the own member events could not be read: \(cases: error)")
                     return nil
                 }
-            })
+            }, activations: .spaced(by: { time.continuousNow }))
         followStages()
+    }
+
+    /// Reads the own profile again for `moment` (Settings opened, the app became active), for what no member event
+    /// carries (`m.tz`), as `OwnProfileReads.reread(_:)` bounds it.
+    package func reread(_ moment: OwnProfileRereading) {
+        let reads = ownProfile
+        tasks.spawn {
+            await reads.reread(moment)
+        }
     }
 
     /// This device.
@@ -188,7 +202,7 @@ package final class AccountSettings {
                 options: ReadOptions(base: SendOptions(priority: .userInitiated, trace: TraceID.random()))
             ).value
         } catch {
-            Log.ui.notice("the server's sign-in methods could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.notice("the server's sign-in methods could not be read: \(cases: error)")
             return nil
         }
         let learnt = SignInMethod(learntFrom: flows)
@@ -200,7 +214,7 @@ package final class AccountSettings {
                 return nil
             }
         } catch {
-            Log.ui.error("the account's sign-in method could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the account's sign-in method could not be recorded: \(cases: error)")
             return nil
         }
         return learnt
@@ -230,6 +244,28 @@ package final class AccountSettings {
         contactsModel = model
         tasks.spawn { [weak model] in
             await model?.refresh()
+        }
+        return model
+    }
+
+    /// Settings › Accounts › Server Settings' identity server (DESIGN 3.24.4): the account's choice from its account
+    /// data, the homeserver's suggestion, changing it after a check and turning it off; built the first time it is asked
+    /// for, read then, and following the account data from then on.
+    package var identityServer: IdentityServerSettings {
+        if let identityServerModel {
+            return identityServerModel
+        }
+        let model = IdentityServerSettings(
+            homeserverName: surface.account.userId.server.hostname, identity: surface.identity, permissions: serverPermissions,
+            access: { [capabilities] in capabilities.current.tokenAccess == .member ? .member : .guest })
+        identityServerModel = model
+        let subscription = surface.feed.subscribe([.accountData])
+        tasks.spawn { [weak model] in
+            await model?.refresh()
+            for await _ in subscription.wakeups {
+                _ = subscription.drain()
+                await model?.refresh()
+            }
         }
         return model
     }

@@ -65,6 +65,16 @@ enum AppBundleRig {
         return try await NSWorkspace.shared.open(urls, withApplicationAt: bundle.app, configuration: configuration)
     }
 
+    /// The environment of a self-test started directly from the bundle's executable (`--self-test webrtc|media`): a
+    /// scratch data root and a test-run keychain of its own, which every test copy needs or it refuses to start
+    /// (`SuiteIsolation`), the report file and `added`.
+    static func selfTestEnvironment(report: URL, adding added: [String: String] = [:]) throws -> [String: String] {
+        [
+            "FABRIC_DATA_ROOT": try TestScratch.newFolder(named: "selftest-root").path(percentEncoded: false),
+            "FABRIC_KEYCHAIN_RUN": "selftest-\(UUID().uuidString.prefix(8).lowercased())", "FABRIC_APP_REPORT": report.path(percentEncoded: false),
+        ].merging(added) { _, added in added }
+    }
+
     /// Removes the scratch bundle from the LaunchServices database, so LaunchServices never launches a stale copy.
     static func unregister(_ bundle: GuiAgentBundle) {
         let lsregister = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"

@@ -214,7 +214,7 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
         do throws(RegistryFailure) {
             return try await environment.registry.lock(of: account)
         } catch {
-            Log.ownership.error("the stored account lock could not be read: \(String(describing: error), privacy: .public)")
+            Log.ownership.error("the stored account lock could not be read: \(cases: error)")
             return .unlocked
         }
     }
@@ -285,7 +285,7 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
                 context: context.reading(row, posting: plan.posting), environment: environment, lease: lease, identity: identity, conditions: conditions,
                 crashLoop: crashLoop)
         } catch {
-            Log.ownership.fault("the account runtime could not start: \(String(describing: error), privacy: .public)")
+            Log.ownership.fault("the account runtime could not start: \(cases: error)")
             guard case .store(let failure) = error else {
                 return .wait(.until(.blocked(.composition)))
             }
@@ -346,7 +346,7 @@ package actor OwnershipCoordinator: WipeLeaseProvider {
             do {
                 _ = try await AccountRetirement(registry: environment.registry).retire(key, reason: reason)
             } catch {
-                Log.identity.error("a custody retirement could not be recorded: \(String(describing: error), privacy: .public)")
+                Log.identity.error("a custody retirement could not be recorded: \(cases: error)")
             }
             return .refused(.condition)
         case .undecided(.binding(.store(let failure))):

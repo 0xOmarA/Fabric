@@ -51,7 +51,7 @@ nonisolated package struct MentionCandidates: Sendable {
                 try Self.members(of: room, matching: text, limit: count, own: own, in: snapshot)
             }.value
         } catch {
-            Log.ui.error("a room's members could not be read for a mention: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a room's members could not be read for a mention: \(cases: error)")
             return []
         }
     }
@@ -68,7 +68,7 @@ nonisolated package struct MentionCandidates: Sendable {
                 try RoomFacts(account: own).capabilities(of: room, in: snapshot).mentionRoom == .allowed
             }.value
         } catch {
-            Log.ui.error("a room's power levels could not be read for @room: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a room's power levels could not be read for @room: \(cases: error)")
             return false
         }
     }
@@ -80,7 +80,7 @@ nonisolated package struct MentionCandidates: Sendable {
         do {
             return try await readers.read { snapshot throws(StoreFailure) in try Self.rooms(matching: text, limit: count, own: own, in: snapshot) }.value
         } catch {
-            Log.ui.error("the joined rooms could not be read for a room link: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the joined rooms could not be read for a room link: \(cases: error)")
             return []
         }
     }

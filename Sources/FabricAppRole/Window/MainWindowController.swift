@@ -2,6 +2,7 @@ package import AppKit
 package import FabricCore
 package import FabricPresentation
 internal import FabricAPI
+internal import FabricMedia
 internal import FabricRuntime
 internal import FabricRichText
 internal import FabricStore
@@ -90,6 +91,8 @@ package final class MainWindowController: NSWindowController {
     package let lockedSlots: LockedAccountSlots
     /// The shown account's card, footer lines and locked views (DESIGN.md 3.20).
     package private(set) lazy var windowHealth = WindowHealth(window: self)
+    /// The alerts of the shown account's suspension or lock (DESIGN 3.24.8).
+    private(set) lazy var restrictionAlerts = RestrictionAlerts(window: self)
     /// The shown conversation's facts, as the menu and the header read them.
     package internal(set) var conversation = MenuConversation.none
     /// The shown conversation's facts as last read (the header and the title change only once they are read).
@@ -131,6 +134,8 @@ package final class MainWindowController: NSWindowController {
     var conversationWatch: ConversationWatch?
     /// Follows the shown one-to-one conversation's person's presence.
     var peerPresenceWatch: PeerPresenceWatch?
+    /// Follows the trust of the shown conversation's people and of an open profile's person (DESIGN.md 3.14.5).
+    var peopleTrust: PeopleTrustWatch?
     /// The pictures the conversation header draws.
     let headerImages = HeaderAvatarImages()
     /// The page of a store that cannot open, while it is up ([S31]).
@@ -172,6 +177,8 @@ package final class MainWindowController: NSWindowController {
     }
     /// The form sheet shown (New Room, Join Room), if any.
     package internal(set) var form: PresentedForm?
+    /// The New Message pane over the conversation card, while it shows (3.17.1).
+    package internal(set) var newMessage: NewMessagePresence?
     /// The Help window, once opened.
     package internal(set) var help: HelpWindowController?
     /// The View Source windows opened.
@@ -188,6 +195,12 @@ package final class MainWindowController: NSWindowController {
     package let inlineImages = WindowInlineImages()
     /// The people's pictures the conversation and the thread card show, sent to the shown account's avatars (C28).
     package let peoplePhotos = WindowPeoplePhotos()
+    /// The link previews of the conversation and the thread card, asked of the shown account's media repository.
+    package let linkPreviewSource: WindowLinkPreviews
+    /// Settings › Messages & Media › Link previews, as the window's timelines read them.
+    package let linkPreviewSettings: LinkPreviewSettingsSource
+    /// The link previews the person hid, kept in the window preferences.
+    package let hiddenLinkPreviews: HiddenLinkPreviews
     /// The reactions the hover bars of the conversation and the thread card and the reaction picker offer first: the
     /// shown account's `m.recent_emoji`, then Slack's one-click defaults (DESIGN.md C50, C51).
     package let recentReactions = RecentReactions()
@@ -208,6 +221,8 @@ package final class MainWindowController: NSWindowController {
     package internal(set) var settings: SettingsWindowController?
     /// The settings model the Settings window shows, its chosen row and tabs kept in the window's preferences.
     package let settingsModel: SettingsModel
+    /// First run of the account this window just signed in (`FirstRunCoordinator`), while it runs.
+    package var firstRun: FirstRunCoordinator?
     /// The process's parts Settings and the banners act through, once the composition opened the process; Settings asked
     /// for before then opens now.
     package var processParts: WindowProcessParts? {
@@ -289,6 +304,10 @@ package final class MainWindowController: NSWindowController {
         scopes = AccountScopes(
             prompts: parts.prompts, presentation: parts.presentation, tasks: tasks, sheets: parts.sheets, screen: parts.screen)
         downloadLimit = AutomaticDownloadLimit(bytes: parts.preferences.automaticDownloadLimit)
+        linkPreviewSettings = LinkPreviewSettingsSource(parts.preferences.linkPreviewSettings)
+        hiddenLinkPreviews = HiddenLinkPreviews(store: parts.preferences)
+        let echoClock = parts.echoClock
+        linkPreviewSource = WindowLinkPreviews(support: LinkPreviewServerSupport(store: parts.preferences) { echoClock.now() })
         settingsModel = SettingsModel(memory: parts.preferences.settingsMemory)
         let window = ShellWindow(size: Self.initialSize)
         window.title = AppCopy.windowTitle
@@ -299,7 +318,7 @@ package final class MainWindowController: NSWindowController {
         window.contentView = content
         scheduler = FrameScheduler(source: parts.frames.makeSource(for: window))
         let forwarder = attention
-        publisher = AttentionPublisher(scheduler: scheduler, clock: parts.clock, sink: forwarder)
+        publisher = AttentionPublisher(scheduler: scheduler, clock: parts.clock, sink: forwarder, reading: parts.attention)
         let poster = parts.poster
         let focusCoordinator = focus
         let layout = TimelineTextLayout(
@@ -310,6 +329,9 @@ package final class MainWindowController: NSWindowController {
         let media = mediaInterest
         let people = peoplePhotos
         let reactions = recentReactions
+        let previewSource = linkPreviewSource
+        let previewSettings = linkPreviewSettings
+        let hiddenPreviews = hiddenLinkPreviews
         timeline = TimelineViewController(
             environment: TimelineEnvironment(
                 scheduler: scheduler, textLayout: layout, publisher: publisher, clock: parts.clock,
@@ -317,13 +339,18 @@ package final class MainWindowController: NSWindowController {
                 actions: actions, media: TimelineMediaInterest(source: media),
                 inlineImages: TimelineInlineImages(source: inlineImages, scale: window.backingScaleFactor), locale: parts.locale,
                 typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, census: census,
-                today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people), reactions: reactions, options: parts.displayOptions))
+                today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people), reactions: reactions, options: parts.displayOptions,
+                previews: TimelineLinkPreviews(source: previewSource, settings: previewSettings, hidden: hiddenPreviews, census: census)))
         // One formatting bar choice for every box of the app's windows, the conversation's, the thread's and every edit's,
         // kept in the window preferences so it comes back after a relaunch.
         let formatting = parts.formatting
         pane = RoomPaneController(timeline: timeline, formatting: formatting)
+        let panels = parts.panels
+        pane.composerSurface.choose = { visual, window, chosen in panels.choose(.openFiles(visual: visual), on: window, chosen: chosen) }
         let threadScheduler = scheduler
-        let threadAttention = AttentionPublisher(scheduler: threadScheduler, clock: parts.clock, sink: QuietAttention())
+        // The card's rows go to the window's publisher in the thread's own slot: the conversation's read state still
+        // follows the conversation card alone, and the thread's rows mark the thread read (threaded receipts).
+        let threadAttention = publisher
         let pictures = inlineImages
         // The card's timeline holds its own interest in the window's media and inline images, as the conversation's does,
         // so the thread's photos, stickers and custom emotes load in the card and go when it closes (C78).
@@ -335,8 +362,10 @@ package final class MainWindowController: NSWindowController {
                     actions: threadActions, media: TimelineMediaInterest(source: media),
                     inlineImages: TimelineInlineImages(source: pictures, scale: window.backingScaleFactor), locale: parts.locale,
                     typing: threadTyping, census: census, today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people),
-                    reactions: reactions, options: parts.displayOptions))
+                    reactions: reactions, options: parts.displayOptions, slot: .thread,
+                    previews: TimelineLinkPreviews(source: previewSource, settings: previewSettings, hidden: hiddenPreviews, census: census)))
         }
+        threadCard.composerSurface.choose = pane.composerSurface.choose
         conversationCard = ConversationCardController(pane: pane)
         sideCard = SideCardController(body: inspector)
         shell = ShellRootController(list: sidebar, conversation: conversationCard, right: sideCard, options: parts.displayOptions)
@@ -441,6 +470,7 @@ package final class MainWindowController: NSWindowController {
             self?.openThread(root, in: timeline)
         }
         configureThreadCard()
+        configureTabs()
         pane.delete = { [weak self] event, timeline in
             self?.deleteEvent(event, in: timeline)
         }
@@ -457,6 +487,9 @@ package final class MainWindowController: NSWindowController {
         }
         pane.showSource = { [weak self] event, timeline in
             self?.showSource(of: event, in: timeline)
+        }
+        pane.reportEvent = { [weak self] event, timeline in
+            self?.presentReport(.event(timeline.room, event))
         }
         pane.retryOutgoing = { [weak self] transaction, timeline in
             self?.retryOutgoing(transaction, in: timeline)
@@ -500,6 +533,9 @@ package final class MainWindowController: NSWindowController {
         }
         pane.needsFullAccount = { [weak self] action in
             self?.explainNeedsFullAccount(action)
+        }
+        pane.openEncryptionSettings = { [weak self] in
+            self?.openSettings(.privacyAndSecurity, focus: .thisMac)
         }
         pane.permalinkServers = { [weak self] room in
             guard let links = self?.session?.surface.links else {
@@ -559,7 +595,7 @@ package final class MainWindowController: NSWindowController {
             locale: parts.locale, freshness: freshness, warm: WarmTimelines(), drafts: drafts, selection: selection, recording: parts.recording,
             downloadLimit: downloadLimit, presentation: parts.presentation, visited: { [weak self] entry in self?.visit(entry) },
             scopes: scopes, shownSession: { [weak self] in self?.session }, conversations: parts.conversations, echoClock: parts.echoClock,
-            typing: typingAnnouncer)
+            typing: typingAnnouncer, attention: parts.attention)
     }
 
     /// Shows `session`'s account: its room list in the sidebar with the scope, view and filters it had, and the
@@ -603,6 +639,7 @@ package final class MainWindowController: NSWindowController {
         }
         mediaInterest.use(session.mediaInterest)
         inlineImages.use(session.inlineImages)
+        linkPreviewSource.use(session.linkPreviews, for: session.surface.key)
         peoplePhotos.use(session.avatars)
         followRecentEmoji(of: session)
         sidebar.show(session.sidebar)
@@ -826,7 +863,7 @@ package final class MainWindowController: NSWindowController {
             return
         }
         bringForward()
-        window.beginSheet(NSWindow(contentViewController: sheet))
+        window.beginSheet(SheetWindow(contentViewController: sheet))
     }
 
     /// Ends the Export Logs sheet.
@@ -938,6 +975,14 @@ extension MainWindowController: DestinationNavigating {
         settings?.departing.remove(account)
         sources.removeAll { $0.account == account }
         histories[account] = nil
+        // The first run and the window's media requests of a departed account hold its session or its media repository,
+        // and with them the surface's readers and media cache, whose files the logout wipe deletes.
+        if firstRun?.account == account {
+            firstRun = nil
+        }
+        mediaInterest.leave(session.mediaInterest)
+        inlineImages.leave(session.inlineImages)
+        peoplePhotos.leave(session.avatars)
         if self.session === session {
             showStatus(AppCopy.loadingRooms)
             departedShownAccount = account
@@ -1134,13 +1179,6 @@ private final class TimelineActionRelay: TimelineActionHandling {
     func openRow(_ item: TimelineItem, in timeline: TimelineKey) {
         target?.openRow(item, in: timeline)
     }
-}
-
-/// The thread card's attention sink: the card's rows publish no attention facts, so the conversation's read state
-/// follows the conversation card alone.
-private final class QuietAttention: AttentionSink {
-    /// Takes nothing.
-    func publish(_ facts: AttentionFacts) {}
 }
 
 /// Counts of the main window, so tests check its behaviour with numbers.

@@ -51,27 +51,55 @@ struct SharedDocumentMergeRuleTests {
         #expect(onForeign == .preconditionFailed(.present(foreign)))
     }
 
-    /// `advanceMarker` writes over an absent marker and over the same store's lower watermark keeping unknown
-    /// fields, and fails its precondition over another store's marker or a higher watermark (EI 1.7).
-    @Test func advanceMarkerHoldsItsPrecondition() throws {
+    /// `advanceMarker` edits only its device's entry of `app.fabric.rollback_markers`: it writes over an absent
+    /// document or entry and over the same store's lower watermark keeping unknown fields and every other device's
+    /// entry, and fails its precondition over another store's entry, a higher watermark, or a map that is not an
+    /// object (EI 1.7).
+    @Test func advanceMarkerEditsOnlyItsDevicesEntryAndHoldsItsPrecondition() throws {
         // Arrange
         let store = try MarkerStoreID("store-1")
         let edit = try KeyedDocumentEdit(.rollbackMarker(try DeviceId("DEVICE"), .advanceMarker(store, try MarkerWatermark(CustodyWatermark(7)))))
-        let lower = Self.marker(store: "store-1", watermark: 5, extra: true)
-        let higher = Self.marker(store: "store-1", watermark: 9, extra: false)
-        let otherStore = Self.marker(store: "store-2", watermark: 1, extra: false)
+        let other = Self.marker(store: "store-9", watermark: 3, extra: false)
+        let lower = Self.markers(["OTHER": other, "DEVICE": Self.marker(store: "store-1", watermark: 5, extra: true)])
+        let higher = Self.markers(["DEVICE": Self.marker(store: "store-1", watermark: 9, extra: false)])
+        let otherStore = Self.markers(["DEVICE": Self.marker(store: "store-2", watermark: 1, extra: false)])
+        let notAMap: JSONObject = ["devices": "DEVICE"]
 
         // Act
         let onAbsent = SharedDocumentMerge.merge(edit, onto: .absent, policy: .waitForUser)
+        let onOtherOnly = SharedDocumentMerge.merge(edit, onto: .present(Self.markers(["OTHER": other])), policy: .waitForUser)
         let onLower = SharedDocumentMerge.merge(edit, onto: .present(lower), policy: .waitForUser)
         let onHigher = SharedDocumentMerge.merge(edit, onto: .present(higher), policy: .waitForUser)
         let onOtherStore = SharedDocumentMerge.merge(edit, onto: .present(otherStore), policy: .waitForUser)
+        let onNotAMap = SharedDocumentMerge.merge(edit, onto: .present(notAMap), policy: .waitForUser)
 
         // Assert
-        #expect(onAbsent == .write(.content(Self.marker(store: "store-1", watermark: 7, extra: false))))
-        #expect(onLower == .write(.content(Self.marker(store: "store-1", watermark: 7, extra: true))))
+        let written = Self.marker(store: "store-1", watermark: 7, extra: false)
+        #expect(try edit.edit.documentKey() == .globalAccountData(try EventType("app.fabric.rollback_markers")))
+        #expect(onAbsent == .write(.content(Self.markers(["DEVICE": written]))))
+        #expect(onOtherOnly == .write(.content(Self.markers(["OTHER": other, "DEVICE": written]))))
+        #expect(onLower == .write(.content(Self.markers(["OTHER": other, "DEVICE": Self.marker(store: "store-1", watermark: 7, extra: true)]))))
         #expect(onHigher == .preconditionFailed(.present(higher)))
         #expect(onOtherStore == .preconditionFailed(.present(otherStore)))
+        #expect(onNotAMap == .preconditionFailed(.present(notAMap)))
+    }
+
+    /// An older build's per-device marker is emptied to `{}` and an absent or empty one needs nothing (EI 1.7).
+    @Test func retiredMarkerIsEmptied() throws {
+        // Arrange
+        let edit = try KeyedDocumentEdit(.retiredRollbackMarker(try DeviceId("DEVICE")))
+        let old = Self.marker(store: "store-1", watermark: 5, extra: false)
+
+        // Act
+        let onOld = SharedDocumentMerge.merge(edit, onto: .present(old), policy: .waitForUser)
+        let onEmpty = SharedDocumentMerge.merge(edit, onto: .present(JSONObject()), policy: .waitForUser)
+        let onAbsent = SharedDocumentMerge.merge(edit, onto: .absent, policy: .waitForUser)
+
+        // Assert
+        #expect(try edit.edit.documentKey() == .globalAccountData(try EventType("app.fabric.rollback_marker.DEVICE")))
+        #expect(onOld == .write(.content(JSONObject())))
+        #expect(onEmpty == .alreadyApplied)
+        #expect(onAbsent == .alreadyApplied)
     }
 
     /// A power level for a version 12 creator fails its precondition even where the default equals it, and a
@@ -143,6 +171,11 @@ struct SharedDocumentMergeRuleTests {
     /// The object a JSON text encodes.
     static func object(_ text: String) throws -> JSONObject {
         try JSONObject(json: JSONDocument.parse(Array(text.utf8)).root)
+    }
+
+    /// An `app.fabric.rollback_markers` document holding `entries` in the order given.
+    static func markers(_ entries: KeyValuePairs<String, JSONObject>) -> JSONObject {
+        ["devices": .object(JSONObject(members: entries.map { JSONObject.Member(key: JSONKey($0.key), value: .object($0.value)) }))]
     }
 
     /// A marker object.

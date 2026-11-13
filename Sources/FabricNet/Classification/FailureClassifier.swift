@@ -157,6 +157,10 @@ package enum FailureClassifier {
             return .authentication(.tokenRejected(generation: generation, softLogout: .hard))
         case (404, .none, _), (405, .none, _):
             return .rejected(.unrecognized, status: status)
+        case (413, .none, _):
+            /* A proxy in front of the server (nginx's `client_max_body_size`, 1 MB by default) refused the body before
+               the server saw it: too large, with no limit named. */
+            return .rejected(.tooLarge, status: status)
         case (_, .some(let kind), _):
             return .rejected(kind, status: status)
         case (_, .none, _):
@@ -273,9 +277,7 @@ enum RetryAfterHeader {
         if value.utf8.allSatisfy({ (UInt8(ascii: "0")...UInt8(ascii: "9")).contains($0) }) {
             return Int64(value).map { .seconds($0) }
         }
-        guard let target = HTTPDate.parse(value),
-            let now = headers.value(of: "Date").flatMap({ HTTPDate.parse($0.trimmingASCIIBlanks) })
-        else {
+        guard let target = HTTPDate.parse(value), let now = HTTPDate.serverDate(in: headers) else {
             return nil
         }
         return max(.zero, now.duration(to: target))

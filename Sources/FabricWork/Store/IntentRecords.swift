@@ -1,4 +1,4 @@
-internal import FabricCore
+package import FabricCore
 internal import FabricJSON
 package import FabricStore
 
@@ -12,6 +12,15 @@ package enum IntentRecords {
         -> IntentLookup<IntentHeader>
     {
         IntentLookup(try snapshot.query(IntentRecordQuery.byID, id.bytes).first?.header)
+    }
+
+    /// The failure class the last failed attempt of an intent's current step recorded, if it has one: what the window says
+    /// of a send that waits for a retry (a rate limit's wait is the server's, not a failure). A name this build does not
+    /// know reads as none.
+    package static func lastFailure(of id: IntentID, in snapshot: borrowing ReadTransaction) throws(StoreFailure)
+        -> FailureClassName?
+    {
+        try snapshot.query(IntentLastFailureQuery.byID, id.bytes).first.flatMap(FailureClassName.init(rawValue:))
     }
 
     /// Whether the command whose intent is `id` was imported, by its `imported_command` tombstone (backbone 4.2): the
@@ -37,6 +46,27 @@ package enum IntentRecords {
         of id: IntentID, as kind: Kind.Type, in snapshot: borrowing ReadTransaction
     ) throws(StoreFailure) -> IntentPayloadLookup<Kind.Payload> {
         guard let loaded = try load(id, in: snapshot) else {
+            return .noRow
+        }
+        guard loaded.header.kind == Kind.id else {
+            return .otherKind(loaded.header.kind)
+        }
+        let readable = (try? PayloadVersionRange(Kind.payloadVersions))?.reads(loaded.header.payloadVersion) ?? false
+        guard readable else {
+            return .unreadableVersion(loaded.header.payloadVersion)
+        }
+        do {
+            return .found(try Kind.decodePayload(loaded.state, version: loaded.header.payloadVersion))
+        } catch {
+            throw .corruptRow(RowLocation(module: WorkModule.id, column: "intent.payload", defect: .undecodableJSON))
+        }
+    }
+
+    /// The decoded payload of an intent of `Kind` inside a write transaction (a command handler deciding from it).
+    package static func payload<Kind: IntentKind>(
+        of id: IntentID, as kind: Kind.Type, in txn: borrowing WriteTransaction
+    ) throws(StoreFailure) -> IntentPayloadLookup<Kind.Payload> {
+        guard let loaded = try load(id, in: txn) else {
             return .noRow
         }
         guard loaded.header.kind == Kind.id else {

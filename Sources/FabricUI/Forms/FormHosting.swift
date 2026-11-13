@@ -41,7 +41,7 @@ package enum FormHosting {
     /// title bar transparent and without buttons, the page drawn to the window's edges, not resizable, and as large as
     /// the page asks (`preferredContentSize`: 520 pt wide and as tall as the page's column).
     package static func dialogWindow(_ controller: NSViewController) -> NSWindow {
-        let window = NSWindow(contentViewController: controller)
+        let window = SheetWindow(contentViewController: controller)
         window.styleMask = [.titled, .fullSizeContentView]
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
@@ -56,11 +56,6 @@ package enum FormHosting {
     /// Settings → Notifications.
     package static func notificationSettings(_ model: NotificationSettingsModel, actions: any BannerActions) -> NSViewController {
         NSHostingController(rootView: NotificationSettingsView(model: model, actions: actions, accountPicker: nil).padding(32))
-    }
-
-    /// Settings → Security.
-    package static func securitySettings(overview: SecurityModel, actions: SecurityActionModel, chooser: any FileChoosing) -> NSViewController {
-        NSHostingController(rootView: SecuritySettingsView(overview: overview, actions: actions, chooser: chooser))
     }
 
     /// The verification sheet, scanning with `cameras`' camera.

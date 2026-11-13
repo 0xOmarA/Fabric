@@ -58,8 +58,10 @@ package struct L10nResolver: Sendable {
     /// A resolver over the `Localizable.strings` of the language `bundle` offers that best matches
     /// `preferredLanguages`, or the user's own preferences when that is `nil`.
     ///
-    /// A bundle without that language, which includes the base language since its strings are compiled in,
-    /// and a table that cannot be read both give a resolver that uses the base for every key.
+    /// A bundle without that language and a table that cannot be read both give a resolver that uses the base for
+    /// every key. So does the base language itself: its strings and their plural forms are compiled in, and the
+    /// bundle's English table is a copy of the base strings without the forms (`scripts/bundle.sh`), which would
+    /// otherwise put "1 conversations" back.
     package init(bundle: Bundle, preferredLanguages: [String]? = nil) {
         self.init(translations: Self.table(in: bundle, preferredLanguages: preferredLanguages))
     }
@@ -69,11 +71,17 @@ package struct L10nResolver: Sendable {
         translations[key] ?? key.base
     }
 
+    /// The template `key` renders from with `arguments`: its accepted translation, else the base form for the count
+    /// among the arguments when the key has plural forms, else its base.
+    package func template(for key: L10nKey, arguments: [L10nArgument]) -> L10nTemplate {
+        translations[key] ?? key.pluralForms?.template(for: arguments) ?? key.base
+    }
+
     /// `key` formatted with `arguments`, from its translation when it has an accepted one.
     ///
     /// The generated `L10n` functions are the callers; they pass arguments in position order.
     package func render(_ key: L10nKey, arguments: [L10nArgument]) -> String {
-        L10nFormatter.format(template(for: key), arguments: arguments)
+        L10nFormatter.format(template(for: key, arguments: arguments), arguments: arguments)
     }
 
     /// The outcome of checking one entry of a translation table.
@@ -99,11 +107,16 @@ package struct L10nResolver: Sendable {
         }
     }
 
-    /// The table of the best matching language of `bundle`, empty when there is none or it cannot be read.
+    /// The language of `Localization/en.strings`, whose strings are compiled in and never read from a bundle.
+    private static let baseLanguage = "en"
+
+    /// The table of the best matching language of `bundle`, empty when there is none, it is the base language or it
+    /// cannot be read.
     private static func table(in bundle: Bundle, preferredLanguages: [String]?) -> [String: String] {
         guard
             let language = Bundle.preferredLocalizations(from: bundle.localizations, forPreferences: preferredLanguages)
                 .first,
+            language != baseLanguage,
             let url = bundle.url(
                 forResource: "Localizable", withExtension: "strings", subdirectory: nil, localization: language)
         else { return [:] }
@@ -111,7 +124,7 @@ package struct L10nResolver: Sendable {
             return try L10nTable.contents(of: url)
         } catch {
             Log.ui.fault(
-                "the \(language, privacy: .public) strings table cannot be read: \(String(describing: error), privacy: .public)"
+                "the \(language, privacy: .public) strings table cannot be read: \(cases: error)"
             )
             return [:]
         }

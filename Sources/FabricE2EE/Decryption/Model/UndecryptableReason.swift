@@ -33,8 +33,25 @@ package enum UndecryptableReason: Sendable, Hashable {
     case invalid(DecryptionInvalidity)
     /// Not `m.megolm.v1.aes-sha2`.
     case unsupportedAlgorithm(EncryptionAlgorithm)
+    /// This reason, while this device asks its own other devices for the key (EI 1.22): a request is pending or sent and
+    /// its intent still waits for the answer. Never classified or stored: `DecryptedPayloadReader` reads it over the
+    /// stored reason, which the window shows again once the asking ends (`KeyRequestStore.asking`).
+    indirect case askingOtherDevices(UndecryptableReason)
     /// None of the above can be established from the data held.
     case unknown
+}
+
+extension UndecryptableReason {
+    /// Whether another own device's answer to a key request can cure this reason, so a request is opened for it
+    /// (`KeyRequests`): a key not received yet, history from before this device, and a held copy that starts too late.
+    package var askable: Bool {
+        switch self {
+        case .keyNotYetReceived, .sentBeforeThisDevice, .ratchetedPastIndex: true
+        case .sentBeforeJoin, .withheld, .awaitingBackup, .backupCopyUnusable, .olmChannelBroken, .duplicateIndex, .invalid,
+            .unsupportedAlgorithm, .askingOtherDevices, .unknown:
+            false
+        }
+    }
 }
 
 /// How a ciphertext or decrypted payload failed validation (EI 1.20).
@@ -102,6 +119,7 @@ struct StoredReason: Sendable, Equatable {
         case .duplicateIndex: (code, detail) = (9, nil)
         case .invalid(let invalidity): (code, detail) = (10, [UInt8(truncatingIfNeeded: invalidity.rawValue)])
         case .unsupportedAlgorithm(let algorithm): (code, detail) = (11, Array(algorithm.wireValue.utf8))
+        case .askingOtherDevices(let stored): self = StoredReason(stored)
         case .unknown: (code, detail) = (12, nil)
         }
     }

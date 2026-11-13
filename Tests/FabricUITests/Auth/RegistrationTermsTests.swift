@@ -23,7 +23,7 @@ struct RegistrationTermsTests {
     private static func composed(_ server: RecordingRegistrationServer) -> ComposedRegistration {
         let time = ManualTimeSource()
         let flows = SignInFlows(
-            sender: server, authenticator: SystemWebAuthenticator(starter: ScriptedSessionStarter()), channel: .release,
+            sender: server, authenticator: SystemWebAuthenticator(starter: ScriptedSessionStarter()), channel: .tests,
             estimate: ServerClockEstimate(time: time.timeSource), time: time.timeSource)
         let stages = UIAStageModel()
         let model = RegistrationModel(

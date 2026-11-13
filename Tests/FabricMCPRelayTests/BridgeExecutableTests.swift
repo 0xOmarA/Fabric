@@ -46,6 +46,33 @@ extension FabricMCPRelaySuite {
                 #expect(run.standardOutput.isEmpty)
             }
         }
+
+        /// Installed in a test copy (`FabricTestSuite`) that carries a channel's identifier, the bridge refuses before
+        /// any lookup: it exits 78 with the one refusal line and writes nothing to stdout, so a test copy's bridge never
+        /// reaches the real agent's service. Under its own identifier a test copy's bridge looks up its own service, and
+        /// the real app's bridge under a channel's identifier is not refused. The release identifier stands for both
+        /// channels here, so a run without the check could never reach the owner's development agent.
+        @Test func bridgeInATestCopyUnderAChannelIdentifierRefusesBeforeAnyLookup() throws {
+            // Arrange
+            let refused = try BridgeBinary.installInScratchBundle(identifier: "app.fabric.mac", suite: "gui")
+            let own = try BridgeBinary.installInScratchBundle(identifier: "org.fabric.test.bridge.\(UUID().uuidString.lowercased())", suite: "gui")
+            let request = Data(#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#.utf8) + Data([0x0A])
+
+            // Act
+            let refusals = try [[], ["--claude-channel"], ["--port", "1"]].map { try BridgeBinary.run(refused, arguments: $0, input: request) }
+            let ownRun = try BridgeBinary.run(own, arguments: [], input: request)
+
+            // Assert
+            for run in refusals {
+                #expect(run.status == 78)
+                #expect(
+                    String(decoding: run.standardError, as: UTF8.self)
+                        == "fabric: refused to start: a test copy carries the release channel's bundle identifier, which would reach the real agent\n")
+                #expect(run.standardOutput.isEmpty)
+            }
+            #expect(ownRun.status == 69)
+            #expect(ownRun.standardError == BridgeNotice.unavailable.bytes)
+        }
     }
 }
 
@@ -78,13 +105,17 @@ enum BridgeBinary {
     }
 
     /// A copy of the bridge at `<scratch>/Probe.app/Contents/Helpers/fabric-mcp`, the bundle's `Info.plist` naming
-    /// `identifier`, so the bridge looks up `<identifier>.mcp` as it does in a real bundle.
-    static func installInScratchBundle(identifier: String) throws -> URL {
+    /// `identifier` and, when `suite` is given, carrying `FabricTestSuite`, so the bridge looks up `<identifier>.mcp` as
+    /// it does in a real bundle.
+    static func installInScratchBundle(identifier: String, suite: String? = nil) throws -> URL {
         let contents = try TestScratch.newFolder(named: "bridge-bundle").appending(path: "Probe.app/Contents", directoryHint: .isDirectory)
         let helpers = contents.appending(path: "Helpers", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: helpers, withIntermediateDirectories: true)
-        let info = try PropertyListSerialization.data(
-            fromPropertyList: ["CFBundleIdentifier": identifier, "CFBundlePackageType": "APPL"], format: .xml, options: 0)
+        var plist = ["CFBundleIdentifier": identifier, "CFBundlePackageType": "APPL"]
+        if let suite {
+            plist["FabricTestSuite"] = suite
+        }
+        let info = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
         try info.write(to: contents.appending(path: "Info.plist", directoryHint: .notDirectory))
         let helper = helpers.appending(path: "fabric-mcp", directoryHint: .notDirectory)
         try FileManager.default.copyItem(at: try url(), to: helper)

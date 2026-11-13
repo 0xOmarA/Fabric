@@ -23,15 +23,19 @@ nonisolated package struct DetailsMembersContent: Sendable, Hashable {
     package let count: Int
     /// The requests to join waiting, loaded or not.
     package let requests: Int
+    /// The pending invitations by email, listed in the Invited group after the invited members.
+    package let pendingInvites: [DetailsPendingInvite]
 
-    /// Rows of these parts; groups with no member loaded are left out, though their members count.
-    package init(addPeople: Bool, partial: Bool, groups: [DetailsMemberGroup], more: Bool = false) {
+    /// Rows of these parts; groups with no member loaded are left out, though their members count. `pendingInvites`
+    /// join the Invited group, whose header counts them with its members.
+    package init(addPeople: Bool, partial: Bool, groups: [DetailsMemberGroup], more: Bool = false, pendingInvites: [DetailsPendingInvite] = []) {
+        self.pendingInvites = pendingInvites
         self.addPeople = addPeople
         self.partial = partial
         self.more = more
         let order = DetailsMemberGroupKind.allCases
         self.groups = groups.filter { !$0.members.isEmpty }.sorted { (order.firstIndex(of: $0.kind) ?? 0) < (order.firstIndex(of: $1.kind) ?? 0) }
-        count = groups.reduce(0) { $0 + $1.total }
+        count = groups.reduce(0) { $0 + $1.total } + pendingInvites.count
         requests = groups.filter { $0.kind == .askedToJoin }.reduce(0) { $0 + $1.total }
     }
 
@@ -46,12 +50,19 @@ nonisolated package struct DetailsMembersContent: Sendable, Hashable {
         }
         // Slack lists a channel's members under no header: the header shows only where another group (asked to join,
         // invited) sets the joined members apart.
-        let headed = groups.count > 1 || groups.first?.kind != .joined
+        let headed = groups.count > 1 || groups.first?.kind != .joined || !pendingInvites.isEmpty
         for group in groups {
             if headed {
-                rows.append(.header(group.kind, count: group.total))
+                rows.append(.header(group.kind, count: group.total + (group.kind == .invited ? pendingInvites.count : 0)))
             }
             rows += group.members.map(DetailsMemberListRow.member)
+            if group.kind == .invited {
+                rows += pendingInvites.map(DetailsMemberListRow.pendingInvite)
+            }
+        }
+        if !pendingInvites.isEmpty, !groups.contains(where: { $0.kind == .invited }) {
+            rows.append(.header(.invited, count: pendingInvites.count))
+            rows += pendingInvites.map(DetailsMemberListRow.pendingInvite)
         }
         return rows
     }
@@ -67,11 +78,13 @@ nonisolated package enum DetailsMemberListRow: Sendable, Hashable {
     case header(DetailsMemberGroupKind, count: Int)
     /// A member, 60 pt.
     case member(DetailsMember)
+    /// A pending invitation by email, 60 pt.
+    case pendingInvite(DetailsPendingInvite)
 
     /// The row's height.
     package var height: CGFloat {
         switch self {
-        case .addPeople, .member: DetailsMetrics.memberRow
+        case .addPeople, .member, .pendingInvite: DetailsMetrics.memberRow
         case .loadingAll: 24
         case .header: DetailsMetrics.groupHeader
         }
@@ -134,12 +147,15 @@ nonisolated package struct DetailsMember: Sendable, Hashable, Identifiable {
     package let status: String?
     /// The role words trailing ("Admin"), if any.
     package let role: String?
+    /// The answers the user may give a person asking to join (Approve, Decline); none for anyone else.
+    package let answers: DetailsRequestAnswers
 
     /// A member row.
     package init(
         id: UserId, name: String, avatar: AvatarContent, photo: MxcUri? = nil, isYou: Bool = false, isVerified: Bool = false,
-        presence: DetailsPresence? = nil, status: String? = nil, role: String? = nil
+        presence: DetailsPresence? = nil, status: String? = nil, role: String? = nil, answers: DetailsRequestAnswers = .none
     ) {
+        self.answers = answers
         self.id = id
         self.name = name
         self.avatar = avatar
@@ -264,6 +280,13 @@ extension ProfileContent {
         return ProfileContent(
             context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
             buttons: shown, cards: cards)
+    }
+
+    /// This profile with `name` in place of its name.
+    package func with(name: String) -> ProfileContent {
+        ProfileContent(
+            context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
+            buttons: buttons, cards: cards)
     }
 
     /// This profile with `photo` in place of its photo.

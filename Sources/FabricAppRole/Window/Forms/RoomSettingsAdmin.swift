@@ -252,7 +252,7 @@ nonisolated package struct RoomSettingsAdmin: Sendable {
             let bound = try await echoBound()
             return await submit(designation, lane: .serial(.room(room)), landing: .stateWrite(designation, syncedAfter: bound))
         } catch {
-            Log.ui.error("a policy server could not be named: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a policy server could not be named: \(cases: error)")
             return .failed(.storage)
         }
     }
@@ -265,7 +265,7 @@ nonisolated package struct RoomSettingsAdmin: Sendable {
             let bound = try await echoBound()
             return await submit(command, lane: .serial(.room(room)), landing: .stateWrite(command, syncedAfter: bound))
         } catch {
-            Log.ui.error("the policy server could not be removed: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the policy server could not be removed: \(cases: error)")
             return .failed(.storage)
         }
     }
@@ -279,7 +279,7 @@ nonisolated package struct RoomSettingsAdmin: Sendable {
         do {
             return .read(try await readers.read(body).value)
         } catch {
-            Log.ui.error("a room setting could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a room setting could not be read: \(cases: error)")
             return .storeUnreadable
         }
     }
@@ -291,7 +291,7 @@ nonisolated package struct RoomSettingsAdmin: Sendable {
             let bound = try await echoBound()
             return await submit(EditSharedDocumentCommand(keyed), lane: keyed.lane, landing: .stateDocument(keyed, syncedAfter: bound))
         } catch {
-            Log.ui.error("a room setting could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a room setting could not be recorded: \(cases: error)")
             return .failed(.storage)
         }
     }
@@ -309,7 +309,7 @@ nonisolated package struct RoomSettingsAdmin: Sendable {
             let receipt = try await commands.submit(try RoomCommands.command(payload, lane: lane))
             return .queued(QueuedAdminChange(QueuedAdminCommand(intent: IntentID(receipt.id), landing: landing)))
         } catch {
-            Log.ui.error("a room setting could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a room setting could not be recorded: \(cases: error)")
             return .failed(.storage)
         }
     }

@@ -71,7 +71,7 @@ package enum PasswordChangeFailure: Sendable, Equatable {
     package init(_ reason: TerminalReason) {
         switch reason {
         case .rejected(let code) where MatrixErrorKind.payloadFree(code: code.rawValue) == .weakPassword: self = .weakPassword
-        case .rejected, .gaveUp, .cancelled, .localFault, .concurrentEditing, .preconditionFailed, .notPermittedByServer:
+        case .rejected, .gaveUp, .cancelled, .localFault, .concurrentEditing, .preconditionFailed, .notPermittedByServer, .notConfirmed:
             self = .ended(reason)
         }
     }

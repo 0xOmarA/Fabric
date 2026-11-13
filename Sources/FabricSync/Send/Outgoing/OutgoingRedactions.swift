@@ -32,7 +32,7 @@ package enum OutgoingRedactions {
             switch redaction.phase {
             case .queued, .waiting: progress = .queued
             case .sending, .uploading, .sent: progress = .sending
-            case .blocked, .failed: continue
+            case .blocked, .failed, .withdrawn: continue
             }
             pending[target] = PendingRedaction(
                 transaction: redaction.transaction, progress: progress,

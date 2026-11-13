@@ -84,7 +84,7 @@ package struct SettingsAgentParts {
                 do {
                     return .known(try await preferences.agentAccess().serves)
                 } catch {
-                    Log.ui.error("agent access could not be read: \(String(describing: error), privacy: .public)")
+                    Log.ui.error("agent access could not be read: \(cases: error)")
                     return .unreadable
                 }
             },
@@ -96,7 +96,7 @@ package struct SettingsAgentParts {
                     try await preferences.setAgentAccess(on ? .on : .off)
                     return true
                 } catch {
-                    Log.ui.error("agent access could not be kept: \(String(describing: error), privacy: .public)")
+                    Log.ui.error("agent access could not be kept: \(cases: error)")
                     return false
                 }
             },
@@ -175,7 +175,7 @@ nonisolated package struct AgentAppsReader: Sendable {
             snapshot = try await AgentAccessRegistry.open(paths, profile: .app).snapshot()
             published = try await agentStore.catalogSummary()
         } catch {
-            Log.ui.error("the agent apps could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the agent apps could not be read: \(cases: error)")
             return .unreadable
         }
         let keyrings = accounts.map { AccessKeyring(account: $0, source: sealing) }
@@ -196,7 +196,7 @@ nonisolated package struct AgentAppsReader: Sendable {
         do throws(StoreFailure) {
             lastUsed = try await agentStore.lastActivity()
         } catch {
-            Log.ui.error("the agent activity could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the agent activity could not be read: \(cases: error)")
             lastUsed = [:]
         }
         return .listed(Self.rows(listing, clients: snapshot.clients, grants: grants, catalog: summary, names: names, lastUsed: lastUsed))
@@ -559,7 +559,7 @@ nonisolated package struct AgentApprovals: Sendable {
         do throws(StoreFailure) {
             newest = try await agentStore.activity(before: .max, client: nil, limit: 1).first?.seq ?? 0
         } catch {
-            Log.ui.error("the agent activity could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the agent activity could not be read: \(cases: error)")
             return false
         }
         return await write { writer throws(GrantWriteFailure) in try await writer.clearActivity(of: file, before: newest &+ 1, accounts: accounts) } == .kept
@@ -570,7 +570,7 @@ nonisolated package struct AgentApprovals: Sendable {
         do throws(StoreFailure) {
             return try await agentStore.fileID()
         } catch {
-            Log.ui.error("the agent file could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the agent file could not be read: \(cases: error)")
             return nil
         }
     }
@@ -580,7 +580,7 @@ nonisolated package struct AgentApprovals: Sendable {
         do throws(StoreFailure) {
             return try await AgentAccessRegistry.open(paths, profile: .app).snapshot().clients.first { AgentAppsReader.hex($0.identity.key) == client }
         } catch {
-            Log.ui.error("the agent access module could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the agent access module could not be read: \(cases: error)")
             return nil
         }
     }
@@ -592,7 +592,7 @@ nonisolated package struct AgentApprovals: Sendable {
         do throws(StoreFailure) {
             snapshot = try await AgentAccessRegistry.open(paths, profile: .app).snapshot()
         } catch {
-            Log.ui.error("the agent access module could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the agent access module could not be read: \(cases: error)")
             return nil
         }
         guard let record = snapshot.clients.first(where: { AgentAppsReader.hex($0.identity.key) == client }), case .approved = record.decision else {
@@ -639,7 +639,7 @@ nonisolated package struct AgentApprovals: Sendable {
         } catch .alreadyDecided {
             return .alreadyAnswered
         } catch {
-            Log.ui.error("the answer could not be written: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the answer could not be written: \(cases: error)")
             return .failed
         }
     }
@@ -650,7 +650,7 @@ nonisolated package struct AgentApprovals: Sendable {
         do throws(StoreFailure) {
             rows = try await agentStore.accessRequests()
         } catch {
-            Log.ui.error("the agent requests could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the agent requests could not be read: \(cases: error)")
             return nil
         }
         let keyrings = accounts.map { AccessKeyring(account: $0, source: sealing) }
@@ -669,7 +669,7 @@ nonisolated package struct AgentApprovals: Sendable {
         do throws(StoreFailure) {
             snapshot = try await AgentAccessRegistry.open(paths, profile: .app).snapshot()
         } catch {
-            Log.ui.error("the agent access module could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the agent access module could not be read: \(cases: error)")
             return nil
         }
         guard let record = snapshot.clients.first(where: { AgentAppsReader.hex($0.identity.key) == client }) else {
@@ -695,7 +695,7 @@ nonisolated package struct AgentApprovals: Sendable {
         do throws(StoreFailure) {
             published = try await agentStore.catalogSummary()
         } catch {
-            Log.ui.error("the agent's catalog summary could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the agent's catalog summary could not be read: \(cases: error)")
             return nil
         }
         guard case .published(let summary) = published else {
@@ -710,7 +710,7 @@ nonisolated package struct AgentApprovals: Sendable {
             let registry = try await AgentAccessRegistry.open(paths, profile: .app)
             return AccessGrantWriter(registry: registry, anchor: anchor, sealing: sealing, signals: signals)
         } catch {
-            Log.ui.error("the agent access module could not be opened: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the agent access module could not be opened: \(cases: error)")
             return nil
         }
     }

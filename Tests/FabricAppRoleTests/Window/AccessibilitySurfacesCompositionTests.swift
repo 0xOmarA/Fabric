@@ -19,7 +19,8 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct AccessibilitySurfacesCompositionTests {
     /// Every surface passes the audit, and the sweep visited each of them; the composer's emoji picker is audited in a
-    /// window of its own, as the scene never puts its popover on screen.
+    /// window of its own, as the scene never puts its popover on screen. The header tabs after Messages are the ones
+    /// that show: Threads, as Pins and Files are hidden until their lists are connected.
     @Test func accessibilityAuditPassesOnEverySurface() async throws {
         // Arrange
         let open = try await ThreadCardCompositionTests.launch(replies: 2)
@@ -37,7 +38,7 @@ struct AccessibilitySurfacesCompositionTests {
         try await ThreadCardCompositionTests.openFromRepliesBar(open, rows: 3)
         sweep.audit("thread card", window.window)
         window.closeThread()
-        for (index, tab) in window.header.tabs.enumerated().dropFirst() {
+        for (index, tab) in window.header.tabs.enumerated().dropFirst() where !tab.isHidden {
             await open.scene.settled { tab.performClick(nil) }
             _ = await open.scene.rest()
             sweep.audit("header tab \(index)", window.window)
@@ -76,7 +77,7 @@ struct AccessibilitySurfacesCompositionTests {
         // Assert
         #expect(sweep.findings.isEmpty, "\(sweep.findings.joined(separator: "\n"))")
         #expect(sweep.missing.isEmpty, "no window to audit for \(sweep.missing)")
-        #expect(sweep.visited.count == 1 + 1 + 1 + 3 + 3 + 1 + 1 + 1 + 1 + panes.count, "\(sweep.visited)")
+        #expect(sweep.visited.count == 1 + 1 + 1 + 1 + 3 + 1 + 1 + 1 + 1 + panes.count, "\(sweep.visited)")
     }
 
     /// The sweep fails on a surface with a planted mistake: a symbol-only button with no label or tooltip added to the

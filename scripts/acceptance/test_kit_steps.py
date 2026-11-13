@@ -1,0 +1,111 @@
+"""Two steps of the runner that met a passing moment as a failure: an action that met no window while a page of the
+window gave way to the next (`App.ax`, ACTION_WINDOW_WAIT), and a derived copy of the app that bundle.sh refused to sign,
+which a later run took for a copy of the same build (`derive_identity`). The driver and bundle.sh are stand-ins here:
+`kit.run` answers with the statuses a check gives it.
+
+Run: /usr/bin/python3 -I -B -m unittest discover -s scripts/acceptance -p test_kit_steps.py
+"""
+
+from __future__ import annotations
+
+import os
+import plistlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import types
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import backends  # noqa: E402
+import kit  # noqa: E402
+
+
+class ActionWaits(unittest.TestCase):
+    """An outside-driver App whose driver calls answer with the statuses each check lists."""
+
+    def setUp(self) -> None:
+        self.calls: list = []
+        self.answers: list = []
+        self.locked = False
+        row = types.SimpleNamespace(driver=backends.OUTSIDE, id="R1", measures=False, driver_check=None, comparison=None)
+        self.app = kit.App(row, 4242)
+        for patch in (mock.patch.object(kit, "run", self.driver), mock.patch.object(kit, "windows_unreachable", lambda: self.locked),
+                      mock.patch.object(kit, "alive", lambda pid: True), mock.patch.object(kit.time, "sleep", lambda s: None)):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def driver(self, command: list, **_: object) -> subprocess.CompletedProcess:
+        self.calls.append(command[1])
+        status = self.answers.pop(0) if len(self.answers) > 1 else self.answers[0]
+        return subprocess.CompletedProcess(command, status, "", "no windows" if status == 2 else "")
+
+    def test_an_action_that_meets_no_window_waits_for_the_next_one(self) -> None:
+        self.answers = [2, 2, 0]
+        self.app.press("role=AXButton;exact=Continue")
+        self.assertEqual(self.calls, ["press", "press", "press"])
+
+    def test_an_action_that_never_gets_a_window_fails_after_the_wait(self) -> None:
+        self.answers = [2]
+        with mock.patch.object(kit, "ACTION_WINDOW_WAIT", 0.3):
+            with self.assertRaises(kit.Fail) as failure:
+                self.app.set("role=AXTextField", "alice")
+        self.assertGreater(len(self.calls), 1)
+        self.assertIn("no windows", str(failure.exception))
+
+    def test_on_a_locked_screen_an_action_is_not_asked_again(self) -> None:
+        self.answers = [2]
+        self.locked = True
+        with self.assertRaises(kit.Fail):
+            self.app.press("role=AXButton;exact=Continue")
+        self.assertEqual(self.calls, ["press"])
+
+    def test_a_read_that_meets_no_window_is_not_asked_again(self) -> None:
+        self.answers = [2, 0]
+        result = self.app.ax("tree", "60", check=False)
+        self.assertEqual((result.returncode, self.calls), (2, ["tree"]))
+
+
+class RefusedCopy(unittest.TestCase):
+    """A shared bundle stand-in and a target folder in /private/tmp; bundle.sh answers as each check says."""
+
+    def setUp(self) -> None:
+        self.base = Path(os.path.realpath(tempfile.mkdtemp(prefix="kit-steps-", dir="/private/tmp")))
+        self.addCleanup(shutil.rmtree, self.base, True)
+        self.source = self.base / "bundle" / "Fabric.app"
+        agents = self.source / "Contents" / "Library" / "LaunchAgents"
+        agents.mkdir(parents=True)
+        with open(self.source / "Contents" / "Info.plist", "wb") as handle:
+            plistlib.dump({"CFBundleIdentifier": "app.fabric.mac.acceptance.shared"}, handle)
+        with open(agents / "app.fabric.mac.acceptance.shared.agent.plist", "wb") as handle:
+            plistlib.dump({"Label": "app.fabric.mac.acceptance.shared.agent"}, handle)
+        self.target = self.base / "bundle-app.fabric.mac.acceptance.7" / "Fabric.app"
+        self.real_run = kit.run
+
+    def derive(self, signs: bool) -> None:
+        def run(command: list, **options: object) -> subprocess.CompletedProcess:
+            if command[0].endswith("bundle.sh"):
+                if not signs:
+                    raise kit.SetupError("bundle.sh sign exited 1: a test copy that claims links or files")
+                return subprocess.CompletedProcess(command, 0, "", "")
+            return self.real_run(command, **options)
+
+        with mock.patch.object(kit, "run", run):
+            kit.derive_identity(self.source, self.target, "app.fabric.mac.acceptance.7")
+
+    def test_a_copy_bundle_sh_refuses_is_removed_with_its_folder(self) -> None:
+        with self.assertRaises(kit.SetupError):
+            self.derive(signs=False)
+        self.assertFalse(self.target.parent.exists())
+
+    def test_a_signed_copy_stays_under_its_identifier(self) -> None:
+        self.derive(signs=True)
+        with open(self.target / "Contents" / "Info.plist", "rb") as handle:
+            self.assertEqual(plistlib.load(handle)["CFBundleIdentifier"], "app.fabric.mac.acceptance.7")
+
+
+if __name__ == "__main__":
+    unittest.main()

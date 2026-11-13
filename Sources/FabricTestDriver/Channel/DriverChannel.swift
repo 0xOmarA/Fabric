@@ -102,7 +102,7 @@ final class DriverChannel {
             try handle.seekToEnd()
             try handle.write(contentsOf: line)
         } catch {
-            Log.platform.error("test driver cannot write a response: \(String(describing: error), privacy: .public)")
+            Log.platform.error("test driver cannot write a response: \(cases: error)")
         }
     }
 }

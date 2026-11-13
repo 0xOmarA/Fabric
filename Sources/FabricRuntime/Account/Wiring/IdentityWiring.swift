@@ -10,31 +10,37 @@ package import FabricWork
 internal import Synchronization
 internal import os
 
-/// The conformance FabricRuntime gives `RollbackMarkerEditing` (EI 5.2 D8, W7.4 request): DC's
-/// `SharedDocumentEditor` for the requests and `SharedDocumentMerge` over `RollbackMarkerPatch.advanceMarker` for
-/// the rule (DC 13.3), on `app.fabric.rollback_marker.<device_id>`; the precondition lives in the merge, so a
-/// resend after a lost response re-reads and re-checks it.
+/// The conformance FabricRuntime gives `RollbackMarkerEditing` (EI 5.2 D8): DC's `SharedDocumentEditor` for the
+/// requests and `SharedDocumentMerge` over `RollbackMarkerPatch.advanceMarker` for the rule (DC 13.3), on this
+/// device's entry in `app.fabric.rollback_markers` (`RollbackMarkerDocument`); the precondition lives in the merge,
+/// so a resend after a lost response re-reads and re-checks it. Each fetch also reads the server's device list and
+/// leaves out the entries of devices it no longer names, so the next write drops them; when the list cannot be read
+/// nothing is left out.
 package struct SharedDocumentMarkerEditor: RollbackMarkerEditing {
     /// The device whose marker this is.
     private let device: DeviceId
     /// DC's editor of the account's documents.
     private let editor: SharedDocumentEditor
-    /// The marker's document.
+    /// The document every device's marker shares.
     private let key: SharedDocumentKey
 
     /// The editor of `device`'s marker.
     package init(device: DeviceId, editor: SharedDocumentEditor) throws(IdentifierError) {
         self.device = device
         self.editor = editor
-        key = .globalAccountData(try EventType("app.fabric.rollback_marker.\(device.rawValue)"))
+        key = .globalAccountData(try EventType(RollbackMarkerDocument.type))
     }
 
-    /// `GET` the marker; 404 is `.absent`.
+    /// `GET` the document, then the account's devices; 404 is `.absent`. The entries of devices the server no longer
+    /// lists are left out; this device's entry is always kept.
     package func fetchLatest(trace: TraceID) async throws(RemoteFailure) -> MarkerCopy {
-        switch try await editor.fetchLatest(key, trace: trace) {
-        case .absent: .absent
-        case .present(let content): .present(content)
+        guard case .present(let content) = try await editor.fetchLatest(key, trace: trace) else {
+            return .absent
         }
+        guard let live = await editor.accountDevices(trace: trace) else {
+            return .present(content)
+        }
+        return .present(RollbackMarkerDocument.keeping(live.union([device.rawValue]), in: content))
     }
 
     /// DC 13.3's merge of `advanceMarker`.
@@ -104,7 +110,7 @@ package struct RegistryRetirements: GateRetirementSink {
             _ = try await AccountRetirement(registry: registry).retire(account, reason: mapped)
             return .recorded
         } catch {
-            Log.identity.error("a rollback-marker verdict could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.identity.error("a rollback-marker verdict could not be recorded: \(cases: error)")
             return .notRecorded
         }
     }

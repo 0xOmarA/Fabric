@@ -13,7 +13,7 @@ internal import os
 /// | 3 | `notRegistered` or `notFound`: write the stamp (own build, own path), then `register()`. |
 /// | 4 | `enabled` with a stamp of another build or path: write the stamp, then `unregister()` and `register()`. |
 /// | 5 | `requiresApproval`: `needsApproval`. |
-/// | 6 | Verify, at every launch: within 10 s of awake time `agent.sqlite` shows this build, phase `running`, `servingNoAccounts` or `servingOnDemand` (never a dormant agent), an instance other than the one read before this reconcile's `register()`, and a pid the process probe confirms as this bundle's headless role; otherwise one more unregister-register pair, unless the agent there is healthy (this build, still launching or live, its pid confirmed), which is kept and verified for a second window; then `notRunning(.noLiveAgent)`. |
+/// | 6 | Verify, at every launch: `agent.sqlite` shows this build, phase `running`, `servingNoAccounts` or `servingOnDemand` (never a dormant agent), an instance other than the one read before this reconcile's `register()` (during its first 10 s; after that the item's own agent, left running by `register()`, is accepted too), and a pid the process probe confirms as this bundle's headless role. After this pass's own `register()` (steps 3 and 4) the agent is waited for up to 30 s of awake time and the item is never removed: launchd may start it late or hold it for its 10 s throttle (`VerificationTiming`). An item found registered is looked for 10 s; then one more unregister-register pair, unless the agent there is healthy (this build, still launching or live, its pid confirmed), which is kept and looked for 10 s more; the pair's agent is waited for up to 30 s. None by then: `notRunning(.noLiveAgent)`. |
 /// | 7 | `running`, or `serving` when only agent access wants the agent; nothing is written, so the next launch verifies again. |
 ///
 /// Passes run one at a time: a `reconcile()` that arrives while a pass runs waits for it to end, and is answered by the
@@ -25,9 +25,9 @@ internal import os
 /// The stamp is written before `register()`, so the agent launchd starts reads its own path and runs; an agent of
 /// another copy that reads the new stamp idles and never unregisters, so it cannot race this registration (round 3:
 /// R3-NOTIFICATIONS-01, R3-INTEGRITY-09). `status` only chooses between register, re-register and approval; it never
-/// stands in for a live agent (F-PN3). The probe must answer `headlessRole`: `NSRunningApplication` resolves the
-/// launchd-spawned role (F-PN27, W0-12), so the `kill(pid, 0)` fallback of PN 1.2.3 is never needed and a pid it
-/// cannot classify is not accepted.
+/// stands in for a live agent (F-PN3). The probe must answer `headlessRole`: it reads the launchd-spawned role's
+/// executable and arguments from the kernel (`RunningProcessProbe`), so the `kill(pid, 0)` fallback of PN 1.2.3 is
+/// never needed and a pid it cannot classify is not accepted.
 ///
 /// ```swift
 /// let registrar = AgentRegistrar(registration: ServiceManagementRegistration(), preferences: preferences,
@@ -104,8 +104,12 @@ package actor AgentRegistrar {
     }
 
     /// Runs steps 1 to 7 once, after any pass already running, and returns the state reached; when a pass that started
-    /// after this call arrived has ended meanwhile, its state is the answer and no pass runs again.
+    /// after this call arrived has ended meanwhile, its state is the answer and no pass runs again. A call whose task is
+    /// already cancelled (the app quits) ends with `cancelled` at once and starts nothing.
     package func reconcile() async throws(RegistrarFailure) -> RegistrationState {
+        guard !Task.isCancelled else {
+            throw .cancelled
+        }
         requests += 1
         let request = requests
         while passRunning {
@@ -143,12 +147,12 @@ package actor AgentRegistrar {
         switch await registration.status() {
         case .notRegistered, .notFound:
             let before = try await registerAfterStamp(replacing: .nothing)
-            return try await verifyAndRetry(freshAfter: before, as: live)
+            return try await verifyRegistration(freshAfter: before, as: live)
         case .enabled where stamp != .present(own):
             let before = try await registerAfterStamp(replacing: .previousItem)
-            return try await verifyAndRetry(freshAfter: before, as: live)
+            return try await verifyRegistration(freshAfter: before, as: live)
         case .enabled:
-            return try await verifyAndRetry(freshAfter: .noRegistration, as: live)
+            return try await verifyAndRetry(as: live)
         case .requiresApproval:
             return publish(.needsApproval)
         }
@@ -204,19 +208,44 @@ package actor AgentRegistrar {
         return before
     }
 
-    /// Step 6 with its one retry, and step 7: the verified agent is published as `live` says.
-    private func verifyAndRetry(freshAfter before: InstanceBaseline, as live: LiveStanding) async throws(RegistrarFailure) -> RegistrationState {
+    /// Step 6 after this pass's own `register()`, and step 7: the item is waited for, never removed. Its agent is looked
+    /// for during `timing.afterRegistration`; a start launchd made late or held for its throttle is merely slow, and the
+    /// state stays `verifying` meanwhile, which the window and the quit question never call "not running". During the
+    /// first `timing.bound` only an instance other than the one seen before `register()` is accepted; after it, any live
+    /// agent of this build the probe confirms is, since an agent still running the instance seen before is the one the
+    /// item already had (Service Management had loaded it while its status lagged, and `register()` left it running).
+    /// None by the end is `notRunning(.noLiveAgent)`; an agent that starts later posts `agentStatusChanged`, which asks for
+    /// another pass.
+    private func verifyRegistration(freshAfter before: InstanceBaseline, as live: LiveStanding) async throws(RegistrarFailure)
+        -> RegistrationState
+    {
         if case .registerFailed(let code) = before {
             return publish(.notRunning(.registerFailed(code: code)))
         }
         _ = publish(.verifying(attempt: .first))
-        if case .verified(let instance) = try await verify(freshAfter: before) {
+        if case .verified(let instance) = try await verify(freshAfter: before, within: timing.bound) {
+            return publish(live.state(of: instance))
+        }
+        if case .verified(let instance) = try await verify(freshAfter: .noRegistration, within: timing.afterRegistration - timing.bound) {
+            return publish(live.state(of: instance))
+        }
+        return publish(.notRunning(.noLiveAgent))
+    }
+
+    /// Step 6 for an item found registered, with its one retry, and step 7: its agent is looked for during `timing.bound`;
+    /// without a live one, one more unregister-register pair, unless the agent there is healthy, which is kept and looked
+    /// for another `timing.bound`; the pair's agent is waited for during `timing.afterRegistration`.
+    private func verifyAndRetry(as live: LiveStanding) async throws(RegistrarFailure) -> RegistrationState {
+        _ = publish(.verifying(attempt: .first))
+        if case .verified(let instance) = try await verify(freshAfter: .noRegistration, within: timing.bound) {
             return publish(live.state(of: instance))
         }
         let retryBaseline: InstanceBaseline
+        let window: Duration
         if try await healthyAgentRuns() {
             Log.platform.notice("the agent of this build is alive but not live yet; it is kept and verified again")
             retryBaseline = .noRegistration
+            window = timing.bound
         } else {
             retryBaseline = try await baseline()
             guard !Task.isCancelled else {
@@ -231,24 +260,25 @@ package actor AgentRegistrar {
                 case .failed(let code): return publish(.notRunning(.registerFailed(code: code)))
                 }
             }
+            window = timing.afterRegistration
         }
         _ = publish(.verifying(attempt: .second))
-        if case .verified(let instance) = try await verify(freshAfter: retryBaseline) {
+        if case .verified(let instance) = try await verify(freshAfter: retryBaseline, within: window) {
             return publish(live.state(of: instance))
         }
         return publish(.notRunning(.noLiveAgent))
     }
 
-    /// Reads `agent.sqlite` until it shows a live agent of this build or the bound of awake time passes; a cancelled wait
+    /// Reads `agent.sqlite` until it shows a live agent of this build or `bound` of awake time passes; a cancelled wait
     /// throws `cancelled`, never `noLiveAgent`.
-    private func verify(freshAfter before: InstanceBaseline) async throws(RegistrarFailure) -> Verification {
+    private func verify(freshAfter before: InstanceBaseline, within bound: Duration) async throws(RegistrarFailure) -> Verification {
         let start = awake.elapsed()
         while true {
             let status = try await read { () throws(StoreFailure) in try await self.agentStatus.status() }
             if case .reported(let row) = status, await accepts(row, freshAfter: before) {
                 return .verified(AgentInstance(pid: row.pid, build: row.build))
             }
-            guard awake.elapsed() - start < timing.bound else {
+            guard awake.elapsed() - start < bound else {
                 return .noLiveAgent
             }
             do {

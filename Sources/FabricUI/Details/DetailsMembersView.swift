@@ -137,6 +137,7 @@ package final class DetailsMembersView: NSView {
                 case (.member(let before), .member(let after)): before.id == after.id
                 case (.header(let before, _), .header(let after, _)): before == after
                 case (.addPeople, .addPeople), (.loadingAll, .loadingAll): true
+                case (.pendingInvite(let before), .pendingInvite(let after)): before == after
                 default: false
                 }
             }
@@ -196,7 +197,8 @@ package final class DetailsMembersView: NSView {
 
     /// Hovers the row under `point` (the tab's coordinates): a member row or Add People, else none.
     private func hover(at point: CGPoint) {
-        let inside = bounds.contains(point)
+        // Only where a click would reach the list (`receivesClick(at:)`): never under a modal's scrim or a card's layer.
+        let inside = bounds.contains(point) && receivesClick(at: convert(point, to: nil))
         pointer = inside ? point : nil
         let row = table.row(at: convert(point, to: table))
         guard inside, rows.indices.contains(row) else {
@@ -205,7 +207,7 @@ package final class DetailsMembersView: NSView {
         }
         switch rows[row] {
         case .member, .addPeople: showHover(atRow: row)
-        case .header, .loadingAll: showHover(atRow: nil)
+        case .header, .loadingAll, .pendingInvite: showHover(atRow: nil)
         }
     }
 
@@ -258,7 +260,7 @@ package final class DetailsMembersView: NSView {
         switch rows[row] {
         case .addPeople: command(.invitePeople)
         case .member(let member): command(.member(member.id))
-        case .header, .loadingAll: break
+        case .header, .loadingAll, .pendingInvite: break
         }
     }
 }
@@ -293,7 +295,7 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
         }
         switch rows[row] {
         case .addPeople, .member: return true
-        case .header, .loadingAll: return false
+        case .header, .loadingAll, .pendingInvite: return false
         }
     }
 
@@ -319,12 +321,29 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
             onNearEnd?()
         }
         switch rows[row] {
-        case .addPeople: return DetailsAddPeopleCell()
+        case .addPeople:
+            let cell = DetailsAddPeopleCell()
+            cell.pressTarget.press = { [weak self] in
+                self?.command(.invitePeople)
+                return self != nil
+            }
+            return cell
         case .loadingAll: return DetailsLineCell(text: L10n.detailsLoadingAllMembers(), font: DetailsType.meta, top: 2)
         case .header(let kind, let count): return DetailsLineCell(text: "\(kind.title) · \(count.formatted())", font: DetailsType.groupHeader, top: 8)
+        case .pendingInvite(let invite):
+            return DetailsPendingInviteCell(invite: invite) { [weak self] in
+                self?.command(.revokeInvite(invite.id))
+            }
         case .member(let member):
             let cell = DetailsMemberCell(member: member) { [weak self] in
                 self?.command(.member(member.id))
+            }
+            cell.pressTarget.press = { [weak self] in
+                self?.command(.member(member.id))
+                return self != nil
+            }
+            cell.answer = { [weak self] approve in
+                self?.command(approve ? .approveRequest(member.id) : .declineRequest(member.id))
             }
             cell.isHovered = row == hoveredRow
             showPhoto(of: member, in: cell)
@@ -419,6 +438,9 @@ final class DetailsAddPeopleCell: NSView {
     private let glyph = NSImageView()
     /// The words.
     private let words = detailsLabel(L10n.detailsAddPeople(), font: DetailsType.addPeople)
+    /// The element VoiceOver reads and presses (`RowPressTarget`): a press on the cell itself answers failure out of
+    /// process although it acts.
+    let pressTarget = RowPressTarget()
 
     /// The row.
     init() {
@@ -430,10 +452,10 @@ final class DetailsAddPeopleCell: NSView {
         addSubview(tile)
         tile.addSubview(glyph)
         addSubview(words)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.button)
-        setAccessibilityLabel(L10n.detailsAddPeople())
         words.hideFromVoiceOver()
+        glyph.hideFromVoiceOver()
+        pressTarget.install(in: self)
+        pressTarget.read = { L10n.detailsAddPeople() }
     }
 
     /// Rows are built in code only.
@@ -475,10 +497,11 @@ final class DetailsLineCell: NSView {
         self.top = top
         super.init(frame: CGRect(x: 0, y: 0, width: DetailsMetrics.sheetWidth, height: DetailsMetrics.groupHeader))
         addSubview(words)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.staticText)
-        setAccessibilityLabel(text)
         words.hideFromVoiceOver()
+        let target = RowPressTarget()
+        target.install(in: self)
+        target.role = .staticText
+        target.read = { text }
     }
 
     /// Lines are built in code only.
@@ -524,6 +547,15 @@ final class DetailsMemberCell: NSView {
     }
     /// What the ⋯ does.
     private let openMenu: @MainActor () -> Void
+    /// The element VoiceOver reads and presses for the member (`RowPressTarget`): its press opens the member, as a click
+    /// does; the ⋯ beside it is a button of its own.
+    let pressTarget = RowPressTarget()
+    /// What VoiceOver reads for the member ("Ava Chen, you, Away, Admin").
+    private(set) var spoken = ""
+    /// Approve and Decline on a person asking to join, as the member's answers allow.
+    let requestButtons = DetailsRequestButtons()
+    /// What Approve (true) and Decline (false) do.
+    var answer: @MainActor (Bool) -> Void = { _ in }
 
     /// A row of `member` whose ⋯ calls `menu`.
     init(member: DetailsMember, menu: @escaping @MainActor () -> Void) {
@@ -533,11 +565,13 @@ final class DetailsMemberCell: NSView {
         avatar.show(member.avatar)
         more.target = self
         more.action = #selector(moreClicked(_:))
-        for view in [avatar, name, role, more] as [NSView] {
+        requestButtons.onAnswer = { [weak self] approve in self?.answer(approve) }
+        for view in [avatar, name, role, more, requestButtons] as [NSView] {
             addSubview(view)
         }
-        setAccessibilityElement(true)
-        setAccessibilityRole(.row)
+        pressTarget.install(in: self)
+        pressTarget.role = .cell
+        pressTarget.read = { [weak self] in self?.spoken }
         describe()
     }
 
@@ -557,10 +591,11 @@ final class DetailsMemberCell: NSView {
     private func describe() {
         toolTip = member.detail
         role.stringValue = member.role ?? ""
+        requestButtons.show(member.answers, name: member.name)
         more.setVoiceOverLabel(L10n.detailsMemberMore(name: UserText(member.name)))
         more.toolTip = more.accessibilityLabel()
-        setAccessibilityLabel(
-            ([member.name] + (member.isYou ? [L10n.detailsYou()] : []) + member.spokenDetail + [member.role].compactMap { $0 }).joined(separator: ", "))
+        spoken = ([member.name] + (member.isYou ? [L10n.detailsYou()] : []) + (member.isVerified ? [L10n.detailsVerified()] : []) + member.spokenDetail
+            + [member.role].compactMap { $0 }).joined(separator: ", ")
     }
 
     /// Rows are built in code only.
@@ -645,6 +680,7 @@ final class DetailsMemberCell: NSView {
             more.frame = CGRect(x: trailing - moreSide, y: (bounds.height - moreSide) / 2, width: moreSide, height: moreSide)
             trailing = more.frame.minX - 10
         }
+        trailing = requestButtons.place(trailing: trailing, rowHeight: bounds.height)
         role.textColor = FabricColor.resolved(.metaText, in: appearance).color
         role.sizeToFit()
         role.isHidden = role.stringValue.isEmpty

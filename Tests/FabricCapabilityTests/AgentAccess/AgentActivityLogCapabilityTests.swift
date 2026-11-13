@@ -31,7 +31,7 @@ struct AgentActivityLogCapabilityTests {
             let refused = try await client.call("send_message", ["conversation": .string(room.rawValue), "markdown": "Not allowed", "wait_seconds": 0])
             let agents = try app.agentsPane
             let id = try app.chooseApp(named: "capability-agent", in: agents)
-            let action = AgentActivityWords.action(tool: "send_message", outcome: .refused(code: "scope_insufficient"))
+            let action = "Send Message"
 
             // Act
             await app.act { agents.perform(.showActivity(id)) }
@@ -59,7 +59,7 @@ struct AgentActivityLogCapabilityTests {
             let missing = try? await client.peer.readResource("fabric://account/\(alice.userID.rawValue)/nothing-here")
             let agents = try app.agentsPane
             let id = try app.chooseApp(named: "capability-agent", in: agents)
-            let action = AgentActivityWords.action(tool: "read_resource", outcome: .failed(code: "resource_not_found"))
+            let action = AgentActivityWords.action(tool: "read_resource", outcome: .failed(code: "resource_not_found"), titles: [:])
 
             // Act
             await app.act { agents.perform(.showActivity(id)) }
@@ -94,7 +94,7 @@ struct AgentActivityLogCapabilityTests {
             _ = try await client.call("send_message", ["conversation": .string(room.rawValue), "markdown": "Not allowed", "wait_seconds": 0])
             let agents = try app.agentsPane
             let id = try app.chooseApp(named: "capability-agent", in: agents)
-            let action = AgentActivityWords.action(tool: "read_messages", outcome: .failed(code: "conversation_not_found"))
+            let action = "Read Messages"
 
             // Act
             await app.act { agents.perform(.showActivity(id)) }

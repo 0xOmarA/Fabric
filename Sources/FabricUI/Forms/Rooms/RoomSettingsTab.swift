@@ -2,6 +2,7 @@ package import AppKit
 internal import FabricCore
 internal import FabricPresentation
 internal import FabricAccount
+package import FabricSync
 package import Foundation
 
 /// One row of a Settings tab card (DESIGN.md 3.13.2's row forms, as 3.18.1 uses them), drawn as the About tab draws
@@ -294,6 +295,23 @@ package final class RoomSettingsTabController: NSViewController {
     private var drawnSettings: RoomSettings?
     /// The stacked sheet shown, if any.
     package private(set) var editSheet: FormSheetController?
+    /// Cards the window adds under the tab's own (Permissions, Roles, Addresses), drawn again with the tab.
+    package var appendix: [NSView] = [] {
+        didSet { redraw(replacing: oldValue) }
+    }
+    /// What the appendix's buttons act through, kept while the tab shows them.
+    package var adminActions: AnyObject?
+    /// The room's rules for the account (its power against the level each state event needs), which decide card by card
+    /// whether a setting offers its control; nil while the window has not read them, when only the account decides. The
+    /// window sets them again whenever they change while the tab is open.
+    package var roomRules: RoomCapabilities? {
+        didSet {
+            guard roomRules != oldValue else {
+                return
+            }
+            redraw(replacing: [])
+        }
+    }
     /// The open panel Name and Photo's Choose Photo… asks for a picture (images only, `FileChoosing.choosePicture`):
     /// the window's chooser, which a composition's test column answers with a file.
     private let chooser: any FileChoosing
@@ -373,6 +391,25 @@ package final class RoomSettingsTabController: NSViewController {
         super.updateViewConstraints()
     }
 
+    /// Whether `rules` refuse the account the room state event `type`: a known denial, never an unknown answer.
+    private static func refuses(_ rules: RoomCapabilities?, _ type: String) -> Bool {
+        guard let rules, let eventType = try? EventType(type), case .denied = rules.sendState(eventType, stateKey: "") else {
+            return false
+        }
+        return true
+    }
+
+    /// Takes `old` cards out and draws the tab again with the new ones, in the state it shows (a question it asks is not
+    /// asked again).
+    private func redraw(replacing old: [NSView]) {
+        old.forEach { $0.removeFromSuperview() }
+        guard let state = drawn else {
+            return
+        }
+        drawnSettings = nil
+        draw(state)
+    }
+
     /// Whether the account may change the settings.
     private var editable: Bool {
         model.changeAvailability == .offered
@@ -423,7 +460,17 @@ package final class RoomSettingsTabController: NSViewController {
     private func show(_ settings: RoomSettings, failure: String?) {
         column.arrangedSubviews.forEach { $0.removeFromSuperview() }
         let readOnly = !editable
-        let edit: (Selector) -> (String, Selector)? = { readOnly ? nil : (FormsCopy.edit, $0) }
+        let rules = roomRules
+        // A setting is locked where the account may not change settings at all, or where the room's rules refuse the
+        // account its state event (`m.room.name` and the others); an unknown answer leaves the control to the server.
+        let locked: (String) -> Bool = { type in readOnly || Self.refuses(rules, type) }
+        let edit: (Bool, Selector) -> (String, Selector)? = { isLocked, action in isLocked ? nil : (FormsCopy.edit, action) }
+        let nameLocked = locked("m.room.name")
+        let topicLocked = locked("m.room.topic")
+        let joinLocked = locked("m.room.join_rules")
+        let guestsLocked = locked("m.room.guest_access")
+        let historyLocked = locked("m.room.history_visibility")
+        let encryptionLocked = locked("m.room.encryption")
         let glyph = DetailsValueGlyph(joinRule: settings.joinRule)
         var encryption: [SettingsRow]
         if settings.encrypted {
@@ -434,47 +481,47 @@ package final class RoomSettingsTabController: NSViewController {
             ]
         } else {
             encryption = [.label(label: FormsCopy.encryption, value: FormsCopy.notEncrypted, placeholder: false, line: nil, glyph: nil, link: nil, monospaced: false)]
-            if !readOnly {
+            if !encryptionLocked {
                 encryption.append(.action(symbol: .checkmarkShield, title: FormsCopy.turnOnEncryption, action: #selector(turnOnEncryption)))
             }
         }
         let cards: [(String, [SettingsRow], Bool)] = [
             (
                 FormsCopy.nameLabel,
-                [.label(label: FormsCopy.nameLabel, value: settings.name, placeholder: false, line: nil, glyph: glyph, link: edit(#selector(editName)), monospaced: false)],
-                readOnly
+                [.label(label: FormsCopy.nameLabel, value: settings.name, placeholder: false, line: nil, glyph: glyph, link: edit(nameLocked, #selector(editName)), monospaced: false)],
+                nameLocked
             ),
             (
                 FormsCopy.topicLabel,
                 [
                     .label(
                         label: FormsCopy.topicLabel, value: settings.topic.isEmpty ? FormsCopy.addATopic : settings.topic, placeholder: settings.topic.isEmpty,
-                        line: nil, glyph: nil, link: edit(#selector(editTopic)), monospaced: false)
-                ], readOnly
+                        line: nil, glyph: nil, link: edit(topicLocked, #selector(editTopic)), monospaced: false)
+                ], topicLocked
             ),
             (
                 FormsCopy.whoCanJoin,
                 [
                     .label(
                         label: FormsCopy.whoCanJoin, value: SettingsWords.joinRule(settings.joinRule), placeholder: false,
-                        line: SettingsWords.joinRuleLine(settings.joinRule), glyph: nil, link: edit(#selector(editJoinRule)), monospaced: false)
-                ], readOnly
+                        line: SettingsWords.joinRuleLine(settings.joinRule), glyph: nil, link: edit(joinLocked, #selector(editJoinRule)), monospaced: false)
+                ], joinLocked
             ),
             (
                 FormsCopy.allowGuests,
-                [.toggle(title: FormsCopy.allowGuests, line: FormsCopy.allowGuestsLine, isOn: settings.guests == .allowed, action: readOnly ? nil : #selector(guestsToggled(_:)))],
-                readOnly
+                [.toggle(title: FormsCopy.allowGuests, line: FormsCopy.allowGuestsLine, isOn: settings.guests == .allowed, action: guestsLocked ? nil : #selector(guestsToggled(_:)))],
+                guestsLocked
             ),
             (
                 FormsCopy.newMembersCanRead,
                 [
                     .label(
                         label: FormsCopy.newMembersCanRead, value: SettingsWords.history(settings.history), placeholder: false,
-                        line: SettingsWords.historyFooter(settings.history, encrypted: settings.encrypted), glyph: nil, link: edit(#selector(editHistory)),
+                        line: SettingsWords.historyFooter(settings.history, encrypted: settings.encrypted), glyph: nil, link: edit(historyLocked, #selector(editHistory)),
                         monospaced: false)
-                ], readOnly
+                ], historyLocked
             ),
-            (FormsCopy.encryption, encryption, readOnly && !settings.encrypted),
+            (FormsCopy.encryption, encryption, encryptionLocked && !settings.encrypted),
             (
                 FormsCopy.internalID,
                 [.label(label: FormsCopy.internalID, value: model.room.rawValue, placeholder: false, line: nil, glyph: nil, link: (FormsCopy.copy, #selector(copyID)), monospaced: true)],
@@ -493,6 +540,10 @@ package final class RoomSettingsTabController: NSViewController {
                 column.addArrangedSubview(line)
                 line.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
             }
+        }
+        for card in appendix {
+            column.addArrangedSubview(card)
+            card.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
         }
     }
 
@@ -601,6 +652,7 @@ package final class RoomSettingsTabController: NSViewController {
         guard let window = FormKit.window(of: view), window.isVisible else {
             return
         }
+        SheetWindow.name(alert.window, alert.messageText)
         alert.beginSheetModal(for: window) { response in
             answer(response == .alertFirstButtonReturn)
         }

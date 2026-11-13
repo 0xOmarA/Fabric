@@ -76,7 +76,7 @@ package struct ProcessIgnoredSenders: IgnoredSenders {
         do {
             return Set(try await readers.read { snapshot throws(StoreFailure) in try IgnoredUsersReading.list(in: snapshot) }.value)
         } catch {
-            Log.agentAccess.error("an account's ignore list could not be read: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("an account's ignore list could not be read: \(cases: error)")
             return []
         }
     }
@@ -104,7 +104,7 @@ package struct AccountDerivationReads: DerivationReads {
         do {
             return try await readers.read { snapshot throws(StoreFailure) in try ArrivalEventReading.event(id, account: account, in: snapshot) }.value
         } catch {
-            Log.agentAccess.error("an arrival's event could not be read: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("an arrival's event could not be read: \(cases: error)")
             return nil
         }
     }
@@ -125,7 +125,7 @@ package struct AccountDerivationReads: DerivationReads {
                 return room
             }.value
         } catch {
-            Log.agentAccess.error("an account's direct chats could not be read: \(String(describing: error), privacy: .public)")
+            Log.agentAccess.error("an account's direct chats could not be read: \(cases: error)")
             return nil
         }
     }

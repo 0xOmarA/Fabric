@@ -6,7 +6,7 @@ internal import os
 
 /// Who the trust policy holds a room's sends back for (DESIGN 3.12.2 `blocked(.trustPolicy)`, C69): the room's
 /// recipients whose identity changed since the account pinned or verified it, named as the room names them, so the
-/// failure line can say "Not sent · Ava Chen has a new device". Both tiers are named at once: the people whose verified
+/// failure line can say "Not sent · Ava Chen's identity changed". Both tiers are named at once: the people whose verified
 /// identity changed first (the policy's block names them alone while there are any), then those whose pinned identity
 /// changed unacknowledged, so one Send Anyway can accept everyone the line names and the message goes. The row keeps the
 /// people it named (`OutgoingEchoItem.heldPeople`), and Send Anyway accepts exactly those; Review Devices… reads them
@@ -48,7 +48,7 @@ nonisolated package struct HeldSendNames: Sendable {
                 }
             }.value
         } catch {
-            Log.ui.error("the people a held message waits for could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the people a held message waits for could not be read: \(cases: error)")
             return []
         }
     }

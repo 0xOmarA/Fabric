@@ -71,6 +71,12 @@ extension MainWindowController {
             }
         case .member(let user):
             pushPersonPage(of: user, in: session)
+        case .approveRequest(let user):
+            approveRequest(of: user, in: room)
+        case .declineRequest(let user):
+            declineRequest(of: user, in: room)
+        case .revokeInvite(let token):
+            revokeInvitation(token, in: room, of: session)
         case .editName, .editTopic:
             details.sheet?.select(.settings)
         case .sharedConversations:
@@ -93,6 +99,9 @@ extension MainWindowController {
             addConversation(child, to: room, in: session)
         case .openLink(let text):
             open(DestinationParser.resolve(text, in: session.surface.key))
+        case .goToEarlierConversation:
+            closeDetails()
+            goToEarlierConversation(from: room, in: session)
         case .removeFromList, .serverAdministration:
             // No plan of the details offers these rows yet (3.13.16, 3.13.17's Remove from List…).
             Log.ui.notice("a details control no row offers was chosen")
@@ -110,7 +119,7 @@ extension MainWindowController {
         let alerts = session.alerts
         tasks.spawn {
             if case .failed(let failure) = await alerts.apply(.rule(.room(room, setting))) {
-                Log.ui.error("a notification level could not be recorded: \(String(describing: failure), privacy: .public)")
+                Log.ui.error("a notification level could not be recorded: \(cases: failure)")
             }
         }
     }
@@ -191,7 +200,7 @@ extension MainWindowController {
             do {
                 _ = try await commands.submit(try Command(SharingPolicyCommand(change), lane: .independent, origin: .ui))
             } catch {
-                Log.ui.error("a conversation's key sharing could not be recorded: \(String(describing: error), privacy: .public)")
+                Log.ui.error("a conversation's key sharing could not be recorded: \(cases: error)")
             }
         }
     }
@@ -215,7 +224,7 @@ extension MainWindowController {
                 do {
                     end = try await actions.forget(room)
                 } catch {
-                    Log.ui.error("a forget could not be recorded: \(String(describing: error), privacy: .public)")
+                    Log.ui.error("a forget could not be recorded: \(cases: error)")
                     ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
                     return
                 }
@@ -246,7 +255,7 @@ extension MainWindowController {
         let presence = Self.profilePresence(of: user, in: session)
         let profile = DetailsPlan.personPage(
             of: user, name: name, own: session.surface.account.userId, account: session.capabilities.current, photo: photo, presence: presence.line,
-            status: presence.status, localTime: localTime(of: user))
+            status: presence.status, localTime: localTime(of: user), trust: trust(of: user))
         let page = DetailsPage.person(profile) { [weak self] command in self?.handleDetails(command, room: room, person: user) }
         page.profile?.overflowMenu = { [weak self] in
             self?.personMenu(of: user, in: room)
@@ -254,8 +263,15 @@ extension MainWindowController {
         details.personPage = page.profile
         sheet.push(page)
         readTimeZone(of: user, in: session)
+        readMembership(of: user, in: room, session: session)
         if let uri = member?.photo {
             requestProfilePhoto(uri, in: session)
+        }
+        watchPerson(user, in: room, session: session) { [weak self, weak session] stored, profile in
+            guard let self, let session else {
+                return
+            }
+            self.pushedPersonChanged(stored, profile, of: user, in: session)
         }
     }
 
@@ -282,6 +298,13 @@ extension MainWindowController {
         if !items.isEmpty {
             menu.addItem(.separator())
             items.forEach(menu.addItem)
+        }
+        if let room {
+            let moderation = moderationItems(of: user, name: name, in: room, session: session)
+            if !moderation.isEmpty {
+                menu.addItem(.separator())
+                moderation.forEach(menu.addItem)
+            }
         }
         return menu
     }
@@ -314,7 +337,7 @@ extension MainWindowController {
             self?.tasks.spawn {
                 let outcome = await ignored.ignore(user, capabilities: capabilities)
                 if outcome != .recorded {
-                    Log.ui.notice("a block was not recorded: \(String(describing: outcome), privacy: .public)")
+                    Log.ui.notice("a block was not recorded: \(cases: outcome)")
                 }
             }
         }
@@ -330,7 +353,7 @@ extension MainWindowController {
         tasks.spawn {
             let outcome = await ignored.unignore(user, capabilities: capabilities)
             if outcome != .recorded {
-                Log.ui.notice("an unblock was not recorded: \(String(describing: outcome), privacy: .public)")
+                Log.ui.notice("an unblock was not recorded: \(cases: outcome)")
             }
         }
     }
@@ -415,7 +438,7 @@ extension MainWindowController {
                 DetailsConversationEntry(room: room, name: name.map { RoomListText.title(RoomTitle($0, locale: locale), locale: locale) } ?? room.rawValue)
             }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         } catch {
-            Log.ui.error("a space's addable conversations could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("a space's addable conversations could not be read: \(cases: error)")
             return []
         }
     }

@@ -1,3 +1,5 @@
+package import FabricPresentation
+internal import FabricStrings
 package import AppKit
 internal import FabricNotify
 package import FabricRuntime
@@ -49,6 +51,7 @@ package final class NotificationsBannerView: NSView {
         wantsLayer = true
         layer?.cornerRadius = FabricMetric[.cardRadius]
         layer?.cornerCurve = .continuous
+        bell.stringValue = content.glyph
         bell.font = FabricFont.font(size: 14, weight: .regular, design: .standard)
         bell.hideFromVoiceOver()
         sentence.font = Self.font
@@ -152,6 +155,27 @@ nonisolated package struct NotificationsBannerContent: Sendable, Equatable {
     package let link: String
     /// What the link does.
     package let fix: BannerButton
+    /// The glyph before the sentence: Slack's bell for notifications, a lock for the encryption reminders.
+    package var glyph = "\u{1F514}"
+
+    /// The banner of a health fact drawn along the window's foot, or nil for a fact that is a card or a line: a
+    /// notifications permission problem, an unverified Mac, an account without recovery.
+    package static func of(_ banner: HealthBanner) -> NotificationsBannerContent? {
+        switch banner {
+        case .delivery(let problem):
+            return of(problem)
+        case .thisMacUnverified:
+            var content = NotificationsBannerContent(sentence: L10n.bannerThisMacUnverified(), link: L10n.bannerVerifyThisMac(), fix: .verifyThisMac)
+            content.glyph = "\u{1F512}"
+            return content
+        case .recoveryNotSetUp:
+            var content = NotificationsBannerContent(sentence: L10n.bannerRecoveryNotSetUp(), link: L10n.bannerSetUpRecovery(), fix: .setUpRecovery)
+            content.glyph = "\u{1F512}"
+            return content
+        case .storage, .session, .offline, .ownershipBlocked, .sealingKeyWaiting, .identityChanged:
+            return nil
+        }
+    }
 
     /// The banner of `problem`, or nil for any other problem: Fabric asks for the permission it was never given, and
     /// opens System Settings where the person turned notifications or their alerts off.

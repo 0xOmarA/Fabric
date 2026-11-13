@@ -224,6 +224,11 @@ package struct SyncWatch: SyncObserver {
     package func freshness(_ freshness: StreamFreshness) {
         stream.engineReported(freshness)
     }
+
+    /// The bootstrap job's standing goes to the lease's reporter, for the footer.
+    package func bootstrap(_ standing: SnapshotStanding) {
+        stream.bootstrapReported(standing)
+    }
 }
 
 /// The sync engine's sender as the watchdog sees it: every `/sync` request's timeout profile starts a new expectation

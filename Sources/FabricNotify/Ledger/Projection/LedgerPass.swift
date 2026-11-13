@@ -145,7 +145,7 @@ struct LedgerPass {
             return PlacementEvidence(arrival: ArrivalClassifier.classify(.stream(window, age), liveBound: ArrivalClassifier.liveBound), age: age)
         case .job(let name) where name == LedgerAudit.rebuildJob:
             return PlacementEvidence(arrival: .catchUp, age: StoredAge.of(event, window: .unobserved))
-        case .initialSkeleton, .gapFillPage, .visibleGap, .otherPagination, .job, .other:
+        case .initialSkeleton, .gapFillPage, .visibleGap, .otherPagination, .unignoreRefetch, .job, .other:
             let age = StoredAge.of(event, window: .unobserved)
             return PlacementEvidence(arrival: ArrivalClassifier.classify(.fetched(age), liveBound: ArrivalClassifier.liveBound), age: age)
         }
@@ -239,6 +239,8 @@ enum LedgerOrigin: Sendable, Equatable {
     case visibleGap(RoomId)
     /// Any other pagination page, island or relations page.
     case otherPagination
+    /// A page of the events the server withheld while the account ignored their sender (`sync.unignoreRefetch`).
+    case unignoreRefetch
     /// A deferred job's chunk (bootstrap chunks, the ledger's own deadlines).
     case job(JobName)
     /// Commands, intents, ownership.
@@ -255,6 +257,7 @@ enum LedgerOrigin: Sendable, Equatable {
         case .pagination(_, .notificationGapFill): self = .gapFillPage
         case .pagination(_, .visibleGap(let room)): self = .visibleGap(room)
         case .pagination(_, .unreadPrefetch), .pagination(_, .searchBackfill), .pagination(_, .focus): self = .otherPagination
+        case .pagination(_, .unignoreRefetch): self = .unignoreRefetch
         case .job(let name, _): self = .job(name)
         case .commandImport, .intent, .ownership, .otherProcess: self = .other
         }
@@ -265,7 +268,7 @@ enum LedgerOrigin: Sendable, Equatable {
         switch self {
         case .initialSkeleton, .stream: .stream
         case .gapFillPage: .notificationGapFill
-        case .visibleGap, .otherPagination: .pagination
+        case .visibleGap, .otherPagination, .unignoreRefetch: .pagination
         case .job: .bootstrap
         case .other: .islandMerge
         }

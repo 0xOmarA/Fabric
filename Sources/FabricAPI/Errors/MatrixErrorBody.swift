@@ -66,8 +66,8 @@ package struct MatrixErrorBody: Sendable, Equatable {
     /// The `errcode` text as received.
     package let errcode: ErrorCode
 
-    /// Reads an error body. `retryAfterHeader` is the delay of the response's `Retry-After` header, which
-    /// wins over `retry_after_ms`. A body without a valid `errcode` fails with the missing key.
+    /// Reads an error body. `retryAfterHeader` is the delay of the response's `Retry-After` header; the
+    /// longer of it and `retry_after_ms` is the error's delay. A body without a valid `errcode` fails with the missing key.
     package init(json: JSONView, retryAfterHeader: Duration? = nil) throws(JSONDecodingError) {
         errcode = try json.decode(ErrorCode.self, at: "errcode")
         message = try json.decodeOptional(ServerMessage.self, at: "error")
@@ -116,15 +116,17 @@ extension MatrixErrorKind {
         }
     }
 
-    /// The delay a rate-limit error asks for: the header wins, then the body, else none was given.
+    /// The delay a rate-limit error asks for: the longer of the header and the body when the server sent both, so a
+    /// retry never goes sooner than either told (Synapse's header is the body rounded up to whole seconds, so the header);
+    /// else whichever it sent; else none was given.
     private static func delay(header: Duration?, milliseconds: Int64?) -> RetryDelay {
-        if let header {
-            return .header(header)
+        let body: Duration? = milliseconds.flatMap { $0 >= 0 ? .milliseconds($0) : nil }
+        switch (header, body) {
+        case (.some(let header), .some(let body)): return body > header ? .body(body) : .header(header)
+        case (.some(let header), .none): return .header(header)
+        case (.none, .some(let body)): return .body(body)
+        case (.none, .none): return .notGiven
         }
-        guard let milliseconds, milliseconds >= 0 else {
-            return .notGiven
-        }
-        return .body(.milliseconds(milliseconds))
     }
 }
 

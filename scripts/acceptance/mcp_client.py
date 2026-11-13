@@ -280,10 +280,14 @@ class Client:
 
 
 def agent_settled(t: kit.Row, app: kit.App, timeout: float = 90, strict: bool = True) -> str:
-    """Waits until the app's agent registration has settled, as the app logs it ("agent registration: running" or
-    "serving(...)" from the app's pid), and returns that state. A row that quits the app or replaces the job before then
-    meets the registrar mid-verification, which loads the job again (a new agent process)."""
+    """Waits until the app's agent registration has settled, as the app logs it from its pid ("agent registration:
+    running" or "serving(...)"), and returns that state. A row that quits the app or replaces the job before then meets
+    the registrar mid-verification, which loads the job again (a new agent process). The latest state decides: a
+    registrar that gave up ("notRunning(noLiveAgent)") and later accepts the agent has settled. With `strict=False`, a
+    latest state of notRunning also ends the wait once launchd runs an agent with the service (f1-f2.md 2, preview.md);
+    with `strict=True` the wait goes on until `timeout` and then fails with every state logged and what the agents said."""
     agents: List[int] = []
+    seen: List[str] = []
 
     def state() -> Optional[str]:
         pid = t.agent_pid()
@@ -291,35 +295,33 @@ def agent_settled(t: kit.Row, app: kit.App, timeout: float = 90, strict: bool = 
             agents.append(pid)
         entries = t.log('eventMessage BEGINSWITH "agent registration: "', since=t.wall_start)
         mine = [e["eventMessage"][len("agent registration: "):] for e in entries if e.get("processID") == app.pid]
-        if any(s.startswith("notRunning") for s in mine) and not strict:
-            return mine[-1]
-        if any(s.startswith("notRunning") for s in mine):
-            said = [f"{e.get('timestamp', '')[11:23]} {e.get('processID')} {e.get('category')}: {e['eventMessage'][:160]}"
-                    for e in t.log('subsystem == "app.fabric.mac.dev"', since=t.wall_start)
-                    if e.get("processID") in agents]
-            raise kit.Fail(f"the app's agent registration ended {mine[-1]} (states logged: {', '.join(mine)}); the "
-                           f"agent processes launchd ran ({', '.join(map(str, agents)) or 'none seen'}) logged: "
-                           + (" | ".join(said[-25:]) or "nothing"))
         seen[:] = mine
-        return mine[-1] if mine and mine[-1].split("(")[0] in ("running", "serving") else None
+        if not mine:
+            return None
+        latest = mine[-1].split("(")[0]
+        if latest in ("running", "serving"):
+            return mine[-1]
+        if latest == "notRunning" and not strict:
+            return mine[-1]
+        return None
 
-    seen: List[str] = []
     try:
         settled = t.wait("the app's agent registration to settle (running or serving)", state, timeout, interval=2.0)
     except kit.Fail as failure:
+        said = [f"{e.get('timestamp', '')[11:23]} {e.get('processID')} {e.get('category')}: {e['eventMessage'][:160]}"
+                for e in t.log(f'subsystem == "{kit.SUBSYSTEM}"', since=t.wall_start) if e.get("processID") in agents]
         raise kit.Fail(f"{failure}; the app (pid {app.pid}) logged: {', '.join(seen) or 'no agent registration line'}; "
-                       f"agent pids seen {agents}") from None
-    t.note(f"the app (pid {app.pid}) logged “agent registration: {settled}”")
+                       f"the agent processes launchd ran ({', '.join(map(str, agents)) or 'none seen'}) logged: "
+                       + (" | ".join(said[-25:]) or "nothing")) from None
+    gave_up = [s for s in seen if s.startswith("notRunning")]
+    t.note(f"the app (pid {app.pid}) logged “agent registration: {settled}”"
+           + (f" after {len(gave_up)} “notRunning” on the way ({', '.join(seen)})" if gave_up else ""))
     if settled.startswith("notRunning"):
-        # strict=False: the registrar gave up (on a loaded Mac launchd throttles the job it loads again within 10 s,
-        # and the second agent reports after the registrar's 10 s bound, f1-f2.md 2); go on once launchd runs an agent
-        # with the service.
-        state = t.wait("launchd to run an agent with the .mcp service anyway",
-                       lambda: (lambda s: s if s["has_service"] and s["pid"].isdigit() else None)(agent_service(t)), 60)
-        t.note(f"FOR AWARENESS: the app's registration ended {settled}, yet launchd runs the agent pid {state['pid']} "
-               f"with {state['service']}")
+        state_now = t.wait("launchd to run an agent with the .mcp service anyway",
+                           lambda: (lambda s: s if s["has_service"] and s["pid"].isdigit() else None)(agent_service(t)), 60)
+        t.note(f"FOR AWARENESS: the app's registration ended {settled}, yet launchd runs the agent pid "
+               f"{state_now['pid']} with {state_now['service']}")
     return settled
-
 
 RESTORE_VARIABLE = "FABRIC_F_RESTORE_MCP"
 
@@ -516,23 +518,23 @@ def _in_app_popup(app: kit.App, shows: str, inside_sheet: bool) -> str:
 
 
 def pick_scope(t: kit.Row, app: kit.App, access: Dict[str, Any], scope: str, inside_sheet: bool) -> None:
-    """Picks `scope` in the Access pop-up `access` (an outside tree node): the in-app menu step when the in-app tree
-    reaches the pop-up; otherwise fails naming what each way gave (f1-f2.md 3: the in-app walk does not reach the
-    SwiftUI content of the Settings window, and the outside driver is shown no pop-up menu)."""
+    """Picks `scope` in the Access pop-up `access` (an outside tree node) through the in-app menu step ("Access
+    menu"), the one in-app step a recorded run allows: a test copy is never frontmost, so the outside driver is shown no
+    pop-up menu. The in-app walk enters Settings' SwiftUI content since develop aef8a7ebe and gives the same paths as the
+    outside tree, so the pop-up is addressed by its outside path; when that path finds nothing in-app, the pop-up is
+    looked up in the in-app tree by the scope it shows, and failing that the evidence names what each tree holds."""
+    try:
+        app.in_app_menu(f"path={access['path']}", scope, "Access menu")
+        return
+    except kit.Fail as failure:
+        first = str(failure)
     try:
         query = _in_app_popup(app, _clean(access.get("value")), inside_sheet=inside_sheet)
     except kit.Fail as failure:
-        tried = app.ax("set", f"path={access['path']}", scope, check=False)
-        after = next((n for n in app.tree() if n["path"] == access["path"]), {})
-        if _clean(after.get("value")) == scope:
-            t.note(f"the Access pop-up took “{scope}” through an outside AXValue set (the in-app step cannot reach it)")
-            return
-        raise kit.Fail(f"cannot pick “{scope}” in the Access pop-up: the in-app step: {failure}; an outside AXValue set "
-                       f"answered {tried.returncode} “{(tried.stderr or tried.stdout).strip()[:160]}” and the pop-up "
-                       f"shows “{_clean(after.get('value'))}” (valueSettable {access.get('valueSettable')}, actions "
-                       f"{access.get('actions')})") from None
+        raise kit.Fail(f"cannot pick “{scope}” in the Access pop-up: by its outside path: {first}; by its value in the "
+                       f"in-app tree: {failure}") from None
+    t.note(f"the Access pop-up's outside path {access['path']} found nothing in-app ({first[:120]}); picked it by {query}")
     app.in_app_menu(query, scope, "Access menu")
-
 
 def review(t: kit.Row, app: kit.App, code: str, timeout: float = 60) -> Dict[str, Any]:
     """Settings › Agents: chooses the app row waiting for you, presses Review…, and waits for the approval sheet that

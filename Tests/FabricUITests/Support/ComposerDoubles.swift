@@ -1,6 +1,7 @@
 import AppKit
 import FabricAccount
 import FabricCore
+import FabricPlatform
 import FabricPresentation
 import FabricRichText
 import FabricStore
@@ -371,6 +372,8 @@ final class RecordingComposerHost: ComposerHost {
 final class ScriptedComposerPrompts: ComposerPrompting {
     /// The answer to yes-or-no questions.
     var answer = PromptAnswer.confirmed
+    /// The answer to Add Link.
+    var link = LinkAnswer.cancelled
     /// Questions asked.
     private(set) var asked: [String] = []
 
@@ -386,10 +389,10 @@ final class ScriptedComposerPrompts: ComposerPrompting {
         answer(self.answer)
     }
 
-    /// Cancels.
-    func composerAsksForLink(answer: @escaping @MainActor (LinkAnswer) -> Void) {
-        asked.append("link")
-        answer(.cancelled)
+    /// Records the selection's text and answers with `link`, which cancels unless the test sets it.
+    func composerAsksForLink(text: String, answer: @escaping @MainActor (LinkAnswer) -> Void) {
+        asked.append("link:\(text)")
+        answer(link)
     }
 }
 
@@ -416,7 +419,7 @@ struct ComposerControllerFixture {
     init(
         failing failure: CommandSubmitFailure? = nil, sendGate: ComposerGate = ComposerGate(), openSends: Bool = true, drafts: RecordingDrafts = RecordingDrafts(),
         suggestions: ListSuggestions = ListSuggestions(names: []), time: ManualTimeSource = ManualTimeSource(),
-        capabilities: LiveCapabilities = LiveCapabilities(.member)
+        capabilities: LiveCapabilities = LiveCapabilities(.member), attention: AttentionReading = .observed
     ) {
         if openSends {
             sendGate.open()
@@ -427,7 +430,7 @@ struct ComposerControllerFixture {
         controller = ComposerController(
             configuration: ComposerConfiguration(
                 model: model, draftKey: ComposerFixture.draftKey, drafts: drafts, suggestions: suggestions, time: time.timeSource,
-                presentation: .offscreen(surfaces)))
+                presentation: .offscreen(surfaces), attention: attention))
         self.sender = sender
         self.drafts = drafts
         self.time = time

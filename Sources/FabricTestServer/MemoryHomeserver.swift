@@ -47,6 +47,8 @@ package final class MemoryHomeserver: Sendable {
     private let state = Mutex(HomeserverState())
     /// Who is told of each stimulus before it acts (`observeStimuli`); none until a rig asks.
     private let stimulusObserver = Mutex<StimulusObserver?>(nil)
+    /// The request bodies that reach the server only as the test moves them (`flowBodies(of:)`).
+    let bodyFlows = RequestBodyFlows()
 
     /// Monday 2026-10-26 09:00 UTC, where the design corpus's history starts (DESIGN 5.2).
     package static let defaultEpoch = ServerInstant(milliseconds: 1_793_005_200_000)
@@ -183,6 +185,7 @@ package final class MemoryHomeserver: Sendable {
     /// that leaves requests parked calls it last, so no task stays parked on the server.
     package func shutDown() {
         noteStimulus()
+        bodyFlows.failAll(.connectionLost)
         let effects = state.withLock { state -> ArrivalEffects in
             state.phase = .shutDown
             var effects = ArrivalEffects()
@@ -358,8 +361,12 @@ package final class MemoryHomeserver: Sendable {
     }
 
     /// Withdraws the request of `ticket` if it is parked: its caller gave up (a cancelled task, a cancelled transport
-    /// handle). The caller's `reply` gets `.refused(.cancelled)`.
+    /// handle), or cuts its body if that still flows (`flowBodies(of:)`), so the server never receives it. The caller's
+    /// `reply` gets `.refused(.cancelled)`.
     package func withdraw(_ ticket: ServerTicket) {
+        guard !bodyFlows.cut(ticket) else {
+            return
+        }
         let effects = state.withLock { $0.withdraw(ticket) }
         effects.perform()
     }
@@ -429,12 +436,24 @@ package final class MemoryHomeserver: Sendable {
             if case .shiftingDate(let shift) = shaping { date.advanced(by: shift) } else { date }
         }
         var fields = [ResponseHeaders.Field(name: "Content-Type", value: contentType)]
+        var serverDate: Knowledge<ServerInstant> = dated ? .known(date) : .unknown(.notReportedByServer)
         if dated {
-            fields.append(ResponseHeaders.Field(name: "Date", value: HTTPDateText.format(date)))
+            var text = HTTPDateText.format(date)
+            for case .manglingDate(let mangling) in applying {
+                switch mangling {
+                case .doubled(let offset):
+                    text = HTTPDateText.format(date.advanced(by: offset)) + ", " + text
+                    serverDate = .known(max(date, date.advanced(by: offset)))
+                case .replaced(let replacement):
+                    text = replacement
+                    serverDate = .unknown(.notReportedByServer)
+                }
+            }
+            fields.append(ResponseHeaders.Field(name: "Date", value: text))
         }
         return DeliveredAnswer(
             status: response.status, headers: ResponseHeaders(fields: fields + response.headers), body: body,
-            serverDate: dated ? .known(date) : .unknown(.notReportedByServer))
+            serverDate: serverDate)
     }
 
     /// Hands `value`, the reply to the paced request of `ticket` (exchange `exchange`), to `reply`: a failure or

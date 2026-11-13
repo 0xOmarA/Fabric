@@ -150,7 +150,7 @@ extension CallSessionRegistry {
                 try await sender.submit(signal, reporter: reporter(for: serial, ticket))
                 return nil
             } catch {
-                Log.voip.notice("call signalling not submitted: \(ticket.description, privacy: .public)")
+                Log.voip.notice("call signalling not submitted: \(ticket, privacy: .public)")
                 return .signalling(ticket, .failed(error))
             }
         case .cancelSignalling(let call):

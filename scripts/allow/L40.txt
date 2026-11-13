@@ -40,7 +40,6 @@ Sources/FabricUI/Forms/Settings/PrivacyPane.swift:body  # owned: Privacy & Secur
 Sources/FabricUI/Forms/Rooms/AskToJoinPopover.swift:show  # owned: a popover inside Join Room or Explore Space, whose form window the scope closes with its child windows
 Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift:open  # owned: a sheet on a details or form window, which the scope ends with it
 Sources/FabricUI/Forms/Rooms/RoomSettingsTab.swift:present  # owned: an alert on a details or form window, which the scope ends with it
-Sources/FabricUI/Forms/Security/SecuritySettingsView.swift:body  # unshown: the stand-alone security section, which only tests host (Settings shows Privacy & Security's own card)
 Sources/FabricUI/Design/Components/CardPopover.swift:show  # owned: Slack's card panel, a child window of the window that opened it, shown only through AccountUIScope.show (a person's profile card, closed when the account leaves) and FormPopovers.show (Ask to Join, inside a form window the scope closes with its child windows), each itself a finding of this rule
 Sources/FabricUI/Frame/SurfacePresentation.swift:orderFront  # owned: the on-screen half of SurfacePresentation, whose every caller is itself a finding of this rule
 Sources/FabricUI/Frame/WindowScreenPlacement.swift:showWindow  # owned: a window controller shown once its window is placed on the display the run asks for, whose every caller is itself a finding of this rule

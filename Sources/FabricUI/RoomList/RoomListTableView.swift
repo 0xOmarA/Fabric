@@ -52,20 +52,9 @@ package final class RoomListTableView: NSTableView {
         }
     }
 
-    /// The loaded row views are the table's accessibility children (ES 1.8.9: one element per row, labelled and with
-    /// the row's actions); AppKit's own row proxies would expose only cell views, which these tables do not use.
-    package override func accessibilityChildren() -> [Any]? {
-        loadedRowViews()
-    }
-
-    /// The row views AppKit has loaded, in row order.
-    private func loadedRowViews() -> [Any] {
-        var views: [Int: NSTableRowView] = [:]
-        enumerateAvailableRowViews { view, row in
-            views[row] = view
-        }
-        return views.keys.sorted().compactMap { views[$0] }
-    }
+    // No `accessibilityChildren` override: AppKit serves a table's rows to VoiceOver as rows of its own, each holding
+    // the row view as its cell, which reads through its `RowPressTarget`. A table that answered its row views as its
+    // children read as an empty table out of process (`AccessibilityAudit` walks tables as AppKit serves them).
 
     /// Up and Down step through rows and section headers, Left collapses the focused section and Right expands it,
     /// Return opens the row or toggles the header under the cursor; every other key is the table's.

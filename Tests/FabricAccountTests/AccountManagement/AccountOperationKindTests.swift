@@ -162,6 +162,33 @@ struct AccountOperationKindTests {
         #expect(rejectedToken == .classified(.credentialsRejected))
     }
 
+    /// A device deletion the server accepts while its `GET /devices` keeps listing the device (a slow server, a proxy
+    /// serving a cached list) is sent once and ends `notConfirmed`: it is not sent again for as long as the list lags,
+    /// and a list that no longer names the device confirms it.
+    @Test func deletionWhoseDeviceStaysListedIsSentOnceAndEndsNotConfirmed() async throws {
+        // Arrange
+        let old = try DeviceId("OLDDEVICE")
+        let stillListed = GetDevicesResponse(devices: [ClientDevice(deviceId: old), ClientDevice(deviceId: try DeviceId("THISMAC"))])
+        let lagging = try OperationKindFixture.make()
+        lagging.sender.script(.deleteDevices, .value(JSONObject()), times: 4)
+        lagging.sender.script(.getDevices, .value(stillListed), times: 4)
+        let prompt = try OperationKindFixture.make()
+        prompt.sender.script(.deleteDevices, .value(JSONObject()))
+        prompt.sender.script(.getDevices, .value(GetDevicesResponse(devices: [ClientDevice(deviceId: try DeviceId("THISMAC"))])))
+        let payload = AccountOperationPayload(DeleteDevicesOperation(devices: [old]))
+
+        // Act
+        let laggingEnd = try await lagging.sendToEnd(payload, through: AccountOperationKind<DeleteDevicesOperation>(context: lagging.context))
+        let promptEnd = try await prompt.sendToEnd(payload, through: AccountOperationKind<DeleteDevicesOperation>(context: prompt.context))
+
+        // Assert
+        #expect(laggingEnd == .failed(.notConfirmed))
+        #expect(lagging.sender.requests(.deleteDevices).count == 1)
+        #expect(lagging.sender.requests(.getDevices).count == 1)
+        #expect(promptEnd == .succeeded)
+        #expect(TerminalReason.notConfirmed.jsonValue() == ["notConfirmed"])
+    }
+
     /// A password change the server's own policy refuses with `M_WEAK_PASSWORD` fails with that code, which the
     /// change's typed failure names as `weakPassword`; every other end keeps the intent's terminal reason.
     @Test func serverWeakPasswordRefusalOfAPasswordChangeIsItsOwnFailure() async throws {

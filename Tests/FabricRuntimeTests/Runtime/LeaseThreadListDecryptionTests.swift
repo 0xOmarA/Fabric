@@ -30,6 +30,7 @@ struct LeaseThreadListDecryptionTests {
         let unit = try await RuntimeUnit.make(role: .app, time: time.timeSource)
         let account = try await unit.signIn()
         try await unit.writeAsOwner(of: account.key) { txn throws(StoreFailure) in try txn.setLifecycle(.initialized) }
+        try await unit.installCrossSignedOwnDevice(of: account.userId, account: account.key)
         let runtime = try unit.processRuntime()
         let recorder = OwnershipRecorder(runtime.coordinator, account: account.key)
         let running = time.activity.root("test.runtime") { await runtime.run() }
@@ -53,7 +54,7 @@ struct LeaseThreadListDecryptionTests {
         #expect(requests == 1)
         #expect(page == ThreadListPage(roots: [thread.root], next: nil))
         #expect(stored.placement == .unplaced)
-        #expect(stored.reason == .keyNotYetReceived)
+        #expect(stored.reason == .askingOtherDevices(.keyNotYetReceived))
         #expect(stored.latestReply == thread.reply)
         #expect(ledger == KeyRequestLedgerReading(rows: 1, session: .openedAndNotSent))
     }

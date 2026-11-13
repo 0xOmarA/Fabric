@@ -495,6 +495,109 @@ def heic(t: Row, source_png: Path, out: Path) -> Optional[str]:
     return None
 
 
+# MARK: A planted location in a video and a recording
+
+PLANTED_ISO6709 = "+51.4780+013.4092+432.100/"
+# What a video's or a recording's location looks like in its bytes: QuickTime's user-data atom, 3GPP's box, the
+# metadata key, the position's text and the planted place.
+MOVIE_LOCATION_MARKS = {"©xyz": b"\xa9xyz", "loci": b"loci", "ISO6709 key": b"ISO6709", "location key": b"quicktime.location",
+                        "position": PLANTED_ISO6709[:8].encode(), "place": PLANTED_PLACE["City"].encode()}
+MOVIE_FRAME = b"\x80" * (16 * 16 * 2)
+
+
+SUBTITLE_TEXT = f"GPS 51.4780 N 13.4092 E {PLANTED_PLACE['City']}".encode()
+
+
+def planted_movie(subtitles: bool = False, metadata: bool = True) -> bytes:
+    """A QuickTime movie of four uncompressed 16x16 frames (AVFoundation reads one video track; it renders no poster
+    from them), its location planted as an iPhone writes it: udta/©xyz, and the mdta items
+    com.apple.quicktime.location.ISO6709 and com.apple.quicktime.location.name (left out without `metadata`). With
+    `subtitles`, a second track (`sbtl`, `tx3g`) whose one subtitle names the position and the place, where drones write
+    their GPS. Written without a media library."""
+    be32 = lambda v: struct.pack(">I", v)
+    be16 = lambda v: struct.pack(">H", v)
+    box = lambda kind, content: be32(len(content) + 8) + kind + content
+    full = lambda kind, content: box(kind, b"\0\0\0\0" + content)
+    w = h = 16
+    frames, timescale, dur = 4, 600, 150
+    ftyp = box(b"ftyp", b"qt  " + be32(0) + b"qt  ")
+    subtitle = struct.pack(">H", len(SUBTITLE_TEXT)) + SUBTITLE_TEXT if subtitles else b""
+    mdat = box(b"mdat", MOVIE_FRAME * frames + subtitle)
+    matrix = b"".join(be32(v) for v in (0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x40000000))
+    mvhd = full(b"mvhd", be32(0) * 2 + be32(timescale) + be32(frames * dur) + be32(0x10000) + be16(0x100) + b"\0" * 10
+                + matrix + b"\0" * 24 + be32(2))
+    tkhd = full(b"tkhd", be32(0) * 2 + be32(1) + be32(0) + be32(frames * dur) + b"\0" * 16 + matrix + be32(w << 16)
+                + be32(h << 16))
+    mdhd = full(b"mdhd", be32(0) * 2 + be32(timescale) + be32(frames * dur) + be16(0x55C4) + be16(0))
+    hdlr = full(b"hdlr", be32(0) + b"vide" + b"\0" * 13)
+    vmhd = box(b"vmhd", b"\0\0\0\1" + b"\0" * 8)
+    dinf = box(b"dinf", full(b"dref", be32(1) + box(b"url ", b"\0\0\0\1")))
+    entry = box(b"2vuy", b"\0" * 6 + be16(1) + b"\0" * 16 + be16(w) + be16(h) + be32(0x480000) * 2 + be32(0) + be16(1)
+                + b"\0" * 32 + be16(24) + be16(0xFFFF))
+    stbl = box(b"stbl", full(b"stsd", be32(1) + entry) + full(b"stts", be32(1) + be32(frames) + be32(dur))
+               + full(b"stsc", be32(1) + be32(1) + be32(frames) + be32(1)) + full(b"stsz", be32(len(MOVIE_FRAME)) + be32(frames))
+               + full(b"stco", be32(1) + be32(len(ftyp) + 8)))
+    trak = box(b"trak", tkhd + box(b"mdia", mdhd + hdlr + box(b"minf", vmhd + dinf + stbl)))
+    if subtitles:
+        text_entry = box(b"tx3g", b"\0" * 6 + be16(1) + b"\0" * 30 + box(b"ftab", be16(1) + be16(1) + b"\x05Arial"))
+        text_stbl = box(b"stbl", full(b"stsd", be32(1) + text_entry) + full(b"stts", be32(1) + be32(1) + be32(frames * dur))
+                        + full(b"stsc", be32(1) + be32(1) + be32(1) + be32(1)) + full(b"stsz", be32(len(subtitle)) + be32(1))
+                        + full(b"stco", be32(1) + be32(len(ftyp) + 8 + len(MOVIE_FRAME) * frames)))
+        text_tkhd = full(b"tkhd", be32(0) * 2 + be32(2) + be32(0) + be32(frames * dur) + b"\0" * 16 + matrix + be32(0) + be32(0))
+        trak += box(b"trak", text_tkhd + box(b"mdia", mdhd + full(b"hdlr", be32(0) + b"sbtl" + b"\0" * 13)
+                                             + box(b"minf", box(b"nmhd", b"\0" * 4) + dinf + text_stbl)))
+    position = PLANTED_ISO6709.encode()
+    keys = [b"com.apple.quicktime.location.ISO6709", b"com.apple.quicktime.location.name"]
+    keys_box = full(b"keys", be32(len(keys)) + b"".join(be32(len(k) + 8) + b"mdta" + k for k in keys))
+    ilst = box(b"ilst", box(be32(1), box(b"data", be32(1) + be32(0) + position))
+               + box(be32(2), box(b"data", be32(1) + be32(0) + PLANTED_PLACE["City"].encode())))
+    udta = box(b"udta", box(b"\xa9xyz", be16(len(position)) + be16(0x15C7) + position))
+    meta = box(b"meta", full(b"hdlr", be32(0) + b"mdta" + b"\0" * 13) + keys_box + ilst)
+    return ftyp + mdat + box(b"moov", mvhd + trak + (udta + meta if metadata else b""))
+
+
+def silent_wave(seconds: float = 0.5, rate: int = 8000) -> bytes:
+    """A mono 16-bit PCM WAVE file of silence."""
+    data = b"\0\0" * int(seconds * rate)
+    fmt = struct.pack("<HHIIHH", 1, 1, rate, rate * 2, 2, 16)
+    body = b"WAVE" + b"fmt " + struct.pack("<I", len(fmt)) + fmt + b"data" + struct.pack("<I", len(data)) + data
+    return b"RIFF" + struct.pack("<I", len(body)) + body
+
+
+MAKE_M4A = """import AVFoundation
+let a = CommandLine.arguments
+guard a.count == 4, let session = AVAssetExportSession(asset: AVURLAsset(url: URL(fileURLWithPath: a[1])),
+    presetName: AVAssetExportPresetAppleM4A) else { exit(2) }
+let item = AVMutableMetadataItem()
+item.identifier = .quickTimeUserDataLocationISO6709
+item.value = a[3] as NSString
+session.metadata = [item]
+let done = DispatchSemaphore(value: 0)
+var status: Int32 = 1
+Task { do { try await session.export(to: URL(fileURLWithPath: a[2]), as: .m4a); status = 0 } catch { status = 1 }; done.signal() }
+done.wait()
+exit(status)
+"""
+
+
+def planted_memo(t: Row, out: Path) -> Optional[str]:
+    """Writes at `out` an .m4a (AAC) of half a second of silence carrying the planted position in 3GPP's loci, as a
+    voice memo does, by AVFoundation's own export; None when made, else why not."""
+    script, wave = t.folder / "make_m4a.swift", t.folder / "memo-source.wav"
+    script.write_text(MAKE_M4A)
+    wave.write_bytes(silent_wave())
+    made = subprocess.run(["/usr/bin/xcrun", "swift", str(script), str(wave), str(out), PLANTED_ISO6709],
+                          capture_output=True, text=True, timeout=300)
+    if made.returncode != 0 or not out.exists():
+        return f"the export answered {made.returncode}: {made.stderr.strip()[-160:]}"
+    return None
+
+
+def movie_location_traces(data: bytes) -> List[str]:
+    """Every mark of the planted location in a video's or a recording's bytes."""
+    return [name for name, mark in MOVIE_LOCATION_MARKS.items() if mark in data]
+
+
 def sips_pixels(t: Row, data: bytes, name: str) -> bytes:
     """`data` (a picture this check cannot decode, a HEIC) decoded to PNG by Apple's sips, for the pixel comparison."""
     source, target = t.folder / f"sips-{secrets.token_hex(3)}-{name}", t.folder / f"sips-{secrets.token_hex(3)}.png"
@@ -837,7 +940,25 @@ def check_sent(t: Row, app: kit.App, nio: NioPeer, bob: matrix.User, alice: matr
         else:
             plain = nio_decrypt(served, encrypted)
             (t.folder / f"received-{body}").write_bytes(plain)
-            if expect == "file":
+            if expect in ("video", "recording"):
+                left = movie_location_traces(plain)
+                read = exiftool_location(t, plain, body)
+                if read:
+                    left.append(f"exiftool reads {read}")
+                wanted = "m.video" if expect == "video" else "m.audio"
+                if msgtype != wanted:
+                    problems.append(f"Mac -> nio: “{body}” was sent as {msgtype}, not {wanted}")
+                if left:
+                    problems.append(f"Mac -> nio: LOCATION LEFT in the {expect} “{body}” nio decrypted: {left} "
+                                    f"(kept as received-{body})")
+                else:
+                    samples = (" with its four frames byte for byte" if expect == "video" and MOVIE_FRAME * 4 in plain
+                               else "")
+                    found.append(f"nio decrypts {len(served)} B of ciphertext to {len(plain)} B (the original "
+                                 f"{len(original)} B, which carried {movie_location_traces(original)}) that carry no "
+                                 f"trace of the planted position or place{samples}" + (
+                                     "" if read is not None else " (exiftool absent: the row's own scan alone)"))
+            elif expect == "file":
                 if plain == original:
                     found.append(f"the server serves {len(served)} B of ciphertext that nio decrypts to the original, "
                                  f"byte for byte" + (" (its planted location kept, as a file must)"
@@ -893,6 +1014,23 @@ def check_sent(t: Row, app: kit.App, nio: NioPeer, bob: matrix.User, alice: matr
     return encrypted.get("key", {}).get("k")
 
 
+REFUSED_VIDEO = "Fabric can't check this kind of video for location details yet, so it wasn't sent."
+
+
+def check_refused(t: Row, app: kit.App, name: str, problems: List[str]) -> None:
+    """After Send with the video `name` attached: the window says, in a sheet, that it was not sent and why, and its OK
+    closes the sheet."""
+    try:
+        t.wait(f"the sheet saying “{REFUSED_VIDEO}”", lambda: any(REFUSED_VIDEO in text for text in app.texts()), 60)
+        app.press("role=AXButton;exact=OK")
+        t.wait("the sheet to close", lambda: not any(REFUSED_VIDEO in text for text in app.texts()), 30)
+        t.note(f"Mac -> nio: Send with the subtitled video “{name}” attached: the window said “{REFUSED_VIDEO}” and its "
+               f"OK closed the sheet")
+    except Fail as failure:
+        keep_tree(t, app, "after-refused-video")
+        problems.append(f"Mac -> nio: the subtitled video “{name}”: {failure}")
+
+
 # MARK: The row
 
 
@@ -928,6 +1066,12 @@ def c3(t: Row) -> None:
     heic_problem = heic(t, plain_png, my_heic)
     my_photo_as_file = folder / f"mac-photo-as-file-{tag}.jpg"
     my_photo_as_file.write_bytes(my_photo.read_bytes())
+    my_video = folder / f"mac-video-{tag}.mov"
+    my_video.write_bytes(planted_movie())
+    my_subtitled = folder / f"mac-drone-{tag}.mov"
+    my_subtitled.write_bytes(planted_movie(subtitles=True, metadata=False))
+    my_memo = folder / f"mac-memo-{tag}.m4a"
+    memo_problem = planted_memo(t, my_memo)
     my_file = folder / f"mac-notes-{tag}.txt"
     my_file.write_bytes(f"notes from the Mac {secrets.token_hex(16)}\n".encode() * 64)
 
@@ -1047,6 +1191,12 @@ def c3(t: Row) -> None:
     sends = [(my_picture, "Photos…", "picture"), (my_photo, "Photos…", "picture")]
     sends += [(my_heic, "Photos…", "picture")] if heic_problem is None else []
     sends += [(my_photo_as_file, "Files…", "picture"), (my_file, "Files…", "file")]
+    # A video and a voice memo with a planted location (the lead, 2026-11-13): each goes out without it, or not at all.
+    sends += [(my_video, "Files…", "video")] + ([(my_memo, "Files…", "recording")] if memo_problem is None else [])
+    # A video whose subtitle track names the position (as drones write it): the check cannot read a subtitle track, so
+    # the app refuses it and says why; nothing reaches nio (the lead, 2026-11-13).
+    sends += [(my_subtitled, "Files…", "refused video")]
+    refused: List[str] = []
     for path, item, expect in sends:
         t.choose_files(path)
         try:
@@ -1055,12 +1205,26 @@ def c3(t: Row) -> None:
         except Fail as failure:
             problems.append(f"Mac -> nio: Add › {item} with “{path.name}” chosen: {failure}")
             continue
+        if expect == "refused video":
+            check_refused(t, app, path.name, problems)
+            refused.append(path.name)
+            continue
         sent_keys.append(check_sent(t, app, nio, bob, alice, room, path.name, path.read_bytes(), expect, problems))
     sent_keys = [k for k in sent_keys if k]
+    if refused:
+        nio.sync()
+        arrived = [m.get("body") for m in nio.messages(room) if m.get("sender") == alice.user_id and m.get("body") in refused]
+        if arrived:
+            problems.append(f"Mac -> nio: LOCATION LEFT: the refused {arrived} reached nio")
+        else:
+            t.note(f"Mac -> nio: nio holds no message named {refused} after every later send arrived: nothing of it was "
+                   f"uploaded")
     t.note("waiting: the original bytes of a picture, location and all, through an explicit Send as File choice on the "
            "attachment (it exists today only for long pasted text)")
     if heic_problem:
         t.note(f"not checked: a HEIC picture ({heic_problem})")
+    if memo_problem:
+        problems.append(f"Mac -> nio: the planted voice memo could not be made ({memo_problem})")
 
     entries = t.log(f"processID == {app.pid}")
     secrets_seen = [alice.password, long_text[:40], peer_file.read_text()[:40],

@@ -33,6 +33,62 @@ package enum OutgoingPhase: Sendable, Equatable {
     case blocked(SendBlock)
     /// Definitive failure with the reason; retry offered when meaningful.
     case failed(SendFailure)
+    /// The user cancelled the item after a file of it had reached the server, or may have: the message was never sent,
+    /// and the row stays as the window's notice of what the server kept until the user dismisses it
+    /// (`QueueEditing.cancel`). It has no intent: nothing of it runs any more.
+    case withdrawn(LeftUpload)
+}
+
+/// What the server kept of an item the user cancelled too late to stop its upload (`OutgoingPhase.withdrawn`). The
+/// content repository has no endpoint a client may delete media with, so the app says so rather than pretending the
+/// cancel undid it.
+package struct LeftUpload: Sendable, Hashable, JSONCodable {
+    /// Which part reached the server, and how sure the app is.
+    package let reach: UploadReach
+    /// Whether what reached it is ciphertext whose key was never sent.
+    package let protection: LeftProtection
+
+    /// A record from its parts.
+    package init(reach: UploadReach, protection: LeftProtection) {
+        self.reach = reach
+        self.protection = protection
+    }
+
+    /// Decodes `{"reach", "protection"}`.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        guard let reach = UploadReach(rawValue: try json.decode(String.self, at: "reach")),
+            let protection = LeftProtection(rawValue: try json.decode(String.self, at: "protection"))
+        else {
+            throw SendText.violation("sync.send.leftUpload")
+        }
+        self.reach = reach
+        self.protection = protection
+    }
+
+    /// Encodes `{"reach", "protection"}`.
+    package func jsonValue() -> JSONValue {
+        ["reach": .string(reach.rawValue), "protection": .string(protection.rawValue)]
+    }
+}
+
+/// Which part of a cancelled item the server holds.
+package enum UploadReach: String, Sendable, Hashable {
+    /// The server answered the file's upload: it holds the file.
+    case file
+    /// Every byte of the file was handed to the connection and the server had not answered when the request was
+    /// closed: it may hold the file, and nothing the client can ask tells.
+    case possiblyFile
+    /// The server holds the thumbnail (a smaller copy of the picture or the video's first frame); the file's upload was
+    /// stopped in time.
+    case previewOnly
+}
+
+/// What the server can do with a part it kept.
+package enum LeftProtection: String, Sendable, Hashable {
+    /// Ciphertext of an encrypted room: its key lives only in the event, which was never sent.
+    case encrypted
+    /// The file as it is (a room confirmed unencrypted): readable by whoever learns its address, which no event gave.
+    case readable
 }
 
 /// What a waiting send needs (DC 12.3).
@@ -45,8 +101,12 @@ package enum Prerequisite: Sendable, Hashable, JSONCodable {
     case completeMembership
     /// A target outgoing item must be sent first.
     case targetSent(TransactionId)
-    /// Key shares to recipients must finish (EI).
+    /// Key shares to recipients must finish (EI): device lists queried, Olm sessions claimed.
     case keyShares
+    /// The server must answer once, which tells its time (EI's `homeserverTimeUnknown`).
+    case serverAnswer
+    /// The identity gate must confirm this Mac's store (EI 1.7, `gateUnconfirmed`).
+    case identityCheck
     /// EI's custody mirror must be writable (EI 1.7): an encrypted send waits here, unfrozen and editable,
     /// while the login keychain is locked.
     case custodyMirrorWritable
@@ -59,6 +119,8 @@ package enum Prerequisite: Sendable, Hashable, JSONCodable {
         case "completeMembership": self = .completeMembership
         case "targetSent": self = .targetSent(try json.decode(TransactionId.self, at: "target"))
         case "keyShares": self = .keyShares
+        case "serverAnswer": self = .serverAnswer
+        case "identityCheck": self = .identityCheck
         case "custodyMirrorWritable": self = .custodyMirrorWritable
         default: throw SendText.violation("sync.send.prerequisite")
         }
@@ -72,6 +134,8 @@ package enum Prerequisite: Sendable, Hashable, JSONCodable {
         case .completeMembership: ["need": "completeMembership"]
         case .targetSent(let target): ["need": "targetSent", "target": target.jsonValue()]
         case .keyShares: ["need": "keyShares"]
+        case .serverAnswer: ["need": "serverAnswer"]
+        case .identityCheck: ["need": "identityCheck"]
         case .custodyMirrorWritable: ["need": "custodyMirrorWritable"]
         }
     }
@@ -126,6 +190,12 @@ package enum SendFailure: Sendable, Hashable, JSONCodable {
     /// (`RetryProfile.roomSend`, `instant_messaging.md` "Recommendations when sending messages"): the message is unsent
     /// and the user may send it again.
     case noAnswer
+    /// An encrypted send never left this Mac: no answer of the server told its time within the bound (EI's
+    /// `ShareFailure.serverNotAnswering`). The user may send it again.
+    case serverNotAnswering
+    /// An encrypted send never left this Mac: the identity gate did not confirm this Mac's store within the bound
+    /// (EI's `ShareFailure.identityUnconfirmed`). The user may send it again.
+    case identityUnconfirmed
     /// The room is encrypted with an algorithm Fabric does not implement: never sent in clear (C62).
     case encryptionUnsupported(algorithm: String)
     /// The user is not (or no longer) a member who may send in the room.
@@ -144,7 +214,7 @@ package enum SendFailure: Sendable, Hashable, JSONCodable {
         switch reason {
         case .rejected(let code): .rejected(code)
         case .gaveUp: .noAnswer
-        case .localFault, .cancelled, .concurrentEditing, .preconditionFailed, .notPermittedByServer: .localFault
+        case .localFault, .cancelled, .concurrentEditing, .preconditionFailed, .notPermittedByServer, .notConfirmed: .localFault
         }
     }
 
@@ -153,6 +223,8 @@ package enum SendFailure: Sendable, Hashable, JSONCodable {
         switch try json.decode(String.self, at: "failure") {
         case "rejected": self = Self.rejection(code: try json.decode(ErrorCode.self, at: "code"), members: json)
         case "noAnswer": self = .noAnswer
+        case "serverNotAnswering": self = .serverNotAnswering
+        case "identityUnconfirmed": self = .identityUnconfirmed
         case "encryptionUnsupported": self = .encryptionUnsupported(algorithm: try json.decode(String.self, at: "algorithm"))
         case "notJoined": self = .notJoined
         case "attachmentUnreadable": self = .attachmentUnreadable
@@ -169,6 +241,8 @@ package enum SendFailure: Sendable, Hashable, JSONCodable {
         case .userLimited(let limit): Self.rejection(Self.userLimitCode, members: limit.jsonMembers)
         case .resourceLimited(let limit): Self.rejection(Self.resourceLimitCode, members: limit.jsonMembers)
         case .noAnswer: ["failure": "noAnswer"]
+        case .serverNotAnswering: ["failure": "serverNotAnswering"]
+        case .identityUnconfirmed: ["failure": "identityUnconfirmed"]
         case .encryptionUnsupported(let algorithm): ["failure": "encryptionUnsupported", "algorithm": .string(algorithm)]
         case .notJoined: ["failure": "notJoined"]
         case .attachmentUnreadable: ["failure": "attachmentUnreadable"]
@@ -238,6 +312,8 @@ struct PhaseColumns: Sendable, Equatable {
             self.init(code: .blocked, progress: nil, detail: SendText.compact(block.jsonValue()), event: nil)
         case .failed(let failure):
             self.init(code: .failed, progress: nil, detail: SendText.compact(failure.jsonValue()), event: nil)
+        case .withdrawn(let left):
+            self.init(code: .withdrawn, progress: nil, detail: SendText.compact(left.jsonValue()), event: nil)
         }
     }
 
@@ -265,6 +341,7 @@ struct PhaseColumns: Sendable, Equatable {
                 return .sent(event)
             case .blocked: return .blocked(try SendBlock(json: try Self.detailView(detail)))
             case .failed: return .failed(try SendFailure(json: try Self.detailView(detail)))
+            case .withdrawn: return .withdrawn(try LeftUpload(json: try Self.detailView(detail)))
             }
         } catch {
             throw .corruptRow(RowLocation(module: .sync, column: "outgoing.failure", defect: .undecodableJSON))

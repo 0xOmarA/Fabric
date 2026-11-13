@@ -1,4 +1,6 @@
+internal import FabricAccount
 internal import FabricCore
+internal import FabricMedia
 internal import AppKit
 internal import FabricStrings
 internal import Foundation
@@ -11,6 +13,18 @@ nonisolated package enum LocalPaneCopy {
     package static let textSize = "Text size"
     /// Its description.
     package static let textSizeDescription = "Message text in conversations and threads."
+    /// Link previews.
+    package static var linkPreviews: String { L10n.settingsLinkPreviews() }
+    /// "Show link previews".
+    package static var showLinkPreviews: String { L10n.settingsShowLinkPreviews() }
+    /// Its help.
+    package static var showLinkPreviewsHelp: String { L10n.settingsShowLinkPreviewsHelp() }
+    /// "Also in encrypted conversations".
+    package static var encryptedLinkPreviews: String { L10n.settingsEncryptedLinkPreviews() }
+    /// Its help.
+    package static var encryptedLinkPreviewsHelp: String { L10n.settingsEncryptedLinkPreviewsHelp() }
+    /// The line in place of the rows when no account's server offers previews.
+    package static var linkPreviewsNotOffered: String { L10n.settingsLinkPreviewsNotOffered() }
     /// Media.
     package static var media: String { L10n.settingsMedia() }
     /// The download limit's label.
@@ -105,8 +119,11 @@ struct AppearancePane: View {
     }
 }
 
-/// Settings › Messages & Media (3.24.7): media. Read receipts, link previews and joins and leaves are left out until the
-/// app follows them.
+/// Settings › Messages & Media (3.24.7): link previews and media, where Slack keeps its preview settings (Messages &
+/// media › Inline media & links). "Show link previews" is on by default; its dependent "Also in encrypted conversations"
+/// is off by default and says what turning it on shares. The rows give way to one line when every signed-in account is
+/// a guest (a guest never previews, ES 1.4.7) or every full account's server is known to offer no previews: never a
+/// control nothing can honour. Read receipts and joins and leaves are left out until the app follows them.
 struct MessagesAndMediaPane: View {
     /// The app-wide rows.
     let model: SettingsLocalModel
@@ -115,6 +132,25 @@ struct MessagesAndMediaPane: View {
     var body: some View {
         let values = model.values
         VStack(alignment: .leading, spacing: 0) {
+            PrefsSection(LocalPaneCopy.linkPreviews) {
+                switch model.facts.linkPreviews {
+                case .offered:
+                    PrefsCheckboxRow(
+                        LocalPaneCopy.showLinkPreviews, help: LocalPaneCopy.showLinkPreviewsHelp,
+                        isOn: Binding(get: { model.values.linkPreviews.shown == .on }, set: { on in model.change { $0.linkPreviews.shown = on ? .on : .off } }))
+                    PrefsCheckboxRow(
+                        LocalPaneCopy.encryptedLinkPreviews, help: LocalPaneCopy.encryptedLinkPreviewsHelp,
+                        isOn: Binding(
+                            get: { model.values.linkPreviews.inEncryptedRooms == .on },
+                            set: { on in model.change { $0.linkPreviews.inEncryptedRooms = on ? .on : .off } }),
+                        placement: .dependent(parent: values.linkPreviews.shown == .on ? .on : .off))
+                case .guestsOnly:
+                    PrefsText(GuestCopy.needsFullAccount(.linkPreviews), role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                case .notOfferedByServer:
+                    PrefsText(LocalPaneCopy.linkPreviewsNotOffered, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
+                }
+            }
+            PrefsSectionDivider()
             PrefsSection(LocalPaneCopy.media) {
                 PrefsPopUpRow(
                     LocalPaneCopy.downloadLabel, items: LocalPaneCopy.limits,
