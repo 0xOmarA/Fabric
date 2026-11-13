@@ -9,9 +9,9 @@ import Testing
 /// have held 2 s, shown facts stay at least 5 s, and facts that come and go sooner never show.
 struct DeliveryNoticeHoldTests {
     /// Catching up on a slow link.
-    static let catchingUp = DeliveryNoticeFacts(delivery: .catchingUp(.slowLink), problems: [], catchingUp: .slowLink)
+    static let catchingUp = DeliveryNoticeFacts(health: .catchingUp(.slowLink), delivery: .catchingUp(.slowLink), problems: [], catchingUp: .slowLink)
     /// Sync stalled.
-    static let stalled = DeliveryNoticeFacts(delivery: .degraded(.syncStalled), problems: [.syncStalled], catchingUp: nil)
+    static let stalled = DeliveryNoticeFacts(health: .degraded(.syncStalled), delivery: .degraded(.syncStalled), problems: [.syncStalled], catchingUp: nil)
 
     /// The owner's flip-flop: 428 times the health turns to catching up and back 1 ms later, at intervals from 0.13 s
     /// to 30 s as his answers came; with the hold woken at every instant it names, nothing is ever shown.

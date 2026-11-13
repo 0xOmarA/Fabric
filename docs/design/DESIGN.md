@@ -14548,11 +14548,14 @@ shell:
 - Delivery facts are held before they are drawn: the window shows the health board's facts (the delivery health,
   every problem beside it, the catch-up) only once they have held for 2 s, and keeps what it shows at least 5 s
   before other facts replace it, nothing included (`DeliveryNoticeHold`). The card, the footer's lines, the
-  notifications banner along the window's foot and the card's announcement (3.20.7) all follow the held facts, so a
-  status line never appears for a frame and VoiceOver is never told of a fact that came and went: on the owner's
-  account the delivery health flipped to catching up and back within a millisecond hundreds of times an hour
-  (2026-11-13), and the window drew each flip (`aHealthThatFlipsAndFlipsBackDrawsNothingAndAnnouncesNothing`,
-  `aProblemThatFlipsAndFlipsBackShowsNoCardAndAnnouncesNothing`, `aCatchUpThatHoldsShowsItsLineAfterTwoSecondsAndKeepsItFive`).
+  notifications banner along the window's foot, the card's announcement (3.20.7) and the sentence of Settings ›
+  Notifications all follow the held facts, so a status line never appears for a frame, VoiceOver is never told of a
+  fact that came and went and the pane neither rewords nor rereads itself for one: on the owner's account the delivery
+  health flipped to catching up and back within a millisecond hundreds of times an hour (2026-11-13), and the window
+  drew each flip (`aHealthThatFlipsAndFlipsBackDrawsNothingAndAnnouncesNothing`,
+  `aProblemThatFlipsAndFlipsBackShowsNoCardAndAnnouncesNothing`, `aCatchUpThatHoldsShowsItsLineAfterTwoSecondsAndKeepsItFive`,
+  `theNotificationsPaneSaysOnlyAHealthThatHolds`). The quit sheet alone reads the board as it stands when the user
+  quits, since it decides on what quitting would stop.
   The offline card and line keep their own 3 s grace, and session, identity and server facts are not held.
 
 Banners and footer lines are content. They are never glass, never toasts and never float over messages. Check:

@@ -369,11 +369,27 @@ package final class AccountSettings {
         followNotifications(facts: notificationFacts)
     }
 
-    /// The account's notification facts (the pane's snapshot and the quit sheet's concern).
+    /// The account's notification facts for the pane: its delivery health is the one the window holds once the session
+    /// linked its health banner (`followHeldHealth(of:)`), the board's before.
     package var notificationFacts: NotificationFacts {
-        NotificationFacts(
+        let health: NotificationHealthSource =
+            if let banner = heldHealthSource {
+                .held { [weak banner] in await MainActor.run { banner?.heldHealth ?? .healthy } }
+            } else {
+                .board
+            }
+        return NotificationFacts(
             user: surface.account.userId, account: surface.key, readers: surface.readers, board: context.environment.board,
-            preferences: context.preferences, agent: context.agent)
+            preferences: context.preferences, agent: context.agent, health: health)
+    }
+
+    /// The session's health banner, whose held delivery health the notifications pane says (`DeliveryNoticeHold`).
+    private weak var heldHealthSource: AccountHealthBanner?
+
+    /// Says the delivery health `banner` holds in the notifications pane, and re-reads the pane's facts when it changes,
+    /// never at the board's every change: a health that came and went changes no sentence and causes no read.
+    package func followHeldHealth(of banner: AccountHealthBanner) {
+        heldHealthSource = banner
     }
 
     /// Settings › Security's overview (identity, recovery, flows), shared with the identity banner.
@@ -399,8 +415,9 @@ package final class AccountSettings {
         return model
     }
 
-    /// Reads the notification facts now and at every commit of the account's feed, every health change of the account and
-    /// every change of the agent's state; the first read builds the pane's model, later ones update it.
+    /// Reads the notification facts now and at every commit of the account's feed, every change of the delivery health
+    /// the window holds (the board's every change while no banner is linked) and every change of the agent's state; the
+    /// first read builds the pane's model, later ones update it.
     private func followNotifications(facts: NotificationFacts) {
         let feed = surface.feed
         let board = context.environment.board
@@ -410,7 +427,6 @@ package final class AccountSettings {
             user: surface.account.userId, readers: surface.readers, commands: surface.commands, owner: surface.owner,
             preferences: context.preferences)
         let commits = feed.subscribeToEveryCommit()
-        let health = board.changes()
         let agents = agent.changes()
         let wake = WakeStream()
         tasks.spawn {
@@ -418,9 +434,14 @@ package final class AccountSettings {
                 wake.notify()
             }
         }
-        tasks.spawn {
-            for await snapshot in health where snapshot.account == account {
-                wake.notify()
+        if let banner = heldHealthSource {
+            banner.heldHealthChanged = { wake.notify() }
+        } else {
+            let health = board.changes()
+            tasks.spawn {
+                for await snapshot in health where snapshot.account == account {
+                    wake.notify()
+                }
             }
         }
         tasks.spawn {

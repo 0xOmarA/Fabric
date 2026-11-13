@@ -125,6 +125,56 @@ struct HealthCompositionTests {
         #expect(announced.isEmpty)
     }
 
+    /// Settings › Notifications says the delivery health the window holds, not the board's latest reading (DESIGN.md
+    /// 3.20.1): the session's problem coming and going within a millisecond, 20 times, never changes the pane's
+    /// sentence and makes it read its facts not once while it comes and goes (reads between the flips are the account's
+    /// own work as the clock moves); the same problem held changes the sentence once it has held 2 s.
+    @Test func theNotificationsPaneSaysOnlyAHealthThatHolds() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let board = try #require(open.composition.process?.environment.board)
+        let key = open.account.key
+        let settings = open.session.settings
+        await open.scene.settled { settings.startNotifications() }
+        await open.scene.settle { if case .ready = settings.notifications { true } else { false } }
+        guard case .ready(let pane) = settings.notifications else {
+            Issue.record("the notifications pane did not load: \(settings.notifications)")
+            await open.close()
+            return
+        }
+        _ = await open.scene.rest()
+        let sentenceBefore = pane.state.snapshot.effective
+        var said: [EffectiveNotificationState] = []
+        var readsInFlips = 0
+
+        // Act
+        for _ in 0..<20 {
+            let readsBefore = settings.statistics.notificationReads
+            await board.report(.problem(.sessionEnded), from: .session, account: key)
+            _ = await open.scene.rest()
+            said.append(pane.state.snapshot.effective)
+            await open.scene.time.advance(by: .milliseconds(1))
+            await board.report(.clear, from: .session, account: key)
+            _ = await open.scene.rest()
+            readsInFlips += settings.statistics.notificationReads - readsBefore
+            await open.scene.time.advance(by: .seconds(3))
+            _ = await open.scene.rest()
+            said.append(pane.state.snapshot.effective)
+        }
+        await board.report(.problem(.sessionEnded), from: .session, account: key)
+        _ = await open.scene.rest()
+        await open.scene.time.advance(by: DeliveryNoticeHold.settle)
+        await open.scene.settle { pane.state.snapshot.effective == .degraded(.sessionEnded) }
+        let held = pane.state.snapshot.effective
+        await open.close()
+
+        // Assert
+        #expect(sentenceBefore != .degraded(.sessionEnded))
+        #expect(said.count == 40 && said.allSatisfy { $0 == sentenceBefore })
+        #expect(readsInFlips == 0)
+        #expect(held == .degraded(.sessionEnded))
+    }
+
     /// A catch-up that holds shows its line once it has held 2 s, and stays 5 s from then though it clears half a second
     /// later: not at 0.5 s, shown at 2 s, still shown at 5 s, gone at 7 s.
     @Test func aCatchUpThatHoldsShowsItsLineAfterTwoSecondsAndKeepsItFive() async throws {
