@@ -2121,6 +2121,15 @@
 /* Timeline row of an encrypted message sent before this Mac signed in, with no copy of its key here. */
 "timelineUndecryptableBeforeThisDevice" = "Sent before you signed in on this Mac. Verify this Mac or enter your recovery key to read it.";
 
+/* Timeline row of an encrypted message sent before this Mac signed in, on a Mac not verified yet, in an account without key storage: verifying this Mac is what can bring its key. */
+"timelineUndecryptableBeforeThisDeviceVerify" = "Sent before you signed in on this Mac. Verify this Mac to read it.";
+
+/* Timeline row of an encrypted message sent before this Mac signed in, on a verified Mac of an account with key storage: the recovery key opens the key backup. */
+"timelineUndecryptableBeforeThisDeviceRecovery" = "Sent before you signed in on this Mac. Enter your recovery key in Settings › Privacy & Security to read it.";
+
+/* Timeline row of an encrypted message sent before this Mac signed in, where nothing the user can do now would bring its key (or what would is not known yet). */
+"timelineUndecryptableBeforeThisDeviceOnly" = "Sent before you signed in on this Mac.";
+
 /* Timeline row of an encrypted message sent before the user joined. */
 "timelineUndecryptableBeforeJoin" = "Sent before you joined, so you can't read it.";
 
@@ -2151,11 +2160,17 @@
 /* Timeline row of an encrypted message whose key Fabric is asking the user's other signed-in devices for. */
 "timelineUndecryptableAsking" = "Asking your other devices for this message's key…";
 
+/* Timeline row of an encrypted message whose key Fabric is asking the user's other devices for, in an account with key storage, whose recovery key restores it at once. */
+"timelineUndecryptableAskingOrRecovery" = "Asking your other devices for this message's key… You can also enter your recovery key in Settings › Privacy & Security.";
+
 /* Timeline row of an encrypted message whose key backup copy cannot be used. */
 "timelineUndecryptableBackupUnusable" = "Your key backup's copy of this key can't be used. Enter your recovery key to try again.";
 
 /* Timeline row of an encrypted message whose key this Mac holds only from a later message on. */
-"timelineUndecryptableLaterKeyOnly" = "This Mac has the key only for later messages. Your key backup may have this one.";
+"timelineUndecryptableLaterKeyOnly" = "This Mac has the key only for later messages. Enter your recovery key in Settings › Privacy & Security to restore it from your key backup.";
+
+/* Timeline row of an encrypted message whose key this Mac holds only from a later message on, in an account without key storage. */
+"timelineUndecryptableLaterKeyOnlyBare" = "This Mac has the key only for later messages.";
 
 /* Timeline row of an encrypted message while Fabric repairs the encrypted channel with the sender's device. */
 "timelineUndecryptableRepairing" = "Fabric is repairing the secure connection with the sender's device.";
