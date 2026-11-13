@@ -42,13 +42,18 @@ package enum AgentRole {
     /// Runs the headless role until the process exits.
     @MainActor
     package static func run() -> Never {
+        let options: AgentLaunchOptions
+        do {
+            options = try AgentLaunchOptions.read(bundle: .main, environment: ProcessInfo.processInfo.environment, time: .system)
+        } catch {
+            SuiteIsolation.refuse(error)
+        }
         let application = NSApplication.shared
         application.setActivationPolicy(.prohibited)
         let composition = AgentComposition()
         let termination = TerminationSignal(feed: composition.events)
         let delegate = AgentDelegate(events: composition.events, activations: composition.activations)
         application.delegate = delegate
-        let options = AgentLaunchOptions.read(bundle: .main, environment: ProcessInfo.processInfo.environment, time: .system)
         let bound = StopBound(time: options.time, exit: ImmediateProcessExit())
         Task {
             let status = await bound.guarding(composition.events.stopRequests, in: options.time.activity) {

@@ -10,8 +10,8 @@ package import Foundation
 ///
 /// | Setting | Effect |
 /// |---------|--------|
-/// | `FABRIC_DATA_ROOT=<folder>` (environment) | the data root and cache root of the run, as the agent role reads it |
-/// | `FABRIC_KEYCHAIN_RUN=<id>` (environment) | the Keychain namespace `app.fabric.test.<id>` (EI 4.2), whose items live in the run's keychain file in the data root (`RunKeychain`), never the login keychain |
+/// | `FABRIC_DATA_ROOT=<folder>` (environment, required) | the data root and cache root of the run, as the agent role reads it; never a channel's real folder (`SuiteIsolation`) |
+/// | `FABRIC_KEYCHAIN_RUN=<id>` (environment, required) | the Keychain namespace `app.fabric.test.<id>` (EI 4.2), whose items live in the run's keychain file in the data root (`RunKeychain`), never the login keychain |
 /// | `FABRIC_APP_REPORT=<file>` (environment) | the suite report: one JSON line per launch milestone (`AppSuiteReport`) |
 /// | `--no-agent-registration` (argument, PN 4.4) | the registrar never runs, so a suite never touches the user's Login Items |
 /// | `FABRIC_AGENT_LABEL=<label>` (environment, with `FABRIC_DATA_ROOT`) | the registrar runs the agent as a launchd job of that label with its plist in the data root (`AgentJobChoice`), never the bundle's Login Items entry |
@@ -29,7 +29,7 @@ package import Foundation
 /// silent stand-ins whatever its settings (`AppDevices.silent`), because a test runs it.
 ///
 /// ```swift
-/// let options = AppLaunchOptions.read(bundle: .main, arguments: CommandLine.arguments, environment: ProcessInfo.processInfo.environment)
+/// let options = try AppLaunchOptions.read(bundle: .main, arguments: CommandLine.arguments, environment: ProcessInfo.processInfo.environment)
 /// let paths = try options.paths()
 /// ```
 nonisolated package struct AppLaunchOptions: Sendable, Equatable {
@@ -95,30 +95,34 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
 
     /// The options of a process of `bundle` started with `arguments` and `environment`: production unless the bundle
     /// was assembled for a test suite; the benchmark scenario also needs a build that compiled the benchmark arguments
-    /// in (`benchmarks`).
+    /// in (`benchmarks`). A suite bundle without a data root and keychain run of its own is refused (`SuiteIsolation`),
+    /// never put on the channel's folder or keychain items; `locations` are the channels' real folders it is compared with.
     package static func read(
-        bundle: Bundle, arguments: [String], environment: [String: String], benchmarks: BenchmarkSupport = BuildIdentity.benchmarks
-    ) -> AppLaunchOptions {
+        bundle: Bundle, arguments: [String], environment: [String: String], benchmarks: BenchmarkSupport = BuildIdentity.benchmarks,
+        locations: ChannelLocations = .user
+    ) throws(SuiteRefusal) -> AppLaunchOptions {
         guard bundle.object(forInfoDictionaryKey: suiteKey) is String else {
             return .production
         }
-        return suite(arguments: arguments, environment: environment, benchmarks: benchmarks)
+        return try suite(arguments: arguments, environment: environment, benchmarks: benchmarks, locations: locations)
     }
 
-    /// The options a suite bundle reads from `arguments` and `environment`.
-    package static func suite(arguments: [String], environment: [String: String], benchmarks: BenchmarkSupport) -> AppLaunchOptions {
+    /// The options a suite bundle reads from `arguments` and `environment`; refused without a data root and keychain run
+    /// of its own, or with a data root or benchmark root that reaches a channel's real folder under `locations`.
+    package static func suite(
+        arguments: [String], environment: [String: String], benchmarks: BenchmarkSupport, locations: ChannelLocations = .user
+    ) throws(SuiteRefusal) -> AppLaunchOptions {
+        let isolation = try SuiteIsolation.check(environment: environment, locations: locations)
         let scenario = scenario(in: arguments, benchmarks: benchmarks)
-        let root: AppDataRoot =
-            switch (scenario, environment["FABRIC_DATA_ROOT"]) {
-            case (.scenario(_, let seeded), _): .folder(seeded)
-            case (.none, .some(let path)) where path.hasPrefix("/"): .folder(URL(filePath: path, directoryHint: .isDirectory))
-            case (.none, .some), (.none, .none): .channel
-            }
-        let keychain: AppKeychainChoice =
-            switch environment["FABRIC_KEYCHAIN_RUN"] {
-            case .some(let run) where !run.isEmpty: .testRun(run)
-            case .some, .none: .channel
-            }
+        let root: AppDataRoot
+        switch scenario {
+        case .scenario(_, let seeded):
+            try SuiteIsolation.admit(seeded.path(percentEncoded: false), locations: locations)
+            root = .folder(seeded)
+        case .none:
+            root = .folder(isolation.root)
+        }
+        let keychain = AppKeychainChoice.testRun(isolation.keychainRun)
         let report: SuiteReportChoice =
             switch environment["FABRIC_APP_REPORT"] {
             case .some(let path) where path.hasPrefix("/"): .file(URL(filePath: path, directoryHint: .notDirectory))

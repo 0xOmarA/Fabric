@@ -13,6 +13,7 @@ enum ProbeProcess {
     /// settings the suite left in the results folder (`ProbeWindowScreen.adoptIntoProcess`), so a role launchd or macOS
     /// started without the run's environment makes no signposts in a quiet run either.
     static func run(_ arguments: [String]) async -> Never {
+        refuseAChannelIdentity()
         ProbeWindowScreen.adoptIntoProcess()
         let role = LaunchRole.select(arguments)
         let invocation = invocation(arguments, role: role)
@@ -46,6 +47,21 @@ enum ProbeProcess {
             OneShotRunner(
                 recorder: ProbeRecorder(bundleURL: bundle.bundleURL, role: .oneShot), bundleIdentifier: bundleIdentifier
             ).run(probe)
+        }
+    }
+
+    /// Refuses, before anything else, a probe bundle that carries a channel's identifier, marked as a test copy or not
+    /// (the probe is never the real app): the probe reads no data root, and under that identifier its background item,
+    /// notifications, keychain items and process signals would be the real app's (`SuiteIsolation.checkIdentity`). The
+    /// `platform` suite's bundle is `app.fabric.mac.platformtest`.
+    private static func refuseAChannelIdentity() {
+        guard let identifier = Bundle.main.bundleIdentifier else {
+            return
+        }
+        do {
+            try SuiteIsolation.checkIdentity(mark: .suite("platform"), bundleIdentifier: identifier)
+        } catch {
+            SuiteIsolation.refuse(error)
         }
     }
 
