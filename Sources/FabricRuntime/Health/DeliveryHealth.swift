@@ -41,7 +41,7 @@ package enum CatchUpProgress: Sendable, Equatable {
 package enum DeliveryProblem: Sendable, Equatable {
     /// Agent scope: the login item must be approved in System Settings.
     case loginItemNeedsApproval
-    /// Agent scope: registered but not running after two attempts.
+    /// Agent scope: registered but no live agent within the registrar's bound (PN 1.2.3 step 6).
     case agentNotRunning(RegistrationFailure)
     /// Agent scope: an update is installed and the app has not been opened since.
     case agentOutdated

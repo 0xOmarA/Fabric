@@ -274,7 +274,8 @@ package enum RegistrationState: Sendable, Equatable {
     case notWanted(NotWantedReason)
     /// `register()` or the unregister-register pair is in progress.
     case registering
-    /// Registered; waiting up to 10 s of awake time for a live agent of this build.
+    /// Registered; waiting for a live agent of this build: up to 30 s of awake time after a registration this pass
+    /// made, 10 s for an item found registered (step 6).
     case verifying(attempt: RegistrationAttempt)
     /// A live agent of this build runs from this bundle.
     case running(AgentInstance)
@@ -285,7 +286,8 @@ package enum RegistrationState: Sendable, Equatable {
     case serving(AgentInstance, ServingReason)
     /// The user must enable the item in System Settings (`.requiresApproval`).
     case needsApproval
-    /// Registered but no live agent of this build after two attempts.
+    /// Registered but no live agent of this build within the bound: after a registration this pass made, or after one
+    /// more unregister-register pair for an item found registered without a live agent.
     case notRunning(RegistrationFailure)
 }
 
@@ -307,9 +309,9 @@ package enum ServingReason: Sendable, Equatable {
 
 /// Which verification attempt is running.
 package enum RegistrationAttempt: Int, Sendable, Equatable {
-    /// After the first `register()` or re-registration.
+    /// The first look: after this pass's own `register()`, or at an item found registered.
     case first = 1
-    /// After one more unregister-register pair.
+    /// After one more unregister-register pair, for an item found registered with no live agent.
     case second = 2
 }
 
@@ -345,7 +347,7 @@ when both preferences say so:
 | 3 | `.notRegistered` or `.notFound`: write the stamp (own build, own bundle path), then `register()`. |
 | 4 | `.enabled` and (stamp build ≠ own build or stamp path ≠ own bundle path): write the stamp (own build, own bundle path), then `unregister()` and `register()`. The stamp is written before `register()`, so the agent launchd starts reads its own path and runs (1.2.4); an agent of another copy that reads the new stamp idles and never unregisters anything (1.2.4), so it can never race this registration. The old agent has already yielded every account because the app holds `app.lock` (1.3.3), so no lease is held while migrations run later; nothing about its notifications needs a handshake (1.8.5). |
 | 5 | `.requiresApproval`: state `needsApproval`; the banner offers `SMAppService.openSystemSettingsLoginItems()`. Re-checked on activation. |
-| 6 | Verify, at every launch whether or not step 3 or 4 ran: within 10 s of awake time (`SuspendingClock`), `agent.sqlite`'s `agent_status` shows `build_id == own` and `phase` is `running`, `servingNoAccounts` or `servingOnDemand` (a `dormant` agent never passes, and a serving agent that owns nothing costs no unregister-register pair), its `instance_id` differs from the one read before this reconcile's `register()` (when step 3 or 4 ran), and `RunningProcessProbe` confirms that pid runs this bundle's `Contents/MacOS/Fabric` with activation policy `.prohibited` (the headless role; the UI role is `.regular`), or, if `NSRunningApplication` cannot resolve the headless role (0.3 W0-12), that the pid is alive (`kill(pid, 0)`); no `LoginItems` path is ever checked. On failure: one more unregister-register pair (`attempt: .second`; the stamp already names this copy), then `notRunning(.noLiveAgent)`. |
+| 6 | Verify, at every launch whether or not step 3 or 4 ran: `agent.sqlite`'s `agent_status` shows `build_id == own` and `phase` is `running`, `servingNoAccounts` or `servingOnDemand` (a `dormant` agent never passes, and a serving agent that owns nothing costs no unregister-register pair), its `instance_id` differs from the one read before this reconcile's `register()` (when step 3 or 4 ran, during the wait's first 10 s; after that an agent still running that instance is the item's own, which `register()` left running when Service Management had it loaded while its status lagged, and is accepted), and `RunningProcessProbe` confirms the pid as this bundle's headless role (its executable `Contents/MacOS/Fabric` and its agent argument, read from the kernel; the headless role is no application `NSRunningApplication` resolves, 1.2.4); no `LoginItems` path is ever checked. After this pass's own `register()` (step 3 or 4) the agent is waited for up to 30 s of awake time (`SuspendingClock`) and the item is never removed: launchd starts a newly loaded job about 10 s late on a loaded Mac and holds a job whose agent ended less than 10 s before for its 10 s throttle (F-PN28), and the agent then needs about half a second, a few seconds while its stores open, to report `running`; 30 s covers a late start and one throttled restart. The state stays `verifying` meanwhile, which the notification pane shows as waiting for the helper and which neither the health banner nor the quit sheet names (1.10.1, 1.10.4). An item found registered (step 2 read `enabled` with this copy's stamp) is looked for 10 s; on failure one more unregister-register pair (`attempt: .second`; the stamp already names this copy), unless the agent there is healthy (this build, `launching` or live, its pid confirmed), which is kept and looked for 10 s more; the pair's agent is waited for up to 30 s. No live agent by then: `notRunning(.noLiveAgent)`; an agent that starts later posts `agentStatusChanged`, which asks for another pass. |
 | 7 | On success set `running`, or `serving(instance, .noAccounts)` when no initialised account exists and `serving(instance, .deliveryOff)` when background delivery is off (agent access on). Nothing is written: the next launch verifies again, so a stamp can never stand in for a live agent (round 3: R3-NOTIFICATIONS-01). |
 
 Every write of the preference posts `agentStatusChanged`, which makes a
@@ -2621,7 +2623,7 @@ package enum CatchUpProgress: Sendable, Equatable {
 package enum DeliveryProblem: Sendable, Equatable {
     /// Agent scope: the login item must be approved in System Settings.
     case loginItemNeedsApproval
-    /// Agent scope: registered but not running (F-PN3 class) after two attempts.
+    /// Agent scope: registered but no live agent within the registrar's bound (F-PN3 class, step 6 of 1.2.3).
     case agentNotRunning(RegistrationFailure)
     /// Agent scope: an update is installed and the app has not been opened since.
     case agentOutdated
