@@ -227,7 +227,7 @@ struct Picker {
         scan = self.tree(self.app())
         forwarded = [u for u in scan.settings["FABRIC_KEYCHAIN_RUN"].uses]
         self.assertEqual([u.place for u in forwarded], ["forwarded"], forwarded)
-        self.assertNotIn("open", [u.place for u in scan.settings["FABRIC_AGENT_LABEL"].uses])
+        self.assertNotIn("ungated", [u.place for u in scan.settings["FABRIC_AGENT_LABEL"].uses])
 
     def test_a_branch_of_a_case_built_only_on_the_suite_path_is_on_it(self) -> None:
         scan = self.tree(self.app())

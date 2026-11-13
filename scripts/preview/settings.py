@@ -233,7 +233,7 @@ def parse(path: str, raw: str) -> SourceFile:
 class Use:
     file: str
     line: int
-    place: str  # "gated", "forwarded" or "open"
+    place: str  # "gated", "forwarded" or "ungated" (off the suite path)
 
 
 @dataclass
@@ -244,7 +244,7 @@ class Setting:
 
     @property
     def open_uses(self) -> List[Use]:
-        return [u for u in self.uses if u.place == "open"]
+        return [u for u in self.uses if u.place == "ungated"]
 
     @property
     def classification(self) -> str:
@@ -549,7 +549,7 @@ class Scan:
         elif self.on_suite_path(path, offset):
             place = "gated"
         else:
-            place = "open"
+            place = "ungated"
         self.settings[name].uses.append(Use(path, line, place))
 
     def unclassified(self) -> List[str]:
