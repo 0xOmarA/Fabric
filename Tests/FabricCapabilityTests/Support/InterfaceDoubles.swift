@@ -257,6 +257,19 @@ final class RecordedSettingsPanes: SystemSettingsOpening {
     }
 }
 
+/// VoiceOver as the app's announcements see it: always running, so what the window announces is recorded whatever the
+/// Mac the test runs on has on (DESIGN.md 3.32.6: announcements go out only while VoiceOver runs).
+@MainActor
+final class VoiceOverRunning: ScreenReaderStatus {
+    /// Running.
+    var state: ScreenReaderState {
+        .running
+    }
+
+    /// VoiceOver running.
+    init() {}
+}
+
 /// Records what the window posted to VoiceOver.
 @MainActor
 final class RecordedAnnouncements: AccessibilityPosting {
@@ -270,7 +283,7 @@ final class RecordedAnnouncements: AccessibilityPosting {
     func post(_ notification: NSAccessibility.Notification, for element: any NSAccessibilityElementProtocol) {}
 
     /// Records `text`.
-    func announce(_ text: String, from element: any NSAccessibilityElementProtocol) {
+    func announce(_ text: String, priority: VoiceOverPriority, from element: any NSAccessibilityElementProtocol) {
         spoken.append(text)
     }
 }

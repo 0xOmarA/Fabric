@@ -264,9 +264,6 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The strip's two labels.
     private func buildStrip() {
         strip.identifier = NSUserInterfaceItemIdentifier("fabric.part.typing-strip")
-        typingLine.hasFocus = { [weak self] in
-            self?.cardHasFocus ?? false
-        }
         returnHint.lineBreakMode = .byClipping
         returnHint.hideFromVoiceOver()
         returnHint.alignment = .right
@@ -344,15 +341,6 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         typingLine.show(members)
         typingWidth = typingLine.preferredWidth
         needsLayout = true
-    }
-
-    /// Whether the conversation card holds focus: the composer's window is key and its first responder is inside the
-    /// card (the overlay host, or this surface while none is set), which the typing line's announcements wait for ([C59]).
-    private var cardHasFocus: Bool {
-        guard let window = composer?.window, window.isKeyWindow, let responder = window.firstResponder as? NSView else {
-            return false
-        }
-        return responder.isDescendant(of: overlayHost ?? self)
     }
 
     /// The card's transcript changed: a reply row waiting for its original, or showing one that changed (deleted,

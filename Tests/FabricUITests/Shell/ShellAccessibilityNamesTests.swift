@@ -115,8 +115,9 @@ struct ShellAccessibilityNamesTests {
 
     /// An invite's header (no title button: plain kind and name, the Messages tab only) reads its name as the
     /// conversation's heading (3.32.4): exactly one element of the heading role, named "Free Crypto", and the audit
-    /// finds no element without a role. A joined room's header reads the name through its title button instead, with
-    /// no heading left in the name's place, and a header that shows the invite after the room reads it as the invite's.
+    /// finds no element without a role. A joined room's header reads the name through its title button, inside one
+    /// heading named for the conversation (no second heading in the plain name's place), and a header that shows the
+    /// invite after the room reads it as the invite's.
     @Test func plainHeaderTitleIsTheConversationsHeading() throws {
         // Arrange
         let invite = ConversationHeaderContent(
@@ -153,7 +154,7 @@ struct ShellAccessibilityNamesTests {
         // Assert
         #expect(headings(invited) == ["Free Crypto"])
         #expect(roleless(invited).isEmpty, "\(roleless(invited))")
-        #expect(headings(joined).isEmpty)
+        #expect(headings(joined) == ["design-review"])
         #expect(roleless(joined).isEmpty, "\(roleless(joined))")
         #expect(joined.titleButton.cell?.accessibilityLabel() == "design-review")
         #expect(headings(switched) == ["Free Crypto"])

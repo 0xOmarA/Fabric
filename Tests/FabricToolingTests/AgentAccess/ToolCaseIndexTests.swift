@@ -60,9 +60,9 @@ struct ToolCaseIndexTests {
             Tooling.script("generate-tool-case-index.sh"), arguments: ["--source", source.path(percentEncoded: false)])
         let index = try String(contentsOf: source.appending(path: "Support/Generated/ToolCaseIndex.swift"), encoding: .utf8)
         let providers = try Self.indexedProviders(in: source)
-        let suites = try ["AnnotationsGeneric", "ArgumentsGeneric", "LaterGeneric"].map { try Self.generatedSuites(of: $0, in: source) }
+        let suites = try ["AnnotationsGeneric", "OperationStatusGeneric", "LaterGeneric"].map { try Self.generatedSuites(of: $0, in: source) }
         let alpha = try String(
-            contentsOf: source.appending(path: "Generic/Generated/ArgumentsGeneric/AlphaProbeToolTestsArgumentsGenericTests.swift"), encoding: .utf8)
+            contentsOf: source.appending(path: "Generic/Generated/OperationStatusGeneric/AlphaProbeToolTestsOperationStatusGenericTests.swift"), encoding: .utf8)
         let zeta = try String(
             contentsOf: source.appending(path: "Generic/Generated/LaterGeneric/ZetaFixtureToolTestsLaterGenericTests.swift"), encoding: .utf8)
 
@@ -70,14 +70,14 @@ struct ToolCaseIndexTests {
         #expect(generated.status == 0)
         #expect(providers.first == "AlphaProbeToolTests" && providers.last == "ZetaFixtureToolTests")
         #expect(suites == [
-            providers.map { "\($0)AnnotationsGenericTests.swift" }, providers.map { "\($0)ArgumentsGenericTests.swift" },
+            providers.map { "\($0)AnnotationsGenericTests.swift" }, providers.map { "\($0)OperationStatusGenericTests.swift" },
             providers.map { "\($0)LaterGenericTests.swift" },
         ])
-        #expect(alpha.contains("@Suite(.scratchDirectory, .genericCaseSlot)\nstruct AlphaProbeToolTestsArgumentsGenericTests {\n"))
+        #expect(alpha.contains("@Suite(.scratchDirectory, .genericCaseSlot)\nstruct AlphaProbeToolTestsOperationStatusGenericTests {\n"))
         #expect(alpha.contains(
             "    @Test(arguments: AlphaProbeToolTests.toolCases, [MCPClientEra.modern, .legacy])\n"
-                + "    func malformedArgumentsAreRefusedWithoutEffect(toolCase: ToolCase, era: MCPClientEra) async throws {\n"))
-        #expect(alpha.contains("        try await ArgumentsGeneric.scopeIsEnforcedInEveryLayer(toolCase: toolCase, era: era)\n"))
+                + "    func operationStatusMatchesTheIntentWhileTheAppOwns(toolCase: ToolCase, era: MCPClientEra) async throws {\n"))
+        #expect(alpha.contains("        try await OperationStatusGeneric.operationStatusMatchesTheIntentWhileTheAgentOwns(toolCase: toolCase, era: era)\n"))
         #expect(zeta.contains(
             "    @Test(arguments: ZetaFixtureToolTests.toolCases, [MCPClientEra.modern, .legacy])\n    func laterHolds(toolCase: ToolCase, era: MCPClientEra) async throws {\n"
                 + "        // Arrange\n        // Act\n        // Assert\n        try await LaterGeneric.laterHolds(toolCase: toolCase, era: era)\n    }\n}\n"))
@@ -120,7 +120,7 @@ struct ToolCaseIndexTests {
         let script = Tooling.script("generate-tool-case-index.sh")
         let first = try await Tooling.run(script, arguments: ["--source", source.path(percentEncoded: false)])
         let index = source.appending(path: "Support/Generated/ToolCaseIndex.swift")
-        let suite = source.appending(path: "Generic/Generated/ArgumentsGeneric/SendMessageToolTestsArgumentsGenericTests.swift")
+        let suite = source.appending(path: "Generic/Generated/OperationStatusGeneric/SendMessageToolTestsOperationStatusGenericTests.swift")
         let stamp = Date(timeIntervalSince1970: 1_000_000_000)
         for file in [index, suite] {
             try FileManager.default.setAttributes([.modificationDate: stamp], ofItemAtPath: file.path(percentEncoded: false))
@@ -140,18 +140,18 @@ struct ToolCaseIndexTests {
     @Test func removingAScenarioFileRemovesItsGeneratedSuites() async throws {
         // Arrange
         let source = try Self.sourceCopy()
-        let before = try Self.generatedSuites(of: "ArgumentsGeneric", in: source)
+        let before = try Self.generatedSuites(of: "OperationStatusGeneric", in: source)
         try FileManager.default.removeItem(at: source.appending(path: "Tools/SendMessageToolTests.swift"))
 
         // Act
         let run = try await Tooling.run(
             Tooling.script("generate-tool-case-index.sh"), arguments: ["--source", source.path(percentEncoded: false)])
-        let after = try ["AnnotationsGeneric", "ArgumentsGeneric"].map { try Self.generatedSuites(of: $0, in: source) }
+        let after = try ["AnnotationsGeneric", "OperationStatusGeneric"].map { try Self.generatedSuites(of: $0, in: source) }
 
         // Assert
         #expect(run.status == 0)
-        #expect(before.contains("SendMessageToolTestsArgumentsGenericTests.swift"))
-        #expect(after[1] == before.filter { $0 != "SendMessageToolTestsArgumentsGenericTests.swift" })
+        #expect(before.contains("SendMessageToolTestsOperationStatusGenericTests.swift"))
+        #expect(after[1] == before.filter { $0 != "SendMessageToolTestsOperationStatusGenericTests.swift" })
         #expect(after[0].count == after[1].count && !after[0].contains { $0.hasPrefix("SendMessageToolTests") })
     }
 

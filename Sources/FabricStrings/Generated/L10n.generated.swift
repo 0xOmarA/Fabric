@@ -533,6 +533,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The accessibility label of the call's keypad: twelve keys that each send one telephone tone to the other side.
     case callKeypad
 
+    /// What VoiceOver reads for the keypad's * key, and its tooltip: the key's name, since the symbol alone is no word.
+    case callKeypadStar
+
+    /// What VoiceOver reads for the keypad's # key, and its tooltip: the key's name, since the symbol alone is no word.
+    case callKeypadPound
+
     /// The call's status while this side holds it, in the call window's status line and held label.
     case callOnHold
 
@@ -2483,8 +2489,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// VoiceOver label of a collapsed section header of the room list.
     case a11yListSectionCollapsed
 
-    /// VoiceOver label of the DMs view's Unread switch.
+    /// VoiceOver label of the DMs view's Unread switch, and the words VoiceOver announces when the Unread filter turns on.
     case a11yUnreadOnly
+
+    /// Words VoiceOver announces when the list's tag filter turns on (DESIGN.md 3.32.6), naming the tag.
+    case a11yTaggedFilter
+
+    /// Words VoiceOver announces when the list shows every conversation again: the scope back to the whole account, or the last filter off.
+    case a11yAllConversations
 
     /// Space menu item (the list header's chevron in a space scope) that opens the space browser on the space.
     case spaceMenuBrowse
@@ -2996,7 +3008,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// VoiceOver's name for the profile card a click on a person opens.
     case detailsProfileCard
 
-    /// Accessibility label of the person page's Message button.
+    /// Accessibility help of the profile card's and the person page's Message button: whom it messages (its label is its title, "Message").
     case detailsMessagePerson
 
     /// Tooltip and accessibility label of the profile's call button.
@@ -4157,6 +4169,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .callKeypad:
             L10nTemplate(segments: [
                 .literal("Keypad"),
+            ])
+        case .callKeypadStar:
+            L10nTemplate(segments: [
+                .literal("Star"),
+            ])
+        case .callKeypadPound:
+            L10nTemplate(segments: [
+                .literal("Pound"),
             ])
         case .callOnHold:
             L10nTemplate(segments: [
@@ -7008,6 +7028,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Unread only"),
             ])
+        case .a11yTaggedFilter:
+            L10nTemplate(segments: [
+                .literal("Tagged "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .a11yAllConversations:
+            L10nTemplate(segments: [
+                .literal("All conversations"),
+            ])
         case .spaceMenuBrowse:
             L10nTemplate(segments: [
                 .literal("Browse Conversations"),
@@ -9797,6 +9826,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callKeypad(resolver: L10nResolver = .main) -> String {
         resolver.render(.callKeypad, arguments: [])
+    }
+
+    /// What VoiceOver reads for the keypad's * key, and its tooltip: the key's name, since the symbol alone is no word.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callKeypadStar(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callKeypadStar, arguments: [])
+    }
+
+    /// What VoiceOver reads for the keypad's # key, and its tooltip: the key's name, since the symbol alone is no word.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callKeypadPound(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callKeypadPound, arguments: [])
     }
 
     /// The call's status while this side holds it, in the call window's status line and held label.
@@ -15198,12 +15243,29 @@ package enum L10n {
         resolver.render(.a11yListSectionCollapsed, arguments: [.plain(section), .integer(count)])
     }
 
-    /// VoiceOver label of the DMs view's Unread switch.
+    /// VoiceOver label of the DMs view's Unread switch, and the words VoiceOver announces when the Unread filter turns on.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func a11yUnreadOnly(resolver: L10nResolver = .main) -> String {
         resolver.render(.a11yUnreadOnly, arguments: [])
+    }
+
+    /// Words VoiceOver announces when the list's tag filter turns on (DESIGN.md 3.32.6), naming the tag.
+    ///
+    /// - Parameters:
+    ///   - tag: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yTaggedFilter(tag: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yTaggedFilter, arguments: [.user(tag)])
+    }
+
+    /// Words VoiceOver announces when the list shows every conversation again: the scope back to the whole account, or the last filter off.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yAllConversations(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yAllConversations, arguments: [])
     }
 
     /// Space menu item (the list header's chevron in a space scope) that opens the space browser on the space.
@@ -16606,7 +16668,7 @@ package enum L10n {
         resolver.render(.detailsProfileCard, arguments: [.user(name)])
     }
 
-    /// Accessibility label of the person page's Message button.
+    /// Accessibility help of the profile card's and the person page's Message button: whom it messages (its label is its title, "Message").
     ///
     /// - Parameters:
     ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
