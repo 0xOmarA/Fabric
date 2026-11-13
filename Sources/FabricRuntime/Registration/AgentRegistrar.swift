@@ -13,8 +13,14 @@ internal import os
 /// | 3 | `notRegistered` or `notFound`: write the stamp (own build, own path), then `register()`. |
 /// | 4 | `enabled` with a stamp of another build or path: write the stamp, then `unregister()` and `register()`. |
 /// | 5 | `requiresApproval`: `needsApproval`. |
-/// | 6 | Verify, at every launch: within 10 s of awake time `agent.sqlite` shows this build, phase `running`, `servingNoAccounts` or `servingOnDemand` (never a dormant agent), an instance other than the one read before this reconcile's `register()`, and a pid the process probe confirms as this bundle's headless role; otherwise one more unregister-register pair, then `notRunning(.noLiveAgent)`. |
+/// | 6 | Verify, at every launch: within 10 s of awake time `agent.sqlite` shows this build, phase `running`, `servingNoAccounts` or `servingOnDemand` (never a dormant agent), an instance other than the one read before this reconcile's `register()`, and a pid the process probe confirms as this bundle's headless role; otherwise one more unregister-register pair, unless the agent there is healthy (this build, still launching or live, its pid confirmed), which is kept and verified for a second window; then `notRunning(.noLiveAgent)`. |
 /// | 7 | `running`, or `serving` when only agent access wants the agent; nothing is written, so the next launch verifies again. |
+///
+/// Passes run one at a time: a `reconcile()` that arrives while a pass runs waits for it to end, and is answered by the
+/// first pass that starts after it arrived, so the triggers of one change (the stamp's own `agentStatusChanged`, the
+/// agent's report, an account change) cost one more pass, never two passes that reject and remove each other's agent.
+/// A pass whose task is cancelled (the app quits) ends with `RegistrarFailure.cancelled` at its next wait: it publishes
+/// nothing more and never unregisters, so a quit neither waits for launchd nor leaves a false "not running".
 ///
 /// The stamp is written before `register()`, so the agent launchd starts reads its own path and runs; an agent of
 /// another copy that reads the new stamp idles and never unregisters, so it cannot race this registration (round 3:
@@ -48,6 +54,14 @@ package actor AgentRegistrar {
     private let timing: VerificationTiming
     /// Where every state goes.
     private let published = TrackedFanOut<RegistrationState>(buffering: .bufferingNewest(64))
+    /// Whether a pass runs now.
+    private var passRunning = false
+    /// Notified when a pass ends, which wakes the requests waiting for their turn.
+    private let passEnded = WakeSignal()
+    /// The requests made so far (`reconcile()` calls); each is answered by the first pass that starts after it.
+    private var requests = 0
+    /// The last pass that ended: how many requests it answers (those made before it started) and its outcome.
+    private var lastPass: FinishedPass?
 
     /// A registrar for the copy `own`, verifying on the awake time of `time`.
     package init(
@@ -89,8 +103,37 @@ package actor AgentRegistrar {
         return try await reconcile()
     }
 
-    /// Runs steps 1 to 7 once and returns the state reached.
+    /// Runs steps 1 to 7 once, after any pass already running, and returns the state reached; when a pass that started
+    /// after this call arrived has ended meanwhile, its state is the answer and no pass runs again.
     package func reconcile() async throws(RegistrarFailure) -> RegistrationState {
+        requests += 1
+        let request = requests
+        while passRunning {
+            let generation = passEnded.generation
+            await passEnded.wait(since: generation)
+            guard !Task.isCancelled else {
+                throw .cancelled
+            }
+        }
+        if let lastPass, lastPass.answers >= request {
+            return try lastPass.outcome.get()
+        }
+        passRunning = true
+        let answers = requests
+        let outcome: Result<RegistrationState, RegistrarFailure>
+        do {
+            outcome = .success(try await pass())
+        } catch {
+            outcome = .failure(error)
+        }
+        lastPass = FinishedPass(answers: answers, outcome: outcome)
+        passRunning = false
+        passEnded.notify()
+        return try outcome.get()
+    }
+
+    /// Steps 1 to 7, once.
+    private func pass() async throws(RegistrarFailure) -> RegistrationState {
         let live: LiveStanding
         switch try await wanted() {
         case .notWanted(let reason): return await stopWanting(reason)
@@ -170,14 +213,23 @@ package actor AgentRegistrar {
         if case .verified(let instance) = try await verify(freshAfter: before) {
             return publish(live.state(of: instance))
         }
-        let retryBaseline = try await baseline()
-        _ = publish(.registering)
-        await unregisterLogging()
-        do {
-            try await registration.register()
-        } catch {
-            switch error {
-            case .failed(let code): return publish(.notRunning(.registerFailed(code: code)))
+        let retryBaseline: InstanceBaseline
+        if try await healthyAgentRuns() {
+            Log.platform.notice("the agent of this build is alive but not live yet; it is kept and verified again")
+            retryBaseline = .noRegistration
+        } else {
+            retryBaseline = try await baseline()
+            guard !Task.isCancelled else {
+                throw .cancelled
+            }
+            _ = publish(.registering)
+            await unregisterLogging()
+            do {
+                try await registration.register()
+            } catch {
+                switch error {
+                case .failed(let code): return publish(.notRunning(.registerFailed(code: code)))
+                }
             }
         }
         _ = publish(.verifying(attempt: .second))
@@ -187,7 +239,8 @@ package actor AgentRegistrar {
         return publish(.notRunning(.noLiveAgent))
     }
 
-    /// Reads `agent.sqlite` until it shows a live agent of this build or the bound of awake time passes.
+    /// Reads `agent.sqlite` until it shows a live agent of this build or the bound of awake time passes; a cancelled wait
+    /// throws `cancelled`, never `noLiveAgent`.
     private func verify(freshAfter before: InstanceBaseline) async throws(RegistrarFailure) -> Verification {
         let start = awake.elapsed()
         while true {
@@ -201,7 +254,7 @@ package actor AgentRegistrar {
             do {
                 try await awake.sleep(for: timing.poll)
             } catch {
-                return .noLiveAgent
+                throw .cancelled
             }
         }
     }
@@ -214,6 +267,17 @@ package actor AgentRegistrar {
             return false
         }
         if case .instance(let old) = before, old == row.instance {
+            return false
+        }
+        return await probe.identify(pid: row.pid) == .headlessRole
+    }
+
+    /// Whether an agent of this build that this bundle runs is alive in `agent.sqlite` now, live or still launching, its
+    /// pid confirmed by the probe: such an agent is never removed (its process would only be stopped and started again).
+    private func healthyAgentRuns() async throws(RegistrarFailure) -> Bool {
+        guard case .reported(let row) = try await read({ () throws(StoreFailure) in try await self.agentStatus.status() }),
+            row.build == own.build, case .known(let phase) = row.phase, phase == .launching || Self.isLive(phase)
+        else {
             return false
         }
         return await probe.identify(pid: row.pid) == .headlessRole
@@ -307,6 +371,14 @@ private enum InstanceBaseline: Sendable {
     case instance([UInt8])
     /// `register()` threw with this code; nothing to verify.
     case registerFailed(code: Int)
+}
+
+/// A pass that ended, with the requests it answers.
+private struct FinishedPass {
+    /// The number of requests made before the pass started, which its outcome answers.
+    let answers: Int
+    /// The state it reached or why it failed.
+    let outcome: Result<RegistrationState, RegistrarFailure>
 }
 
 /// What one verification attempt found.

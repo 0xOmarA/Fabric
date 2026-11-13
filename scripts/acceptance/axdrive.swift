@@ -49,6 +49,10 @@
 //                                           only its own windows). It works while the screen is locked, when macOS
 //                                           gives an outside process no windows; what it sees can differ from what
 //                                           VoiceOver gets, so only the outside backend's results are the record
+//   axdrive quit-event <pid> [logout]       sends <pid> the quit Apple event (with loginwindow's log-out reason when
+//                                           `logout` is given), only after macOS says no consent would be asked for
+//                                           (AEDeterminePermissionToAutomateTarget without asking): prints `sent`, or
+//                                           `would ask <status>` and exits 5 without sending anything
 //
 // A query is `key=value` pairs joined by `;`: role, subrole, label (contained, ignoring case, in the title,
 // description, value, placeholder, help or identifier), exact (the whole title or description), id (AXIdentifier),
@@ -307,6 +311,25 @@ func windows(of pid: pid_t) -> (AXUIElement, [AXUIElement]) {
 
 func find(_ pid: pid_t, _ source: String) -> AXUIElement {
     let query = Query(source)
+    // A query of a path alone follows the path's indexes (the walk's order) instead of walking the whole window.
+    if let path = query.path, query.role == nil, query.subrole == nil, query.label == nil, query.exact == nil,
+        query.identifier == nil, query.nth == 1 {
+        var steps = path.split(separator: "/").map(String.init)
+        let all = windows(of: pid).1
+        guard let first = steps.first, first.hasPrefix("w"), let window = Int(first.dropFirst()), all.indices.contains(window) else {
+            fail(3, "no element matches \(source)")
+        }
+        steps.removeFirst()
+        var element = all[window]
+        for step in steps {
+            let kids = children(element)
+            guard let index = Int(step), kids.indices.contains(index) else {
+                fail(3, "no element matches \(source)")
+            }
+            element = kids[index]
+        }
+        return element
+    }
     var seen = 0
     var hit: AXUIElement?
     walk(windows(of: pid).1, depth: 60) { node in
@@ -595,6 +618,33 @@ case "area":
         fail(4, "no built-in display")
     }
     print("\(Int(area.minX)) \(Int(area.minY)) \(Int(area.width)) \(Int(area.height))")
+case "quit-event":
+    guard arguments.count >= 2, let pid = pid_t(arguments[1]), pid > 1 else {
+        fail(64, "usage: axdrive quit-event <pid> [logout] (one process, above 1)")
+    }
+    let target = NSAppleEventDescriptor(processIdentifier: pid)
+    guard let identifier = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier else {
+        fail(3, "no application with pid \(pid)")
+    }
+    // Consent is kept per bundle identifier, so the check names the identifier; the event goes to the pid.
+    let consent = NSAppleEventDescriptor(bundleIdentifier: identifier)
+    let permission = AEDeterminePermissionToAutomateTarget(consent.aeDesc, AEEventClass(kCoreEventClass), AEEventID(kAEQuitApplication), false)
+    guard permission == noErr else {
+        print("would ask \(permission)")
+        exit(5)
+    }
+    let event = NSAppleEventDescriptor(
+        eventClass: AEEventClass(kCoreEventClass), eventID: AEEventID(kAEQuitApplication), targetDescriptor: target,
+        returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+    if arguments.count >= 3, arguments[2] == "logout" {
+        event.setAttribute(NSAppleEventDescriptor(typeCode: OSType(kAEReallyLogOut)), forKeyword: AEKeyword(kAEQuitReason))
+    }
+    do {
+        _ = try event.sendEvent(options: [.noReply], timeout: 5)
+        print("sent")
+    } catch {
+        fail(4, "the quit event was not sent: \(error)")
+    }
 default:
     fail(64, "unknown command \(command)")
 }

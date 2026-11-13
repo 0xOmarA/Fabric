@@ -59,7 +59,7 @@ package struct Migrator: Sendable {
     /// The units this build must run, read on a connection that cannot write the store.
     private func pendingWork(of store: StoreLocation) throws(StoreFailure) -> [PendingSchemaWork] {
         let connection = try ConnectionOpener(kind: .accountStore, profile: profile)
-            .open(store.paths.store, as: .inspection, mode: .existingOnly)
+            .open(store.paths.store, as: .inspection)
         defer { connection.close() }
         let verdict = SchemaVerdict(
             records: try SchemaCatalog.records(on: connection), modules: modules, build: build,

@@ -268,9 +268,11 @@ private struct KindWorkload: PowerCutScenario {
                 guard let writer else { throw WorkloadError.notOpened }
                 try await writer.insertProbe(label: label)
             case .passiveCheckpoint:
-                try await Self.passivePass(fixture.store.paths.store, kind: .accountStore)
+                guard let writer else { throw WorkloadError.notOpened }
+                try await Self.passivePass(fixture.store.paths.store, kind: .accountStore, grant: writer.grant)
             case .truncatingCheckpoint:
-                guard try await WALCheckpointer(store: fixture.store, profile: .host).truncate() == .truncated else {
+                guard let writer else { throw WorkloadError.notOpened }
+                guard try await WALCheckpointer(writer: writer, profile: .host).truncate() == .truncated else {
                     throw WorkloadError.truncateDeferred
                 }
             }
@@ -290,7 +292,7 @@ private struct KindWorkload: PowerCutScenario {
                 guard let database else { throw WorkloadError.notOpened }
                 try await database.write { txn throws(StoreFailure) in try txn.execute(NoteInsert.body, label) }
             case .passiveCheckpoint:
-                try await Self.passivePass(file, kind: kind)
+                try await Self.passivePass(file, kind: kind, grant: .sharedFile)
             case .truncatingCheckpoint:
                 throw WorkloadError.notAStep(step, kind)
             }
@@ -299,9 +301,9 @@ private struct KindWorkload: PowerCutScenario {
 
     /// One pass of a production background checkpointer of `file` (the pass every writer schedules after its
     /// threshold), which must copy the whole log so the next commit restarts it.
-    private static func passivePass(_ file: URL, kind: StoreFileKind) async throws {
+    private static func passivePass(_ file: URL, kind: StoreFileKind, grant: WriteGrant) async throws {
         let checkpointer = BackgroundCheckpointer(
-            file: file, kind: kind, profile: .host, policy: .passive(after: try CheckpointThreshold(frames: 1)))
+            file: file, kind: kind, grant: grant, profile: .host, policy: .passive(after: try CheckpointThreshold(frames: 1)))
         checkpointer.committed(WALFrameCount(frames: 1))
         let history = await checkpointer.settled()
         checkpointer.stop()
