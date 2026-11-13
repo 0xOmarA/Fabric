@@ -560,7 +560,8 @@ final class DetailsMemberCell: NSView {
         more.setVoiceOverLabel(L10n.detailsMemberMore(name: UserText(member.name)))
         more.toolTip = more.accessibilityLabel()
         setAccessibilityLabel(
-            ([member.name] + (member.isYou ? [L10n.detailsYou()] : []) + member.spokenDetail + [member.role].compactMap { $0 }).joined(separator: ", "))
+            ([member.name] + (member.isYou ? [L10n.detailsYou()] : []) + (member.isVerified ? [L10n.detailsVerified()] : []) + member.spokenDetail
+                + [member.role].compactMap { $0 }).joined(separator: ", "))
     }
 
     /// Rows are built in code only.

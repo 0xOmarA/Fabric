@@ -3020,6 +3020,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The static row for a verified person.
     case detailsVerified
 
+    /// The tooltip and VoiceOver label of the verified seal after a person's name, in the direct chat's header, the profile, the profile card and member rows (DESIGN.md 3.14.5).
+    case trustPersonVerified
+
     /// The disclosure row that lists the conversations the user shares with the person.
     case detailsSharedConversations
 
@@ -7807,6 +7810,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .detailsVerified:
             L10nTemplate(segments: [
                 .literal("Verified"),
+            ])
+        case .trustPersonVerified:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" is verified"),
             ])
         case .detailsSharedConversations:
             L10nTemplate(segments: [
@@ -17062,6 +17070,15 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsVerified(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsVerified, arguments: [])
+    }
+
+    /// The tooltip and VoiceOver label of the verified seal after a person's name, in the direct chat's header, the profile, the profile card and member rows (DESIGN.md 3.14.5).
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func trustPersonVerified(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.trustPersonVerified, arguments: [.user(name)])
     }
 
     /// The disclosure row that lists the conversations the user shares with the person.

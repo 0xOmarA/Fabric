@@ -3275,6 +3275,10 @@
 /* The static row for a verified person. */
 "detailsVerified" = "Verified";
 
+/* The tooltip and VoiceOver label of the verified seal after a person's name, in the direct chat's header, the profile, the profile card and member rows (DESIGN.md 3.14.5). */
+/* @args name:user */
+"trustPersonVerified" = "%1$@ is verified";
+
 /* The disclosure row that lists the conversations the user shares with the person. */
 "detailsSharedConversations" = "Shared conversations";
 
