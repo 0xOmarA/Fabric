@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricCore
 internal import Foundation
 
 /// The acceptance driver's commands as the app answers them itself (`axdrive --in-app <socket> <command> <pid> ...`):
@@ -68,7 +69,6 @@ package enum SuiteDriverCommands {
         }
         let rest = Array(argv.dropFirst(2))
         let application = app()
-        announceClient(to: application)
         switch command {
         case "tree":
             let depth = rest.first.flatMap { Int($0) } ?? defaultDepth
@@ -115,13 +115,20 @@ package enum SuiteDriverCommands {
     /// Whether this process was told an assistive client reads it.
     package static var announced = false
 
+    /// The commands that read or act on the accessibility tree, the only ones that tell the application a client reads
+    /// it: `attention` and `onscreen` read nothing of the tree.
+    nonisolated package static let treeCommands: Set<String> = ["tree", "find", "press", "action", "set", "focus", "select", "menu", "popup-items", "popup-pick"]
+
+    /// The most main-queue turns the request that announces the client waits for SwiftUI's tree.
+    static let treeTurns = 200
+
     /// Tells `application` once that an assistive client reads it, as VoiceOver does when it starts reading an app:
     /// it sets the application's `AXEnhancedUserInterface`. SwiftUI builds the accessibility tree of its hosted
     /// content only once it knows a client is there (an outside client's first request tells it; a request from
     /// inside the process does not), so without this the walk finds a hosted control without the label and the place
-    /// SwiftUI gives it, or none of the hosted content at all. SwiftUI builds the tree in a later update, so the
-    /// listener announces the client when it starts; each request announces it too, for a listener started before
-    /// the application had windows. The windows' content is laid out again so the tree exists as soon as it can.
+    /// SwiftUI gives it, or none of the hosted content at all. It changes how the app behaves (as under VoiceOver), so
+    /// only the first request for the tree sends it (`prepare`), never the listener on its own. The windows' content is
+    /// laid out again so the tree is built as soon as SwiftUI can.
     package static func announceClient(to application: NSApplication) {
         guard !announced, let app = AccessibilityElement(application) else {
             return
@@ -131,6 +138,53 @@ package enum SuiteDriverCommands {
         for window in application.windows {
             window.contentView?.layoutSubtreeIfNeeded()
         }
+    }
+
+    /// Runs `then` once the application's tree can be read: at once when a client was already announced; otherwise it
+    /// announces one and waits main-queue turns, at most `treeTurns`, until every SwiftUI hosting view of its windows
+    /// lists a child (`hostedTreesBuilt`), passing how many turns it waited.
+    package static func prepare(_ application: NSApplication, then: @escaping @MainActor (Int) -> Void) {
+        guard !announced else {
+            then(0)
+            return
+        }
+        announceClient(to: application)
+        waitForTrees(application, turn: 0, then: then)
+    }
+
+    /// One turn of `prepare`'s wait.
+    private static func waitForTrees(_ application: NSApplication, turn: Int, then: @escaping @MainActor (Int) -> Void) {
+        if hostedTreesBuilt(in: application) || turn >= treeTurns {
+            if turn >= treeTurns {
+                Log.platform.error("SwiftUI's accessibility tree was not built within \(turn, privacy: .public) turns; the driver answers anyway")
+            } else {
+                Log.platform.notice("SwiftUI's accessibility tree was built \(turn, privacy: .public) turns after the client was announced")
+            }
+            then(turn)
+            return
+        }
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { waitForTrees(application, turn: turn + 1, then: then) }
+        }
+    }
+
+    /// Whether SwiftUI has built the accessibility tree of every hosting view in `application`'s windows: a hosting view
+    /// answers `accessibilityChildren` with nothing until SwiftUI built its tree, and with its content's elements after.
+    package static func hostedTreesBuilt(in application: NSApplication) -> Bool {
+        application.windows.allSatisfy { window in
+            guard let content = window.contentView else {
+                return true
+            }
+            return hostingViews(in: content).allSatisfy { view in
+                !(AccessibilityElement(view)?.declaredChildren.isEmpty ?? true)
+            }
+        }
+    }
+
+    /// The SwiftUI hosting views below `view`, itself included.
+    static func hostingViews(in view: NSView) -> [NSView] {
+        let own = view.className.contains("NSHostingView") ? [view] : []
+        return own + view.subviews.flatMap { hostingViews(in: $0) }
     }
 
     // MARK: Walking

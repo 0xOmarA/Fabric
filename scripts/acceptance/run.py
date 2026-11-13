@@ -155,6 +155,11 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
     if locked and spec.unlocked and backend == backends.OUTSIDE:
         print(f"SKIP {spec.id}: needs an unlocked screen for the outside driver, and the screen is locked", flush=True)
         return "skipped: needs an unlocked screen"
+    if spec.measures and (backend == backends.IN_APP or compare):
+        print(f"SKIP {spec.id}: it measures the app, and the {'comparison' if compare else 'in-app driver'} would set the "
+              f"app's AXEnhancedUserInterface, as VoiceOver does, which changes what it measures"
+              f"{' (the screen is locked)' if locked and not compare else ''}", flush=True)
+        return "skipped: a measurement never runs with the in-app driver"
     if backend == backends.IN_APP and spec.notifications:
         print(f"SKIP {spec.id}: a notification row reads Notification Center's banners and the Dock from outside the "
               f"app, which the in-app driver cannot reach, and the in-app driver was chosen "
@@ -181,7 +186,7 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
     skipped = ""
     try:
         t = kit.Row(instance, spec.id, identity, bundles, hidden=hidden, frames=spec.frames, driver=backend,
-                    comparison=comparison)
+                    comparison=comparison, measures=spec.measures)
         if spec.notifications:
             t.require_notification_permission()
         spec.body(t)

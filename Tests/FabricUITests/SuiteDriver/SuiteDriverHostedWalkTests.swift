@@ -5,8 +5,9 @@ import Foundation
 import SwiftUI
 import Testing
 
-/// The acceptance driver's in-app walk enters SwiftUI-hosted content as an outside client does: once the driver has
-/// told the application an assistive client reads it (`announceClient`, as VoiceOver does), Fabric's pop-up row
+/// The acceptance driver's in-app walk enters SwiftUI-hosted content as an outside client does: once the first request
+/// for the tree has told the application an assistive client reads it and waited for SwiftUI's tree (`prepare`, as
+/// VoiceOver tells an app), Fabric's pop-up row
 /// hosted in SwiftUI (`PrefsPopUpRow`, the Settings panes' and the Agents approval sheet's Access menu) is reached
 /// from its window with the label SwiftUI gives it, and its menu is read and picked without being shown, which changes
 /// the row's binding as a person's pick does. The window is built deferred and never ordered on screen.
@@ -14,7 +15,7 @@ import Testing
 @MainActor
 struct SuiteDriverHostedWalkTests {
     /// The walk from the window reaches the hosted pop-up, and picking its second item sets the selection to 1.
-    @Test func aHostedPopUpIsReachedAndPickedWithoutShowingItsMenu() throws {
+    @Test func aHostedPopUpIsReachedAndPickedWithoutShowingItsMenu() async throws {
         // Arrange
         let chosen = Chosen()
         let row = PrefsPopUpRow("Access", items: ["Read Only", "Read and Send"], selection: Binding(get: { chosen.index }, set: { chosen.index = $0 }))
@@ -31,8 +32,10 @@ struct SuiteDriverHostedWalkTests {
         SuiteDriverCommands.announced = false
 
         // Act
-        SuiteDriverCommands.announceClient(to: NSApplication.shared)
-        host.layoutSubtreeIfNeeded()
+        let waited = await withCheckedContinuation { (done: CheckedContinuation<Int, Never>) in
+            SuiteDriverCommands.prepare(NSApplication.shared) { done.resume(returning: $0) }
+        }
+        let built = SuiteDriverCommands.hostedTreesBuilt(in: NSApplication.shared)
         var found: [AccessibilityElement] = []
         SuiteDriverCommands.walk([start], depth: 60) { node in
             if node.element.role == "AXPopUpButton" {
@@ -47,6 +50,8 @@ struct SuiteDriverHostedWalkTests {
         menu.performActionForItem(at: 1)
 
         // Assert
+        #expect(SuiteDriverCommands.announced)
+        #expect(built, "SwiftUI's tree after \(waited) turns")
         #expect(found.count == 1)
         #expect(popUp.label == "Access")
         #expect(titles == ["Read Only", "Read and Send"])
