@@ -71,7 +71,7 @@ runs the rows that are not marked as one batch.
 | D2 | A new device joins mid-conversation; an undecryptable message says so and recovers when its key arrives. | not automated yet |
 | D3 | Verify a person by emoji and by QR. | not automated yet; needs an unlocked screen (the QR code is read off the screen) |
 | D4 | Cross-signing: set up, verify an own second device, reset. | not automated yet |
-| D5 | Secret storage and recovery key; key backup create and restore; export and import keys. | not automated yet |
+| D5 | Secret storage and recovery key; key backup create and restore; export and import keys. | `scripts/acceptance.sh --only D5`; needs an unlocked screen (the window is driven through Accessibility). Secret storage judged by the spec-text checker (Tests/Peers/EI) with the recovery key the window shows; backup sessions decrypted by vodozemac with the backup key from secret storage and checked against a nio peer's events; restore on a fresh data folder; log scanned for every key. Export and import not automated: the suite app chooses files only through the system panels (needs a suite-only file choice) |
 | D6 | Warnings for unverified devices and changed identities. | not automated yet |
 | D7 | History restored from backup after sign-in on a new device. | not automated yet |
 | D8 | Nothing is ever sent in clear to an encrypted room. | not automated yet |
