@@ -98,7 +98,8 @@ nonisolated package struct HealthCard: Sendable, Equatable {
             return HealthCard(
                 fact: .health(banner), kind: .warning, title: BannerCopy.text(of: banner), body: "Update Fabric to keep using it.",
                 buttons: [], dismissible: false)
-        case .storage, .session, .delivery, .offline, .ownershipBlocked, .sealingKeyWaiting, .identityChanged, .thisMacUnverified, .recoveryNotSetUp:
+        case .storage, .session, .delivery, .offline, .ownershipBlocked, .sealingKeyWaiting, .openingAccount, .identityChanged, .thisMacUnverified,
+            .recoveryNotSetUp:
             let (title, body) = split(BannerCopy.text(of: banner))
             return HealthCard(fact: .health(banner), kind: .warning, title: title, body: body, buttons: content.button.map { [$0] } ?? [], dismissible: false)
         }
@@ -218,6 +219,8 @@ nonisolated package struct HealthLine: Sendable, Equatable {
             return HealthLine(glyph: .waiting, text: "Keychain locked · Fabric will continue")
         case .sealingKeyWaiting:
             return HealthLine(glyph: .waiting, text: "Waiting for the Keychain…")
+        case .openingAccount:
+            return HealthLine(glyph: .waiting, text: "Opening your account…")
         case .storage(.unavailable(.unavailable)):
             return HealthLine(glyph: .weather, text: "Can't save right now · Fabric will keep trying")
         case .delivery(.agentOutdated):

@@ -24,6 +24,11 @@ import kit  # noqa: E402
 STAND_IN = """#!/usr/bin/python3 -I
 import json, os, sys, time
 assert sys.argv[1:] == ["serve"], sys.argv
+# The first UNTRUSTED processes started answer "trusted" with no, as a process macOS refused at its start does.
+counter = os.path.join(os.path.dirname(os.path.abspath(sys.argv[0])), "started")
+started = int(open(counter).read()) if os.path.exists(counter) else 0
+open(counter, "w").write(str(started + 1))
+untrusted = started < int(os.environ.get("UNTRUSTED", "0"))
 for line in sys.stdin:
     request = json.loads(line)
     command = request["argv"][0]
@@ -31,6 +36,12 @@ for line in sys.stdin:
         time.sleep(600)
     if command == "end":
         sys.exit(0)
+    if command == "trusted":
+        print(json.dumps({"status": 0, "out": "no\\n" if untrusted else "yes\\n", "err": ""}), flush=True)
+        continue
+    if command == "refused":
+        print(json.dumps({"status": 5, "out": "", "err": "macOS refused this driver Accessibility, 3 times (AXError -25211); not a missing window\\n"}), flush=True)
+        continue
     out = json.dumps({"pid": os.getpid(), "argv": request["argv"], "env": request["env"]})
     print(json.dumps({"status": 3 if command == "fail" else 0, "out": out + "\\n", "err": "no match\\n" if command == "fail" else ""}), flush=True)
 """
@@ -86,6 +97,25 @@ class Server(unittest.TestCase):
         assert process is not None
         process.kill()
         process.wait(10)
+        self.assertNotEqual(self.answer(kit.drive(["tree", "42"]))["pid"], before)
+
+    def test_a_process_refused_at_its_start_is_replaced_before_any_call(self) -> None:
+        with mock.patch.dict(os.environ, {"UNTRUSTED": "2"}):
+            answer = self.answer(kit.drive(["tree", "42"]))
+            self.assertEqual(kit.drive(["trusted"]).stdout, "yes\n")
+        self.assertEqual(int((self.base / "started").read_text()), 3)
+        self.assertEqual(answer["pid"], self.server.process.pid)
+
+    def test_a_shell_that_may_not_use_accessibility_is_still_told_so(self) -> None:
+        with mock.patch.dict(os.environ, {"UNTRUSTED": "99"}), mock.patch.object(kit.time, "sleep", lambda s: None):
+            with self.assertRaises(kit.SetupError):
+                kit.check_accessibility()
+        self.assertEqual(int((self.base / "started").read_text()), kit.DRIVER_STARTS)
+
+    def test_a_refused_call_replaces_the_process_for_the_next_one(self) -> None:
+        before = self.answer(kit.drive(["tree", "42"]))["pid"]
+        refused = kit.drive(["refused", "42"])
+        self.assertEqual(refused.returncode, 5)
         self.assertNotEqual(self.answer(kit.drive(["tree", "42"]))["pid"], before)
 
     def test_stop_ends_the_process(self) -> None:

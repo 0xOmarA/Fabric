@@ -200,3 +200,49 @@ struct OwnElementsEnabledTests {
         #expect(enabled == [true, true, true])
     }
 }
+
+/// Out of process every element is listed by the element it names as its parent: a group gathered into a host that is
+/// no element names the host's own element parent (the details sheet's "Details Sections"), and the search scope's
+/// chips are listed as their cells, which VoiceOver presses, each naming the scope control.
+@MainActor
+struct ParentNamesTheListerTests {
+    /// A group in a host that is no element names the element around the host; in a host that is one, the host.
+    @Test func groupNamesTheElementThatListsIt() {
+        // Arrange
+        let outer = NSView(frame: NSRect(x: 0, y: 0, width: 200, height: 40))
+        outer.setAccessibilityElement(true)
+        outer.setAccessibilityRole(.group)
+        let host = NSView(frame: outer.bounds)
+        host.setAccessibilityElement(false)
+        outer.addSubview(host)
+        let member = NSButton(title: "About", target: nil, action: nil)
+        host.addSubview(member)
+        let group = VoiceOverGroup(role: .tabGroup, label: "Details Sections", host: host, members: [member])
+        let element = NSView(frame: outer.bounds)
+        element.setAccessibilityElement(true)
+        let named = VoiceOverGroup(role: .tabGroup, label: "Views", host: element, members: [])
+
+        // Act
+        _ = group.gather(host.accessibilityChildren())
+        _ = named.gather(element.accessibilityChildren())
+
+        // Assert
+        #expect((group.accessibilityParent() as AnyObject?) === outer)
+        #expect((named.accessibilityParent() as AnyObject?) === element)
+    }
+
+    /// The scope control lists its chips' cells, each naming the control as its parent.
+    @Test func scopeChipsAreListedAsTheirCells() {
+        // Arrange
+        let scope = SearchScopeControl()
+
+        // Act
+        scope.show(labels: ["Everywhere", "In Design"], privateName: nil, selected: 0)
+        let children = scope.accessibilityChildren() ?? []
+
+        // Assert
+        #expect(children.count == 2)
+        #expect(children.allSatisfy { $0 is NSCell })
+        #expect(children.allSatisfy { (($0 as? NSCell)?.accessibilityParent() as AnyObject?) === scope })
+    }
+}

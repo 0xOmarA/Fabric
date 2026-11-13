@@ -8,6 +8,7 @@ package import FabricSearch
 package import FabricAccount
 package import FabricPlatform
 internal import FabricE2EE
+internal import FabricMedia
 internal import FabricNet
 internal import FabricAPI
 internal import FabricProtocol
@@ -138,7 +139,11 @@ package final class AccountSession {
     }
     /// The own display name as last read.
     private let storedOwnName = ObservedValue<UserText?>(nil)
-    /// Called after `ownName` was read.
+    /// The user's own photo (`avatar_url`) as the server's profile holds it, read with `ownName` and again whenever the
+    /// photo the user's own member events state changes (a new photo on another device): the rail's own avatar, the
+    /// account menu and the profile menu show it. Nil while unread or when the profile has none.
+    package private(set) var ownPhoto: MxcUri?
+    /// Called after `ownName` or `ownPhoto` changed.
     package var ownNameChanged: () -> Void = {}
     /// Called when the Show When I'm Online choice the rail's own avatar shows is read or changes, once the session
     /// watches it (after the first frame).
@@ -243,6 +248,7 @@ package final class AccountSession {
         health = AccountHealthBanner(
             account: surface.key, inputs: context.health, security: { settings.security }, actions: context.bannerActions,
             fullAccount: { capabilities.current.tokenAccess == .member })
+        settings.followHeldHealth(of: health)
         opener = { [weak self] room, origin in
             self?.open(room, origin: origin)
         }
@@ -443,12 +449,32 @@ package final class AccountSession {
             return
         }
         watching = true
+        sweepMediaAfterLaunch()
         verifications.start()
         health.start()
         serverNotices.start()
         receiptChoice.start()
         settings.presence.changed = { [weak self] in
             self?.ownPresenceChanged()
+        }
+    }
+
+    /// The launch sweep of the account's media (ES 1.5.3, 1.5.6, 1.10 step 5), once the first frame is drawn and in the
+    /// background of the account's scope, so nothing a person waits on waits for it: the cache's files without rows and
+    /// rows without files, its partial downloads beyond their allowance, and the decrypted copies of processes that no
+    /// longer run. It lists the account's cache folder and Fabric's temporary folder, never the user's temporary folder.
+    private func sweepMediaAfterLaunch() {
+        let repository = surface.media.repository
+        ui.spawn { _ in
+            do throws(MediaStorageFailure) {
+                let report = try await repository.sweepAfterLaunch()
+                if report.orphanFiles + report.orphanRows + report.partialFiles > 0 {
+                    Log.media.notice(
+                        "the media sweep removed \(report.orphanFiles, privacy: .public) files without rows, \(report.orphanRows, privacy: .public) rows without files and \(report.partialFiles, privacy: .public) partial downloads")
+                }
+            } catch {
+                Log.media.error("the media sweep could not finish: \(cases: error)")
+            }
         }
     }
 
@@ -539,10 +565,13 @@ package final class AccountSession {
             return
         }
         let name = profile.displayName.flatMap { $0.isEmpty ? nil : UserText($0) }
-        guard name != ownName else {
+        guard name != ownName || profile.avatar != ownPhoto else {
             return
         }
-        storedOwnName.value = name
+        ownPhoto = profile.avatar
+        if name != ownName {
+            storedOwnName.value = name
+        }
         ownNameChanged()
     }
 

@@ -16,11 +16,13 @@ final class CapabilityMCPClient: Sendable {
     /// The client app's identity.
     let identity: String
 
-    /// A client of `agent` as `identity`, connected in the 2026-07-28 era.
-    static func connect(to agent: CapabilityAgent, as identity: String) async throws -> CapabilityMCPClient {
+    /// A client of `agent` as `identity`, connected in the 2026-07-28 era; with `channel`, the live-events entry's
+    /// connection (`--claude-channel`), which speaks the 2025-11-25 era only (agent access 8.7).
+    static func connect(to agent: CapabilityAgent, as identity: String, channel: Bool = false) async throws -> CapabilityMCPClient {
         let peer = try await MCPClientPeer.start()
         do {
-            try await peer.connect(.relay(host: try FabricHostExecutable.url(), port: agent.port, identity: identity), era: .modern)
+            try await peer.connect(
+                .relay(host: try FabricHostExecutable.url(), port: agent.port, identity: identity, channel: channel), era: channel ? .legacy : .modern)
         } catch {
             await peer.stop()
             throw error

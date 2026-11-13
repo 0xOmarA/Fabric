@@ -312,13 +312,12 @@ struct ParkedAuthenticationCompositionTests {
         let stages = open.session.settings.stages
         actions.begin(.resetIdentity)
         actions.confirm()
-        await open.scene.settle { stages.state != .idle || Self.hasFinished(actions.state) }
-        await Self.drainMainQueue()
+        await open.scene.settle { Self.showsAuthenticationSheet(open.window.form, of: stages) || Self.hasFinished(actions.state) }
 
         // Act
         stages.submitPassword("correct horse")
-        await open.scene.settle { transport.count(.post, Self.uploadPath) >= 3 || Self.hasFinished(actions.state) }
-        await Self.drainMainQueue()
+        await open.scene.settle { (transport.count(.post, Self.uploadPath) >= 3 || Self.hasFinished(actions.state)) && open.window.form == nil }
+        let rested = await open.scene.rest()
         let bodies = transport.requests(.post, Self.uploadPath)
         let sheets = open.window.statistics.authenticationSheets
         await open.close()
@@ -331,6 +330,7 @@ struct ParkedAuthenticationCompositionTests {
         }
         #expect(password["type"] == "m.login.password")
         #expect(Self.auth(of: bodies.last) == ["type": "m.login.dummy", "session": "reset"])
+        #expect(rested == .resting)
         #expect(sheets == 1)
     }
 
@@ -348,14 +348,13 @@ struct ParkedAuthenticationCompositionTests {
         let stages = open.session.settings.stages
         actions.begin(.resetIdentity)
         actions.confirm()
-        await open.scene.settle { stages.state != .idle || Self.hasFinished(actions.state) }
-        await Self.drainMainQueue()
+        await open.scene.settle { Self.showsAuthenticationSheet(open.window.form, of: stages) || Self.hasFinished(actions.state) }
 
         // Act
         stages.submitPassword("correct horse")
-        await open.scene.settle { Self.hasFinished(actions.state) }
+        await open.scene.settle { Self.hasFinished(actions.state) && open.window.form == nil }
+        let rested = await open.scene.rest()
         let action = actions.state
-        await Self.drainMainQueue()
         let bodies = transport.requests(.post, Self.uploadPath)
         let sheets = open.window.statistics.authenticationSheets
         await open.close()
@@ -364,6 +363,7 @@ struct ParkedAuthenticationCompositionTests {
         #expect(action == .finished(.resetIdentity, .failed(.connection(.authenticationUnavailable(.noProgress(.dummy))))))
         #expect(bodies.count == 3)
         #expect(Self.auth(of: bodies.last) == ["type": "m.login.dummy", "session": "reset"])
+        #expect(rested == .resting)
         #expect(sheets == 1)
     }
 
@@ -383,7 +383,7 @@ struct ParkedAuthenticationCompositionTests {
         actions.begin(.resetIdentity)
         actions.confirm()
         await open.scene.settle { transport.count(.post, Self.uploadPath) >= 2 || Self.hasFinished(actions.state) }
-        await Self.drainMainQueue()
+        let rested = await open.scene.rest()
         let bodies = transport.requests(.post, Self.uploadPath)
         let sheets = open.window.statistics.authenticationSheets
         await open.close()
@@ -391,6 +391,7 @@ struct ParkedAuthenticationCompositionTests {
         // Assert
         #expect(bodies.count == 2)
         #expect(Self.auth(of: bodies.last) == ["type": "m.login.terms", "session": "terms"])
+        #expect(rested == .resting)
         #expect(sheets == 0)
     }
 
@@ -407,7 +408,7 @@ struct ParkedAuthenticationCompositionTests {
         actions.begin(.resetIdentity)
         actions.confirm()
         await open.scene.settle { Self.hasFinished(actions.state) }
-        await Self.drainMainQueue()
+        let rested = await open.scene.rest()
         let action = actions.state
         let uploads = transport.count(.post, Self.uploadPath)
         let sheets = open.window.statistics.authenticationSheets
@@ -417,6 +418,7 @@ struct ParkedAuthenticationCompositionTests {
         let flows = [UIAFlow(stages: [.emailIdentity])]
         #expect(action == .finished(.resetIdentity, .failed(.connection(.authenticationUnavailable(.unsupported(flows))))))
         #expect(uploads == 1)
+        #expect(rested == .resting)
         #expect(sheets == 0)
     }
 
@@ -435,15 +437,15 @@ struct ParkedAuthenticationCompositionTests {
         let stages = open.session.settings.stages
         sessions.requestSignOut(of: [Self.oldDevice])
         sessions.confirmSignOut()
-        await open.scene.settle { stages.state != .idle || sessions.state.notice != nil }
-        await Self.drainMainQueue()
+        await open.scene.settle { Self.showsAuthenticationSheet(open.window.form, of: stages) || sessions.state.notice != nil }
         let shownForm = Self.showsAuthenticationSheet(open.window.form, of: stages)
 
         // Act
         stages.setAccepted("privacy", true)
         stages.setAccepted("tos", true)
         stages.acceptTerms()
-        await open.scene.settle { sessions.state.notice != nil || stages.state != .idle }
+        await open.scene.settle { sessions.state.notice != nil && open.window.form == nil }
+        let rested = await open.scene.rest()
         let notice = sessions.state.notice
         let bodies = transport.requests(.post, Self.deleteDevicesPath)
         let sheets = open.window.statistics.authenticationSheets
@@ -451,6 +453,7 @@ struct ParkedAuthenticationCompositionTests {
 
         // Assert
         #expect(shownForm)
+        #expect(rested == .resting)
         #expect(sheets == 1)
         #expect(notice == .signedOut(count: 1))
         #expect(bodies.count == 2)
@@ -473,8 +476,7 @@ struct ParkedAuthenticationCompositionTests {
         let settingsWindow = try #require(open.window.settings?.window)
         sessions.requestSignOut(of: [Self.oldDevice])
         sessions.confirmSignOut()
-        await open.scene.settle { stages.state != .idle || sessions.state.notice != nil }
-        await Self.drainMainQueue()
+        await open.scene.settle { Self.showsAuthenticationSheet(open.window.form, of: stages) || sessions.state.notice != nil }
         let form = try #require(open.window.form)
         let page = try #require(form.window.contentViewController as? SetupStageController)
         let server = SetupServer(name: open.account.userId.server.rawValue)
@@ -487,8 +489,8 @@ struct ParkedAuthenticationCompositionTests {
         // Act
         page.pageView.onEdit(.password, "correct horse")
         page.perform(.submitStage)
-        await open.scene.settle { sessions.state.notice != nil }
-        await Self.drainMainQueue()
+        await open.scene.settle { sessions.state.notice != nil && open.window.form == nil }
+        let rested = await open.scene.rest()
         let ended = open.window.form == nil
         let notice = sessions.state.notice
         let bodies = transport.requests(.post, Self.deleteDevicesPath)
@@ -502,6 +504,7 @@ struct ParkedAuthenticationCompositionTests {
         #expect(shown.4 == shown.5 && shown.5.width == SetupStageController.width, "window \(shown.4), page \(shown.5)")
         #expect(shown.6 == .serverTile(server))
         #expect(shown.7 == SetupCopy.confirmPasswordTitle)
+        #expect(rested == .resting)
         #expect(ended)
         #expect(notice == .signedOut(count: 1))
         guard case .object(let auth)? = Self.auth(of: bodies.last) else {
@@ -526,16 +529,6 @@ struct ParkedAuthenticationCompositionTests {
     static func passwordThenDummy(completed: [String]) -> String {
         let done = completed.map { "\"\($0)\"" }.joined(separator: ",")
         return #"{"session":"reset","completed":[\#(done)],"flows":[{"stages":["m.login.password","m.login.dummy"]}],"params":{}}"#
-    }
-
-    /// Runs the main queue's blocks enqueued so far. The window follows the stage model through an observation that
-    /// hops through the main queue, so a block enqueued after a state change runs after the window saw it.
-    static func drainMainQueue() async {
-        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
-            DispatchQueue.main.async {
-                continuation.resume()
-            }
-        }
     }
 
     /// Whether `form` is the window's authentication sheet of `stages`.

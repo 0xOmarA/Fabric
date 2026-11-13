@@ -189,7 +189,7 @@ struct RunnerStandIns {
             try FileManager.default.copyItem(at: Tooling.script(name), to: scripts.appending(path: name))
         }
         try FileManager.default.createDirectory(at: scripts.appending(path: "lib"), withIntermediateDirectories: true)
-        for name in ["lib/swift-flags.sh", "lib/platform-driver.sh"] {
+        for name in ["lib/swift-flags.sh", "lib/platform-driver.sh", "lib/run-ended.py"] {
             try FileManager.default.copyItem(at: Tooling.script(name), to: scripts.appending(path: name))
         }
         let swiftLog = scratch.appending(path: "swift.log")

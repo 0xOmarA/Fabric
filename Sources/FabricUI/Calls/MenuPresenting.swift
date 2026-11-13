@@ -9,13 +9,35 @@ package protocol MenuPresenting {
     func show(_ menu: NSMenu, below anchor: NSView)
 }
 
-/// The system's pop-up menu.
+/// The system's pop-up menu, opened on the main queue's next turn, once the press that asked for it returned.
+///
+/// `NSMenu.popUp(positioning:at:in:)` runs the menu's tracking loop until the menu closes. Called from the button's
+/// action, it would hold the press itself open: an Accessibility press (VoiceOver's, Full Keyboard Access's, an
+/// automation's) would get no answer while the menu is open, time out with `kAXErrorCannotComplete`, and find no
+/// way into the menu meanwhile. So the press returns first and the menu opens right after it.
 package struct PopUpMenuPresenter: MenuPresenting {
-    /// A presenter that opens menus on screen.
-    package init() {}
+    /// What opens a menu below a view; the system's pop-up outside tests.
+    private let pop: @MainActor (NSMenu, NSView) -> Void
 
-    /// Pops the menu up at the lower left corner of `anchor`.
+    /// A presenter that opens menus on screen.
+    package init() {
+        self.init { menu, anchor in
+            menu.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.bounds.height), in: anchor)
+        }
+    }
+
+    /// A presenter that opens menus with `pop` (tests).
+    package init(pop: @escaping @MainActor (NSMenu, NSView) -> Void) {
+        self.pop = pop
+    }
+
+    /// Pops the menu up at the lower left corner of `anchor` once the caller, the button's action, has returned.
     package func show(_ menu: NSMenu, below anchor: NSView) {
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: anchor.bounds.height), in: anchor)
+        let pop = pop
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated {
+                pop(menu, anchor)
+            }
+        }
     }
 }

@@ -1,11 +1,18 @@
 internal import FabricAPI
+package import FabricCore
 package import Foundation
+internal import Synchronization
 
-/// `TMPDIR/Fabric-<pid>/`: the only place decrypted attachment bytes are ever written (ES 1.5.6, 1.5.7).
+/// `TMPDIR/Fabric/<pid>/`: the only place decrypted attachment bytes are ever written (ES 1.5.6, 1.5.7).
 ///
 /// The folder is `0700` and every file in it `0600` with a random name. Files are deleted when their consumer
-/// closes them (`TemporaryPlaintext.close()`), the whole folder at quit (`removeAll()`), and folders of
-/// processes that no longer run by the launch sweep (`sweepStale()`), so a crash leaves plaintext behind
+/// closes them (`TemporaryPlaintext.close()`: a viewer window closing, a decode or a save ending), and every file one
+/// area made that is still there when its account's media close (sign-out, removal, the app's quit) by `removeAll()`,
+/// which the area's ledger makes possible: every copy of an area shares it, and it knows each file `create()` made and
+/// no consumer has closed yet. The folder itself stays, since one process holds the areas of several accounts (and a
+/// test process those of many compositions) in it, and the upload plaintext of the send pipeline lives there too.
+/// Folders of processes that no longer run are deleted when a process runtime starts (FabricSync's
+/// `TemporaryPlaintextRoot.sweepEnded`, over the same root and names), so a crash or a kill leaves plaintext behind
 /// only until the next launch. Nothing under `accounts/` or the media cache ever holds plaintext of an
 /// encrypted room (attack R2-NOTIFICATIONS-17).
 ///
@@ -15,58 +22,79 @@ package import Foundation
 /// defer { file.close() }
 /// ```
 package struct TemporaryPlaintextArea: Sendable, Equatable {
-    /// The folder of this process.
+    /// The folder of this process, `<root>/Fabric/<pid>/` (`PlaintextFolders`).
     package let directory: URL
-    /// The folder the per-process folders live in.
-    let root: URL
-
-    /// The prefix of every per-process folder.
-    static let prefix = "Fabric-"
+    /// The layout the folder belongs to, inside the temporary folder.
+    let folders: PlaintextFolders
+    /// The process the folder is of.
+    let processID: Int32
+    /// The files this area made that are still open, shared by every copy of the area.
+    private let ledger = PlaintextLedger()
 
     /// The area of this process in the user's temporary folder.
     package static var current: TemporaryPlaintextArea {
         TemporaryPlaintextArea(root: FileManager.default.temporaryDirectory, processID: ProcessInfo.processInfo.processIdentifier)
     }
 
-    /// The area of process `processID` under `root` (tests pass a scratch root).
-    package init(root: URL, processID: Int32) {
-        self.root = root
-        directory = root.appending(path: "\(Self.prefix)\(processID)", directoryHint: .isDirectory)
+    /// The area of process `processID` under `root` (tests pass a scratch root), listing folders through `listing`.
+    package init(root: URL, processID: Int32, listing: DirectoryListing = .system) {
+        folders = PlaintextFolders(root: root, listing: listing)
+        self.processID = processID
+        directory = folders.process(processID)
     }
 
     /// A new empty `0600` file with a random name, in a `0700` folder.
     package func create() throws(MediaStorageFailure) -> TemporaryPlaintext {
         do {
-            try FileManager.default.createDirectory(
-                at: directory, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            try folders.ensureProcessFolder(processID)
         } catch {
             throw MediaStorageFailure(fileError: error)
         }
         let url = directory.appending(path: RandomName.make(), directoryHint: .notDirectory)
+        ledger.add(url)
         guard FileManager.default.createFile(atPath: url.path(percentEncoded: false), contents: nil, attributes: [.posixPermissions: 0o600])
         else {
+            ledger.remove(url)
             throw MediaStorageFailure.probe(directory)
         }
-        return TemporaryPlaintext(url: url)
+        return TemporaryPlaintext(url: url, ledger: ledger)
     }
 
-    /// Deletes this process's folder (at quit).
-    package func removeAll() {
-        try? FileManager.default.removeItem(at: directory)
+    /// Deletes every file this area made that is still there, whoever holds it (its account's media close: sign-out,
+    /// removal, the app's quit), and a file a consumer derived from one by adding an extension (`LocationExport`'s
+    /// output); returns how many it deleted. A window still showing one shows a file that is gone, which only happens as
+    /// it closes too.
+    @discardableResult
+    package func removeAll() -> Int {
+        let files = ledger.takeAll()
+        var removed = 0
+        for file in files {
+            let name = file.lastPathComponent
+            let derived = folders.listing.names(directory).filter { $0.hasPrefix(name + ".") }
+            for url in [file] + derived.map({ directory.appending(path: $0, directoryHint: .notDirectory) }) {
+                if (try? FileManager.default.removeItem(at: url)) != nil {
+                    removed += 1
+                }
+            }
+        }
+        return removed
     }
 
-    /// Deletes the folders of processes that no longer run (the launch sweep); returns how many it deleted.
+    /// The files this area made that no consumer has closed yet.
+    package var openFiles: [URL] {
+        ledger.files
+    }
+
+    /// Two areas are the same folder of the same root.
+    package static func == (lhs: TemporaryPlaintextArea, rhs: TemporaryPlaintextArea) -> Bool {
+        lhs.directory == rhs.directory
+    }
+
+    /// Deletes the folders in `Fabric/` of processes that no longer run (the launch sweep), listing that folder only,
+    /// never the temporary folder itself; returns how many it deleted.
     @discardableResult
     package func sweepStale() -> Int {
-        let names = (try? FileManager.default.contentsOfDirectory(atPath: root.path(percentEncoded: false))) ?? []
-        let stale = names.filter { name in
-            guard name.hasPrefix(Self.prefix), let pid = Int32(name.dropFirst(Self.prefix.count)) else {
-                return false
-            }
-            return ProcessLiveness.of(pid) == .gone
-        }
-        stale.forEach { try? FileManager.default.removeItem(at: root.appending(path: $0, directoryHint: .isDirectory)) }
-        return stale.count
+        folders.sweepEnded()
     }
 }
 
@@ -74,25 +102,67 @@ package struct TemporaryPlaintextArea: Sendable, Equatable {
 package struct TemporaryPlaintext: Sendable, Hashable {
     /// The file.
     package let url: URL
+    /// The area's ledger, which forgets the file once it is closed; none for a file the area did not make.
+    private let ledger: PlaintextLedger?
+
+    /// A file at `url` that no area's ledger follows (a file a consumer derived from one the area made).
+    package init(url: URL) {
+        self.url = url
+        ledger = nil
+    }
+
+    /// A file at `url` that `ledger` follows until it is closed.
+    init(url: URL, ledger: PlaintextLedger) {
+        self.url = url
+        self.ledger = ledger
+    }
 
     /// Deletes the file.
     package func close() {
         try? FileManager.default.removeItem(at: url)
+        ledger?.remove(url)
+    }
+
+    /// Two files are the same path.
+    package static func == (lhs: TemporaryPlaintext, rhs: TemporaryPlaintext) -> Bool {
+        lhs.url == rhs.url
+    }
+
+    /// Hashed by path.
+    package func hash(into hasher: inout Hasher) {
+        hasher.combine(url)
     }
 }
 
-/// Whether a process still runs.
-enum ProcessLiveness: Equatable {
-    /// It runs (or exists under another user).
-    case running
-    /// No process has the ID.
-    case gone
+/// The files of one temporary area that no consumer has closed yet (`TemporaryPlaintextArea.removeAll()`).
+final class PlaintextLedger: Sendable {
+    /// The open files.
+    private let state = Mutex<Set<URL>>([])
 
-    /// The liveness of `pid`, by `kill(pid, 0)`: `ESRCH` is the only answer that proves it is gone.
-    static func of(_ pid: Int32) -> ProcessLiveness {
-        guard pid > 0 else {
-            return .running
+    /// Nothing open.
+    init() {}
+
+    /// Follows `url`.
+    func add(_ url: URL) {
+        state.withLock { _ = $0.insert(url) }
+    }
+
+    /// Forgets `url`, closed.
+    func remove(_ url: URL) {
+        state.withLock { _ = $0.remove(url) }
+    }
+
+    /// Every file followed, forgetting them all.
+    func takeAll() -> [URL] {
+        state.withLock { files in
+            defer { files = [] }
+            return Array(files)
         }
-        return kill(pid, 0) == 0 || errno != ESRCH ? .running : .gone
+    }
+
+    /// Every file followed.
+    var files: [URL] {
+        state.withLock { Array($0) }
     }
 }
+

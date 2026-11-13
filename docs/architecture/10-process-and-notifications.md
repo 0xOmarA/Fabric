@@ -596,7 +596,7 @@ R2-INTEGRITY-13); only then does `wipingLocal` run
 |-------|----------|--------|
 | App launches, agent owns | `app.lock`; EI's `CreationRecovery` finishes or undoes each registry row an earlier process left `creating`, reading the creation transaction's own row, before the coordinator acquires anything (local only, no request; a row whose store cannot be read is left for the next launch; nothing to do on almost every launch, EI 1.9); registration reconcile (1.2.3, never blocks the first frame); per account `LOCK_NB` fails, post `yieldRequested`, wait on the lock thread; the agent yields (1.3.2), cancelling a `/sync` request without a response byte and finishing first a response that is receiving bytes, while the app renders from readers and its commands wait in the inbox for the finishing owner's import (ES 1.3.7); the app acquires and issues its first `/sync` from the stored position; that response's window is `unobserved`, so its events are classified by clamped age (1.3.4): a handover of seconds yields live events. | p95 300 ms from launch to `owning` when the agent has no response receiving bytes (a request without a byte is cancelled at the yield); otherwise that response's completion (download, every segment) plus 300 ms (backbone 9.1). |
 | Agent shows no yield progress | Escalation by liveness (backbone 3.3): the app measures awake time (`SuspendingClock`) since the agent's last liveness, which is the `yieldRequested` post itself, each change of `agent_account.yield_liveness` (a response byte or a committed segment of the response being finished, published at most once per second, 1.10.2) and each commit it observes in the account store; when that exceeds twice the idle deadline (2 × 60 s, ES 1.2.1) while the agent finishes a response that is receiving bytes, and 10 s otherwise (backbone 3.3; a yielding agent keeps no request without a byte): holder record (role `agent`), `RunningProcessProbe` confirms the pid runs this bundle's executable with activation policy `.prohibited` (the headless role, never the UI; the instance-id fallback of 0.3 W0-12), `SIGTERM`; launchd restarts it (F-PN4); the new instance sees `app.lock` and observes. The app shows "Waiting for Fabric's background helper" meanwhile and keeps accepting commands. | |
-| App quits | `applicationShouldTerminate`: if background delivery is unavailable, the quit sheet of 1.10.4 first; then per account: yield; then exit. Nothing about notifications is handed over: the next owner's reconciler sees the same delivered list and the same presented rows (1.8.5). | p95 1 s until the agent's first segment commits. |
+| App quits | The open sheets first, in `FabricApplication` (backbone 3.3, App quits), so no route of Quit is refused by AppKit; then `applicationShouldTerminate`: if background delivery is unavailable, the quit sheet of 1.10.4 first; then per account: yield; then exit. Nothing about notifications is handed over: the next owner's reconciler sees the same delivered list and the same presented rows (1.8.5). | p95 1 s until the agent's first segment commits. |
 | App crashes or is killed | Kernel releases `app.lock` and every `owner.lock`; the agent acquires within 1 s and classifies its first response by clamped age (1.3.4). | p95 1 s. |
 | Agent crashes | launchd restarts it (throttle 10 s); while the app runs nothing changes; otherwise the new agent acquires and classifies by clamped age. | |
 | Machine sleeps | `willSleep`: the owner cancels the long poll (acknowledges nothing, backbone 2.6); grace timers pause with `SuspendingClock`; ring deadlines keep running on `ContinuousClock` (a lifetime is real time). | |
@@ -2612,7 +2612,7 @@ package enum DeliveryHealth: Sendable, Equatable {
 
 /// Why sync has not committed yet although it is healthy.
 package enum CatchUpProgress: Sendable, Equatable {
-    /// Response bytes are arriving on a slow link.
+    /// An answer's bytes have been arriving for 5 s of satisfied time without it completing (1.10.2).
     case slowLink
     /// A computed request (server-side catch-up; never a repeated long poll, 1.10.2) is inside its
     /// first-byte deadline.
@@ -2698,7 +2698,7 @@ unsatisfied unless stated.
 | Check | Process | Threshold | Effect |
 |-------|---------|-----------|--------|
 | Sync loop progress | owner | no committed segment, completed request or received response byte for twice the current request's deadline (first-byte deadline before the first byte, idle deadline after; ES 1.2.1) of awake time on a satisfied path | loop restarted, `fault` log (backbone 6.4); a response that is still arriving is never cut (attack R1-P2) |
-| `syncStalled` | owner | 10 minutes awake on a satisfied path without a committed segment and without received bytes, excluding time in which a computed request (ES 1.2.1 `TimeoutProfile.computed`: skeleton, `timeout = 0`, bootstrap chunk) is inside its first-byte deadline; a run of computed attempts counts as stalled only once their cumulative first-byte waiting exceeds 30 minutes. A long poll repeated with an escalated first-byte deadline after a first-byte timeout is never excluded: it stays a long poll for health (backbone 9.1), because a missed first byte is as likely a dead path as a computing server (round 3: R3-PERFORMANCE-01) | degraded. While bytes flow without a commit the state is `catchingUp(.slowLink)`, and while a computed request waits within its deadline it is `catchingUp(.serverPreparing)`: both are shown as progress, never as a problem and never as a health notice (round 2: R2-PERFORMANCE-12) |
+| `syncStalled` | owner | 10 minutes awake on a satisfied path without a committed segment and without received bytes, excluding time in which a computed request (ES 1.2.1 `TimeoutProfile.computed`: skeleton, `timeout = 0`, bootstrap chunk) is inside its first-byte deadline; a run of computed attempts counts as stalled only once their cumulative first-byte waiting exceeds 30 minutes. A long poll repeated with an escalated first-byte deadline after a first-byte timeout is never excluded: it stays a long poll for health (backbone 9.1), because a missed first byte is as likely a dead path as a computing server (round 3: R3-PERFORMANCE-01) | degraded. While an answer's bytes have been arriving for 5 s of satisfied time without the answer completing (`SyncLivenessModel.slowLinkAfter`), the state is `catchingUp(.slowLink)`: a slow link is judged over that window, never from one moment of one answer, so a long poll waiting for news, an answer that completes sooner whatever its size, and bytes counted after their answer completed are progress (counting every answer's last millisecond as a slow link flipped the health hundreds of times an hour on a server answering in a third of a second, 2026-11-13). While a computed request waits within its deadline it is `catchingUp(.serverPreparing)`: both are shown as progress, never as a problem and never as a health notice (round 2: R2-PERFORMANCE-12) |
 | `serverResponsesUnreadable` | owner | backbone 2.7 rule | degraded |
 | `resourceLimited` | owner | a request of the account refused with `M_RESOURCE_LIMIT_EXCEEDED` (`ResourceLimitWatch`, source `requests`); cleared when a later state-changing request (its endpoint's `EffectClass` is a write, never a `GET` or a query `POST` such as `/keys/query`), or a request of a refused kind (the sync engine's own retry of `/sync`), is answered (CR-W6-16) | degraded |
 | `ownershipUnavailable` | agent | `app.lock` free, store initialised, not owning for 2 minutes awake, counted from the first of a run of blocked waits: neither a change that finds the account still blocked nor a retry after a transient failure (1.3.2) restarts it, and a UI role's priority, a stage or scope that rules the account out, or an owned lease ends the run (CR-W13-163) | degraded, holder record logged |
@@ -3049,11 +3049,15 @@ No phase needs the network, a keychain prompt or another server to advance
 - `OSLogExporter` (FabricPlatform) reads `OSLogStore.local()` with the predicate
   `subsystem == <bundle id>` for the last 24 hours; for admin users this
   includes the agent and earlier and crashed app instances (backbone 7.6).
-- Non-admin users: the app exports its own process store and writes a request
-  row (target path in the account-independent staging directory) to
-  `ui.sqlite`, then posts `logExportRequested`; the agent writes its own entries
-  to that path and records completion in `agent.sqlite`; the app merges both
-  by timestamp.
+- Non-admin users (`AppLogExport`, `AgentLogExportResponder`): the app exports
+  its own process store to `log-export-app-<id>.log` in the data root, writes
+  `log-export-request` (the request's ID and the start of the window), then
+  posts `logExportRequested`. The agent writes its own entries since that start
+  to `log-export-agent-<id>.partial`, renames it to `log-export-agent-<id>.log`
+  once complete, so a file under that name is always whole, and posts
+  `logExportWritten`. The app merges whatever of the two files exists, by
+  timestamp, after the signal or after 10 seconds on its clock (no agent runs,
+  or it is an older build), and removes the exchange's files.
 - Entries are streamed to the file (bounded memory, MEM-09) after the
   recovery-key and token scan of backbone 7.6.
 - `OSLogExporter` only reads: it maps each store entry to a `LogExportEntry`,

@@ -41,9 +41,11 @@ struct TimelineMessageElementTests {
         return (window.timeline.table.view(atColumn: 0, row: index, makeIfNecessary: false) as? TimelineRowCell, row)
     }
 
-    /// A message with a link and a reaction, and a thread root with one reply: each loaded row has a cell view that is no
-    /// element, holding the message's element; the element reads the row's label, lists each action once, and has the
-    /// link, the reaction pill and the replies bar as its children, each pointing back at it; pressing them and
+    /// A message with a link and a reaction, and a thread root with one reply: the table does not answer its row views
+    /// as its children (AppKit then lists its own rows to an assistive application; a table answering its row views
+    /// listed none out of process); each loaded row has a cell view that is no element, holding the message's element; the element reads the row's label, lists each action once, and has the
+    /// link (enabled, so a client presses it), the reaction pill and the replies bar as its children, each pointing back at
+    /// it; pressing them and
     /// performing Reply in Thread reach the app, the thread only after the press or action has answered (opening it
     /// changes the window, and an answer given after that reads as failed outside the process). The link is the same element each time it is asked for: an assistive
     /// application in another process reads a child after the call that listed it returned, and an element made anew
@@ -69,6 +71,7 @@ struct TimelineMessageElementTests {
         await window.run { model.backward == .idle && window.scheduler.state == .paused }
         window.layout()
         let cells = window.rowViews().keys.sorted().map { window.timeline.table.view(atColumn: 0, row: $0, makeIfNecessary: false) }
+        let tableAnswers = window.timeline.table.accessibilityChildren() ?? []
         let linked = try #require(Self.element(of: Self.row("$linked"), in: window))
         let root = try #require(Self.element(of: Self.row("$root"), in: window))
         let linkedElement = try #require(linked.cell?.element)
@@ -96,11 +99,12 @@ struct TimelineMessageElementTests {
         await store.release()
 
         // Assert
+        #expect(!tableAnswers.contains { $0 is NSTableRowView }, "\(tableAnswers)")
         #expect(!cells.isEmpty && cells.allSatisfy { ($0 as? TimelineRowCell).map { !$0.isAccessibilityElement() } == true })
         #expect(linkedElement.isAccessibilityElement() && linkedElement.accessibilityRole() == .cell)
         #expect(label == linked.row.accessibilityLabel() && label?.contains("site link") == true)
         #expect(actions == (linked.row.accessibilityCustomActions() ?? []).map(\.name) && Set(actions).count == actions.count && actions.contains("Reply in Thread"))
-        #expect(link?.accessibilityLabel() == "site link")
+        #expect(link?.accessibilityLabel() == "site link" && link?.isAccessibilityEnabled() == true)
         #expect(link != nil && (linkAskedAgain as AnyObject?) === (link as AnyObject?))
         #expect(parts.allSatisfy { ($0.accessibilityParent() as AnyObject?) === linkedElement })
         #expect(rootParts.allSatisfy { ($0.accessibilityParent() as AnyObject?) === rootElement })
@@ -113,7 +117,7 @@ struct TimelineMessageElementTests {
         #expect(performed == [PerformedAction(action: .replyInThread, row: Self.row("$root"))])
     }
     /// A received file's message offers Open first among its actions and a press, and both open it in its viewer, as a
-    /// double click does, once they have answered; a text message offers no Open and no press (a press that did nothing
+    /// double click does, once they have answered; its message menu, as Slack's, has no Open (Save to File… stays); a text message offers no Open and no press (a press that did nothing
     /// would read as broken).
     @Test func aFilesMessageOpensFromItsActionAndItsPressAndATextHasNoPress() async throws {
         // Arrange
@@ -127,12 +131,14 @@ struct TimelineMessageElementTests {
         let model = await window.show(Self.room)
         await window.run { model.backward == .idle && window.scheduler.state == .paused }
         window.layout()
-        let file = try #require(Self.element(of: Self.row("$file"), in: window)?.cell?.element)
+        let fileRow = try #require(Self.element(of: Self.row("$file"), in: window))
+        let file = try #require(fileRow.cell?.element)
         let text = try #require(Self.element(of: Self.row("$text"), in: window)?.cell?.element)
         let press = #selector(NSAccessibilityElement.accessibilityPerformPress)
 
         // Act
         let fileActions = (file.accessibilityCustomActions() ?? []).map(\.name)
+        let menuTitles = (fileRow.row.messageMenu()?.items ?? []).map(\.title)
         let textActions = (text.accessibilityCustomActions() ?? []).map(\.name)
         let filePressOffered = file.isAccessibilitySelectorAllowed(press)
         let textPressOffered = text.isAccessibilitySelectorAllowed(press)
@@ -149,6 +155,7 @@ struct TimelineMessageElementTests {
 
         // Assert
         #expect(fileActions.first == "Open")
+        #expect(!menuTitles.isEmpty && !menuTitles.contains("Open") && menuTitles.contains("Save to File…"))
         #expect(!textActions.contains("Open"))
         #expect(filePressOffered && !textPressOffered)
         #expect(pressed && opened && !textPressed)
