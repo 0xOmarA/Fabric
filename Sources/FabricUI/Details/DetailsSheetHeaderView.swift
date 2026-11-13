@@ -355,6 +355,10 @@ nonisolated package enum DetailsPillSize: Sendable, Hashable {
 /// an optional 9 pt `chevron.down`; a symbol alone sits in a 40 pt pill. A pill that is a segment of a split button (`outlined` false) leaves the fill and the edge to the
 /// split and draws only its hover. A disabled pill draws its symbol and title in `disabledGlyph`.
 package final class DetailsPillButton: NSButton {
+    /// The hover: only where the pointer is over the view and a click there would reach it.
+    private lazy var pointerHover = PointerHover(activity: .activeInActiveApp) { [weak self] hovered in
+        self?.hovered = hovered
+    }
     /// The leading symbol.
     package var symbol: SymbolName {
         didSet { needsLayout = true }
@@ -410,7 +414,7 @@ package final class DetailsPillButton: NSButton {
         for view in [glyph, words, chevronGlyph] {
             addSubview(view)
         }
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self))
+        pointerHover.install(on: self)
     }
 
     /// Pills are built in code only.
@@ -489,15 +493,6 @@ package final class DetailsPillButton: NSButton {
         needsLayout = true
     }
 
-    /// Hover starts.
-    override package func mouseEntered(with event: NSEvent) {
-        hovered = true
-    }
-
-    /// Hover ends.
-    override package func mouseExited(with event: NSEvent) {
-        hovered = false
-    }
 }
 
 /// One tab of the sheet's tab row: 13 pt Semibold, `bodyText` when selected and `metaText` otherwise; Members carries

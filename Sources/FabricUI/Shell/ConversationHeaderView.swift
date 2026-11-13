@@ -1226,8 +1226,10 @@ package final class HeaderButtonBox: NSView {
     package var contrast = ContrastSetting.standard {
         didSet { needsDisplay = true }
     }
-    /// The tracking area.
-    private var tracking: NSTrackingArea?
+    /// The hover: only where the pointer is over the view and a click there would reach it.
+    private lazy var pointerHover = PointerHover() { [weak self] hovered in
+        self?.isHovered = hovered
+    }
 
     /// An empty box.
     init() {
@@ -1269,22 +1271,7 @@ package final class HeaderButtonBox: NSView {
     /// Follows the pointer over the box's bounds.
     override package func updateTrackingAreas() {
         super.updateTrackingAreas()
-        if let tracking {
-            removeTrackingArea(tracking)
-        }
-        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self, userInfo: nil)
-        addTrackingArea(area)
-        tracking = area
-    }
-
-    /// The pointer came over the box.
-    override package func mouseEntered(with event: NSEvent) {
-        isHovered = true
-    }
-
-    /// The pointer left the box.
-    override package func mouseExited(with event: NSEvent) {
-        isHovered = false
+        pointerHover.install(on: self)
     }
 
     /// The edge follows the new appearance.
@@ -1305,8 +1292,10 @@ package final class HeaderGlyphButton: KeyStopButton {
     package var contrast = ContrastSetting.standard {
         didSet { refreshHover() }
     }
-    /// The tracking area.
-    private var tracking: NSTrackingArea?
+    /// The hover: only where the pointer is over the view and a click there would reach it.
+    private lazy var pointerHover = PointerHover() { [weak self] hovered in
+        self?.isHovered = hovered
+    }
 
     /// A bare button with no image yet.
     init() {
@@ -1340,23 +1329,9 @@ package final class HeaderGlyphButton: KeyStopButton {
     /// Follows the pointer over the button's bounds.
     override package func updateTrackingAreas() {
         super.updateTrackingAreas()
-        if let tracking {
-            removeTrackingArea(tracking)
-        }
-        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self, userInfo: nil)
-        addTrackingArea(area)
-        tracking = area
+        pointerHover.install(on: self)
     }
 
-    /// The pointer came over the button.
-    override package func mouseEntered(with event: NSEvent) {
-        isHovered = true
-    }
-
-    /// The pointer left the button.
-    override package func mouseExited(with event: NSEvent) {
-        isHovered = false
-    }
 }
 
 /// The header's title button (3.7.1 item 4): transparent over the kind, the name and the chevron; it tells the header
@@ -1364,8 +1339,10 @@ package final class HeaderGlyphButton: KeyStopButton {
 package final class HeaderTitleButton: KeyStopButton {
     /// Called with true when the pointer comes over the button and false when it leaves.
     var hovered: (Bool) -> Void = { _ in }
-    /// The tracking area.
-    private var tracking: NSTrackingArea?
+    /// The hover: only where the pointer is over the view and a click there would reach it.
+    private lazy var pointerHover = PointerHover() { [weak self] hovered in
+        self?.hovered(hovered)
+    }
 
     /// A transparent button.
     init() {
@@ -1383,23 +1360,9 @@ package final class HeaderTitleButton: KeyStopButton {
     /// Follows the pointer over the button's bounds.
     override package func updateTrackingAreas() {
         super.updateTrackingAreas()
-        if let tracking {
-            removeTrackingArea(tracking)
-        }
-        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self, userInfo: nil)
-        addTrackingArea(area)
-        tracking = area
+        pointerHover.install(on: self)
     }
 
-    /// The pointer came over the button.
-    override package func mouseEntered(with event: NSEvent) {
-        hovered(true)
-    }
-
-    /// The pointer left the button.
-    override package func mouseExited(with event: NSEvent) {
-        hovered(false)
-    }
 }
 
 /// The "Not encrypted" badge (C35): a 20 pt capsule in `notEncryptedBadge` with `shield.slash` and the words, and under

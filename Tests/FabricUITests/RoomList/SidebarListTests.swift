@@ -609,8 +609,8 @@ struct SidebarListTests {
     /// both, at rest, hovered and holding the keyboard cursor, the caret shows centred at x 30 and the name's text starts
     /// at x 48 in 15 pt Regular `listText`; a collapsed section holding an unread row reads Bold in `listTextUnread`.
     /// Only the colours are the appearance's own. A light form that hides the caret at rest, moves it, or draws the name
-    /// Bold fails. The header reads no field of the pointer events it is handed, so one move event stands in for
-    /// entering and leaving.
+    /// Bold fails. The header's hover tracker gets one move event at the header's origin, inside its bounds and in no
+    /// window, so nothing covers it, standing in for entering and leaving.
     @Test func sectionHeadersLookTheSameInLightAndDark() throws {
         // Arrange
         let make = { (header: SidebarHeader, name: NSAppearance.Name) -> SidebarSectionHeaderView in
@@ -633,10 +633,12 @@ struct SidebarListTests {
         for (name, design) in [(NSAppearance.Name.aqua, DesignAppearance.light), (.darkAqua, .dark)] {
             let view = make(expanded, name)
             let atRest = HeaderLook(view)
-            view.mouseEntered(with: pointer)
+            view.updateTrackingAreas()
+            let tracker = view.trackingAreas.first { $0.owner is PointerHover }?.owner as? PointerHover
+            tracker?.mouseEntered(with: pointer)
             view.layoutSubtreeIfNeeded()
             let hovered = HeaderLook(view)
-            view.mouseExited(with: pointer)
+            tracker?.mouseExited(with: pointer)
             view.keyboardFocused = true
             view.layoutSubtreeIfNeeded()
             let focused = HeaderLook(view)

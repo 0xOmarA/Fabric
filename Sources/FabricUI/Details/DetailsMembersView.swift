@@ -197,7 +197,8 @@ package final class DetailsMembersView: NSView {
 
     /// Hovers the row under `point` (the tab's coordinates): a member row or Add People, else none.
     private func hover(at point: CGPoint) {
-        let inside = bounds.contains(point)
+        // Only where a click would reach the list (`receivesClick(at:)`): never under a modal's scrim or a card's layer.
+        let inside = bounds.contains(point) && receivesClick(at: convert(point, to: nil))
         pointer = inside ? point : nil
         let row = table.row(at: convert(point, to: table))
         guard inside, rows.indices.contains(row) else {

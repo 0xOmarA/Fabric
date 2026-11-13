@@ -68,8 +68,11 @@ package final class RoomListRowView: NSTableRowView {
     private var accessibilityFocus = RowFocus.unfocused
     /// The avatar image the row subscribed to, released when the row shows another room or is reused.
     private var avatarImage = RowAvatarSubscription.none
-    /// The hover tracking area.
-    private var tracking: NSTrackingArea?
+    /// The hover: only where the pointer is over the view and a click there would reach it.
+    private lazy var pointerHover = PointerHover() { [weak self] hovered in
+        self?.hovered = hovered
+        self?.needsDisplay = true
+    }
     /// Told when accessibility focus moves onto or off the row.
     package var onAccessibilityFocus: (RowFocus) -> Void = { _ in }
     /// Told when an assistive application presses the row (VoiceOver's VO-Space); answers whether it opened the row's
@@ -574,24 +577,7 @@ package final class RoomListRowView: NSTableRowView {
     /// Tracks the pointer for the hover pill.
     package override func updateTrackingAreas() {
         super.updateTrackingAreas()
-        if let tracking {
-            removeTrackingArea(tracking)
-        }
-        let area = NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
-        addTrackingArea(area)
-        tracking = area
-    }
-
-    /// The pointer entered the row.
-    package override func mouseEntered(with event: NSEvent) {
-        hovered = true
-        needsDisplay = true
-    }
-
-    /// The pointer left the row.
-    package override func mouseExited(with event: NSEvent) {
-        hovered = false
-        needsDisplay = true
+        pointerHover.install(on: self)
     }
 
     /// The parts the current layout pass framed, left to right until the pass ends.
@@ -775,6 +761,7 @@ package final class RoomListRowView: NSTableRowView {
         releaseAvatar()
         item = nil
         hovered = false
+        pointerHover.reset()
         accessibilityFocus = .unfocused
         onPress = { false }
     }
