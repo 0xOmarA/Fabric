@@ -34,8 +34,8 @@ struct SelfTestTests {
         #expect(selected == [nil, .webrtc, .media, .deliveredNotifications, .removeNotifications, .notificationPermission, .requestNotificationPermission])
     }
 
-    /// The permission request may wait five minutes, for the owner to answer the system's prompt; every other self-test
-    /// thirty seconds.
+    /// The permission request may wait thirty minutes, for the owner to answer the system's prompt; every other
+    /// self-test thirty seconds.
     @Test func onlyThePermissionRequestWaitsForAnAnswer() {
         // Arrange
         let tests: [SelfTest] = [.webrtc, .media, .deliveredNotifications, .removeNotifications, .notificationPermission, .requestNotificationPermission]
@@ -44,7 +44,7 @@ struct SelfTestTests {
         let bounds = tests.map(\.bound)
 
         // Assert
-        #expect(bounds == [.seconds(30), .seconds(30), .seconds(30), .seconds(30), .seconds(30), .seconds(300)])
+        #expect(bounds == [.seconds(30), .seconds(30), .seconds(30), .seconds(30), .seconds(30), .seconds(1800)])
     }
 
     /// The reading self-test never asks for the permission, so it can never show the system's prompt; the request
