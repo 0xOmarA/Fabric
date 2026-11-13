@@ -951,6 +951,14 @@ extension MainWindowController: DestinationNavigating {
         settings?.departing.remove(account)
         sources.removeAll { $0.account == account }
         histories[account] = nil
+        // The first run and the window's media requests of a departed account hold its session or its media repository,
+        // and with them the surface's readers and media cache, whose files the logout wipe deletes.
+        if firstRun?.account == account {
+            firstRun = nil
+        }
+        mediaInterest.leave(session.mediaInterest)
+        inlineImages.leave(session.inlineImages)
+        peoplePhotos.leave(session.avatars)
         if self.session === session {
             showStatus(AppCopy.loadingRooms)
             departedShownAccount = account
