@@ -13,6 +13,14 @@ enum RenderedTranscript {
     static let tableClass = "FabricUI.TimelineTableView"
     /// The class of a list pane row.
     static let listRowClass = "FabricUI.RoomListRowView"
+    /// The element inside a room row or a section header that VoiceOver reads and presses: the row view itself reads
+    /// nothing (AppKit serves it as the row's cell, which a press would answer as failed).
+    static let pressTargetClass = "FabricUI.RowPressTarget"
+
+    /// What VoiceOver reads for `row`, a room row or a section header of `sidecar`: its press target's label.
+    static func spoken(_ row: SidecarView, in sidecar: RenderSidecar) -> String {
+        sidecar.views.first { $0.parent == row.id && $0.className == pressTargetClass }?.accessibility?.label ?? ""
+    }
 
     /// The shown timeline table of `sidecar`, if the window has one.
     static func table(in sidecar: RenderSidecar) -> SidecarView? {
@@ -67,17 +75,17 @@ enum RenderedTranscript {
     /// The list pane's shown section headers' labels from the top down ("Low Priority, 1 conversation, collapsed").
     static func listHeadersInOrder(in sidecar: RenderSidecar) -> [String] {
         sidecar.views.filter { $0.className == "FabricUI.SidebarSectionHeaderView" && $0.visibility == .shown }.sorted { $0.frame.y < $1.frame.y }
-            .map { $0.accessibility?.label ?? "" }
+            .map { spoken($0, in: sidecar) }
     }
 
     /// The list pane's shown rows' labels from the top down.
     static func listRowsInOrder(in sidecar: RenderSidecar) -> [String] {
-        sidecar.views.filter { $0.className == listRowClass && $0.visibility == .shown }.sorted { $0.frame.y < $1.frame.y }.map { $0.accessibility?.label ?? "" }
+        sidecar.views.filter { $0.className == listRowClass && $0.visibility == .shown }.sorted { $0.frame.y < $1.frame.y }.map { spoken($0, in: sidecar) }
     }
 
     /// The accessibility labels of the list pane's shown rows, one per conversation the list shows.
     static func listRows(in sidecar: RenderSidecar) -> [String] {
-        sidecar.views.filter { $0.className == listRowClass && $0.visibility == .shown }.map { $0.accessibility?.label ?? "" }
+        sidecar.views.filter { $0.className == listRowClass && $0.visibility == .shown }.map { spoken($0, in: sidecar) }
     }
 }
 
