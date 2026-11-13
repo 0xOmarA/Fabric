@@ -170,8 +170,7 @@ extension ThreadListViewController: NSTableViewDataSource, NSTableViewDelegate {
         label.maximumNumberOfLines = 2
         label.lineBreakMode = .byTruncatingTail
         // The row reads the thread; the label inside it is not a second element.
-        label.setAccessibilityElement(false)
-        label.cell?.setAccessibilityElement(false)
+        label.hideFromVoiceOver()
         return label
     }
 

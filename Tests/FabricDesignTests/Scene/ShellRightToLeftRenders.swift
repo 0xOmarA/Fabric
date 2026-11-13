@@ -27,7 +27,8 @@ struct ShellRightToLeftRenders {
     /// header's name ends 20 pt from the list pane's right edge with Filter and New Message at its left end, and the rows'
     /// names end 48 pt from it (a section header's name ends there in dark and 20 pt from it in light, the owner's light
     /// capture); the conversation header's title stands in the card left of the star, which is at the
-    /// card's right end, and each tab's label lies in its tab, Messages rightmost; the messages' avatars end 20 pt from
+    /// card's right end, and each tab the window serves (Messages and Threads; Pins and Files are hidden until their lists
+    /// are connected) holds its label, Messages rightmost; the messages' avatars end 20 pt from
     /// the card's right edge; "New" sits 20 pt from its left edge; and the composer's Send is at the box's left end. All
     /// read back from the renders' sidecars.
     @Test func shellRendersRightToLeft() async throws {
@@ -97,7 +98,6 @@ struct ShellRightToLeftRenders {
             let star = try #require(glyphButtons.max { $0.x < $1.x })
             #expect(title.x >= card.x && title.x + title.width < star.x && star.x + star.width > card.x + card.width - 40, "\(title) \(star)")
             let tabs = views.filter { $0.className.hasSuffix(".HeaderTabButton") }
-            // The tabs the window serves: Messages and Threads (Pins and Files are hidden until their lists are connected).
             #expect(tabs.count == 2 && tabs.allSatisfy { !$0.textRuns.isEmpty }, "\(tabs.map(\.frame))")
             for tab in tabs {
                 for run in tab.textRuns {
