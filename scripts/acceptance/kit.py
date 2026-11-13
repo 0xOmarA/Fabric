@@ -1281,8 +1281,12 @@ def check_accessibility() -> None:
 
 class Server:
     """A tuwunel of the row's own, on the instance's ports, with a fresh database. `stop()` then `start()` restarts it
-    on the same database (a row's retry part), its log continued; a `start()` while it still runs first ends the
-    process this object started, through its own Popen, so two servers never share one database."""
+    on the same database (a row's retry part), its log continued; `restart(changes)` does the same with changed
+    configuration; a `start()` while it still runs first ends the process this object started, through its own Popen,
+    so two servers never share one database. `log_text()` is the server's own log."""
+
+    # The file the server writes its log to, in its folder.
+    LOG = "tuwunel.log"
 
     def __init__(self, folder: Path, port: int, extra_config: Sequence[str] = ()):
         self.folder = folder
@@ -1300,8 +1304,8 @@ class Server:
         restart = self.started
         self.folder.mkdir(parents=True, exist_ok=True)
         config = self.folder / "tuwunel.toml"
-        config.write_text("\n".join([
-            "[global]", 'server_name = "localhost"', f'database_path = "{self.folder / "db"}"',
+        settings = [
+            'server_name = "localhost"', f'database_path = "{self.folder / "db"}"',
             'address = ["127.0.0.1"]', f"port = {self.port}", "allow_registration = true",
             f'registration_token = "{REGISTRATION_TOKEN}"', "allow_federation = false", "allow_encryption = true",
             "allow_guest_registration = true", "grant_admin_to_first_user = false", "create_admin_room = false",
@@ -1309,7 +1313,8 @@ class Server:
             "rocksdb_direct_io = false", "argon2_m_cost = 8", "argon2_t_cost = 1", "db_pool_workers = 4",
             "db_pool_max_workers = 8", "rocksdb_parallelism_threads = 2", "trusted_servers = []", 'log = "warn"',
             "log_colors = false", "client_sync_timeout_min = 0",
-        ] + self.extra_config) + "\n")
+        ]
+        config.write_text("\n".join(["[global]"] + merged_settings(settings, self.extra_config, self.SEPARATOR)) + "\n")
         # The server writes its own copy of the log's descriptor; the runner's is closed once it started.
         with open(self.folder / "tuwunel.log", "a" if restart else "w") as log:
             self.process = subprocess.Popen([str(TUWUNEL), "-c", str(config)], stdout=log, stderr=subprocess.STDOUT,
@@ -1328,12 +1333,31 @@ class Server:
         earlier run left on the port, which the row would otherwise talk to. Synapse binds its port seconds after it
         starts, so the process being alive is not enough: the port's listener must be it. The other server is left to
         the runner's guard (`stop_processes`), never ended here."""
-        holders = port_listeners(self.port)
-        if self.process is None or self.process.poll() is not None or self.process.pid not in holders:
-            state = "exited" if self.process is None or self.process.poll() is not None else f"pid {self.process.pid}"
+        alive = self.process is not None and self.process.poll() is None
+        listening = listens(self.process.pid, self.port) if alive and self.process is not None else False
+        if not alive or listening is False:
+            state = "exited" if not alive else f"pid {self.process.pid}, not listening there"
             self.stop()
-            raise SetupError(f"{name} on port {self.port} ({state}) is not what answers there: the port is held by "
-                             f"{holders or 'nothing'}; see {self.folder}")
+            raise SetupError(f"{name} on port {self.port} ({state}) is not what answers there: another process holds the "
+                             f"port; see {self.folder}")
+
+    def restart(self, changes: Sequence[str]) -> "Server":
+        """Restarts the server on its own state (database, media, secrets, log continued) with `changes` to its
+        configuration, each a line in the server's own words that replaces the line of the same key or adds one:
+        tuwunel's `key = value` of `[global]` (`access_token_ttl = 40`), Synapse's top-level `key: value` in YAML
+        (`refresh_token_lifetime: 2s`; a nested value in flow style, `presence: {"enabled": false}`). The changes stay
+        for later restarts. The app keeps running and reconnects."""
+        self.extra_config = merged_settings(self.extra_config, changes, self.SEPARATOR)
+        self.stop()
+        return self.start()
+
+    def log_text(self) -> str:
+        """The server's own log as text, all of it since its first start ("" before it wrote one)."""
+        path = self.folder / self.LOG
+        return path.read_text(errors="replace") if path.exists() else ""
+
+    # What separates a configuration line's key from its value.
+    SEPARATOR = "="
 
     def register(self, localpart: str) -> matrix.User:
         user = matrix.register(self.url, localpart, "pw-" + secrets.token_hex(8), REGISTRATION_TOKEN)
@@ -1350,10 +1374,24 @@ class Server:
                 self.process.wait(5)
 
 
-def port_listeners(port: int) -> List[int]:
-    """The pids listening on loopback TCP `port`, as lsof reads them."""
-    out = run(["/usr/sbin/lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t"], check=False).stdout
-    return sorted({int(p) for p in out.split() if p.isdigit()})
+def merged_settings(lines: Sequence[str], changes: Sequence[str], separator: str) -> List[str]:
+    """`lines` with each line of `changes` replacing the line of the same key (the text before `separator`) or added at
+    the end, so a server's configuration never names a key twice (tuwunel refuses a duplicate TOML key)."""
+    def key(line: str) -> str:
+        return line.split(separator, 1)[0].strip()
+    changed = {key(line) for line in changes}
+    return [line for line in lines if key(line) not in changed] + list(changes)
+
+
+def listens(pid: int, port: int) -> Optional[bool]:
+    """Whether `pid` listens on TCP `port`, as lsof reads that one process (`-a -p`, never the whole system, which took
+    over two minutes on the busy Mac; `-b` skips calls that can block); `None` when lsof cannot say in time."""
+    try:
+        out = run(["/usr/sbin/lsof", "-a", "-b", "-w", "-nP", "-p", str(pid), f"-iTCP:{port}", "-sTCP:LISTEN", "-t"],
+                  check=False, timeout=20).stdout
+    except subprocess.TimeoutExpired:
+        return None
+    return str(pid) in out.split()
 
 
 class SynapseServer(Server):
@@ -1366,6 +1404,9 @@ class SynapseServer(Server):
     `stop()` then `start()` restarts it with its state: the same database and media store, the same configuration
     and secrets (so tokens, the admin and the registration token stay valid), its log continued. Only the first start
     clones the template, and a first start on a folder that already holds a database starts from an empty one."""
+
+    LOG = "synapse.log"
+    SEPARATOR = ":"
 
     def start(self) -> "SynapseServer":
         if not os.access(SYNAPSE_PYTHON, os.X_OK):
@@ -1381,14 +1422,16 @@ class SynapseServer(Server):
             template = synapse_template(self.folder / "template-build")
             shutil.copytree(template / "db", self.folder / "db")
             self.secret = secrets.token_hex(16)
-            config = write_synapse_config(self.folder, self.port, self.secret)
-            self.configs = ["-c", str(config)]
-            if self.extra_config:
-                extra = self.folder / "extra.yaml"
-                extra.write_text("\n".join(self.extra_config) + "\n")
-                self.configs += ["-c", str(extra)]
+            self.main_config = write_synapse_config(self.folder, self.port, self.secret)
+        # The row's own settings go in a second file, whose top-level keys replace the runner's; written at every start,
+        # so a restart with changes (`restart`) takes them.
+        configs = ["-c", str(self.main_config)]
+        extra = self.folder / "extra.yaml"
+        if self.extra_config:
+            extra.write_text("\n".join(self.extra_config) + "\n")
+            configs += ["-c", str(extra)]
         with open(self.folder / "synapse.log", "a" if restart else "w") as log:
-            self.process = subprocess.Popen([str(SYNAPSE_PYTHON), "-I", "-m", SYNAPSE_MODULE, *self.configs], stdout=log,
+            self.process = subprocess.Popen([str(SYNAPSE_PYTHON), "-I", "-m", SYNAPSE_MODULE, *configs], stdout=log,
                                             stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
         try:
             matrix.wait_until_up(self.url, 60)
@@ -1603,7 +1646,9 @@ class DriverCheck:
 
 
 # The driver's commands that act on an element of a window (axdrive.swift's `case "press", "action", ...`).
-ACTIONS = ("press", "action", "set", "focus", "insert", "select")
+ACTIONS = ("press", "action", "set", "focus", "insert", "select", "click", "right-click", "drag")
+# The modifiers a real click may hold (`App.click`).
+CLICK_MODIFIERS = ("command", "shift", "option", "control")
 # Seconds an action that met no window waits for the next one (`App.ax`).
 ACTION_WINDOW_WAIT = 5.0
 
@@ -1823,9 +1868,58 @@ class App:
         """Waits for `find(**query)`; `within=<path>` re-reads only that part of the window."""
         return self.row.wait(what, lambda: self.find(**query), timeout)
 
-    def press(self, query: str) -> None:
+    def press(self, query: str, real_click: bool = False) -> None:
+        """Presses the element `query` finds: through Accessibility, or with `real_click` as a person's left click at its
+        middle (`click`)."""
+        if real_click:
+            self.click(query)
+            return
         self.compare_query("press", query)
         self.ax("press", query)
+
+    # Real clicks: mouse-down and mouse-up the outside driver posts to this app's own process, never to the session, at
+    # a point of an element, with the window under it named, so the app's own hit testing decides what is reached. The
+    # real pointer does not move and the frontmost application does not change (scripts/acceptance/click_probe.py).
+    # A test copy is never the active application, and AppKit treats a plain left click (and a double click, and a
+    # drag) on a view that does not take the first click of an inactive window, a table row or text, as the click that
+    # would activate the app, and drops it, as it drops a person's first click there: such a click shows nothing about
+    # the view. A button or any view that takes the first click, a right click, a control-click and a command-click
+    # reach the view. They need the outside
+    # driver: on the in-app one (a locked screen) the row is skipped.
+
+    def click(self, query: str, at: Optional[Tuple[float, float]] = None, modifiers: Sequence[str] = (),
+              count: int = 1) -> None:
+        """A real left click on the element `query` finds: at its middle, or at `at` (x, y points from its top-left),
+        holding `modifiers` (any of CLICK_MODIFIERS), `count` times in a row (2: a double click)."""
+        if count not in (1, 2, 3):
+            raise SetupError(f"a click's count is 1, 2 or 3, not {count!r}")
+        self.post_click("click", query, at, modifiers, ["--count", str(count)] if count != 1 else [])
+
+    def right_click(self, query: str, at: Optional[Tuple[float, float]] = None, modifiers: Sequence[str] = ()) -> None:
+        """A real right click on the element `query` finds, at its middle or at `at`, holding `modifiers`."""
+        self.post_click("right-click", query, at, modifiers, [])
+
+    def drag(self, query: str, start: Tuple[float, float], end: Tuple[float, float], modifiers: Sequence[str] = ()) -> None:
+        """A real left drag within the element `query` finds, from `start` to `end` (x, y points from its top-left)."""
+        self.post_click("drag", query, start, modifiers, ["--to", self.point(end)])
+
+    def post_click(self, command: str, query: str, at: Optional[Tuple[float, float]], modifiers: Sequence[str],
+                   rest: List[str]) -> None:
+        if self.row.driver == backends.IN_APP:
+            # Real clicks are the outside driver's: a locked screen gives it no windows.
+            raise WindowsUnreachable()
+        unknown = [m for m in modifiers if m not in CLICK_MODIFIERS]
+        if unknown:
+            raise SetupError(f"unknown modifiers {unknown}; any of {', '.join(CLICK_MODIFIERS)}")
+        options = ([("--from" if command == "drag" else "--at"), self.point(at)] if at is not None else [])
+        options += ["--modifiers", ",".join(modifiers)] if modifiers else []
+        self.ax(command, query, *options, *rest)
+
+    @staticmethod
+    def point(at: Tuple[float, float]) -> str:
+        if len(at) != 2 or any(not isinstance(v, (int, float)) or v < 0 for v in at):
+            raise SetupError(f"a point is (x, y), points from the element's top-left, not {at!r}")
+        return f"{at[0]:g},{at[1]:g}"
 
     def set(self, query: str, value: str) -> None:
         self.compare_query("set", query)

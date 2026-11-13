@@ -63,9 +63,14 @@ def skip_first_run(t: kit.Row, app: kit.App, timeout: float = 60, required: bool
     waits at most 20 s for them."""
     try:
         t.wait("the first-run pages after signing in", lambda: first_run_page(app), timeout if required else min(timeout, 20))
-    except kit.Fail:
+    except kit.Fail as missing:
         if required:
-            raise
+            # What the window showed instead, so a failure says whether the app sat on another screen or showed nothing.
+            try:
+                shown = [text for text in app.texts() if text.strip()][:25]
+            except Exception as error:  # noqa: BLE001 - the evidence must not hide the failure
+                shown = [f"(the window could not be read: {error})"]
+            raise kit.Fail(f"{missing}; the window showed: {shown}") from None
         t.note("no first-run pages after this sign-in")
         return []
     passed: List[str] = []

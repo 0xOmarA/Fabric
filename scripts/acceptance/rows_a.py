@@ -306,6 +306,40 @@ def dock_reading(tile: Optional[dict]) -> str:
     return f"item “{tile['title']}” {state}{badge}"
 
 
+@row("A15", "Quit ends the app while the first-run pages show, also while Verify this Mac waits for another device",
+     unlocked=True)
+def a15(t: Row) -> None:
+    """The owner's ⌘Q on 2026-11-13: after a sign-in a sheet is always up (the first-run pages, then Verify this Mac's
+    wait for another device), and AppKit refused every quit while it was attached ("App termination blocked by modal
+    sheet"). Quit Fabric by its menu with each up: the app ends within the bound, which the app's own log confirms."""
+    from rows_d7 import NioHost
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    app = t.launch()
+    steps.sign_in(t, app, server, alice, keep_first_run=True)
+    page = t.wait("the first-run pages after signing in", lambda: steps.first_run_page(app), 60)
+    took = app.quit(timeout=20)
+    termination = t.wait("the app's own record of its termination", lambda: app_termination(t, app.pid), 15)
+    t.check(termination < 2, f"with the first-run page “{page}” open, Quit Fabric by its menu ended the app "
+                             f"{took:.1f} s after the press (its own log: terminate: to Termination complete in "
+                             f"{termination:.2f} s)")
+    host = NioHost(t)
+    phone = host.open(bob, "bob's phone")
+    phone.call("ext_ei_verify_identity", password=bob.password)
+    t.new_root()
+    second = t.launch()
+    steps.sign_in(t, second, server, bob, keep_first_run=True)
+    t.wait("Verify this Mac", lambda: steps.first_run_page(second) == "Verify this Mac", 90)
+    second.press("role=AXButton;exact=Use Another Device")
+    waiting = "Accept the request on your other device, then compare the emoji."
+    t.wait("Verify this Mac to wait for the other device", lambda: steps.shows(second, waiting), 30)
+    took = second.quit(timeout=20)
+    termination = t.wait("the app's own record of its termination", lambda: app_termination(t, second.pid), 15)
+    t.check(termination < 2, f"with Verify this Mac waiting for bob's other device (“{waiting}”), Quit Fabric "
+                             f"by its menu ended the app {took:.1f} s after the press (its own log: terminate: to "
+                             f"Termination complete in {termination:.2f} s)")
+
+
 @row("A13", "Log out, restart and shut down end both roles at once without asking; a quit addressed to Fabric reaches "
             "only the app, and the agent keeps running")
 def a13(t: Row) -> None:
