@@ -113,8 +113,6 @@ package actor ProcessRuntime {
             }
             group.cancelAll()
         }
-        // Every account yielded and every upload step returned: nothing of this process's plaintext is in use.
-        environment.temporary.removeOwn()
     }
 
     /// Deletes the temporary plaintext folders of processes that no longer run, which a crash or a kill during an

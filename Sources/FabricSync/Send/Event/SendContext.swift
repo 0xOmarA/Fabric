@@ -136,9 +136,11 @@ package enum UploadLimit: Sendable, Hashable {
 ///
 /// Each plaintext lives in a `0700` folder as a `0600` file with a random name, readable only by the user's own processes
 /// and the administrator, and only while its upload runs: the upload step deletes it when it returns, whether it
-/// succeeded, failed or was cancelled (`MediaTransfer.upload`). The process runtime deletes its own folder when its run
-/// ends (a quit) and, when a run starts, the folders of processes that no longer run (a crash or a kill), so nothing a
-/// dead process decrypted outlives the next launch of the app or the agent (`ProcessRuntime.run`).
+/// succeeded, failed or was cancelled, a quit's teardown included, which cancels the step (`MediaTransfer.upload`). When
+/// a process runtime's run starts it deletes the folders of processes that no longer run (a crash or a kill), so nothing
+/// a dead process decrypted outlives the next launch of the app or the agent (`ProcessRuntime.run`). The folder of a
+/// running process is never deleted whole: one process can hold several runtimes (an agent's episodes, a test process),
+/// and another may be uploading from it.
 package struct TemporaryPlaintextRoot: Sendable, Hashable {
     /// The folder.
     package let url: URL
@@ -165,11 +167,6 @@ package struct TemporaryPlaintextRoot: Sendable, Hashable {
 
     /// The prefix of every process's folder.
     static let prefix = "Fabric-"
-
-    /// Deletes this process's folder and whatever plaintext is still in it: the process's run ended.
-    package func removeOwn() {
-        try? FileManager.default.removeItem(at: processFolder)
-    }
 
     /// Deletes the folders of the processes `isRunning` says no longer run (a crash or a kill left them), never this
     /// process's; how many it deleted.

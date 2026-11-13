@@ -32,9 +32,9 @@ package final class MediaRepository: Sendable {
     }
 
     /// The requests of the content repository's uploads to a reserved ID.
-    package static let reservedUploads = RequestPattern(.put, pathPrefix: "/_matrix/media/v3/upload/")
+    package static let reservedUploads = RequestPattern(.put, pathPrefix: APIBase.mediaV3.prefix + "/upload/")
     /// `POST /_matrix/media/v1/create`.
-    package static let creations = RequestPattern(.post, "/_matrix/media/v1/create")
+    package static let creations = RequestPattern(.post, CreateContent().path.encoded)
 
     /// Adds the repository's routes to `server`.
     package func install(on server: MemoryHomeserver) {
@@ -44,7 +44,7 @@ package final class MediaRepository: Sendable {
         server.addRoute(MemoryRoute("media.upload", serving: Self.reservedUploads) { [self] request, _ in
             upload(request)
         })
-        server.addRoute(MemoryRoute("media.uploadDirect", serving: RequestPattern(.post, "/_matrix/media/v3/upload")) { [self] request, _ in
+        server.addRoute(MemoryRoute("media.uploadDirect", serving: RequestPattern(.post, APIBase.mediaV3.prefix + "/upload")) { [self] request, _ in
             uploadDirect(request)
         })
         server.addRoute(MemoryRoute("media.download", serving: RequestPattern(.get, pathPrefix: "/_matrix/client/v1/media/download/")) { [self] request, _ in

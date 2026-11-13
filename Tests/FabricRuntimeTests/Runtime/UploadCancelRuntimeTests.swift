@@ -183,17 +183,17 @@ struct UploadCancelRuntimeTests {
     }
 }
 
-/// The temporary plaintext of uploads into unencrypted rooms never outlives the process that wrote it, nor the next
-/// launch (DC 12.5): a process runtime's run deletes, when it starts, the folders of processes that no longer run (a
-/// crash or a kill during an upload left them), keeps those of processes that run, and deletes its own folder when its
-/// run ends (a quit with an upload's plaintext still there).
+/// The temporary plaintext of uploads into unencrypted rooms never outlives the next launch (DC 12.5): a process
+/// runtime's run deletes, when it starts, the folders of processes that no longer run (a crash or a kill during an
+/// upload left them), and keeps its own, which another runtime of the process may be uploading from. A quit's own
+/// plaintext goes with its upload (`UploadQuitRuntimeTests`).
 @Suite(.scratchDirectory)
 struct UploadPlaintextLifetimeTests {
     /// A process that no longer runs: no process can have the largest process ID.
     static let endedProcess: Int32 = .max - 1
 
-    /// The run's start deletes the ended process's folder and keeps its own; the quit deletes its own.
-    @Test func aRunSweepsEndedProcessesPlaintextAndRemovesItsOwnAtQuit() async throws {
+    /// The run's start deletes the ended process's folder and keeps its own.
+    @Test func aRunSweepsTheFoldersOfEndedProcesses() async throws {
         // Arrange
         let unit = try await RuntimeUnit.make()
         let root = unit.environment.temporary.url
@@ -210,12 +210,10 @@ struct UploadPlaintextLifetimeTests {
         let endedAfterTheStart = FileManager.default.fileExists(atPath: ended.path(percentEncoded: false))
         let ownAfterTheStart = FileManager.default.fileExists(atPath: own.path(percentEncoded: false))
         await launch.quit()
-        let ownAfterTheQuit = FileManager.default.fileExists(atPath: own.path(percentEncoded: false))
 
         // Assert
         #expect(!endedAfterTheStart)
         #expect(ownAfterTheStart)
-        #expect(!ownAfterTheQuit)
     }
 }
 
@@ -249,5 +247,39 @@ struct UploadLeaveRuntimeTests {
         #expect(roomSends == 0)
         #expect(leaves == 1)
         #expect(phase == nil)
+    }
+}
+
+/// The app quits while a file uploads (DC 12.5; PN 1.3.2): the account's teardown cancels its work, which closes the
+/// upload's request, so the server never receives the body and stores nothing, and the plaintext the upload into this
+/// unencrypted room streamed from is deleted with it. The message stays queued, as the user sent it and never cancelled
+/// it: the next owner uploads it again from its first byte.
+@Suite(.scratchDirectory)
+struct UploadQuitRuntimeTests {
+    /// The quit comes with half the body on the server: the body is cut before the server stops, nothing is stored,
+    /// and the item is still on its way.
+    @Test func quittingClosesTheUploadAndKeepsTheMessageQueued() async throws {
+        // Arrange
+        let launch = try await UploadLaunch.start(encrypted: false)
+        let send = try await launch.sendFile(UploadCancelRuntimeTests.file, name: "report.pdf")
+        await launch.settle()
+        launch.server.flowBody(.bytes(Int64(UploadCancelRuntimeTests.file.count / 2)), of: MediaRepository.reservedUploads)
+        await launch.settle()
+        let plaintextWhileUploading = launch.plaintextFiles().count
+
+        // Act
+        await launch.launch.quit()
+        let plaintextAfterTheQuit = launch.plaintextFiles().count
+        let bodies = launch.server.bodies
+        let stored = launch.media.stored
+        let phase = try? await launch.phase(of: send.transaction)
+        launch.server.shutDown()
+
+        // Assert
+        #expect(plaintextWhileUploading == 1)
+        #expect(plaintextAfterTheQuit == 0)
+        #expect(bodies.map(\.end) == [.cut])
+        #expect(stored.isEmpty)
+        #expect(phase == .uploading(done: 0, total: Int64(UploadCancelRuntimeTests.file.count)))
     }
 }
