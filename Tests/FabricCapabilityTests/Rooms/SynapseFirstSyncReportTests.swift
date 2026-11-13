@@ -158,6 +158,7 @@ struct SynapseFirstSyncReportTests {
             let wallStart = Date().timeIntervalSince1970
             let processorStart = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
             let serverStart = Self.processorSeconds(of: serverProcess)
+            let machineStart = Self.machineProcessorPercent()
             let start = clock.now
             let firstPage = min(RoomListModel.pageRows, manifest.rooms.count)
             let poll = StorePoll(accounts: app.mac.paths.accounts, firstPage: firstPage, start: start)
@@ -173,6 +174,7 @@ struct SynapseFirstSyncReportTests {
             let rest = clock.now
             let processorRest = clock_gettime_nsec_np(CLOCK_PROCESS_CPUTIME_ID)
             let serverRest = Self.processorSeconds(of: serverProcess)
+            let machineRest = Self.machineProcessorPercent()
             poll.stop()
             let seen = await polling.value
             let lateness = await probing.value
@@ -210,6 +212,8 @@ struct SynapseFirstSyncReportTests {
             figures["seconds_to_store_initialized"] = seen.initialized.map { Self.seconds(start, $0) }
             figures["seconds_to_snapshots_done"] = seen.snapshotsDone.map { Self.seconds(start, $0) }
             figures["peak_rss_mb"] = seen.peakResidentKilobytes / 1_024
+            figures["machine_cpu_percent_at_start"] = machineStart
+            figures["machine_cpu_percent_at_rest"] = machineRest
             figures["main_thread_hops"] = lateness.count
             figures["main_thread_max_late_ms"] = Self.rounded((lateness.max() ?? 0) * 1_000)
             figures["main_thread_hops_late_over_50ms"] = lateness.filter { $0 > 0.05 }.count
@@ -235,6 +239,12 @@ struct SynapseFirstSyncReportTests {
         let text = command("/bin/ps", ["-o", "cputime=", "-p", String(pid)]).first ?? ""
         let parts = text.split(separator: ":").compactMap { Double($0) }
         return parts.reduce(0) { $0 * 60 + $1 }
+    }
+
+    /// The machine's load: the processor use of every process, summed as `ps` reads it (100 is one core of the
+    /// Mac's sixteen busy), rounded.
+    nonisolated static func machineProcessorPercent() -> Int {
+        Int(command("/bin/ps", ["-A", "-o", "%cpu="]).compactMap { Double($0) }.reduce(0, +).rounded())
     }
 
     /// The non-empty lines `executable` writes with `arguments`; none when it cannot run.

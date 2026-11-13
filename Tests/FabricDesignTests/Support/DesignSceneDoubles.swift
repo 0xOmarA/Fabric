@@ -359,14 +359,10 @@ final class ScriptedPrompts: WindowPrompting {
     var confirmation = PromptAnswer.confirmed
     /// The answer to the reaction choice.
     var reaction = ReactionChoice.cancelled
-    /// The answer to the person prompt.
-    var person = PersonAnswer.cancelled
     /// The confirmations asked, in order.
     private(set) var confirmations: [Confirmation] = []
     /// The reaction lists offered, in order.
     private(set) var reactionChoices: [[String]] = []
-    /// How often the person prompt was shown.
-    private(set) var personPrompts = 0
     /// The messages the window told the user, in order.
     private(set) var informations: [String] = []
     /// The restriction alerts the window showed, in order.
@@ -400,13 +396,6 @@ final class ScriptedPrompts: WindowPrompting {
 
     /// Times the composer's Add Link was asked.
     private(set) var linkPrompts = 0
-
-    /// Records the prompt and answers it.
-    func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) -> ShownPrompt {
-        personPrompts += 1
-        answer(person)
-        return .gone
-    }
 
     /// Records the restriction alert and answers it with `alertAnswer`.
     func alert(_ alert: RestrictionAlert, on window: NSWindow?, answer: @escaping @MainActor (RestrictionAlertButton) -> Void) -> ShownPrompt {

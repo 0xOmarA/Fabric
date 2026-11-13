@@ -1,18 +1,19 @@
 import AppKit
+import Foundation
+import ImageIO
 import FabricCore
 import FabricSearch
 import FabricStrings
 import FabricTestTime
-import Synchronization
 import Testing
 
 @testable import FabricUI
 
 /// New Message's pane (DESIGN.md 3.17.1): the To field's suggestions read and are chosen by a click, by ↓ and Return and
 /// by an Accessibility press; each shows the name and the user ID; a full Matrix ID nobody found is offered as typed;
-/// a search that found no one or could not read the directory says so; Start Chat asks for the direct chat of one
-/// person, creates a private, encrypted group for several, and starts nothing for nobody or a grey chip; Escape closes
-/// the suggestions first, then the pane.
+/// a search that found no one or could not read the directory says so; choosing people tells the window who is chosen,
+/// a chip shows the person's picture, Return in the emptied field moves on to the composer unless nobody or a grey chip
+/// is chosen, and Escape closes the suggestions first, then the pane.
 @MainActor
 struct NewMessagePaneTests {
     /// Ava, whom the account shares a room with.
@@ -132,72 +133,98 @@ struct NewMessagePaneTests {
         #expect(panel.notice == L10n.peopleSearchDirectoryFailed(server: "example.org"))
     }
 
-    /// One person: Start Chat asks the window for the direct chat with them and creates nothing itself.
-    @Test func startWithOnePersonAsksForTheirDirectChat() async throws {
+    /// Choosing a person tells the window who is chosen, so it can show the conversation with exactly them; removing
+    /// the chip tells it nobody is.
+    @Test func choosingAndRemovingPeopleTellsTheWindowWhoIsChosen() async throws {
         // Arrange
         let scene = try await Self.typed("av")
-        scene.press(#selector(NSResponder.insertNewline(_:)))
-
-        // Act
-        _ = scene.pane.startButton.accessibilityPerformPress()
-
-        // Assert
-        #expect(scene.requests == [.directChat(Self.ava)])
-        #expect(!scene.gateways.asked.contains { $0.hasPrefix("create") })
-    }
-
-    /// Return in the emptied field starts as Start Chat does.
-    @Test func returnInTheEmptiedFieldStarts() async throws {
-        // Arrange
-        let scene = try await Self.typed("av")
-        scene.press(#selector(NSResponder.insertNewline(_:)))
 
         // Act
         scene.press(#selector(NSResponder.insertNewline(_:)))
+        let chosen = scene.requests
+        scene.pane.field.remove(at: 0)
 
         // Assert
-        #expect(scene.requests == [.directChat(Self.ava)])
+        #expect(chosen == [.people([Self.ava], unknown: false)])
+        #expect(scene.requests == [.people([Self.ava], unknown: false), .people([], unknown: false)])
     }
 
-    /// Several people: Start Chat creates one private, encrypted group inviting them, and the pane hands it to the
-    /// window once made.
-    @Test func startWithSeveralPeopleCreatesAPrivateEncryptedGroup() async throws {
-        // Arrange
-        let group = try RoomId("!group:example.org")
-        let scene = try await Self.typed("av") { spec in
-            spec.visibility == .privateRoom && spec.encrypted && spec.name.isEmpty ? .created(group) : .failed(.storage)
-        }
-        scene.press(#selector(NSResponder.insertNewline(_:)))
-        try await scene.type("av")
-        scene.press(#selector(NSResponder.insertNewline(_:)))
-
-        // Act
-        _ = scene.pane.startButton.accessibilityPerformPress()
-        try await scene.settleGroup()
-
-        // Assert
-        #expect(scene.gateways.asked.filter { $0.hasPrefix("create") } == ["create "])
-        #expect(scene.created.map(\.invitees) == [[Self.ava, Self.ben]])
-        #expect(scene.requests == [.groupCreated(group)])
-    }
-
-    /// Nobody chosen, or a grey chip that finds no one: Start Chat says so under the To row and asks nothing.
-    @Test func startWithNobodyOrAGreyChipSaysSoAndAsksNothing() async throws {
+    /// A grey chip that finds no one tells the window, which then shows no composer.
+    @Test func chipThatFindsNoOneIsTold() async throws {
         // Arrange
         let scene = try await Self.typed("")
 
         // Act
-        scene.pane.start()
+        scene.pane.field.add(PersonToken(unknown: "zz top"))
+
+        // Assert
+        #expect(scene.requests == [.people([], unknown: true)])
+    }
+
+    /// Return in the emptied To field moves the cursor on to the composer under the pane.
+    @Test func returnInTheEmptiedFieldAsksForTheComposer() async throws {
+        // Arrange
+        let scene = try await Self.typed("av")
+        scene.press(#selector(NSResponder.insertNewline(_:)))
+
+        // Act
+        scene.press(#selector(NSResponder.insertNewline(_:)))
+
+        // Assert
+        #expect(scene.requests.last == .focusComposer)
+    }
+
+    /// Nobody chosen, or a grey chip that finds no one: Return in the empty field says so under the To row and does not
+    /// move on.
+    @Test func returnWithNobodyOrAGreyChipSaysSoAndStays() async throws {
+        // Arrange
+        let scene = try await Self.typed("")
+
+        // Act
+        scene.pane.returnInEmptyField()
         let nobody = scene.pane.notice.stringValue
         scene.pane.field.add(PersonToken(unknown: "zz top"))
-        scene.pane.start()
+        scene.pane.returnInEmptyField()
         let grey = scene.pane.notice.stringValue
 
         // Assert
         #expect(nobody == L10n.newMessageNobodyChosen())
         #expect(grey == L10n.newMessageUnknownChosen())
-        #expect(scene.requests.isEmpty)
-        #expect(!scene.gateways.asked.contains { $0.hasPrefix("create") })
+        #expect(!scene.requests.contains(.focusComposer))
+    }
+
+    /// The line of a suspended account stays under the To row while chips come and go, and gives way to Return's own
+    /// reason only while that shows.
+    @Test func restrictionLineStaysWhileChipsChange() async throws {
+        // Arrange
+        let scene = try await Self.typed("av")
+        let line = L10n.newMessageSuspendedLine(server: "example.org")
+
+        // Act
+        scene.pane.restriction = line
+        let shown = scene.pane.notice.stringValue
+        scene.press(#selector(NSResponder.insertNewline(_:)))
+        let afterChip = scene.pane.notice.stringValue
+
+        // Assert
+        #expect(shown == line)
+        #expect(afterChip == line)
+        #expect(!scene.pane.notice.isHidden)
+    }
+
+    /// A chosen person's chip shows their picture, as their suggestion did.
+    @Test func chipShowsTheChosenPersonsPicture() async throws {
+        // Arrange
+        let photos = DeliveringPhotos(image: try DeliveringPhotos.plainImage())
+        let scene = try await Self.typed("av", photos: photos)
+
+        // Act
+        scene.press(#selector(NSResponder.insertNewline(_:)))
+        let chip = try #require(scene.pane.field.chips.first)
+
+        // Assert
+        #expect(photos.asked.contains(Self.ava))
+        #expect(chip.avatar?.content == .photo(photos.image))
     }
 
     /// Escape closes the open suggestions first and keeps the pane; a second Escape asks the window to close it.
@@ -216,7 +243,7 @@ struct NewMessagePaneTests {
         #expect(scene.requests == [.cancel])
     }
 
-    /// The pane's controls are named for Accessibility: the pane, the To field and Start Chat.
+    /// The pane's controls are named for Accessibility: the pane and the To field.
     @Test func paneControlsAreNamed() async throws {
         // Arrange
         let typed = ""
@@ -227,15 +254,12 @@ struct NewMessagePaneTests {
         // Assert
         #expect(scene.pane.view.accessibilityLabel() == L10n.newMessagePaneTitle())
         #expect(scene.pane.field.input.accessibilityLabel() == L10n.newMessageToLabel())
-        #expect(scene.pane.startButton.accessibilityLabel() == L10n.newMessageStartChat())
     }
 
     /// A pane in a window, its search answering Ava (known here) and Ben (the directory) for "av", no one otherwise,
-    /// with `failure` as the directory's, after `text` was typed and the search's answer drawn.
-    private static func typed(
-        _ text: String, failure: PeopleDirectoryFailure? = nil,
-        create: @escaping @Sendable (CreateRoomSpec) async -> RoomCreationOutcome = { _ in .failed(.storage) }
-    ) async throws -> PaneScene {
+    /// with `failure` as the directory's, its pictures from `photos`, after `text` was typed and the search's answer
+    /// drawn.
+    private static func typed(_ text: String, failure: PeopleDirectoryFailure? = nil, photos: DeliveringPhotos? = nil) async throws -> PaneScene {
         var script = ScriptedRoomGateways.Script()
         script.people = { typed in
             typed == "av"
@@ -246,12 +270,7 @@ struct NewMessagePaneTests {
                     ], serverFailure: failure)
                 : PeopleSearchResult(people: [], serverFailure: failure)
         }
-        let created = CreatedSpecs()
-        script.create = { spec in
-            created.add(spec)
-            return await create(spec)
-        }
-        let scene = PaneScene(gateways: ScriptedRoomGateways(script), created: created)
+        let scene = PaneScene(gateways: ScriptedRoomGateways(script), photos: photos)
         if !text.isEmpty {
             try await scene.type(text)
         }
@@ -259,20 +278,38 @@ struct NewMessagePaneTests {
     }
 }
 
-/// The specs the scripted creator was asked for.
-private final class CreatedSpecs: Sendable {
-    /// The specs.
-    private let specs = Mutex<[CreateRoomSpec]>([])
+/// Pictures delivered at once, recording whose were asked for.
+@MainActor
+private final class DeliveringPhotos: SuggestionPhotos {
+    /// The picture delivered for everyone.
+    let image: CGImage
+    /// The people whose pictures were asked for.
+    private(set) var asked: [UserId] = []
+    /// The last token's number.
+    private var last = 0
 
-    /// Records `spec`.
-    func add(_ spec: CreateRoomSpec) {
-        specs.withLock { $0.append(spec) }
+    /// Pictures that are all `image`.
+    init(image: CGImage) {
+        self.image = image
     }
 
-    /// The specs so far.
-    var all: [CreateRoomSpec] {
-        specs.withLock { $0 }
+    /// A 1 × 1 image, decoded from a PNG.
+    static func plainImage() throws -> CGImage {
+        let png = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="))
+        let source = try #require(CGImageSourceCreateWithData(png as CFData, nil))
+        return try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
     }
+
+    /// Records and delivers the image at once.
+    func subscribe(_ user: UserId, known: MxcUri?, pixels: Int, deliver: @escaping (CGImage) -> Void) -> SuggestionPhotoToken {
+        asked.append(user)
+        deliver(image)
+        last += 1
+        return SuggestionPhotoToken(last)
+    }
+
+    /// Nothing to release.
+    func release(_ token: SuggestionPhotoToken) {}
 }
 
 /// A New Message pane in an offscreen window over scripted gateways, with what it asked of the window.
@@ -282,34 +319,26 @@ private final class PaneScene {
     let gateways: ScriptedRoomGateways
     /// The suggestions.
     let people: PeopleSuggestionsModel
-    /// The group's creation.
-    let group: CreateRoomModel
     /// The pane.
     let pane: NewMessagePaneController
     /// The window holding it.
     let window: NSWindow
     /// What the pane asked.
     private(set) var requests: [NewMessageRequest] = []
-    /// What the creator was asked.
-    private let specs: CreatedSpecs
+    /// The pictures, kept while the pane holds them weakly.
+    private let photos: DeliveringPhotos?
 
-    /// A scene over `gateways`.
-    init(gateways: ScriptedRoomGateways, created: CreatedSpecs) {
+    /// A scene over `gateways`, pictured from `photos`.
+    init(gateways: ScriptedRoomGateways, photos: DeliveringPhotos?) {
         let time = ManualTimeSource().timeSource
         self.gateways = gateways
-        specs = created
+        self.photos = photos
         people = PeopleSuggestionsModel(finder: gateways, time: time)
-        group = CreateRoomModel(creator: gateways, offer: .plainRoomsOnly, time: time)
-        pane = NewMessagePaneController(people: people, group: group, server: "example.org")
+        pane = NewMessagePaneController(people: people, server: "example.org", photos: photos)
         window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled], backing: .buffered, defer: true)
         window.contentViewController = pane
         pane.onRequest = { [weak self] request in self?.requests.append(request) }
         draw()
-    }
-
-    /// The specs created.
-    var created: [CreateRoomSpec] {
-        specs.all
     }
 
     /// Types `text` into the To field as keystrokes do and draws the search's answer.
@@ -323,12 +352,6 @@ private final class PaneScene {
     /// Presses `key` in the To field.
     func press(_ key: Selector) {
         _ = pane.field.control(pane.field.input, textView: NSTextView(), doCommandBy: key)
-        draw()
-    }
-
-    /// Waits for the group's creation to end and draws it.
-    func settleGroup() async throws {
-        await group.settled()
         draw()
     }
 

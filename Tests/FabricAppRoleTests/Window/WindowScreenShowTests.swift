@@ -387,7 +387,7 @@ struct WindowScreenShowTests {
         prompts.confirm(AccountSheetEndingTests.question, on: window) { answers.append("\($0)") }
         prompts.confirm(AccountSheetEndingTests.question, option: option, on: window) { answer, _ in answers.append("\(answer)") }
         prompts.inform("The file was not sent.", on: window)
-        prompts.askForPerson(on: window) { answers.append("\($0)") }
+        prompts.askForLink(text: "", on: window) { answers.append("\($0)") }
         prompts.chooseConversation(from: choices, on: window) { answers.append("\($0)") }
 
         // Assert
