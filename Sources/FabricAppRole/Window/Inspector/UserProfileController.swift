@@ -62,7 +62,7 @@ package final class UserProfileController: NSViewController {
         name.frame = NSRect(x: 16, y: 556, width: 248, height: 24)
         name.autoresizingMask = [.width, .minYMargin]
         idField.textColor = LegacyStyle.color(.secondaryLabel)
-        idField.setAccessibilityRole(.staticText)
+        idField.setVoiceOverRole(.staticText)
         idField.frame = NSRect(x: 16, y: 536, width: 248, height: 18)
         idField.autoresizingMask = [.width, .minYMargin]
         messageButton.target = self

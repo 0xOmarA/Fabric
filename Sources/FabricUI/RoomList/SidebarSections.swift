@@ -202,6 +202,13 @@ nonisolated package struct SidebarFilter: Sendable, Equatable {
     package var isOn: Bool {
         unread || tag != nil
     }
+
+    /// What VoiceOver announces when the list's filter becomes this one (DESIGN.md 3.5.10, 3.32.6): "Unread only",
+    /// "Tagged Work", both, or "All conversations" when none is on.
+    package var announcement: String {
+        let parts = [unread ? L10n.a11yUnreadOnly() : nil, tag.map { L10n.a11yTaggedFilter(tag: UserText($0)) }].compactMap(\.self)
+        return parts.isEmpty ? L10n.a11yAllConversations() : parts.joined(separator: ", ")
+    }
 }
 
 /// The Home list's sections (DESIGN.md 3.4.3): which section each room goes in and the rows the list draws, collapsed
