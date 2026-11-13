@@ -10,7 +10,8 @@ import Testing
 /// its other branches are; a new setting read anywhere else fails the scan by name, a reader that stops returning the
 /// production options first fails it, and the real sources hold no unclassified setting. The release executable holds
 /// none of the debug-only crash-point reader (its string and symbols), and an executable that cannot be read fails that
-/// check. Every check named here must run and pass.
+/// check. The executable's compiled channel is read from `BuildIdentity.channel`'s getter, and a tests-channel copy
+/// fails. Every check named here must run and pass.
 @Suite(.scratchDirectory)
 struct PreviewSettingsScanTests {
     /// The checks that must run and pass, by name.
@@ -29,6 +30,7 @@ struct PreviewSettingsScanTests {
         "test_every_setting_of_the_real_app_is_classified",
         "test_isolation_read_for_every_bundle_is_not_gated",
         "test_the_app_modules_follow_the_package_graph",
+        "test_the_compiled_channel_is_read_from_the_getter_and_a_tests_copy_fails",
         "test_the_debug_only_code_is_named_in_an_executable_and_what_stays_is_not",
         "test_the_test_copys_crash_file_is_named_in_an_executable_and_its_empty_installer_is_not",
     ]

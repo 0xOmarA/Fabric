@@ -3934,8 +3934,10 @@ A notifications permission problem is not a line: it is the notifications banner
   wide, its leading edge 8 pt after the row and its bottom on the row's bottom, kept 8 pt inside the window, over the
   window's content in a clear layer that closes it on any click outside it and on Escape, and whenever the lines
   change (as they do when the shown account leaves).
-- Timing on the injected clock: the offline line appears 3 s after the condition starts; every other line at once.
-  Lines arrive and leave with a `quick` fade, the same under Reduce Motion.
+- Timing on the injected clock: the offline line appears 3 s after the condition starts. A line of a delivery fact
+  (the health board's catch-up and problems, 3.20.1) appears once the fact has held 2 s and stays at least 5 s, so a
+  fact that comes and goes sooner draws nothing (`DeliveryNoticeHold`); every other line at once. Lines arrive and
+  leave with a `quick` fade, the same under Reduce Motion.
 - Icon-only pane: each line is its glyph centred in the pane with the sentence as tooltip; a click opens the
   card of all lines.
 - Accessibility: each line is a group of its text and its controls; a new tier-2 line is announced once (ES 1.8.9's
@@ -5169,6 +5171,16 @@ of the message's More actions menu [C65].
   the transcript with the `standard` fade. The same items are VoiceOver custom actions of the message and are in its
   context menu [S8.5]. A failed message has no hover bar [C51]. A thread's failed reply keeps its row while the
   thread's rows fail to load, after the rows the card keeps showing.
+- Cancelled too late (owner's words of 2026-11-13): where an own message was whose upload the user cancelled after its
+  file reached the server, or may have, or that was deleted after it failed with its file up, a quiet notice takes its
+  place, never red: a `metaText` `info.circle` in the avatar column, the title in the body's style ("“report.pdf” was
+  already uploaded when you cancelled.", "… may already have been uploaded …" when the last bytes had gone but no
+  answer came, "A preview of “photo.jpg” was already uploaded …" when only the thumbnail had), Dismiss after it in
+  `link`, and under it, wrapped to the column in `metaText`, "It wasn't sent to anyone, and nobody has a link to it.
+  Your server keeps uploaded files and doesn't let Fabric delete them. Its administrator can." (in an encrypted room:
+  "It wasn't sent to anyone. What reached your server is encrypted and its key was never sent, so nobody can open
+  it."). It is one element, title then explanation, with Dismiss as its action; VoiceOver reads it when it replaces
+  the uploading message. Dismiss removes it for good; it comes back after a relaunch until then.
 - The menu's last section, after a separator that shows only after a visible item (a menu never starts with one):
   - Delivery, on a message the account sent, one row that is not clickable with the symbol of where it stands:
     `clock` with "Sending…" or a wait while it is on its way, `checkmark` with "Delivered 9:14 AM" once its server has
@@ -5999,8 +6011,12 @@ of the message's More actions menu [C65].
   thread. A file Send as File sends [S12] is an upload of the card whose row
   it was chosen on, so a message of a thread sends its file in the thread
   card's pill. It goes when the last upload finishes or fails (a failure then
-  shows in that message's failure line, [C48]). It has no cancel: Fabric has
-  none. Slack also spins a small ring on a file chip while it uploads,
+  shows in that message's failure line, [C48]). Once every byte has gone
+  and the server has not answered, "Finishing…" replaces the percentage, for
+  the eye and in the pill's VoiceOver value ("Uploading design.pdf,
+  Finishing…"): the percentage counts the bytes the system took, not what the
+  server acknowledged. The pill has no cancel of its own: an uploading
+  message's menu and VoiceOver actions offer Cancel Upload [C48]. Slack also spins a small ring on a file chip while it uploads,
   because Slack uploads a file as soon as it is attached; Fabric uploads on
   send, when the chips leave the box, so there is no chip to carry one and
   the pill and the message's own bar [C42] show the progress. Fabric does not
@@ -10889,8 +10905,9 @@ goes, the notice row shows; ES rule 9's test unchanged); `noticeRowIsNeverRed` (
 **Upload pill** (it replaces the upload row; C56 gives its look and which card's uploads it shows). While any own
 upload sent from this card is running (`OutgoingPhase.uploading`), Slack's blue pill above the box reads "Uploading
 design.pdf" or "Uploading 3 files" with the combined percentage at its trailing end in tabular figures. It goes when the
-last upload finishes or fails (a failure then shows in the message's failure line, 3.12). It has no cancel (Appendix C,
-C.6.1). Check:
+last upload finishes or fails (a failure then shows in the message's failure line, 3.12). "Finishing…" replaces the
+percentage once every byte has gone and the server has not answered. The uploading message's menu and VoiceOver
+actions offer Cancel Upload (Appendix C, C.6.1). Check:
 `uploadRowFollowsTransfers` (two files from the fault proxy's slowed upload: the label, a percentage that only rises,
 the row gone after both finish, and gone at once when one fails and the other has finished).
 
@@ -14528,6 +14545,15 @@ shell:
 - The locked account is no banner: the window's locked state (3.20.6).
 - Migration: a tier-1 line "Updating your messages… 42%" with its bar (3.20.2).
 - Quit sheet: [S30], unchanged.
+- Delivery facts are held before they are drawn: the window shows the health board's facts (the delivery health,
+  every problem beside it, the catch-up) only once they have held for 2 s, and keeps what it shows at least 5 s
+  before other facts replace it, nothing included (`DeliveryNoticeHold`). The card, the footer's lines, the
+  notifications banner along the window's foot and the card's announcement (3.20.7) all follow the held facts, so a
+  status line never appears for a frame and VoiceOver is never told of a fact that came and went: on the owner's
+  account the delivery health flipped to catching up and back within a millisecond hundreds of times an hour
+  (2026-11-13), and the window drew each flip (`aHealthThatFlipsAndFlipsBackDrawsNothingAndAnnouncesNothing`,
+  `aProblemThatFlipsAndFlipsBackShowsNoCardAndAnnouncesNothing`, `aCatchUpThatHoldsShowsItsLineAfterTwoSecondsAndKeepsItFive`).
+  The offline card and line keep their own 3 s grace, and session, identity and server facts are not held.
 
 Banners and footer lines are content. They are never glass, never toasts and never float over messages. Check:
 `GlassAudit` (no glass view descends from a footer line or a banner); `errorsAreInlineNeverToasts` (03a).
@@ -19576,13 +19602,23 @@ Check: `AccessibilityAudit` (ES 1.8.9 and the rules of this section).
 | Composer | a text field labelled with the placeholder's words; its buttons | "Message design-review, text field" | 3.11.12 |
 | Right card | a group named "Thread" or the person's name, its title a heading | "Thread" | 3.3.6, [C54] |
 | Search results | a group named "Search Results", its title a heading, a tab group, a list | "Results for glass" | 3.6.6 |
-| Alerts and sheets | dialogs, their titles first | the title | 3.30.10 |
+| Alerts and sheets | dialogs (`AXSheet`), their titles first, each named by its title (see "Sheets are named" below) | the title: "Edit Topic", "Leave design-review?" | 3.30.10 |
 | Toasts | not focusable; an announcement | "Link copied" | [C70] |
 | The field, gutters, list pane background, separators, a skeleton's parts | not exposed; a skeleton is one element | "Loading" | 3.0, [C38] |
 
 Check: `AccessibilityAudit` with these roles and labels; 3.0's `fieldAndGuttersAreNotExposed`; the toolbar's elements,
 the docked call bar's and the header's plain title, `toolbarBandControlsAreTheToolbarsOwnElements`,
 `dockedCallBarNamesTheCallAndShowCallWindowItsAction` and `plainHeaderTitleIsTheConversationsHeading`.
+
+Sheets are named. AppKit gives an attached sheet no accessibility name, whatever its title (measured from outside on
+macOS 27), so VoiceOver would announce an unnamed sheet. Every sheet is therefore attached through one of four named
+paths: a `SheetWindow` (it answers its title, or its controller's, as its name), begun by `begin(on:)` or by the window's
+sheets, which take only a `SheetWindow`; an alert begun by `SheetWindow.begin(_:on:ended:)`, named by its message; a
+form sheet presented by `presentSheet(_:)`, which names the window AppKit builds by the sheet's title and follows a
+step's; and a SwiftUI sheet whose content is built on `PrefsSheet` or carries `.sheetName`. SwiftUI's own `.alert` and
+`.confirmationDialog` are not used. The system's open and save panels are AppKit's own. Check: `SheetNamesTests`
+(each path names its sheet), `SheetNamingGuardTests` (a source walk that refuses any other way of attaching a sheet,
+by file and line, with a planted-mistake self-test), and row K6N, which reads sheets' roles and names from outside.
 
 #### 3.32.3 How labels read
 
@@ -21130,5 +21166,7 @@ owns the section brings its text in line in its change record (4.5).
 
 ### C.6 Composer (3.11, 3.12)
 
-1. The upload row has no cancel: no Fabric document defines cancelling a running upload. A failed upload is fixed
-   or removed from its message's failure line (3.12).
+1. A running upload is cancelled from its message (owner's decision of 2026-11-13, replacing "no cancel"): Cancel
+   Upload in the message's menu and VoiceOver actions closes the upload at once and the message goes; a cancel too
+   late to keep the file off the server leaves the quiet notice of [C48]. A failed upload is fixed or removed from
+   its message's failure line (3.12).

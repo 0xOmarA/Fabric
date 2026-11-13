@@ -347,7 +347,7 @@ package final class ThreadCardController: NSViewController {
             }
             editInPlace(EditableMessage(event: event, document: message.document, mentions: message.mentions))
         case .react, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator,
-            .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings, .saveToFile, .cancelUpload, .dismissNotice:
+            .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings, .saveToFile, .cancelUpload, .dismissNotice, .open:
             fallback?.perform(action, on: item, in: key)
         }
     }

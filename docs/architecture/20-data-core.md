@@ -3429,6 +3429,10 @@ package enum OutgoingPhase: Sendable, Equatable {
     case blocked(SendBlock)
     /// Definitive failure with the server's reason; retry offered when meaningful.
     case failed(SendFailure)
+    /// Cancelled (or, failed, deleted) after a file of it reached the server or may have: the message was never sent,
+    /// and the row, which has no intent left, stays as the window's notice of what the server kept until the user
+    /// dismisses it (12.7).
+    case withdrawn(LeftUpload)
 }
 
 /// What a waiting send needs.
@@ -3479,7 +3483,8 @@ lane until then (12.2).
 verification items, kind 11, never count: the flow is what the user sees of
 them, CR-W7-9; nor does a refused redaction, kind 5 `failed`, which left the
 room's lane as it was refused and which the window's alert reports,
-CR-W12-76); the room list
+CR-W12-76; nor does a `withdrawn` item, the notice of a cancelled upload, which
+is not on its way and is never the room's preview, 12.7); the room list
 shows it in every space filter, and `OutgoingRepository.failedItems()` backs
 the global "not sent" list (sending mode 6, R12), which lists no redaction.
 
@@ -3515,7 +3520,7 @@ event's (C94). DC's steps:
 | Step | Placement | Action |
 |------|-----------|--------|
 | `checkLimits` | local | Compare sizes with the `m.upload.size` of the account's stored server facts (`ServerFactsRecord`, refreshed by ES's `ServerFactsJob`), read inside the step's transaction through `UploadLimitSource` (FabricRuntime's `StoredUploadLimit` in every role, CR-W12-86); over the limit: `blocked(.tooLarge(limit))` before any transfer (C91). Unknown (never recorded, a guest, a server stating no size): the server's 413 decides. |
-| `decryptForUpload` | local (room confirmed unencrypted only) | After `decide`: streams the staged ciphertext through EI's `AttachmentDecryptor` (EI 1.29) into a 0600 temporary file under `TMPDIR/Fabric-<pid>/` (used only after `finish()` reports `.hashMatches`), used by the upload and deleted when the upload step ends; the launch sweep removes leftovers. An encrypted room skips this step and uploads the staged ciphertext as-is. |
+| `decryptForUpload` | local (room confirmed unencrypted only) | After `decide`: streams the staged ciphertext through EI's `AttachmentDecryptor` (EI 1.29) into a 0600 temporary file under `TMPDIR/Fabric-<pid>/` (used only after `finish()` reports `.hashMatches`), used by the upload and deleted when the upload step returns, however it ends (a cancel, and a quit's teardown, which cancels the step, included); when a process runtime's run starts it deletes the `Fabric-<pid>` folders of processes that no longer run, which a crash or kill left (`TemporaryPlaintextRoot.sweepEnded`), never a running process's folder, since one process can hold several runtimes. An encrypted room skips this step and uploads the staged ciphertext as-is. |
 | `createMedia` | remote | `POST /_matrix/media/v1/create` returns an `mxc` reserved for the upload; persisted with its `unused_expires_at` when the server states one (backbone 4.5; payload version 4, CR-W7-26). A server answering `M_UNRECOGNIZED` (or 404/405 without a Matrix body) switches every part still without one to `direct` (ES 1.3.8, CR-W7-13). |
 | `uploadThumbnail`, `uploadFile` | remote, `TransferSender` | `PUT /_matrix/media/v3/upload/{server}/{mediaId}` (a `direct` part: `POST /_matrix/media/v3/upload`, recording the URI the server allocated; an outcome-unknown repeat may orphan one media object, the event references exactly one URI per part) with known `Content-Length`, progress into `outgoing.progress` (coarse: at the start and end of each file; live progress stays on the transfer board under `TransferID.outgoing`, which the window's echo follows, CR-W7-7, CR-W13-162), inactivity timeouts only; `M_CANNOT_OVERWRITE_MEDIA` on Fabric's own ID means done. An expired media ID (its `unused_expires_at` passed on the homeserver's clock, checked before any byte is sent, or `404 M_NOT_FOUND` on the `PUT`, `content-repo.yaml`) gets a new ID from `createMedia` once, the thumbnail's too (re-created, not skipped); a replacement that expires as well fails the file with `M_NOT_FOUND` (and leaves the thumbnail out) unless the user's Try Again came since, so a server that lets every ID expire never makes the send loop (CR-W7-26). Encrypted room: the staged ciphertext as-is, and the event carries its `EncryptedFile` (`file`, `thumbnail_file`) with the `mxc`. Unencrypted room: the temporary plaintext of `decryptForUpload`. A thumbnail failure never changes the msgtype; the event is sent without `thumbnail_info` (C91). |
 | then | | `encrypt`/`freeze`, `transmit`, `record` as 12.4. |
@@ -3554,7 +3559,28 @@ transaction ID, and nothing ever rewrites them.
 |-------------------|----------------------------------------------------------------------------|-----------------------------------|
 | Edit | The payload's content is rewritten in place; no `m.replace` is sent. | A new `m.replace` intent with a `mustSucceedFirst` dependency on the original; the echo shows the edit at once through the provisional relation (8.1). |
 | Redact | The intent is cancelled and its `outgoing` row deleted. | `sync.redact` targeting the event ID, with a `mustSucceedFirst` dependency on the original's `record`. |
-| Cancel | Deleted. | Offered as "delete" with confirmation: the original completes with its frozen bytes, then is redacted. |
+| Cancel | Deleted, and a step running for it is stopped (backbone 4.4): an upload on the wire is closed. When a file of it already reached the server or may have, the row stays as `withdrawn` (below). | Offered as "delete" with confirmation: the original completes with its frozen bytes, then is redacted. |
+
+**Cancelling an upload (row C1).** Cancel Upload sends `sync.cancelOutgoing`;
+`QueueEditing.cancel` deletes the intent in the import transaction and the
+engine closes the running upload. What the server keeps follows the moment
+(`LeftUploads`): before the first body byte or with part of the body still to
+go, nothing but the empty media ID `create` reserved, which expires unused (a
+body cut on the way never completes, so the server stores nothing); after the
+whole body was handed to the connection and before the answer
+(`TransferSender.bodyStanding` reads `wholeBodySent` from the transfer board),
+possibly the file; after the answer, the file (for an encrypted room its
+ciphertext, whose key only the never-sent event carried); with only the
+thumbnail up, the thumbnail. The content repository has no endpoint a client
+may delete media with, so in those cases the row stays `withdrawn(LeftUpload)`
+and the window shows the notice the owner worded ("“report.pdf” was already
+uploaded when you cancelled.", "may already have been uploaded", "A preview of
+…") with Dismiss, which cancels the row alone. Delete Message on a send that
+failed for good after its files went up keeps the same notice. The user's own
+leave withdraws the room's media items still queued, waiting or uploading the
+same way (`MembershipHandler`), so the leave never waits behind their uploads.
+The reading of `bodyStanding` and the close are a few milliseconds apart: a
+body whose last bytes leave in between is reported in time.
 
 **Pending redactions (CR-W12-76, CR-W14-20).** Each stored event that a
 `sync.redact` still queued or sending targets carries that redaction, read by

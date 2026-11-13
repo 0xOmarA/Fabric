@@ -65,8 +65,11 @@ struct RegistrationRig {
     static let otherPath = BundlePath(stored: "/Users/someone/Downloads/Fabric.app")
     /// The stamp the copy under test writes.
     static let own = RegistrationStamp(build: build, path: path)
-    /// The production verification bound, which the tests advance through on the manual source.
+    /// The production verification bound for an item found registered, which the tests advance through on the manual
+    /// source.
     static let bound = VerificationTiming.production.bound
+    /// The production wait for the agent of a registration the registrar made itself.
+    static let registrationBound = VerificationTiming.production.afterRegistration
 
     /// Adds an `active` account to the registry.
     func addAccount() async throws {
@@ -102,21 +105,23 @@ struct RegistrationRig {
         await start("test.registrar.reconcile") { () async throws(RegistrarFailure) -> RegistrationState in try await registrar.reconcile() }
     }
 
-    /// `registrar`'s reconcile with the awake time advanced through both verification windows, where a reconcile that
+    /// `registrar`'s reconcile with the awake time advanced through every verification window, where a reconcile that
     /// accepts no agent gives up.
     func reconcileThroughBothWindows(_ registrar: AgentRegistrar) async throws(RegistrarFailure) -> RegistrationState {
         try await throughBothWindows { () async throws(RegistrarFailure) -> RegistrationState in try await registrar.reconcile() }
     }
 
-    /// `call` (a registrar call that reconciles, such as a preference write) with the awake time advanced through both
-    /// verification windows, so a call whose verification accepts no agent returns `notRunning(.noLiveAgent)` instead of
-    /// polling on a clock nobody advances; one that is accepted at once returns before the first advance.
+    /// `call` (a registrar call that reconciles, such as a preference write) with the awake time advanced through every
+    /// verification window (an item found registered: its bound, then the wait after one more registration; a
+    /// registration the registrar made: its wait alone), so a call whose verification accepts no agent returns
+    /// `notRunning(.noLiveAgent)` instead of polling on a clock nobody advances; one that is accepted at once returns
+    /// before the first advance.
     func throughBothWindows(
         _ call: @escaping @Sendable () async throws(RegistrarFailure) -> RegistrationState
     ) async throws(RegistrarFailure) -> RegistrationState {
         let calling = await start("test.registrar.call", call)
         await time.advance(by: Self.bound)
-        await time.advance(by: Self.bound)
+        await time.advance(by: Self.registrationBound)
         return try await calling.value.get()
     }
 
@@ -168,6 +173,9 @@ enum StandInAgent: Sendable, Equatable {
     case dies
     /// Reports `launching` with a new instance and a live pid, and stays there until the test writes another phase.
     case launchesSlowly
+    /// Reports nothing at `register()`, as an agent launchd starts late or holds for its throttle; the test writes its
+    /// first report.
+    case startsLate
     /// `register()` fails with this code.
     case refused(code: Int)
 }
@@ -317,6 +325,8 @@ final class LaunchdStandIn: AgentRegistration {
             try? await rig.writeStatus(build: RegistrationRig.build, pid: Self.deadPid, instance: fresh, phase: phase)
         case .launchesSlowly:
             try? await rig.writeStatus(build: RegistrationRig.build, pid: Self.agentPid, instance: fresh, phase: .launching)
+        case .startsLate:
+            break
         }
     }
 }

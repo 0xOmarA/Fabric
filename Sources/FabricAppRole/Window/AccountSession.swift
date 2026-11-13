@@ -525,7 +525,12 @@ package final class AccountSession {
             return
         }
         settings.reread(.activated)
+        personActivated?()
     }
+
+    /// Told of each activation while the window shows a person's page or panel (`PersonProfileWatch`), which reads
+    /// their profile again at most once per `OwnProfileActivationSpacing.interval` for what no member event carries.
+    var personActivated: (@MainActor () -> Void)?
 
     /// A read of the own profile ended: its display name is the account's name, none when it names no one; an
     /// unreadable profile keeps what was known.

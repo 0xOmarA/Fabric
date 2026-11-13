@@ -25,6 +25,7 @@ anything else before launching.
 
 from __future__ import annotations
 
+import atexit
 import ctypes
 import fcntl
 import json
@@ -33,6 +34,7 @@ import os
 import plistlib
 import re
 import secrets
+import select
 import shutil
 import signal
 import socket as unix_sockets
@@ -266,6 +268,8 @@ class Instance:
         self._lock: Optional[int] = None
         # The runner of the instance's `launchctl` commands, from `acquire` to `release` (`LaunchdRunner`).
         self.launchd: Optional[LaunchdRunner] = None
+        # What boots out the instance's agent job if this runner ends without its clean-up (`InstanceGuard`).
+        self.guard: Optional[InstanceGuard] = None
 
     def acquire(self) -> None:
         SCRATCH.mkdir(parents=True, exist_ok=True)
@@ -283,6 +287,7 @@ class Instance:
         self.sweep()
         self.folder.mkdir(parents=True, exist_ok=True)
         self.launchd = LaunchdRunner(self).start()
+        self.guard = InstanceGuard(self).start()
 
     def sweep(self) -> None:
         """Removes what an earlier run of this number left behind (killed before its clean-up)."""
@@ -294,6 +299,11 @@ class Instance:
             shutil.rmtree(guarded_folder(self.folder), ignore_errors=True)
 
     def release(self, keep: bool) -> None:
+        # The runner's one driver process ends with the instance (`DriverServer`); a later call starts another.
+        DRIVER.stop()
+        if self.guard is not None:
+            self.guard.stop()
+            self.guard = None
         if self.launchd is not None:
             self.launchd.stop()
             self.launchd = None
@@ -780,6 +790,75 @@ class LaunchdRunner:
         return ""
 
 
+# An instance's agent job label, the one thing an `InstanceGuard` acts on.
+INSTANCE_LABEL = re.compile(r"app\.fabric\.acceptance\.[0-9]+\.agent")
+# Seconds between an `InstanceGuard`'s looks at the runner and its token.
+GUARD_POLL = "0.2"
+# The guard's whole program, run by /bin/sh with its arguments as $1 to $4 (never as code): the runner's pid, the label,
+# the token file and the token. While the token file holds the token and the pid is the same process (its start time
+# unchanged) it waits; when the token changes (the runner released the instance, or the instance's next run took it)
+# it exits; when the runner is gone it boots out the label once and exits. It signals nothing.
+GUARD_SCRIPT = (
+    'started="$(/bin/ps -o lstart= -p "$1" 2>/dev/null)"; [ -n "$started" ] || exit 0; '
+    'while :; do '
+    '[ "$(/bin/cat "$3" 2>/dev/null)" = "$4" ] || exit 0; '
+    '[ "$(/bin/ps -o lstart= -p "$1" 2>/dev/null)" = "$started" ] || break; '
+    '/bin/sleep ' + GUARD_POLL + '; '
+    'done; '
+    '[ "$(/bin/cat "$3" 2>/dev/null)" = "$4" ] || exit 0; '
+    'exec /bin/launchctl bootout "gui/$(/usr/bin/id -u)/$2"'
+)
+
+
+class InstanceGuard:
+    """Boots out the instance's agent job when this runner ends without its clean-up (SIGKILL, a crash), so the job
+    never outlives the run: a job left running is the one way a run can still make macOS present its
+    background-activity notice, for the runner's own host app if that app then quits.
+
+    `start` runs `GUARD_SCRIPT` in a session of its own, so the end of the runner or its process group does not end it.
+    The label is built from the instance number and checked against `INSTANCE_LABEL` first; the only other inputs are
+    the runner's pid, which it only watches, and a token file beside the instance lock with a fresh token, which it
+    only reads. `stop` (the runner's release) and the instance's next `acquire` replace the token, and the guard then
+    exits without acting."""
+
+    def __init__(self, instance: "Instance"):
+        self.label = instance.label
+        self.token_file = SCRATCH / f"{instance.number}.guard"
+        self.token = secrets.token_hex(8)
+        self.process: Optional[subprocess.Popen] = None
+
+    def start(self) -> "InstanceGuard":
+        if not INSTANCE_LABEL.fullmatch(self.label):
+            raise SetupError(f"refusing to guard {self.label!r}: not an instance's agent label")
+        self.token_file.write_text(self.token)
+        self.process = subprocess.Popen(["/bin/sh", "-c", GUARD_SCRIPT, "instance-guard", str(os.getpid()), self.label,
+                                         str(self.token_file), self.token], stdin=subprocess.DEVNULL,
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+        return self
+
+    def stop(self) -> None:
+        """Replaces the token, so the guard exits without acting at its next look."""
+        try:
+            if self.token_file.read_text() == self.token:
+                self.token_file.write_text("released")
+        except OSError:
+            pass
+
+
+def install_stop_signals() -> None:
+    """Makes SIGTERM (the machine limiter's end of a job at its time limit or on cancel) and SIGHUP end the runner as
+    Ctrl-C does: `KeyboardInterrupt`, whose handling runs the row's clean-up and releases the instance. Once one of
+    them arrived, SIGTERM, SIGHUP and SIGINT are ignored, so a second one does not cut the clean-up short."""
+
+    def stop(number: int, _frame: Any) -> None:
+        for name in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+            signal.signal(name, signal.SIG_IGN)
+        raise KeyboardInterrupt(f"signal {number}")
+
+    for name in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT):
+        signal.signal(name, stop)
+
+
 # MARK: Bundles
 
 
@@ -989,7 +1068,8 @@ def plist_value(app: Path, key: str) -> Any:
 
 def derive_identity(source: Path, target: Path, identifier: str, display_name: Optional[str] = None) -> None:
     """A copy of `source` under `identifier` (shown as `display_name` when given), its agent plist renamed and the copy
-    signed again by bundle.sh. Never under one of the owner's identities."""
+    signed again by bundle.sh. Never under one of the owner's identities. A copy bundle.sh refuses to sign or verify is
+    removed with its folder, so no later run takes it for a copy of this build."""
     if identifier in OWNER_IDENTITIES:
         raise SetupError(f"refusing to make a bundle under the owner's identity {identifier}")
     if target.parent.exists():
@@ -1014,7 +1094,11 @@ def derive_identity(source: Path, target: Path, identifier: str, display_name: O
          str(agents / f"{identifier}.agent.plist")])
     run(["/usr/bin/plutil", "-replace", "MachServices", "-json", json.dumps({f"{identifier}.mcp": True}),
          str(agents / f"{identifier}.agent.plist")])
-    run([str(REPO / "scripts" / "bundle.sh"), "sign", str(target)], timeout=300)
+    try:
+        run([str(REPO / "scripts" / "bundle.sh"), "sign", str(target)], timeout=300)
+    except (SetupError, subprocess.TimeoutExpired):
+        shutil.rmtree(target.parent, ignore_errors=True)
+        raise
 
 
 def driver_fresh() -> bool:
@@ -1043,11 +1127,142 @@ def build_driver() -> None:
         os.close(fd)
 
 
+# MARK: The driver process
+
+
+class DriverServer:
+    """The runner's one outside driver process (`axdrive serve`), started at the first driver call and ended when the
+    instance is released: calls go to it as lines on its standard input, answers come back in order. macOS checks a
+    process's Accessibility trust when it starts, and a freshly started driver process was now and then refused for a
+    moment (kAXErrorAPIDisabled, which read as "no windows" or "no menu bar"); one process per run is checked once,
+    and saves a process start per call. FABRIC_DRIVER_SPAWN=1 starts a process per call as before.
+
+    The runner ends the server only through the Popen it holds: by closing its standard input, or with `kill()` when a
+    call outlasts its timeout (a call that hangs, as a process per call was killed before). A server that ended is
+    started again at the next call."""
+
+    def __init__(self) -> None:
+        self.process: Optional[subprocess.Popen] = None
+        self.lock = threading.Lock()
+
+    def call(self, argv: List[str], overrides: Dict[str, str], timeout: float) -> subprocess.CompletedProcess:
+        with self.lock:
+            if self.process is not None and self.process.poll() is not None:
+                self.end(self.process)
+                self.process = None
+            if self.process is None:
+                self.process = self.start()
+            process = self.process
+            try:
+                result = self.exchange(process, argv, overrides, timeout)
+            except subprocess.TimeoutExpired:
+                self.end(process)
+                self.process = None
+                raise
+            if result.returncode == 70:
+                self.end(process)
+                self.process = None
+            elif result.returncode == 5 and f"AXError {AX_API_DISABLED}" in result.stderr:
+                # macOS refused this process Accessibility, and a refusal can stay with a process for its life: end it, so
+                # the runner's next try (it asks again on status 5) goes to a process of its own.
+                self.end(process)
+                self.process = None
+            return result
+
+    def start(self) -> subprocess.Popen:
+        """A driver process that macOS trusts for Accessibility: one that answers "trusted" with no is ended and another
+        started, up to DRIVER_STARTS times (at 8 rows at once a process was refused at its start and stayed refused).
+        The last one is kept whatever it answers, so a shell that may not use Accessibility is told so."""
+        process: Optional[subprocess.Popen] = None
+        for attempt in range(DRIVER_STARTS):
+            if process is not None:
+                self.end(process)
+                time.sleep(0.5)
+            process = subprocess.Popen([str(AXDRIVE), "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                       stderr=subprocess.DEVNULL, text=True, bufsize=1)
+            try:
+                answer = self.exchange(process, ["trusted"], {}, 30)
+            except subprocess.TimeoutExpired:
+                continue
+            if answer.returncode == 0 and answer.stdout.strip() == "yes":
+                return process
+        assert process is not None
+        if process.poll() is not None:
+            self.end(process)
+            process = subprocess.Popen([str(AXDRIVE), "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                       stderr=subprocess.DEVNULL, text=True, bufsize=1)
+        return process
+
+    @staticmethod
+    def exchange(process: subprocess.Popen, argv: List[str], overrides: Dict[str, str],
+                 timeout: float) -> subprocess.CompletedProcess:
+        """Sends one request to `process` and reads its answer; status 70 when the process is gone. A call that outlasts
+        `timeout` raises subprocess.TimeoutExpired."""
+        assert process.stdin is not None and process.stdout is not None
+        try:
+            process.stdin.write(json.dumps({"argv": argv, "env": overrides}) + "\n")
+            process.stdin.flush()
+        except (BrokenPipeError, OSError):
+            return subprocess.CompletedProcess(argv, 70, "", f"the driver process ended before {argv[0]}")
+        ready, _, _ = select.select([process.stdout], [], [], timeout)
+        if not ready:
+            raise subprocess.TimeoutExpired(["axdrive", *argv], timeout)
+        line = process.stdout.readline()
+        if not line:
+            return subprocess.CompletedProcess(argv, 70, "", f"the driver process ended during {argv[0]}")
+        answer = json.loads(line)
+        return subprocess.CompletedProcess(argv, int(answer["status"]), answer.get("out", ""), answer.get("err", ""))
+
+    @staticmethod
+    def end(process: subprocess.Popen) -> None:
+        """Ends `process` through its Popen: its input closed, then kill() if it has not ended within 5 s; its pipes are
+        closed."""
+        try:
+            if process.stdin is not None:
+                process.stdin.close()
+            process.wait(5)
+        except (OSError, subprocess.TimeoutExpired):
+            process.kill()
+            process.wait(10)
+        if process.stdout is not None:
+            process.stdout.close()
+
+    def stop(self) -> None:
+        with self.lock:
+            process, self.process = self.process, None
+        if process is not None:
+            self.end(process)
+
+
+# How many driver processes a start tries before it keeps one that macOS does not trust (`DriverServer.start`).
+DRIVER_STARTS = 5
+# kAXErrorAPIDisabled: macOS refused the process Accessibility.
+AX_API_DISABLED = -25211
+
+DRIVER = DriverServer()
+atexit.register(DRIVER.stop)
+
+
+def drive(argv: List[str], overrides: Optional[Dict[str, str]] = None, timeout: float = 60,
+          check: bool = False) -> subprocess.CompletedProcess:
+    """Runs the outside driver's command `argv` (`axdrive <argv>`) with the settings `overrides` added to its
+    environment: on the runner's driver process (`DriverServer`), or on a process of its own with FABRIC_DRIVER_SPAWN=1.
+    `check`: a status other than 0 raises SetupError, as `run` does."""
+    if os.environ.get("FABRIC_DRIVER_SPAWN") == "1":
+        result = run([str(AXDRIVE), *argv], check=False, timeout=timeout,
+                     env=dict(os.environ, **overrides) if overrides else None)
+    else:
+        result = DRIVER.call(argv, dict(overrides or {}), timeout)
+    if check and result.returncode != 0:
+        raise SetupError(f"axdrive {' '.join(argv)} exited {result.returncode}: {result.stderr.strip()[-800:]}")
+    return result
+
+
 def windows() -> List[Dict[str, Any]]:
     """Every on-screen window with its owner's pid and name, layer, bounds and the owner's window titles. A browser
     window or sheet another process draws for the app: diff this list around the action that opens it, then drive the
     owner with `App(row, pid)` like the app itself."""
-    return [json.loads(line) for line in run([str(AXDRIVE), "windows"]).stdout.splitlines() if line.startswith("{")]
+    return [json.loads(line) for line in drive(["windows"], check=True).stdout.splitlines() if line.startswith("{")]
 
 
 # The process that draws macOS's "<app> quit unexpectedly" window, and how long a crashed row looks for a new one.
@@ -1078,11 +1293,11 @@ def new_problem_reporter_windows(before: List[Dict[str, Any]], wait: float) -> L
 
 def screen_locked() -> bool:
     """Whether the login session's screen is locked (CGSSessionScreenIsLocked)."""
-    return run([str(AXDRIVE), "locked"]).stdout.strip() == "yes"
+    return drive(["locked"], check=True).stdout.strip() == "yes"
 
 
 def check_accessibility() -> None:
-    if run([str(AXDRIVE), "trusted"]).stdout.strip() != "yes":
+    if drive(["trusted"], check=True).stdout.strip() != "yes":
         raise SetupError("this shell may not use Accessibility; run the runner from a terminal the owner granted "
                          "Accessibility (System Settings > Privacy & Security > Accessibility); nothing was prompted")
 
@@ -1091,7 +1306,9 @@ def check_accessibility() -> None:
 
 
 class Server:
-    """A tuwunel of the row's own, on the instance's ports, with a fresh database."""
+    """A tuwunel of the row's own, on the instance's ports, with a fresh database. `stop()` then `start()` restarts it
+    on the same database (a row's retry part), its log continued; a `start()` while it still runs first ends the
+    process this object started, through its own Popen, so two servers never share one database."""
 
     def __init__(self, folder: Path, port: int, extra_config: Sequence[str] = ()):
         self.folder = folder
@@ -1100,8 +1317,13 @@ class Server:
         self.url = f"http://127.0.0.1:{port}"
         self.process: Optional[subprocess.Popen] = None
         self.users: Dict[str, matrix.User] = {}
+        # Whether this server has started once: a later start is a restart on the same database.
+        self.started = False
 
     def start(self) -> "Server":
+        if self.process is not None and self.process.poll() is None:
+            self.stop()
+        restart = self.started
         self.folder.mkdir(parents=True, exist_ok=True)
         config = self.folder / "tuwunel.toml"
         config.write_text("\n".join([
@@ -1114,15 +1336,30 @@ class Server:
             "db_pool_max_workers = 8", "rocksdb_parallelism_threads = 2", "trusted_servers = []", 'log = "warn"',
             "log_colors = false", "client_sync_timeout_min = 0",
         ] + self.extra_config) + "\n")
-        log = open(self.folder / "tuwunel.log", "w")
-        self.process = subprocess.Popen([str(TUWUNEL), "-c", str(config)], stdout=log, stderr=subprocess.STDOUT,
-                                        stdin=subprocess.DEVNULL, start_new_session=True)
+        # The server writes its own copy of the log's descriptor; the runner's is closed once it started.
+        with open(self.folder / "tuwunel.log", "a" if restart else "w") as log:
+            self.process = subprocess.Popen([str(TUWUNEL), "-c", str(config)], stdout=log, stderr=subprocess.STDOUT,
+                                            stdin=subprocess.DEVNULL, start_new_session=True)
         try:
             matrix.wait_until_up(self.url, 30)
+            self.answered_by_own_process("tuwunel")
         except TimeoutError:
             self.stop()
             raise SetupError(f"tuwunel did not start on port {self.port}; see {self.folder / 'tuwunel.log'}") from None
+        self.started = True
         return self
+
+    def answered_by_own_process(self, name: str) -> None:
+        """Refuses a start whose port is answered by another process than the one this object started: a server an
+        earlier run left on the port, which the row would otherwise talk to. Synapse binds its port seconds after it
+        starts, so the process being alive is not enough: the port's listener must be it. The other server is left to
+        the runner's guard (`stop_processes`), never ended here."""
+        holders = port_listeners(self.port)
+        if self.process is None or self.process.poll() is not None or self.process.pid not in holders:
+            state = "exited" if self.process is None or self.process.poll() is not None else f"pid {self.process.pid}"
+            self.stop()
+            raise SetupError(f"{name} on port {self.port} ({state}) is not what answers there: the port is held by "
+                             f"{holders or 'nothing'}; see {self.folder}")
 
     def register(self, localpart: str) -> matrix.User:
         user = matrix.register(self.url, localpart, "pw-" + secrets.token_hex(8), REGISTRATION_TOKEN)
@@ -1139,38 +1376,58 @@ class Server:
                 self.process.wait(5)
 
 
+def port_listeners(port: int) -> List[int]:
+    """The pids listening on loopback TCP `port`, as lsof reads them."""
+    out = run(["/usr/sbin/lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t"], check=False).stdout
+    return sorted({int(p) for p in out.split() if p.isdigit()})
+
+
 class SynapseServer(Server):
     """A Synapse of the row's own (`run.py --server synapse`), on the instance's port, with a fresh database cloned from
     the machine's template (`synapse_template`). Like the tuwunel server: server name `localhost`, the runner's
     registration token accepted (`/register` asks for it, then for `m.login.dummy`, which `matrix.register` answers),
     federation off. Unlike it: the runner's own users come through the shared secret, rate limits are raised so rows
-    are not throttled, and the directory lets anyone publish, as the tests' Synapse does (the default forbids it)."""
+    are not throttled, and the directory lets anyone publish, as the tests' Synapse does (the default forbids it).
+
+    `stop()` then `start()` restarts it with its state: the same database and media store, the same configuration
+    and secrets (so tokens, the admin and the registration token stay valid), its log continued. Only the first start
+    clones the template, and a first start on a folder that already holds a database starts from an empty one."""
 
     def start(self) -> "SynapseServer":
         if not os.access(SYNAPSE_PYTHON, os.X_OK):
             raise SetupError(f"no Synapse at {SYNAPSE_PYTHON}: run scripts/install-synapse.sh")
+        if self.process is not None and self.process.poll() is None:
+            self.stop()
+        restart = self.started
         self.folder.mkdir(parents=True, exist_ok=True)
-        template = synapse_template()
-        shutil.copytree(template / "db", self.folder / "db")
-        self.secret = secrets.token_hex(16)
-        config = write_synapse_config(self.folder, self.port, self.secret)
-        configs = ["-c", str(config)]
-        if self.extra_config:
-            extra = self.folder / "extra.yaml"
-            extra.write_text("\n".join(self.extra_config) + "\n")
-            configs += ["-c", str(extra)]
-        log = open(self.folder / "synapse.log", "w")
-        self.process = subprocess.Popen([str(SYNAPSE_PYTHON), "-I", "-m", SYNAPSE_MODULE, *configs], stdout=log,
-                                        stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+        if not restart:
+            for kept in ("db", "media"):
+                shutil.rmtree(self.folder / kept, ignore_errors=True)
+            # Built inside the row's folder, so a Synapse of an interrupted build is the row's to end (`processes_under`).
+            template = synapse_template(self.folder / "template-build")
+            shutil.copytree(template / "db", self.folder / "db")
+            self.secret = secrets.token_hex(16)
+            config = write_synapse_config(self.folder, self.port, self.secret)
+            self.configs = ["-c", str(config)]
+            if self.extra_config:
+                extra = self.folder / "extra.yaml"
+                extra.write_text("\n".join(self.extra_config) + "\n")
+                self.configs += ["-c", str(extra)]
+        with open(self.folder / "synapse.log", "a" if restart else "w") as log:
+            self.process = subprocess.Popen([str(SYNAPSE_PYTHON), "-I", "-m", SYNAPSE_MODULE, *self.configs], stdout=log,
+                                            stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
         try:
             matrix.wait_until_up(self.url, 60)
-            admin = matrix.register_shared_secret(self.url, "acceptance-admin", "pw-" + secrets.token_hex(8), self.secret,
-                                                  admin=True)
-            matrix.request(self.url, "POST", "/_synapse/admin/v1/registration_tokens/new", admin.token,
-                           {"token": REGISTRATION_TOKEN})
+            self.answered_by_own_process("Synapse")
+            if not restart:
+                admin = matrix.register_shared_secret(self.url, "acceptance-admin", "pw-" + secrets.token_hex(8),
+                                                      self.secret, admin=True)
+                matrix.request(self.url, "POST", "/_synapse/admin/v1/registration_tokens/new", admin.token,
+                               {"token": REGISTRATION_TOKEN})
         except (TimeoutError, matrix.MatrixError) as error:
             self.stop()
             raise SetupError(f"Synapse did not start on port {self.port} ({error}); see {self.folder / 'synapse.log'}") from None
+        self.started = True
         return self
 
     def register(self, localpart: str) -> matrix.User:
@@ -1229,11 +1486,12 @@ def write_synapse_config(folder: Path, port: int, secret: str) -> Path:
     return config
 
 
-def synapse_template() -> Path:
+def synapse_template(work: Path) -> Path:
     """The machine's Synapse template for server name `localhost`: a database with Synapse's schema and a signing key,
     in `.tools/cache/synapse-templates/acceptance-localhost-<digest of the Synapse build>/`. Built once (under a lock,
     by starting Synapse on an empty database, which creates the schema in about three seconds, and stopping it through
-    its own Popen) and copied by every start."""
+    its own Popen) and copied by every start. The build runs in `work`, a folder of the row's: a run killed while the
+    build's Synapse runs leaves it inside the instance, where the runner's guard ends it, never in the tools folder."""
     packages = sorted((SYNAPSE_PYTHON.parent.parent / "lib").glob("python3*/site-packages/synapse/__init__.py"))
     identity = "|".join(f"{p}:{p.stat().st_size}:{p.stat().st_mtime_ns}" for p in packages) + "|recipe-1"
     digest = __import__("hashlib").sha256(identity.encode()).hexdigest()[:16]
@@ -1244,7 +1502,7 @@ def synapse_template() -> Path:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if (folder / "ready").exists():
             return folder
-        partial = cache / f".{folder.name}-{os.getpid()}"
+        partial = work
         shutil.rmtree(partial, ignore_errors=True)
         (partial / "db").mkdir(parents=True)
         seed = __import__("base64").b64encode(os.urandom(32)).decode().rstrip("=")
@@ -1252,9 +1510,9 @@ def synapse_template() -> Path:
         with socket_port() as port:
             pass
         config = write_synapse_config(partial, port, secrets.token_hex(16))
-        log = open(partial / "synapse.log", "w")
-        process = subprocess.Popen([str(SYNAPSE_PYTHON), "-I", "-m", SYNAPSE_MODULE, "-c", str(config)], stdout=log,
-                                   stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+        with open(partial / "synapse.log", "w") as log:
+            process = subprocess.Popen([str(SYNAPSE_PYTHON), "-I", "-m", SYNAPSE_MODULE, "-c", str(config)], stdout=log,
+                                       stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
         try:
             matrix.wait_until_up(f"http://127.0.0.1:{port}", 120)
         finally:
@@ -1264,8 +1522,14 @@ def synapse_template() -> Path:
             except subprocess.TimeoutExpired:
                 process.kill()
                 process.wait(10)
+        # The finished template goes to the cache in two steps (the row's folder may be on another volume): copied
+        # beside it under a name of its own, then renamed into place.
+        staged = cache / f".{folder.name}-{os.getpid()}"
+        shutil.rmtree(staged, ignore_errors=True)
+        shutil.copytree(partial / "db", staged / "db")
+        shutil.rmtree(partial, ignore_errors=True)
         shutil.rmtree(folder, ignore_errors=True)
-        partial.rename(folder)
+        staged.rename(folder)
         (folder / "ready").write_text(identity + "\n")
         return folder
 
@@ -1364,6 +1628,12 @@ class DriverCheck:
                 f"{len(self.differences)} differences")
 
 
+# The driver's commands that act on an element of a window (axdrive.swift's `case "press", "action", ...`).
+ACTIONS = ("press", "action", "set", "focus", "insert", "select")
+# Seconds an action that met no window waits for the next one (`App.ax`).
+ACTION_WINDOW_WAIT = 5.0
+
+
 class App:
     """One running UI-role process of the row's bundle, driven by its pid only."""
 
@@ -1393,10 +1663,19 @@ class App:
                              f"AXEnhancedUserInterface, as VoiceOver does, and change what the row measures "
                              f"(axdrive {arguments[0]} {' '.join(arguments[1:])[:80]})")
         prefix = ["--in-app", str(self.socket)] if inside else []
-        command = [str(AXDRIVE), *prefix, arguments[0], str(self.pid), *arguments[1:]]
+        argv = [*prefix, arguments[0], str(self.pid), *arguments[1:]]
+        overrides = {"AXDRIVE_TIMEOUT": "1"} if quick else {}
+
+        def call() -> subprocess.CompletedProcess:
+            # The in-app backend talks to the copy's own socket, where Accessibility trust plays no part: a process of
+            # its own, as before. Outside calls go to the runner's driver process (`drive`).
+            if inside:
+                return run([str(AXDRIVE), *argv], check=False, timeout=60,
+                           env=dict(os.environ, **overrides) if overrides else None)
+            return drive(argv, overrides, timeout=60)
+
         started = time.monotonic()
-        env = dict(os.environ, AXDRIVE_TIMEOUT="1") if quick else None
-        result = run(command, check=False, timeout=60, env=env)
+        result = call()
         if os.environ.get("AXDRIVE_TIMING"):
             # One line per driver call (command, seconds, status), to see what share of a row the driver takes.
             with open(os.environ["AXDRIVE_TIMING"], "a") as log:
@@ -1406,7 +1685,17 @@ class App:
             if result.returncode != 5:
                 break
             time.sleep(1)
-            result = run(command, check=False, timeout=60)
+            result = call()
+        # Status 2 to an action: the app listed no window at that moment, as it does for seconds while a page of the
+        # window gives way to the next (Continue on the server page, the password page, Done on the last first-run
+        # page). A person waits for the next page; so does the action, for up to ACTION_WINDOW_WAIT, while the screen is
+        # lit (a locked screen gives an outside client no windows at all). The driver acts on nothing before it has a
+        # window, so asking again never acts twice.
+        if not quick and not inside and arguments[0] in ACTIONS:
+            deadline = time.monotonic() + ACTION_WINDOW_WAIT
+            while result.returncode == 2 and time.monotonic() < deadline and not windows_unreachable():
+                time.sleep(0.5)
+                result = call()
         if check and result.returncode != 0:
             state = "still running" if alive(self.pid) else "no longer running"
             raise Fail(f"axdrive {' '.join(arguments)}{' (in-app)' if inside else ''}: {result.stderr.strip()} "
@@ -2167,7 +2456,7 @@ class Row:
         mine = next((app for app in self.apps if app.pid == pid), None)
         if mine is not None and mine.in_app("onscreen"):
             return int(mine.ax("onscreen").stdout.strip() or "0")
-        return int(run([str(AXDRIVE), "onscreen", str(pid)]).stdout.strip() or "0")
+        return int(drive(["onscreen", str(pid)], check=True).stdout.strip() or "0")
 
     def stores(self) -> List[Path]:
         """The account stores of the row's data root (`store.sqlite`; the inbox beside it is where a process that does
@@ -2492,10 +2781,16 @@ class LogWatch:
 # MARK: Rows
 
 
+# The debug-only facility a row may need: fault injection (`FABRIC_CRASH_POINTS`, CrashPoint.swift), which `#if DEBUG`
+# leaves out of a release build, so a row that needs it cannot run on a `--configuration release` copy.
+FAULT_INJECTION = "fault injection (FABRIC_CRASH_POINTS), which only a debug build compiles in"
+
+
 class RowSpec:
     def __init__(self, row_id: str, title: str, body: Callable[[Row], None], notifications: bool, unlocked: bool,
-                 frames: str = "timer", pixels: bool = False, measures: bool = False):
+                 frames: str = "timer", pixels: bool = False, measures: bool = False, debug_only: str = ""):
         self.frames = frames
+        self.debug_only = debug_only
         self.pixels = pixels
         self.measures = measures or row_id in MEASUREMENT_ROWS
         self.id = row_id
@@ -2514,7 +2809,7 @@ MEASUREMENT_ROWS = ("I1", "I4", "I5")
 
 def row(row_id: str, title: str, notifications: bool = False, unlocked: bool = False,
         frames: str = "timer", pixels: bool = False,
-        measures: bool = False) -> Callable[[Callable[[Row], None]], Callable[[Row], None]]:
+        measures: bool = False, debug_only: str = "") -> Callable[[Callable[[Row], None]], Callable[[Row], None]]:
     """Declares an automated row: `body(t)` raises `Fail` with the evidence when the app does not do it.
     `notifications`: it needs real notification permission (the notification test identity, one run at a time).
     `unlocked`: it needs pixels on a lit screen or something macOS refuses while the screen is locked, which includes
@@ -2524,7 +2819,10 @@ def row(row_id: str, title: str, notifications: bool = False, unlocked: bool = F
     `pixels`: it needs something a locked screen cannot give whichever driver runs it (pixels on a lit screen, a
     window the window server lists, another process's window); the runner always skips it while the screen is locked.
     `frames`: "timer" (the default) gives the windows a timer frame source, so they update hidden or covered; "display"
-    keeps the real display link, for the few rows that prove the display path."""
+    keeps the real display link, for the few rows that prove the display path.
+    `debug_only`: the debug-only facility the row needs (`FAULT_INJECTION`); on a `--configuration release` copy the
+    runner does not run it and counts it as not applicable, with this reason. rowcheck.py refuses a rows file whose row
+    names such a facility without declaring it."""
 
     def register(body: Callable[[Row], None]) -> Callable[[Row], None]:
         if row_id in ROWS:
@@ -2533,7 +2831,7 @@ def row(row_id: str, title: str, notifications: bool = False, unlocked: bool = F
             raise SetupError(f"row {row_id} is declared {where}. If one of them is not yours, it is {STALE_HINT}")
         if frames not in FRAME_SOURCES:
             raise SetupError(f"row {row_id}: frames must be one of {', '.join(FRAME_SOURCES)}, not {frames!r}")
-        ROWS[row_id] = RowSpec(row_id, title, body, notifications, unlocked, frames, pixels, measures)
+        ROWS[row_id] = RowSpec(row_id, title, body, notifications, unlocked, frames, pixels, measures, debug_only)
         return body
 
     return register

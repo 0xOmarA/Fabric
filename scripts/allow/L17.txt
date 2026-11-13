@@ -41,3 +41,4 @@ Tests/Platform/Support/ScratchBundle.swift  # opt-in platform check (scripts/tes
 Tests/Platform/Support/Skeleton.swift  # opt-in platform check (scripts/test.sh platform --opt-in, ES 1.13): drives the real OS (launchd, TCC, the window server), whose answers arrive on the system clock
 Tests/Platform/Support/TestDriver.swift  # opt-in platform check (scripts/test.sh platform --opt-in, ES 1.13): drives the real OS (launchd, TCC, the window server), whose answers arrive on the system clock
 Tests/FabricCapabilityTests/Rooms/SynapseFirstSyncReportTests.swift  # report suite (scripts/test.sh report): wall-clock figures of the first sync on a large Synapse account that never gate (docs/TESTING.md rule 4)
+Tests/FabricCapabilityTests/Rooms/LargeRoomSendReportTests.swift  # report suite (scripts/test.sh report): wall-clock figures of messages into a company-sized room on Synapse that never gate (docs/TESTING.md rule 4)

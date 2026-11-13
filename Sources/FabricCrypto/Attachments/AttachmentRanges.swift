@@ -56,6 +56,27 @@ package struct AttachmentRangeReader: Sendable {
     }
 }
 
+extension AttachmentRangeReader {
+    /// The first `count` plaintext bytes of `source` (fewer when it is shorter), decrypted without checking the file's
+    /// hash: only for telling what kind of file it is (`LocationGate` reads a signature), never for decoding it. A
+    /// reader that decodes the file takes `init(source:encryption:)`, which checks the hash first.
+    package static func unverifiedHead(
+        _ count: Int, of source: any JSONByteSource, encryption: AttachmentEncryption
+    ) throws(AttachmentRangeFailure) -> [UInt8] {
+        let ciphertext: [UInt8]
+        do {
+            ciphertext = try source.read(0..<min(count, source.byteCount))
+        } catch {
+            throw .unreadable
+        }
+        do {
+            return try AttachmentKeystream(key: encryption.key, iv: encryption.iv).apply(ciphertext, at: 0)
+        } catch {
+            throw .cipher
+        }
+    }
+}
+
 /// Why staged ciphertext could not be read by range.
 package enum AttachmentRangeFailure: Error, Sendable, Equatable {
     /// The file could not be read.

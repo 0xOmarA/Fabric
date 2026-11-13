@@ -1,17 +1,29 @@
 """The type-check pass of scripts/typecheck-tests.sh: every test target's function bodies type-checked against the
 modules a build folder holds, with no code generation and no linking.
 
-Usage: typecheck-tests.py --scratch-path DIR (--describe FILE | --sources TARGET=FOLDER) [--only T1,T2] [--slots N]
+Usage: typecheck-tests.py --scratch-path DIR (--describe FILE | --sources TARGET=FOLDER) [--only T1,T2]... [--slots N]
+                          [--flags-from-library] [--changed FILE] [--select-to FILE]
 
 The compiler flags come from the build folder's newest build description that holds a test target's compile task (its
 `task-store.msgpack`, the driver arguments the build service ran): every flag that makes an output (objects, the
-module, dependency files, diagnostics files, the index, incremental state) is dropped, `-typecheck` and a batch count
-are added, and the template's own module name and folders are replaced by each target's. The sources are what
+module, dependency files, diagnostics files, the index, incremental state, symbol graphs, the Objective-C header) is
+dropped, `-typecheck` and a batch count are added, and the template's own module name and folders are replaced by each
+target's. SwiftPM keeps only its last four build descriptions, so after a run of `scripts/test.sh unit` (whose last
+builds are lint's library build and the bridge program) none may hold a test target's compile task; then the flags are
+a library's compile task from the newest description, without the library's `-DSWIFT_MODULE_RESOURCE_BUNDLE_UNAVAILABLE`.
+Either is completed with every C module map SwiftPM generated in the folder, its header folder and the binary
+frameworks' folder, since a compile task names only the C modules its own target reaches.
+Library and test compile tasks differ in nothing else (2026-11-13), and `--flags-from-library` takes a library's even
+when a test target's is kept, which is how the full pass was checked against them. The pass prints whose flags it took. The sources are what
 `swift package describe` lists for each test target (the manifest's own exclusions applied), so a test file added
 since that description was written is checked too; with `--sources TARGET=FOLDER` one target's sources are every
 Swift file under FOLDER instead (the tooling test's planted breaks). A target with many files is split into parallel
 batches; the targets run largest first within a budget of `--slots` compiler processes. Each target's compiler error
 lines are printed as the compiler wrote them, without colour codes, and the pass exits 1 when any target fails.
+
+With `--changed FILE` (changed paths relative to the package root, one per line) only the test targets `affected`
+names are checked; with `--select-to FILE` the pass writes the names of the targets it would check to FILE, comma
+separated, and checks nothing.
 """
 import argparse
 import concurrent.futures
@@ -31,6 +43,9 @@ OUTPUT_FLAGS = {
     "-serialize-diagnostics": 0, "-emit-const-values": 0, "-experimental-emit-module-separately": 0,
     "-output-file-map": 1, "-emit-module-path": 1, "-dependency-scan-serialize-diagnostics-path": 1,
     "-const-gather-protocols-list": 1, "-index-store-path": 1, "-driver-batch-count": 1,
+    "-emit-symbol-graph": 0, "-emit-symbol-graph-dir": 1, "-symbol-graph-minimum-access-level": 1,
+    "-symbol-graph-skip-synthesized-members": 0, "-emit-extension-block-symbols": 0, "-emit-objc-header": 0,
+    "-emit-objc-header-path": 1, "-DSWIFT_MODULE_RESOURCE_BUNDLE_UNAVAILABLE": 0,
 }
 # A target with at least this many files is split into `LARGE_BATCHES` parallel batches, one with at least
 # `MEDIUM_FILES` into `MEDIUM_BATCHES`; any other runs as one batch.
@@ -112,32 +127,83 @@ def string_arrays(value):
             stack.extend(item.values())
 
 
-def template_from(scratch, test_targets):
-    """The driver arguments of a test target's compile task in the newest build description that has one, and that
-    target's name."""
+def compile_tasks(store):
+    """Each Swift compile task of a build description's task store: module name to the driver arguments from `swiftc`."""
+    data = open(store, "rb").read()
+    i, values = 0, []
+    while i < len(data):
+        value, i = unpack(data, i)
+        values.append(value)
+    tasks = {}
+    for array in string_arrays(values):
+        if "-module-name" not in array or "-typecheck" in array:
+            continue
+        start = next((k for k, arg in enumerate(array) if arg.endswith("/swiftc")), None)
+        if start is not None:
+            tasks.setdefault(array[array.index("-module-name") + 1], array[start:])
+    return tasks
+
+
+def completed(arguments, scratch):
+    """`arguments` with every C module of the build folder added: the module map SwiftPM generated for each C target
+    (`GeneratedModuleMaps/<C target>.modulemap`, the ones naming an umbrella header) and its header folder, and the
+    folder of the package's binary frameworks. A compile task names only the C modules its own target reaches, so a
+    test target or library whose task the flags come from may reach fewer than the test targets checked with them."""
+    maps = os.path.join(scratch, "out", "Intermediates.noindex", "GeneratedModuleMaps")
+    groups = []
+    for name in sorted(os.listdir(maps)) if os.path.isdir(maps) else []:
+        if not name.endswith(".modulemap"):
+            continue
+        header = re.search(r'umbrella header "([^"]+)"', open(os.path.join(maps, name)).read())
+        if header:
+            groups += [("-Xcc", f"-fmodule-map-file={os.path.join(maps, name)}"), ("-Xcc", f"-I{os.path.dirname(header.group(1))}")]
+    frameworks = os.path.join(scratch, "out", "Products", "Debug", "PackageFrameworks")
+    if os.path.isdir(frameworks):
+        groups.append(("-F", frameworks))
+    present = set(zip(arguments, arguments[1:]))
+    out = list(arguments)
+    for group in groups:
+        if group not in present:
+            out.extend(group)
+    return out
+
+
+def template_from(scratch, test_targets, from_library=False):
+    """The driver arguments of a compile task to take every test target's flags from, that task's module name, and a
+    line saying where they came from: a test target's task (one of `test_targets`, or a module the folder holds a test
+    bundle of) in the newest build description that keeps one, else a library's in the newest description; either
+    `completed` with every C module of the folder."""
     descriptions = os.path.join(scratch, "out", "Intermediates.noindex", "XCBuildData")
     folders = sorted(
         (os.path.join(descriptions, name) for name in os.listdir(descriptions) if name.endswith(".xcbuilddata")),
-        key=os.path.getmtime, reverse=True)
-    for folder in folders:
-        store = os.path.join(folder, "task-store.msgpack")
-        if not os.path.exists(store):
+        key=os.path.getmtime, reverse=True) if os.path.isdir(descriptions) else []
+    stores = [(os.path.basename(f), os.path.join(f, "task-store.msgpack")) for f in folders]
+    stores = [(name, store, compile_tasks(store)) for name, store in stores if os.path.exists(store)]
+    products = os.path.join(scratch, "out", "Products", "Debug")
+
+    def is_test(module):
+        return module in test_targets or os.path.isdir(os.path.join(products, f"{module}.xctest"))
+
+    def is_library(module, arguments):
+        return any(arg.startswith("@") and f"/{module}-t.build/" in arg for arg in arguments)
+
+    if not from_library:
+        for name, _, tasks in stores:
+            test = next((module for module in sorted(tasks) if is_test(module)), None)
+            if test:
+                return completed(tasks[test], scratch), test, f"test target {test}'s compile task in build description {name}"
+    for name, _, tasks in stores:
+        libraries = [module for module in sorted(tasks) if is_library(module, tasks[module])]
+        if not libraries:
             continue
-        data = open(store, "rb").read()
-        i, values = 0, []
-        while i < len(data):
-            value, i = unpack(data, i)
-            values.append(value)
-        for array in string_arrays(values):
-            if "-module-name" not in array or "-typecheck" in array:
-                continue
-            name = array[array.index("-module-name") + 1]
-            start = next((k for k, arg in enumerate(array) if arg.endswith("/swiftc")), None)
-            if name in test_targets and start is not None:
-                return array[start:], name
+        library = max(libraries, key=lambda module: (len(tasks[module]), module))
+        arguments = [arg.replace(f"/{library}-t.build/", f"/{library}-p.build/") for arg in completed(tasks[library], scratch)]
+        return arguments, library, (
+            f"library {library}'s compile task in build description {name} (no kept description holds a test target's)"
+            if not from_library else f"library {library}'s compile task in build description {name} (--flags-from-library)")
     raise SystemExit(
-        "typecheck-tests: no build description in this folder holds a test target's compile task; build one test target "
-        "first (scripts/test-target.sh <Target> --build-only)")
+        f"typecheck-tests: no build description in {descriptions} holds a Swift compile task; build the package first "
+        "(swift build --scratch-path ...)")
 
 
 def command_for(template, template_name, target, filelist, batches, jobs):
@@ -160,6 +226,24 @@ def command_for(template, template_name, target, filelist, batches, jobs):
     module = out.index("-module-name")
     out[module + 1] = target
     return out + ["-typecheck", f"-j{jobs}", "-driver-batch-count", str(batches)]
+
+
+def missing_modules(target, package, scratch):
+    """The Swift modules `target` imports, directly or not, that the build folder holds no module of, each with whether
+    it is a program's (whose module only a build of a test target that imports it makes)."""
+    targets = {t["name"]: t for t in package["targets"]}
+    products = os.path.join(scratch, "out", "Products", "Debug")
+    seen, stack, missing = set(), list(targets[target].get("target_dependencies", [])), []
+    while stack:
+        name = stack.pop()
+        if name in seen or name not in targets:
+            continue
+        seen.add(name)
+        entry = targets[name]
+        stack.extend(entry.get("target_dependencies", []))
+        if entry.get("module_type") == "SwiftTarget" and not os.path.isdir(os.path.join(products, f"{entry['c99name']}.swiftmodule")):
+            missing.append((entry["c99name"], entry["type"] == "executable"))
+    return sorted(missing)
 
 
 def sources_of(target, describe, overrides, scratch):
@@ -195,32 +279,87 @@ class Slots:
             self.condition.notify_all()
 
 
+def affected(package, changed):
+    """The test targets a change can break and why: `None` (every test target) when the change touches the manifest or a
+    Swift file outside every target, else the test targets that hold a changed file or depend, directly or not, on a
+    target that does. `package` is `swift package describe`'s output, `changed` the changed paths relative to its root."""
+    targets = {t["name"]: t for t in package["targets"]}
+    folders = sorted(((t["path"].rstrip("/") + "/", name) for name, t in targets.items()), reverse=True)
+    touched = set()
+    for path in changed:
+        if os.path.basename(path) in ("Package.swift", "Package.resolved") and "/" not in path:
+            return None, f"{path} changed"
+        owner = next((name for folder, name in folders if path.startswith(folder)), None)
+        if owner:
+            touched.add(owner)
+        elif path.endswith(".swift") and path.split("/")[0] in ("Sources", "Tests"):
+            return None, f"{path} lies in no target"
+
+    def reaches(name, seen):
+        for dependency in targets[name].get("target_dependencies", []):
+            if dependency in targets and dependency not in seen:
+                seen.add(dependency)
+                reaches(dependency, seen)
+        return seen
+
+    tests = {name for name, t in targets.items() if t["type"] == "test" and ({name} | reaches(name, set())) & touched}
+    return tests, "changed: " + (", ".join(sorted(touched)) or "no target")
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--scratch-path", required=True)
     parser.add_argument("--describe")
     parser.add_argument("--sources", action="append", default=[])
-    parser.add_argument("--only")
+    parser.add_argument("--changed")
+    parser.add_argument("--select-to")
+    parser.add_argument("--only", action="append", default=[])
     parser.add_argument("--slots", type=int, default=12)
     parser.add_argument("--working-directory", default=os.getcwd())
+    parser.add_argument("--flags-from-library", action="store_true")
     options = parser.parse_args()
     scratch = os.path.abspath(options.scratch_path)
     overrides = dict(item.split("=", 1) for item in options.sources)
     describe = {}
+    package = None
+    selected = None
     if options.describe:
         package = json.load(open(options.describe))
+        if options.changed:
+            changed = [line.strip() for line in open(options.changed) if line.strip()]
+            selected, reason = affected(package, changed)
+            count = sum(t["type"] == "test" for t in package["targets"])
+            print(f"typecheck-tests: {len(changed)} changed files ({reason}); checking "
+                  f"{count if selected is None else len(selected)} of {count} test targets", flush=True)
         describe = {t["name"]: t for t in package["targets"] if t["type"] == "test"}
         root = os.path.dirname(os.path.abspath(options.describe)) if "path" not in package else package["path"]
         for entry in describe.values():
             entry["path"] = os.path.join(root, entry["path"])
     targets = sorted(set(describe) | set(overrides))
-    if options.only:
-        targets = [t for t in targets if t in options.only.split(",")]
+    if selected is not None:
+        targets = [t for t in targets if t in selected or t in overrides]
+    for only in options.only:
+        targets = [t for t in targets if t in only.split(",")]
+    if options.select_to:
+        with open(options.select_to, "w") as handle:
+            handle.write(",".join(targets))
+        sys.exit(0)
     if not targets:
         raise SystemExit("typecheck-tests: no test target to check")
-    template, template_name = template_from(scratch, set(targets) | set(describe))
+    template, template_name, origin = template_from(scratch, set(targets) | set(describe), options.flags_from_library)
+    print(f"typecheck-tests: compiler flags from {origin}", flush=True)
     work = tempfile.mkdtemp(prefix="typecheck-tests-")
     plans = []
+    unbuilt = []
+    for target in list(targets):
+        missing = missing_modules(target, package, scratch) if package and target not in overrides else []
+        if missing:
+            names = ", ".join(name + (" (a program: its module comes only from a test build)" if program else "") for name, program in missing)
+            print(f"typecheck-tests: {target}: not checked: {scratch} holds no module of {names}; "
+                  f"scripts/typecheck-tests.sh --scratch-path {scratch} without --no-build builds it "
+                  f"(or: swift build --target {target} --scratch-path {scratch})", flush=True)
+            unbuilt.append(target)
+            targets.remove(target)
     for target in targets:
         files = sources_of(target, describe, overrides, scratch)
         filelist = os.path.join(work, f"{target}.SwiftFileList")
@@ -231,6 +370,9 @@ def main():
         plans.append((len(files), target, command_for(template, template_name, target, filelist, batches, jobs), jobs))
     plans.sort(reverse=True)
     slots = Slots(options.slots)
+    if not plans:
+        print(f"typecheck-tests: no test target checked, {len(unbuilt)} not built: {', '.join(unbuilt)}", flush=True)
+        sys.exit(1)
 
     def run(plan):
         count, target, command, jobs = plan
@@ -253,7 +395,7 @@ def main():
         return target, count, time.time() - start, usage.ru_utime + usage.ru_stime, code, errors
 
     start = time.time()
-    failed = []
+    failed = list(unbuilt)
     total = 0.0
     with concurrent.futures.ThreadPoolExecutor(max_workers=len(plans)) as pool:
         for target, count, seconds, processor, code, errors in pool.map(run, plans):
@@ -264,7 +406,7 @@ def main():
             total += processor
             if code:
                 failed.append(target)
-    print(f"typecheck-tests: {len(plans)} test targets in {time.time() - start:.0f} s, {total:.0f} processor-s, "
+    print(f"typecheck-tests: {len(plans)} test targets checked in {time.time() - start:.0f} s, {total:.0f} processor-s, "
           f"{len(failed)} failed{': ' + ', '.join(failed) if failed else ''}", flush=True)
     sys.exit(1 if failed else 0)
 

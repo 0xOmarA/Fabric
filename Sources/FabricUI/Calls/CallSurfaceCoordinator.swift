@@ -66,20 +66,48 @@ package struct CallSurfaceDependencies {
             alerts
             ?? {
                 switch display {
-                case .onScreen: SheetCallAlerts()
+                case .onScreen, .amongOwnWindows: SheetCallAlerts()
                 case .held: RecordedCallAlerts()
                 }
             }()
     }
 }
 
-/// Whether the call surfaces are put on screen: always in the app, never in the tests that build them to read
-/// their controls.
+/// Whether and how the call surfaces are put on screen: in front of every application in the shipping app, among the
+/// app's own windows in a bundle assembled for a test suite, never in the tests that build them to read their controls.
 nonisolated package enum SurfaceDisplay: Sendable, Equatable {
-    /// Windows and panels are ordered to the front.
+    /// Windows and panels are ordered to the front of every application's windows (`orderFrontRegardless`), without
+    /// taking the keyboard: the shipping app, where a call that starts or rings comes to the front of whatever is open.
     case onScreen
+    /// Windows and panels go on screen among the app's own windows (`orderFront`) at the normal window level, never above
+    /// another application's, as a test copy's main window does: a bundle assembled for a test suite
+    /// (`AppDevices.silent`), which runs while a person works at the Mac, so nothing it shows lands over their work. The
+    /// call window and the ring mirror are floating panels in the shipping app; a floating level would lift them over
+    /// every application's normal windows whatever the ordering, so here they take the normal level.
+    case amongOwnWindows
     /// Windows and panels are built and kept off screen.
     case held
+
+    /// Whether windows and panels go on screen.
+    package var isOnScreen: Bool {
+        switch self {
+        case .onScreen, .amongOwnWindows: true
+        case .held: false
+        }
+    }
+
+    /// Orders `window` on screen as this display does; a held display leaves it off screen.
+    @MainActor
+    package func order(_ window: NSWindow?) {
+        switch self {
+        case .onScreen: window?.orderFrontRegardless()
+        case .amongOwnWindows:
+            (window as? NSPanel)?.isFloatingPanel = false
+            window?.level = .normal
+            window?.orderFront(nil)
+        case .held: break
+        }
+    }
 }
 
 /// Shows and updates the call window and the ring mirror from the registry's session snapshots (ES 1.6.7).

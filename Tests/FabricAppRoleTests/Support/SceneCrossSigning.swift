@@ -77,10 +77,34 @@ struct SceneCrossSigning {
 
 extension AppScene {
     /// Stores a cross-signing identity of the account's user and a second device `PHONE` it signs in `account`'s store,
-    /// as an earlier owner would have: the own device a key request asks (EI 1.22), without which none is opened.
-    func installCrossSignedOwnDevice(account: AccountKey) async throws {
+    /// as an earlier owner would have: the own device a key request asks (EI 1.22), without which none is opened. With
+    /// `thisMac` `.verified` the store's own device is listed as signed by the same identity too, as once the phone
+    /// verified this Mac; `.unverified` leaves it unsigned, as right after signing in.
+    func installCrossSignedOwnDevice(account: AccountKey, thisMac: SceneMacTrust) async throws {
         let identity = try SceneCrossSigning.create(for: Self.me)
         let phone = try identity.deviceKeys(try DeviceId("PHONE"), secrets: try OlmAccountSecrets.generate(), crossSigned: true)
-        try await writeAsOwner(of: account, projections: false) { txn throws(StoreFailure) in try identity.install([phone], in: &txn) }
+        let secrets = try OlmAccountSecrets.generate()
+        try await writeAsOwner(of: account, projections: false) { txn throws(StoreFailure) in
+            switch thisMac {
+            case .unverified:
+                try identity.install([phone], in: &txn)
+            case .verified:
+                guard case .bound(let own) = try IdentityBindingStore.device(in: txn),
+                    let mac = try? identity.deviceKeys(own, secrets: secrets, crossSigned: true)
+                else {
+                    throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the store names no own device"))
+                }
+                try identity.install([phone, mac], in: &txn)
+            }
+        }
     }
+}
+
+/// Whether a scene's own device is verified: signed by its user's self-signing key, as another device of the account
+/// makes it.
+enum SceneMacTrust: Sendable {
+    /// Signed.
+    case verified
+    /// Not signed.
+    case unverified
 }
