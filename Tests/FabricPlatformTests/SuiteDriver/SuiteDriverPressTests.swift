@@ -8,7 +8,7 @@ import Testing
 @MainActor
 struct SuiteDriverPressTests {
     /// A disabled button is refused with status 6, naming its title and the query that matched it; an enabled
-    /// one is not refused.
+    /// one is not refused. A button in no window reports no role of its own (AXUnknown), so the role is not checked.
     @Test func aDisabledButtonIsRefusedAndAnEnabledOneIsNot() throws {
         // Arrange
         let disabled = NSButton(title: "Back", target: nil, action: nil)
@@ -23,7 +23,6 @@ struct SuiteDriverPressTests {
 
         // Assert
         #expect(refused?.status == 6)
-        // A button in no window reports no role of its own (AXUnknown); its title, the query and the reason are what count.
         #expect(refused?.err.hasPrefix("press refused: the ") == true)
         #expect(refused?.err.hasSuffix(" “Back” that role=AXButton;exact=Back matches is not enabled\n") == true)
         #expect(allowed == nil)
