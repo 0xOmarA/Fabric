@@ -176,7 +176,7 @@ struct AppLaunchOptionsTests {
     @Test func onlyASuiteBundleOnItsOwnDataRootReadsThePermissionSelfTests() {
         // Arrange
         let names = ["notification-permission", "request-notification-permission"]
-        let folder = ["FABRIC_DATA_ROOT": "/tmp/fabric-permission-run"]
+        let folder = ["FABRIC_DATA_ROOT": "/Users/someone/permission-run"]
         let relative = ["FABRIC_DATA_ROOT": "fabric-permission-run"]
         let choices = { (environment: [String: String], read: ([String], [String: String]) -> AppLaunchOptions) in
             names.map { read(["Fabric", "--self-test", $0], environment).selfTest }
