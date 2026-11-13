@@ -4,6 +4,7 @@ import FabricPresentation
 import FabricTestHarness
 import FabricUI
 import Foundation
+import Testing
 
 /// What a render of the main window drew, read from its sidecar: the transcript's text and rows, everything drawn as
 /// text or accessibility labels, and the list pane's rows. The render suites read a window through these, so each
@@ -17,9 +18,22 @@ enum RenderedTranscript {
     /// nothing (AppKit serves it as the row's cell, which a press would answer as failed).
     static let pressTargetClass = "FabricUI.RowPressTarget"
 
-    /// What VoiceOver reads for `row`, a room row or a section header of `sidecar`: its press target's label.
-    static func spoken(_ row: SidecarView, in sidecar: RenderSidecar) -> String {
-        sidecar.views.first { $0.parent == row.id && $0.className == pressTargetClass }?.accessibility?.label ?? ""
+    /// What VoiceOver reads for `row`, a room row or a section header of `sidecar`: its press target's label. A row with
+    /// no name fails the test that asked (`named`), so an empty reading never passes for a list that reads fine.
+    static func spoken(_ row: SidecarView, in sidecar: RenderSidecar, sourceLocation: SourceLocation = #_sourceLocation) -> String {
+        let label = sidecar.views.first { $0.parent == row.id && $0.className == pressTargetClass }?.accessibility?.label ?? ""
+        return named([label], of: "\(row.className) #\(row.id)", sourceLocation: sourceLocation)[0]
+    }
+
+    /// `names`, the names read for the rows `what` describes, each of which must hold words: an empty one records an
+    /// issue at `sourceLocation`, the caller's line, since a row VoiceOver reads as nothing is a failure, whatever the
+    /// caller then checks (a list that is "not empty" of nameless rows tested nothing).
+    static func named(_ names: [String], of what: String, sourceLocation: SourceLocation = #_sourceLocation) -> [String] {
+        let nameless = names.indices.filter { names[$0].trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+        if !nameless.isEmpty {
+            Issue.record("\(what): \(nameless.count) of \(names.count) rows read no name (rows \(nameless))", sourceLocation: sourceLocation)
+        }
+        return names
     }
 
     /// The shown timeline table of `sidecar`, if the window has one.
@@ -73,19 +87,20 @@ enum RenderedTranscript {
     }
 
     /// The list pane's shown section headers' labels from the top down ("Low Priority, 1 conversation, collapsed").
-    static func listHeadersInOrder(in sidecar: RenderSidecar) -> [String] {
+    static func listHeadersInOrder(in sidecar: RenderSidecar, sourceLocation: SourceLocation = #_sourceLocation) -> [String] {
         sidecar.views.filter { $0.className == "FabricUI.SidebarSectionHeaderView" && $0.visibility == .shown }.sorted { $0.frame.y < $1.frame.y }
-            .map { spoken($0, in: sidecar) }
+            .map { spoken($0, in: sidecar, sourceLocation: sourceLocation) }
     }
 
     /// The list pane's shown rows' labels from the top down.
-    static func listRowsInOrder(in sidecar: RenderSidecar) -> [String] {
-        sidecar.views.filter { $0.className == listRowClass && $0.visibility == .shown }.sorted { $0.frame.y < $1.frame.y }.map { spoken($0, in: sidecar) }
+    static func listRowsInOrder(in sidecar: RenderSidecar, sourceLocation: SourceLocation = #_sourceLocation) -> [String] {
+        sidecar.views.filter { $0.className == listRowClass && $0.visibility == .shown }.sorted { $0.frame.y < $1.frame.y }
+            .map { spoken($0, in: sidecar, sourceLocation: sourceLocation) }
     }
 
     /// The accessibility labels of the list pane's shown rows, one per conversation the list shows.
-    static func listRows(in sidecar: RenderSidecar) -> [String] {
-        sidecar.views.filter { $0.className == listRowClass && $0.visibility == .shown }.map { spoken($0, in: sidecar) }
+    static func listRows(in sidecar: RenderSidecar, sourceLocation: SourceLocation = #_sourceLocation) -> [String] {
+        sidecar.views.filter { $0.className == listRowClass && $0.visibility == .shown }.map { spoken($0, in: sidecar, sourceLocation: sourceLocation) }
     }
 }
 
