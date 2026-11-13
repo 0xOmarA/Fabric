@@ -745,7 +745,7 @@ struct AgentAppIconView: NSViewRepresentable {
     func makeNSView(context: Context) -> AgentAppIconImageView {
         let view = AgentAppIconImageView()
         view.imageScaling = .scaleProportionallyUpOrDown
-        view.setAccessibilityElement(false)
+        view.hideFromVoiceOver()
         view.show(icon, side: side)
         return view
     }

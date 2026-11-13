@@ -78,7 +78,7 @@ package final class NewMessageAnnouncer {
         announcedCounts.append(pending.total)
         pending = PendingMessages()
         last = .at(now)
-        poster.announce(text, from: source)
+        poster.announce(text, priority: .medium, from: source)
     }
 
     /// Announces the pending messages at `instant`, unless an announcement is already scheduled.
