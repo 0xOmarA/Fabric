@@ -258,15 +258,7 @@ package final class ComposerChipView: ComposerFillView {
 
     /// "1:32", or "1:02:05" past an hour.
     nonisolated package static func lengthText(_ seconds: Double) -> String {
-        let whole = Int(max(seconds, 0).rounded())
-        let hours = whole / 3600
-        let minutes = (whole % 3600) / 60
-        let rest = whole % 60
-        let seconds = rest < 10 ? "0\(rest)" : "\(rest)"
-        guard hours > 0 else {
-            return "\(minutes):\(seconds)"
-        }
-        return "\(hours):\(minutes < 10 ? "0\(minutes)" : "\(minutes)"):\(seconds)"
+        ClockText.text(wholeSeconds: Int64(max(seconds, 0).rounded()))
     }
 
     /// The tile 13 pt in with the name and type after it, or the thumbnail (or its glyph) filling the chip with a
