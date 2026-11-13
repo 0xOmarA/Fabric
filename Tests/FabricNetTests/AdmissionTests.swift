@@ -66,6 +66,9 @@ struct AdmissionTests {
         await fixture.advance(by: .seconds(12) - .nanoseconds(1))
         let beforeTheDelay = fixture.transport.requests.count
         await fixture.advance(by: .nanoseconds(1))
+        await fixture.settle()
+        let afterTheDelay = fixture.transport.requests.count
+        try #require(afterTheDelay == 2, "the search did not go again after the server's delay")
         await fixture.transport.next().respond(status: 200, body: #"{"results":[],"limited":false}"#)
         let found = await search.value
         let refused = fixture.call { () throws(NetworkFailure) in
