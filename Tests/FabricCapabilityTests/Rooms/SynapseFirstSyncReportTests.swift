@@ -225,14 +225,13 @@ struct SynapseFirstSyncReportTests {
         return String(decoding: data, as: UTF8.self).split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
     }
 
-    /// What a `/sync` of `query` asked for: the stream's long poll or immediate request (`since`), or an initial sync
-    /// whose filter lists rooms (a snapshot of those rooms) or none (the skeleton).
+    /// What a `/sync` of `query` asked for: the stream's long poll or immediate request (`since`), the skeleton (the
+    /// only initial sync that lists left rooms, `include_leave`), or a snapshot of rooms, named or not.
     static func syncKind(_ query: [String: String]) -> String {
         if query["since"] != nil {
             return "since timeout=\(query["timeout"] ?? "")"
         }
-        let filter = query["filter"] ?? ""
-        return filter.contains("\"rooms\":[") ? "snapshot" : "skeleton"
+        return (query["filter"] ?? "").contains("include_leave") ? "skeleton" : "snapshot"
     }
 
     /// `path` with room IDs, user IDs and event IDs replaced by placeholders, so requests group by endpoint.
