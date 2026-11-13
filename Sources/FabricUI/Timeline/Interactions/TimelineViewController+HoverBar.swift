@@ -92,7 +92,8 @@ extension TimelineViewController {
 
     /// The rows moved under a pointer that did not move (a scroll, the list following new messages): the bar has been
     /// placed over its row's new position, and the hover goes to what is under the pointer now, the bar's message while
-    /// the pointer is still over the bar. Only while the pointer is over the transcript.
+    /// the pointer is still over the bar; the shown replies bars follow too. Only while the pointer is over the
+    /// transcript.
     func pointerRested() {
         guard let over = pointerOver, over != .nothing, let point = pointerLocation() else {
             return
@@ -104,6 +105,11 @@ extension TimelineViewController {
             applyPointer(place)
         }
         followPointerInBar()
+        table.enumerateAvailableRowViews { view, _ in
+            if let row = view as? TimelineRowView, !row.repliesBar.isHidden {
+                row.repliesBar.pointerIsAt(point)
+            }
+        }
     }
 
     /// The bar's cells draw their hover fill where the pointer was last reported, after the bar moved or showed under
