@@ -34,6 +34,16 @@ package final class WindowLinkPreviews: LinkPreviewSource {
         current = (source, account)
     }
 
+    /// `account` left (signed out or removed): later asks go nowhere until another account is shown, and what was kept of
+    /// its server's refusals goes, so the window keeps nothing of the departed account's media repository (its cache,
+    /// its index and its store's readers).
+    package func leave(_ account: AccountKey) {
+        if current?.account == account {
+            current = nil
+        }
+        refused[account] = nil
+    }
+
     /// The shown account's preview of `permit`'s link; nothing to show without an account or while its server is known
     /// to offer none.
     package func preview(_ permit: PreviewPermit) async -> LinkPreviewOutcome {
