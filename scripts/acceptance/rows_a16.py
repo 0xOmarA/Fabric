@@ -20,6 +20,8 @@ from kit import Fail, Row, row
 
 BOX = "role=AXTextArea;label=Message"
 FIRST = "Basic Path One"
+DOCK_READINGS = (2, 10, 60)
+DOCK_STAYS = 10
 FIRST_CLICKS = ("every click in this row is a first click on a window that is not in front; clicks made while Fabric is "
                 "in front are not tested here")
 FIRST_CLICK_MEANING = ("this was a first click on a window that is not in front, so a person coming from another app would "
@@ -28,7 +30,7 @@ FIRST_CLICK_MEANING = ("this was a first click on a window that is not in front,
 SECOND = "Basic Path Two"
 
 
-def what_the_click_met(app: kit.App, query: str) -> str:
+def what_the_click_met(app: kit.App, query: str, control: bool = False) -> str:
     """Why a real click at the middle of `query`'s element did what it did, read in the app (`axdrive first-click`, in-app):
     the view the window's own hit test finds there and whether it takes a first click. A view that does not is the code
     that swallowed the click: the click only brings Fabric to the front, as for a person coming from another app."""
@@ -38,6 +40,10 @@ def what_the_click_met(app: kit.App, query: str) -> str:
         return f"what the click met could not be read in the app ({(result.stderr.strip() or 'no answer')[:160]})"
     summary, chain = lines[0], lines[1:]
     views = " in ".join(f"{c['class']}{' (takes a first click)' if c.get('acceptsFirstMouse') else ''}" for c in chain)
+    if control and not any("Button" in c["class"] or "Control" in c["class"] for c in chain):
+        return (f"the click at the middle of what Accessibility calls that control lands on {summary.get('hit')} ({views}), "
+                "not on a control: the control is drawn somewhere other than where Accessibility says, or another view "
+                "lies over it, so a person's click there would miss it too")
     if summary.get("delivered"):
         return (f"the window's hit test finds {summary.get('hit')}, which takes a first click, so the mouse-down reached it "
                 f"({views}); what it then did with the click is the fault, not the window being behind")
@@ -212,7 +218,7 @@ def edit(t: Row, app: kit.App, room: str, author: Any, original: str, event: str
         saved_by = "a real click on Save"
     except Fail:
         problems.append(f"A person who clicked Save would see the editor of “{original}” stay open: "
-                        f"{what_the_click_met(app, 'role=AXButton;exact=Save')}")
+                        f"{what_the_click_met(app, 'role=AXButton;exact=Save', control=True)}")
         app.press("role=AXButton;exact=Save")
         saved_by = "Save pressed through Accessibility after the real click left the editor open"
         try:
@@ -401,10 +407,13 @@ def react(t: Row, app: kit.App, room: str, author: Any, text: str, event: str) -
         t.wait("the emoji picker", lambda: picker_showing(app), 10)
     except Fail:
         raise Fail(f"A person who chose {choice['title']} on “{text}” would see no emoji picker") from None
-    cells = [n for n in app.tree() if n["role"] == "AXButton" and label_of(n).lower() == REACTION_NAME]
+    picker = picker_showing(app)
+    inside = [n for n in app.tree() if n["role"] == "AXButton" and any(n["path"].startswith(g["path"] + "/") for g in picker)]
+    cells = [n for n in inside if REACTION_NAME in label_of(n).lower() or label_of(n).startswith(REACTION)]
     if not cells:
         app.ax("action", f"role=AXGroup;label={PICKER}", "AXCancel", check=False)
-        raise Fail(f"A person would find no {REACTION} ({REACTION_NAME}) in the emoji picker")
+        raise Fail(f"A person would find no {REACTION} ({REACTION_NAME}) in the emoji picker (its first buttons: "
+                   f"{[label_of(n) for n in inside[:12]]})")
     app.click(f"path={cells[0]['path']}")
     try:
         t.wait(f"the picker to close after a real click on {REACTION}", lambda: not picker_showing(app), 3)
@@ -534,13 +543,15 @@ def a16(t: Row) -> None:
             failures.append(f"step 5: {failure}")
 
     # 6. Quit from the menu: the process ends, nothing of the copy runs but the background agent, and the Dock shows the
-    # app as not running (read for up to 10 s: the Dock catches up with an app's end a little after it).
+    # app as not running 10 s after (read at 2, 10 and 60 s, as row A14 reads it).
     agent = t.agent_pid()
+    ended = time.monotonic()
     try:
         took = app.quit()
         others = lambda: [p for p in kit.processes_under(t.app_folder) if p != agent]  # noqa: E731
         try:
             t.wait("nothing of the copy to run but its agent after Quit", lambda: not others(), 15)
+            ended = time.monotonic()
             t.note(f"Quit from the menu ended the app in {took:.1f} s and nothing of the copy runs but its agent (pid {agent})")
         except Fail:
             failures.append(f"step 6: After Quit from the menu, parts of the app kept running in the background besides "
@@ -552,10 +563,22 @@ def a16(t: Row) -> None:
         dock = kit.run([str(kit.AXDRIVE), "dock", str(t.bundle)], check=False).stdout.strip()
         return json.loads(dock) if dock.startswith("{") else None
 
-    try:
-        t.wait("the Dock to show the app as not running after Quit", lambda: (lambda d: d is None or not d.get("running"))(tile()), 10)
-        t.note("the Dock shows the app as not running after Quit")
-    except Fail:
-        failures.append(f"step 6: A person would still see the app as running in the Dock 10 s after Quit: {tile()}")
+    # Read as row A14 reads it: 2, 10 and 60 s after the app's last process ended. The Dock updates its tile a little after
+    # an app ends, so "running" at 2 s alone is the Dock catching up; "running" at 10 s or later is a dot a person sees
+    # stay (as when the background part is tied to an app process of the copy).
+    readings = []
+    for after in DOCK_READINGS:
+        time.sleep(max(0.0, ended + after - time.monotonic()))
+        readings.append((time.monotonic() - ended, tile()))
+    shown = "; ".join(f"{at:.1f} s: {'running' if r and r.get('running') else 'not running' if r else 'no item'}"
+                      for at, r in readings)
+    alive = t.agent_pid()
+    t.note(f"the Dock after Quit, read from the Dock's own Accessibility tree: {shown}; the background agent "
+           f"{'(pid ' + str(alive) + ') still runs' if alive else 'no longer runs'}")
+    stays = [at for at, r in readings if r and r.get("running") and at >= DOCK_STAYS]
+    if stays:
+        failures.append(f"step 6: A person would still see the app as running in the Dock {stays[0]:.0f} s after Quit "
+                        f"({shown}; the background agent {'pid ' + str(alive) + ' runs' if alive else 'does not run'})")
+
     if failures:
         raise Fail(f"{len(failures)} step(s) of the basic path failed: " + " | ".join(failures))
