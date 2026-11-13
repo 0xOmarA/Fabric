@@ -14,7 +14,7 @@ import FabricStore
 /// check (L11) reads as the schema.
 ///
 /// ```swift
-/// let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [E2EEModule.self, BindingStandInModule.self])
+/// let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [BindingStandInModule.self, E2EEModule.self])
 /// ```
 enum BindingStandInModule: SchemaModule {
     /// `account`, the owner of `identity_binding`.

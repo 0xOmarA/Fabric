@@ -39,6 +39,9 @@ package enum E2EEModule: SchemaModule {
         E2EETables.olm + E2EETables.devicesAndTrust + E2EETables.megolm + E2EETables.decryption
         + E2EETables.requestsAndVerification + E2EETables.backupAndJournal + E2EETables.salvageAndHeldSignatures
         + E2EETables.sharingPolicy
+    /// FabricAccount's `account`: EI reads and writes `identity_binding` (the custody watermark and gate, and
+    /// `device_since` on the first sync batch that carries the server's time), so a store without it would fail there.
+    package static let requires = [IdentityBindingStore.accountModule]
     /// Version 1 to 2: the two tables of the held-pin refusals and the salvage; version 2 to 3: the two tables of the
     /// sharing policy; each created empty (schema only).
     package static let steps: [MigrationStep] = [
