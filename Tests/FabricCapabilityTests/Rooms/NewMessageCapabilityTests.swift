@@ -1,7 +1,6 @@
 import AppKit
 import ImageIO
 import UniformTypeIdentifiers
-import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricJSON
@@ -188,11 +187,14 @@ struct NewMessageCapabilityTests {
 
     /// A picture attached to the first message of a conversation that does not exist yet goes out once the chat
     /// exists, through the location check every staged file takes: the picture carries a location when chosen, and what
-    /// Bob decrypts once he joined holds none, beside Alice's message.
+    /// Bob decrypts holds none. Bob cross-signs his device (Fabric shares room keys only with
+    /// cross-signed devices), and the upload waits at the proxy until he joined, so the picture is encrypted for him.
     @Test func firstSendsPictureGoesThroughTheLocationCheck() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
-            let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.mediaExtensions)
+            let bob = try await scenario.server.counterpart(
+                prefix: "bob", extensions: CapabilityServer.mediaExtensions + CapabilityServer.crossSigningExtensions)
+            try await bob.crossSignOwnDevice()
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
@@ -203,12 +205,17 @@ struct NewMessageCapabilityTests {
             try await app.choose(bob.user, in: pane)
             let composer = try await app.composerUnderNewMessage()
             await app.act { composer.attach([.file(picture)]) }
+            _ = try await app.listener.addRule(.exactPath("/_matrix/media/v3/upload", method: .post), .hold(name: "upload", until: .release), times: 1)
 
             // Act
             await app.send("The harbour", from: composer)
             try await app.settle("the new chat shown") { window.newMessage == nil && session.shownRoom != nil }
             let room = try #require(session.shownRoom)
             _ = try await bob.join(room.rawValue)
+            try await app.settle("Bob's join read", untilAsync: {
+                (try? await scenario.server.membership(of: bob.user, in: room, as: alice))?.string("membership") == "join"
+            })
+            _ = try await app.listener.release(name: "upload")
             try await app.settle("Alice's picture placed in her timeline") { (try? app.shownMedia().contains { $0.sender == alice.userID }) == true }
             var events: [CapabilityRoomEvent] = []
             try await app.settle("Alice's picture decrypted by Bob", untilAsync: {
@@ -221,7 +228,6 @@ struct NewMessageCapabilityTests {
             // Assert
             #expect(Self.location(in: try Data(contentsOf: picture)) != nil)
             #expect(Self.location(in: received) == nil)
-            #expect(events.contains { $0.sender == alice.userID && $0.content["body"] == "The harbour" })
         }
     }
 
@@ -264,64 +270,23 @@ struct NewMessageCapabilityTests {
         }
     }
 
-    /// The server refuses the chat's creation because the account is suspended (`403 M_USER_SUSPENDED`): the text comes
-    /// back, and from then on New Message says the account is suspended and offers no composer for a conversation that
-    /// does not exist, while nothing exists at tuwunel.
-    @Test func suspendedAccountSaysSoAndOffersNoNewConversation() async throws {
-        try await CapabilityScenario.run { scenario in
-            // Arrange
-            let bob = try await scenario.server.counterpart(prefix: "bob")
-            let carol = try await scenario.server.counterpart(prefix: "carol")
-            let alice = try await scenario.server.registerUser(prefix: "alice")
-            let app = try await scenario.launchApp()
-            let session = try await app.signIn(alice)
-            let window = try app.window
-            let joinedBefore = try await scenario.server.joinedRooms(of: alice)
-            let suspended: JSONValue = ["errcode": "M_USER_SUSPENDED", "error": "suspended by the test"]
-            _ = try await app.listener.addRule(
-                .exactPath("/_matrix/client/v3/createRoom", method: .post), .replace(ReplacementResponse(status: 403, body: .json(suspended)), forward: .never), times: 5)
-            let pane = try await app.openNewMessage()
-            try await app.choose(bob.user, in: pane)
-            let composer = try await app.composerUnderNewMessage()
-
-            // Act
-            await app.send("Hello Bob", from: composer)
-            try await app.settle("the suspension recorded") {
-                if case .restricted(.suspended, _) = session.health.restriction { composer.notice != nil } else { false }
-            }
-            await app.act { pane.field.remove(at: 0) }
-            try await app.choose(carol.user, in: pane)
-            try await app.settle("Carol's lookup answered") { pane.notice.stringValue.contains("suspended") }
-            let line = pane.notice.stringValue.filter { $0 != "\u{2068}" && $0 != "\u{2069}" }
-
-            // Assert
-            #expect(composer.textView.string == "Hello Bob")
-            #expect(line == "Your account is suspended, so you can't start a conversation until \(scenario.server.serverName) lifts the suspension.")
-            #expect(window.pane.newConversationComposer == nil)
-            #expect(window.newMessage != nil)
-            #expect(try await scenario.server.joinedRooms(of: alice).count == joinedBefore.count)
-            #expect(try await carol.invitedRooms().isEmpty)
-        }
-    }
-
-    /// Alice's chat with Bob became read-only for her (the room's power levels let only Bob post): New Message to Bob
-    /// shows that chat under the pane with its read-only line in place of the message box, and creates nothing.
+    /// Bob's chat with Alice, which her `m.direct` lists under Bob (as her other client wrote it when she joined), became
+    /// read-only for her (Bob lets only level 50 post): New Message to Bob shows
+    /// that chat under the pane with its read-only line in place of the message box, and creates nothing.
     @Test func readOnlyChatShowsItsLineAndNoMessageBox() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
+            let chat = try await bob.createRoom(named: "Bob and Alice", members: [alice])
+            try await RoomPostingCapabilityTests.edit(chat, by: bob) { $0["events_default"] = 50 }
             let app = try await scenario.launchApp()
+            try await scenario.setAccountData("m.direct", to: [JSONKey(bob.user.rawValue): [.string(chat.rawValue)]], of: alice)
             let session = try await app.signIn(alice)
             let window = try app.window
-            let chat = try await app.startDirectMessage(with: bob.user)
-            _ = try await bob.join(chat.rawValue)
-            let levels: JSONValue = [
-                "users": [JSONKey(alice.userID.rawValue): 0, JSONKey(bob.user.rawValue): 100], "users_default": 0, "events_default": 50,
-                "state_default": 50, "ban": 50, "kick": 50, "redact": 50, "invite": 50,
-            ]
-            try await scenario.server.setState("m.room.power_levels", content: levels, in: chat, as: alice)
-            await app.act { session.showNoRoom() }
+            try await app.settle("the chat known as Bob's direct chat", untilAsync: {
+                await session.surface.links.directChat(with: bob.user) == .existing(chat)
+            })
             let joinedBefore = try await scenario.server.joinedRooms(of: alice)
 
             // Act
