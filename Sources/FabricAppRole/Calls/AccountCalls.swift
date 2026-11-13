@@ -101,6 +101,9 @@ package final class AccountCalls {
     /// notification's action reads) and before the call is placed, received or answered; nothing in the app. Tests
     /// remove the account here.
     package var roomRead: @MainActor (RoomId) async -> Void = { _ in }
+    /// Runs before the shown room's call peer is read (`AccountSession.callPeer`); nothing in the app. Tests hold the
+    /// read here, as a busy Mac or a slow store would.
+    package var callPeerRead: @MainActor (RoomId) async -> Void = { _ in }
 
     /// The calls of `surface`'s account over `media`, showing their surfaces as `display` says (the ring mirror while
     /// `activity` says Fabric is active), reporting phases to

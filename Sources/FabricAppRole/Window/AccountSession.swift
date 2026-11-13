@@ -116,7 +116,15 @@ package final class AccountSession {
     /// registry listed its account, so it is admitted to the window's scopes (`AccountScopes.admit(_:)`) live.
     package let ui: AccountUIScope
     /// Who a call in the shown room would go to, once read.
-    package private(set) var callPeer = ShownCallPeer.unknown
+    package private(set) var callPeer = ShownCallPeer.unknown {
+        didSet {
+            if callPeer != oldValue {
+                callPeerChanged()
+            }
+        }
+    }
+    /// Called when `callPeer` changes, so the window redraws its call button, which reads it (`drawnCallItem`).
+    package var callPeerChanged: () -> Void = {}
     /// The rail view the list shows (3.5.1) and, while another view is shown, the Home view's scope and filter, kept for
     /// the user's return to Home (3.5.6).
     package let listView = SessionListView()
@@ -960,6 +968,7 @@ package final class AccountSession {
         callPeer = .unknown
         let calls = calls
         tasks.spawn { [weak self] in
+            await calls.callPeerRead(room)
             let peer = await calls.peer(in: room)
             guard let self, self.shownRoom == room else {
                 return
