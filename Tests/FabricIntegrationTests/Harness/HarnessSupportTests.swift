@@ -131,7 +131,7 @@ import Testing
         let lines = try withPort.rendered().split(separator: "\n").map(String.init)
 
         // Assert
-        #expect(refusal == .invalidVariant(reason: "native OAuth needs its URL before start; use Listening.reserved"))
+        #expect(refusal == .invalidVariant(reason: "tuwunel's OAuth server needs its URL before start; use Listening.reserved"))
         #expect(lines.contains("oidc_native_auth = true"))
         #expect(lines.contains("port = 40123"))
         #expect(lines.suffix(2) == ["[global.well_known]", "client = \"http://127.0.0.1:40123\""])

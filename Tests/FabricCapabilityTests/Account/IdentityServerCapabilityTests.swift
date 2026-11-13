@@ -361,9 +361,11 @@ struct IdentityServerCapabilityTests {
             let invite = try #require(window.shownForm(InviteSheetController.self))
             let row = try app.session.settings.identityServer
             try await app.settle("the identity server read") { row.offer != .unknown }
+            // A Bool, so a failing expectation describes it at once: describing the inviter itself walks the account.
+            let takesEmail = invite.model.addresses != nil
 
             // Assert
-            #expect(invite.model.addresses == nil)
+            #expect(takesEmail == false)
             #expect(row.emailInvitations == false)
             #expect(identity.requests.isEmpty)
         }

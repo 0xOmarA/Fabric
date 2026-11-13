@@ -57,13 +57,14 @@ struct LeasePaginationCompositionTests {
 
     /// Bob's reply `r3` on the thread page is encrypted by a Megolm session this device never received, though the user
     /// was joined and the device received since before it was sent: the fill records `keyNotYetReceived` and the key
-    /// request of its session, as sync would (EI 1.20, 1.22). A thread loader whose settlement decrypts over detached
+    /// request of its session to the user's other cross-signed device, as sync would (EI 1.20, 1.22). A thread loader whose settlement decrypts over detached
     /// sources records `unknown` and requests no key.
     @Test func encryptedThreadReplyIsClassifiedFromTheOwnersSources() async throws {
         // Arrange
         let thread = try ThreadHistory(room: try RoomId("!sealed-thread:fabric.test"))
         let open = try await OpenWindow.launch(rooms: 0) { scene, account in
             try await thread.place(in: scene, account: account.key)
+            try await scene.installCrossSignedOwnDevice(account: account.key)
         }
         open.scene.transport.answer(.get, thread.relationsPath, status: 200, body: thread.page)
         let gaps = try await thread.gaps(in: open.scene, account: open.account.key)
@@ -89,7 +90,7 @@ struct LeasePaginationCompositionTests {
     /// The user has been in a shared-history room since before Bob's message, this device received since before it was
     /// sent and no key backup exists, so the room page the lease hands to the runtime's controller, which brings Bob's
     /// message whose session never arrived, records `keyNotYetReceived` and the key request of its session in the same
-    /// commit (the request intent itself ends at once with no other own device to ask); a controller over detached
+    /// commit (the user's other cross-signed device is the one it asks; with none, no request is opened); a controller over detached
     /// sources records `unknown` and requests nothing. The test waits only on events: the ownership change and the
     /// page's own answer.
     @Test func aRoomPageThroughTheLeaseRecordsAMissingKeyAndItsRequest() async throws {
@@ -98,6 +99,7 @@ struct LeasePaginationCompositionTests {
         let history = try EncryptedHistory(room: room)
         let open = try await OpenWindow.launch(rooms: 0) { scene, account in
             try await history.place(in: scene, account: account.key)
+            try await scene.installCrossSignedOwnDevice(account: account.key)
         }
         open.scene.transport.answer(.get, "/_matrix/client/v3/rooms/\(room.rawValue)/messages", status: 200, body: history.page)
         let gap = try #require(try await history.gap(in: open.scene, account: open.account.key))

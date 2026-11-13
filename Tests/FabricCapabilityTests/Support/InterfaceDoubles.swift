@@ -191,6 +191,10 @@ final class ScriptedPrompts: WindowPrompting {
     private(set) var confirmations: [Confirmation] = []
     /// The messages the window told the user, in order.
     private(set) var informations: [String] = []
+    /// The restriction alerts the window showed, in order.
+    private(set) var alerts: [RestrictionAlert] = []
+    /// The button the restriction alert is answered with.
+    var alertAnswer = RestrictionAlertButton.ok
     /// The reaction the user picks when asked, when the window offers it; nil cancels the choice.
     var reaction: String?
     /// The reactions each choice offered, in order.
@@ -248,6 +252,13 @@ final class ScriptedPrompts: WindowPrompting {
             return .gone
         }
         answer(.link(url, text: text))
+        return .gone
+    }
+
+    /// Records the restriction alert and answers it with `alertAnswer`.
+    func alert(_ alert: RestrictionAlert, on window: NSWindow?, answer: @escaping @MainActor (RestrictionAlertButton) -> Void) -> ShownPrompt {
+        alerts.append(alert)
+        answer(alertAnswer)
         return .gone
     }
 

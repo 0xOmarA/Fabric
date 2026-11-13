@@ -29,7 +29,10 @@ nonisolated package enum SuiteMark: Sendable, Equatable {
 /// Why a test copy refuses to run (`SuiteIsolation`). A test copy is compiled as the tests channel, whose names no real
 /// identity uses; these refusals are the second barrier, for a copy that was started without a data folder and keychain
 /// file of its own, or that reaches a real channel's folder or carries a real channel's identifier.
-nonisolated package enum SuiteRefusal: Error, Sendable, Equatable, CustomStringConvertible {
+///
+/// It is a `PublicLogValue`: its text is one of the fixed sentences below, which name at most a channel and a folder
+/// kind, never a path, an identifier, an environment value or anything a user wrote.
+nonisolated package enum SuiteRefusal: Error, Sendable, Equatable, PublicLogValue {
     /// `FABRIC_DATA_ROOT` is unset or empty.
     case noDataRoot
     /// `FABRIC_DATA_ROOT` is not an absolute path.
@@ -225,7 +228,7 @@ nonisolated package struct SuiteIsolation: Sendable, Equatable {
 
     /// Logs `refusal` as the process's one line, on `Log.launch` and on standard error, and exits with `EX_CONFIG`.
     package static func refuse(_ refusal: SuiteRefusal) -> Never {
-        Log.launch.fault("refused to start: \(refusal.description, privacy: .public)")
+        Log.launch.fault("refused to start: \(refusal, privacy: .public)")
         FileHandle.standardError.write(Data("fabric: refused to start: \(refusal.description)\n".utf8))
         exit(EX_CONFIG)
     }

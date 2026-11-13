@@ -36,6 +36,8 @@ extension TimelineRowHandling {
     package func pointerEntered(_ row: TimelineRowView, at point: CGPoint) { row.setHovering(true) }
     /// The pointer left `row`; a handler with no hover bar lets the row drop the hover.
     package func pointerLeft(_ row: TimelineRowView, at point: CGPoint) { row.setHovering(false) }
+    /// The pointer moved inside `row`; a handler with no hover bar has nothing to decide.
+    package func pointerMoved(in row: TimelineRowView, to point: CGPoint) {}
 }
 
 /// The hover bar's cells for one row (DESIGN.md C51, D20): absent where the row does not offer the action (owner decision

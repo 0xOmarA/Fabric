@@ -2,7 +2,8 @@ import FabricCore
 import FabricStore
 
 /// FabricAccount's `identity_binding` row as far as FabricSync's and EI's reads of the account's own user and device
-/// use it (`IdentityBindingStore.identity(in:)`): its `id`, `user_nid` and `device_id` columns, under the `account` module that owns the table.
+/// use it (`IdentityBindingStore.identity(in:)`): its `id`, `user_nid` and `device_id` columns, under the `account` module that owns the table,
+/// and `device_since`, which EI records on a first sync batch that carries the server's time.
 /// FabricSyncTests cannot import FabricAccount, whose module creates the whole row at login; a test store that reads
 /// the own user adds this module instead (`SendHarness.make(binding: .bound)`).
 enum BindingFixtureModule: SchemaModule {
@@ -16,7 +17,7 @@ enum BindingFixtureModule: SchemaModule {
     static let minWriterBuild = BuildFloor.anyBuild
     /// The binding row's identity columns.
     static let creation: [StaticString] = [
-        "CREATE TABLE identity_binding (id INTEGER PRIMARY KEY CHECK (id = 1), user_nid INTEGER NOT NULL, device_id TEXT NOT NULL) STRICT"
+        "CREATE TABLE identity_binding (id INTEGER PRIMARY KEY CHECK (id = 1), user_nid INTEGER NOT NULL, device_id TEXT NOT NULL, device_since INTEGER) STRICT"
     ]
     /// No steps.
     static let steps: [MigrationStep] = []
@@ -49,7 +50,7 @@ enum HarnessBinding: Sendable {
 }
 
 /// FabricAccount's `identity_binding` row with the columns EI's `IdentityBindingStore` reads and writes besides the
-/// identity (`watermark`, `watermark_commit`, `boot_session`, `gate`, `gate_basis`), for a harness whose sends reach
+/// identity (`watermark`, `watermark_commit`, `boot_session`, `gate`, `gate_basis`, `device_since`), for a harness whose sends reach
 /// EI's share preparation (`SendHarness.make(binding: .gatePending)`). The row starts with the gate pending, as after
 /// a boot-session change, so `prepareShares` answers `waiting(.gateUnconfirmed)` until a test confirms it.
 enum GatedBindingFixtureModule: SchemaModule {
@@ -67,7 +68,7 @@ enum GatedBindingFixtureModule: SchemaModule {
         CREATE TABLE identity_binding (
           id INTEGER PRIMARY KEY CHECK (id = 1), user_nid INTEGER NOT NULL, device_id TEXT NOT NULL,
           watermark INTEGER NOT NULL, watermark_commit INTEGER, boot_session BLOB NOT NULL, gate INTEGER NOT NULL,
-          gate_basis INTEGER NOT NULL,
+          gate_basis INTEGER NOT NULL, device_since INTEGER,
           CHECK ((watermark = 0) = (watermark_commit IS NULL))
         ) STRICT
         """

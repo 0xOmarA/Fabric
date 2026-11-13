@@ -25,7 +25,8 @@ import Synchronization
 ///
 /// The store has DC's projections over EI's decrypted payloads and the intent kinds the applier creates work through
 /// (the shared-document edits among them, which an accepted direct invite queues for `m.direct`); it has no Olm
-/// account, so to-device events are skipped by EI (none of these tests send any).
+/// account, so to-device events are skipped by EI (none of these tests send any), and the binding table EI records
+/// `device_since` in on a first batch that carries the server's time (`BindingStandInModule`).
 ///
 /// ```swift
 /// let local = try await LocalEngine.make()
@@ -58,7 +59,7 @@ struct LocalEngine: Sendable {
 
     /// A fresh store and script, with `probes` registered after DC's projections and `room` as EI's in-room transport.
     static func make(probes: [any Projection] = [], room: any VerificationRoomTransport = UnavailableRoomTransport()) async throws -> LocalEngine {
-        let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [E2EEModule.self])
+        let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [E2EEModule.self, BindingStandInModule.self])
         let fixture = try SchemaFixture(rootURL: try TestScratch.newFolder(named: "engine"), modules: modules, creation: .useExisting)
         _ = try await StoreTemplates.createAccountStore(fixture.store, modules: modules, creator: .app)
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(fixture.store, as: .app, wait: .immediate)

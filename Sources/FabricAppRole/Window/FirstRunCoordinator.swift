@@ -192,7 +192,7 @@ package final class FirstRunCoordinator: FirstRunHandling {
             do {
                 try Data((key + "\n").utf8).write(to: url, options: [.atomic, .completeFileProtection])
             } catch {
-                Log.ui.error("the recovery key file could not be written: \(String(describing: type(of: error)), privacy: .public)")
+                Log.ui.error("the recovery key file could not be written: \(cases: error)")
             }
         }
     }

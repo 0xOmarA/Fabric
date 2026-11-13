@@ -21,14 +21,14 @@ extension CapabilityScenario {
     /// is not; with `threePidChanges` the app's listener rewrites that one capability to enabled, standing for such a
     /// server, and every other fact of the answer stays tuwunel's.
     func launchAppWithIdentityServer(
-        for account: TestAccount, policies: [StandInPolicy] = [], suggested: Bool = false, threePidChanges: Bool = true
+        for account: TestAccount, policies: [StandInPolicy] = [], suggested: Bool = false, threePidChanges: Bool = true, supportPage: String? = nil
     ) async throws -> (app: CapabilityApp, identity: IdentityServerStandIn) {
         let tenant = server.tenant
         let made = StandInSlot()
         let app = try await launchApp { transport, listener in
             let standIn = IdentityServerStandIn(
                 host: "id.capability.test", inner: transport, homeserver: listener.url, policies: policies,
-                wellKnownHost: suggested ? account.userID.server.hostname : nil,
+                wellKnownHost: suggested || supportPage != nil ? account.userID.server.hostname : nil, supportPage: supportPage,
                 verify: { token in
                     let path = "/_matrix/federation/v1/openid/userinfo"
                     guard let answer = try? await tenant.request(RawAdminRequest(method: .get, path: path, query: ["access_token": token]), as: nil),
@@ -73,6 +73,15 @@ extension CapabilityScenario {
             .requiring(status: 200..<300, path: path)
     }
 
+    /// Locks `account` on tuwunel through the operator's admin API (`PUT /_matrix/client/v1/admin/lock/{userId}`), as the
+    /// server's administrator would: every request of the account is refused with `M_USER_LOCKED` from then on.
+    func lock(_ account: TestAccount) async throws {
+        let user = account.userID.rawValue.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? account.userID.rawValue
+        let path = "/_matrix/client/v1/admin/lock/\(user)"
+        _ = try await server.tenant.request(RawAdminRequest(method: .put, path: path, body: ["locked": true]), as: try server.tenant.operatorAccount())
+            .requiring(status: 200..<300, path: path)
+    }
+
     /// `account`'s addresses as tuwunel lists them (`GET /account/3pid`).
     func listedAddresses(of account: TestAccount) async throws -> [String] {
         let path = "/_matrix/client/v3/account/3pid"
@@ -90,6 +99,14 @@ extension CapabilityScenario {
 }
 
 extension CapabilityApp {
+    /// The pages the window opened in the default browser (the offscreen presentation records them), oldest first.
+    var openedInBrowser: [URL] {
+        if case .offscreen(let recorder) = parts.presentation {
+            return recorder.openedInBrowser
+        }
+        return []
+    }
+
     /// Opens Settings › Accounts › Server Settings of the shown account and returns its form.
     func openServerSettings() async throws -> AccountFormModel {
         let window = try window

@@ -61,11 +61,27 @@ extension TimelineViewController {
         pointerCrossed(.left(row), at: point)
     }
 
+    /// The pointer moved to `point` (window coordinates) inside `row`: the hover changes only if what the pointer is
+    /// over changed, as it does when something that covered the list (a modal, a card) went away under it.
+    package func pointerMoved(in row: TimelineRowView, to point: CGPoint) {
+        let report = PointerReport(point: point, crossing: nil)
+        pointerReport = report
+        let place = pointerPlace(at: point, crossing: nil)
+        guard place != pointerOver else {
+            return
+        }
+        pointerOver = place
+        if menuItem == nil {
+            applyPointer(place)
+        }
+    }
+
     /// The pointer crossed into or out of a row or the bar at `point`: the hover follows the pointer's place. While a
     /// message menu card shows, the card covers the transcript and the pointer only crosses rows on its way to the card's
     /// items: the place is kept and applied when the card goes, and the menu's row keeps its hover and the bar (Slack's
     /// do, `message-actions/015`).
     private func pointerCrossed(_ crossing: PointerCrossing, at point: CGPoint) {
+        pointerReport = PointerReport(point: point, crossing: crossing)
         let place = pointerPlace(at: point, crossing: crossing)
         pointerOver = place
         if menuItem == nil {
@@ -80,6 +96,7 @@ extension TimelineViewController {
         guard let over = pointerOver, over != .nothing, let point = pointerLocation() else {
             return
         }
+        pointerReport = PointerReport(point: point, crossing: nil)
         let place = pointerPlace(at: point, crossing: nil)
         pointerOver = place
         if menuItem == nil {
@@ -99,12 +116,18 @@ extension TimelineViewController {
         return window.mouseLocationOutsideOfEventStream
     }
 
-    /// What the pointer at `point` (window coordinates) is over, for the hover: the bar, whose whole area belongs to its
-    /// message; else the row under it; else nothing. `crossing` is the enter or exit that reported it, which settles
-    /// a point on the edge of what it crossed: entering the bar or a row puts the pointer in it, leaving one puts it
-    /// out of it.
+    /// What the pointer at `point` (window coordinates) is over, for the hover. A message is hovered only where a click
+    /// would reach it: where the window's hit test lands on the bar, the bar's message, whose whole area belongs to it;
+    /// where it lands in the list, the row under the pointer; anywhere else, nothing, as where a modal's scrim, a card,
+    /// a pill or anything else that takes the click lies over the list. `crossing` is the enter or exit that reported
+    /// the point, which settles a point on the edge of what it crossed: entering the bar or a row puts the pointer in
+    /// it, leaving one puts it out of it.
     func pointerPlace(at point: CGPoint, crossing: PointerCrossing?) -> PointerPlace {
-        if crossing == .enteredBar || (crossing != .leftBar && barCovers(point)) {
+        let reach = clickReach(at: point)
+        guard reach != .elsewhere else {
+            return .nothing
+        }
+        if crossing == .enteredBar || (crossing != .leftBar && reach == .bar) {
             return .bar
         }
         if case .entered(let row) = crossing, let id = row.item?.id {
@@ -117,9 +140,20 @@ extension TimelineViewController {
         return .row(id)
     }
 
-    /// Whether the shown bar covers `point` (window coordinates).
-    private func barCovers(_ point: CGPoint) -> Bool {
-        !hoverBar.isHidden && hoverBar.bounds.contains(hoverBar.convert(point, from: nil))
+    /// What a click at `point` (window coordinates) would reach, by the window's own hit test: the bar, the list (a
+    /// row, its parts, the inline editor, the scroller), or something else lying over them or beside them. Outside a
+    /// window, nothing covers the list.
+    private func clickReach(at point: CGPoint) -> ClickReach {
+        let hit: NSView
+        switch view.windowHit(at: point) {
+        case .outsideWindow: return .list
+        case .nothing: return .elsewhere
+        case .view(let found): hit = found
+        }
+        if !hoverBar.isHidden, hit.isDescendant(of: hoverBar) {
+            return .bar
+        }
+        return hit.isDescendant(of: scrollView) ? .list : .elsewhere
     }
 
     /// The row view under `point` (window coordinates) in the shown part of the list.
@@ -193,14 +227,16 @@ extension TimelineViewController {
         openMessageMenu(of: row, from: row, placement: .at(point))
     }
 
-    /// The message menu card closed: More is no longer pressed, and the hover goes to what the pointer is over now (the
-    /// place its last crossing reported while the card covered the transcript): the menu's row keeps it only while the
-    /// pointer is over the row or its bar, and a row the pointer went into meanwhile takes it.
+    /// The message menu card closed: More is no longer pressed, and the hover is decided again where the pointer was last
+    /// reported, now that the card no longer covers the list: the menu's row keeps it only while the pointer is over the
+    /// row or its bar, and a row the pointer went into meanwhile takes it.
     private func messageMenuClosed() {
         menuItem = nil
         menuCard = nil
         hoverBar.pressMore(false)
-        applyPointer(pointerOver ?? .nothing)
+        let place = pointerReport.map { pointerPlace(at: $0.point, crossing: $0.crossing) } ?? .nothing
+        pointerOver = place
+        applyPointer(place)
     }
 
     /// Places the bar over the hovered row, or hides it when the row left the list or its visible part. The row is found
@@ -376,6 +412,25 @@ package enum PointerCrossing: Equatable {
     case enteredBar
     /// It left the bar.
     case leftBar
+}
+
+/// The last place the pointer was reported at, with the crossing that reported it (nil for a move or a rest), which the
+/// timeline decides again from when what covered the list goes.
+struct PointerReport {
+    /// Where, in window coordinates.
+    let point: CGPoint
+    /// The enter or exit that reported it.
+    let crossing: PointerCrossing?
+}
+
+/// What a click at the pointer would reach.
+enum ClickReach {
+    /// The hover bar.
+    case bar
+    /// The list: a row or anything inside the scroll view.
+    case list
+    /// Something else: an overlay, a pill, nothing of the timeline.
+    case elsewhere
 }
 
 /// What the pointer is over, for the hover.

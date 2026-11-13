@@ -57,7 +57,8 @@ struct AlertFixture: Sendable {
     @concurrent static func make(_ sources: AlertRegistration = .registered) async throws -> AlertFixture {
         let root = try TestScratch.newFolder(named: "alerts")
         let store = StoreLocation(root: FabricPaths(root: root), account: account)
-        let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [E2EEModule.self, VoIPModule.self, NotifyModule.self])
+        let modules = try SchemaModuleSet.accountStore(
+            AccountSchema.dataCoreModules + [E2EEModule.self, BindingStandInModule.self, VoIPModule.self, NotifyModule.self])
         _ = try await StoreTemplates.createAccountStore(store, modules: modules, creator: .app)
         let time = ManualTimeSource()
         let plaintext = ControlledPlaintext()
