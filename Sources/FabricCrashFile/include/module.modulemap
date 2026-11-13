@@ -1,0 +1,4 @@
+module FabricCrashFile {
+    header "FabricCrashFile.h"
+    export *
+}

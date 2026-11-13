@@ -135,7 +135,7 @@
 #                  targets, in the build folder's report-release subfolder so bench.sh's own release build stays
 #                  untouched; with FABRIC_REPORT=1, so they run, and FABRIC_REPORT_DIR naming <run>/report-figures, where
 #                  each writes its figures; serially (COST_SERIAL), since a figure read while another suite runs measures
-#                  both. Then `scripts/bench.sh --report --include <run>/report-figures` with the extra arguments that are
+#                  both; their run passes only when its event stream says it ended (scripts/lib/run-ended.py). Then `scripts/bench.sh --report --include <run>/report-figures` with the extra arguments that are
 #                  no --filter (`-- --commit-milestone NAME`), which saves the milestone in .build/benchmarks/reports and prints the measured scenarios
 #                  beside the report suites' figures. With --opt-in the report suites of the `gui` suite run too
 #                  (FABRIC_OPT_IN_SUITE=gui; the owner at the machine). A report suite fails the run only on what it
@@ -1126,8 +1126,15 @@ run_suite() {
             if (cd "$REPO_ROOT" && swift build --build-tests "${REPORT_FLAGS[@]}") \
                 && bin="$(cd "$REPO_ROOT" && swift build "${REPORT_FLAGS[@]}" --show-bin-path)"; then
                 (cd "$REPO_ROOT" && FABRIC_REPORT=1 FABRIC_REPORT_DIR="$figures" FABRIC_HOST_BIN="$bin/FabricHost" \
-                    swift test --skip-build "${REPORT_FLAGS[@]}" "${COST_SERIAL[@]}" "${NARROWED[@]}") 2>&1 | tee "$log"
-                [[ "${PIPESTATUS[0]}" -eq 0 ]] || status=1
+                    swift test --skip-build "${REPORT_FLAGS[@]}" "${COST_SERIAL[@]}" "${NARROWED[@]}" \
+                    --event-stream-output-path "$FABRIC_RUN_DIR/events-report.jsonl") 2>&1 | tee "$log"
+                if [[ "${PIPESTATUS[0]}" -ne 0 ]]; then
+                    status=1
+                elif ! ended="$(/usr/bin/python3 -I "$SCRIPT_DIR/lib/run-ended.py" "$FABRIC_RUN_DIR/events-report.jsonl")"; then
+                    # A test process that exits 0 partway through the run (scripts/lib/run-ended.py) is no pass.
+                    echo "test.sh: report: $ended" >&2
+                    status=1
+                fi
                 grep -q "No matching test cases were run" "$log" && echo "test.sh: NOTICE suite report matched no tests" >&2
             else
                 echo "test.sh: the release build of the report suites failed" >&2

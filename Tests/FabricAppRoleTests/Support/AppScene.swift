@@ -22,6 +22,7 @@ import FabricTestTime
 import FabricUI
 import FabricVoIP
 import FabricWork
+import Synchronization
 import Testing
 import Foundation
 
@@ -62,9 +63,11 @@ final class AppScene {
 
     /// The data root.
     let paths: FabricPaths
-    /// The folder whose `Fabric-<pid>/` holds the process's decrypted media and upload plaintext: a scratch folder of
+    /// The folder whose `Fabric/<pid>/` holds the process's decrypted media and upload plaintext: a scratch folder of
     /// the scene, never the system's temporary folder (BB 1.7).
     let temporary: TemporaryPlaintextRoot
+    /// Every folder the process listed under `temporary`, through its listing seam.
+    let listings: TemporaryListings
     /// The Keychain.
     let keychain = MemoryKeychain()
     /// The Keychain namespace of the scene.
@@ -150,12 +153,14 @@ final class AppScene {
     /// `location` (none unless a test sends one). The process reaches the wire through what `handOff` makes of it: the
     /// wire itself, unless a test of the rest rule puts a gate of its own in between, which stands for a hand-off
     /// FabricNet's activity does not track. The window and the input idle source read their attention facts through
-    /// `attention`: as observed (input always recent) unless a test gives a test copy's stand-in.
+    /// `attention`: as observed (input always recent) unless a test gives a test copy's stand-in. The runtime's sweep of
+    /// ended processes' decrypted files starts at once unless a test holds it with `plaintextSweep`.
     init(
         migrations: DataMigrationSet = .current, presenter: any NotificationPresenter = QuietPresenter(), time: ManualTimeSource? = nil,
         syncJitter: SyncJitter = .none, wire: SceneWireChoice = .held, systemEvents: any SystemEvents = NoSystemEvents(),
         location: any LocationSource = FixedLocationSource(.refused(.restricted)), registration: RegistrationSetup = .skipped,
-        handOff: @Sendable (any HTTPTransport) -> any HTTPTransport = { $0 }, attention: AttentionReading = .observed
+        handOff: @Sendable (any HTTPTransport) -> any HTTPTransport = { $0 }, attention: AttentionReading = .observed,
+        plaintextSweep: PlaintextSweepStart = .atLaunch
     ) throws {
         let wake = WakeSignal()
         let probe = RecordedHolderProbe()
@@ -163,7 +168,14 @@ final class AppScene {
         self.probe = probe
         let root = try TestScratch.newFolder(named: "app-root")
         paths = FabricPaths(root: root, cachesRoot: root.appending(path: "Caches", directoryHint: .isDirectory))
-        let temporary = TemporaryPlaintextRoot(url: try TestScratch.newFolder(named: "app-temporary"))
+        let listings = TemporaryListings()
+        self.listings = listings
+        let temporary = TemporaryPlaintextRoot(
+            url: try TestScratch.newFolder(named: "app-temporary"),
+            listing: DirectoryListing { folder in
+                listings.record(folder)
+                return DirectoryListing.system.names(folder)
+            })
         self.temporary = temporary
         namespace = KeychainNamespace.testRun("w121-\(UUID().uuidString.prefix(8))")
         patience = time == nil ? Self.restPatience : Self.restPatienceOnTheTestsClock
@@ -190,11 +202,13 @@ final class AppScene {
             heldByWire = { homeserver.heldByServer }
         }
         testEndedWaits = Self.answeredByScriptedDoubles.union([SceneHomeserverWire.parkedExchange])
-        system = AppSystem(
+        var system = AppSystem(
             paths: paths, namespace: namespace, keychain: keychain, transport: handOff(transport), presenter: presenter,
             platformSignals: LocalOnlySignals(), systemEvents: systemEvents, inputIdle: attention.inputIdle(observed: RecentInput()), host: FixedHost(),
             build: BuildStamp(bytes: [1, 2, 1]), probe: probe, registration: registration, migrations: migrations, time: time.timeSource,
             syncJitter: syncJitter, location: location, temporary: temporary)
+        system.plaintextSweep = plaintextSweep
+        self.system = system
         inFlight = system.census.counter(CensusName("net.inFlight"))
         let menuTracking = NotificationCenter()
         self.menuTracking = menuTracking
@@ -1468,5 +1482,31 @@ final class SceneClockReadings: PerfReadings {
     /// No CPU time.
     func processCPU() -> UInt64 {
         0
+    }
+}
+
+/// The folders a scene's process listed through its temporary root's seam, in order: a test reads whether anything
+/// listed the temporary folder itself on a path a person waits on.
+final class TemporaryListings: Sendable {
+    /// The folders listed.
+    private let state = Mutex<[URL]>([])
+
+    /// Nothing listed.
+    init() {}
+
+    /// Records a listing of `folder`.
+    func record(_ folder: URL) {
+        state.withLock { $0.append(folder.standardizedFileURL) }
+    }
+
+    /// Every folder listed so far, in order.
+    var folders: [URL] {
+        state.withLock { $0 }
+    }
+
+    /// How many listings named `folder`.
+    func count(of folder: URL) -> Int {
+        let wanted = folder.standardizedFileURL
+        return state.withLock { $0.filter { $0 == wanted }.count }
     }
 }

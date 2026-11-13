@@ -208,6 +208,51 @@ struct SideListsTests {
         ])
     }
 
+    /// The rail's Mentions count (DESIGN.md 3.5.3) never holds up the first frame: the region's first frame shows the
+    /// spaces while the count is still unknown, its query not yet started; at the frames after it the count arrives,
+    /// counting the rooms with a mention and leaving out the one whose alerts are hidden.
+    @Test func mentionsCountArrivesAfterTheFirstFrameWithoutHoldingItUp() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let id = { (name: String) in try RoomId("!\(name):example.org") }
+        let space = try id("space"), m1 = try id("m1"), m2 = try id("m2"), q1 = try id("q1"), plain = try id("plain")
+        let alice = [ListsStore.alice]
+        try await store.joinAll(
+            [m1, m2, q1, plain].map { ListsRoom(room: $0, name: $0.rawValue, members: alice) } + [
+                ListsRoom(room: space, name: "Space", kind: .space, children: [m1])
+            ])
+        try await store.syncGlobalAccountData(
+            type: "m.push_rules", content: #"{"global":{"room":[{"rule_id":"!q1:example.org","default":false,"enabled":true,"actions":[]}]}}"#)
+        let mention = #"{"msgtype":"m.text","body":"look","m.mentions":{"user_ids":["@me:example.org"]}}"#
+        try await store.sync([
+            ListsMessage("$m1", in: m1, from: ListsStore.alice, type: "m.room.message", content: mention, at: 1_700_000_100_000),
+            ListsMessage("$m2", in: m2, from: ListsStore.alice, type: "m.room.message", content: mention, at: 1_700_000_100_000),
+            ListsMessage("$q1", in: q1, from: ListsStore.alice, type: "m.room.message", content: mention, at: 1_700_000_100_000),
+            ListsMessage("$p1", in: plain, body: "plain"),
+        ])
+        let frames = HandFrameSource()
+        let scheduler = FrameScheduler(source: frames)
+        let rail = SpacesRailViewController(
+            scheduler: scheduler, reader: store.readers, feed: store.feed, locale: Locale(identifier: "en_US_POSIX"), account: ListsStore.me, choose: { _ in })
+        var heard: [Int?] = []
+        rail.mentionedRoomsChanged = { heard.append($0) }
+        let window = Self.window(for: rail)
+
+        // Act
+        await frames.run { rail.displayed.count == 1 }
+        let atFirstFrame = (spaces: rail.displayed.map(\.id), count: rail.mentionedRooms, heard: heard)
+        await frames.run { rail.mentionedRooms != nil && scheduler.state == .paused }
+        let afterwards = rail.mentionedRooms
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(atFirstFrame.spaces == [space])
+        #expect(atFirstFrame.count == nil && atFirstFrame.heard.isEmpty)
+        #expect(afterwards == 2)
+        #expect(heard == [2])
+    }
+
     /// A space tile marks its rooms as Slack's workspace switcher marks a workspace (DESIGN.md 3.5.3, shell/020): the
     /// number of its rooms with a mention (subspaces' rooms included), else a 7 pt dot just outside its top trailing
     /// corner while one is unread with alerts on; a space whose only unread room has its alerts hidden, or with nothing
@@ -296,7 +341,7 @@ struct SideListsTests {
         runs.start()
         let entries = try await readers.read { snapshot throws(StoreFailure) in try definition.read(parameters, in: snapshot) }.value
         let counted = runs.stop()
-        let marks = spaces.map { space in entries.spaces.first { $0.space == space }?.mark }
+        let marks = spaces.map { space in entries.first { $0.space == space }?.mark }
         let unreadRuns = counted.filter { $0.key.contains("CROSS JOIN space_closure AS c") }.map(\.value.runs)
         let ruleRuns = counted.filter { $0.key.contains("FROM account_data") }.map(\.value.runs)
         let spaceRuns = counted.filter { $0.key.contains("WHERE s.kind = 2") }.map(\.value.runs)

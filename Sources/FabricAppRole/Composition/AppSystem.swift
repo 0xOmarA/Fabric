@@ -66,10 +66,13 @@ nonisolated package struct AppSystem: Sendable {
     /// The process's census (backbone 6.4, CR-W13-70), over `time`'s activity: the runtime's `RuntimeEnvironment.resources`
     /// and the census the coordinator and, in production, the transport count in.
     package let census: ResourceCensus
-    /// The folder whose `Fabric-<pid>/` holds the process's decrypted and rewritten media while they are used, and the
+    /// The folder whose `Fabric/<pid>/` holds the process's decrypted and rewritten media while they are used, and the
     /// send pipeline's upload plaintext (ES 1.5.6, DC 12.5): the process's temporary folder in production, a scratch
     /// folder in tests (BB 1.7).
     package let temporary: TemporaryPlaintextRoot
+    /// When the runtime's launch sweep of ended processes' decrypted files starts: at once, beside the account loop; a
+    /// test holds it open to show that a sign-in's ownership does not wait for it.
+    package var plaintextSweep = PlaintextSweepStart.atLaunch
 
     /// Parts from their values with a census of their own over `time`'s activity; a process without a location source
     /// of its own has location unavailable.

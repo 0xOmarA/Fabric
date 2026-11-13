@@ -125,7 +125,8 @@ struct EncryptedFilesCapabilityTests {
             #expect(plaintext == notes)
             #expect(fileMode == 0o600)
             #expect(folderMode == 0o700)
-            #expect(folder.lastPathComponent == "Fabric-\(ProcessInfo.processInfo.processIdentifier)")
+            #expect(folder.lastPathComponent == "\(ProcessInfo.processInfo.processIdentifier)")
+            #expect(folder.deletingLastPathComponent().lastPathComponent == "Fabric")
             #expect(cached.isEmpty)
             #expect(!FileManager.default.fileExists(atPath: shown.path(percentEncoded: false)))
         }

@@ -64,6 +64,11 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     }
     /// Whether the pointer is over the row.
     package private(set) var hovered = false
+    /// Whether the row holds the list's keyboard cursor: the list has keyboard focus and the row is the selected one
+    /// (C34: the `listFocusRing` ring).
+    package var keyboardFocused = false {
+        didSet { if keyboardFocused != oldValue { needsDisplay = true } }
+    }
     /// Whether accessibility focus sits on the row.
     private var accessibilityFocus = RowFocus.unfocused
     /// The avatar image the row subscribed to, released when the row shows another room or is reused.
@@ -533,7 +538,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
     /// The pill the selection and hover draw in: on a compact row inset 8 pt from both sides of the pane over the row's
     /// full height, as Slack's sidebar (C34, `listPill`: 0 to 28 pt); on a standard row the whole row, as Slack's list
     /// with previews.
-    var selectionRect: NSRect {
+    package var selectionRect: NSRect {
         guard density == .compact else {
             return bounds
         }
@@ -547,14 +552,29 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         density == .standard ? NSRect(x: 0, y: bounds.height - 1, width: bounds.width, height: 1) : nil
     }
 
-    /// Draws the row, then a standard row's hairline over its fills.
+    /// Draws the row, then a standard row's hairline over its fills, then the keyboard focus ring.
     package override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
-        guard let separatorRect else {
-            return
+        let appearance = DesignAppearance(effectiveAppearance, contrast: .standard)
+        if let separatorRect {
+            FabricColor.resolved(.listTile, in: appearance).color.setFill()
+            separatorRect.fill()
         }
-        FabricColor.resolved(.listTile, in: DesignAppearance(effectiveAppearance, contrast: .standard)).color.setFill()
-        separatorRect.fill()
+        if let focusRingRect {
+            FabricColor.resolved(isSelected ? .listSelectedText : .listFocusRing, in: appearance).color.setStroke()
+            let ring = NSBezierPath(roundedRect: focusRingRect, xRadius: Self.focusRingRadius - 1, yRadius: Self.focusRingRadius - 1)
+            ring.lineWidth = 2
+            ring.stroke()
+        }
+    }
+
+    /// The keyboard focus ring's outer radius (C34, 3.32.5).
+    static let focusRingRadius: CGFloat = 6
+
+    /// The line the keyboard focus ring is stroked along while the row holds the keyboard cursor: 2 pt wide, its outer
+    /// edge 2 pt inside the pill, radius 6 (C34, 3.32.5); nil otherwise (tests read it back).
+    package var focusRingRect: NSRect? {
+        keyboardFocused ? selectionRect.insetBy(dx: 3, dy: 3) : nil
     }
 
     /// The selected pill in `listSelected`, or `listSelectedInactive` while the window is not key.
@@ -756,6 +776,7 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         releaseAvatar()
         item = nil
         hovered = false
+        keyboardFocused = false
         accessibilityFocus = .unfocused
         onPress = { false }
     }

@@ -114,7 +114,7 @@ package final class AccountUIScope {
     }
 
     /// Shows `controller`'s window for the account (on screen in the running app, placed first on the display the run
-    /// asks for) and registers it: at the departure it closes, with any sheet on it, and `closed` runs. Nil once the
+    /// asks for; off screen placed there too, never shown) and registers it: at the departure it closes, with any sheet on it, and `closed` runs. Nil once the
     /// account left: nothing shows.
     @discardableResult
     package func open(
@@ -132,6 +132,10 @@ package final class AccountUIScope {
         }
         if case .onScreen = presentation {
             screen.showWindow(controller)
+        } else if let window = controller.window {
+            // Off screen it is placed all the same: its fields still take text, and what the system attaches to the
+            // window for them (the text input bubble) opens where AppKit believes the window is.
+            screen.place(window)
         }
         return entry
     }
@@ -148,8 +152,8 @@ package final class AccountUIScope {
         }
     }
 
-    /// Puts `window` in the middle of the screen (moved onto the display the run asks for) and in front for the account
-    /// (the verification window) and registers it: at the departure it closes, with any sheet on it, and `closed` runs.
+    /// Puts `window` in the middle of the screen (moved onto the display the run asks for, also off screen) and in front
+    /// for the account (the verification window) and registers it: at the departure it closes, with any sheet on it, and `closed` runs.
     /// Nil once the account left.
     @discardableResult
     package func open(_ window: NSWindow, as kind: AccountPresentationKind, closed: @escaping @MainActor () -> Void = {}) -> AccountPresentation? {
@@ -163,8 +167,8 @@ package final class AccountUIScope {
             }
             closed()
         }
+        screen.placeCentred(window)
         if case .onScreen = presentation {
-            screen.placeCentred(window)
             window.makeKeyAndOrderFront(nil)
         }
         return entry
@@ -388,6 +392,8 @@ package final class AccountUIScope {
         let prompt = show { [weak self] deliver in
             entry.end()
             guard self?.isLive == true else {
+                // Never quietly: an answer the person gave that is not acted on leaves a line in the log.
+                Log.ui.notice("an answer the person gave arrived after its account left; not acted on")
                 return
             }
             deliver()

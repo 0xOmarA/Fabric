@@ -186,9 +186,9 @@ struct OtherDeviceVerificationCapabilityTests {
         }
     }
 
-    /// The first-run request is accepted by the other client and left open when the app quits; the relaunched app cancels
-    /// it at the other client (`m.user`) at once, and Settings › Verify This Mac… then sends one fresh request that ends
-    /// verified, the Mac signed at the server.
+    /// The first-run request is accepted by the other client and left open when the app quits; it is cancelled at the other
+    /// client (`m.user`) exactly once, by the quit or by the relaunched app, never twice; Settings › Verify This Mac… then
+    /// sends one fresh request that ends verified, the Mac signed at the server.
     @Test(arguments: HomeserverKind.allCases)
     func aRequestLeftOpenAtQuitIsCancelledAtRelaunchAndSettingsAsksAfresh(on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
@@ -218,9 +218,12 @@ struct OtherDeviceVerificationCapabilityTests {
             let fresh = OtherClientVerification(peer: phone, mac: mac)
             try fresh.adopt(try await Self.next("m.key.verification.request", at: fresh, app: app))
             let ended = try await Self.compareAndFinish(app: app, other: fresh, scenario: scenario, alice: alice, identity: identity, phoneKey: phoneKey, mac: mac)
+            try await leftOpen.read()
+            let cancels = OtherClientVerification.count("m.key.verification.cancel", of: leftOpen.txn, in: leftOpen.drained + fresh.drained)
 
             // Assert
             #expect(try cancel.decode(String.self, at: "code") == "m.user")
+            #expect(cancels == 1, "cancels of the request left open at the other client: \(cancels)")
             #expect(started.succeeded)
             #expect(fresh.txn != leftOpen.txn)
             #expect(fresh.requests == 1)

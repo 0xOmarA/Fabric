@@ -729,6 +729,7 @@ package final class TimelineRowView: NSTableRowView {
     package override func prepareForReuse() {
         super.prepareForReuse()
         configuration = nil
+        inlineEditor = nil
         dividerPillHidden = false
         thread = .closed
         messageText.show(nil)
@@ -949,6 +950,9 @@ package final class TimelineRowView: NSTableRowView {
         if !repliesBar.isHidden {
             views.append(repliesBar)
         }
+        if let inlineEditor, !inlineEditor.isHiddenOrHasHiddenAncestor {
+            views.append(inlineEditor)
+        }
         // A control's element is its cell, which AppKit serves to an assistive application; the control itself reads
         // as an element of unknown role from outside (`VoiceOverGroup.element(of:)`).
         let elements = views.map(VoiceOverGroup.element(of:))
@@ -972,6 +976,10 @@ package final class TimelineRowView: NSTableRowView {
     package var messageElement: TimelineMessageElement? {
         subviews.lazy.compactMap { ($0 as? TimelineRowCell)?.element }.first
     }
+
+    /// The editor of the row's message while it is edited in place: the last of the message's parts, so VoiceOver finds
+    /// it where it reads the message, although it floats over the row outside the table (`InlineEditCover`).
+    package weak var inlineEditor: NSView?
 
     /// The parent of the row's parts.
     private var accessibilityHost: NSView {
