@@ -147,14 +147,14 @@ package final class TimelineRowView: NSTableRowView {
         fixButton.isBordered = false
         fixButton.target = self
         fixButton.action = #selector(inlineFix(_:))
-        fixButton.hideFromVoiceOver()
+        fixButton.hideFromVoiceOver(because: .rowAction)
         failureLine.setAccessibilityRole(.group)
         failureLine.setAccessibilityParent(self)
         failureLine.setAccessibilityChildren([glyphButton])
         deleteButton.isBordered = false
         deleteButton.target = self
         deleteButton.action = #selector(inlineDelete(_:))
-        deleteButton.hideFromVoiceOver()
+        deleteButton.hideFromVoiceOver(because: .rowAction)
         glyphButton.isBordered = false
         glyphButton.isTransparent = true
         glyphButton.title = ""

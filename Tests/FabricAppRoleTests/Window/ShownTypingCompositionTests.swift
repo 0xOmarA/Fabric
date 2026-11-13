@@ -37,17 +37,20 @@ struct ShownTypingCompositionTests {
         open.window.session?.shownTyping?.typing.map(\.user)
     }
 
-    /// Alice types in the shown Room 0: the session's line follows her and the strip under the composer names her. Room
-    /// 1, where nobody types, is shown next: the line is the new room's, and the strip is empty again.
+    /// Alice types in the shown Room 0: the session's line follows her and the strip under the composer names her, and
+    /// with focus in the composer the window's typing announcer says the line once, as VoiceOver reads it (no ellipsis).
+    /// Room 1, where nobody types, is shown next: the line is the new room's, and the strip is empty again.
     @Test func typingLineFollowsTheShownRoomAndClearsOnASwitch() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2)
         await open.waitUntilOwned()
         await open.openRoom(open.rooms[0])
         let line = open.window.pane.composerSurface.typingLine
+        open.window.window?.makeFirstResponder(open.window.pane.composer?.textView)
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.typing("t1", [(open.rooms[0], [AppScene.alice])]))
         await open.scene.settle { Self.shown(in: open) == [AppScene.alice] && !line.isHidden }
         let typing = (line.text, Self.shown(in: open))
+        let spoken = (line.accessibilityValue() as? String, open.window.typingAnnouncer.announced)
 
         // Act
         await open.openRoom(open.rooms[1])
@@ -58,6 +61,8 @@ struct ShownTypingCompositionTests {
         // Assert
         #expect(typing.0?.contains(AppScene.alice.rawValue) == true || typing.0?.contains("Alice") == true)
         #expect(typing.1 == [AppScene.alice])
+        #expect(spoken.0 != nil && spoken.1 == [spoken.0].compactMap(\.self), "\(spoken)")
+        #expect(spoken.0?.hasSuffix("…") == false)
         #expect(after.0)
         #expect(after.1 == nil)
         #expect(after.2 == open.rooms[1])
