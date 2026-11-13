@@ -1730,11 +1730,23 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Failure line under a message in a conversation the account is no longer in (DESIGN 3.12).
     case timelineNotSentLeft
 
+    /// Failure line under an encrypted message that never left the Mac because the server gave no answer in time (DESIGN 3.12).
+    case timelineNotSentNoServer
+
+    /// Failure line under an encrypted message that never left the Mac because Fabric could not confirm this Mac holds the account's own keys (DESIGN 3.12).
+    case timelineNotSentIdentity
+
     /// Status line under the account's newest message while Fabric waits to see its own join (DESIGN 3.12).
     case timelineWaitingJoin
 
     /// Status line under the account's newest message while Fabric prepares the conversation's encryption (DESIGN 3.12).
     case timelineWaitingKeys
+
+    /// Status line under the account's newest encrypted message while no answer of the server has come yet (DESIGN 3.12).
+    case timelineWaitingServer
+
+    /// Status line under the account's newest encrypted message while Fabric checks that this Mac holds the account's own keys (DESIGN 3.12).
+    case timelineWaitingIdentity
 
     /// Status line under the account's newest message while the account is suspended; it sends by itself when the suspension lifts (DESIGN 3.12.2).
     case timelineWaitingSuspended
@@ -1819,6 +1831,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The fix menu's first line for a message the server never answered (DESIGN 3.12.2).
     case timelineReasonNoAnswer
+
+    /// The fix menu's first line for an encrypted message that waited for any answer of the server in vain (DESIGN 3.12.2).
+    case timelineReasonServerNotAnswering
+
+    /// The fix menu's first line for an encrypted message held because Fabric could not confirm this Mac holds the account's own keys (DESIGN 3.12.2).
+    case timelineReasonIdentityUnconfirmed
 
     /// The fix menu's first line for a message in a conversation whose encryption Fabric doesn't support (DESIGN 3.12.2).
     case timelineReasonEncryption
@@ -5845,6 +5863,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Not sent · You left this conversation"),
             ])
+        case .timelineNotSentNoServer:
+            L10nTemplate(segments: [
+                .literal("Not sent · The server is not answering"),
+            ])
+        case .timelineNotSentIdentity:
+            L10nTemplate(segments: [
+                .literal("Not sent · Fabric could not confirm this Mac's identity"),
+            ])
         case .timelineWaitingJoin:
             L10nTemplate(segments: [
                 .literal("Joining…"),
@@ -5852,6 +5878,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineWaitingKeys:
             L10nTemplate(segments: [
                 .literal("Waiting for encryption keys"),
+            ])
+        case .timelineWaitingServer:
+            L10nTemplate(segments: [
+                .literal("Waiting for the server"),
+            ])
+        case .timelineWaitingIdentity:
+            L10nTemplate(segments: [
+                .literal("Checking this Mac's identity"),
             ])
         case .timelineWaitingSuspended:
             L10nTemplate(segments: [
@@ -5989,6 +6023,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineReasonNoAnswer:
             L10nTemplate(segments: [
                 .literal("Your server didn't respond, so this message wasn't sent."),
+            ])
+        case .timelineReasonServerNotAnswering:
+            L10nTemplate(segments: [
+                .literal("Your server isn't answering, so this message wasn't sent. Nothing left this Mac."),
+            ])
+        case .timelineReasonIdentityUnconfirmed:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't confirm this Mac's identity with your server, so this message wasn't sent. Nothing left this Mac."),
             ])
         case .timelineReasonEncryption:
             L10nTemplate(segments: [
@@ -13081,6 +13123,22 @@ package enum L10n {
         resolver.render(.timelineNotSentLeft, arguments: [])
     }
 
+    /// Failure line under an encrypted message that never left the Mac because the server gave no answer in time (DESIGN 3.12).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotSentNoServer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotSentNoServer, arguments: [])
+    }
+
+    /// Failure line under an encrypted message that never left the Mac because Fabric could not confirm this Mac holds the account's own keys (DESIGN 3.12).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineNotSentIdentity(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotSentIdentity, arguments: [])
+    }
+
     /// Status line under the account's newest message while Fabric waits to see its own join (DESIGN 3.12).
     ///
     /// - Parameters:
@@ -13095,6 +13153,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineWaitingKeys(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineWaitingKeys, arguments: [])
+    }
+
+    /// Status line under the account's newest encrypted message while no answer of the server has come yet (DESIGN 3.12).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineWaitingServer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineWaitingServer, arguments: [])
+    }
+
+    /// Status line under the account's newest encrypted message while Fabric checks that this Mac holds the account's own keys (DESIGN 3.12).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineWaitingIdentity(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineWaitingIdentity, arguments: [])
     }
 
     /// Status line under the account's newest message while the account is suspended; it sends by itself when the suspension lifts (DESIGN 3.12.2).
@@ -13334,6 +13408,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineReasonNoAnswer(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineReasonNoAnswer, arguments: [])
+    }
+
+    /// The fix menu's first line for an encrypted message that waited for any answer of the server in vain (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonServerNotAnswering(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonServerNotAnswering, arguments: [])
+    }
+
+    /// The fix menu's first line for an encrypted message held because Fabric could not confirm this Mac holds the account's own keys (DESIGN 3.12.2).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineReasonIdentityUnconfirmed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonIdentityUnconfirmed, arguments: [])
     }
 
     /// The fix menu's first line for a message in a conversation whose encryption Fabric doesn't support (DESIGN 3.12.2).

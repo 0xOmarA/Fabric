@@ -162,7 +162,7 @@ package struct SetRoomPhotoKind: IntentKind {
         switch failure {
         case .userLimited: SendCodes.terminal(SendFailure.userLimitCode)
         case .resourceLimited: SendCodes.terminal(SendFailure.resourceLimitCode)
-        case .rejected, .noAnswer, .encryptionUnsupported, .notJoined, .attachmentUnreadable, .targetGone, .localFault: .localFault
+        case .rejected, .noAnswer, .serverNotAnswering, .identityUnconfirmed, .encryptionUnsupported, .notJoined, .attachmentUnreadable, .targetGone, .localFault: .localFault
         }
     }
 

@@ -1838,11 +1838,23 @@
 /* Failure line under a message in a conversation the account is no longer in (DESIGN 3.12). */
 "timelineNotSentLeft" = "Not sent · You left this conversation";
 
+/* Failure line under an encrypted message that never left the Mac because the server gave no answer in time (DESIGN 3.12). */
+"timelineNotSentNoServer" = "Not sent · The server is not answering";
+
+/* Failure line under an encrypted message that never left the Mac because Fabric could not confirm this Mac holds the account's own keys (DESIGN 3.12). */
+"timelineNotSentIdentity" = "Not sent · Fabric could not confirm this Mac's identity";
+
 /* Status line under the account's newest message while Fabric waits to see its own join (DESIGN 3.12). */
 "timelineWaitingJoin" = "Joining…";
 
 /* Status line under the account's newest message while Fabric prepares the conversation's encryption (DESIGN 3.12). */
 "timelineWaitingKeys" = "Waiting for encryption keys";
+
+/* Status line under the account's newest encrypted message while no answer of the server has come yet (DESIGN 3.12). */
+"timelineWaitingServer" = "Waiting for the server";
+
+/* Status line under the account's newest encrypted message while Fabric checks that this Mac holds the account's own keys (DESIGN 3.12). */
+"timelineWaitingIdentity" = "Checking this Mac's identity";
 
 /* Status line under the account's newest message while the account is suspended; it sends by itself when the suspension lifts (DESIGN 3.12.2). */
 "timelineWaitingSuspended" = "Waiting · Account suspended";
@@ -1939,6 +1951,12 @@
 
 /* The fix menu's first line for a message the server never answered (DESIGN 3.12.2). */
 "timelineReasonNoAnswer" = "Your server didn't respond, so this message wasn't sent.";
+
+/* The fix menu's first line for an encrypted message that waited for any answer of the server in vain (DESIGN 3.12.2). */
+"timelineReasonServerNotAnswering" = "Your server isn't answering, so this message wasn't sent. Nothing left this Mac.";
+
+/* The fix menu's first line for an encrypted message held because Fabric could not confirm this Mac holds the account's own keys (DESIGN 3.12.2). */
+"timelineReasonIdentityUnconfirmed" = "Fabric couldn't confirm this Mac's identity with your server, so this message wasn't sent. Nothing left this Mac.";
 
 /* The fix menu's first line for a message in a conversation whose encryption Fabric doesn't support (DESIGN 3.12.2). */
 "timelineReasonEncryption" = "This conversation uses encryption Fabric doesn't support, so this message can't be sent.";

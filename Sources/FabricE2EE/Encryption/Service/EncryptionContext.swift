@@ -46,20 +46,36 @@ package struct EncryptionContext: Sendable {
     }
 }
 
-/// How long a send waits for device lists and Olm sessions before it shares with what it has (EI 1.17, C31):
-/// after the bound, users with a stale list are shared with their known devices, users with no list and devices
-/// without a session get an `m.no_olm` notice and their key later, so only they wait for a slow server.
+/// How long a send waits before it goes on without what it waits for (EI 1.17, C31). After the device-list and Olm
+/// bounds, users with a stale list are shared with their known devices, users with no list and devices without a
+/// session get an `m.no_olm` notice and their key later, so only they wait for a slow server. The waits for the server's
+/// time and for the identity gate cannot be gone around: after their bound the send fails, shown as not sent with its
+/// reason and Try Again (`SharePreparation.failed`).
 package struct ShareBounds: Sendable, Equatable {
     /// The bound of `deviceListsQuerying`.
     package let deviceLists: Duration
     /// The bound of `olmSessionsClaiming`.
     package let olmSessions: Duration
+    /// The bound of `homeserverTimeUnknown`: no answer at all from the server.
+    package let serverTime: Duration
+    /// The bound of `gateUnconfirmed`: the identity gate's marker read and write-back not answered.
+    package let identityGate: Duration
 
-    /// Bounds from their parts.
-    package init(deviceLists: Duration, olmSessions: Duration) {
+    /// Bounds from their parts; the two that end in a failure are `answerBound` unless a test sets them.
+    package init(
+        deviceLists: Duration, olmSessions: Duration, serverTime: Duration = ShareBounds.answerBound,
+        identityGate: Duration = ShareBounds.answerBound
+    ) {
         self.deviceLists = deviceLists
         self.olmSessions = olmSessions
+        self.serverTime = serverTime
+        self.identityGate = identityGate
     }
+
+    /// Three minutes: the longest a room send's own retries take to give up when its server does not answer (eight
+    /// attempts, 182 s of backoff, `RetryProfile.roomSend`), so an encrypted message is marked not sent within the
+    /// spec's recommended five minutes, as a plain one is.
+    package static let answerBound = Duration.seconds(180)
 
     /// Ten seconds each (EI 1.17), the server-side `timeout` of `/keys/query` and `/keys/claim`.
     package static let standard = ShareBounds(deviceLists: .seconds(10), olmSessions: .seconds(10))
