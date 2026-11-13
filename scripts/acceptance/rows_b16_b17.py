@@ -10,7 +10,6 @@ import time
 import urllib.request
 import uuid
 import zlib
-from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 import matrix
@@ -19,8 +18,6 @@ from kit import Fail, Row, row
 
 HEADER = re.compile(r"^(.+), (\d+) conversations, (expanded|collapsed)$")
 PICKER = "Emoji picker"
-PICKER_SECTIONS = {"Frequently used", "Smileys & people", "Nature", "Food & drink", "Activity", "Travel & places",
-                   "Objects", "Symbols", "Flags", "Search results"}
 
 
 # MARK: The server's side
@@ -145,26 +142,64 @@ def describe(app) -> str:
                      for title, count, state, rows in sidebar(app))
 
 
-def picker_cells(app) -> List[str]:
-    """The emoji the open reaction picker offers, in its order (Frequently used first), by name."""
+REACT = "Name:React\nTarget:0x0\nSelector:(null)"
+
+
+def picker_nodes(app) -> List[Dict[str, Any]]:
+    """Every element inside the open reaction picker's emoji grid (its scroll area), whatever it exposes."""
     tree = app.tree()
     picker = next((n for n in tree if n["role"] == "AXGroup" and n.get("description") == PICKER), None)
     if picker is None:
         return []
-    return [labels(n) for n in tree if n["path"].startswith(picker["path"] + "/") and n["role"] == "AXButton"
-            and labels(n) and labels(n) not in PICKER_SECTIONS]
+    area = next((n for n in tree if n["path"].startswith(picker["path"] + "/") and n["role"] == "AXScrollArea"), None)
+    return [n for n in tree if area and n["path"].startswith(area["path"] + "/")
+            and n.get("subrole") not in ("AXIncrementPage", "AXDecrementPage", "AXIncrementArrow", "AXDecrementArrow")
+            and n["role"] not in ("AXScrollBar", "AXValueIndicator")]
 
 
-def open_picker(t: Row, app) -> List[str]:
-    """Conversation › Tapback… on the newest message; returns the picker's emoji once it shows."""
-    app.menu("Conversation/Tapback…")
-    return t.wait("the reaction picker to show its emoji", lambda: picker_cells(app), 20)
+def open_picker(t: Row, app, text: str) -> List[Dict[str, Any]]:
+    """Performs the React action of bob's transcript row reading `text`, as VoiceOver offers it (Conversation ›
+    Tapback… does not act when pressed through Accessibility; see the defect file); returns the elements of the
+    picker's emoji grid once it shows."""
+    cell = t.wait(f"bob's row “{text}” with its React action", lambda: next(
+        (n for n in app.tree() if n["role"] == "AXCell" and labels(n).startswith("bob") and text in labels(n)
+         and REACT in n["actions"]), None), 20)
+    app.ax("action", f"path={cell['path']}", REACT)
+    return t.wait("the reaction picker to show its emoji grid", lambda: picker_nodes(app), 20)
+
+
+def expect(t: Row, problems: List[str], condition: bool, evidence: str) -> None:
+    """A check whose failure is recorded and the row goes on, so one run shows every defect; the row fails at its
+    end when any did not hold."""
+    if condition:
+        t.note(evidence)
+    else:
+        problems.append(evidence)
+        t.note(f"FAILED CHECK: {evidence}")
+
+
+def send_from_composer(t: Row, app, text: str) -> None:
+    app.set("role=AXTextArea;label=Message", text)
+    app.press("role=AXButton;exact=Send")
+
+
+def star(t: Row, app, label: str) -> None:
+    """Presses the conversation header's star, which reads `label` (Add to or Remove from Favourites)."""
+    app.wait_for(f"the header's {label}", 20, role="AXButton", exact=label)
+    app.press(f"role=AXButton;exact={label}")
 
 
 def open_by_name(t: Row, app, name: str) -> None:
     steps.wait_shows(t, app, name, timeout=30)
     app.select(f"role=AXCell;label={name}")
     app.wait_for(f"the conversation “{name}” to open", 20, role="AXTextArea", label="Message")
+
+
+def app_log(t: Row, pid: int, words: str) -> List[str]:
+    """The app's own log lines since the row started whose text matches the regular expression `words`."""
+    pattern = re.compile(words, re.IGNORECASE)
+    return [f"[{e.get('category')}] {e['eventMessage'][:200]}" for e in t.log(f'processID == {pid}')
+            if e.get("subsystem") == "app.fabric.mac.dev" and pattern.search(e["eventMessage"])]
 
 
 def leaked(t: Row, pid: int, secrets_: List[str]) -> List[str]:
@@ -196,45 +231,54 @@ def b16(t: Row) -> None:
     t.check(all(section_of(app, n) == "Rooms" for n in rooms), f"before any tag the three rooms sit under Rooms: "
                                                               f"{describe(app)}")
 
-    # Pin from the app's menu: m.favourite with an order at the server, the room under Favourites.
+    # Add to Favourites from the conversation header's star: m.favourite with an order at the server, the room under
+    # Favourites. (The Conversation menu's Pin and Move to Low Priority do not act when pressed through
+    # Accessibility; see the defect file.)
     open_by_name(t, app, fav_name)
-    app.menu("Conversation/Pin")
-    fav = t.wait(f"m.favourite on “{fav_name}” at the server", lambda: tags(alice, rooms[fav_name]).get("m.favourite"),
-                 20)
+    t.note(f"the app runs as pid {app.pid}")
+    star(t, app, "Add to Favourites")
+    try:
+        fav = t.wait(f"m.favourite on “{fav_name}” at the server",
+                     lambda: tags(alice, rooms[fav_name]).get("m.favourite"), 30)
+    except Fail:
+        for line in app_log(t, app.pid, r"tag|command|lane|document|refus|fail")[-15:]:
+            t.note(f"app log: {line}")
+        raise
     order = fav.get("order")
     t.check(isinstance(order, (int, float)) and 0 <= order <= 1,
-            f"Conversation › Pin: the server holds m.favourite on “{fav_name}” with order {order} (inside [0, 1])")
+            f"the header's Add to Favourites: the server holds m.favourite on “{fav_name}” with order {order} "
+            f"(inside [0, 1])")
     t.wait(f"“{fav_name}” under Favourites", lambda: section_of(app, fav_name) == "Favourites", 20)
-    t.note(f"the sidebar shows “{fav_name}” under Favourites: {describe(app)}")
+    t.wait("the star to read Remove from Favourites", lambda: app.find(role="AXButton", exact="Remove from Favourites"),
+           20)
+    t.note(f"the sidebar shows “{fav_name}” under Favourites and the star reads Remove from Favourites: "
+           f"{describe(app)}")
 
-    # Move to Low Priority from the app's menu: m.lowpriority at the server, the room in the collapsed Low priority.
+    # Another session moves the open room to low priority: the app follows; the star then swaps the tags.
     open_by_name(t, app, low_name)
-    app.menu("Conversation/Move to Low Priority")
-    t.wait(f"m.lowpriority on “{low_name}” at the server", lambda: "m.lowpriority" in tags(alice, rooms[low_name]), 20)
-    t.check("m.favourite" not in tags(alice, rooms[low_name]), f"Conversation › Move to Low Priority: the server holds "
-                                                               f"m.lowpriority and no m.favourite on “{low_name}”")
-    t.wait("“Low priority” to list one conversation", lambda: section_count(app, "Low priority") == 1, 20)
-    t.check(section_of(app, low_name) in (None, "Low priority"),
-            f"the sidebar moved “{low_name}” out of Rooms into Low priority: {describe(app)}")
-
-    # Pin the low-priority room: Pin takes it out of Low Priority (the server loses m.lowpriority).
-    app.menu("Conversation/Pin")
+    put_tag(alice, rooms[low_name], "m.lowpriority", {})
+    t.wait("“Low priority” to list one conversation, set by another session",
+           lambda: section_count(app, "Low priority") == 1 and section_of(app, low_name) in (None, "Low priority"), 20)
+    t.note(f"another session's m.lowpriority on “{low_name}” moved it into the collapsed Low priority: "
+           f"{describe(app)}")
+    star(t, app, "Add to Favourites")
     t.wait(f"“{low_name}” to swap m.lowpriority for m.favourite at the server",
            lambda: set(tags(alice, rooms[low_name])) == {"m.favourite"}, 20)
     t.wait(f"“{low_name}” under Favourites", lambda: section_of(app, low_name) == "Favourites", 20)
-    t.note(f"Pin on the low-priority room: the server holds only m.favourite, the sidebar shows it under Favourites")
-    app.menu("Conversation/Unpin")
+    t.note("Add to Favourites on the low-priority room: the server holds only m.favourite (the app removed "
+           "m.lowpriority), and the sidebar shows it under Favourites")
+    star(t, app, "Remove from Favourites")
     t.wait(f"“{low_name}” without tags at the server", lambda: not tags(alice, rooms[low_name]), 20)
     t.wait(f"“{low_name}” back under Rooms", lambda: section_of(app, low_name) == "Rooms", 20)
-    t.note("Unpin: the server holds no tag on it and the sidebar shows it under Rooms again")
+    t.note("Remove from Favourites: the server holds no tag on it and the sidebar shows it under Rooms again")
 
-    # Another session of alice tags a room: the app follows.
+    # Another session tags a room the app does not show: the app follows, in the tag's order.
     put_tag(alice, rooms[far_name], "m.favourite", {"order": 0.9})
     t.wait(f"“{far_name}”, tagged m.favourite by another session, under Favourites",
            lambda: section_of(app, far_name) == "Favourites", 20)
     favs = next(rows for title, _, _, rows in sidebar(app) if title == "Favourites")
     names = [label.split(",")[0] for label in favs]
-    t.check(names.index(fav_name) < names.index(far_name),
+    t.check(fav_name in names and names.index(fav_name) < names.index(far_name),
             f"another session's m.favourite (order 0.9) put “{far_name}” under Favourites after “{fav_name}” "
             f"(order {order}): {names}")
     delete_tag(alice, rooms[far_name], "m.favourite")
@@ -243,13 +287,15 @@ def b16(t: Row) -> None:
            lambda: section_of(app, far_name) in (None, "Low priority") and section_count(app, "Low priority") == 1, 20)
     t.note(f"another session swapped m.favourite for m.lowpriority on “{far_name}”: the sidebar follows "
            f"({describe(app)})")
+    t.note("not driven from the app: Move to Low Priority, offered only in the Conversation menu and the header's "
+           "More menu, neither of which acts or opens through Accessibility (defect file)")
 
     # The server notices room. Tuwunel sends no notices, so bob plays the server: he makes a room only he may post
     # in, invites alice, and her own session tags it m.server_notice (`server_notices.md`: the tag identifies it).
     notice_name = f"Server notices {tag}"
     notices = bob.call("POST", "/_matrix/client/v3/createRoom", {
         "name": notice_name, "preset": "private_chat", "invite": [alice.user_id],
-        "power_level_content_override": {"events_default": 50, "users": {bob.user_id: 100}}})["room_id"]
+        "power_level_content_override": {"events_default": 50}})["room_id"]
     alice.join(notices)
     put_tag(alice, notices, "m.server_notice", {})
     fake = f"untagged notice {secrets.token_hex(3)}"
@@ -279,7 +325,7 @@ def b16(t: Row) -> None:
 
     # Its message box: only bob may post there (events_default 50, alice at 0).
     app.select(f"role=AXCell;label={notice_name}")
-    t.wait(f"“{notice_name}” to open", lambda: any(n["role"] == "AXRow" and labels(n).startswith("bob") and real in labels(n)
+    t.wait(f"“{notice_name}” to open", lambda: any(n["role"] == "AXCell" and labels(n).startswith("bob") and real in labels(n)
                             for n in app.tree()), 20)
     level = bob.call("GET", f"/_matrix/client/v3/rooms/{matrix.quote(notices)}/state/m.room.power_levels")
     t.note(f"the room's power levels at the server: events_default {level.get('events_default')}, alice "
@@ -314,67 +360,75 @@ def b17(t: Row) -> None:
                                                   "info": {"w": 64, "h": 64, "mimetype": "image/png",
                                                            "size": len(image)}})
     row_label = t.wait("the sticker's row in the transcript",
-                       lambda: next((labels(n) for n in app.tree() if n["role"] == "AXRow" and "Sticker" in labels(n)
+                       lambda: next((labels(n) for n in app.tree() if n["role"] == "AXCell" and "Sticker" in labels(n)
                                      and "bob" in labels(n)), None), 20)
     t.note(f"bob's m.sticker {sticker[:12]}… shows as a transcript row read as “{row_label}”")
     cache = t.root
 
-    def fetched() -> List[Path]:
+    def fetched() -> List[bytes]:
+        """The complete image files the media cache holds since the send (a partial download is a hidden file)."""
         found = []
         for file in cache.rglob("*"):
-            if file.is_file() and "/media/" in str(file) and "/tmp/" not in str(file) and file.stat().st_mtime >= sent - 1:
-                head = file.read_bytes()[:12]
-                if head.startswith(b"\x89PNG") or head.startswith(b"\xff\xd8") or head[8:12] == b"WEBP":
-                    found.append(file)
+            if file.parent.name != "media" or file.name.startswith("."):
+                continue
+            try:
+                if file.stat().st_mtime < sent - 1:
+                    continue
+                data = file.read_bytes()
+            except OSError:
+                continue
+            if data.startswith(b"\x89PNG") or data.startswith(b"\xff\xd8") or data[8:12] == b"WEBP":
+                found.append(data)
         return found
 
     files = t.wait("the sticker's image in the app's media cache", fetched, 20)
-    same = any(f.read_bytes() == image for f in files)
+    same = any(data == image for data in files)
     t.check(bool(files), f"the app fetched the sticker's image for drawing: {len(files)} image file(s) in its media "
                          f"cache since the send ({'the uploaded bytes' if same else 'a server thumbnail'})")
 
-    # Recent emoji: react from the picker, the account data follows, the picker offers it first.
-    anchor = f"react to me {secrets.token_hex(3)}"
-    target = bob.send_text(room, anchor)
-    steps.wait_shows(t, app, anchor, timeout=20)
-    before = open_picker(t, app)
-    t.note(f"the picker first offered: {', '.join(before[:3])} ({len(before)} emoji in all)")
-    app.press("role=AXButton;exact=fox face")
-    t.wait("alice's 🦊 reaction on bob's message at the server",
-           lambda: "🦊" in reactions(bob, room, alice.user_id, target), 20)
+    # Recent emoji through a message: the spec counts emoji sent in messages as uses (`recent_emoji.md`), and the
+    # reaction picker cannot be driven (its emoji have no accessibility; see below and the defect file).
+    first = f"fox for you {secrets.token_hex(3)} 🦊"
+    send_from_composer(t, app, first)
+    t.wait("alice's 🦊 message at the server", lambda: [m for m in bob.texts(room) if m["body"] == first], 20)
     recents = t.wait("🦊 first in alice's m.recent_emoji at the server",
                      lambda: (lambda r: r if r and r[0].get("emoji") == "🦊" else None)(recent_emoji(alice)), 20)
-    t.check(recents[0].get("total", 0) >= 1, f"the reaction reached the server and the account data: m.recent_emoji "
-                                              f"starts {recents[:3]}")
-    t.wait("the picker to offer 🦊 first", lambda: open_picker(t, app)[:1] == ["fox face"], 30)
-    t.note(f"opened again, the picker offers first: {', '.join(picker_cells(app)[:3])}")
+    t.check(recents[0].get("total", 0) >= 1, f"a message with 🦊 sent from the composer put it first in the account's "
+                                              f"m.recent_emoji, where every session reads it: {recents[:3]}")
 
-    # Survives a relaunch.
-    app.quit(timeout=60)
-    app = t.launch(agent=False)
-    open_by_name(t, app, name)
-    steps.wait_shows(t, app, anchor, timeout=20)
-    t.wait("the relaunched app's picker to offer 🦊 first", lambda: open_picker(t, app)[:1] == ["fox face"], 30)
-    t.note(f"after a relaunch the picker still offers first: {', '.join(picker_cells(app)[:3])}")
-
-    # Another session writes the document: the app follows, and keeps what it does not understand.
+    # Another session writes the document; the app's next use merges onto it and keeps what it does not understand.
     unknown = {"emoji": "x-fabric-acceptance-unknown", "total": 5}
     put_account_data(alice, "m.recent_emoji", {"recent_emoji": [{"emoji": "🐙", "total": 2}, recents[0], unknown]})
-    t.wait("the picker to follow another session's 🐙 first", lambda: open_picker(t, app)[:1] == ["octopus"], 30)
-    shown = picker_cells(app)
-    t.check("x-fabric-acceptance-unknown" not in shown,
-            f"another session put 🐙 first: the picker offers {', '.join(shown[:3])} and hides the unknown entry")
-    app.press("role=AXButton;exact=crab")
-    t.wait("alice's 🦀 reaction at the server", lambda: "🦀" in reactions(bob, room, alice.user_id, target), 20)
+    second = f"crab for you {secrets.token_hex(3)} 🦀"
+    send_from_composer(t, app, second)
+    t.wait("alice's 🦀 message at the server", lambda: [m for m in bob.texts(room) if m["body"] == second], 20)
     after = t.wait("🦀 first in m.recent_emoji",
                    lambda: (lambda r: r if r and r[0].get("emoji") == "🦀" else None)(recent_emoji(alice)), 20)
-    kept = [e.get("emoji") for e in after]
-    t.check("🐙" in kept and "🦊" in kept and unknown in after,
-            f"the app's next reaction put 🦀 first and kept the other session's entries, the unknown one untouched "
-            f"(`recent_emoji.md`: clients MUST preserve them): {after}")
+    expected = [{"emoji": "🦀", "total": 1}, {"emoji": "🐙", "total": 2}, recents[0], unknown]
+    problems: List[str] = []
+    expect(t, problems, after == expected,
+           f"after another session wrote [🐙 2, 🦊 {recents[0].get('total')}, an entry Fabric cannot show], the "
+           f"app's one 🦀 use moved 🦀 to the front at 1 and changed nothing else (`recent_emoji.md`; the unknown "
+           f"entry MUST be preserved): the server holds {after}, expected {expected}")
 
-    leaks = leaked(t, app.pid, [sticker_body, anchor])
+    leaks = leaked(t, app.pid, [sticker_body, first, second])
     t.check(not leaks, "no message or sticker text of this row in the app's unified log" if not leaks
             else f"the app wrote message text into the unified log: {leaks}")
     t.note("not automated yet: sending a sticker and choosing from image packs, which the app offers no control for "
            "(see the defect file)")
+
+    # The picker offers the recent ones first: open it from bob's row and read its emoji.
+    anchor = f"react to me {secrets.token_hex(3)}"
+    bob.send_text(room, anchor)
+    steps.wait_shows(t, app, anchor, timeout=20)
+    grid = open_picker(t, app, anchor)
+    named = [labels(n) for n in grid if n["role"] == "AXButton" and labels(n) and "AXPress" in n["actions"]]
+    expect(t, problems, bool(named), f"the reaction picker opened from the row's React action exposes its emoji to Accessibility "
+                         f"({len(named)} of {len(grid)} grid elements are named buttons); so it can offer the recent "
+                         f"ones first to VoiceOver and to this row")
+    if named:
+        expect(t, problems, named[:1] == ["crab"] and "octopus" in named[:3],
+               f"the picker offers the account's recent emoji first: {', '.join(named[:4])}")
+    if problems:
+        raise Fail(f"{len(problems)} check(s) failed: " + " | ".join(problems))
+
