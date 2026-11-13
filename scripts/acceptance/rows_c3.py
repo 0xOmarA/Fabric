@@ -977,7 +977,7 @@ def c3(t: Row) -> None:
            f"of its encrypted thumbnail ({len(hits['thumbnail'])} file(s)), byte for byte as the server serves them")
     tree = keep_tree(t, app, "received")
     unreadable = [n["description"] for n in tree if n["role"] == "AXCell"
-                  and any(w in n.get("description", "") for w in ("Unable to decrypt", "Waiting for this message"))]
+                  and any(w in n.get("description", "") for w in steps.UNREADABLE_WORDS)]
     if unreadable:
         problems.append(f"nio -> Mac: the window shows unreadable rows {unreadable[:2]}")
 
