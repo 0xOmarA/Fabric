@@ -40,4 +40,30 @@ struct HealthBannerTests {
         #expect(waiting == .banner(.sealingKeyWaiting(.locked)))
         #expect(HealthBanner.sealingKeyWaiting(.locked).action == .none)
     }
+
+    /// A session read of `interactionRequired` with no Keychain problem from custody (an account this process has not
+    /// opened yet, as right after sign-in) shows no Keychain banner; the same reason reported by custody does, and so
+    /// does a locked Keychain the session read alone.
+    @Test func keychainBannerOnlyForAKeychainWait() {
+        // Arrange
+        let now = ManualClock().continuousInstant
+        let notOpened = SessionPresentation.credentialsUnavailable(.interactionRequired)
+
+        // Act
+        let opening = HealthBanner.select(BannerFacts(session: notOpened, delivery: .healthy, connectivity: .online, identity: .verified, now: now))
+        let custody = HealthBanner.select(
+            BannerFacts(
+                session: notOpened, delivery: .healthy, connectivity: .online, identity: .verified, now: now,
+                problems: [.sealingKeyUnavailable(.interactionRequired)]))
+        let locked = HealthBanner.select(
+            BannerFacts(session: .credentialsUnavailable(.locked), delivery: .healthy, connectivity: .online, identity: .verified, now: now))
+        let denied = HealthBanner.select(
+            BannerFacts(session: .credentialsUnavailable(.denied), delivery: .healthy, connectivity: .online, identity: .verified, now: now))
+
+        // Assert
+        #expect(opening == .none)
+        #expect(custody == .banner(.sealingKeyWaiting(.interactionRequired)))
+        #expect(locked == .banner(.sealingKeyWaiting(.locked)))
+        #expect(denied == .banner(.sealingKeyWaiting(.denied)))
+    }
 }

@@ -94,13 +94,19 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
     }
 
     /// The sealing-key banner, from the account's problems or the session's credential read.
+    ///
+    /// A session read of `interactionRequired` alone names no Keychain wait: the credential store answers it for an
+    /// account whose store this process has not opened yet (a new account between sign-in and ownership) and the session
+    /// for a token read racing a stage change. A Keychain that does need the person is reported by the custody check as
+    /// the account's `sealingKeyUnavailable` problem, which still shows. Read alone, it showed "Waiting for the
+    /// Keychain…" after every sign-in until the account was owned, while nothing waited for the Keychain.
     private static func sealingKey(of facts: BannerFacts) -> HealthBanner? {
         for problem in facts.problems {
             if case .sealingKeyUnavailable(let reason) = problem {
                 return .sealingKeyWaiting(reason)
             }
         }
-        if case .credentialsUnavailable(let reason) = facts.session {
+        if case .credentialsUnavailable(let reason) = facts.session, reason != .interactionRequired {
             return .sealingKeyWaiting(reason)
         }
         return nil
