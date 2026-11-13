@@ -63,9 +63,9 @@ package enum AgentJobChoice: Sendable, Equatable {
 ///
 /// The plist is the bundle's own launch-agent plist (`Contents/Library/LaunchAgents/<bundle id>.agent.plist`) with the
 /// job's label, the executable's absolute path in `ProgramArguments` (only Service Management resolves `BundleProgram`),
-/// no `MachServices` (the agent-access service name is the bundle identifier's, which every copy shares) and the suite
-/// settings of the launch (`forwarded(from:)`) added to its `EnvironmentVariables`, since launchd passes on none of the
-/// starting process's environment. Every call runs off the main thread (PN Law 12).
+/// the agent-access Mach service of the copy's own identifier (`machService(of:)`) and the suite settings of the launch
+/// (`forwarded(from:)`) added to its `EnvironmentVariables`, since launchd passes on none of the starting process's
+/// environment. Every call runs off the main thread (PN Law 12).
 ///
 /// ```swift
 /// let registration = LaunchdJobRegistration(label: "app.fabric.mac.dev.acceptance.3", root: root, bundle: .main, forwarded: [:])
@@ -97,19 +97,35 @@ package struct LaunchdJobRegistration: AgentRegistration {
         environment.filter { forwardedVariables.contains($0.key) }
     }
 
-    /// The job's plist: the bundle's launch-agent plist `template` with `label`, `executable` as its program, no Mach
-    /// services and `forwarded` added to its environment.
-    package static func job(template: [String: Any], label: String, executable: URL, forwarded: [String: String]) -> [String: Any] {
+    /// The job's plist: the bundle's launch-agent plist `template` with `label`, `executable` as its program, the Mach
+    /// service of the bundle's `identifier` when it is the copy's own (`machService(of:)`) and none otherwise, and
+    /// `forwarded` added to its environment.
+    package static func job(
+        template: [String: Any], label: String, executable: URL, identifier: String, forwarded: [String: String]
+    ) -> [String: Any] {
         var job = template
         job["Label"] = label
         job.removeValue(forKey: "BundleProgram")
         job.removeValue(forKey: "MachServices")
+        if let service = machService(of: identifier) {
+            job["MachServices"] = [service: true]
+        }
         job.removeValue(forKey: "AssociatedBundleIdentifiers")
         let arguments = (template["ProgramArguments"] as? [String] ?? []).dropFirst()
         job["ProgramArguments"] = [executable.path(percentEncoded: false)] + (arguments.isEmpty ? [LaunchRole.agentArgument] : Array(arguments))
         let environment = (template["EnvironmentVariables"] as? [String: String] ?? [:]).merging(forwarded) { _, added in added }
         job["EnvironmentVariables"] = environment
         return job
+    }
+
+    /// The agent-access Mach service a suite job carries for a copy whose bundle identifier is `identifier`
+    /// (`<identifier>.mcp`, the name its agent listens on and its bridge connects to, agent access 3.2): the copy's own
+    /// only when `identifier` is not the channel's. A suite run gives each instance a bundle identifier of its own (the
+    /// acceptance runner's `app.fabric.mac.acceptance.<n>`), so each instance's agent serves its own name, and agent
+    /// access works on every instance at once. A copy under the channel's identifier gets none: the channel's login item
+    /// owns `<channel>.mcp` in the same launchd domain, and a test job must never take it from the person's own agent.
+    package static func machService(of identifier: String, channel: String = BuildIdentity.bundleIdentifier) -> String? {
+        identifier == channel ? nil : identifier + ".mcp"
     }
 
     /// `enabled` while launchd knows the label, otherwise `notRegistered`.
@@ -126,7 +142,7 @@ package struct LaunchdJobRegistration: AgentRegistration {
             guard let source = try NSDictionary(contentsOf: template.appending(path: identifier + ".agent.plist"), error: ()) as? [String: Any] else {
                 throw CocoaError(.propertyListReadCorrupt)
             }
-            let job = Self.job(template: source, label: label, executable: executable, forwarded: forwarded)
+            let job = Self.job(template: source, label: label, executable: executable, identifier: identifier, forwarded: forwarded)
             try PropertyListSerialization.data(fromPropertyList: job, format: .xml, options: 0).write(to: plist, options: .atomic)
         } catch {
             let code = (error as NSError).code

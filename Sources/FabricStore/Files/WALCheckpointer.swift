@@ -11,36 +11,40 @@ internal import FabricSQLite
 package struct WALCheckpointer: Sendable {
     /// The store.
     private let store: StoreLocation
+    /// The writer's lease as a grant to write the store: once it is released, the checkpoint is refused.
+    private let grant: WriteGrant
     /// The process's connection sizes.
     private let profile: ConnectionProfile
     /// Where the checkpoint's connection counts (backbone 6.4).
     private let census: ResourceCensus
 
-    /// A checkpointer for `store` whose connection counts in `census`: a composition passes its own, the default is a
-    /// census nobody reads.
-    package init(store: StoreLocation, profile: ConnectionProfile, census: ResourceCensus = .standalone()) {
+    /// A checkpointer for the store `writer` owns, under its lease, whose connection counts in `census`: a composition
+    /// passes its own, the default is a census nobody reads.
+    package init(writer: FencedWriter, profile: ConnectionProfile, census: ResourceCensus = .standalone()) {
         self.census = census
-        self.store = store
+        store = writer.store
+        grant = writer.grant
         self.profile = profile
     }
 
     /// Runs `PRAGMA wal_checkpoint(TRUNCATE)` on a fresh connection, on a dedicated thread.
     package func truncate() async throws(StoreFailure) -> CheckpointOutcome {
         let store = store
+        let grant = grant
         let profile = profile
         let census = census
         let result = await DedicatedThread.run(.localWork) {
-            Result { () throws(StoreFailure) in try Self.truncateBlocking(store, profile: profile, census: census) }
+            Result { () throws(StoreFailure) in try Self.truncateBlocking(store, grant: grant, profile: profile, census: census) }
         }
         return try result.get()
     }
 
     /// The blocking checkpoint, on a connection counted in `census`.
-    private static func truncateBlocking(_ store: StoreLocation, profile: ConnectionProfile, census: ResourceCensus) throws(StoreFailure)
-        -> CheckpointOutcome
-    {
+    private static func truncateBlocking(
+        _ store: StoreLocation, grant: WriteGrant, profile: ConnectionProfile, census: ResourceCensus
+    ) throws(StoreFailure) -> CheckpointOutcome {
         let connection = try ConnectionOpener(kind: .accountStore, profile: profile, census: census)
-            .open(store.paths.store, as: .checkpoint, mode: .existingOnly)
+            .open(store.paths.store, as: .checkpoint(grant))
         defer { connection.close() }
         let rows: [CheckpointRow]
         do {

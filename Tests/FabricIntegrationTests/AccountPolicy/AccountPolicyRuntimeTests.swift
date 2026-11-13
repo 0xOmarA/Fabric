@@ -96,8 +96,8 @@ struct AccountPolicyRuntimeTests {
     }
 
     /// `m.change_password: false`: the change is withheld before `POST /account/password`, so no password sheet is
-    /// asked. Only the account's own (authenticated) change counts: the sign-in page's reset probe is an anonymous
-    /// `POST /account/password` sent before the account exists (CR-W5-15), which the capability does not govern.
+    /// asked. Only the account's own (authenticated) change counts: a signed-out password reset is an anonymous
+    /// `POST /account/password`, which the capability does not govern.
     @Test func changePasswordWithheldWhenCapabilityDisabled() async throws {
         try await AccountPolicyRun.with(capabilities: ["m.change_password": ["enabled": false]]) { run in
             // Arrange

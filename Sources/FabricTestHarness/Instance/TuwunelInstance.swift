@@ -125,6 +125,7 @@ package actor TuwunelInstance {
         switch variant.sso {
         case .none: nil
         case .upstream(let issuer): try await SSOBroker.prepare(issuer: issuer)
+        case .standIn: nil
         }
     }
 
