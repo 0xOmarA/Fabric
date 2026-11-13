@@ -2177,9 +2177,22 @@ CREATE TABLE media_meta (
 | originals | 1 GiB | own pool over budget | Opened images, files, video, audio |
 | previews | 128 MiB | own pool over budget | URL preview images |
 
-Writes go to `tmp/<random>`, are renamed into place, then indexed; a launch
-sweep (after the first frame, off-main) deletes files without rows and rows
-without files, so a kill at any point leaves a consistent cache. Access
+Downloads write `.<hex>.download` beside their file and imports write
+`tmp/<hex>.<random>`; both are renamed into place, then indexed. A launch
+sweep deletes files without rows and rows without files, so a kill at any
+point leaves a consistent cache, deletes what a killed import left in `tmp/`,
+and trims partial `.download` files, oldest first, until they fit in 1 GiB.
+It never touches a resource this process is writing: a download claims its
+resource on the cache before its request goes out and an import before it
+writes, the claim ends when the bytes are indexed, and a failed or cancelled
+download keeps it for the life of the process because it may resume. Claimed
+files neither go nor count against the 1 GiB, and the sweep and the claims
+run on the cache's actor, so a sweep sees a write either claimed or not yet
+begun. It runs once per account session, after the first frame, as a
+background task of the session's scope (`AccountSession.startWatching()`),
+and lists the account's cache folder, its `tmp/` and `Fabric/` (1.5.6),
+never the user's temporary folder. Without it nothing bounds the partial
+downloads interrupted transfers leave. Access
 sequence updates are batched in memory and flushed every 30 s. Eviction
 removes least-recently-used entries until the pool is at 80% of budget, 200
 rows per transaction, off-main. Budget eviction of re-downloadable bytes is
@@ -4372,7 +4385,8 @@ PN owns the startup state machine; ES guarantees the UI side:
    PN's and EI's 50 ms budget; rows needing it show placeholders until it
    arrives.
 5. After the first frame: runtime start (ownership, sync), launch sweep of the
-   media cache, server-facts job, prefetch of visible avatars.
+   media cache (per account, when its session starts watching; 1.5.3),
+   server-facts job, prefetch of visible avatars.
    AppKit activates the app before the process is open and the first frame
    drawn; an activation heard during the launch is kept and handed to the
    runtime when it starts (`ProcessRuntime.activated()`, PN 1.8.1), so the
