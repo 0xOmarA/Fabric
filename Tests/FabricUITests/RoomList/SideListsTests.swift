@@ -253,6 +253,81 @@ struct SideListsTests {
         #expect(heard == [2])
     }
 
+    /// The foot of the rail's space region (the lead's decision of 2026-11-13): while more spaces follow than fit, the
+    /// region runs down to just above the + circle and the next tile shows cut at that edge, under the bottom fade, so
+    /// the column reads as scrolling; a click just above +, on the hidden part of the cut tile, opens no space; scrolled
+    /// to the end, the last tile is whole and clear of +. While every space fits, no tile is cut and no fade shows.
+    @Test func spaceRegionShowsTheNextTileCutAboveThePlusWhileMoreFollow() async throws {
+        // Arrange
+        let (many, manyStore) = try await Self.railWithSpaces(14)
+        let (few, fewStore) = try await Self.railWithSpaces(3)
+
+        // Act
+        let rail = many.rail
+        let region = many.spaces.scrollingView
+        let top = rail.spaceRegion.frame.minY + region.frame.minY
+        let bottom = rail.spaceRegion.frame.minY + region.frame.maxY
+        let plusTop = rail.createTile.frame.minY
+        let frames = many.spaces.tiles.map { $0.convert($0.bounds, to: rail) }
+        let cut = frames.filter { $0.minY < bottom && $0.maxY > bottom }
+        let fadeShown = !rail.bottomFade.isHidden
+        let pressed = [CGPoint(x: 36, y: bottom + 2), CGPoint(x: 36, y: plusTop - 2)].map { point -> NSView? in
+            rail.hitTest(rail.convert(point, to: many.window.contentView))
+        }
+        let spaceUnder = pressed.contains { view in
+            guard let tile = view as? RailTileButton, case .space = tile.kind else {
+                return false
+            }
+            return true
+        }
+        let clip = region.contentView
+        let maximum = (region.documentView?.frame.height ?? 0) - clip.bounds.height
+        clip.scroll(to: NSPoint(x: 0, y: maximum))
+        region.reflectScrolledClipView(clip)
+        many.spaces.settle()
+        let last = many.spaces.tiles.last.map { $0.convert($0.bounds, to: rail) } ?? .zero
+        let fewFrames = few.spaces.tiles.map { $0.convert($0.bounds, to: few.rail) }
+        let fewBottom = few.rail.spaceRegion.frame.minY + few.spaces.scrollingView.frame.maxY
+        let fewFades = (few.rail.topFade.isHidden, few.rail.bottomFade.isHidden)
+        many.window.close()
+        few.window.close()
+        await manyStore.release()
+        await fewStore.release()
+
+        // Assert
+        #expect(bottom == plusTop - FabricMetric[.railSpaceFade], "region \(top)...\(bottom), + at \(plusTop)")
+        #expect(cut.count == 1, "\(frames)")
+        #expect(fadeShown)
+        #expect(!spaceUnder, "\(pressed.map { $0.map { "\(type(of: $0))" } ?? "none" })")
+        #expect(last.minY >= top && last.maxY <= bottom && last.maxY < plusTop, "\(last) in \(top)...\(bottom), + at \(plusTop)")
+        #expect(fewFrames.count == 3 && fewFrames.allSatisfy { $0.maxY <= fewBottom })
+        #expect(fewFades == (true, true))
+    }
+
+    /// A rail of the window's height (860 pt) hosting `count` top-level spaces of a store, laid out after their frame.
+    static func railWithSpaces(_ count: Int) async throws -> ((rail: RailView, spaces: SpacesRailViewController, window: NSWindow), ListsStore) {
+        let store = try await ListsStore.make()
+        let spaces = try (0..<count).map { try RoomId("!space\($0):example.org") }
+        try await store.joinAll(spaces.enumerated().map { ListsRoom(room: $1, name: "Space \($0)", kind: .space) })
+        let frames = HandFrameSource()
+        let scheduler = FrameScheduler(source: frames)
+        let controller = SpacesRailViewController(scheduler: scheduler, reader: store.readers, feed: store.feed, locale: Locale(identifier: "en_US_POSIX"), choose: { _ in })
+        _ = NSApplication.shared
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 72, height: 860), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let rail = RailView()
+        rail.frame = CGRect(x: 0, y: 0, width: 72, height: 860)
+        window.contentView?.addSubview(rail)
+        rail.hasSpaces = true
+        rail.showSpaces(controller)
+        await frames.run { controller.displayed.count == count && scheduler.state == .paused }
+        rail.needsLayout = true
+        rail.layoutSubtreeIfNeeded()
+        rail.spaceRegion.layoutSubtreeIfNeeded()
+        controller.view.layoutSubtreeIfNeeded()
+        return ((rail, controller, window), store)
+    }
+
     /// A space tile marks its rooms as Slack's workspace switcher marks a workspace (DESIGN.md 3.5.3, shell/020): the
     /// number of its rooms with a mention (subspaces' rooms included), else a 7 pt dot just outside its top trailing
     /// corner while one is unread with alerts on; a space whose only unread room has its alerts hidden, or with nothing

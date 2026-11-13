@@ -49,6 +49,12 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
     package private(set) var tiles: [RailTileButton] = []
     /// The spaces the region shows.
     package private(set) var displayed: [SpaceRailItem] = []
+    /// How tall the tiles stand, all of them, in whole pitches: what the region needs to show every tile.
+    package var contentHeight: CGFloat {
+        CGFloat(tiles.count) * FabricMetric[.railSpacePitch]
+    }
+    /// Hears that the tiles were built again (the region they lie in sizes itself to them).
+    package var tilesChanged: () -> Void = {}
     /// The account's rooms with a highlight, as last read: the rail's Mentions tab count (DESIGN.md 3.5.3); nil until its
     /// query, which starts after the first frame, first answers, while the tab shows no count rather than a wrong one.
     package private(set) var mentionedRooms: Int?
@@ -316,6 +322,7 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
         }
         layoutTiles()
         revealChosen()
+        tilesChanged()
     }
 
     /// Frames the document and the tiles: each tile centred in its pitch, so the region, sized to whole pitches, shows
@@ -361,6 +368,18 @@ nonisolated package enum RailSpaceLayout {
         let top = max(FabricMetric[.railSpaceTop] - gap / 2, 0)
         let room = max(columnHeight - top, 0)
         return top...(top + (room / pitch).rounded(.down) * pitch)
+    }
+
+    /// The region for tiles `contentHeight` tall: while every tile fits, `region(columnHeight:)`'s whole pitches, ending
+    /// after the last tile's half gap; while more follow than fit, the whole column down to its foot just above the +
+    /// circle, so the next tile shows cut at that edge (under the bottom fade) and the column reads as scrolling, never
+    /// a blank band that looks like the end of the list (the lead's decision of 2026-11-13).
+    package static func region(columnHeight: CGFloat, contentHeight: CGFloat) -> ClosedRange<CGFloat> {
+        let whole = region(columnHeight: columnHeight)
+        guard contentHeight > whole.upperBound - whole.lowerBound else {
+            return whole
+        }
+        return whole.lowerBound...max(columnHeight, whole.lowerBound)
     }
 
     /// How far the fades over the region's clipped edges reach: the half gap, so a fade never lies over a tile at rest.

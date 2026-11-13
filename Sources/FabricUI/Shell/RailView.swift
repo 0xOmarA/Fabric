@@ -717,6 +717,10 @@ package final class RailView: NSView {
         showSpaces(spaces.view)
         spaceTiles = spaces
         spaces.contrast = contrast
+        spaceRegion.contentHeight = { [weak spaces] in spaces?.contentHeight }
+        spaces.tilesChanged = { [weak self] in
+            self?.spaceRegion.needsLayout = true
+        }
     }
 
     /// Hosts `region`, the session's space tiles, in the space region under the tabs, sized to whole tile pitches so no
@@ -932,10 +936,18 @@ package final class RailSpaceRegion: NSView {
     /// Frames the region in whole pitches and places the fades.
     override package func layout() {
         super.layout()
-        let span = RailSpaceLayout.region(columnHeight: bounds.height)
+        let span = RailSpaceLayout.region(columnHeight: bounds.height, contentHeight: contentHeight() ?? documentHeight)
         region?.frame = CGRect(x: 0, y: span.lowerBound, width: bounds.width, height: span.upperBound - span.lowerBound)
         region?.layoutSubtreeIfNeeded()
         placeFades()
+    }
+
+    /// How tall the tiles stand, all of them: the hosted spaces' whole pitches; nil reads the region's document.
+    package var contentHeight: () -> CGFloat? = { nil }
+
+    /// The hosted scroll view's document height, the content of a region whose host gives none.
+    private var documentHeight: CGFloat {
+        (region as? NSScrollView)?.documentView?.frame.height ?? 0
     }
 
     /// Shows a fade over each edge of the region that clips tiles: the top once the tiles are scrolled, the bottom while
