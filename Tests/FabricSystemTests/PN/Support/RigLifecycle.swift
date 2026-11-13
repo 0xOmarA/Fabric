@@ -141,16 +141,11 @@ enum LogoutCase: String, Sendable, CaseIterable, CustomTestStringConvertible {
         return boundary.point.name == "notify.afterNotificationWipeBeforeDelete"
     }
 
-    /// Stops `host` as `SIGTERM` stops an agent, lets the stop's work reach rest, and then moves the clocks by the
-    /// agent's stop bound (`HostMember.agentStopBound`), which an agent's stop waits on its own clock; returns how its run
-    /// ended (an orderly quit when every lease ended in time). The signal is a stimulus, so the rig settles before the
-    /// advance (`RigTime`): an advance begun while the stop's yield still runs on real time (its store writes, its
-    /// reports) wakes the bound's sleeper before that work reaches rest, and a stop that needs no clock time at all
-    /// reads as bounded. A stop that waits on its own clock still parks on its sleepers here and races the bound in the
-    /// advance, as a process's does.
+    /// Stops `host` as `SIGTERM` stops an agent and moves the clocks by the agent's stop bound
+    /// (`HostMember.agentStopBound`), which an agent's stop waits on its own clock; returns how its run ended (an
+    /// orderly quit when every lease ended in time).
     private static func stop(_ host: RigHost, in rig: HostRig) async throws -> MemberEnd {
         host.signalTerminate()
-        try await rig.time.settle()
         try await rig.time.advance(by: HostMember.agentStopBound)
         return await host.runEnd()
     }

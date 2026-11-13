@@ -113,7 +113,7 @@ struct NonOwnerConnectionTests {
 
     /// `owner.lock` at `url` locked by a descriptor of this process.
     private static func held(_ url: URL) throws -> LockDescriptor {
-        LockDescriptor(try #require(LockFile.lock(url, wait: .immediate).lockedHandle), file: url)
+        LockDescriptor(try #require(LockFile.lock(url, wait: .immediate).lockedHandle), path: url.path(percentEncoded: false), holder: .current)
     }
 
     /// `PRAGMA wal_checkpoint(TRUNCATE)` on `connection`.

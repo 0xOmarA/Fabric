@@ -75,7 +75,11 @@ package struct FileLeaseAcquirer: LeaseAcquirer {
         guard case .failed(.heldBy) = first, case .untilReleased = wait else {
             return first
         }
+        /* Booked before the task parks and taken out of the book once it runs again, so the book never shows a wait
+           whose task is already busy as gone, nor one about to end as still blocked by its holder. */
+        let wait = OwnerLockBook.process.waitBegan(for: store.paths.ownerLock.path(percentEncoded: false), by: process)
         let attempt = await DedicatedThread.run(.holder) { LockFile.lock(store.paths.ownerLock, wait: .untilReleased) }
+        OwnerLockBook.process.waitEnded(wait)
         return await DedicatedThread.run(.localWork) { [self] in owning(store, as: role, attempt: attempt) }
     }
 
@@ -84,7 +88,7 @@ package struct FileLeaseAcquirer: LeaseAcquirer {
         let lock: LockDescriptor
         switch attempt {
         case .locked(let handle):
-            lock = LockDescriptor(handle, file: store.paths.ownerLock)
+            lock = LockDescriptor(handle, path: store.paths.ownerLock.path(percentEncoded: false), holder: process)
             LockFile.writeRecord(
                 HolderIdentity(pid: process.pid, role: role, build: build, instance: process.instance),
                 to: handle)
