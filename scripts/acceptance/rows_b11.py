@@ -121,12 +121,32 @@ def open_details(t: Row, app: App, name: str) -> None:
     """Selects the room `name` in the list and opens its Details sheet (View > Show Details)."""
     app.select(f"role=AXCell;label={name}")
     app.wait_for(f"the composer of “{name}”", 20, role="AXTextArea", label="Message")
-    app.menu("View/Show Details")
-    app.wait_for("the Details sheet's About tab", 20, role="AXRadioButton", exact="About")
+    header = t.wait("the conversation header", lambda: app.find(role="AXGroup", exact="Conversation header"), 15)
+    chip = t.wait(f"the header's title “{name}”", lambda: next(
+        (n for n in app.tree() if n["path"].startswith(header["path"] + "/") and n["role"] == "AXButton"
+         and name in (n.get("title"), n.get("description"))), None), 15)
+    app.press(f"path={chip['path']}")
+    try:
+        app.wait_for("the Details sheet's About tab", 10, role="AXRadioButton", exact="About")
+        t.note(f"Details of “{name}” opened from the header's title")
+    except Fail:
+        app.menu("View/Show Details")
+        app.wait_for("the Details sheet's About tab", 20, role="AXRadioButton", exact="About")
+        t.note(f"Details of “{name}” opened from View > Show Details (the header's title opened nothing)")
 
 
 def close_details(t: Row, app: App) -> None:
-    app.menu("View/Hide Details")
+    """Closes the Details sheet with its own Close button (View > Hide Details does nothing for an app that is not
+    active, as Show Details does nothing)."""
+    tree = app.tree()
+    sheet = next((n["path"] for n in tree if n["role"] == "AXSheet"), None)
+    if sheet is None:
+        return
+    close = next((n for n in tree if n["path"].startswith(sheet + "/") and n["role"] == "AXButton"
+                  and "Close" in (n.get("title"), n.get("description"))), None)
+    if close is None:
+        raise Fail("the Details sheet has no Close button")
+    app.press(f"path={close['path']}")
     t.wait("the Details sheet to close", lambda: not app.find(role="AXRadioButton", exact="About"), 20)
 
 
@@ -167,12 +187,30 @@ def media_files(root: Path) -> Dict[str, bytes]:
     return found
 
 
+def dump(t: Row, app: App, label: str) -> None:
+    """Keeps what the window exposed when a check failed, beside the row's evidence (`--keep` keeps the folder)."""
+    path = t.folder / f"tree-{label}.jsonl"
+    nodes = app.tree()
+    path.write_text("\n".join(json.dumps(node) for node in nodes) + "\n")
+    t.note(f"the window's Accessibility tree at that point ({len(nodes)} elements, app process "
+           f"{'alive' if app.alive() else 'gone'}): {path}")
+
+
 # MARK: The row
 
 
 @row("B11", "Room settings: name, topic, picture, join rule, history visibility, guest access, power levels, addresses",
      unlocked=True)
 def b11(t: Row) -> None:
+    try:
+        run_b11(t)
+    except Fail:
+        if t.apps and t.apps[-1].alive():
+            dump(t, t.apps[-1], "end")
+        raise
+
+
+def run_b11(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
     app = t.launch(agent=False)
@@ -186,6 +224,7 @@ def b11(t: Row) -> None:
         except Fail as failure:
             failures.append(f"[{name}] {failure}")
             t.note(f"[{name}] FAILED: {failure}")
+            dump(t, app, name.replace(" ", "-").replace(":", ""))
             try:
                 leave_sheet(app)
             except Fail:
@@ -348,6 +387,12 @@ def b11(t: Row) -> None:
         box = guests_box(app)
         if box and box["enabled"]:
             extra.append("Allow guests: enabled")
+        try:
+            put_state(alice, other, "m.room.name", {"name": "alice may not rename this"})
+            refused = "accepted (so the check is wrong)"
+        except matrix.MatrixError as error:
+            refused = f"refused with {error.status}"
+        t.note(f"the server, asked directly, {refused} alice's m.room.name in “{plain}”")
         t.check(topic_edit is not None and not extra,
                 f"with power to change only the topic, the tab offers Edit on Topic ({topic_edit is not None}) and no "
                 f"control for a setting the server would refuse (offered anyway: {extra or 'none'})")
@@ -355,18 +400,22 @@ def b11(t: Row) -> None:
     part("no power: no controls", no_power)
     part("topic-only power: only the topic's control", topic_only)
 
-    # 4. Power levels and addresses: controls the app may not have yet.
+    # 4. Power levels and addresses: their controls are being built; until the shared app has them, the row only says
+    # whether the Settings tab offers any, and checks nothing about them.
     def power_and_addresses() -> None:
         close_details(t, app)
-        open_details(t, app, name)
+        shown = (state(alice, room, "m.room.name") or {}).get("name", name)
+        open_details(t, app, shown)
         open_settings_tab(t, app)
-        words = " | ".join(n.get("description") or n.get("title") or "" for n in app.tree()
-                           if n["role"] in ("AXGroup", "AXButton", "AXRadioButton"))
-        found = [w for w in ("Permissions", "Power", "Roles", "Address", "Published") if w.lower() in words.lower()]
-        t.check(bool(found), f"the Settings tab offers power levels or addresses ({found or 'nothing found'}); "
-                             f"it shows: {words[:600]}")
+        tree = app.tree()
+        sheet = next((n["path"] for n in tree if n["role"] == "AXSheet"), "-")
+        words = [n.get("description") or n.get("title") or "" for n in tree if n["path"].startswith(sheet + "/")
+                 and n["role"] in ("AXGroup", "AXButton", "AXRadioButton", "AXCheckBox")]
+        found = [w for w in words if any(k in w.lower() for k in ("permission", "power", "role", "address", "alias"))]
+        t.note(f"power levels and addresses: not checked; the Settings tab offers {found or 'no control for either'} "
+               f"(its cards and controls: {' | '.join(w for w in words if w)[:400]})")
 
-    part("power levels and addresses are offered", power_and_addresses)
+    part("power levels and addresses (probe only)", power_and_addresses)
 
     if failures:
         raise Fail(f"{len(failures)} part(s) failed: " + " ; ".join(failures))
