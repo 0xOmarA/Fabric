@@ -47,6 +47,41 @@ struct HealthCompositionTests {
         #expect(slotted === window.windowHealth.card)
     }
 
+    /// While the shown account's store was written by a newer version of Fabric (the board's `readOnly` storage
+    /// problem), the open room shows the reason in place of the message box, since nothing typed could be sent; once
+    /// the problem clears, the message box is back.
+    @Test func aStoreANewerVersionWroteReplacesTheMessageBoxWithTheReason() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let board = try #require(open.composition.process?.environment.board)
+        let window = try #require(open.composition.window)
+        open.session.open(open.rooms[0], origin: .keyboard)
+        await open.scene.settle { window.pane.standing == .composer }
+
+        // Act
+        let health = open.session.health
+        // From the session source, which nothing clears by itself: the account, still starting, ends its ownership and
+        // custody checks with clears of their own sources (in the real case ownership is refused and reports this
+        // problem itself, and no start follows to clear it).
+        await board.report(.problem(.storageUnavailable(.readOnly(.third))), from: .session, account: open.account.key)
+        await open.scene.settle { health.tiers.card == .storage(.unavailable(.readOnly(.third))) }
+        await open.scene.settle { window.pane.standingBar?.shown.line == AppCopy.newerStoreLine }
+        let whileNewer = window.pane.standing
+        let bannerSaw = open.session.health.storeIsNewer
+        let boardHeld = await board.problems(of: open.account.key)
+        let tiersShown = health.tiers
+        await board.report(.clear, from: .session, account: open.account.key)
+        await open.scene.settle { health.tiers.card == nil }
+        await open.scene.settle { window.pane.standing == .composer }
+        let afterwards = window.pane.standing
+        await open.close()
+
+        // Assert
+        #expect(bannerSaw, "the board holds \(boardHeld); the banner's tiers \(tiersShown)")
+        #expect(whileNewer == .bar(StandingBarContent(line: AppCopy.newerStoreLine, buttons: [])))
+        #expect(afterwards == .composer)
+    }
+
     /// A full disk reported while the login item waits for approval (the board's shown problem, which outranks it in
     /// PN's order) puts the storage card in the status slot with the login item as the line under it (DESIGN.md 3.20.4):
     /// the window reads every problem of the account and hears of one its published health hides.

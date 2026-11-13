@@ -58,6 +58,21 @@ package final class AccountHealthBanner {
     package var isOffline: Bool {
         if case .offline = connectivity { true } else { false }
     }
+    /// Called when `storeIsNewer` changes, so the room pane follows it.
+    package var storeStandingChanged: () -> Void = {}
+
+    /// Whether the account's store was written by a newer version of Fabric (`StorageProblem.readOnly`): this build may
+    /// not own or write it, so nothing can be sent, and the room pane shows why in place of the message box.
+    package var storeIsNewer: Bool {
+        Self.storeIsNewer(problems)
+    }
+
+    /// Whether `problems` hold a store written by a newer version.
+    package static func storeIsNewer(_ problems: [DeliveryProblem]) -> Bool {
+        problems.contains { problem in
+            if case .storageUnavailable(.readOnly) = problem { true } else { false }
+        }
+    }
     /// Whether the account is a full one now (a guest has no identity or recovery to be reminded of).
     private let fullAccount: () -> Bool
 
@@ -173,9 +188,13 @@ package final class AccountHealthBanner {
         case .some(.unrecognized), .none: preference = .off
         }
         delivery = Self.delivery(health, agent: inputs.agent.reading, preference: preference)
+        let wasNewer = storeIsNewer
         problems = Self.problems(boardProblems, agent: inputs.agent.reading, preference: preference)
         catchingUp = progress
         refresh()
+        if storeIsNewer != wasNewer {
+            storeStandingChanged()
+        }
     }
 
     /// Every delivery problem: the board's, and the agent's registration problem while background delivery is on and

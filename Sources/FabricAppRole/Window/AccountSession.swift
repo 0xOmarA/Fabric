@@ -243,6 +243,12 @@ package final class AccountSession {
         health = AccountHealthBanner(
             account: surface.key, inputs: context.health, security: { settings.security }, actions: context.bannerActions,
             fullAccount: { capabilities.current.tokenAccess == .member })
+        health.storeStandingChanged = { [weak self] in
+            guard let self, let model = self.standing else {
+                return
+            }
+            self.applyStanding(of: model)
+        }
         opener = { [weak self] room, origin in
             self?.open(room, origin: origin)
         }
@@ -901,6 +907,11 @@ package final class AccountSession {
             }
         }
         guard case .room(let room, _, let composer) = shown, room == model.room, services.pane.composer === composer else {
+            return
+        }
+        // A store a newer version wrote cannot be written here: no message box, and the reason in its place.
+        if health.storeIsNewer {
+            services.pane.showStanding(.bar(StandingBarContent(line: AppCopy.newerStoreLine, buttons: [])))
             return
         }
         guard case .replaced = standing else {

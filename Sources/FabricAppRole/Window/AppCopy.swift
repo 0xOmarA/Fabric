@@ -145,6 +145,9 @@ nonisolated package enum AppCopy {
     package static let chatDetail = "Fabric will create a new direct chat and invite them."
     /// The standing bar's line for an invite (DESIGN C14).
     package static let invitedLine = "You're invited to this room."
+    /// The standing bar's line in place of the message box while the account's store was written by a newer version of
+    /// Fabric, which this build may not write, so nothing typed here could be sent (the banner says the same).
+    package static let newerStoreLine = "This account was written by a newer version of Fabric. Update Fabric to send messages."
     /// The standing bar's button that accepts an invite.
     package static let acceptInvite = "Accept"
     /// The standing bar's button that declines an invite.

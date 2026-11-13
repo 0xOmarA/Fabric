@@ -305,50 +305,59 @@ extension CancelOperationToolTests {
     /// A cancel of a send that never left makes no news at the server, so nothing here waits for the owner's long poll.
     private static func cancel(_ operation: String, in kit: MCPScenario, through client: MCPClientPeer) async throws -> JSONView {
         try await kit.rig.settle()
-        var carried = kit.agent.events(named: "signal").filter { isSubmission($0.data) }.count
-        let call = Task { try await client.callTool("cancel_operation", arguments: ["operation": .string(operation)]) }
-        for _ in 0..<(CancelRounds.most + 1) {
-            let seen = carried
-            let next = try await withThrowingTaskGroup(of: CancelProgress.self) { group in
-                group.addTask { .answered(try await call.value) }
-                group.addTask {
-                    var submissions = 0
-                    _ = try await kit.agent.next(event: "signal") { data in
-                        guard isSubmission(data) else {
-                            return false
-                        }
-                        submissions += 1
-                        return submissions > seen
-                    }
-                    return .submitted
-                }
-                let first = try await group.next() ?? .submitted
-                group.cancelAll()
-                return first
+        let before = kit.agent.events(named: "signal").filter { isSubmission($0.data) }.count
+        let (progress, report) = AsyncStream.makeStream(of: CancelProgress.self)
+        let call = Task {
+            do {
+                report.yield(.answered(.success(try await client.callTool("cancel_operation", arguments: ["operation": .string(operation)]))))
+            } catch {
+                report.yield(.answered(.failure(error)))
             }
+        }
+        let watcher = Task {
+            var seen = before
+            while !Task.isCancelled {
+                var submissions = 0
+                let wanted = seen
+                _ = try await kit.agent.next(event: "signal") { data in
+                    guard isSubmission(data) else {
+                        return false
+                    }
+                    submissions += 1
+                    return submissions > wanted
+                }
+                seen += 1
+                report.yield(.submitted)
+            }
+        }
+        defer {
+            watcher.cancel()
+            call.cancel()
+        }
+        for await next in progress {
             switch next {
             case .answered(let answer):
-                return answer
+                return try answer.get()
             case .submitted:
-                carried += 1
                 try await kit.rig.settle()
                 try await kit.rig.advance(by: MCPScenario.commitSignalWindows)
             }
         }
-        return try await call.value
+        throw CancelOperationTestFailure.noAnswer
     }
 
-    /// What happened first while a cancel call ran.
+    /// What happened while a cancel call ran.
     private enum CancelProgress: Sendable {
-        /// The call answered.
-        case answered(JSONView)
+        /// The call answered, or failed.
+        case answered(Result<JSONView, any Error>)
         /// The agent submitted another cancel.
         case submitted
     }
 
-    /// The most cancels the agent submits for one call (`CommandGateway.cancelRounds`).
-    private enum CancelRounds {
-        static let most = 3
+    /// A cancel call that ended without an answer.
+    private enum CancelOperationTestFailure: Error {
+        /// The progress stream ended first.
+        case noAnswer
     }
 
     /// Whether a host's `signal` event is a `commandsSubmitted`.
