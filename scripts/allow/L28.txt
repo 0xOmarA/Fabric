@@ -2,4 +2,6 @@
 # is exempt by the rule itself. One file per line, `path  # reason`; an entry that lifts no finding is itself a finding.
 Tests/Peers/calls/call_peer.py  # S-CALLS: ToneTrack paces real-time media for the real WebRTC engine of the calls suite; no assertion depends on its timing
 Tests/Peers/seed/seed_large_account.py  # seed script: runs only at template build (Sources/FabricTestHarness/Seeded), never inside a test
+Tests/Peers/seed/seed_company_room.py  # seed script: runs only at template build (Sources/FabricTestHarness/Seeded), never inside a test
+Tests/Peers/seed/observe_device_inbox.py  # report suite's observer (LargeRoomSendReportTests, scripts/test.sh report): stamps to-device arrivals in wall time, figures that never gate (docs/TESTING.md rule 4)
 Tests/Peers/sso/identity_provider.py  # stand-in OpenID provider: stamps its ID tokens' iat and exp with the wall clock, which the relying party (Synapse) checks against its own; nothing waits on it, and codes and requests are single use, not timed
