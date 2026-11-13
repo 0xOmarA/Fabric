@@ -35,7 +35,7 @@ struct RollbackMarkerRemoval {
             _ = try await sender.send(SetAccountData(userId: owner.userId, type: RollbackMarkerDocument.type, content: without), scope: scope, options: options)
             Log.identity.notice("logout: this device's rollback marker removed")
         } catch {
-            Log.identity.notice("logout: rollback marker not removed: \(String(describing: error), privacy: .public)")
+            Log.identity.notice("logout: rollback marker not removed: \(cases: error)")
         }
     }
 }
