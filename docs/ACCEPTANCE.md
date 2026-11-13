@@ -24,7 +24,7 @@ runs the rows that are not marked as one batch.
 | A7 | Guest account and its upgrade. | not automated yet |
 | A8 | Quit from the menu ends the app and the background agent takes over. | `scripts/acceptance.sh --only A8`; needs an unlocked screen (the window is driven through Accessibility) |
 | A9 | The engine starts although no display shows the window. | `scripts/acceptance.sh --only A9`; needs an unlocked screen (the window is driven through Accessibility); display frames |
-| A10 | The session survives token refresh. | not automated yet |
+| A10 | The session survives token refresh. | `scripts/acceptance.sh --only A10`; needs an unlocked screen (Accessibility). tuwunel issues 40 s access tokens; the app signs in through a recording proxy that sees each request's token: refreshes by the app and by the agent alone, sync and send on the new tokens, old tokens refused, none reused, refresh before expiry, no token, password or message text in the app's or agent's unified log |
 
 ## B. Rooms and messages
 
@@ -49,7 +49,7 @@ runs the rows that are not marked as one batch.
 | B17 | Stickers, image packs, recent emoji. | not automated yet |
 | B18 | Location messages. | not automated yet |
 | B19 | Presence shown, set, switched off. | not automated yet |
-| B20 | Profile: name, picture, time zone. | not automated yet |
+| B20 | Profile: name, picture, time zone. | `scripts/acceptance.sh --only B20`; needs an unlocked screen (Accessibility). Name and time zone set in Settings and read on the server, and set by another session and read in Settings; a picture set by another session is checked by the app fetching it (recording proxy). Partly not automated: choosing or removing a picture in the app (open panel with no suite stand-in; the photo's actions are not exposed) |
 | B21 | Third-party identifiers and invitations. | not automated yet |
 | B22 | Maths in messages. | not automated yet |
 | B23 | Only controls the server and room support are shown. | not automated yet |
