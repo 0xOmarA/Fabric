@@ -166,8 +166,9 @@ def events_of(user: matrix.User, room: str, sender: str) -> List[Dict[str, Any]]
 # MARK: Media, judged outside the app
 
 
-def png(width: int, height: int, seed: bytes) -> bytes:
-    """A valid RGB PNG of `width` x `height` whose pixels depend on `seed`: every run's picture is new bytes."""
+def png(width: int, height: int, seed: bytes, exif: bytes = b"", xmp: bytes = b"") -> bytes:
+    """A valid RGB PNG of `width` x `height` whose pixels depend on `seed`: every run's picture is new bytes. `exif`, a
+    TIFF-structured EXIF block, goes into an eXIf chunk before the image data, where a camera or editor puts it."""
     rows = bytearray()
     for y in range(height):
         rows.append(0)
@@ -176,7 +177,351 @@ def png(width: int, height: int, seed: bytes) -> bytes:
     def chunk(kind: bytes, data: bytes) -> bytes:
         return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
     header = struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)
-    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(bytes(rows), 6)) + chunk(b"IEND", b"")
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + (chunk(b"eXIf", exif) if exif else b"")
+            + (chunk(b"iTXt", b"XML:com.adobe.xmp\0\0\0\0\0" + xmp) if xmp else b"")
+            + chunk(b"IDAT", zlib.compress(bytes(rows), 6)) + chunk(b"IEND", b""))
+
+
+# MARK: A planted location
+
+# The location planted in the row's pictures: 51°28'40.87" N, 13°24'33.13" E, 432.1 m. Its rationals' bytes are
+# distinctive, so a copy anywhere in a file (in either byte order) is found even outside an EXIF block.
+PLANTED_LATITUDE = [(51, 1), (28, 1), (4087, 100)]
+PLANTED_LONGITUDE = [(13, 1), (24, 1), (3313, 100)]
+PLANTED_ALTITUDE = (4321, 10)
+PLANTED_TAGS = {"Make": "AcceptanceCam", "Model": "C3 Model 7", "DateTime": "2026:11:13 06:45:00",
+                "DateTimeOriginal": "2026:11:12 21:30:00", "Orientation": 1}
+# The place name planted beside the GPS position: a location is a position and a name.
+PLANTED_PLACE = {"City": "Klein Fabrikstadt", "Sublocation": "Am Alten Fabrikufer", "Country": "Acceptancia"}
+
+
+def xmp_packet() -> bytes:
+    """An XMP packet naming the planted place: photoshop:City and photoshop:Country, Iptc4xmpCore:Location."""
+    return ('<?xpacket begin="\ufeff" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/">'
+            '<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" '
+            'xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/" '
+            'xmlns:Iptc4xmpCore="http://iptc.org/std/Iptc4xmpCore/1.0/xmlns/" '
+            f'photoshop:City="{PLANTED_PLACE["City"]}" photoshop:Country="{PLANTED_PLACE["Country"]}" '
+            f'Iptc4xmpCore:Location="{PLANTED_PLACE["Sublocation"]}"/></rdf:RDF></x:xmpmeta>'
+            '<?xpacket end="w"?>').encode()
+
+
+def iptc_block() -> bytes:
+    """A Photoshop image resource block holding IPTC-IIM (resource 0x0404, as editors write it in a JPEG's APP13):
+    UTF-8, then city (2:90), sublocation (2:92) and country (2:101)."""
+    def dataset(record: int, number: int, value: bytes) -> bytes:
+        return struct.pack(">BBBH", 0x1C, record, number, len(value)) + value
+    iim = (dataset(1, 90, b"\x1b%G") + dataset(2, 90, PLANTED_PLACE["City"].encode())
+           + dataset(2, 92, PLANTED_PLACE["Sublocation"].encode()) + dataset(2, 101, PLANTED_PLACE["Country"].encode()))
+    return b"8BIM" + struct.pack(">H", 0x0404) + b"\0\0" + struct.pack(">I", len(iim)) + iim + (b"\0" if len(iim) % 2 else b"")
+
+
+TAG_NAMES = {0x010F: "Make", 0x0110: "Model", 0x0112: "Orientation", 0x0132: "DateTime", 0x9003: "DateTimeOriginal"}
+
+
+def exif_block(location: bool = True) -> bytes:
+    """A little-endian TIFF-structured EXIF block as a phone writes one: Make, Model, Orientation 1, DateTime, an Exif
+    IFD with DateTimeOriginal and, when `location`, a GPS IFD with the planted latitude, longitude and altitude."""
+    def ascii(text: str) -> tuple:
+        data = text.encode() + b"\0"
+        return 2, len(data), data
+    def rationals(values: List[tuple]) -> tuple:
+        return 5, len(values), b"".join(struct.pack("<II", n, d) for n, d in values)
+    def ifd(entries: Dict[int, tuple], start: int) -> bytes:
+        overflow_at = start + 2 + 12 * len(entries) + 4
+        head, tail = struct.pack("<H", len(entries)), b""
+        for tag in sorted(entries):
+            kind, count, data = entries[tag]
+            if len(data) <= 4:
+                head += struct.pack("<HHI", tag, kind, count) + data.ljust(4, b"\0")
+            else:
+                head += struct.pack("<HHII", tag, kind, count, overflow_at + len(tail))
+                tail += data + (b"\0" if len(data) % 2 else b"")
+        return head + struct.pack("<I", 0) + tail
+    exif_entries = {0x9003: ascii(PLANTED_TAGS["DateTimeOriginal"])}
+    gps_entries = {0x0000: (1, 4, bytes((2, 3, 0, 0))), 0x0001: ascii("N"), 0x0002: rationals(PLANTED_LATITUDE),
+                   0x0003: ascii("E"), 0x0004: rationals(PLANTED_LONGITUDE), 0x0005: (1, 1, b"\0"),
+                   0x0006: rationals([PLANTED_ALTITUDE])}
+    def first(pointers: Dict[int, int]) -> Dict[int, tuple]:
+        entries = {0x010F: ascii(PLANTED_TAGS["Make"]), 0x0110: ascii(PLANTED_TAGS["Model"]),
+                   0x0112: (3, 1, struct.pack("<H", PLANTED_TAGS["Orientation"])),
+                   0x0132: ascii(PLANTED_TAGS["DateTime"])}
+        entries.update({tag: (4, 1, struct.pack("<I", at)) for tag, at in pointers.items()})
+        return entries
+    pointers = {0x8769: 0, **({0x8825: 0} if location else {})}
+    size0 = len(ifd(first(pointers), 8))
+    exif_at = 8 + size0
+    exif_ifd = ifd(exif_entries, exif_at)
+    pointers[0x8769] = exif_at
+    gps_ifd = b""
+    if location:
+        pointers[0x8825] = exif_at + len(exif_ifd)
+        gps_ifd = ifd(gps_entries, pointers[0x8825])
+    return b"II*\0" + struct.pack("<I", 8) + ifd(first(pointers), 8) + exif_ifd + gps_ifd
+
+
+def jpeg(width: int, height: int, seed: bytes, exif: bytes = b"", xmp: bytes = b"", iptc: bytes = b"") -> bytes:
+    """A valid baseline greyscale JPEG of `width` x `height` (multiples of 8), written here without an image library:
+    each 8x8 block is one flat grey that depends on `seed`, coded by its DC coefficient alone (quantiser 1, the
+    standard luminance DC Huffman table, a one-code AC table for end-of-block). `exif` goes into an APP1 Exif segment
+    right after the start, as a phone's photo carries it."""
+    def segment(marker: int, body: bytes) -> bytes:
+        return struct.pack(">BBH", 0xFF, marker, len(body) + 2) + body
+    dc_bits = [0, 1, 5, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0]
+    dc_codes, code, k = {}, 0, 0
+    for length, count in enumerate(dc_bits, start=1):
+        for _ in range(count):
+            dc_codes[k] = (code, length)
+            code, k = code + 1, k + 1
+        code <<= 1
+    bits: List[int] = []
+    def put(value: int, length: int) -> None:
+        bits.extend((value >> (length - 1 - i)) & 1 for i in range(length))
+    previous = 0
+    for by in range(height // 8):
+        for bx in range(width // 8):
+            grey = (bx * 3 + by * 5 + seed[0] + ((bx * by) ^ seed[1])) % 200 + 28
+            dc = 8 * (grey - 128)
+            diff, previous = dc - previous, dc
+            size = abs(diff).bit_length()
+            put(*dc_codes[size])
+            if size:
+                put(diff if diff > 0 else diff + (1 << size) - 1, size)
+            put(0, 1)  # end of block: the AC table's one code
+    bits.extend([1] * (-len(bits) % 8))
+    scan = bytearray()
+    for i in range(0, len(bits), 8):
+        byte = int("".join(map(str, bits[i:i + 8])), 2)
+        scan.append(byte)
+        if byte == 0xFF:
+            scan.append(0)
+    return (b"\xff\xd8" + (segment(0xE1, b"Exif\0\0" + exif) if exif else b"")
+            + (segment(0xE1, b"http://ns.adobe.com/xap/1.0/\0" + xmp) if xmp else b"")
+            + (segment(0xED, b"Photoshop 3.0\0" + iptc) if iptc else b"")
+            + segment(0xDB, bytes([0]) + bytes([1] * 64))
+            + segment(0xC0, struct.pack(">BHHB", 8, height, width, 1) + bytes((1, 0x11, 0)))
+            + segment(0xC4, bytes([0x00]) + bytes(dc_bits) + bytes(range(12)))
+            + segment(0xC4, bytes([0x10]) + bytes([1] + [0] * 15) + bytes([0]))
+            + segment(0xDA, bytes((1, 1, 0x00, 0, 63, 0))) + bytes(scan) + b"\xff\xd9")
+
+
+def metadata_blocks(data: bytes) -> Dict[str, List[bytes]]:
+    """The EXIF blocks and XMP packets of a PNG (eXIf, the "Raw profile type exif" text chunks, XMP in iTXt) or a JPEG
+    (APP1 Exif and APP1 XMP segments); anything else yields none."""
+    found: Dict[str, List[bytes]] = {"exif": [], "xmp": []}
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        position = 8
+        while position + 8 <= len(data):
+            length, kind = struct.unpack(">I4s", data[position:position + 8])
+            body = data[position + 8:position + 8 + length]
+            if kind == b"eXIf":
+                found["exif"].append(body)
+            elif kind in (b"tEXt", b"zTXt", b"iTXt"):
+                keyword, _, rest = body.partition(b"\0")
+                if kind == b"zTXt":
+                    rest = zlib.decompress(rest[1:])
+                elif kind == b"iTXt":
+                    flag, rest = rest[0], rest[2:]
+                    rest = rest.split(b"\0", 2)[-1]
+                    rest = zlib.decompress(rest) if flag else rest
+                if keyword == b"XML:com.adobe.xmp":
+                    found["xmp"].append(rest)
+                elif keyword.startswith(b"Raw profile type exif") or keyword.startswith(b"Raw profile type APP1"):
+                    hexed = b"".join(rest.split(b"\n")[3:]).replace(b" ", b"")
+                    try:
+                        raw = bytes.fromhex(hexed.decode())
+                        found["exif"].append(raw[6:] if raw.startswith(b"Exif\0\0") else raw)
+                    except ValueError:
+                        found["exif"].append(rest)
+            position += 12 + length
+    elif data.startswith(b"\xff\xd8"):
+        position = 2
+        while position + 4 <= len(data) and data[position] == 0xFF:
+            marker = data[position + 1]
+            if marker in (0xD9, 0xDA):
+                break
+            length = struct.unpack(">H", data[position + 2:position + 4])[0]
+            body = data[position + 4:position + 2 + length]
+            if marker == 0xE1 and body.startswith(b"Exif\0\0"):
+                found["exif"].append(body[6:])
+            elif marker == 0xE1 and body.startswith(b"http://ns.adobe.com/xap/1.0/\0"):
+                found["xmp"].append(body)
+            position += 2 + length
+    return found
+
+
+def tiff_tags(block: bytes) -> Dict[str, Any]:
+    """The named tags of an EXIF block (IFD0 and its Exif IFD) and the tags of its GPS IFD, in either byte order."""
+    tags: Dict[str, Any] = {"gps": {}}
+    if block[:4] not in (b"II*\0", b"MM\0*"):
+        return tags
+    order = "<" if block[:2] == b"II" else ">"
+    def value(kind: int, count: int, field: bytes) -> Any:
+        size = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1}.get(kind, 1) * count
+        raw = field if size <= 4 else block[struct.unpack(order + "I", field)[0]:][:size]
+        if kind == 2:
+            return raw.rstrip(b"\0").decode(errors="replace")
+        if kind == 3:
+            return struct.unpack(order + "H" * count, raw[:2 * count])[0 if count == 1 else slice(None)]
+        if kind == 4:
+            return struct.unpack(order + "I" * count, raw[:4 * count])[0 if count == 1 else slice(None)]
+        if kind == 5:
+            return [struct.unpack(order + "II", raw[i:i + 8]) for i in range(0, 8 * count, 8)]
+        return raw
+    def walk(at: int, into: Dict[str, Any], depth: int = 0) -> None:
+        if depth > 3 or at + 2 > len(block):
+            return
+        count = struct.unpack(order + "H", block[at:at + 2])[0]
+        for i in range(count):
+            entry = block[at + 2 + 12 * i:at + 14 + 12 * i]
+            if len(entry) < 12:
+                return
+            tag, kind, n = struct.unpack(order + "HHI", entry[:8])
+            v = value(kind, n, entry[8:12])
+            if tag == 0x8825:
+                walk(v, tags["gps"], depth + 1)
+                tags["gps"].setdefault("pointer", v)
+            elif tag == 0x8769:
+                walk(v, into, depth + 1)
+            elif into is tags["gps"]:
+                into[tag] = v
+            elif tag in TAG_NAMES:
+                into[TAG_NAMES[tag]] = v
+    walk(struct.unpack(order + "I", block[4:8])[0], tags)
+    return tags
+
+
+def location_traces(data: bytes) -> List[str]:
+    """Every trace of the planted location in `data`: a GPS IFD in any EXIF block, a GPS property in any XMP packet,
+    or the planted latitude, longitude or altitude rationals anywhere in the bytes, in either byte order."""
+    traces = []
+    blocks = metadata_blocks(data)
+    for block in blocks["exif"]:
+        gps = tiff_tags(block)["gps"]
+        if gps:
+            traces.append(f"an EXIF GPS IFD with tags {sorted(k for k in gps if k != 'pointer')}")
+    for packet in blocks["xmp"]:
+        if b"GPS" in packet:
+            traces.append("an XMP packet naming GPS")
+    for name, text in PLANTED_PLACE.items():
+        for encoding in ("utf-8", "utf-16-le", "utf-16-be"):
+            if text.encode(encoding) in data:
+                traces.append(f"the planted {name.lower()} name “{text}” ({encoding})")
+                break
+    for name, values in (("latitude", PLANTED_LATITUDE), ("longitude", PLANTED_LONGITUDE), ("altitude", [PLANTED_ALTITUDE])):
+        for order in "<>":
+            if b"".join(struct.pack(order + "II", n, d) for n, d in values) in data:
+                traces.append(f"the planted {name} bytes ({'little' if order == '<' else 'big'}-endian)")
+    return traces
+
+
+def kept_tags(data: bytes) -> str:
+    """Which of the planted non-location tags `data` still carries, for a note."""
+    found: Dict[str, Any] = {}
+    blocks = metadata_blocks(data)
+    for block in blocks["exif"]:
+        found.update({k: v for k, v in tiff_tags(block).items() if k != "gps"})
+    xmp = b"".join(blocks["xmp"])
+    parts = []
+    for name, planted in PLANTED_TAGS.items():
+        if name in found:
+            parts.append(f"{name} kept" + ("" if found[name] == planted else f" as {found[name]!r}"))
+        elif str(planted).encode() in xmp or (name == "Model" and planted.encode() in data):
+            parts.append(f"{name} kept (XMP)")
+        else:
+            parts.append(f"{name} dropped")
+    return ", ".join(parts)
+
+
+EXIFTOOL = next((Path(p) for p in ("/opt/homebrew/bin/exiftool", "/usr/local/bin/exiftool") if Path(p).exists()), None)
+LOCATION_FIELDS = ("GPS", "City", "Country", "Location", "Sub-location", "State", "Province")
+
+
+def exiftool_location(t: Row, data: bytes, name: str) -> Optional[List[str]]:
+    """What exiftool (Perl, not the app's ImageIO) reads of position or place from `data`: every GPS, city, country,
+    location or state field, as "group:tag = value"; None when exiftool is not on this Mac."""
+    if EXIFTOOL is None:
+        return None
+    path = t.folder / f"exiftool-{secrets.token_hex(3)}-{name}"
+    path.write_bytes(data)
+    result = subprocess.run([str(EXIFTOOL), "-a", "-G1", "-s", "-n", str(path)], capture_output=True, text=True, timeout=120)
+    path.unlink()
+    found = []
+    for line in result.stdout.splitlines():
+        field, _, value = line.partition(":")
+        tag = field.split("]")[-1].strip()
+        if any(word.lower() in tag.lower() for word in LOCATION_FIELDS) and "GPSVersionID" not in tag:
+            found.append(f"{field.strip()} = {value.strip()}")
+    return found
+
+
+def exiftool_tags(t: Row, data: bytes, name: str) -> str:
+    """The camera model, dates and orientation exiftool reads from `data`, for a note."""
+    if EXIFTOOL is None:
+        return "exiftool absent"
+    path = t.folder / f"exiftool-{secrets.token_hex(3)}-{name}"
+    path.write_bytes(data)
+    result = subprocess.run([str(EXIFTOOL), "-s3", "-f", "-Make", "-Model", "-DateTimeOriginal", "-Orientation",
+                             str(path)], capture_output=True, text=True, timeout=120)
+    path.unlink()
+    values = result.stdout.splitlines()
+    return ", ".join(f"{k} {'dropped' if v == '-' else 'kept'}" for k, v in
+                     zip(("Make", "Model", "DateTimeOriginal", "Orientation"), values + ["-"] * 4))
+
+
+def heic(t: Row, source_png: Path, out: Path) -> Optional[str]:
+    """A HEIC of `source_png` carrying the planted GPS, camera tags and place names, as an iPhone photo carries them;
+    None when made, else why not. HEVC cannot be written by hand here, so Apple's sips encodes the picture and
+    exiftool writes the metadata; the check of what nio receives reads it with exiftool and the row's byte scan."""
+    if EXIFTOOL is None:
+        return "exiftool is not on this Mac"
+    encoded = subprocess.run(["/usr/bin/sips", "-s", "format", "heic", str(source_png), "--out", str(out)],
+                             capture_output=True, text=True, timeout=180)
+    if encoded.returncode != 0 or not out.exists():
+        return f"sips could not write HEIC: {encoded.stderr.strip()[:120]}"
+    lat = " ".join(f"{n / d:g}" for n, d in PLANTED_LATITUDE)
+    lon = " ".join(f"{n / d:g}" for n, d in PLANTED_LONGITUDE)
+    written = subprocess.run([str(EXIFTOOL), "-q", "-overwrite_original", f"-GPSLatitude={lat}", "-GPSLatitudeRef=N",
+                              f"-GPSLongitude={lon}", "-GPSLongitudeRef=E",
+                              f"-GPSAltitude={PLANTED_ALTITUDE[0] / PLANTED_ALTITUDE[1]:g}", "-GPSAltitudeRef=0",
+                              f"-Make={PLANTED_TAGS['Make']}", f"-Model={PLANTED_TAGS['Model']}",
+                              f"-DateTimeOriginal={PLANTED_TAGS['DateTimeOriginal']}",
+                              f"-XMP-photoshop:City={PLANTED_PLACE['City']}",
+                              f"-XMP-photoshop:Country={PLANTED_PLACE['Country']}",
+                              f"-XMP-iptcCore:Location={PLANTED_PLACE['Sublocation']}", str(out)],
+                             capture_output=True, text=True, timeout=180)
+    if written.returncode != 0:
+        return f"exiftool could not write the HEIC's metadata: {written.stderr.strip()[:120]}"
+    return None
+
+
+def sips_pixels(t: Row, data: bytes, name: str) -> bytes:
+    """`data` (a picture this check cannot decode, a HEIC) decoded to PNG by Apple's sips, for the pixel comparison."""
+    source, target = t.folder / f"sips-{secrets.token_hex(3)}-{name}", t.folder / f"sips-{secrets.token_hex(3)}.png"
+    source.write_bytes(data)
+    subprocess.run(["/usr/bin/sips", "-s", "format", "png", str(source), "--out", str(target)], capture_output=True,
+                   timeout=180)
+    decoded = target.read_bytes() if target.exists() else b""
+    source.unlink()
+    if target.exists():
+        target.unlink()
+    return decoded
+
+
+def jpeg_frame(data: bytes) -> tuple:
+    """(width, height, the entropy-coded scan) of a JPEG: two with the same size and scan show the same pixels."""
+    position, size, scan = 2, None, b""
+    while position + 4 <= len(data) and data[position] == 0xFF:
+        marker = data[position + 1]
+        length = struct.unpack(">H", data[position + 2:position + 4])[0]
+        if marker in (0xC0, 0xC1, 0xC2):
+            height, width = struct.unpack(">HH", data[position + 5:position + 9])
+            size = (width, height)
+        if marker == 0xDA:
+            scan = data[position + 2 + length:data.rindex(b"\xff\xd9")]
+            break
+        position += 2 + length
+    return (*(size or (0, 0)), scan)
 
 
 def sha(data: bytes) -> str:
@@ -288,6 +633,74 @@ def plaintext_area(pid: int) -> Path:
     return Path(temporary) / f"Fabric-{pid}"
 
 
+def png_pixels(data: bytes) -> tuple:
+    """(width, height, RGBA bytes) of an 8-bit, non-interlaced PNG, decoded here (zlib and the five PNG filters), so
+    two PNGs are compared as pictures without the ImageIO the app writes them with. Fail for anything else."""
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise Fail(f"not a PNG (starts {data[:8]!r})")
+    position, header, compressed = 8, None, bytearray()
+    while position < len(data):
+        length, kind = struct.unpack(">I4s", data[position:position + 8])
+        body = data[position + 8:position + 8 + length]
+        if kind == b"IHDR":
+            header = struct.unpack(">IIBBBBB", body)
+        elif kind == b"IDAT":
+            compressed += body
+        position += 12 + length
+    if header is None:
+        raise Fail("a PNG without IHDR")
+    width, height, depth, colour, _, _, interlace = header
+    channels = {0: 1, 2: 3, 4: 2, 6: 4}.get(colour)
+    if depth != 8 or interlace != 0 or channels is None:
+        raise Fail(f"a PNG this check does not decode (depth {depth}, colour type {colour}, interlace {interlace})")
+    raw, stride, previous, out = zlib.decompress(bytes(compressed)), width * channels, bytearray(width * channels), bytearray()
+    for y in range(height):
+        start = y * (stride + 1)
+        kind, line = raw[start], bytearray(raw[start + 1:start + 1 + stride])
+        for i in range(stride):
+            left = line[i - channels] if i >= channels else 0
+            up, corner = previous[i], previous[i - channels] if i >= channels else 0
+            if kind == 1:
+                line[i] = (line[i] + left) & 255
+            elif kind == 2:
+                line[i] = (line[i] + up) & 255
+            elif kind == 3:
+                line[i] = (line[i] + (left + up) // 2) & 255
+            elif kind == 4:
+                guess = left + up - corner
+                pa, pb, pc = abs(guess - left), abs(guess - up), abs(guess - corner)
+                line[i] = (line[i] + (left if pa <= pb and pa <= pc else up if pb <= pc else corner)) & 255
+        previous = line
+        for x in range(width):
+            px = line[x * channels:(x + 1) * channels]
+            out += {1: lambda v: bytes((v[0], v[0], v[0], 255)), 2: lambda v: bytes((v[0], v[0], v[0], v[1])),
+                    3: lambda v: bytes((*v, 255)), 4: bytes}[channels](px)
+    return width, height, bytes(out)
+
+
+def same_picture(sent: bytes, original: bytes) -> str:
+    """Empty when `sent` shows the same picture as `original`; otherwise how not. A PNG is decoded here and compared
+    pixel by pixel; a JPEG is compared by its size and entropy-coded scan, which is identical exactly when a rewrite
+    kept the compressed picture (a lossless metadata rewrite does; a re-encode does not)."""
+    if original.startswith(b"\xff\xd8"):
+        if not sent.startswith(b"\xff\xd8"):
+            return f"not a JPEG any more (starts {sent[:8]!r})"
+        w1, h1, a = jpeg_frame(original)
+        w2, h2, b = jpeg_frame(sent)
+        if (w1, h1) != (w2, h2):
+            return f"{w2}x{h2}, not {w1}x{h1}"
+        return "" if a == b else f"re-encoded: its compressed picture differs ({len(b)} B of scan, not {len(a)} B)"
+    try:
+        w1, h1, a = png_pixels(original)
+        w2, h2, b = png_pixels(sent)
+    except Fail as failure:
+        return str(failure)
+    if (w1, h1) != (w2, h2):
+        return f"{w2}x{h2}, not {w1}x{h1}"
+    differing = sum(1 for i in range(0, len(a), 4) if a[i:i + 4] != b[i:i + 4])
+    return f"{differing} of {w1 * h1} pixels differ" if differing else ""
+
+
 # MARK: Window
 
 
@@ -321,10 +734,14 @@ def open_action(node: Dict[str, Any]) -> Optional[str]:
     return None
 
 
-def press_named_action(t: Row, app: kit.App, name: str, what: str, timeout: float = 60) -> str:
-    """Performs the first element's action called `name` (a button titled so, or a custom action of that name)."""
+def press_named_action(t: Row, app: kit.App, name: str, what: str, timeout: float = 60,
+                       within: Optional[str] = None) -> str:
+    """Performs the first element's action called `name` (a button titled so, or a custom action of that name), only
+    among the element at path `within` and its children when given."""
     def target() -> Optional[tuple]:
         for node in app.tree():
+            if within and node["path"] != within and not node["path"].startswith(within + "/"):
+                continue
             if node["role"] == "AXButton" and name in (node.get("title"), node.get("description")):
                 return node["path"], "AXPress"
             for raw in node.get("actions", []) or []:
@@ -360,6 +777,122 @@ def after_send_as_file(t: Row, app: kit.App, nio: NioPeer, bob: matrix.User, ali
             f"{own[-3:]}; the app's error and fault log entries {errors[-6:]}")
 
 
+MediaSends_pasted = "Pasted Text.txt"  # the name the app gives text it sends as a file (MediaSends.pastedTextName)
+
+
+def attach(t: Row, app: kit.App, item: str, name: str) -> None:
+    """Opens the composer's Add menu and picks `item` (Photos… or Files…); the suite's chooser answers with the file
+    the row put there, which must then show as an attachment chip. Add's press returns AXError -25204 while its menu
+    tracks, so that answer is not a failure; the menu's item is pressed by its own path."""
+    app.ax("press", "role=AXButton;exact=Add", check=False)
+    try:
+        menu_item = t.wait(f"the Add menu's {item} item", lambda: app.find(role="AXMenuItem", exact=item), 20)
+    except Fail:
+        # The menu of the previous attachment can still be closing; the second press opens it again.
+        t.note(f"Add's menu showed no {item} within 20 s; pressed Add once more")
+        app.ax("press", "role=AXButton;exact=Add", check=False)
+        menu_item = t.wait(f"the Add menu's {item} item (second press)", lambda: app.find(role="AXMenuItem", exact=item), 30)
+    pressed = app.ax("press", f"path={menu_item['path']}", check=False)
+    try:
+        t.wait(f"the attachment chip of “{name}” (an element naming it, or its Remove button)",
+               lambda: app.find(label=name) or app.find(role="AXButton", label="Remove"), 60)
+    except Fail as failure:
+        tree = keep_tree(t, app, f"after-add-{item.rstrip('…').lower()}")
+        menus = [f"{n['role']} {n.get('title') or n.get('description')}" for n in tree
+                 if n["role"] in ("AXMenu", "AXMenuItem", "AXSheet")]
+        raise Fail(f"{failure}; pressing {menu_item['path']} {item} answered “{(pressed.stdout + pressed.stderr).strip()[:120]}” "
+                   f"(exit {pressed.returncode}); the window now holds {menus or 'no menu or sheet'}") from None
+
+
+def check_sent(t: Row, app: kit.App, nio: NioPeer, bob: matrix.User, alice: matrix.User, room: str, body: str,
+               original: bytes, expect: str, problems: List[str]) -> Optional[str]:
+    """Judges the Mac's message named `body` from outside. Always: nio decrypts the event, the server holds only
+    m.room.encrypted with no trace of the name, the `file` is an EncryptedFile served as bytes that differ from
+    `original` and decrypt (nio) under its hash, and a thumbnail is encrypted too. `expect` "file": the decrypted
+    bytes equal `original` exactly, a planted location included. `expect` "picture": the decrypted picture shows the
+    same pixels at the same size and carries no trace of the planted location, nor does its thumbnail; which other
+    planted tags survive is a note. Adds what is wrong to `problems`; returns the file key for the log check."""
+    try:
+        got = nio.wait_message(t, room, lambda m: m.get("sender") == alice.user_id and m.get("decrypted")
+                               and m.get("body") == body, f"bob's nio to decrypt the Mac's “{body}”", 180)
+    except Fail as failure:
+        problems.append(f"Mac -> nio: {failure}; {after_send_as_file(t, app, nio, bob, alice, room)}")
+        return None
+    content = got.get("source", {}).get("content", {})
+    msgtype = content.get("msgtype")
+    event = next((e for e in events_of(bob, room, alice.user_id) if e.get("event_id") == got.get("event_id")), {})
+    found = [f"{msgtype} {got.get('event_id')} “{body}”"]
+    if event.get("type") != "m.room.encrypted" or body in json.dumps(event):
+        problems.append(f"Mac -> nio: the server holds “{body}” as {event.get('type')}, not only ciphertext")
+    else:
+        found.append("the server holds m.room.encrypted with no trace of its name")
+    problems.extend(f"Mac -> nio: “{body}”: {p}" for p in encrypted_file_problems("file", content.get("file")))
+    if "url" in content:
+        problems.append(f"Mac -> nio: “{body}” also carries a plain url {content['url']}")
+    encrypted = content.get("file") if isinstance(content.get("file"), dict) else {}
+    if encrypted.get("url"):
+        served = download(bob, encrypted["url"])
+        if served == original or original[:64] in served:
+            problems.append(f"Mac -> nio: the server serves “{body}” in clear")
+        else:
+            plain = nio_decrypt(served, encrypted)
+            (t.folder / f"received-{body}").write_bytes(plain)
+            if expect == "file":
+                if plain == original:
+                    found.append(f"the server serves {len(served)} B of ciphertext that nio decrypts to the original, "
+                                 f"byte for byte" + (" (its planted location kept, as a file must)"
+                                                     if location_traces(original) else ""))
+                else:
+                    problems.append(f"Mac -> nio: “{body}”, sent as a file, decrypts to {len(plain)} B that differ from "
+                                    f"the {len(original)} B original (kept as received-{body})")
+            else:
+                if original[4:12] in (b"ftypheic", b"ftypheix", b"ftypmif1"):
+                    differs = same_picture(sips_pixels(t, plain, body), sips_pixels(t, original, body))
+                    differs = differs and f"{differs} (both decoded by sips)"
+                else:
+                    differs = same_picture(plain, original)
+                left = location_traces(plain)
+                read = exiftool_location(t, plain, body)
+                if read:
+                    left.append(f"exiftool reads {read}")
+                if differs:
+                    problems.append(f"Mac -> nio: “{body}” decrypts to a picture that is not the original: {differs}")
+                if left:
+                    problems.append(f"Mac -> nio: LOCATION LEFT in the picture “{body}” nio decrypted: {left} "
+                                    f"(kept as received-{body})")
+                if not differs and not left:
+                    found.append(f"nio decrypts {len(served)} B of ciphertext to {len(plain)} B (the original "
+                                 f"{len(original)} B) that show the same picture and carry no trace of the planted "
+                                 f"position or place" + ("" if read is not None else " (exiftool absent: the row's "
+                                                         "own scan alone)"))
+                found.append(f"note, its other tags: {exiftool_tags(t, plain, body) if EXIFTOOL else kept_tags(plain)}")
+    info = content.get("info", {})
+    if "thumbnail_url" in info:
+        problems.append(f"Mac -> nio: the thumbnail of “{body}” is in clear ({info['thumbnail_url']})")
+    if "thumbnail_file" in info:
+        problems.extend(f"Mac -> nio: “{body}” thumbnail: {p}"
+                        for p in encrypted_file_problems("thumbnail_file", info["thumbnail_file"]))
+        served = download(bob, info["thumbnail_file"].get("url", ""))
+        thumb = nio_decrypt(served, info["thumbnail_file"])
+        (t.folder / f"received-thumbnail-{body}").write_bytes(thumb)
+        left = location_traces(thumb)
+        read = exiftool_location(t, thumb, f"thumbnail-{body}")
+        if read:
+            left.append(f"exiftool reads {read}")
+        if is_picture(served) or not is_picture(thumb):
+            problems.append(f"Mac -> nio: the thumbnail of “{body}” is served as a picture, or decrypts to none")
+        elif left:
+            problems.append(f"Mac -> nio: LOCATION LEFT in the thumbnail of “{body}”: {left} "
+                            f"(kept as received-thumbnail-{body})")
+        else:
+            found.append(f"its thumbnail is encrypted ({len(served)} B served) and decrypts to a picture with no trace "
+                         f"of the location")
+    elif expect == "picture":
+        found.append("it carries no thumbnail")
+    t.note("Mac -> nio: " + "; ".join(found))
+    return encrypted.get("key", {}).get("k")
+
+
 # MARK: The row
 
 
@@ -385,7 +918,20 @@ def c3(t: Row) -> None:
     # Text too long for one event (tuwunel refuses a PDU over 65535 bytes), which the app sends as a file.
     long_text = "\n".join(f"line {i} of the long note {secrets.token_hex(12)}" for i in range(1500))
 
-    app = t.launch(agent=False)
+    my_picture = folder / f"mac-picture-{tag}.png"
+    my_picture.write_bytes(png(1280, 960, secrets.token_bytes(3), exif=exif_block(), xmp=xmp_packet()))
+    my_photo = folder / f"mac-photo-{tag}.jpg"
+    my_photo.write_bytes(jpeg(1280, 960, secrets.token_bytes(2), exif=exif_block(), xmp=xmp_packet(), iptc=iptc_block()))
+    my_heic = folder / f"mac-iphone-{tag}.heic"
+    plain_png = folder / f"heic-source-{tag}.png"
+    plain_png.write_bytes(png(1280, 960, secrets.token_bytes(3)))
+    heic_problem = heic(t, plain_png, my_heic)
+    my_photo_as_file = folder / f"mac-photo-as-file-{tag}.jpg"
+    my_photo_as_file.write_bytes(my_photo.read_bytes())
+    my_file = folder / f"mac-notes-{tag}.txt"
+    my_file.write_bytes(f"notes from the Mac {secrets.token_hex(16)}\n".encode() * 64)
+
+    app = t.launch(agent=False, extra_env=t.choose_files())
     problems: List[str] = []
     device = steps.sign_in(t, app, server, alice)
     t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
@@ -458,6 +1004,22 @@ def c3(t: Row) -> None:
     else:
         t.note("nothing under the app's data root holds plaintext of nio's picture, thumbnail or file")
 
+    # nio -> Mac: Save to File… on each received attachment writes the decrypted original where the save asks
+    # (the suite's chooser folder stands in for the save panel).
+    chooser = Path(t.choose_files()["FABRIC_SUITE_CHOOSE"])
+    for path, words in ((peer_file, ("File:", peer_file.name)), (peer_picture, ("Photo",))):
+        cell = (message_cells(app, sender, *words) or [{}])[0]
+        try:
+            how = press_named_action(t, app, "Save to File…", f"the Save to File… action of “{cell.get('description')}”",
+                                     30, within=cell.get("path"))
+            saved = t.wait(f"the saved “{path.name}” in {chooser}",
+                           lambda: files_holding(chooser, {"original": sha(path.read_bytes())})["original"], 90)
+            t.note(f"nio -> Mac: {how}: the app saved {Path(saved[0]).name}, the original bytes nio sent (sha256 equal)")
+        except Fail as failure:
+            others = sorted(p.name for p in chooser.iterdir()) if chooser.exists() else []
+            problems.append(f"nio -> Mac: Save to File… on “{cell.get('description')}”: {failure} (the folder holds "
+                            f"{others})")
+
     # Mac -> nio, first a short text: the control for the file below (the room key reaching nio at all).
     control = f"before the file {secrets.token_hex(4)}"
     app.set("role=AXTextArea;label=Message", control)
@@ -474,45 +1036,35 @@ def c3(t: Row) -> None:
     app.press("role=AXButton;exact=Send")
     how = press_named_action(t, app, "Send as File", "the refused message's Send as File", 90)
     t.note(f"the {len(long_text)} character text was refused as too long; {how}")
-    original = long_text.encode()
-    try:
-        got = nio.wait_message(t, room, lambda m: m.get("source", {}).get("content", {}).get("msgtype") == "m.file"
-                               and m.get("sender") == alice.user_id, "bob's nio to decrypt the Mac's file message", 120)
-    except Fail as failure:
-        raise Fail("; ".join(problems + [f"Mac -> nio: {failure}; {after_send_as_file(t, app, nio, bob, alice, room)}"])) from None
-    content = got.get("source", {}).get("content", {})
-    event = next((e for e in events_of(bob, room, alice.user_id) if e.get("event_id") == got.get("event_id")), {})
-    found = [f"event {got.get('event_id')} “{content.get('body')}”"]
-    if event.get("type") != "m.room.encrypted" or content.get("body", "?") in json.dumps(event):
-        problems.append(f"Mac -> nio: the server holds the Mac's file message as {event.get('type')}, not only ciphertext")
-    else:
-        found.append("the server holds it as m.room.encrypted with no trace of its name")
-    if not got.get("decrypted"):
-        problems.append("Mac -> nio: nio did not decrypt the Mac's file message")
-    problems += [f"Mac -> nio: {p}" for p in encrypted_file_problems("file", content.get("file"))]
-    if "url" in content:
-        problems.append(f"Mac -> nio: the file message also carries a plain url {content['url']}")
-    if isinstance(content.get("file"), dict) and content["file"].get("url"):
-        served = download(bob, content["file"]["url"])
-        if served == original or original[:64] in served:
-            problems.append("Mac -> nio: the server serves the Mac's file in clear")
-        else:
-            plain = nio_decrypt(served, content["file"])
-            if plain != original:
-                problems.append(f"Mac -> nio: nio decrypted the Mac's file to {len(plain)} B that differ from the "
-                                f"{len(original)} B text")
-            else:
-                found.append(f"the server serves {len(served)} B of ciphertext that nio decrypts to the original text")
-    info = content.get("info", {})
-    if "thumbnail_url" in info:
-        problems.append(f"Mac -> nio: the file's thumbnail is in clear ({info['thumbnail_url']})")
-    t.note("Mac -> nio: " + "; ".join(found))
-    t.note("Mac -> nio for a picture and a chosen file is not checked: the composer takes files only from the system "
-           "open panel, and the suite bundle offers no other way in yet (with branch suite-seams)")
+    sent_keys = [check_sent(t, app, nio, bob, alice, room, MediaSends_pasted, long_text.encode(), "file", problems)]
+
+    # Mac -> nio: pictures carrying a planted location (a PNG with an eXIf chunk, a JPEG with an APP1 Exif block, as a
+    # phone writes one) through Add › Photos…, the same JPEG and a text file through Add › Files…, each answered by the
+    # suite's chooser (FABRIC_SUITE_CHOOSE) instead of a panel.
+    # A picture chosen through Photos… or Files… goes out as a picture with its location removed (the lead's ruling,
+    # 2026-11-13): Files… is judged as a picture. The original bytes, location and all, may leave only by an explicit
+    # Send as File choice on the attachment, which exists today only for long pasted text.
+    sends = [(my_picture, "Photos…", "picture"), (my_photo, "Photos…", "picture")]
+    sends += [(my_heic, "Photos…", "picture")] if heic_problem is None else []
+    sends += [(my_photo_as_file, "Files…", "picture"), (my_file, "Files…", "file")]
+    for path, item, expect in sends:
+        t.choose_files(path)
+        try:
+            attach(t, app, item, path.name)
+            app.press("role=AXButton;exact=Send")
+        except Fail as failure:
+            problems.append(f"Mac -> nio: Add › {item} with “{path.name}” chosen: {failure}")
+            continue
+        sent_keys.append(check_sent(t, app, nio, bob, alice, room, path.name, path.read_bytes(), expect, problems))
+    sent_keys = [k for k in sent_keys if k]
+    t.note("waiting: the original bytes of a picture, location and all, through an explicit Send as File choice on the "
+           "attachment (it exists today only for long pasted text)")
+    if heic_problem:
+        t.note(f"not checked: a HEIC picture ({heic_problem})")
 
     entries = t.log(f"processID == {app.pid}")
     secrets_seen = [alice.password, long_text[:40], peer_file.read_text()[:40],
-                    uploads[peer_file]["key"]["k"], content.get("file", {}).get("key", {}).get("k", "?" * 40)]
+                    uploads[peer_file]["key"]["k"], my_file.read_text()[:40], *sent_keys]
     leaks = [f"[{e.get('category')}] {e.get('eventMessage', '')[:160]}" for e in entries
              if any(w and w in e.get("eventMessage", "") for w in secrets_seen)]
     if leaks:
@@ -520,4 +1072,5 @@ def c3(t: Row) -> None:
     else:
         t.note(f"none of the app's {len(entries)} unified log entries since launch holds alice's password, the files' "
                f"contents or an attachment key")
+    problems.sort(key=lambda p: 0 if "LOCATION LEFT" in p else 1)
     t.check(not problems, "; ".join(problems))

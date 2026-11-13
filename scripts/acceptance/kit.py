@@ -241,7 +241,8 @@ class RowPlace:
             if not announced and time.monotonic() - started > 6:
                 print(f"  waiting for a row place ({self.job}; at most {row_cap()} rows run at once on this Mac)", flush=True)
                 announced = True
-            time.sleep(1)
+            # The limiter admits a free place at once: look again soon, then once a second while the place is taken.
+            time.sleep(0.2 if time.monotonic() - started < 10 else 1)
         waited = time.monotonic() - started
         print(f"  row place {self.job} after {waited:.0f} s", flush=True)
         if waited >= 10:
@@ -928,19 +929,22 @@ class App:
         backend answers the command."""
         return self.row.driver == backends.IN_APP and self.socket is not None and command in backends.IN_APP_COMMANDS
 
-    def ax(self, *arguments: str, check: bool = True, backend: Optional[str] = None) -> subprocess.CompletedProcess:
-        """Runs `axdrive <command> <pid> ...` on the row's backend (`backend` forces one)."""
+    def ax(self, *arguments: str, check: bool = True, backend: Optional[str] = None,
+           quick: bool = False) -> subprocess.CompletedProcess:
+        """Runs `axdrive <command> <pid> ...` on the row's backend (`backend` forces one). `quick`: one call into the app
+        may take one second and nothing is asked again, for a look at a process that may be ending."""
         inside = self.in_app(arguments[0]) if backend is None else (backend == backends.IN_APP and self.socket is not None)
         prefix = ["--in-app", str(self.socket)] if inside else []
         command = [str(AXDRIVE), *prefix, arguments[0], str(self.pid), *arguments[1:]]
         started = time.monotonic()
-        result = run(command, check=False, timeout=60)
+        env = dict(os.environ, AXDRIVE_TIMEOUT="1") if quick else None
+        result = run(command, check=False, timeout=60, env=env)
         if os.environ.get("AXDRIVE_TIMING"):
             # One line per driver call (command, seconds, status), to see what share of a row the driver takes.
             with open(os.environ["AXDRIVE_TIMING"], "a") as log:
                 log.write(f"{self.row.id}\t{arguments[0]}\t{time.monotonic() - started:.3f}\t{result.returncode}\n")
         # Status 5: the app was too busy to answer Accessibility in time; ask again rather than fail the row on load.
-        for _ in range(3):
+        for _ in range(0 if quick else 3):
             if result.returncode != 5:
                 break
             time.sleep(1)
@@ -1061,7 +1065,7 @@ class App:
         return found
 
     def find(self, role: Optional[str] = None, label: Optional[str] = None, subrole: Optional[str] = None,
-             exact: Optional[str] = None, within: Optional[str] = None) -> Optional[Dict[str, Any]]:
+             exact: Optional[str] = None, within: Optional[str] = None, quick: bool = False) -> Optional[Dict[str, Any]]:
         """The first element of the windows, in the tree's order, with that role and subrole, whose title or description
         is `exact`, and with `label` in its title, description, value, placeholder or identifier (ignoring case); only
         below the path `within` when given. The outside driver searches itself and stops at the match."""
@@ -1071,7 +1075,7 @@ class App:
             self.before_read()
             query = ";".join(f"{key}={value}" for key, value in given)
             check = self.row.driver_check
-            read = lambda: self.ax("find", query, check=False)  # noqa: E731
+            read = lambda: self.ax("find", query, check=False, quick=quick)  # noqa: E731
             result, wanted = check.bracket(self, read) if check else (read(), None)
             lines = [line for line in result.stdout.splitlines() if line.startswith("{")]
             node = json.loads(lines[0]) if result.returncode == 0 and lines else None
@@ -1104,6 +1108,35 @@ class App:
     def alive(self) -> bool:
         return alive(self.pid)
 
+    # Ending or stopping the app on purpose: the one way a row signals a process. A rows file never calls os.kill, a
+    # signal function, pkill or killall, or imports _send (run.py refuses such a file, `rows_rules`).
+
+    def signal(self, sig: int) -> None:
+        """Sends `sig` to this app: only a process the row launched (`t.launch`) that still runs the row's own bundle,
+        through the runner's one signal call (`_send`, which checks the pid again). Anything else raises SignalRefused
+        and sends nothing. A process that already ended is not an error."""
+        mine = any(app is self for app in getattr(self.row, "apps", []))
+        bundle = os.path.realpath(self.row.bundle) + "/"
+        if not mine or not valid_pid(self.pid) or not executable(self.pid).startswith(bundle):
+            raise SignalRefused(f"refusing to signal pid {self.pid!r}: not a running app this row launched from {bundle}")
+        try:
+            _send(self.pid, sig)
+        except ProcessLookupError:
+            pass
+
+    def kill(self, timeout: float = 30) -> None:
+        """Ends the app at once, as `kill -9` does (SIGKILL: no clean-up of its own runs), and waits until it is gone."""
+        self.signal(signal.SIGKILL)
+        self.row.wait(f"the app (pid {self.pid}) to end after kill -9", lambda: not running(self.pid), timeout)
+
+    def freeze(self) -> None:
+        """Stops the app where it is (SIGSTOP), as a hung process: it answers nothing until `resume`."""
+        self.signal(signal.SIGSTOP)
+
+    def resume(self) -> None:
+        """Lets a frozen app run on (SIGCONT)."""
+        self.signal(signal.SIGCONT)
+
     def quit(self, timeout: float = 20) -> float:
         """Quits through the app's own Quit menu item; returns the seconds until the process ended. When the app first
         asks whether to quit (it may when quitting would stop notifications that arrive while it is open), the step
@@ -1114,7 +1147,9 @@ class App:
         deadline = time.monotonic() + timeout
         answered = False
         while self.alive():
-            if not answered and self.find(role="AXButton", exact="Quit Anyway"):
+            # An ending app answers no Accessibility call: look only while it runs, and with a one-second timeout, so a
+            # look that meets the end costs a second, not the driver's whole patience (7 s measured).
+            if not answered and self.alive() and self.find(role="AXButton", exact="Quit Anyway", quick=True):
                 tree = self.tree()
                 sheet = next((n["path"] for n in tree if n["role"] == "AXSheet"), "-")
                 words = [n["value"] for n in tree if n["path"].startswith(sheet + "/") and n["role"] == "AXStaticText"
