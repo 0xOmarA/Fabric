@@ -221,7 +221,7 @@ enum GuestGateSteps {
     static func marker(of world: GuestWorld) -> RequestPattern {
         let unreserved = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
         let user = world.guest.userId.rawValue.addingPercentEncoding(withAllowedCharacters: unreserved) ?? world.guest.userId.rawValue
-        return RequestPattern(.put, pathPrefix: "/_matrix/client/v3/user/\(user)/account_data/app.fabric.rollback_marker.")
+        return RequestPattern(.put, pathPrefix: "/_matrix/client/v3/user/\(user)/account_data/app.fabric.rollback_markers")
     }
 
     /// The paths of `requests` that read or write account data.
@@ -246,7 +246,7 @@ enum GuestGateSteps {
     /// Each request of the guest's device to its rollback marker from exchange `start` on, with its answer's status.
     static func markerExchanges(of world: GuestWorld, from start: Int) -> [GuestMarkerExchange] {
         world.server.exchanges.dropFirst(start).filter { exchange in
-            exchange.request.path.contains("/account_data/app.fabric.rollback_marker.") && world.isGuestDevice(exchange.request)
+            exchange.request.path.contains("/account_data/app.fabric.rollback_markers") && world.isGuestDevice(exchange.request)
         }.map { exchange in
             GuestMarkerExchange(method: exchange.request.method, status: answeredStatus(of: exchange.disposition))
         }
@@ -256,7 +256,7 @@ enum GuestGateSteps {
     /// never answered.
     static func markerWrites(of world: GuestWorld, from start: Int) -> [Int?] {
         world.server.exchanges.dropFirst(start).filter { exchange in
-            exchange.request.method == .put && exchange.request.path.contains("/account_data/app.fabric.rollback_marker.") && world.isGuestDevice(exchange.request)
+            exchange.request.method == .put && exchange.request.path.contains("/account_data/app.fabric.rollback_markers") && world.isGuestDevice(exchange.request)
         }.map { exchange in answeredStatus(of: exchange.disposition) }
     }
 

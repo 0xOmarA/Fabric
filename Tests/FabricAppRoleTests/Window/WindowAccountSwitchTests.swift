@@ -383,7 +383,7 @@ struct WindowAccountSwitchTests {
         let open = try await Self.launch { scene, second in
             let agent = try await AccountRegistry.open(scene.paths, writer: .agent, profile: .host, signals: LocalOnlySignals())
             try await agent.storeLock(AccountLock(reason: UserText("Locked while you were away")), for: second.key)
-            let marker = AppScene.rollbackMarkerPrefix + second.deviceId.rawValue
+            let marker = AppScene.rollbackMarkerPrefix
             for method in [HTTPMethod.get, .put] {
                 scene.transport.answer(method, pathPrefix: marker, status: 401, body: AccountRestrictionCompositionTests.lockedBody)
             }

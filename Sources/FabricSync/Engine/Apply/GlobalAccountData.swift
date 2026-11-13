@@ -13,7 +13,8 @@ package import FabricWork
 /// recomputed; `m.ignored_user_list` replaces `ignored_user`, marks the rooms whose display depends on its changed
 /// users, and queues `sync.refreshRoomState` for the rooms shared with an unignored user (DC 9.9); `m.invite_permission_config`
 /// marks every invited room when it turns the blocking of invitations on or off, since `InviteVisibility` hides or
-/// shows all of them (DC 9.2). An event that does not decode is skipped: without a type it has no key.
+/// shows all of them (DC 9.2). The rollback markers' documents go to `RollbackMarkerSync`. An event that does not
+/// decode is skipped: without a type it has no key.
 package enum GlobalAccountData {
     /// Writes `events` in order (push rules first, as the normaliser ordered them); the refreshes an unignore asks
     /// for are created through `creator` under `trace`, the response's.
@@ -32,7 +33,7 @@ package enum GlobalAccountData {
             switch type {
             case AccountDataNames.direct: try DirectEntries.replace(with: event.content, in: &txn)
             case AccountDataNames.ignoredUsers: try IgnoredUserList.replace(with: event.content, creator: creator, trace: trace, in: &txn)
-            default: break
+            default: try RollbackMarkerSync.received(type: type, content: event.content, creator: creator, trace: trace, in: &txn)
             }
         }
     }

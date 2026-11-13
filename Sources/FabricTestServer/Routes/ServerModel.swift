@@ -460,6 +460,11 @@ package final class ServerModel: Sendable {
             route("model.keys", .post, exact: client + "keys/signatures/upload") { state, request, device, _ throws(ModelRefusal) in
                 .answer(.response(try state.uploadSignatures(request, by: try device())))
             },
+            route("model.devices", .get, exact: client + "devices") { state, _, device, _ throws(ModelRefusal) in
+                let user = try device().user
+                let listed = state.devices.filter { $0.user == user }.map { JSONValue.object(["device_id": .string($0.device)]) }
+                return .answer(.response(.ok(["devices": .array(listed)])))
+            },
             route("model.keys", .post, exact: client + "keys/claim") { state, request, device, _ throws(ModelRefusal) in
                 _ = try device()
                 return .answer(.response(try state.claimKeys(request)))

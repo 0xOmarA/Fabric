@@ -230,6 +230,7 @@ final class AppScene {
     /// one; every other request is held until the test answers it.
     nonisolated static let backgroundAnswers: [SceneAnswer] = [
         .accountData(.read, prefix: rollbackMarkerPrefix), .accountData(.write, prefix: rollbackMarkerPrefix),
+        SceneAnswer(.get, path: "/_matrix/client/v3/devices", status: 200, body: #"{"devices":[]}"#),
         SceneAnswer(.post, path: "/_matrix/client/v3/keys/upload", status: 200, body: #"{"one_time_key_counts":{"signed_curve25519":50}}"#),
         .unavailable(.get, path: "/_matrix/client/versions"), .unavailable(.get, path: "/_matrix/client/v3/capabilities"),
         .unavailable(.get, path: "/_matrix/client/v1/media/config"), .unavailable(.get, path: "/_matrix/client/v1/auth_metadata"),
@@ -241,8 +242,9 @@ final class AppScene {
         .unavailable(.get, path: "/_matrix/client/v3/account/3pid"),
     ]
 
-    /// The path every request for this device's rollback marker (`app.fabric.rollback_marker.<device>`) starts with.
-    nonisolated static let rollbackMarkerPrefix = "/_matrix/client/v3/user/\(me.rawValue)/account_data/app.fabric.rollback_marker."
+    /// The path of the account's one rollback-marker document (`app.fabric.rollback_markers`), which every device's
+    /// marker request reads or writes.
+    nonisolated static let rollbackMarkerPrefix = "/_matrix/client/v3/user/\(me.rawValue)/account_data/app.fabric.rollback_markers"
 
     /// The external waits the scene's scripted doubles end only when the test acts: the quit decision and the
     /// authentication stages the window's sheets wait for, the browser sheet, and the Mac's time-zone changes.

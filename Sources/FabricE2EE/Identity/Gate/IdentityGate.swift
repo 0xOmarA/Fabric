@@ -1,4 +1,6 @@
 internal import FabricCore
+package import FabricJSON
+internal import FabricProtocol
 package import FabricStore
 package import FabricWork
 internal import os
@@ -90,6 +92,26 @@ package struct IdentityGate: Sendable {
         case .bound(let binding): return binding.gate
         case .unbound: throw .constraint(ConstraintName(kind: .storeInvariant, detail: "identity_binding has no row"))
         }
+    }
+
+    /// Sync delivered `content` as `app.fabric.rollback_markers` (`RollbackMarkerDocument`): when the gate is confirmed
+    /// from the server marker and this device's key is missing, another device's write landed on a copy read before
+    /// this device's and dropped it (account data has no compare-and-set). The confirmation runs again, without making
+    /// the gate pending, so it merges this device's key back onto the latest copy and reads it back; nothing else is
+    /// written. Returns the confirmation it started, `nil` when the key is there or the gate is not confirmed from the
+    /// server marker (a pending gate's confirmation is already running; a guest has no marker).
+    package func syncedMarkers(_ content: JSONObject, in txn: inout WriteTransaction) throws(StoreFailure) -> IntentID? {
+        guard case .bound(let binding) = try IdentityBindingStore.binding(in: txn), binding.gate == .confirmed,
+            binding.basis == .serverMarker, let device = try IdentityBindingStore.device(in: txn)
+        else {
+            return nil
+        }
+        guard case .absent = RollbackMarkerDocument.entry(of: device.rawValue, in: content) else {
+            return nil
+        }
+        let confirmation = try startConfirmation(in: &txn)
+        Log.identity.notice("this device's rollback marker is missing from the synced copy; writing it again")
+        return confirmation
     }
 
     /// Creates the confirmation intent unless one is live, and returns the live one.
