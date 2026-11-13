@@ -18,7 +18,8 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ReactWithTheMouseCapabilityTests {
-    /// Clicks the `index`th emoji the open picker of `app`'s window shows, through the window's hit test: the grid takes a
+    /// Clicks the `index`th emoji the open picker of `app`'s window shows at the centre of its Accessibility frame, where
+    /// an assistive application or the real-click driver aims, through the window's hit test: the grid takes a
     /// press and chooses on release. Returns the emoji's key and what the hit test found there.
     static func clickEmoji(at index: Int, in app: CapabilityApp) throws -> (key: String, hit: String) {
         let window = try #require(app.window.window)
@@ -27,7 +28,7 @@ struct ReactWithTheMouseCapabilityTests {
         let grid = picker.view.grid
         let cells = (grid.accessibilityChildren() ?? []).compactMap { $0 as? EmojiCellElement }
         let cell = try #require(cells.dropFirst(index).first, "the picker shows \(cells.count) emoji")
-        let frame = grid.convert(cell.accessibilityFrameInParentSpace(), to: nil)
+        let frame = window.convertFromScreen(cell.accessibilityFrame())
         let point = NSPoint(x: frame.midX, y: frame.midY)
         let key = try #require(grid.sections.flatMap(\.emoji).dropFirst(index).first).key
         let hit = try #require(window.contentView?.hitTest(point), "the window hits nothing under the emoji")
