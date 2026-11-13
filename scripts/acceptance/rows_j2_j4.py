@@ -72,8 +72,13 @@ class RecordingProxy:
 
             do_GET = do_POST = do_PUT = do_DELETE = do_OPTIONS = do_HEAD = forward
 
-        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", port), Handler)
-        self.server.daemon_threads = True
+        class Server(http.server.ThreadingHTTPServer):
+            daemon_threads = True
+
+            def handle_error(self, request: Any, client_address: Any) -> None:
+                return  # a client that drops its connection (the app quitting) is not news
+
+        self.server = Server(("127.0.0.1", port), Handler)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 
     def forward(self, handler: http.server.BaseHTTPRequestHandler) -> None:
