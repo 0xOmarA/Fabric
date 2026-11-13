@@ -22,8 +22,9 @@ extension MainWindowController {
         let ui = session.ui
         tasks.spawn { [weak self] in
             switch await inviter.invite(user, to: room) {
-            case .invited, .alreadyMember: break
+            case .invited, .invitedByEmail, .alreadyMember: break
             case .failed(let failure): ui.inform(RoomAdminCopy.failure(failure), on: self?.window)
+            case .notInvitedByEmail(let refusal): ui.inform(RoomCopy.emailRefusal(refusal), on: self?.window)
             }
         }
     }
