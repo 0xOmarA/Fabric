@@ -19,7 +19,8 @@ internal import Foundation
 /// | `windows` | the app's own windows as JSON lines (owner pid and name, layer, bounds, titles); other processes' windows are the outside backend's |
 /// | `attention <pid> [attended\|idle]` | in-app only: switches the stand-in of a copy started with `FABRIC_SUITE_ATTENTION` to the value and prints what it does now (`SuiteAttention`); refuses (64) in a copy started without it |
 ///
-/// Exit statuses: 0 done, 2 no windows, 3 no match, 4 the action failed, 64 bad arguments or another process's pid.
+/// Exit statuses: 0 done, 2 no windows, 3 no match, 4 the action failed, 6 the element to press is not enabled (a press on
+/// it would act on nothing), 64 bad arguments or another process's pid.
 @MainActor
 package enum SuiteDriverCommands {
     /// The answer to one request.
@@ -363,6 +364,9 @@ package enum SuiteDriverCommands {
         let element = node.element
         switch command {
         case "press":
+            if let refusal = pressRefusal(of: element, query: query) {
+                return Outcome(answer: refusal, then: nil)
+            }
             return later("press", element, "AXPress")
         case "action":
             guard let name = arguments.first else { return usage(command) }
@@ -386,6 +390,16 @@ package enum SuiteDriverCommands {
             }
             return Outcome(answer: table.set("AXSelectedRows", to: [row.object]) ? .done("select: ok\n") : unsupported("select"), then: nil)
         }
+    }
+
+    /// The refusal of a press on `element`, the match of `query`, when it is not enabled (status 6, as the outside driver
+    /// answers): a press on it would act on nothing while the answer read like one that acted. Nil when it is enabled.
+    package static func pressRefusal(of element: AccessibilityElement, query: String) -> Answer? {
+        guard !element.enabled else {
+            return nil
+        }
+        let name = element.title.isEmpty ? element.label : element.title
+        return .failed(6, "press refused: the \(element.role) “\(name)” that \(query) matches is not enabled")
     }
 
     /// Sets the value of `element` to `text` as a client does. A set sent from inside the app reaches AppKit as the

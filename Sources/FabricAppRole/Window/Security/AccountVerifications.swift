@@ -52,6 +52,8 @@ package final class AccountVerifications {
     package private(set) var reads = 0
     /// The watch.
     private let tasks: ModelTasks
+    /// The cancels of closed flows still being recorded, which a quit waits for (`cancelsRecorded()`).
+    private let cancels: ModelTasks
     /// The account's own user, whose other devices this device's own requests go to.
     private let ownUser: UserId?
     /// Whether the first read after `start` was taken: requests to the own devices still open then were left by an earlier
@@ -75,6 +77,7 @@ package final class AccountVerifications {
         ownUser: UserId? = nil
     ) {
         tasks = ModelTasks(census: feed.census)
+        cancels = ModelTasks(census: feed.census)
         self.ownUser = ownUser
         self.source = source
         self.feed = feed
@@ -111,6 +114,14 @@ package final class AccountVerifications {
     /// what they recorded once, instead of waiting for the one command it expects.
     package func settled() async {
         await tasks.settled()
+        await cancels.settled()
+    }
+
+    /// Returns once every cancel of a closed flow is recorded. A quit waits for it before the accounts yield, so a flow
+    /// whose sheet the quit closed is cancelled at the other device by whichever process owns the account next, even
+    /// though the app ends at once.
+    package func cancelsRecorded() async {
+        await cancels.settled()
     }
 
     /// The watch's tasks still running (tests check it returns to zero once stopped).
@@ -275,13 +286,25 @@ package final class AccountVerifications {
         }
     }
 
+    /// Withdraws the flow `id` the user turned away from before its sheet mattered (Skip on first run while its request
+    /// was being sent): cancelled at the other side when open, its sheet taken away, never shown again.
+    package func withdraw(_ id: FlowID) {
+        closed.insert(id)
+        cancelIfOpen(id)
+        if let current = shown, current.flowID == id {
+            shown = nil
+            dismiss(current)
+        }
+        presentNext()
+    }
+
     /// Cancels `id` at the other side (`m.user`) when the last read has it open.
     private func cancelIfOpen(_ id: FlowID) {
         guard flows[id]?.phase.isOpen == true else {
             return
         }
         let gateway = gateway
-        tasks.spawn {
+        cancels.spawn {
             if case .failed(let failure) = await gateway.submit(.cancel, to: id) {
                 Log.ui.error("a verification nobody sees could not be cancelled: \(cases: failure)")
             }

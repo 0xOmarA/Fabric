@@ -79,6 +79,17 @@ package final class TimelineTableView: NSTableView {
     // row views itself listed no children at all out of process. A message edited in place lists its editor among its
     // own parts (`TimelineRowView.inlineEditor`).
 
+    /// A secondary click the table keeps for itself (on a control in a row, such as a reaction pill, which the table
+    /// does not hand a right click, or a control-click) opens the context menu of the message under the pointer, as
+    /// one anywhere else on the message does.
+    package override func menu(for event: NSEvent) -> NSMenu? {
+        let index = row(at: convert(event.locationInWindow, from: nil))
+        guard index >= 0, let message = rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView else {
+            return super.menu(for: event)
+        }
+        return message.menu(for: event)
+    }
+
     /// Lets what floats over the rows follow them once they are tiled.
     package override func tile() {
         super.tile()

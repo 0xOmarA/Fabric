@@ -334,15 +334,16 @@ struct DesignSceneTests {
         #expect(run.value == expected)
     }
 
-    /// The healthy scene (quiet presenter, nothing failing) selects no health tier once it is renderable, so the check
-    /// above tells the composed state apart from the scene's normal one.
+    /// The healthy scene (quiet presenter, nothing failing, recovery set up through the app's own action) selects no
+    /// health tier once it is renderable, so the check above tells the composed state apart from the scene's normal one.
+    /// An account without recovery is not healthy: its window reminds it to set recovery up (3.20, `recoveryNotSetUp`).
     @Test
     func healthySceneShowsNoHealthLineOrBanner() async throws {
         // Arrange
         let presenter = DesignScenePresenter.quiet
 
         // Act
-        let run = try await DesignScene.run(cloning: .signedIn, presenter: presenter) { scene, corpus in
+        let run = try await DesignScene.run(cloning: .recoverySetUp, presenter: presenter) { scene, corpus in
             let session = corpus.session
             try await scene.waitForRenderable()
             return session.health.selection

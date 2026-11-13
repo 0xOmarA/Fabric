@@ -42,6 +42,8 @@
 //   axdrive drag <pid> <query> --from X,Y --to X,Y [--modifiers ...]
 //                                           left down at --from, dragged events, left up at --to, within the match
 //   axdrive pointer                         prints where the real pointer is (x y, top-left global coordinates)
+//   axdrive focused <pid>                   the element that has the keyboard in the app as a tree line (path "-"), with
+//                                           its selected text range; status 3 when nothing has it
 //   axdrive sounding <pid>                  prints yes or no: whether the process plays audio output now (CoreAudio)
 //   axdrive dock <app>                      the Dock's item of the application bundle <app> as a JSON line: title, badge
 //                                           (AXStatusLabel, empty when none) and whether it runs; exit 3 when the Dock
@@ -91,9 +93,11 @@
 // match, from 1). Each element's attributes come in one call, only those a command uses, and whole-tree commands keep
 // several reads in flight (AXDRIVE_LANES); AXDRIVE_STATS prints the calls a command made. AppKit answers a press or a
 // selection whose control goes away while it acts (an invitation's Accept) with kAXErrorFailure although it acted; that
-// answer is printed and is not a failure, since every row checks the outcome from an independent side. Exit status: 0
-// done, 2 no windows, 3 no match, 4 the action failed, 5 the app did not answer Accessibility in time (busy), 64 bad
-// arguments.
+// answer is printed and is not a failure, since every row checks the outcome from an independent side. A press on an
+// element that is not enabled is refused before anything is sent: AppKit would answer it with the same kAXErrorFailure
+// and do nothing, and the row would read a press that never acted as done. Exit status: 0 done, 2 no windows, 3 no
+// match, 4 the action failed, 5 the app did not answer Accessibility in time (busy), 6 the element to press is not
+// enabled, 64 bad arguments.
 import AppKit
 import ApplicationServices
 import CoreAudio
@@ -724,6 +728,16 @@ func find(_ pid: pid_t, _ source: String) -> AXUIElement {
     return hit.element
 }
 
+/// Ends with status 6 when `element`, the match of `query`, says it is not enabled: a press on it acts on nothing, and
+/// AppKit's answer to it reads like one that acted.
+func refuseUnlessEnabled(_ element: AXUIElement, _ query: String) {
+    guard text(element, kAXEnabledAttribute) == "0" else {
+        return
+    }
+    let name = [kAXTitleAttribute, kAXDescriptionAttribute].map { text(element, $0) }.first { !$0.isEmpty } ?? ""
+    fail(6, "press refused: the \(text(element, kAXRoleAttribute)) “\(name)” that \(query) matches is not enabled")
+}
+
 func report(_ result: AXError, _ what: String) -> Never {
     if result == .failure, ["press", "select"].contains(what) {
         print("\(what): answered kAXErrorFailure; the outcome is checked independently")
@@ -942,6 +956,7 @@ case "press", "action", "set", "focus", "insert", "select":
     let element = find(pid, arguments[2])
     switch command {
     case "press":
+        refuseUnlessEnabled(element, arguments[2])
         report(AXUIElementPerformAction(element, kAXPressAction as CFString), "press")
     case "action":
         guard arguments.count >= 4 else { fail(64, "usage: axdrive action <pid> <query> <action>") }
@@ -1121,6 +1136,24 @@ case "sounding":
         fail(4, "CoreAudio did not say whether pid \(pid) plays")
     }
     print(running != 0 ? "yes" : "no")
+case "focused":
+    // The element that has the keyboard in the app (its AXFocusedUIElement) as a tree line with its selected range, or
+    // status 3 when nothing in the app has it: a read, for checking what a click gave the keyboard to.
+    guard arguments.count >= 2, let pid = pid_t(arguments[1]), pid > 1 else {
+        fail(64, "usage: axdrive focused <pid>")
+    }
+    let application = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(application, messagingTimeout)
+    guard let focused = attribute(application, kAXFocusedUIElementAttribute).map({ $0 as! AXUIElement }) else {
+        fail(3, "nothing in the app has the keyboard")
+    }
+    var line = fullEntry(of: Node(element: focused, path: "-", depth: 0, values: Values(focused, treeAttributes)))
+    var range = CFRange()
+    if let selected = attribute(focused, kAXSelectedTextRangeAttribute), CFGetTypeID(selected) == AXValueGetTypeID(),
+       AXValueGetValue(selected as! AXValue, .cfRange, &range) {
+        line["selectedRange"] = [range.location, range.length]
+    }
+    print(json(line))
 case "pointer":
     // Where the real pointer is (top-left global coordinates): a read, for checking that a real click did not move it.
     let location = CGEvent(source: nil)?.location ?? .zero

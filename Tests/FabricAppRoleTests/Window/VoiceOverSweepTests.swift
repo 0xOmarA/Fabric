@@ -6,6 +6,7 @@ import FabricPresentation
 import FabricRuntime
 import FabricStrings
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import FabricVoIP
 import Foundation
@@ -251,7 +252,8 @@ struct VoiceOverSweepTests {
         }
     }
 
-    /// A health problem's card and the list pane's footer pass the audit, and the card's problem is announced.
+    /// A health problem's card and the list pane's footer pass the audit, and the card's problem is announced once: the
+    /// card shows once the problem has held 2 s (`DeliveryNoticeHold`), and says nothing more while it stays.
     @Test func healthCardAndFooterPassTheAudit() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -260,7 +262,11 @@ struct VoiceOverSweepTests {
         // Act
         await board.report(.problem(.sessionEnded), from: .session, account: open.account.key)
         let health = open.session.health
+        _ = await open.scene.rest()
+        await open.scene.time.advance(by: DeliveryNoticeHold.settle)
         await open.scene.settle { health.selection == .banner(.delivery(.sessionEnded)) }
+        await open.scene.time.advance(by: DeliveryNoticeHold.minimumShown)
+        _ = await open.scene.rest()
         open.window.window?.layoutIfNeeded()
         let findings = VoiceOverSweep.findings(of: open.window.window)
         let spoken = open.scene.announcements.spoken

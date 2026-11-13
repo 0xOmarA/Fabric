@@ -1,11 +1,17 @@
 internal import FabricAPI
 package import Foundation
+internal import Synchronization
 
 /// `TMPDIR/Fabric-<pid>/`: the only place decrypted attachment bytes are ever written (ES 1.5.6, 1.5.7).
 ///
 /// The folder is `0700` and every file in it `0600` with a random name. Files are deleted when their consumer
-/// closes them (`TemporaryPlaintext.close()`), the whole folder at quit (`removeAll()`), and folders of
-/// processes that no longer run by the launch sweep (`sweepStale()`), so a crash leaves plaintext behind
+/// closes them (`TemporaryPlaintext.close()`: a viewer window closing, a decode or a save ending), and every file one
+/// area made that is still there when its account's media close (sign-out, removal, the app's quit) by `removeAll()`,
+/// which the area's ledger makes possible: every copy of an area shares it, and it knows each file `create()` made and
+/// no consumer has closed yet. The folder itself stays, since one process holds the areas of several accounts (and a
+/// test process those of many compositions) in it, and the upload plaintext of the send pipeline lives there too.
+/// Folders of processes that no longer run are deleted when a process runtime starts (FabricSync's
+/// `TemporaryPlaintextRoot.sweepEnded`, over the same root and names), so a crash or a kill leaves plaintext behind
 /// only until the next launch. Nothing under `accounts/` or the media cache ever holds plaintext of an
 /// encrypted room (attack R2-NOTIFICATIONS-17).
 ///
@@ -19,6 +25,8 @@ package struct TemporaryPlaintextArea: Sendable, Equatable {
     package let directory: URL
     /// The folder the per-process folders live in.
     let root: URL
+    /// The files this area made that are still open, shared by every copy of the area.
+    private let ledger = PlaintextLedger()
 
     /// The prefix of every per-process folder.
     static let prefix = "Fabric-"
@@ -43,16 +51,44 @@ package struct TemporaryPlaintextArea: Sendable, Equatable {
             throw MediaStorageFailure(fileError: error)
         }
         let url = directory.appending(path: RandomName.make(), directoryHint: .notDirectory)
+        ledger.add(url)
         guard FileManager.default.createFile(atPath: url.path(percentEncoded: false), contents: nil, attributes: [.posixPermissions: 0o600])
         else {
+            ledger.remove(url)
             throw MediaStorageFailure.probe(directory)
         }
-        return TemporaryPlaintext(url: url)
+        return TemporaryPlaintext(url: url, ledger: ledger)
     }
 
-    /// Deletes this process's folder (at quit).
-    package func removeAll() {
-        try? FileManager.default.removeItem(at: directory)
+    /// Deletes every file this area made that is still there, whoever holds it (its account's media close: sign-out,
+    /// removal, the app's quit), and a file a consumer derived from one by adding an extension (`LocationExport`'s
+    /// output); returns how many it deleted. A window still showing one shows a file that is gone, which only happens as
+    /// it closes too.
+    @discardableResult
+    package func removeAll() -> Int {
+        let files = ledger.takeAll()
+        var removed = 0
+        for file in files {
+            let name = file.lastPathComponent
+            let derived = (try? FileManager.default.contentsOfDirectory(atPath: directory.path(percentEncoded: false)))?
+                .filter { $0.hasPrefix(name + ".") } ?? []
+            for url in [file] + derived.map({ directory.appending(path: $0, directoryHint: .notDirectory) }) {
+                if (try? FileManager.default.removeItem(at: url)) != nil {
+                    removed += 1
+                }
+            }
+        }
+        return removed
+    }
+
+    /// The files this area made that no consumer has closed yet.
+    package var openFiles: [URL] {
+        ledger.files
+    }
+
+    /// Two areas are the same folder of the same root.
+    package static func == (lhs: TemporaryPlaintextArea, rhs: TemporaryPlaintextArea) -> Bool {
+        lhs.directory == rhs.directory && lhs.root == rhs.root
     }
 
     /// Deletes the folders of processes that no longer run (the launch sweep); returns how many it deleted.
@@ -74,10 +110,67 @@ package struct TemporaryPlaintextArea: Sendable, Equatable {
 package struct TemporaryPlaintext: Sendable, Hashable {
     /// The file.
     package let url: URL
+    /// The area's ledger, which forgets the file once it is closed; none for a file the area did not make.
+    private let ledger: PlaintextLedger?
+
+    /// A file at `url` that no area's ledger follows (a file a consumer derived from one the area made).
+    package init(url: URL) {
+        self.url = url
+        ledger = nil
+    }
+
+    /// A file at `url` that `ledger` follows until it is closed.
+    init(url: URL, ledger: PlaintextLedger) {
+        self.url = url
+        self.ledger = ledger
+    }
 
     /// Deletes the file.
     package func close() {
         try? FileManager.default.removeItem(at: url)
+        ledger?.remove(url)
+    }
+
+    /// Two files are the same path.
+    package static func == (lhs: TemporaryPlaintext, rhs: TemporaryPlaintext) -> Bool {
+        lhs.url == rhs.url
+    }
+
+    /// Hashed by path.
+    package func hash(into hasher: inout Hasher) {
+        hasher.combine(url)
+    }
+}
+
+/// The files of one temporary area that no consumer has closed yet (`TemporaryPlaintextArea.removeAll()`).
+final class PlaintextLedger: Sendable {
+    /// The open files.
+    private let state = Mutex<Set<URL>>([])
+
+    /// Nothing open.
+    init() {}
+
+    /// Follows `url`.
+    func add(_ url: URL) {
+        state.withLock { _ = $0.insert(url) }
+    }
+
+    /// Forgets `url`, closed.
+    func remove(_ url: URL) {
+        state.withLock { _ = $0.remove(url) }
+    }
+
+    /// Every file followed, forgetting them all.
+    func takeAll() -> [URL] {
+        state.withLock { files in
+            defer { files = [] }
+            return Array(files)
+        }
+    }
+
+    /// Every file followed.
+    var files: [URL] {
+        state.withLock { Array($0) }
     }
 }
 

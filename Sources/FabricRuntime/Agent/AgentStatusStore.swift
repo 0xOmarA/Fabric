@@ -118,7 +118,8 @@ package actor AgentStatusStore {
         }
     }
 
-    /// Writes `account`'s ownership and health.
+    /// Writes `account`'s ownership and health; a row that already holds them is not written, so a health that changes
+    /// only between values the row stores alike (healthy and catching up are both clear) writes nothing.
     package func writeAccount(_ account: AccountKey, ownership: OwnershipCode, problem: SourceReport) async throws(StoreFailure) {
         let key = Array(account.rawValue.utf8)
         let health: Int64

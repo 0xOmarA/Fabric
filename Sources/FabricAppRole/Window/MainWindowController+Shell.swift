@@ -517,7 +517,7 @@ extension MainWindowController: MenuBarFacts {
         var tags: NSMenuItem?
         if let holder = source.first(where: { $0.identifier == FabricMenuBar.tagsIdentifier }) {
             let copy = NSMenuItem(title: holder.title, action: nil, keyEquivalent: "")
-            copy.submenu = holder.submenu?.copy() as? NSMenu
+            copy.submenu = shownTagsMenu() ?? (holder.submenu?.copy() as? NSMenu)
             copy.isHidden = holder.isHidden
             copy.image = holder.image
             tags = copy
@@ -846,6 +846,13 @@ extension MainWindowController: MenuBarFacts {
         spaces.spacesChanged = { [weak self] any in
             self?.shell.rail.hasSpaces = any
         }
+        shell.rail.mentionsTile?.tabCount = spaces.mentionedRooms
+        spaces.mentionedRoomsChanged = { [weak self, weak session] count in
+            guard let self, let session, self.session === session else {
+                return
+            }
+            self.shell.rail.mentionsTile?.tabCount = count
+        }
         spaces.spaceMenu = { [weak self] space in
             self?.spaceMenu(of: space)
         }
@@ -883,6 +890,7 @@ extension MainWindowController: MenuBarFacts {
             split.showListView(.home)
             return
         }
+        showMentionsList(session.listView.tab == .mentions)
         switch (session.listView.tab, session.listModel.filter) {
         case (.mentions, _): shell.rail.choose(.mentions)
         case (.directMessages, _), (.home, .people): shell.rail.choose(.directMessages)
@@ -920,8 +928,7 @@ extension MainWindowController: MenuBarFacts {
         }
     }
 
-    /// A rail tab was clicked: it chooses the list's view as its View menu item does; a view no responder answers yet
-    /// (Mentions, until W14.4's view) beeps and leaves the tabs as they are. The Home tab gives back the scope Home had
+    /// A rail tab was clicked: it chooses the list's view as its View menu item does. The Home tab gives back the scope Home had
     /// (3.5.6), while View › Home goes to the whole account (3.5.1), so the tab does not go through the menu's action.
     private func chooseRailTab(_ tab: RailTab) {
         if tab == .home, let session {
@@ -1095,36 +1102,7 @@ extension MainWindowController: MenuBarFacts {
         guard let session, let room = session.shownRoom, case .joined(let facts) = conversation else {
             return
         }
-        let actions = session.actions
-        let pinned = facts.tags.contains(.favourite)
-        let readers = session.surface.readers
-        let recorded = { [weak self] in self?.statistics.pinsRecorded += 1 }
-        session.ui.spawn { [weak self] ui in
-            do {
-                if pinned {
-                    try await actions.unpin(room)
-                    recorded()
-                    return
-                }
-                let ordered = try await readers.read { snapshot throws(StoreFailure) in
-                    let favourites = try ConversationMenuReads.rooms(taggedWith: .favourite, in: snapshot).filter { $0 != room }
-                    return try ConversationMenuReads.ordered(under: .favourite, of: favourites, in: snapshot)
-                }.value
-                switch PinOrder.appending(after: ordered.compactMap(\.order)) {
-                case .order(let order):
-                    try await actions.pin(room, order: order)
-                case .renumber:
-                    for (index, favourite) in (ordered.map(\.room) + [room]).enumerated() {
-                        let spread = Double(index + 1) / Double(ordered.count + 2)
-                        try await actions.pin(favourite, order: try TagOrder(try JSONNumber("\(spread)")))
-                    }
-                }
-                recorded()
-            } catch {
-                Log.ui.error("a pin could not be recorded: \(cases: error)")
-                ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
-            }
-        }
+        setFavourite(room, to: !facts.tags.contains(.favourite), in: session)
     }
 
     /// Conversation › Move to Low Priority or Remove from Low Priority on the shown conversation.
@@ -1132,19 +1110,7 @@ extension MainWindowController: MenuBarFacts {
         guard let session, let room = session.shownRoom, case .joined(let facts) = conversation else {
             return
         }
-        let actions = session.actions
-        let low = facts.tags.contains(.lowPriority)
-        tasks.spawn {
-            do {
-                if low {
-                    try await actions.removeFromLowPriority(room)
-                } else {
-                    try await actions.moveToLowPriority(room)
-                }
-            } catch {
-                Log.ui.error("a low priority change could not be recorded: \(cases: error)")
-            }
-        }
+        setLowPriority(room, to: !facts.tags.contains(.lowPriority), in: session)
     }
 
     /// Conversation › Hide Alerts or Show Alerts on the shown conversation, through the per-room notification edit.

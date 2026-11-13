@@ -7,6 +7,9 @@ internal import FabricStrings
 package protocol FirstRunHandling: AnyObject {
     /// Use Another Device: ask the account's other devices to verify this Mac (the Verify window opens).
     func verifyWithAnotherDevice()
+    /// Skip on Verify This Mac while Use Another Device's request is still being sent: the request is withdrawn at the
+    /// other devices once it exists, and its sheet never stays.
+    func skippedWhileAsking()
     /// The recovery key page's Continue: verify this Mac with `typed`, a recovery key or a passphrase.
     func enterRecovery(_ typed: String)
     /// Keep Your Messages Safe opened: make the account's recovery key.
@@ -81,6 +84,12 @@ package final class FirstRunController: NSViewController {
             self?.values[field] = text
             self?.redraw()
         }
+        pageView.onRefused = { [weak self] field, refused in
+            guard field == .recoveryKey else {
+                return
+            }
+            self?.refuseEntry(refused)
+        }
         redraw()
     }
 
@@ -121,6 +130,10 @@ package final class FirstRunController: NSViewController {
             guard !typed.isEmpty else {
                 return
             }
+            if let keys = ExportedKeysText(typed) {
+                refuseEntry(.exportedKeys(keys))
+                return
+            }
             stage = .checkingKey
             refusal = nil
             handler?.enterRecovery(typed)
@@ -142,6 +155,9 @@ package final class FirstRunController: NSViewController {
         case (.done, .finish):
             handler?.finished()
         case (_, .skipStep):
+            if step == .verify, stage == .waitingForOtherDevice {
+                handler?.skippedWhileAsking()
+            }
             advance(skipping: step)
         default:
             return
@@ -177,6 +193,17 @@ package final class FirstRunController: NSViewController {
         }
         stage = .page
         refusal = sentence
+        redraw()
+    }
+
+    /// The recovery key field refused an entry, or an exported keys file was entered: the page stays and says what it
+    /// got (an exported keys file and where it goes, or a paste far longer than a key). Nothing is sent and the file's
+    /// text is not kept.
+    private func refuseEntry(_ refused: RefusedEntry) {
+        guard step == .verify, stage == .enteringKey else {
+            return
+        }
+        refusal = RecoveryEntryWords.refusal(refused)
         redraw()
     }
 
@@ -247,7 +274,9 @@ package final class FirstRunController: NSViewController {
             return base.adding(.notice(.refusal(refusal ?? "")))
         case (.verify, .enteringKey), (.verify, .checkingKey):
             let typed = (values[.recoveryKey] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            var parts: [SetupPart] = [.field(SetupField(.recoveryKey, placeholder: L10n.firstRunRecoveryField(), kind: .secure))]
+            var parts: [SetupPart] = [
+                .field(SetupField(.recoveryKey, placeholder: L10n.firstRunRecoveryField(), kind: .secure, limit: EntryLimit.recoveryCharacters))
+            ]
             if stage == .checkingKey {
                 parts.append(.notice(.status(L10n.firstRunRecoveryChecking())))
             } else if let refusal {

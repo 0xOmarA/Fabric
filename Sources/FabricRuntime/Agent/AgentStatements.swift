@@ -128,7 +128,7 @@ enum AgentCatchUpStatement: StoreStatement {
     var module: SchemaModuleID { .agentStatus }
 }
 
-/// Sets an account's ownership and health.
+/// Sets an account's ownership and health; a row that already holds them is left untouched (no row changes).
 enum AgentStateStatement: StoreStatement {
     /// The update.
     case set
@@ -137,7 +137,12 @@ enum AgentStateStatement: StoreStatement {
     typealias Bindings = Parameters<Int64, Int64, String?, [UInt8]>
 
     /// The SQL.
-    var sql: StaticString { "UPDATE agent_account SET ownership = ?, health = ?, problem = ? WHERE account_key = ?" }
+    var sql: StaticString {
+        """
+        UPDATE agent_account SET ownership = ?1, health = ?2, problem = ?3
+        WHERE account_key = ?4 AND (ownership IS NOT ?1 OR health IS NOT ?2 OR problem IS NOT ?3)
+        """
+    }
     /// `agent`.
     var module: SchemaModuleID { .agentStatus }
 }
