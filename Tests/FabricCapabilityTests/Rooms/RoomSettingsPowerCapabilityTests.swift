@@ -30,7 +30,7 @@ struct RoomSettingsPowerCapabilityTests {
     }
 
     /// Every setting the tab offers a control for.
-    static let settings = [
+    nonisolated static let settings = [
         Setting(card: "Name", type: "m.room.name"), Setting(card: "Topic", type: "m.room.topic"),
         Setting(card: "Who can join", type: "m.room.join_rules"), Setting(card: "Allow guests", type: "m.room.guest_access"),
         Setting(card: "New members can read", type: "m.room.history_visibility"), Setting(card: "Encryption", type: "m.room.encryption"),

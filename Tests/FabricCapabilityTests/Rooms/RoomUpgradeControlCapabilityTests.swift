@@ -88,8 +88,8 @@ struct RoomUpgradeControlCapabilityTests {
             body: ["name": "Plans", "room_version": .string(String(older)), "invite": [.string(alice.userID.rawValue)]]
         ).requiring(path: "createRoom")
         let answer = try #require(try JSONSerialization.jsonObject(with: Data(created.body.utf8)) as? [String: Any])
-        let created = try #require(answer["room_id"] as? String)
-        let room = try #require(try await scenario.server.joinedRooms(of: bob.account).first { $0.rawValue == created })
+        let roomID = try #require(answer["room_id"] as? String)
+        let room = try #require(try await scenario.server.joinedRooms(of: bob.account).first { $0.rawValue == roomID })
         try await scenario.server.join(alice, to: room)
         if adminLevel > 0 {
             try await scenario.server.setPowerLevel(of: alice.userID, to: adminLevel, in: room, as: bob.account)
