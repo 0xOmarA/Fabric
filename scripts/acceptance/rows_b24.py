@@ -1,0 +1,84 @@
+"""B24. From a message to the sender's profile and on to the direct chat, with real clicks (the owner's report of
+2026-11-13: "no way to go from a message in a channel to some kind of profile viewer and then eventually to a DM").
+
+Bob writes in a room Alice shares with him; Alice already has a direct chat with him. The row clicks Bob's picture in
+the message with a real click: a mouse-down and mouse-up posted to the test copy's own process at the picture's place,
+so the app's own hit testing decides what the click reaches (`App.click`, branch driver-real-clicks). A test copy is
+never the active app, and AppKit drops a first click on a view that does not take one, so when a click on the
+picture opens nothing the row clicks a control that does take a first click (the header's members button, which
+opens the Conversation Details sheet): the failure then says whether the click reached the app at all. The card must
+name Bob; its Message must show the chat Alice has, and the server must show nothing new (Alice's joined rooms, her
+`m.direct`, Bob's invitations).
+"""
+
+from __future__ import annotations
+
+from typing import Any, Dict, List, Optional
+
+import kit
+import matrix
+import steps
+from kit import Fail, Row, SetupError, row
+
+# Where the run's picture and name sit in a message's first row, in points from the row's top-left
+# (TimelineRowMetrics: the picture 36 pt at x 20, y 8; the name from x 64 on the first line).
+PICTURE = (38, 26)
+NAME = (70, 14)
+
+
+def joined(user: matrix.User) -> List[str]:
+    return sorted(user.call("GET", "/_matrix/client/v3/joined_rooms")["joined_rooms"])
+
+
+def direct(user: matrix.User) -> Dict[str, Any]:
+    return user.call("GET", f"/_matrix/client/v3/user/{matrix.quote(user.user_id)}/account_data/m.direct")
+
+
+def card(app: kit.App, bob: matrix.User) -> Optional[Dict[str, Any]]:
+    """The profile card naming Bob, as its Message button: the card is a popover of its own."""
+    shown = app.find(role="AXStaticText", label=bob.user_id)
+    return app.find(role="AXButton", exact="Message") if shown else None
+
+
+@row("B24", "From a message's sender to their profile and their direct chat, with real clicks", unlocked=True)
+def b24(t: Row) -> None:
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    chat = alice.create_room("Alice and Bob", invite=[bob.user_id], direct=True)
+    bob.join(chat)
+    alice.call("PUT", f"/_matrix/client/v3/user/{matrix.quote(alice.user_id)}/account_data/m.direct", {bob.user_id: [chat]})
+    app = t.launch(agent=False)
+    if not hasattr(app, "click"):
+        raise SetupError("this runner has no real click (App.click, branch driver-real-clicks): B24 needs it")
+    steps.sign_in(t, app, server, alice)
+    room = steps.open_room(t, app, alice, bob, "Profile path")
+    said = "Lunch at noon?"
+    bob.send_text(room, said)
+    message = f"role=AXCell;label={said}"
+    app.wait_for("Bob's message", 30, role="AXCell", label=said)
+    joined_before, direct_before = joined(alice), direct(alice)
+
+    # The picture: a real click opens the card where it was clicked.
+    app.click(message, at=PICTURE)
+    try:
+        t.wait("Bob's profile card after a real click on his picture", lambda: card(app, bob), 20)
+    except Fail as failure:
+        app.click("role=AXButton;label=members")
+        reached = t.wait("the Conversation Details a real click on the members button opens",
+                         lambda: app.find(role="AXGroup", exact="Conversation Details"), 20) is not None
+        raise Fail(f"{failure}; a real click on the header's members button "
+                   f"{'did open the details, so the click reached the app' if reached else 'opened nothing either'}") from None
+    t.note("a real click on Bob's picture opened his profile card, naming him, with Message")
+    app.click("role=AXButton;exact=Message")
+    t.wait("the chat Alice has with Bob shown", lambda: app.find(role="AXTextArea", label="Message"), 20)
+    t.check(joined(alice) == joined_before and direct(alice) == direct_before,
+            "Message showed the existing chat and created nothing at the server (joined rooms and m.direct unchanged)")
+    t.check(not bob.call("GET", "/_matrix/client/v3/sync?timeout=0").get("rooms", {}).get("invite"),
+            "Bob has no new invitation")
+
+    # The name: back in the room, a real click on Bob's name opens the card too.
+    app.select("role=AXCell;label=Profile path")
+    app.wait_for("Bob's message", 30, role="AXCell", label=said)
+    app.click(message, at=NAME)
+    t.wait("Bob's profile card after a real click on his name", lambda: card(app, bob), 20)
+    t.note("a real click on Bob's name opened his profile card")

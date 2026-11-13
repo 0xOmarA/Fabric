@@ -85,7 +85,12 @@ extension MainWindowController {
         case .markAsRead:
             toggleRead(in: session)
         case .editLastMessage:
-            guard let composer = pane.composer, case .message(let message) = pane.composerLastOwnMessage(composer) else {
+            guard let composer = pane.composer else {
+                Log.ui.notice("Edit Last Message opened nothing: the pane has no composer")
+                return
+            }
+            guard case .message(let message) = pane.composerLastOwnMessage(composer) else {
+                Log.ui.notice("Edit Last Message opened nothing: no own message of this conversation can be edited")
                 return
             }
             pane.editInPlace(message)

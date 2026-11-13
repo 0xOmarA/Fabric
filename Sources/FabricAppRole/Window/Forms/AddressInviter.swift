@@ -19,6 +19,8 @@ nonisolated struct AddressInviter: AddressInviting {
     let identity: AccountIdentity
     /// Follows each invitation's intent.
     let follower: IntentFollower
+    /// The account's user, whose store shows a Matrix user's invitation once the server took it.
+    let user: UserId
 
     /// Invites the person behind `address` to `room`.
     func invite(email address: String, to room: RoomId) async -> InviteOutcome {
@@ -38,18 +40,20 @@ nonisolated struct AddressInviter: AddressInviting {
             return .notInvitedByEmail(Self.refusal(of: error))
         }
         switch results.first?.outcome {
-        case .invitingUser(_, let receipt):
-            return await follow(receipt, byEmail: false)
+        case .invitingUser(let invitee, let receipt):
+            return await follow(receipt, shownBy: MemberInvited(room: room, invitee: invitee, account: user), byEmail: false)
         case .invitingByAddress(let receipt):
-            return await follow(receipt, byEmail: true)
+            return await follow(receipt, shownBy: IntentStateOnly(), byEmail: true)
         case .notInvitable, .notRecorded, .none:
             return .notInvitedByEmail(.failed)
         }
     }
 
-    /// Waits for the homeserver's answer to the command of `receipt`.
-    private func follow(_ receipt: CommandReceipt, byEmail: Bool) async -> InviteOutcome {
-        switch await follower.end(of: IntentID(receipt.id), shownBy: IntentStateOnly()) {
+    /// Waits for the homeserver's answer to the command of `receipt`, `effect` showing it in the store: a Matrix user's
+    /// invitation is a membership command, whose intent row goes once the server took it, so the member event shows
+    /// it (as Add People's own invitations are followed); an invitation by address keeps its row.
+    private func follow(_ receipt: CommandReceipt, shownBy effect: some CommandEffect, byEmail: Bool) async -> InviteOutcome {
+        switch await follower.end(of: IntentID(receipt.id), shownBy: effect) {
         case .accepted:
             return byEmail ? .invitedByEmail : .invited
         case .failed(let failure):
