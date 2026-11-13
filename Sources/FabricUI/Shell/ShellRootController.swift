@@ -38,8 +38,6 @@ package final class ShellRootController: NSViewController {
     package let split: MainSplitViewController
     /// The layout applied last.
     package private(set) var layout = CardLayout.floating
-    /// Whether the space column is in the field.
-    private var columnPlacement = SpaceColumnPlacement.absent
     /// Called with the window x at which the conversation starts, and the window's width, whenever the list pane or the
     /// layout changes, so the toolbar's search field starts there and takes its share, as Slack's does.
     package var contentLeadingChanged: (_ leading: CGFloat, _ windowWidth: CGFloat) -> Void = { _, _ in }
@@ -101,9 +99,6 @@ package final class ShellRootController: NSViewController {
         split.layoutChanged = { [weak self] in
             self?.placeCards()
         }
-        rail.onSpaceColumnChange = { [weak self] in
-            self?.viewIfLoaded?.needsLayout = true
-        }
     }
 
     /// Controllers are built in code only.
@@ -133,10 +128,9 @@ package final class ShellRootController: NSViewController {
         let gutter = layout == .edgeToEdge ? 0 : FabricMetric[.cardGutter]
         let bar = dockBar == nil ? 0 : Self.dockBarHeight
         let banner = footBanner == nil ? 0 : Self.footBannerHeight + gutter
-        let column = placeSpaceColumn(height: max(bounds.height - band - bar, 0), windowWidth: bounds.width, rightToLeft: rightToLeft)
-        rail.frame = CGRect(
-            x: rightToLeft ? bounds.width - column - railWidth : column, y: band, width: railWidth, height: max(bounds.height - band - bar, 0))
-        let leading = column + railWidth
+        // One column: the rail holds the spaces under its tabs, and nothing lies before it (the owner's word, 2026-11-13).
+        rail.frame = CGRect(x: rightToLeft ? bounds.width - railWidth : 0, y: band, width: railWidth, height: max(bounds.height - band - bar, 0))
+        let leading = railWidth
         split.view.frame = CGRect(
             x: rightToLeft ? 0 : leading, y: band, width: max(bounds.width - leading, 0), height: max(bounds.height - band - gutter - bar - banner, 0))
         footBanner?.frame = CGRect(
@@ -144,32 +138,6 @@ package final class ShellRootController: NSViewController {
             height: Self.footBannerHeight)
         dockBar?.frame = CGRect(x: 0, y: bounds.height - bar, width: bounds.width, height: bar)
         placeCards()
-    }
-
-    /// The space column's width: `railSwitcherWidth` while the rail shows it, in the field along the window's leading
-    /// edge (its right edge in a right-to-left language, in a window `windowWidth` wide) and framed from the band down;
-    /// 0, out of the field, otherwise.
-    private func placeSpaceColumn(height: CGFloat, windowWidth: CGFloat, rightToLeft: Bool) -> CGFloat {
-        let column = rail.spaceColumn
-        guard rail.showsSpaceColumn else {
-            if case .placed = columnPlacement {
-                column.removeFromSuperview()
-                columnPlacement = .absent
-            }
-            return 0
-        }
-        if case .absent = columnPlacement {
-            field.addSubview(column, positioned: .above, relativeTo: rail)
-            columnPlacement = .placed
-        }
-        let width = FabricMetric[.railSwitcherWidth]
-        column.frame = CGRect(x: rightToLeft ? windowWidth - width : 0, y: FabricMetric[.toolbarBand], width: width, height: height)
-        return width
-    }
-
-    /// How far the rail starts from the window's leading edge: after the space column while it shows.
-    package var railLeading: CGFloat {
-        rail.showsSpaceColumn ? FabricMetric[.railSwitcherWidth] : 0
     }
 
     /// The layout at a window `width`: full screen keeps the gutters with fixed corners; otherwise 2.9.12's rule.
@@ -211,7 +179,7 @@ package final class ShellRootController: NSViewController {
             case .search: split.listWidthBeforeSearch
             case .shown, .automatic, .byPerson: split.listItem.isCollapsed ? 0 : listPane.view.frame.width
             }
-        return railLeading + FabricMetric[.railWidth] + list + FabricMetric[.cardSharedInset]
+        return FabricMetric[.railWidth] + list + FabricMetric[.cardSharedInset]
     }
 }
 
@@ -387,10 +355,3 @@ package final class FlippedClearView: NSView {
     }
 }
 
-/// Whether the space column is in the field.
-nonisolated private enum SpaceColumnPlacement {
-    /// Out of it: the account has no spaces, or the rail shows only the account.
-    case absent
-    /// In it, before the rail.
-    case placed
-}

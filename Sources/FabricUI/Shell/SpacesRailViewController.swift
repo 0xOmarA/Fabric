@@ -13,8 +13,8 @@ internal import FabricSync
 /// monogram until the photo arrives, and its mark (3.5.3). Clicking a tile chooses that space as the list's scope;
 /// clicking the chosen tile again shows every conversation (3.5.1); a chosen tile is scrolled into view.
 ///
-/// The rail's space column (`SpaceColumnView`, left of the rail, Slack's workspace switcher) hosts the region's view;
-/// Home, DMs and Mentions are the rail's tabs, not rows of this region.
+/// The rail's space region (`RailSpaceRegion`, under the tabs and the hairline below Mentions) hosts the region's
+/// view, so the tiles scroll under the fixed tabs; Home, DMs and Mentions are the rail's tabs, not rows of this region.
 ///
 /// ```swift
 /// let spaces = SpacesRailViewController(scheduler: scheduler, reader: pool, feed: feed, locale: locale, avatars: avatars) { list.setFilter($0) }
@@ -313,9 +313,9 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
     }
 }
 
-/// The space region's geometry (DESIGN.md 3.3.4, C31): Slack's workspace switcher's 36 pt tiles on a 52 pt pitch, each
-/// centred in its pitch, in a region of whole pitches that starts so the first tile sits `railSpaceTop` under the space
-/// column's top, level with the account tile, and ends at least `railSpaceFade` above the column's foot.
+/// The space region's geometry (DESIGN.md 3.3.4, C31): 32 pt tiles on a 44 pt pitch, each centred in its pitch, in a
+/// region of whole pitches that starts so the first tile sits `railSpaceTop` (half a gap) under the region's top, just
+/// under the hairline below Mentions, and ends at least `railSpaceFade` above the region's foot.
 nonisolated package enum RailSpaceLayout {
     /// The gap between two tiles.
     package static var gap: CGFloat {
@@ -327,13 +327,12 @@ nonisolated package enum RailSpaceLayout {
         CGFloat(index) * FabricMetric[.railSpacePitch] + gap / 2
     }
 
-    /// The region's top and bottom in a space column `columnHeight` tall: from half a gap above the first tile, which
-    /// sits `railSpaceTop` under the column's top (level with the account tile), down in whole pitches to at most
-    /// `railSpaceFade` above the column's foot, never a cut tile.
+    /// The region's top and bottom in a space region `columnHeight` tall: from half a gap above the first tile, which
+    /// sits `railSpaceTop` under the region's top, down in whole pitches to its foot, never a cut tile.
     package static func region(columnHeight: CGFloat) -> ClosedRange<CGFloat> {
         let pitch = FabricMetric[.railSpacePitch]
         let top = max(FabricMetric[.railSpaceTop] - gap / 2, 0)
-        let room = max(columnHeight - FabricMetric[.railSpaceFade] - top, 0)
+        let room = max(columnHeight - top, 0)
         return top...(top + (room / pitch).rounded(.down) * pitch)
     }
 
