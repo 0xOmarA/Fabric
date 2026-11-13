@@ -197,7 +197,7 @@ struct MarkerCommandTests {
     }
 
     /// Mark as Read skips the user's own newest message: the spec says clients should not send read receipts for
-    /// their own events, so the receipt names the newest event another user sent.
+    /// their own events, so the receipt and the read marker name the newest event another user sent, each sent once.
     @Test func markRoomReadSkipsTheUsersOwnNewestEvent() async throws {
         // Arrange
         let harness = try await MarkerHarness.make(room: Self.room)
@@ -209,9 +209,12 @@ struct MarkerCommandTests {
         // Act
         let outcome = try await harness.run(intent)
 
+        let stored = try await harness.fullyReadEvents(Self.room)
+
         // Assert
         #expect(outcome == .succeeded || outcome == .removed)
-        #expect(harness.server.received.map(\.path) == ["/_matrix/client/v3/rooms/!markers:example.org/receipt/m.read/$m1"])
+        #expect(Self.byPath(harness.server.received) == [Self.fullyRead("$m1"), Self.receipt("m.read", "$m1")])
+        #expect(stored == ["$m1"])
     }
 
     /// When every event after the own receipt is the user's own, Mark as Read sends no receipt but still resets the
@@ -325,7 +328,9 @@ struct MarkerCommandTests {
     }
 
     /// Marking a room read sends one unthreaded receipt of the chosen type at the newest placed event another user
-    /// sent, whatever its type (a reaction here), and the room's counts drop to zero (U4).
+    /// sent, whatever its type (a reaction here), and the read marker at the same event; the room's counts drop to zero
+    /// (U4). With private receipts chosen, nothing public goes out: the receipt is `m.read.private` and `/read_markers`
+    /// carries `m.fully_read` alone, no `m.read`.
     @Test func markRoomReadTargetsTheNewestOtherUsersEventOfAnyType() async throws {
         // Arrange
         let harness = try await MarkerHarness.make(room: Self.room)
@@ -340,9 +345,7 @@ struct MarkerCommandTests {
 
         // Assert
         #expect(outcome == .succeeded || outcome == .removed)
-        #expect(harness.server.received == [
-            ReceivedMarkerRequest(path: "/_matrix/client/v3/rooms/!markers:example.org/receipt/m.read.private/$r1", body: "{}")
-        ])
+        #expect(Self.byPath(harness.server.received) == [Self.fullyRead("$r1"), Self.receipt("m.read.private", "$r1")])
         #expect(counts.unread == .exact(0))
     }
 
@@ -397,8 +400,8 @@ struct MarkerCommandTests {
         #expect(harness.server.accountDataWrites == [Self.markedUnread(true), Self.markedUnread(false)])
     }
 
-    /// Marking a marked room read clears the flag with the receipt's echo and publishes both the receipt and the
-    /// reset (spec: a client marking a room read with a receipt resets the flag simultaneously).
+    /// Marking a marked room read clears the flag with the receipt's echo and publishes the receipt, the read marker
+    /// and the reset, each once (spec: a client marking a room read with a receipt resets the flag simultaneously).
     @Test func markRoomReadOfAMarkedRoomSendsTheReceiptAndTheReset() async throws {
         // Arrange
         let harness = try await MarkerHarness.make(room: Self.room)
@@ -421,9 +424,10 @@ struct MarkerCommandTests {
         #expect(intents.isEmpty)
         #expect(harness.server.accountDataWrites == [Self.markedUnread(true), Self.markedUnread(false)])
         #expect(
-            harness.server.received.map(\.path).sorted() == [
-                "/_matrix/client/v3/rooms/!markers:example.org/receipt/m.read/$m1", Self.markedUnreadPath, Self.markedUnreadPath,
+            Self.byPath(harness.server.received.filter { $0.path != Self.markedUnreadPath }) == [
+                Self.fullyRead("$m1"), Self.receipt("m.read", "$m1"),
             ])
+        #expect(harness.server.received.filter { $0.path == Self.markedUnreadPath }.count == 2)
     }
 
     /// An own unthreaded receipt from another client clears the flag only locally (DC 11.3) while the server may still
@@ -473,8 +477,8 @@ struct MarkerCommandTests {
     }
 
     /// Opening a marked room right after marking it read, before the reset the mark-read queued is sent, joins that
-    /// live reset: two intents (the receipt and the reset) before and after the opening, and `unread: false` is written
-    /// once.
+    /// live reset: three intents (the receipt, the read marker and the reset) before and after the opening, and
+    /// `unread: false` and the read marker are each written once.
     @Test func openingBeforeTheMarkReadResetIsSentJoinsItsLiveIntent() async throws {
         // Arrange
         let harness = try await MarkerHarness.make(room: Self.room)
@@ -491,10 +495,54 @@ struct MarkerCommandTests {
         let afterPublishing = try await harness.markerIntents()
 
         // Assert
-        #expect(afterMarkRead == [.pending, .pending])
-        #expect(afterOpening == [.pending, .pending])
+        #expect(afterMarkRead == [.pending, .pending, .pending])
+        #expect(afterOpening == [.pending, .pending, .pending])
         #expect(afterPublishing.isEmpty)
         #expect(harness.server.accountDataWrites == [Self.markedUnread(true), Self.markedUnread(false)])
+        #expect(harness.server.received.filter { $0.path == Self.readMarkersPath } == [Self.fullyRead("$m1")])
+    }
+
+    /// Mark as Read where the stored read marker is already at the newest event another user sent, or after it (at the
+    /// user's own newer message), sends the receipt alone: no `/read_markers` request, and the marker stays where it is.
+    @Test(arguments: ["$m2", "$m3"])
+    func markRoomReadWithTheMarkerAtOrAfterTheNewestSendsNoReadMarker(_ marker: String) async throws {
+        // Arrange
+        let harness = try await MarkerHarness.make(room: Self.room)
+        try await harness.fixture.sync(
+            Self.room, [.message("$m1"), .message("$m2"), .message("$m3", from: UnreadFixture.me)], edges: try UnreadEdges.first())
+        try await harness.fixture.setRoomAccountData(Self.room, type: "m.fully_read", content: #"{"event_id":"\#(marker)"}"#)
+        let intent = try await harness.submitImportingIntent(
+            MarkRoomReadCommand(room: Self.room, receipt: .read, evidence: ReadEvidence(userAction: .markRoomRead)))
+
+        // Act
+        let outcome = try await harness.run(intent)
+        let stored = try await harness.fullyReadEvents(Self.room)
+
+        // Assert
+        #expect(outcome == .succeeded || outcome == .removed)
+        #expect(harness.server.received == [Self.receipt("m.read", "$m2")])
+        #expect(stored == [marker])
+    }
+
+    /// Mark as Read where the own receipt is already at the newest event another user sent but the read marker is
+    /// behind it sends the read marker alone, once, at that event: no receipt request.
+    @Test func markRoomReadWithTheReceiptThereSendsOnlyTheReadMarker() async throws {
+        // Arrange
+        let harness = try await MarkerHarness.make(room: Self.room)
+        try await harness.fixture.sync(Self.room, [.message("$m1"), .message("$m2")], edges: try UnreadEdges.first())
+        try await harness.fixture.receipt(Self.room, from: UnreadFixture.me, at: try EventId("$m2"))
+        try await harness.fixture.setRoomAccountData(Self.room, type: "m.fully_read", content: #"{"event_id":"$m1"}"#)
+        try await harness.submitAndImport(MarkRoomReadCommand(room: Self.room, receipt: .read, evidence: ReadEvidence(userAction: .markRoomRead)))
+
+        // Act
+        try await harness.publish()
+        let stored = try await harness.fullyReadEvents(Self.room)
+        let intents = try await harness.markerIntents()
+
+        // Assert
+        #expect(harness.server.received == [Self.fullyRead("$m2")])
+        #expect(stored == ["$m2"])
+        #expect(intents.isEmpty)
     }
 
     /// Once the reset a mark-read queued was written, opening the room before the server's echo arrives queues
@@ -521,6 +569,22 @@ struct MarkerCommandTests {
 
     /// Ten messages from another user, `$m1` to `$m10`.
     static let tenMessages: [UnreadEvent] = (1...10).map { UnreadEvent.message("$m\($0)") }
+
+    /// `requests` ordered by path, so two requests of different paths that two intents send in either order compare
+    /// exactly.
+    static func byPath(_ requests: [ReceivedMarkerRequest]) -> [ReceivedMarkerRequest] {
+        requests.sorted { $0.path < $1.path }
+    }
+
+    /// The `/read_markers` request that moves the read marker to `event`, with `m.fully_read` alone in its body.
+    static func fullyRead(_ event: String) -> ReceivedMarkerRequest {
+        ReceivedMarkerRequest(path: readMarkersPath, body: #"{"m.fully_read":"\#(event)"}"#)
+    }
+
+    /// The unthreaded receipt request of `type` (`m.read` or `m.read.private`) at `event`, with an empty body.
+    static func receipt(_ type: String, _ event: String) -> ReceivedMarkerRequest {
+        ReceivedMarkerRequest(path: "/_matrix/client/v3/rooms/!markers:example.org/receipt/\(type)/\(event)", body: "{}")
+    }
 
     /// The decoded `/read_markers` path of the room.
     static let readMarkersPath = "/_matrix/client/v3/rooms/!markers:example.org/read_markers"
