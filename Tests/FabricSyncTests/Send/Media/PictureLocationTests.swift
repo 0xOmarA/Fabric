@@ -1,4 +1,5 @@
 import CoreGraphics
+import CryptoKit
 import FabricAPI
 import FabricCore
 import FabricCrypto
@@ -121,15 +122,15 @@ import Testing
     }
 
     /// A refusal says which it is: a picture whose location was found and not removed (an animated GIF naming a place
-    /// in its XMP, until the multi-frame ways exist) is `locationNotRemovable`; one no way could write at all (a still
-    /// WebP, which ImageIO cannot write) is `locationNotCheckable`, and claims no location.
+    /// in its XMP, offered only its own bytes) is `locationNotRemovable`; one no way could write at all (a still WebP
+    /// offered only ImageIO's lossless copy, which cannot write WebP) is `locationNotCheckable`, and claims no location.
     @Test(arguments: [
-        PictureRefusalCase(sample: LocationCase.others[1], refusal: .locationNotRemovable),
-        PictureRefusalCase(sample: LocationCase.others[0], refusal: .locationNotCheckable),
+        PictureRefusalCase(sample: LocationCase.others[1], writes: PictureWrites(still: [.original], frames: [.original]), refusal: .locationNotRemovable),
+        PictureRefusalCase(sample: LocationCase.others[0], writes: PictureWrites(still: [.lossless], frames: [.lossless]), refusal: .locationNotCheckable),
     ])
     func refusalSaysWhetherALocationWasFound(_ refusal: PictureRefusalCase) async throws {
         // Arrange
-        let run = try LocationRun(refusal.sample)
+        let run = try LocationRun(refusal.sample, writes: refusal.writes)
 
         // Act
         let outcomes = await run.prepareBothWays()
@@ -142,6 +143,53 @@ import Testing
             }
             #expect(failure == refusal.refusal, "\(refusal.sample.name) from the \(source)")
         }
+    }
+
+    /// A picture of several frames stays one without its location: an animated GIF, PNG and WebP and a two-page TIFF
+    /// arrive with as many frames, each frame's pixels and delay and the loop count as they were, and still pictures in
+    /// WebP (which ImageIO cannot write) are rewritten by hand the same way.
+    @Test(arguments: LocationCase.others)
+    func animationStaysAnAnimationWithoutItsLocation(_ sample: LocationCase) async throws {
+        // Arrange
+        let run = try LocationRun(sample)
+
+        // Act
+        let outcomes = await run.prepareBothWays()
+
+        // Assert
+        for (source, outcome) in outcomes {
+            guard case .success(let prepared) = outcome else {
+                Issue.record("\(sample.name) from the \(source) was not sent: \(outcome)")
+                continue
+            }
+            let sent = try AttachmentPreparerTests.decrypt(prepared.content, in: run.staging)
+            #expect(prepared.kind == .image)
+            #expect(LocationReader.traces(in: sent) == [], "\(sample.name) from the \(source) kept its location")
+            #expect(Self.frames(of: sent) == Self.frames(of: run.fixture), "\(sample.name) from the \(source) lost frames or timing")
+        }
+    }
+
+    /// Each frame's decoded pixels and delay, and the loop count, as ImageIO reads them.
+    static func frames(of data: Data) -> [String] {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else {
+            return []
+        }
+        let container = CGImageSourceCopyProperties(source, nil) as? [CFString: Any]
+        let loops = [kCGImagePropertyGIFDictionary, kCGImagePropertyPNGDictionary, kCGImagePropertyWebPDictionary].compactMap {
+            ((container?[$0] as? [CFString: Any])?[kCGImagePropertyGIFLoopCount] ?? (container?[$0] as? [CFString: Any])?[kCGImagePropertyAPNGLoopCount]
+                ?? (container?[$0] as? [CFString: Any])?[kCGImagePropertyWebPLoopCount]) as? NSNumber
+        }
+        return ["loops \(loops.map(\.intValue))"]
+            + (0..<CGImageSourceGetCount(source)).map { index in
+                let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any]
+                let delays = [
+                    (kCGImagePropertyGIFDictionary, kCGImagePropertyGIFDelayTime), (kCGImagePropertyPNGDictionary, kCGImagePropertyAPNGDelayTime),
+                    (kCGImagePropertyWebPDictionary, kCGImagePropertyWebPDelayTime),
+                ].compactMap { ((properties?[$0.0] as? [CFString: Any])?[$0.1] as? NSNumber)?.doubleValue }
+                let image = CGImageSourceCreateImageAtIndex(source, index, nil)
+                let pixels = image?.dataProvider?.data.map { SHA256.hash(data: $0 as Data).description } ?? "none"
+                return "frame \(index): \(image?.width ?? 0)x\(image?.height ?? 0) delay \(delays) pixels \(pixels)"
+            }
     }
 
     /// What must stay: a JPEG's compressed picture is kept byte for byte with its orientation and camera, a PNG's and a
@@ -315,6 +363,8 @@ enum PreparationOutcomeFailure: Error, CustomStringConvertible {
 struct PictureRefusalCase: Sendable, CustomTestStringConvertible {
     /// The picture.
     let sample: LocationCase
+    /// The ways the preparer is offered.
+    let writes: PictureWrites
     /// The refusal.
     let refusal: AttachmentPreparationFailure
 
