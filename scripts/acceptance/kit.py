@@ -74,6 +74,8 @@ class SetupError(Exception):
     """Something the runner needs is missing or refused; no row can run."""
 
 
+STALE_HINT = ("a stale file from an older checkout of this folder: take the folder with "
+              "`git checkout --no-overlay develop -- scripts/acceptance`")
 LOCKED_SKIP = "skipped: the screen is locked, and macOS shows no windows to an outside process while it is"
 
 
@@ -1501,7 +1503,9 @@ def row(row_id: str, title: str, notifications: bool = False, unlocked: bool = F
 
     def register(body: Callable[[Row], None]) -> Callable[[Row], None]:
         if row_id in ROWS:
-            raise SetupError(f"row {row_id} is declared twice")
+            files = sorted({f"{ROWS[row_id].body.__module__}.py", f"{body.__module__}.py"})
+            where = f"in {files[0]} and {files[1]}" if len(files) == 2 else f"twice in {files[0]}"
+            raise SetupError(f"row {row_id} is declared {where}. If one of them is not yours, it is {STALE_HINT}")
         if frames not in FRAME_SOURCES:
             raise SetupError(f"row {row_id}: frames must be one of {', '.join(FRAME_SOURCES)}, not {frames!r}")
         ROWS[row_id] = RowSpec(row_id, title, body, notifications, unlocked, frames, pixels)
