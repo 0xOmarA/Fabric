@@ -28,7 +28,7 @@ extension ContactSettings {
         do throws(IdentityLookupFailure) {
             found = try await lookup.lookUp(addresses.map(\.1), interaction: .passive, trace: TraceID.random())
         } catch {
-            Log.ui.notice("the find-me lookup did not run: \(String(describing: error), privacy: .public)")
+            Log.ui.notice("the find-me lookup did not run: \(cases: error)")
             publishFindable(Dictionary(addresses.map { ($0.0, .unknown) }, uniquingKeysWith: { first, _ in first }))
             return
         }

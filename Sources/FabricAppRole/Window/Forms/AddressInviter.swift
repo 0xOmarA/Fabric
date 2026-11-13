@@ -53,7 +53,7 @@ nonisolated struct AddressInviter: AddressInviting {
         case .accepted:
             return byEmail ? .invitedByEmail : .invited
         case .failed(let failure):
-            Log.ui.notice("an invitation by email was refused: \(String(describing: failure), privacy: .public)")
+            Log.ui.notice("an invitation by email was refused: \(cases: failure)")
             return byEmail ? .notInvitedByEmail(.refusedByServer) : .failed(failure)
         case .withdrawn, .stoppedWaiting:
             return .notInvitedByEmail(.failed)

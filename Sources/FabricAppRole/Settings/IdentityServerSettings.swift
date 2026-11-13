@@ -165,7 +165,7 @@ package final class IdentityServerSettings {
         do throws(IdentityAccessFailure) {
             try await session.answer(answer, trace: TraceID.random())
         } catch {
-            Log.ui.error("the identity server choice could not be recorded: \(String(describing: error), privacy: .public)")
+            Log.ui.error("the identity server choice could not be recorded: \(cases: error)")
             return .notRecorded
         }
         await refresh()

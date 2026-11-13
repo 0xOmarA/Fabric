@@ -146,7 +146,7 @@ final class PeopleTrustWatch {
                 return read
             }.value
         } catch {
-            Log.ui.error("people's trust could not be read: \(String(describing: error), privacy: .public)")
+            Log.ui.error("people's trust could not be read: \(cases: error)")
             return nil
         }
     }

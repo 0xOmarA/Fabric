@@ -108,7 +108,7 @@ nonisolated package struct SecurityGateway: SecurityOperating {
             case .refused(.noVerifierAvailable): return .refused(.noVerifierAvailable)
             case .refused(.peerDeviceUnknown): return .refused(.peerUnknown)
             case .refused(let failure):
-                Log.verification.notice("a verification start was refused: \(String(describing: failure), privacy: .public)")
+                Log.verification.notice("a verification start was refused: \(cases: failure)")
                 return .failed(.internalFault)
             }
         case .withdrawVerification(let user):
