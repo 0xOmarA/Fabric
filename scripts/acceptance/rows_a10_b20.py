@@ -254,12 +254,26 @@ def mark_log(text: str) -> None:
     subprocess.run(["/usr/bin/logger", text], check=False, stdin=subprocess.DEVNULL, capture_output=True)
 
 
+def act(app: kit.App, *arguments: str, patience: float = 30) -> None:
+    """One driver command on the app, asked again while the driver answers "no windows" (exit 2): a busy app on a
+    loaded Mac does not answer Accessibility within the driver's 5 s, which is not an answer about its windows. Any
+    other failure, or "no windows" for `patience` seconds, fails the row."""
+    deadline = time.monotonic() + patience
+    while True:
+        result = app.ax(*arguments, check=False)
+        if result.returncode == 0:
+            return
+        if result.returncode != 2 or time.monotonic() > deadline:
+            raise Fail(f"axdrive {' '.join(arguments)}: {result.stderr.strip()}")
+        time.sleep(1)
+
+
 # MARK: A10
 
 
 def send_from_app(t: Row, app: kit.App, viewer: matrix.User, text: str) -> str:
-    app.set("role=AXTextArea;label=Message", text)
-    app.press("role=AXButton;exact=Send")
+    act(app, "set", "role=AXTextArea;label=Message", text)
+    act(app, "press", "role=AXButton;exact=Send")
     found = t.wait(f"“{text}” from the app on the server",
                    lambda: [m for m in viewer.texts(t.room) if m["body"] == text], 30)
     return found[0]["event_id"]
@@ -362,7 +376,7 @@ def a10_body(t: Row, server: kit.Server, proxy: TokenProxy, alice: matrix.User, 
     second = t.launch()
     t.wait("the relaunched app to hold the account store", lambda: set(t.store_writers()) == {second.pid}, 60)
     steps.wait_shows(t, second, name, timeout=30)
-    second.select(f"role=AXCell;label={name}")
+    act(second, "select", f"role=AXCell;label={name}")
     second.wait_for(f"the composer of “{name}” after the relaunch", 20, role="AXTextArea", label="Message")
     steps.wait_shows(t, second, background, timeout=30)
     back = f"alice after the relaunch {secrets.token_hex(3)}"
@@ -466,14 +480,14 @@ def open_account_information(t: Row, app: kit.App, user: matrix.User) -> None:
     """Settings…, then the account's row, then its Account information tab, which shows the Name field. The
     sidebar's rows carry no label through Accessibility (a defect, recorded), so the account's row is chosen by its
     place: the list holds the account rows first."""
-    app.menu("Fabric/Settings…")
+    act(app, "menu", "Fabric/Settings…")
     listing = app.wait_for("the Settings window's list of sections", 20, role="AXList", label="Settings sections")
     rows = [n for n in app.tree() if n["path"].startswith(listing["path"] + "/") and n["role"] == "AXRow"]
     t.note(f"the Settings sidebar lists {len(rows)} rows, of which "
            f"{sum(1 for n in rows if n.get('title') or n.get('description'))} carry a label")
-    app.select(f"path={listing['path']}/0")
+    act(app, "select", f"path={listing['path']}/0")
     app.wait_for(f"the account pane of {user.user_id}", 20, role="AXStaticText", label=user.user_id)
-    app.press("role=AXButton;exact=Account information")
+    act(app, "press", "role=AXButton;exact=Account information")
     app.wait_for("Account information's Name field", 20, role="AXTextField", exact="Name")
 
 
@@ -517,19 +531,26 @@ def b20_body(t: Row, server: kit.Server, proxy: TokenProxy) -> None:
     alice, bob = server.register("alice"), server.register("bob")
     room = bob.create_room(f"Profile room {secrets.token_hex(2)}", invite=[alice.user_id])
     alice.join(room)
+    elsewhere = matrix.login(server.url, alice.localpart, alice.password, "ELSEWHERE")
+    me = matrix.quote(alice.user_id)
+    # A picture is already set when the app signs in: whether the app fetches that one tells a picture it never
+    # downloads from a change it does not follow.
+    first = upload(elsewhere, png(colour=b"\xe2\x7a\x2a"))
+    elsewhere.call("PUT", f"/_matrix/client/v3/profile/{me}/avatar_url", {"avatar_url": first})
     app = t.launch(agent=False)
     steps.sign_in(t, app, Via(proxy.url), alice)
     app.wait_for("the main window", 30, role="AXRadioButton", label="Home")
-    elsewhere = matrix.login(server.url, alice.localpart, alice.password, "ELSEWHERE")
-    me = matrix.quote(alice.user_id)
     open_account_information(t, app, alice)
+    expect("the app to fetch the picture set before it signed in", lambda: fetched(proxy, first, 0.0), 30,
+           f"the picture set before sign-in ({first}) was fetched by the app "
+           f"({', '.join(fetched(proxy, first, 0.0)[:2])})")
 
     # Display name: the app sets it, the server and bob see it; another session sets it, the field follows.
     name = f"Alice {secrets.token_hex(2)}"
     # The field takes the text only while it has the focus, as a person typing it would give it.
-    app.ax("focus", NAME)
-    app.set(NAME, name)
-    app.ax("action", NAME, "AXConfirm")
+    act(app, "focus", NAME)
+    act(app, "set", NAME, name)
+    act(app, "action", NAME, "AXConfirm")
     expect("the server's profile to hold the name typed in the app",
            lambda: profile(bob, alice.user_id).get("displayname") == name, 30,
            f"Name “{name}” typed in Settings: the server's profile holds it")
@@ -547,10 +568,10 @@ def b20_body(t: Row, server: kit.Server, proxy: TokenProxy) -> None:
     zone = mac_time_zone()
     t.check(checkbox(app, "Share my time zone") is False,
             "Account information offers “Share my time zone”, off by default (tuwunel offers m.profile_fields)")
-    app.press(SHARE)
+    act(app, "press", SHARE)
     expect(f"the server's profile to hold m.tz {zone}", lambda: profile(bob, alice.user_id).get("m.tz") == zone, 30,
            f"“Share my time zone” turned on in the app: the server's profile holds m.tz = {zone}, the Mac's zone")
-    app.press(SHARE)
+    act(app, "press", SHARE)
     expect("the server's profile to drop m.tz", lambda: "m.tz" not in profile(bob, alice.user_id), 30,
            "turned off again in the app: the server's profile holds no m.tz")
     far = "Pacific/Auckland" if zone != "Pacific/Auckland" else "America/Lima"
@@ -558,7 +579,7 @@ def b20_body(t: Row, server: kit.Server, proxy: TokenProxy) -> None:
     if not expect("the checkbox to turn on after another session shared a time zone",
                   lambda: checkbox(app, "Share my time zone") is True, 30,
                   f"another session set m.tz = {far}: the app's “Share my time zone” shows on"):
-        app.press("role=AXButton;exact=Close")
+        act(app, "press", "role=AXButton;exact=Close")
         open_account_information(t, app, alice)
         t.note(f"after closing and reopening Settings the checkbox shows "
                f"{'on' if checkbox(app, 'Share my time zone') else 'off'}; the server holds m.tz = "
@@ -574,9 +595,11 @@ def b20_body(t: Row, server: kit.Server, proxy: TokenProxy) -> None:
     set_at = time.monotonic()
     mxc = upload(elsewhere, png())
     elsewhere.call("PUT", f"/_matrix/client/v3/profile/{me}/avatar_url", {"avatar_url": mxc})
-    expect("the app to fetch the picture another session set", lambda: fetched(proxy, mxc, set_at), 30,
+    expect("the app to fetch the picture another session set while it ran", lambda: fetched(proxy, mxc, set_at), 45,
            f"another session set the picture {mxc}: the app fetched it from the server "
            f"({', '.join(fetched(proxy, mxc, set_at)[:2])})")
+    media = sorted({r["path"].split("/media/")[1].split("/")[0] for r in proxy.seen() if "/media/" in r["path"]})
+    t.note(f"media requests the app made in the whole run, by kind: {media}")
     actions = photo_actions(app)
     t.note(f"the profile photo offers {actions} through Accessibility; its Choose Photo and Remove Photo actions "
            f"are not among them (a defect, recorded), and its menu is not part of a window the driver reads")
