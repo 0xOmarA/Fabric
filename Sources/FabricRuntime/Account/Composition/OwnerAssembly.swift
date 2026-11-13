@@ -307,7 +307,7 @@ package struct OwnerAssembly: Sendable {
             try jobs.register(
                 AccountCompaction.job(
                     account: context.user, decryption: services.decryption, clock: context.homeserverClock,
-                    checkpointer: WALCheckpointer(store: context.store, profile: context.role.connectionProfile, census: lease.census)))
+                    checkpointer: WALCheckpointer(writer: lease.writer, profile: context.role.connectionProfile, census: lease.census)))
             try context.migrations.register(into: &jobs)
         } catch {
             throw .jobs(error)

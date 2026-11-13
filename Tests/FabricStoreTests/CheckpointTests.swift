@@ -21,17 +21,17 @@ struct CheckpointTests {
             try await writer.insertProbe(label: "before \(index)")
         }
         let opener = ConnectionOpener(kind: .accountStore, profile: .host)
-        let reader = try opener.open(fixture.store.paths.store, as: .reader, mode: .existingOnly)
+        let reader = try opener.open(fixture.store.paths.store, as: .reader)
         defer { reader.close() }
         try reader.execute("BEGIN")
         let seen = try Self.single(reader, "SELECT count(*) FROM probe_item")
         for index in 0..<20 {
             try await writer.insertProbe(label: "during \(index)")
         }
-        let probe = try opener.open(fixture.store.paths.store, as: .checkpoint, mode: .existingOnly)
+        let probe = try opener.open(fixture.store.paths.store, as: .checkpoint(writer.grant))
         let busyTimeout = try Self.single(probe, "PRAGMA busy_timeout")
         probe.close()
-        let checkpointer = WALCheckpointer(store: fixture.store, profile: .host)
+        let checkpointer = WALCheckpointer(writer: writer, profile: .host)
 
         // Act
         let whileReading = try await checkpointer.truncate()
@@ -59,7 +59,7 @@ struct CheckpointTests {
         let sizeBefore = try Self.walSize(fixture)
 
         // Act
-        let outcome = try await WALCheckpointer(store: fixture.store, profile: .host).truncate()
+        let outcome = try await WALCheckpointer(writer: writer, profile: .host).truncate()
 
         // Assert
         #expect(sizeBefore > 0)
