@@ -20,8 +20,7 @@ import Testing
 struct SlidingSyncProbeReportTests {
     @Test(arguments: [500, 2_000]) func classicSkeletonAgainstAFirstSlidingPage(rooms: Int) async throws {
         // Arrange
-        let shape = SynapseLargeAccount.Shape(users: 150, rooms: rooms, encryptedRooms: 50, directRooms: 20)
-        let account = try await SynapseLargeAccount.prepare(shape)
+        let account = try await SynapseLargeAccount.prepare(.firstSyncMeasurement(rooms: rooms))
 
         // Act
         var figures: [String: Any] = ["rooms": rooms]
@@ -90,13 +89,13 @@ private enum ProbeKind: String, CaseIterable {
             RawAdminRequest(
                 method: .get, path: "/_matrix/client/v3/sync",
                 query: ["filter": SyncFilter.skeleton(.initialLogin).text, "timeout": "0", "set_presence": "online", "use_state_after": "true"])
-        case .firstSlidingPage: Self.sliding(0, 59)
-        case .secondSlidingPage: Self.sliding(60, 119)
+        case .firstSlidingPage: Self.sliding([[0, 59]])
+        case .secondSlidingPage: Self.sliding([[60, 119]])
         }
     }
 
-    /// A sliding request without a position for the rooms ranked `first` to `last` by recency.
-    private static func sliding(_ first: Int, _ last: Int) -> RawAdminRequest {
+    /// A sliding request without a position for the rooms of `ranges` (first and last rank by recency).
+    private static func sliding(_ ranges: JSONValue) -> RawAdminRequest {
         let state: [JSONValue] = SummaryStateTypes.types.compactMap { type in
             switch type {
             case "m.room.member": nil
@@ -105,7 +104,7 @@ private enum ProbeKind: String, CaseIterable {
             }
         } + [["m.room.member", "$LAZY"], ["m.room.member", "$ME"]]
         let list: JSONValue = [
-            "ranges": [[.number(JSONNumber(first)), .number(JSONNumber(last))]], "timeline_limit": 1, "required_state": .array(state),
+            "ranges": ranges, "timeline_limit": 1, "required_state": .array(state),
         ]
         return RawAdminRequest(
             method: .post, path: "/_matrix/client/unstable/org.matrix.simplified_msc3575/sync", query: ["timeout": "0"],
