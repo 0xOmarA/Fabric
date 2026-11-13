@@ -142,6 +142,10 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
         # or during it) is skipped: nothing it saw is about the app.
         if t and not passed and backend == backends.OUTSIDE and (t.blind or (t.apps and kit.windows_unreachable())):
             blind = True
+        if t and t.driver_check:
+            t.note(t.driver_check.summary())
+            for line in t.driver_check.differences:
+                t.note(line)
         if t:
             for line in ([] if blind or refused else t.evidence):
                 print(f"  - {line}")
