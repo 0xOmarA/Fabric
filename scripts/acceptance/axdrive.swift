@@ -390,6 +390,10 @@ case "launch":
         fail(4, "the launch did not finish within 60 s")
     }
     switch outcome {
+    case .success(let pid) where pid <= 1:
+        // NSRunningApplication answers -1 when the process ended at once (macOS refused it, or it crashed): a pid of -1
+        // passed to kill(2) means every process of the user, so the launch fails instead of printing it.
+        fail(4, "the app's process ended at launch (pid \(pid)); macOS may have refused to start it")
     case .success(let pid): print(pid)
     case .failure(let error): fail(4, "launch failed: \(error)")
     }
