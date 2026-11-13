@@ -19,11 +19,13 @@ package enum CommitFlush: Sendable, Hashable {
     /// first commit after such a checkpoint (at most one per 4,000 frames, DC 2.1) syncs that header once.
     case deferred
 
-    /// The `PRAGMA synchronous` statement that gives a commit this flush on a file of `durability`.
-    func synchronousPragma(of durability: StoreDurability) -> String {
-        switch (self, durability) {
-        case (.durable, .powerSafe): "PRAGMA synchronous = FULL"
-        case (.durable, .crashSafe), (.deferred, _): "PRAGMA synchronous = NORMAL"
+    /// The `PRAGMA synchronous` statement that gives a commit this flush on a file of `durability` over a connection
+    /// making `syncs`: none at all when it skips them (`StoreSyncs`, the test host only).
+    func synchronousPragma(of durability: StoreDurability, syncs: StoreSyncs) -> String {
+        switch (syncs, self, durability) {
+        case (.skippedByTheTestHost, _, _): "PRAGMA synchronous = OFF"
+        case (.declared, .durable, .powerSafe): "PRAGMA synchronous = FULL"
+        case (.declared, .durable, .crashSafe), (.declared, .deferred, _): "PRAGMA synchronous = NORMAL"
         }
     }
 }

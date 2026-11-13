@@ -151,18 +151,19 @@ package struct InterfaceParts {
     /// The running application's parts on the role's clocks `time`: display links (timed by a bench scenario's meter when
     /// one runs), windows on screen on the display the run asks for (`WindowScreenPlacement.process`), the prompts as
     /// sheets that bring an ordered-out window forward there first (`PromptWindows`), the unified log (merged with the
-    /// agent's through the data root `paths` for a user who is not an administrator), the system panels and the system
-    /// browser sheet; calls, alert sounds and capture devices on `devices`, the Mac's own in the shipping app and silent
-    /// stand-ins in a suite bundle.
+    /// agent's through the data root `paths` for a user who is not an administrator), the system panels and the browser
+    /// session `browser` opens (the system's in the shipping app); calls, alert sounds and capture devices on `devices`,
+    /// the Mac's own in the shipping app and silent stand-ins in a suite bundle.
     package static func production(
-        recording: any LaunchRecording, frames: any FrameSourceMaking, time: TimeSource, devices: AppDevices, paths: FabricPaths
+        recording: any LaunchRecording, frames: any FrameSourceMaking, time: TimeSource, devices: AppDevices, paths: FabricPaths,
+        browser: AppBrowser = .system
     ) -> InterfaceParts {
         let screen = WindowScreenPlacement.process
         let logs = AppLogExport(folder: LogExportFolder(paths: paths), source: OSLogExporter(), signals: DistributedProcessSignals(), time: time)
         return InterfaceParts(
             frames: frames, presentation: .onScreen, exporter: AppLogExporter(logs), chooser: PanelFileChooser(),
             activator: SystemActivation(), recording: recording, time: time, clock: TimeSourceInstantClock(time), locale: .autoupdatingCurrent,
-            webSessions: SystemWebAuthSessionStarter(), prompts: SheetPrompts(windows: .running(screen: screen)),
+            webSessions: browser.sessionStarter(), prompts: SheetPrompts(windows: .running(screen: screen)),
             preferences: DefaultsWindowPreferences(defaults: .standard),
             calls: WebRTCMedia(time: time, configuration: devices.callMedia), systemSettings: WorkspaceSettingsOpener(),
             timeZone: .system, conversations: .standardDefaults(), echoClock: WallEchoClock(clock: TimeSourceInstantClock(time)),
@@ -228,6 +229,11 @@ extension SuiteFramesChoice {
 package final class SystemActivation: ApplicationActivating {
     /// The activator.
     package init() {}
+
+    /// `NSApplication.terminate`, the Quit menu item's action: the delegate is asked, and the quit sheet may ask first.
+    package func requestQuit() {
+        NSApplication.shared.terminate(nil)
+    }
 
     /// Activates; asks for attention on the next turn of the run loop if the app is still not active.
     package func activateForDestination() {

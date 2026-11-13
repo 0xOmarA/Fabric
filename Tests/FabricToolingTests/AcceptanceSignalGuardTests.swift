@@ -5,7 +5,8 @@ import Testing
 /// The acceptance runner's guards on signalling processes (`scripts/acceptance/test_kit_signals.py`): a pid of -1, 0
 /// or 1 is never signalled, a clean-up refuses an empty folder, `/`, the runner's root, the working directory, a folder
 /// outside an instance and a symlink out of one, it signals nothing when a target runs something outside the folder or
-/// there are more targets than the ceiling, and SIGKILL reaches only processes the runner recorded. On 2026-11-13 a
+/// there are more targets than the ceiling, SIGKILL reaches only processes the runner recorded, and the in-app driver
+/// (`axdrive --in-app`) names a process only as an argument and signals none, even for a pid of -1. On 2026-11-13 a
 /// launch macOS refused reported pid -1 and `os.kill(-1, SIGTERM)` ended the owner's session. The module sends signals
 /// only to sleepers it starts; it must run exactly its number of checks, so a check that stopped being discovered fails.
 @Suite(.scratchDirectory)
@@ -21,6 +22,6 @@ struct AcceptanceSignalGuardTests {
 
         // Assert
         #expect(result.status == 0, "\(result.standardError)")
-        #expect(result.standardError.contains("\nRan 14 tests in "), "\(result.standardError)")
+        #expect(result.standardError.contains("\nRan 15 tests in "), "\(result.standardError)")
     }
 }

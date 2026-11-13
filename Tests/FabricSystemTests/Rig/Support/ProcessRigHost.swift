@@ -64,6 +64,12 @@ final class ProcessRigHost: HostEndpoint {
         system.events(named: name)
     }
 
+    /// Whether the host's stores make their syncs, as its `ready` event reports them (`declared` or `skipped`,
+    /// `--store-syncs`); `nil` when it reported none.
+    var storeSyncs: String? {
+        events(named: "ready").first.flatMap { try? $0.data.decode(String.self, at: "storeSyncs") }
+    }
+
     /// The first event named `name` whose data satisfies `predicate`, waiting for it; the first `owning` event it
     /// returns is the end of the report's ready-to-owning phase.
     func next(event name: String, where predicate: (JSONView) -> Bool) async throws -> PeerEvent {

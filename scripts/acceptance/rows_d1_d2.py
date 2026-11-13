@@ -210,7 +210,7 @@ def what_was_sent(t: Row, app: kit.App, nio: NioPeer, reader: matrix.User, room:
 # MARK: Rows
 
 
-@row("D1", "Encrypted direct chat both ways", unlocked=True)
+@row("D1", "Encrypted direct chat both ways")
 def d1(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
@@ -257,8 +257,7 @@ def d1(t: Row) -> None:
             + (f": LEAKED {leaks[:3]}" if leaks else ""))
 
 
-@row("D2", "A new device joins mid-conversation; an undecryptable message says so and recovers when its key arrives",
-     unlocked=True)
+@row("D2", "A new device joins mid-conversation; an undecryptable message says so and recovers when its key arrives")
 def d2(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
