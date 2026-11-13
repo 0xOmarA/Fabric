@@ -150,12 +150,14 @@ final class AppScene {
     /// `location` (none unless a test sends one). The process reaches the wire through what `handOff` makes of it: the
     /// wire itself, unless a test of the rest rule puts a gate of its own in between, which stands for a hand-off
     /// FabricNet's activity does not track. The window and the input idle source read their attention facts through
-    /// `attention`: as observed (input always recent) unless a test gives a test copy's stand-in.
+    /// `attention`: as observed (input always recent) unless a test gives a test copy's stand-in. The runtime's sweep of
+    /// ended processes' decrypted files starts at once unless a test holds it with `plaintextSweep`.
     init(
         migrations: DataMigrationSet = .current, presenter: any NotificationPresenter = QuietPresenter(), time: ManualTimeSource? = nil,
         syncJitter: SyncJitter = .none, wire: SceneWireChoice = .held, systemEvents: any SystemEvents = NoSystemEvents(),
         location: any LocationSource = FixedLocationSource(.refused(.restricted)), registration: RegistrationSetup = .skipped,
-        handOff: @Sendable (any HTTPTransport) -> any HTTPTransport = { $0 }, attention: AttentionReading = .observed
+        handOff: @Sendable (any HTTPTransport) -> any HTTPTransport = { $0 }, attention: AttentionReading = .observed,
+        plaintextSweep: PlaintextSweepStart = .atLaunch
     ) throws {
         let wake = WakeSignal()
         let probe = RecordedHolderProbe()
@@ -190,11 +192,13 @@ final class AppScene {
             heldByWire = { homeserver.heldByServer }
         }
         testEndedWaits = Self.answeredByScriptedDoubles.union([SceneHomeserverWire.parkedExchange])
-        system = AppSystem(
+        var system = AppSystem(
             paths: paths, namespace: namespace, keychain: keychain, transport: handOff(transport), presenter: presenter,
             platformSignals: LocalOnlySignals(), systemEvents: systemEvents, inputIdle: attention.inputIdle(observed: RecentInput()), host: FixedHost(),
             build: BuildStamp(bytes: [1, 2, 1]), probe: probe, registration: registration, migrations: migrations, time: time.timeSource,
             syncJitter: syncJitter, location: location, temporary: temporary)
+        system.plaintextSweep = plaintextSweep
+        self.system = system
         inFlight = system.census.counter(CensusName("net.inFlight"))
         let menuTracking = NotificationCenter()
         self.menuTracking = menuTracking

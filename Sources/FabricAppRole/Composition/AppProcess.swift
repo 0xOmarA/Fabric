@@ -182,7 +182,8 @@ nonisolated package struct AppProcess: Sendable {
             renderer: NotificationTextRenderer(resolver: .main), vocabulary: vocabulary, temporary: system.temporary,
             deliveredList: .shared, probe: system.probe, resources: system.census,
             migrations: system.migrations, syncJitter: system.syncJitter,
-            grantPresence: RegistryGrantPresence(paths: system.paths, profile: .app), freshness: freshness)
+            grantPresence: RegistryGrantPresence(paths: system.paths, profile: .app), freshness: freshness,
+            plaintextSweep: system.plaintextSweep)
     }
 
     /// The localised words projections insert into previews and notification texts.
