@@ -33,6 +33,7 @@ struct HealthCompositionTests {
         // Act
         await board.report(.problem(.sessionEnded), from: .session, account: open.account.key)
         let health = open.session.health
+        _ = await open.scene.rest()
         await open.scene.time.advance(by: DeliveryNoticeHold.settle)
         await open.scene.settle { health.selection == .banner(.delivery(.sessionEnded)) }
         let state = health.model.state
@@ -168,11 +169,13 @@ struct HealthCompositionTests {
         let key = open.account.key
         let health = open.session.health
         await board.report(.problem(.loginItemNeedsApproval), from: .poster, account: key)
+        _ = await open.scene.rest()
         await open.scene.time.advance(by: DeliveryNoticeHold.settle)
         await open.scene.settle { health.tiers.lines.contains(.delivery(.loginItemNeedsApproval)) }
 
         // Act
         await board.report(.problem(.storageUnavailable(.full)), from: .ownership, account: key)
+        _ = await open.scene.rest()
         await open.scene.time.advance(by: DeliveryNoticeHold.minimumShown)
         await open.scene.settle { health.tiers.card == .storage(.unavailable(.full)) }
         let tiers = health.tiers
@@ -208,8 +211,9 @@ struct HealthCompositionTests {
     /// retried): the disk fills (the test VFS's `fullUntilReleased` over the account's store folder) while the owner's
     /// sync brings Alice's messages, so the segment's commit fails, and the shown account's banner turns the storage
     /// banner; space comes back, the sync engine fetches again after its first `mustSucceed` backoff (2 s with fixed
-    /// jitter, on the scene's clock), the segment commits and the banner goes. Each wait ends at an event or fails at
-    /// rest.
+    /// jitter, on the scene's clock), the segment commits and the banner goes. The banner shows once the full disk has
+    /// held for the delivery notices' 2 s, which the backoff's 2 s cover, and goes 5 s after it showed
+    /// (`DeliveryNoticeHold`). Each wait ends at an event or fails at rest.
     @Test func fullDiskWhileSyncingSelectsTheStorageBannerUntilASegmentCommits() async throws {
         // Arrange
         let scene = try AppScene(wire: .homeserver)
@@ -232,9 +236,10 @@ struct HealthCompositionTests {
         await scene.settle(untilAsync: { await board.accountProblem(of: account.key) == .storageUnavailable(.full) })
         let fetchesWhileFull = scene.syncRequests(from: "s1")
         world.releaseFull()
-        // The engine's first backoff and the notice hold both run out.
         await scene.time.advance(by: .seconds(2))
-        await scene.settle { scene.syncParked(from: "s1") && health.selection == full }
+        await scene.settle { scene.syncParked(from: "s1") }
+        await scene.time.advance(by: DeliveryNoticeHold.settle)
+        await scene.settle { health.selection == full }
         let whileFull = health.selection
         #expect(scene.answerSync(from: "s1", with: try AppScene.syncResponse(next: "s2", room: room, messages: ["during"], joining: false)))
         await scene.settle(untilAsync: {

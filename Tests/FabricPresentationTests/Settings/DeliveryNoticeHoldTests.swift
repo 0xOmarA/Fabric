@@ -1,5 +1,7 @@
+import FabricCore
 import FabricPresentation
 import FabricRuntime
+import FabricTestTime
 import Testing
 
 /// The window's delivery notices show held facts only (DESIGN.md 3.20.1; the owner's release build, 2026-11-13, whose
@@ -16,7 +18,7 @@ struct DeliveryNoticeHoldTests {
     @Test func aFlipFlopLikeTheOwnersShowsNothing() {
         // Arrange
         var hold = DeliveryNoticeHold()
-        var now = ContinuousClock.now
+        var now = ManualTimeSource().timeSource.continuousNow
         let intervals: [Duration] = [.milliseconds(130), .milliseconds(290), .milliseconds(1_294), .milliseconds(5_712), .seconds(30)]
         var shown: [DeliveryNoticeFacts] = []
 
@@ -49,7 +51,7 @@ struct DeliveryNoticeHoldTests {
     @Test func heldFactsShowAfterTwoSecondsAndStayFive() {
         // Arrange
         var hold = DeliveryNoticeHold()
-        let start = ContinuousClock.now
+        let start = ManualTimeSource().timeSource.continuousNow
 
         // Act
         let first = hold.read(Self.catchingUp, at: start)
@@ -77,7 +79,7 @@ struct DeliveryNoticeHoldTests {
     @Test func factsThatChangeBeforeTheyHoldRestartTheWait() {
         // Arrange
         var hold = DeliveryNoticeHold()
-        let start = ContinuousClock.now
+        let start = ManualTimeSource().timeSource.continuousNow
 
         // Act
         _ = hold.read(Self.stalled, at: start)
