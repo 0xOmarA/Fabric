@@ -5,6 +5,7 @@ import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestTime
 import FabricWork
+import Synchronization
 import Testing
 
 /// The activity log's agent-side producers outside a call (agent access 11): the approval events the agent observes
@@ -92,6 +93,43 @@ struct ActivityEventsTests {
         #expect(rows.allSatisfy { $0.tool == nil })
         #expect(signals.posted == [.agentStatusChanged])
         await signal.stop()
+    }
+
+    /// An approval of several accounts is dated on a clock the process already knows and never asks any of its
+    /// accounts' servers: a request to one whose clock is unknown would be the one in flight when that account's own
+    /// call needs its clock (the host test `dailyQuotaIsChargedOnTheAccountsHomeserverDay` hung on it). An approval
+    /// of one account still reads that account's clock.
+    @Test func approvalOfSeveralAccountsIsDatedWithoutAskingTheirServers() async throws {
+        // Arrange
+        let world = try await GrantWorld.make("approvals-several")
+        let store = try await AgentStatusStore.open(world.paths, profile: .host)
+        let asked = Mutex<[AccountKey]>([])
+        let later = ServerInstant(milliseconds: Self.noon.milliseconds + 60_000)
+        let recorder = ApprovalEventRecorder(
+            store: store,
+            serverTime: { account in
+                asked.withLock { $0.append(account) }
+                return Self.noon
+            }, anyTime: { later }, signal: ActivitySignal(signals: RecordedSignals(), time: ManualTimeSource().timeSource))
+        await world.grants.noteChanged()
+        await recorder.observe(await world.grants.current())
+
+        // Act
+        try await world.approve(on: [GrantWorld.alice, GrantWorld.bob])
+        await world.grants.noteChanged()
+        await recorder.observe(await world.grants.current())
+        let askedForBoth = asked.withLock { $0 }
+        try await world.approve(on: [GrantWorld.alice], body: GrantWorld.body(.read, classes: [.read]))
+        await world.grants.noteChanged()
+        await recorder.observe(await world.grants.current())
+        let rows = try await store.activity(after: 0, limit: 10)
+
+        // Assert
+        #expect(askedForBoth.isEmpty)
+        #expect(rows.first?.account == nil)
+        #expect(rows.first?.at == later)
+        #expect(asked.withLock { $0 }.isEmpty == false)
+        #expect(rows.dropFirst().allSatisfy { $0.account != nil ? $0.at == Self.noon : $0.at == later })
     }
 
     /// A reading that is not verified says nothing about what the user decided: it records nothing and keeps the

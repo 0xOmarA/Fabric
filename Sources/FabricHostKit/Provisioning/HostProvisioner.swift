@@ -88,7 +88,8 @@ struct HostProvisioner: Sendable {
             let lease = try await FileLeaseAcquirer(modules: modules, process: environment.runtime.process, census: environment.runtime.resources)
                 .acquire(store, as: .host, wait: .immediate)
             writer = try FencedWriter(
-                store: store, lease: lease, registry: .empty, sealing: environment.custodian.sealingKey(for: store.account),
+                store: store, lease: lease, profile: ConnectionProfile.host.making(environment.runtime.role.storeSyncs), registry: .empty,
+                sealing: environment.custodian.sealingKey(for: store.account),
                 feed: ChangeFeed(census: environment.runtime.resources), census: environment.runtime.resources)
         } catch {
             throw .hostFailure("lease: \(error)")
@@ -131,7 +132,8 @@ struct HostProvisioner: Sendable {
         let applied: Bool
         do throws(RegistryFailure) {
             let registry = try await AccountRegistry.open(
-                environment.paths, writer: .app, profile: ConnectionProfile(.host), signals: environment.signals)
+                environment.paths, writer: .app, profile: ConnectionProfile.host.making(environment.runtime.role.storeSyncs),
+                signals: environment.signals)
             let row = try await registry.create(
                 NewRegistration(key: account, userId: request.user, deviceId: request.device, homeserver: request.homeserver))
             switch try await registry.transition(account, from: row.sequence, to: .creating(.creatingStore)) {

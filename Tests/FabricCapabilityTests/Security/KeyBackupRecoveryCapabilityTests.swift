@@ -19,8 +19,8 @@ struct KeyBackupRecoveryCapabilityTests {
     /// only the recovery key the pane showed, opens every secret under the default key to the published keys. Her new
     /// Mac then signs in, enters that key on its encryption card, is verified (tuwunel lists its self-signing
     /// signature), and its timeline shows the message, whose key only the backup holds.
-    @Test func keyBackupAndRecoveryRestoreHistoryOnANewMac() async throws {
-        try await SecurityPeers.run { scenario, peers in
+    @Test(arguments: HomeserverKind.allCases) func keyBackupAndRecoveryRestoreHistoryOnANewMac(on server: HomeserverKind) async throws {
+        try await SecurityPeers.run(on: server) { scenario, peers in
             // Arrange
             let bob = try await peers.person(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")

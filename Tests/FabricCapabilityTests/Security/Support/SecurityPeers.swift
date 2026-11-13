@@ -28,9 +28,10 @@ final class SecurityPeers {
 
     /// Runs `body` in a capability scenario of the calling test with a peer set over its server, then stops the peers.
     static func run(
-        test: String = #function, file: String = #fileID, _ body: (CapabilityScenario, SecurityPeers) async throws -> Void
+        test: String = #function, file: String = #fileID, on homeserver: HomeserverKind = .tuwunel,
+        _ body: (CapabilityScenario, SecurityPeers) async throws -> Void
     ) async throws {
-        try await CapabilityScenario.run(test: test, file: file) { scenario in
+        try await CapabilityScenario.run(test: test, file: file, on: homeserver) { scenario in
             let peers = SecurityPeers(server: scenario.server)
             let outcome: Result<Void, any Error>
             do {

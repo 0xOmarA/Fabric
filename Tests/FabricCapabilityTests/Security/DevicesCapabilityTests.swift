@@ -14,8 +14,8 @@ struct DevicesCapabilityTests {
     /// Alice has a phone (a nio device) besides the Mac: the Devices card lists every device tuwunel lists, This Mac
     /// first; renaming the phone renames it at tuwunel and in the card; signing it out (confirmed, with her password at
     /// the authentication sheet) removes it at tuwunel, nio's next sync is refused, and the card no longer lists it.
-    @Test func devicesListRenamesAndSignsOutAnotherDevice() async throws {
-        try await SecurityPeers.run { scenario, peers in
+    @Test(arguments: HomeserverKind.allCases) func devicesListRenamesAndSignsOutAnotherDevice(on server: HomeserverKind) async throws {
+        try await SecurityPeers.run(on: server) { scenario, peers in
             // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let phone = try await peers.anotherDevice(of: alice)

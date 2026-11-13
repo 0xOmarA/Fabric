@@ -1,4 +1,5 @@
 import FabricAppRole
+import FabricRuntime
 import FabricTestHarness
 import FabricUI
 import Foundation
@@ -33,11 +34,20 @@ final class CapabilityScenario {
     }
 
     /// Runs `body` in a new scenario for the test `test` of `file` (the calling test's own by default, which names the
-    /// tenant) on a tenant configured as `configuration`, then ends it.
+    /// tenant) on a tenant of the shared `homeserver` server configured as `configuration`, then ends it. A test that
+    /// holds on Synapse as well takes the server as its argument (`@Test(arguments: HomeserverKind.allCases)`) and
+    /// passes it here.
     static func run(
-        test: String = #function, file: String = #fileID, configuration: ServerConfiguration = .standard, _ body: (CapabilityScenario) async throws -> Void
+        test: String = #function, file: String = #fileID, configuration: ServerConfiguration = .standard, on homeserver: HomeserverKind = .tuwunel,
+        _ body: (CapabilityScenario) async throws -> Void
     ) async throws {
-        let scenario = CapabilityScenario(server: try await CapabilityServer.open(test: test, file: file, configuration: configuration))
+        try await run(server: try await CapabilityServer.open(test: test, file: file, configuration: configuration, homeserver: homeserver), body)
+    }
+
+    /// Runs `body` in a new scenario on `server`, a capability server the test opened itself (one over a Synapse of its
+    /// own, `CapabilityServer.open(test:file:on:)`), then ends it as `run(test:file:configuration:on:_:)` does.
+    static func run(server: CapabilityServer, _ body: (CapabilityScenario) async throws -> Void) async throws {
+        let scenario = CapabilityScenario(server: server)
         let outcome: Result<Void, any Error>
         do {
             try await body(scenario)
@@ -79,13 +89,14 @@ final class CapabilityScenario {
         try closed.get()
     }
 
-    /// Launches the app as it ships on the scenario's server (`CapabilityApp.launch(on:mac:calls:display:)`), on `mac`
-    /// (a Mac of its own by default), its calls over `calls`' media, drawing with the accessibility display settings
-    /// `display`.
+    /// Launches the app as it ships on the scenario's server (`CapabilityApp.launch(on:mac:calls:display:location:)`), on
+    /// `mac` (a Mac of its own by default), its calls over `calls`' media, drawing with the accessibility display settings
+    /// `display`, reading positions from `location` (a stand-in: a test never asks macOS for one).
     func launchApp(
-        on mac: CapabilityMac? = nil, calls: any CallMediaMaking = RefusingCallMedia(), display: DisplayOptions = .standard
+        on mac: CapabilityMac? = nil, calls: any CallMediaMaking = RefusingCallMedia(), display: DisplayOptions = .standard,
+        location: any LocationSource = FixedLocationSource(.refused(.restricted))
     ) async throws -> CapabilityApp {
-        let app = try await CapabilityApp.launch(on: server, mac: mac, calls: calls, display: display)
+        let app = try await CapabilityApp.launch(on: server, mac: mac, calls: calls, display: display, location: location)
         apps.append(app)
         return app
     }
