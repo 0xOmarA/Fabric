@@ -97,7 +97,8 @@ struct ShellRightToLeftRenders {
             let star = try #require(glyphButtons.max { $0.x < $1.x })
             #expect(title.x >= card.x && title.x + title.width < star.x && star.x + star.width > card.x + card.width - 40, "\(title) \(star)")
             let tabs = views.filter { $0.className.hasSuffix(".HeaderTabButton") }
-            #expect(tabs.count == 4 && tabs.allSatisfy { !$0.textRuns.isEmpty }, "\(tabs.map(\.frame))")
+            // The tabs the window serves: Messages and Threads (Pins and Files are hidden until their lists are connected).
+            #expect(tabs.count == 2 && tabs.allSatisfy { !$0.textRuns.isEmpty }, "\(tabs.map(\.frame))")
             for tab in tabs {
                 for run in tab.textRuns {
                     #expect(run.frame.x > tab.frame.x - 2 && run.frame.x + run.frame.width <= tab.frame.x + tab.frame.width + 3, "\(run.text) \(run.frame) in \(tab.frame)")

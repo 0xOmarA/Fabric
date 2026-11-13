@@ -37,7 +37,7 @@ struct AccessibilitySurfacesCompositionTests {
         try await ThreadCardCompositionTests.openFromRepliesBar(open, rows: 3)
         sweep.audit("thread card", window.window)
         window.closeThread()
-        for (index, tab) in window.header.tabs.enumerated().dropFirst() {
+        for (index, tab) in window.header.tabs.enumerated().dropFirst() where !tab.isHidden {
             await open.scene.settled { tab.performClick(nil) }
             _ = await open.scene.rest()
             sweep.audit("header tab \(index)", window.window)
