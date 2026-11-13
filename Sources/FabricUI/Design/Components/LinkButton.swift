@@ -67,8 +67,7 @@ package final class ContentLinkButton: KeyStopButton, PointerHoverable {
         isBordered = false
         bezelStyle = .regularSquare
         setButtonType(.momentaryChange)
-        cell?.setAccessibilityRole(.link)
-        setAccessibilityRole(.link)
+        setVoiceOverRole(.link)
         pointerHover.install(on: self)
         applyLook()
         setFrameSize(intrinsicContentSize)
@@ -121,8 +120,7 @@ package final class ContentLinkButton: KeyStopButton, PointerHoverable {
 
     /// The title's width at its font, one line tall.
     override package var intrinsicContentSize: NSSize {
-        let size = attributedTitle.size()
-        return NSSize(width: size.width.rounded(.up), height: size.height.rounded(.up))
+        NSSize(width: attributedTitle.size().width.rounded(.up), height: attributedTitle.size().height.rounded(.up))
     }
 
     /// The colours follow the appearance.
