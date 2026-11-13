@@ -5,6 +5,7 @@ import FabricPresentation
 import FabricSync
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestTime
 import Foundation
 import Testing
 
@@ -279,8 +280,11 @@ struct BlockedConversation {
         case .fromTheApp:
             let capabilities = session.capabilities.current
             let user = bob.user
-            await app.act {
-                Task { _ = blocked ? await users.ignore(user, capabilities: capabilities) : await users.unignore(user, capabilities: capabilities) }
+            // A tracked root of the app's activity, as the Block control's task is: a plain `Task` started inside `act` would
+            // inherit a mark whose slot ends with `act`, so the clock could count the app at rest before the change was
+            // even submitted, and the settle below would end early ("came to rest before Bob unblocked").
+            app.time.activity.root("capability.block") {
+                _ = blocked ? await users.ignore(user, capabilities: capabilities) : await users.unignore(user, capabilities: capabilities)
             }
         case .fromAnotherDevice:
             let path = "/_matrix/client/v3/user/\(alice.userID.rawValue.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? alice.userID.rawValue)/account_data/m.ignored_user_list"
