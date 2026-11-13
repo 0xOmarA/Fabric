@@ -158,7 +158,7 @@ package enum SendFailure: Sendable, Hashable, JSONCodable {
         switch reason {
         case .rejected(let code): .rejected(code)
         case .gaveUp: .noAnswer
-        case .localFault, .cancelled, .concurrentEditing, .preconditionFailed, .notPermittedByServer: .localFault
+        case .localFault, .cancelled, .concurrentEditing, .preconditionFailed, .notPermittedByServer, .notConfirmed: .localFault
         }
     }
 
