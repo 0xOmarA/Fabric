@@ -22,7 +22,10 @@ internal import os
 /// Nothing is read before `start()` (after the first frame, ES 1.9). The model picks the most severe banner and waits
 /// out the offline grace period itself. The delivery facts reach the model through a `DeliveryNoticeHold`: a delivery
 /// state is drawn only once it has held for `DeliveryNoticeHold.settle` and stays at least `minimumShown`, so a health
-/// that flips and flips back draws no card, line or banner and announces nothing.
+/// that flips and flips back draws no card, line or banner and announces nothing. The account's opening wait (a
+/// session read of "interaction required" alone, `HealthBanner.waitsForOpening`) reaches it through an
+/// `OpeningWaitHold`: its line shows once the wait has lasted a second and stays at least a second. One wake serves both
+/// holds.
 ///
 /// ```swift
 /// let health = AccountHealthBanner(account: key, inputs: inputs, security: { settings.security }, actions: actions)
@@ -46,7 +49,13 @@ package final class AccountHealthBanner {
     private var security: SecurityModel?
     /// The delivery facts read from the board, held before the window shows them.
     private var hold = DeliveryNoticeHold()
-    /// Wakes the hold at the instant its next decision is due.
+    /// The account's opening wait, held before the window shows it.
+    private var openingHold = OpeningWaitHold.openingWait()
+    /// When the delivery hold's next decision is due, absent while none waits.
+    private var deliveryDue: ContinuousClock.Instant?
+    /// When the opening hold's next decision is due, absent while none waits.
+    private var openingDue: ContinuousClock.Instant?
+    /// Wakes both holds at the earlier instant either's next decision is due.
     private let holdWake = ModelTasks()
     /// The clock the hold is read on.
     private let clock: OpenedClock
@@ -190,13 +199,13 @@ package final class AccountHealthBanner {
         let facts = DeliveryNoticeFacts(
             health: health, delivery: Self.delivery(health, agent: inputs.agent.reading, preference: preference),
             problems: Self.problems(boardProblems, agent: inputs.agent.reading, preference: preference), catchingUp: progress)
-        let next = hold.read(facts, at: inputs.time.continuousNow)
-        showHeld(next: next)
+        deliveryDue = hold.read(facts, at: inputs.time.continuousNow)
+        showHeld()
     }
 
-    /// Hands the facts the hold shows to the model when they changed, and wakes the hold at `next`, the instant its next
-    /// decision is due, replacing any earlier wake.
-    private func showHeld(next: ContinuousClock.Instant?) {
+    /// Hands the facts the delivery hold shows to the model when they changed, and wakes the holds at the earlier of their
+    /// next decisions.
+    private func showHeld() {
         let shown = hold.shown
         if shown.health != heldHealth {
             heldHealth = shown.health
@@ -208,8 +217,14 @@ package final class AccountHealthBanner {
             catchingUp = shown.catchingUp
             refresh()
         }
+        wakeHolds()
+    }
+
+    /// Wakes both holds at the earlier of their next decisions, replacing any earlier wake: each decides again, the
+    /// opening line follows its hold, and the delivery facts `showHeld()`.
+    private func wakeHolds() {
         holdWake.cancelAll()
-        guard let next else {
+        guard let next = [deliveryDue, openingDue].compactMap({ $0 }).min() else {
             return
         }
         let wait = next - inputs.time.continuousNow
@@ -223,8 +238,14 @@ package final class AccountHealthBanner {
             guard let self else {
                 return
             }
-            let again = self.hold.decide(at: self.inputs.time.continuousNow)
-            self.showHeld(next: again)
+            let now = self.inputs.time.continuousNow
+            let opening = self.openingHold.shown
+            self.deliveryDue = self.hold.decide(at: now)
+            self.openingDue = self.openingHold.decide(at: now)
+            if self.openingHold.shown != opening {
+                self.refresh()
+            }
+            self.showHeld()
         }
     }
 
@@ -316,11 +337,17 @@ package final class AccountHealthBanner {
             }
         let identity = overview?.identity ?? .loading
         let encryption = overview.flatMap { fullAccount() ? EncryptionSetup(recovery: $0.recovery) : nil }
+        let opening = openingHold.shown
+        let due = openingHold.read(HealthBanner.waitsForOpening(sessionFact), at: inputs.time.continuousNow)
         model.update(
             BannerFacts(
                 session: sessionFact, delivery: delivery, connectivity: connectivity, identity: identity, now: inputs.time.continuousNow, problems: problems,
-                catchingUp: catchingUp, encryption: encryption))
+                catchingUp: catchingUp, encryption: encryption, opening: openingHold.shown))
         followSelection()
+        if due != openingDue || openingHold.shown != opening {
+            openingDue = due
+            wakeHolds()
+        }
     }
 
     /// Tells the session when the model's selection or tiers changed (the model also re-selects by itself after the

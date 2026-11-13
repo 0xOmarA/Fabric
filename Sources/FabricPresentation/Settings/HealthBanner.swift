@@ -114,14 +114,18 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         return nil
     }
 
-    /// The opening line: the session reads `interactionRequired` with no Keychain problem from custody. The credential
-    /// store answers it for an account whose store this process has not opened yet (a new account between sign-in and
-    /// ownership), and the session for a token read racing a stage change; either way Fabric is opening the account.
+    /// The opening line, while the window shows the account's opening wait (`BannerFacts.opening`) and no Keychain wait
+    /// names a cause of its own.
     private static func opening(of facts: BannerFacts) -> HealthBanner? {
-        guard case .credentialsUnavailable(.interactionRequired) = facts.session, sealingKey(of: facts) == nil else {
-            return nil
-        }
-        return .openingAccount
+        facts.opening && sealingKey(of: facts) == nil ? .openingAccount : nil
+    }
+
+    /// Whether `session` is the account's opening wait: a session read of `interactionRequired` alone, which the
+    /// credential store answers for an account whose store this process has not opened yet (a new account between
+    /// sign-in and ownership) and the session for a token read racing a stage change; either way Fabric is opening the
+    /// account. The window holds it (`OpeningWaitHold`) before it passes `BannerFacts.opening`.
+    package static func waitsForOpening(_ session: SessionPresentation) -> Bool {
+        session == .credentialsUnavailable(.interactionRequired)
     }
 
     /// The identity banner.
@@ -265,15 +269,21 @@ nonisolated package struct BannerFacts: Sendable, Equatable {
     package let identity: OwnIdentityState
     /// What the encryption reminders read; nil for a guest or before the security overview is read.
     package let encryption: EncryptionSetup?
+    /// Whether the window shows the account's opening wait: `HealthBanner.waitsForOpening` of the session, held a
+    /// second before it shows and a second once shown (`OpeningWaitHold`).
+    package let opening: Bool
     /// Now, on the clock `connectivity` was observed on.
     package let now: ContinuousClock.Instant
 
     /// Facts from their parts. `problems` defaults to the one problem `delivery` shows and `catchingUp` to its catch-up;
-    /// the window passes every problem and the catch-up the health board holds.
+    /// the window passes every problem and the catch-up the health board holds, and whether it shows the opening wait
+    /// (none unless it says so).
     package init(
         session: SessionPresentation, delivery: DeliveryHealth, connectivity: ConnectivityFact, identity: OwnIdentityState,
-        now: ContinuousClock.Instant, problems: [DeliveryProblem]? = nil, catchingUp: CatchUpProgress? = nil, encryption: EncryptionSetup? = nil
+        now: ContinuousClock.Instant, problems: [DeliveryProblem]? = nil, catchingUp: CatchUpProgress? = nil, encryption: EncryptionSetup? = nil,
+        opening: Bool = false
     ) {
+        self.opening = opening
         self.encryption = encryption
         self.session = session
         self.delivery = delivery

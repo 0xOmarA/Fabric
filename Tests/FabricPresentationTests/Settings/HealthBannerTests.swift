@@ -42,19 +42,21 @@ struct HealthBannerTests {
     }
 
     /// A session read of `interactionRequired` with no Keychain problem from custody (an account this process has not
-    /// opened yet, as right after sign-in) shows "opening the account" as a waiting line, never the Keychain; the same
-    /// reason reported by custody shows the Keychain wait, and so does a locked or refused Keychain the session read
-    /// alone.
+    /// opened yet, as right after sign-in) is the opening wait: once the window shows it, it is "opening the account" as a
+    /// waiting line, never the Keychain, and before that nothing. The same reason reported by custody shows the Keychain
+    /// wait, and so does a locked or refused Keychain the session read alone.
     @Test func accountNotOpenedYetSaysOpeningNotTheKeychain() {
         // Arrange
         let now = ManualClock().continuousInstant
         let notOpened = SessionPresentation.credentialsUnavailable(.interactionRequired)
 
         // Act
-        let openingFacts = BannerFacts(session: notOpened, delivery: .healthy, connectivity: .online, identity: .verified, now: now)
+        let waits = HealthBanner.waitsForOpening(notOpened)
+        let notYetShown = HealthBanner.select(BannerFacts(session: notOpened, delivery: .healthy, connectivity: .online, identity: .verified, now: now))
+        let openingFacts = BannerFacts(session: notOpened, delivery: .healthy, connectivity: .online, identity: .verified, now: now, opening: waits)
         let custodyFacts = BannerFacts(
             session: notOpened, delivery: .healthy, connectivity: .online, identity: .verified, now: now,
-            problems: [.sealingKeyUnavailable(.interactionRequired)])
+            problems: [.sealingKeyUnavailable(.interactionRequired)], opening: waits)
         let opening = HealthBanner.select(openingFacts)
         let openingTiers = HealthBanner.tiers(openingFacts)
         let custody = HealthBanner.select(custodyFacts)
@@ -65,6 +67,9 @@ struct HealthBannerTests {
             BannerFacts(session: .credentialsUnavailable(.denied), delivery: .healthy, connectivity: .online, identity: .verified, now: now))
 
         // Assert
+        #expect(waits)
+        #expect(!HealthBanner.waitsForOpening(.credentialsUnavailable(.locked)) && !HealthBanner.waitsForOpening(.active))
+        #expect(notYetShown == .none)
         #expect(opening == .banner(.openingAccount))
         #expect(openingTiers.lines == [.openingAccount] && openingTiers.card == nil)
         #expect(custodyTiers.lines == [.sealingKeyWaiting(.interactionRequired)])
