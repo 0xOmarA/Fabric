@@ -12,8 +12,10 @@ package import FabricStore
 /// the index never covers. So a result's text is read here, through the indexer's own classification for a message
 /// (`SearchClassifier`: the effective content, edits and decryption included) and from the state content for a name
 /// (`content.name`) or a topic (the `text/plain` rendering of `m.topic`, else `content.topic`). The local hits' rules
-/// apply: a redacted event, an event without text and a server notice its room ignores (`NoticeVisibility`) are not
-/// listed. Each hit carries the page's `highlights`.
+/// apply: a redacted event, an event without text, a server notice its room ignores (`NoticeVisibility`) and a message
+/// whose sender the account ignores are not listed (DC 9.9: tuwunel's search returns an ignored sender's messages,
+/// Synapse's does not; a name or topic change is state, which ignoring never hides). Each hit carries the page's
+/// `highlights`, and the results card counts exactly the hits listed.
 ///
 /// ```swift
 /// let reader = ServerSearchHitReader(readers: readers, plaintext: DecryptedPayloadSearchSource())
@@ -81,7 +83,8 @@ struct ServerHitRead: Sendable {
             }
             listed = change
         } else {
-            guard case .indexable(let counted, let text, let kind) = try classifier.classify(reference.nid, in: snapshot),
+            guard try snapshot.query(IgnoredSenderOfEventQuery.ofEvent, reference.nid).isEmpty,
+                case .indexable(let counted, let text, let kind) = try classifier.classify(reference.nid, in: snapshot),
                 try !notices.hides(kind, in: counted.room, store: snapshot)
             else {
                 return nil
