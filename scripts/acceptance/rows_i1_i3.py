@@ -409,9 +409,11 @@ class CountingProxy:
             except OSError:
                 pass
 
-    def before(self, instant: int) -> Tuple[List[int], List[Tuple[int, str, str]]]:
+    def between_all(self, start: int, end: int) -> Tuple[List[int], List[Tuple[int, str, str]]]:
+        """The connections opened and the requests sent from `start` until before `end`."""
         with self.lock:
-            return [c for c in self.connections if c < instant], [r for r in self.requests if r[0] < instant]
+            return ([c for c in self.connections if start <= c < end],
+                    [r for r in self.requests if start <= r[0] < end])
 
     def between(self, start: int, end: int) -> List[Tuple[int, str, str]]:
         with self.lock:
@@ -632,7 +634,7 @@ def i1(t: Row) -> None:
                            lambda: milestone(report, "firstFrame"), 60)
             t.wait(f"launch {n + 1}: the runtime to start", lambda: milestone(report, "runtimeStarted"), 60)
             at = int(frame["uptimeNanoseconds"])
-            connections, requests = proxy.before(at)
+            connections, requests = proxy.between_all(launched, at)
             deadline_hit = watch.messages("no display refresh showed the launch content in time", again.pid)
             took = (at - launched) / 1e6
             t.check(not connections and not requests,
@@ -672,8 +674,12 @@ def i1(t: Row) -> None:
 
 def visible_numbers(app: kit.App) -> List[int]:
     """The five-digit numbers of the big room's messages the window's transcript exposes now."""
+    return numbers_in(app.tree())
+
+
+def numbers_in(tree: List[Dict[str, Any]]) -> List[int]:
     found = []
-    for n in app.tree():
+    for n in tree:
         for key in ("value", "title", "description"):
             match = re.search(r"(?<!\d)(\d{5}) ", n.get(key, "") or "")
             if match:
@@ -706,12 +712,30 @@ def i2(t: Row) -> None:
         mark = time.time() * 1_000_000
         oldest, steps_taken = min(newest), 0
         while oldest > 1:
-            before = oldest
-            scroller.page_up(before)
+            before, position = oldest, scroller.position()
+            scroller.page_up()
             steps_taken += 1
-            seen = t.wait(f"page step {steps_taken}: a message older than {before:05d} in the transcript",
-                          lambda: [n for n in visible_numbers(app) if n < before], 90)
-            oldest = min(seen)
+
+            def moved() -> Any:
+                numbers, now = scroller.snapshot()
+                older = [n for n in numbers if n < before]
+                if older:
+                    return older
+                return [] if now is None or now >= position - 1e-6 else ["moved"]
+
+            try:
+                seen = t.wait(f"page step {steps_taken}: the transcript to move up or show a message older than "
+                              f"{before:05d}", moved, 90, interval=1)
+            except Fail:
+                top = scroller.top_row()
+                history = [r for r in proxy.between(since, uptime_ns()) if "/messages" in r[2]]
+                raise Fail(f"after {steps_taken} page steps the transcript stays at scroll position "
+                           f"{scroller.position()} with message {oldest:05d} the oldest shown, and nothing older "
+                           f"appeared within 90 s; its top row is “{top}”; the app sent {len(history)} /messages "
+                           f"requests while scrolling") from None
+            numbers = [n for n in seen if isinstance(n, int)]
+            if numbers:
+                oldest = min(numbers)
             if time.monotonic() - started > 3600:
                 raise Fail(f"scrolling reached message {oldest} only, in an hour and {steps_taken} page steps")
         t.note(f"scrolled by {scroller.way}")
@@ -744,24 +768,25 @@ def i2(t: Row) -> None:
 
 class TranscriptScroller:
     """Scrolls the transcript (the scroll area holding the table labelled "Messages") up by about a page through
-    Accessibility. The first step tries, in order, the scroll area's AXScrollUpByPage, the vertical scroll bar's
-    decrement page part (AXPress), the scroll bar's AXDecrement, and AXScrollToVisible on the oldest row the table
-    exposes, and keeps the first one after which an older message shows."""
+    Accessibility, and reads its vertical scroll bar's value (0 at the top, 1 at the bottom). The first step tries, in
+    order, the scroll area's AXScrollUpByPage, the scroll bar's decrement page part (AXPress) and the scroll bar's
+    AXDecrement, and keeps the first one after which the scroll bar's value fell."""
 
     WAYS = ("AXScrollUpByPage on the scroll area", "AXPress on the scroll bar's decrement page",
-            "AXDecrement on the scroll bar", "AXScrollToVisible on the oldest exposed row")
+            "AXDecrement on the scroll bar")
 
     def __init__(self, t: Row, app: kit.App):
         self.t, self.app = t, app
         self.way: Optional[str] = None
+        self.last_error = ""
+        self.found = self.parts(app.tree())
 
-    def parts(self) -> Dict[str, str]:
-        tree = self.app.tree()
+    def parts(self, tree: List[Dict[str, Any]]) -> Dict[str, str]:
         table = next((n for n in tree if n["role"] in ("AXTable", "AXList", "AXOutline")
                       and "Messages" in (n.get("description", ""), n.get("title", ""))), None)
         if table is None:
             raise Fail("the transcript's table labelled “Messages” is not in the window's Accessibility tree")
-        found: Dict[str, str] = {}
+        found: Dict[str, str] = {"table": table["path"]}
         path = table["path"]
         while "/" in path:
             path = path.rsplit("/", 1)[0]
@@ -769,52 +794,79 @@ class TranscriptScroller:
             if area and area["role"] == "AXScrollArea":
                 found["area"] = path
                 break
-        if "area" in found:
-            bars = [n for n in tree if n["role"] == "AXScrollBar" and n["path"].rsplit("/", 1)[0] == found["area"]]
-            if bars:
-                found["bar"] = bars[-1]["path"]
-                page = next((n for n in tree if n["subrole"] == "AXDecrementPage"
-                             and n["path"].startswith(found["bar"] + "/")), None)
-                if page:
-                    found["page"] = page["path"]
-        rows = [n for n in tree if n["path"].startswith(table["path"] + "/") and n["path"].count("/") ==
-                table["path"].count("/") + 1]
-        numbered = [(int(m.group(1)), n["path"]) for n in rows
-                    for m in [re.search(r"(?<!\d)(\d{5}) ", n.get("description", "") + " " + n.get("title", ""))] if m]
-        if numbered:
-            found["row"] = min(numbered)[1]
+        if "area" not in found:
+            raise Fail("the transcript's table is not inside a scroll area")
+        bars = [n for n in tree if n["role"] == "AXScrollBar" and n["path"].rsplit("/", 1)[0] == found["area"]]
+        if not bars:
+            raise Fail("the transcript's scroll area exposes no scroll bar")
+        found["bar"] = bars[-1]["path"]
+        page = next((n for n in tree if n["subrole"] == "AXDecrementPage" and n["path"].startswith(found["bar"] + "/")),
+                    None)
+        if page:
+            found["page"] = page["path"]
         return found
 
-    def step(self, way: str) -> bool:
-        parts = self.parts()
-        if way == self.WAYS[0] and "area" in parts:
-            return self.app.ax("action", f"path={parts['area']}", "AXScrollUpByPage", check=False).returncode == 0
-        if way == self.WAYS[1] and "page" in parts:
-            return self.app.ax("press", f"path={parts['page']}", check=False).returncode == 0
-        if way == self.WAYS[2] and "bar" in parts:
-            return self.app.ax("action", f"path={parts['bar']}", "AXDecrement", check=False).returncode == 0
-        if way == self.WAYS[3] and "row" in parts:
-            return self.app.ax("action", f"path={parts['row']}", "AXScrollToVisible", check=False).returncode == 0
-        return False
+    def snapshot(self) -> Tuple[List[int], Optional[float]]:
+        """The numbered messages the window exposes and the scroll bar's value, from one read of the tree."""
+        tree = self.app.tree()
+        bar = next((n for n in tree if n["path"] == self.found["bar"] and n["role"] == "AXScrollBar"), None)
+        try:
+            position = float(bar["value"]) if bar else None
+        except ValueError:
+            position = None
+        return numbers_in(tree), position
 
-    def page_up(self, oldest: int) -> None:
+    def position(self) -> Optional[float]:
+        return self.snapshot()[1]
+
+    def top_row(self) -> str:
+        rows = [n for n in self.app.tree() if n["role"] == "AXCell" and n["path"].startswith(self.found["table"] + "/")]
+        return rows[0]["description"][:80] if rows else "none"
+
+    def step(self, way: str) -> bool:
+        parts = self.found
+        if way == self.WAYS[0]:
+            result = self.app.ax("action", f"path={parts['area']}", "AXScrollUpByPage", check=False)
+        elif way == self.WAYS[1] and "page" in parts:
+            result = self.app.ax("press", f"path={parts['page']}", check=False)
+        elif way == self.WAYS[2]:
+            result = self.app.ax("action", f"path={parts['bar']}", "AXDecrement", check=False)
+        else:
+            self.last_error = "no such part"
+            return False
+        self.last_error = f"exit {result.returncode}: {(result.stderr or result.stdout).strip()[:160]}"
+        return result.returncode == 0
+
+    def page_up(self) -> None:
         if self.way:
-            if not self.step(self.way):
-                raise Fail(f"{self.way} was refused although it scrolled before")
+            if not self.step(self.way) and self.last_error.startswith("exit 2") and self.app.alive():
+                self.t.note(f"page step: Accessibility listed no window of the running app "
+                            f"(screen locked: {kit.screen_locked()}); waited for it and tried again")
+                self.t.wait("the app's window to be listed again", lambda: self.app.tree(1), 60)
+                if self.step(self.way):
+                    return
+            if not self.app.alive():
+                raise Fail(f"the app ended while scrolling ({self.last_error})")
+            if self.last_error and not self.last_error.startswith("exit 0"):
+                raise Fail(f"{self.way} was refused although it scrolled before ({self.last_error})")
             return
+        tried = []
         for way in self.WAYS:
+            before = self.position()
             if not self.step(way):
+                tried.append(f"{way}: refused ({self.last_error})")
                 continue
             try:
-                self.t.wait(f"{way} to show a message older than {oldest:05d}",
-                            lambda: [n for n in visible_numbers(self.app) if n < oldest], 15)
+                self.t.wait(f"{way} to move the scroll bar up from {before}",
+                            lambda: (self.position() or 1.0) < (before if before is not None else 1.0) - 1e-6, 15)
             except Fail:
-                self.t.note(f"{way}: accepted, but no older message showed within 15 s")
+                tried.append(f"{way}: accepted, the scroll bar stayed at {self.position()}")
                 continue
             self.way = way
+            for line in tried:
+                self.t.note(line)
             return
-        raise Fail(f"no Accessibility way scrolls the transcript (tried: {'; '.join(self.WAYS)}); parts found: "
-                   f"{self.parts()}")
+        raise Fail(f"no Accessibility way scrolls the transcript ({'; '.join(tried)})")
 
 
 # MARK: I3
