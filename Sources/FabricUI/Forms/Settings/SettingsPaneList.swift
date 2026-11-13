@@ -309,9 +309,10 @@ package final class SettingsPaneTable: NSTableView {
     package var pressAddAccount: () -> Void = {}
     /// Runs what an assistive application's press does once its call has been answered: choosing a pane or opening
     /// sign-in changes the windows while the call waits, and the Accessibility server then reports a press that acted
-    /// as failed (AXError -25200). Tests run the work when they choose.
+    /// as failed (AXError -25200). The main queue's next turn comes after that answer. Tests run the work when they
+    /// choose.
     package var afterAnswering: (@escaping @MainActor () -> Void) -> Void = { work in
-        Task { @MainActor in work() }
+        DispatchQueue.main.async { work() }
     }
     /// The command row the keyboard rests on (Add Account…), which is never selected: it draws the keyboard's ring, and
     /// Return or Space presses it. Nil while the keyboard is on a chosen row. It follows Add Account… when the rows
