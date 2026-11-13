@@ -105,7 +105,10 @@ def page_up(app: kit.App, pages: int) -> None:
     if part is None:
         return
     for _ in range(pages):
-        app.press(f"path={part}")
+        # A busy app can answer "no windows" for a moment; a press that did not land is simply made on the next poll,
+        # since only what the transcript then shows counts.
+        if app.ax("press", f"path={part}", check=False).returncode != 0:
+            return
 
 
 def dump_tree(t: Row, app: kit.App, name: str) -> str:
