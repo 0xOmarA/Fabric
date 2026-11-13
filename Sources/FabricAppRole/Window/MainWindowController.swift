@@ -316,6 +316,10 @@ package final class MainWindowController: NSWindowController {
         window.setFrameAutosaveName(Self.frameAutosaveName)
         let content = NSView(frame: NSRect(origin: .zero, size: Self.initialSize))
         window.contentView = content
+        // On the display the run asks for from the start, shown or not: a window kept off screen, or one a composition
+        // never presents, still has fields that take text, and what the system attaches to the window for them (the
+        // text input bubble beside the insertion point) opens where AppKit believes the window is (2026-11-13).
+        parts.screen.place(window)
         scheduler = FrameScheduler(source: parts.frames.makeSource(for: window))
         let forwarder = attention
         publisher = AttentionPublisher(scheduler: scheduler, clock: parts.clock, sink: forwarder, reading: parts.attention)
@@ -568,7 +572,11 @@ package final class MainWindowController: NSWindowController {
     }
 
     /// Puts the window on screen (unless the composition keeps windows off screen), placed first on the display the run
-    /// asks for (`InterfaceParts.screen`), and starts tracking its attention.
+    /// asks for (`InterfaceParts.screen`), and starts tracking its attention. A window kept off screen is placed too (it
+    /// was placed when it was made, and may have been moved since): its first responder still takes text, and what the
+    /// system attaches to the window for it (the text input bubble beside the insertion point, a child window, a
+    /// popover) opens where AppKit believes the window is; unplaced, that is the main display, which the person running
+    /// the tests works on (2026-11-13).
     package func present() {
         guard let window else {
             return
@@ -577,9 +585,9 @@ package final class MainWindowController: NSWindowController {
             self?.publisher.windowChanged(state)
         }
         input.start()
+        parts.screen.place(window)
         switch parts.presentation {
         case .onScreen:
-            parts.screen.place(window)
             window.makeKeyAndOrderFront(nil)
         case .offscreen:
             window.layoutIfNeeded()
