@@ -459,9 +459,9 @@ struct CompositionWorld {
     /// The client the tests play.
     static let client = "claude-test"
 
-    /// Starts the world on a scratch folder named `name`.
-    static func start(named name: String) async throws -> CompositionWorld {
-        let host = try await ComposedHost.build(named: name, HostSettleTests.manualApp)
+    /// Starts the world on a scratch folder named `name`, its host composed from `arguments` (an app host by default).
+    static func start(named name: String, arguments: [String] = HostSettleTests.manualApp) async throws -> CompositionWorld {
+        let host = try await ComposedHost.build(named: name, arguments)
         let manual = try host.manual
         let runtime = try ProcessRuntime(environment: host.environment.runtime, agentStatus: host.environment.agentStatus, logouts: host.environment.logouts)
         let access = ProcessAccess(initial: runtime)
