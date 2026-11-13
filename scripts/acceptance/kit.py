@@ -548,11 +548,30 @@ def derive_identity(source: Path, target: Path, identifier: str) -> None:
     run([str(REPO / "scripts" / "bundle.sh"), "sign", str(target)], timeout=300)
 
 
+def driver_fresh() -> bool:
+    return AXDRIVE.exists() and AXDRIVE.stat().st_mtime >= AXDRIVE_SOURCE.stat().st_mtime
+
+
 def build_driver() -> None:
-    if AXDRIVE.exists() and AXDRIVE.stat().st_mtime >= AXDRIVE_SOURCE.stat().st_mtime:
+    """Compiles the driver when its source is newer than the binary. Runs of one checkout start at the same moment: one
+    compiles under a lock file beside the binary while the others wait for it, and the binary appears only whole, by a
+    rename of the compiler's output, so no run ever executes a half-written file."""
+    if driver_fresh():
         return
     AXDRIVE.parent.mkdir(parents=True, exist_ok=True)
-    run(["/usr/bin/xcrun", "swiftc", "-O", "-swift-version", "5", "-o", str(AXDRIVE), str(AXDRIVE_SOURCE)], timeout=300)
+    fd = os.open(AXDRIVE.parent / "axdrive.build.lock", os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        if driver_fresh():
+            return
+        partial = AXDRIVE.parent / f".axdrive.{os.getpid()}.partial"
+        try:
+            run(["/usr/bin/xcrun", "swiftc", "-O", "-swift-version", "5", "-o", str(partial), str(AXDRIVE_SOURCE)], timeout=300)
+            os.replace(partial, AXDRIVE)
+        finally:
+            partial.unlink(missing_ok=True)
+    finally:
+        os.close(fd)
 
 
 def windows() -> List[Dict[str, Any]]:
@@ -997,7 +1016,8 @@ class Row:
         "timer" refreshes the window whether or not a display shows it (`FABRIC_SUITE_FRAMES=timer`), "display" keeps
         the window's display link, whose window is then placed and raised on the built-in display before each read.
         `arguments` go to that process alone; AppKit reads `-Key value` pairs among them as the process's own defaults
-        (`-AppleInterfaceStyle Dark`)."""
+        (`-AppleInterfaceStyle Dark`). No row registers anything through Service Management, which would change the
+        owner's own background-item record: the agent is always the instance's launchd job (`refuse_unless_contained`)."""
         if self.driver == backends.OUTSIDE and windows_unreachable():
             raise WindowsUnreachable()
         if self.place is None:
