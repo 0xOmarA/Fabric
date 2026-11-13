@@ -291,7 +291,9 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
 /// hairline, and stop on Add Account…, a command row the keyboard rests on without choosing it (the selection stays and
 /// the ring moves there), where Return or Space opens sign-in; its keyboard focus shows as a ring on the chosen row once
 /// the keyboard brought it there (Tab into the list, or an arrow key), never after a click; VoiceOver reads it as a list,
-/// "Settings sections", with one row per account, Add Account… and each pane.
+/// "Settings sections", with one row per account, Add Account… and each pane. Its Accessibility children are AppKit's
+/// own: an assistive application never gets the table's row views, only AppKit's element for each row, and a table
+/// that answers its row views as children lists none from outside.
 package final class SettingsPaneTable: NSTableView {
     /// The rows, so the keyboard and VoiceOver know which can be chosen. While the keyboard rests on Add Account…, it
     /// stays on Add Account… when the rows change (an account signs in or out above it), so the ring and Return never
@@ -305,6 +307,13 @@ package final class SettingsPaneTable: NSTableView {
     }
     /// Runs Add Account… for VoiceOver's press and the keyboard's Return or Space.
     package var pressAddAccount: () -> Void = {}
+    /// Runs what an assistive application's press does once its call has been answered: choosing a pane or opening
+    /// sign-in changes the windows while the call waits, and the Accessibility server then reports a press that acted
+    /// as failed (AXError -25200). The main queue's next turn comes after that answer. Tests run the work when they
+    /// choose.
+    package var afterAnswering: (@escaping @MainActor () -> Void) -> Void = { work in
+        DispatchQueue.main.async { work() }
+    }
     /// The command row the keyboard rests on (Add Account…), which is never selected: it draws the keyboard's ring, and
     /// Return or Space presses it. Nil while the keyboard is on a chosen row. It follows Add Account… when the rows
     /// change.
@@ -405,26 +414,29 @@ package final class SettingsPaneTable: NSTableView {
         return accepted
     }
 
-    /// The loaded row views but the hairline's, in row order: one element per account, Add Account… and each pane.
-    override package func accessibilityChildren() -> [Any]? {
-        readRows()
+    /// Chooses the account or pane row at `index`, as a click does; any other row is not chosen.
+    package func choose(row index: Int) -> Bool {
+        guard rows.indices.contains(index), rows[index].selectable != nil else {
+            return false
+        }
+        keyboardCommandRow = nil
+        selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+        scrollRowToVisible(index)
+        return true
     }
 
-    /// The row views AppKit has loaded that VoiceOver reads, in row order.
-    private func readRows() -> [Any] {
-        var views: [Int: NSTableRowView] = [:]
-        enumerateAvailableRowViews { view, row in
-            if view.isAccessibilityElement() {
-                views[row] = view
-            }
-        }
-        return views.keys.sorted().compactMap { views[$0] }
+    /// The element that reads row `index` to an assistive application (`SettingsRowElement`), once AppKit has loaded
+    /// the row; nothing for the hairline.
+    package func element(ofRow index: Int) -> NSView? {
+        (view(atColumn: 0, row: index, makeIfNecessary: false) as? SettingsRowCell)?.element
     }
 }
 
 /// A row view that draws the chosen row as a rounded `prefsNavSelected` fill from 16 pt in to the list's trailing
 /// edge, the unemphasised system fill while the window is not key, `prefsNavHover` under the pointer, and the keyboard
-/// focus ring inside the chosen row's fill. It is the row's accessibility element.
+/// focus ring inside the chosen row's fill. It says what the row reads, whether it is chosen and what a press does;
+/// its cell's element (`SettingsRowElement`) answers an assistive application with it, since AppKit never shows a
+/// row view to one.
 final class SettingsPaneRowView: NSTableRowView {
     /// Whether the pointer is over the row.
     private var hovering = false {
@@ -490,41 +502,74 @@ final class SettingsPaneRowView: NSTableRowView {
         subviews.compactMap { $0 as? SettingsRowCell }
     }
 
-    /// The row's cell takes its state when added.
+    /// The row's cell takes its state when added, and its element answers for this row.
     override func didAddSubview(_ subview: NSView) {
         super.didAddSubview(subview)
-        (subview as? SettingsRowCell)?.chosen = rowState
+        if let cell = subview as? SettingsRowCell {
+            cell.chosen = rowState
+            cell.element.row = self
+        }
+    }
+
+    /// A cell leaving the row stops answering for it.
+    override func willRemoveSubview(_ subview: NSView) {
+        if let cell = subview as? SettingsRowCell, cell.element.row === self {
+            cell.element.row = nil
+        }
+        super.willRemoveSubview(subview)
     }
 
     /// Reads as `label`: an account or pane row, or Add Account…, which VoiceOver presses; the hairline is not read.
+    /// The row view itself is no element (AppKit would never show it); its cell's element reads this.
     func read(as row: SettingsListRow, label: String) {
         self.row = row
         if row == .separator {
             hideFromVoiceOver(because: .separator)
         } else {
-            setAccessibilityElement(true)
+            setAccessibilityElement(false)
         }
-        setAccessibilityRole(.row)
-        setAccessibilityLabel(label)
+        spoken = label
     }
 
-    /// Whether VoiceOver reads the row as chosen.
-    override func isAccessibilitySelected() -> Bool {
-        isSelected
+    /// What the row reads: the account's name and address, Add Account…, the pane's name and badge, or the line
+    /// under accounts that cannot be read.
+    private(set) var spoken = ""
+
+    /// What an assistive application reads the row as: a list row it chooses (account, pane), a command it presses (Add
+    /// Account…) or a line of text (accounts unreadable); the hairline is not read.
+    var reading: SettingsRowReading {
+        switch row {
+        case .account, .pane: .choice
+        case .addAccount: .command
+        case .accountsUnreadable: .text
+        case .separator: .none
+        }
     }
 
-    /// The row is read whole: its label says everything its cell shows.
-    override func accessibilityChildren() -> [Any]? {
-        []
-    }
-
-    /// VoiceOver's press on Add Account… opens sign-in, as a click does.
-    override func accessibilityPerformPress() -> Bool {
-        guard row == .addAccount, let table else {
+    /// A press from an assistive application: an account or pane row is chosen, as a click chooses it; Add Account…
+    /// opens sign-in. The pane changes after the press is answered, so the press never reads as failed.
+    func press() -> Bool {
+        guard let table else {
             return false
         }
-        table.pressAddAccount()
-        return true
+        switch reading {
+        case .choice:
+            let index = table.row(for: self)
+            guard index >= 0, table.rows.indices.contains(index), table.rows[index].selectable != nil else {
+                return false
+            }
+            table.afterAnswering { [weak table] in
+                _ = table?.choose(row: index)
+            }
+            return true
+        case .command:
+            table.afterAnswering { [weak table] in
+                table?.pressAddAccount()
+            }
+            return true
+        case .text, .none:
+            return false
+        }
     }
 
     /// The row draws flat colours: nothing it holds blends with what is behind it.
@@ -603,6 +648,91 @@ final class SettingsPaneRowView: NSTableRowView {
 
 }
 
+/// How an assistive application reads a row of the pane list.
+enum SettingsRowReading: Equatable {
+    /// A row it chooses: an account or a pane. Read as a list cell with its selected state; a press chooses it.
+    case choice
+    /// A command it presses: Add Account….
+    case command
+    /// A line it reads: the accounts cannot be read.
+    case text
+    /// Not read: the hairline.
+    case none
+}
+
+/// A row of the pane list as an assistive application gets it. AppKit never shows a table's row views to one: it
+/// answers with an element of its own for each row and, inside it, one for each column's cell, which copies nothing
+/// from a cell view that is no element and lists its element subview as its one child. So the row's cell holds this
+/// view, the row's one element: its name, its selected state and its press, all answered by the row view it lies in
+/// (`SettingsPaneRowView`). It draws nothing and takes no clicks.
+final class SettingsRowElement: NSView {
+    /// The row view this element answers for, set by the row view when the table places the cell in it.
+    weak var row: SettingsPaneRowView?
+
+    /// An element; the cell gives it its frame.
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        setAccessibilityElement(true)
+    }
+
+    /// Views are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Framed from the top, as the cell is.
+    override var isFlipped: Bool {
+        true
+    }
+
+    /// Clicks, hover and drags reach the cell and row view under it.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+
+    /// The row is read only while it says something: never the hairline.
+    override func isAccessibilityElement() -> Bool {
+        (row?.reading ?? .none) != .none
+    }
+
+    /// A list cell for an account or pane, a button for Add Account…, text for the line under accounts.
+    override func accessibilityRole() -> NSAccessibility.Role? {
+        switch row?.reading ?? .none {
+        case .choice: .cell
+        case .command: .button
+        case .text: .staticText
+        case .none: nil
+        }
+    }
+
+    /// The row's name: the account's name and address, Add Account…, or the pane's name and badge.
+    override func accessibilityLabel() -> String? {
+        row?.spoken
+    }
+
+    /// Whether the row is the chosen account or pane.
+    override func isAccessibilitySelected() -> Bool {
+        row?.reading == .choice && row?.isSelected == true
+    }
+
+    /// An assistive application choosing the row chooses its pane, as a press does.
+    override func setAccessibilitySelected(_ accessibilitySelected: Bool) {
+        if accessibilitySelected, row?.isSelected == false {
+            _ = row?.press()
+        }
+    }
+
+    /// Choosing an account or pane row, or opening sign-in for Add Account….
+    override func accessibilityPerformPress() -> Bool {
+        row?.press() ?? false
+    }
+
+    /// The row is read whole: its name says everything its cell shows.
+    override func accessibilityChildren() -> [Any]? {
+        []
+    }
+}
+
 /// How a row's cell is chosen.
 enum SettingsRowState: Equatable {
     /// Not chosen.
@@ -615,7 +745,7 @@ enum SettingsRowState: Equatable {
 
 /// A cell of the pane list that colours itself for its row's selection and lays its parts out on Slack's lines: the
 /// leading glyph, avatar or tile centred on the glyph column, the label from 32 pt inside the selection on the row's
-/// baseline. The row view is the row's accessibility element, so no cell is one.
+/// baseline. The cell is no accessibility element; its one element (`element`) reads the row.
 class SettingsRowCell: NSTableCellView {
     /// The row's selection.
     var chosen = SettingsRowState.none {
@@ -627,20 +757,28 @@ class SettingsRowCell: NSTableCellView {
     }
     /// The label.
     let title = NSTextField(labelWithString: "")
+    /// The row's one element, filling the cell: what an assistive application reads, chooses and presses.
+    let element = SettingsRowElement()
 
-    /// An empty cell holding the label.
+    /// An empty cell holding the label and the row's element. The cell is no element itself, so AppKit's cell element
+    /// for the row stays empty and holds this element, which reads the row once (see `SettingsRowElement`).
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         title.lineBreakMode = .byTruncatingTail
         title.maximumNumberOfLines = 1
         addSubview(title)
+        element.frame = bounds
+        element.autoresizingMask = [.width, .height]
+        addSubview(element)
         setAccessibilityElement(false)
     }
 
-    /// The row view reads the row whole, so none of the cell's parts is read on its own.
+    /// The row's element reads the row whole, so none of the cell's other parts is read on its own.
     override func didAddSubview(_ subview: NSView) {
         super.didAddSubview(subview)
-        subview.hideFromVoiceOver()
+        if subview !== element {
+            subview.hideFromVoiceOver()
+        }
     }
 
     /// Cells are never decoded from archives.
@@ -911,11 +1049,7 @@ final class SettingsNoteCell: SettingsRowCell {
         self.text = text
         super.init(frame: .zero)
         line.maximumNumberOfLines = 2
-        line.hideFromVoiceOver()
         addSubview(line)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.staticText)
-        setAccessibilityLabel(text)
     }
 
     /// Cells are never decoded from archives.
