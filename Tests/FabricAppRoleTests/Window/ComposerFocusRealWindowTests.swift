@@ -86,7 +86,7 @@ struct ComposerFocusRealWindowTests {
     /// went to, or "swallowed" when the window kept it.
     static func click(_ window: NSWindow, at point: CGPoint) throws -> String {
         let down = try #require(NSEvent.mouseEvent(
-            with: .leftMouseDown, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+            with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
             context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
         // The content view's superview, the frame view, lies at the window's origin unflipped: a window point is a point
         // of it, which is what the content view's `hitTest` takes, flipped or not (`windowHit(at:)`).
@@ -249,10 +249,45 @@ struct ComposerFocusRealWindowTests {
         #expect(Self.allFocused(results), "\(results)")
     }
 
+    /// The click that brings Fabric to the front from another app: the window is not key and nothing has the keyboard;
+    /// the first click lands on the box's placeholder; then the window becomes key and the app active, as AppKit does
+    /// after that click (`becomeKey()` and the window's and the application's notifications, so every observer that could
+    /// put an earlier focus back runs). The box's text view still has the keyboard, and a key the window then gets lands
+    /// in it.
+    @Test func becomingKeyAfterTheFirstClickKeepsTheKeyboardInTheBox() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let composer = try #require(open.controller.pane.composer)
+        let shell = try #require(open.window as? ShellWindow)
+        let placeholder = try #require(Self.places(in: open.controller.pane.composerSurface).first { $0.0 == "placeholder" })
+        let notKey = !shell.isKeyWindow
+        let unfocused = Self.unfocus(shell, from: composer)
+
+        // Act
+        let hit = try Self.click(shell, at: placeholder.1)
+        let afterClick = shell.firstResponder === composer.textView
+        shell.becomeKey()
+        NotificationCenter.default.post(name: NSWindow.didBecomeKeyNotification, object: shell)
+        NotificationCenter.default.post(name: NSWindow.didBecomeMainNotification, object: shell)
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApplication.shared)
+        await open.scene.settle { true }
+        let afterKey = shell.firstResponder === composer.textView
+        shell.sendEvent(try Self.key("x", shell))
+        let typed = composer.textView.string
+        await open.close()
+
+        // Assert
+        #expect(notKey && unfocused)
+        #expect(hit == "ComposerTextView")
+        #expect(afterClick)
+        #expect(afterKey)
+        #expect(typed == "x")
+    }
+
     /// A key-down of `character`, as the keyboard sends it.
     static func key(_ character: String, _ window: NSWindow, modifiers: NSEvent.ModifierFlags = []) throws -> NSEvent {
         try #require(NSEvent.keyEvent(
-            with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+            with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: window.windowNumber,
             context: nil, characters: character, charactersIgnoringModifiers: character, isARepeat: false, keyCode: 4))
     }
 

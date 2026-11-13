@@ -17,7 +17,7 @@ import Testing
 @MainActor
 @Suite(.serialized)
 struct ComposerClickCaretTests {
-    /// A window with a window number (so `NSApp.sendEvent` delivers to it) that is never put on screen, whose key state
+    /// A window that is never put on screen, whose key state
     /// the test sets: AppKit asks `isKeyWindow`, and a request to order it in or make it key only records that it is key
     /// now, as the click that activates a window does.
     final class ClickWindow: NSWindow {
@@ -27,7 +27,7 @@ struct ComposerClickCaretTests {
         /// A 900 × 300 window, key or not.
         init(key: Bool) {
             self.key = key
-            super.init(contentRect: CGRect(x: 0, y: 0, width: 900, height: 300), styleMask: [.titled], backing: .buffered, defer: false)
+            super.init(contentRect: CGRect(x: 0, y: 0, width: 900, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
             isReleasedWhenClosed = false
         }
 
@@ -90,7 +90,7 @@ struct ComposerClickCaretTests {
     @discardableResult
     static func click(_ window: ClickWindow, at point: CGPoint) throws -> String? {
         let down = try #require(NSEvent.mouseEvent(
-            with: .leftMouseDown, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+            with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
             context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
         // The content view fills the window from its origin, so a window point is a point of its superview, which is
         // what `hitTest` takes.
@@ -195,13 +195,13 @@ struct ComposerClickCaretTests {
         #expect(view.string == "hello, world")
     }
 
-    /// A click in the box's padding, outside the text and its controls, puts the caret at the end of the text.
+    /// A click in the box's padding (4 pt inside its leading edge, halfway down, where no control is) puts the caret at
+    /// the end of the text.
     @Test(arguments: [true, false])
     func clickInTheBoxPaddingPutsTheCaretAtTheEnd(key: Bool) throws {
         // Arrange
         let box = Self.box(text: "hello", key: key)
         let glass = box.surface.glass.convert(box.surface.glass.bounds, to: nil)
-        // 4 pt inside the box's leading edge, halfway down: the padding before the text, where no control is.
         let point = CGPoint(x: glass.minX + 4, y: glass.midY)
 
         // Act
