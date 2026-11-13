@@ -79,23 +79,36 @@ def open_account_information(t: Row, app: kit.App, user: matrix.User, wait_for: 
     name = kit.plist_value(t.bundle, "CFBundleName")
     app.menu(f"{name}/Settings…")
 
+    tried: List[str] = []
+
+    def showing() -> bool:
+        """Whether Settings shows `user`'s pane (its heading's user ID line) with `wait_for` pressable."""
+        return bool(pressable(app, wait_for)) and any(n["role"] == "AXStaticText" and n.get("value") == user.user_id
+                                                      for n in app.tree())
+
     def ready() -> bool:
-        if pressable(app, wait_for):
+        if showing():
             return True
         tree = app.tree()
-        # The sidebar's account row reads "<name>, <user ID>, account"; only rows are selected, since the main window's
-        # account tile also carries the user ID and pressing it opens a menu that holds the app until it closes.
-        row_node = next((n for n in tree if n["role"] == "AXRow" and user.user_id in (n.get("description") or "")
-                         and (n.get("description") or "").endswith(", account")), None)
-        if row_node:
-            app.ax("select", f"path={row_node['path']}", check=False)
-        tab = next((n for n in tree if (n.get("title") or n.get("description") or "").lower() == "account information"
-                    and "AXPress" in n.get("actions", [])), None)
-        if tab:
+        tab = next((n for n in tree if n.get("description") == "Account information" and "AXPress" in n["actions"]), None)
+        if tab and any(n["role"] == "AXStaticText" and n.get("value") == user.user_id for n in tree):
             app.ax("press", f"path={tab['path']}", check=False)
-        return bool(pressable(app, wait_for))
+            return False
+        # The sidebar's rows carry no accessible name (accounts-rooms.md, defect 1), so they are selected in order (the
+        # accounts come first) until one shows the account. Only rows are selected: the main window's account tile also
+        # carries the user ID, and pressing it opens a menu that holds the app until it closes.
+        rows = [n["path"] for n in tree if n["role"] == "AXRow" and n["path"].rsplit("/", 1)[0] in
+                {m["path"] for m in tree if m.get("description") == "Settings sections"}]
+        untried = [p for p in rows if p not in tried]
+        if untried:
+            tried.append(untried[0])
+            app.ax("select", f"path={untried[0]}", check=False)
+        return False
 
-    t.wait(f"Settings to show {user.user_id}'s Account information with “{wait_for}”", ready, 45, interval=1.0)
+    t.wait(f"Settings to show {user.user_id}'s Account information with “{wait_for}”", ready, 60, interval=1.0)
+    if tried:
+        t.note(f"Settings' sidebar rows have no accessible name; selected row {tried[-1]} by position to reach "
+               f"{user.user_id}'s Account information")
 
 
 def sheet_words(app: kit.App, button: str) -> str:
