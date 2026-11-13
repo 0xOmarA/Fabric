@@ -223,12 +223,37 @@ def events_of(user: matrix.User, room: str, sender: str) -> List[Dict[str, Any]]
 # MARK: The window
 
 
+def settings_window_of(tree: List[Dict[str, Any]]) -> Optional[str]:
+    """The path of the Settings window in `tree`: the window that holds the Encryption section's Export Keys…."""
+    for window in (n for n in tree if n["path"].count("/") == 0):
+        prefix = window["path"] + "/"
+        if any(n["path"].startswith(prefix) and "Export Keys…" in (n.get("title", "") + n.get("description", ""))
+               for n in tree):
+            return window["path"]
+    return None
+
+
+def scope_of(tree: List[Dict[str, Any]], within: str) -> Optional[str]:
+    """The path a scope names in this one reading of the tree: "sheet" the first sheet, "settings" the Settings window,
+    "" everything. Read afresh every time: a window that opens (macOS's password AutoFill list does, as w0) renumbers
+    every window after it, so a path kept from an earlier reading can name another element."""
+    if within == "sheet":
+        return next((n["path"] for n in tree if n["role"] == "AXSheet"), None)
+    if within == "settings":
+        return settings_window_of(tree)
+    return ""
+
+
 def node_titled(app: kit.App, title: str, role: Optional[str] = None, within: str = "") -> Optional[Dict[str, Any]]:
-    """The first element whose title or description is exactly `title` (and of `role`), under the path `within`."""
-    for node in app.tree():
+    """The first element whose title or description is exactly `title` (and of `role`), inside the scope `within`."""
+    tree = app.tree()
+    scope = scope_of(tree, within)
+    if scope is None:
+        return None
+    for node in tree:
         if role and node["role"] != role:
             continue
-        if within and not node["path"].startswith(within + "/"):
+        if scope and not node["path"].startswith(scope + "/"):
             continue
         if title in (node.get("title"), node.get("description")):
             return node
@@ -237,26 +262,29 @@ def node_titled(app: kit.App, title: str, role: Optional[str] = None, within: st
 
 def press_titled(t: Row, app: kit.App, title: str, timeout: float = 60, role: Optional[str] = None,
                  within: str = "") -> Dict[str, Any]:
-    found = t.wait(f"“{title}” in the window", lambda: node_titled(app, title, role, within), timeout)
-    t.wait(f"“{title}” to be enabled", lambda: (node_titled(app, title, role, within) or {}).get("enabled"), timeout)
+    t.wait(f"“{title}” in the window, enabled", lambda: (node_titled(app, title, role, within) or {}).get("enabled"),
+           timeout)
+    found = node_titled(app, title, role, within)
+    if found is None:
+        raise Fail(f"“{title}” went away before it could be pressed")
     app.press(f"path={found['path']}")
     return found
 
 
+def secure_field_in_sheet(app: kit.App) -> Optional[Dict[str, Any]]:
+    tree = app.tree()
+    sheet = scope_of(tree, "sheet")
+    return next((n for n in tree if sheet and n["path"].startswith(sheet + "/")
+                 and n["subrole"] == "AXSecureTextField"), None) if sheet else None
+
+
 def sheet_path(app: kit.App) -> Optional[str]:
     """The path of the window's sheet (an input sheet of the Encryption card), if one shows."""
-    return next((n["path"] for n in app.tree() if n["role"] == "AXSheet"), None)
+    return scope_of(app.tree(), "sheet")
 
 
 def settings_window(app: kit.App) -> Optional[str]:
-    """The path of the Settings window: the window that holds the Encryption section."""
-    tree = app.tree()
-    for window in (n for n in tree if n["path"].count("/") == 0):
-        prefix = window["path"] + "/"
-        if any(n["path"].startswith(prefix) and "Back up message keys" in (n.get("title", "") + n.get("description", ""))
-               for n in tree):
-            return window["path"]
-    return None
+    return settings_window_of(app.tree())
 
 
 def open_encryption(t: Row, app: kit.App) -> str:
@@ -266,31 +294,47 @@ def open_encryption(t: Row, app: kit.App) -> str:
     app.menu(f"{name}/Settings…")
 
     def pane_row() -> Optional[Dict[str, Any]]:
-        return next((n for n in app.tree() if n["role"] in ("AXRow", "AXCell", "AXButton", "AXRadioButton")
-                     and "Privacy & security" in (n.get("title", "") + " " + n.get("description", ""))), None)
+        tree = app.tree()
+        labelled = next((n for n in tree if n["role"] == "AXRow"
+                         and "Privacy & security" in (n.get("title", "") + " " + n.get("description", ""))), None)
+        if labelled:
+            return labelled
+        # The section rows expose no label (d5.md D1): the eight panes are the list's last eight rows, in
+        # SettingsPaneKind's order, and Privacy & security is the fifth of them.
+        listing = next((n for n in tree if n["role"] in ("AXList", "AXTable", "AXOutline")
+                        and n.get("description") == "Settings sections"), None)
+        if listing is None:
+            return None
+        rows = [n for n in tree if n["role"] == "AXRow" and n["path"].rsplit("/", 1)[0] == listing["path"]]
+        return rows[-4] if len(rows) >= 9 else None
 
-    found = t.wait("Settings to list Privacy & security", pane_row, 60)
-    if found["role"] in ("AXRow", "AXCell"):
-        app.select(f"path={found['path']}")
-    else:
-        app.press(f"path={found['path']}")
-    window = t.wait("the Encryption section with its Key backup checkbox", lambda: settings_window(app), 90)
+    found = t.wait("Settings to list its sections", pane_row, 60)
+    app.select(f"path={found['path']}")
+    t.wait("the Privacy & security pane", lambda: steps.shows(app, "Encryption") and steps.shows(app, "Key backup"), 60)
+    if not found.get("description") and not found.get("title"):
+        t.note("Settings' section rows expose no label through Accessibility; Privacy & security was chosen as the "
+               "fifth of the last eight rows")
+    window = t.wait("the Encryption section with its Message keys buttons", lambda: settings_window(app), 90)
     t.wait("the Recovery group to finish loading",
            lambda: not steps.shows(app, "Loading your recovery settings") and not steps.shows(app, "Checking your"), 120)
     return window
 
 
-def answer_password_if_asked(t: Row, app: kit.App, user: matrix.User, before: List[str]) -> bool:
-    """When an operation parks for the account password (a sheet with a secure field that was not there before),
-    types the password and continues. Returns whether it was asked."""
-    fields = [n for n in app.tree() if n["subrole"] == "AXSecureTextField" and n["path"] not in before]
-    asked = next((n for n in fields if "password" in json.dumps(n).lower()), None)
+def answer_password_if_asked(t: Row, app: kit.App, user: matrix.User) -> bool:
+    """When an operation parks for the account password (a secure field labelled Password), types the password and
+    continues in that field's window. Returns whether it was asked."""
+    tree = app.tree()
+    asked = next((n for n in tree if n["subrole"] == "AXSecureTextField" and any(
+        "password" in (n.get(k) or "").lower() for k in ("title", "description", "placeholder"))), None)
     if asked is None:
         return False
     app.set(f"path={asked['path']}", user.password)
     window = asked["path"].split("/")[0]
-    press_titled(t, app, "Continue", 30, role="AXButton", within=window)
-    t.note("the operation asked for the account password in a sheet; the row typed it and pressed Continue")
+    button = next((n for n in app.tree() if n["path"].startswith(window + "/") and n["role"] == "AXButton"
+                   and "Continue" in (n.get("title"), n.get("description"))), None)
+    if button:
+        app.press(f"path={button['path']}")
+    t.note("the operation asked for the account password; the row typed it and pressed Continue")
     return True
 
 
@@ -305,24 +349,36 @@ def shown_recovery_key(app: kit.App) -> Optional[str]:
 
 
 def unreadable_rows(app: kit.App) -> List[Dict[str, Any]]:
-    return [n for n in app.tree() if n["role"] == "AXRow"
+    """Timeline messages whose label says they cannot be read (yet). A message is an AXGroup carrying the label; the
+    table's AXRow around it carries none."""
+    return [n for n in app.tree() if n["role"] != "AXRow"
             and any(s in (n.get("description", "") + n.get("title", "")) for s in UNREADABLE)]
 
 
-def close_window(t: Row, app: kit.App, window: str) -> None:
-    button = next((n for n in app.tree() if n["path"].startswith(window + "/") and n["subrole"] == "AXCloseButton"), None)
+def close_settings(t: Row, app: kit.App) -> None:
+    """Closes the Settings window with its own close button (never the main window's)."""
+    tree = app.tree()
+    window = settings_window_of(tree)
+    if window is None:
+        return
+    button = next((n for n in tree if n["path"].startswith(window + "/") and n["role"] == "AXButton"
+                   and (n["subrole"] == "AXCloseButton" or n.get("description") == "Close")
+                   and "AXSheet" not in [m["role"] for m in tree if n["path"].startswith(m["path"] + "/")]), None)
     if button:
         app.press(f"path={button['path']}")
         t.wait("the Settings window to close", lambda: settings_window(app) is None, 30)
 
 
-def log_leaks(t: Row, words: List[str]) -> List[str]:
-    """Unified log entries since the row began, from every process of the row's bundle copy and the bundle's subsystem,
-    that contain any of `words`."""
+def log_leaks(t: Row, watch: kit.LogWatch, words: List[str]) -> List[str]:
+    """Unified log entries of every process of the row's bundle copy, streamed live from before the first launch (info
+    and debug entries live only in memory, so a `log show` at the end misses them), and those `log show` still has,
+    that contain any of `words`. Fails when the stream caught nothing at all, so the scan is never vacuous."""
     words = [w for w in words if w]
-    entries = t.log(f'processImagePath BEGINSWITH "{t.bundle}" OR subsystem == "{t.identity}"')
-    t.note(f"read {len(entries)} unified log entries of the row's bundle copy since the row began")
-    return [f"[{e.get('category')}] {e.get('eventMessage', '')[:160]}" for e in entries
+    streamed = watch.matching(lambda e: "eventMessage" in e)
+    shown = t.log(f'processImagePath BEGINSWITH "{t.bundle}"')
+    t.check(len(streamed) > 0, f"the live log stream caught {len(streamed)} entries of the row's bundle copy "
+                               f"({len(shown)} more still in the store)")
+    return [f"[{e.get('category')}] {e.get('eventMessage', '')[:160]}" for e in streamed + shown
             if any(w in e.get("eventMessage", "") for w in words)]
 
 
@@ -369,6 +425,16 @@ def open_secret(ssss: JsonTool, key: bytes, name: str, entry: Dict[str, Any]) ->
 
 @row("D5", "Secret storage and recovery key; key backup create and restore; export and import keys", unlocked=True)
 def d5(t: Row) -> None:
+    try:
+        d5_steps(t)
+    except Fail:
+        # Evidence for a failed run kept with --keep: what each running app's windows exposed at the failure.
+        for index, app in enumerate(a for a in t.apps if a.alive()):
+            (t.folder / f"failure-tree-{index}.jsonl").write_text("\n".join(json.dumps(n) for n in app.tree()))
+        raise
+
+
+def d5_steps(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
     host = NioHost(t)
@@ -378,6 +444,7 @@ def d5(t: Row) -> None:
     texts: List[str] = []
     key_material: List[str] = []
 
+    watch = t.watch_log(f'processImagePath BEGINSWITH "{t.bundle}"')
     app = t.launch(agent=False)
     mac = steps.sign_in(t, app, server, alice)
     t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, mac), 90)
@@ -393,19 +460,18 @@ def d5(t: Row) -> None:
     t.note(f"bob's nio created the encrypted “{name}”, alice joined over the API, and bob sent {first_id}")
 
     # Secret storage: Set Up Recovery…, the key shown once, judged against the server's account data.
-    window = open_encryption(t, app)
-    fields_before = [n["path"] for n in app.tree() if n["subrole"] == "AXSecureTextField"]
+    open_encryption(t, app)
     press_titled(t, app, "Set Up Recovery…", 120, role="AXButton")
-    sheet = t.wait("the Set up recovery sheet", lambda: sheet_path(app), 30)
+    t.wait("the Set up recovery sheet", lambda: sheet_path(app), 30)
     t.check(steps.shows(app, "Set up recovery") and steps.shows(app, "Make a recovery key for me"),
             "Set Up Recovery… opened the sheet “Set up recovery” offering “Make a recovery key for me”")
-    press_titled(t, app, "Continue", 30, role="AXButton", within=sheet)
+    press_titled(t, app, "Continue", 30, role="AXButton", within="sheet")
 
     def key_or_password() -> Optional[str]:
         shown = shown_recovery_key(app)
         if shown:
             return shown
-        answer_password_if_asked(t, app, alice, fields_before)
+        answer_password_if_asked(t, app, alice)
         return None
 
     recovery_key = t.wait("the recovery key in the status strip", key_or_password, 180, interval=1)
@@ -435,7 +501,7 @@ def d5(t: Row) -> None:
             f"({description.get('algorithm')}); the shown recovery key passes that key's check and opens "
             f"m.cross_signing.master, .self_signing and .user_signing, each to the private key of the published public "
             f"key (checker.py from the spec text); problems: {report['problems'] or 'none'}")
-    press_titled(t, app, "Done", 30, role="AXButton", within=window)
+    press_titled(t, app, "Done", 30, role="AXButton", within="settings")
 
     # Key backup: on, the server holds a version and the room's sessions, which open with the key from secret storage.
     def version() -> Optional[Dict[str, Any]]:
@@ -504,20 +570,19 @@ def d5(t: Row) -> None:
     t.note(f"the backup holds {sum(len(s) for s in stored.values())} session(s); {opened} decrypt bob's events")
 
     # Export and import: the sheets exist, but no file can be chosen without the system panel (see the defect file).
-    press_titled(t, app, "Export Keys…", 60, role="AXButton", within=window)
-    sheet = t.wait("the Export message keys sheet", lambda: sheet_path(app), 30)
-    secure = t.wait("the passphrase field of the export sheet", lambda: next(
-        (n for n in app.tree() if n["path"].startswith(sheet + "/") and n["subrole"] == "AXSecureTextField"), None), 30)
+    press_titled(t, app, "Export Keys…", 60, role="AXButton", within="settings")
+    t.wait("the Export message keys sheet", lambda: sheet_path(app), 30)
+    secure = t.wait("the passphrase field of the export sheet", lambda: secure_field_in_sheet(app), 30)
     app.set(f"path={secure['path']}", passphrase)
-    choose = node_titled(app, "Choose File…", "AXButton", within=sheet)
-    proceed = node_titled(app, "Continue", "AXButton", within=sheet)
+    choose = node_titled(app, "Choose File…", "AXButton", within="sheet")
+    proceed = node_titled(app, "Continue", "AXButton", within="sheet")
     t.check(steps.shows(app, "Export message keys") and choose is not None and proceed is not None
             and not proceed.get("enabled"),
             "Export Keys… opens “Export message keys” with a passphrase field and “Choose File…”; with the passphrase "
             "typed and no file chosen, Continue stays disabled")
-    press_titled(t, app, "Cancel", 30, role="AXButton", within=sheet)
+    press_titled(t, app, "Cancel", 30, role="AXButton", within="sheet")
     t.wait("the export sheet to close", lambda: sheet_path(app) is None, 30)
-    close_window(t, app, window)
+    close_settings(t, app)
     app.quit()
 
     # Restore: a second Mac on a fresh data folder, the first not running; old messages unreadable until the key.
@@ -527,16 +592,23 @@ def d5(t: Row) -> None:
     steps.wait_shows(t, second_mac, name, timeout=90)
     second_mac.select(f"role=AXCell;label={name}")
     second_mac.wait_for(f"the composer of “{name}”", 60, role="AXTextArea", label="Message")
-    t.wait("the old messages to show as unreadable on the new Mac", lambda: len(unreadable_rows(second_mac)) >= 2, 90)
+    try:
+        t.wait("the old messages to show as unreadable on the new Mac", lambda: len(unreadable_rows(second_mac)) >= 2, 90)
+    except Fail:
+        tree = second_mac.tree()
+        (t.folder / "new-mac-tree.jsonl").write_text("\n".join(json.dumps(n) for n in tree))
+        rows = [(n.get("description") or n.get("title") or "")[:120] for n in tree if n["role"] == "AXGroup" and n.get("description")]
+        t.note(f"the new Mac's labelled groups then: {rows}; it shows the old texts: "
+               f"{[x for x in (first, second) if steps.shows(second_mac, x)]}")
+        raise
     t.check(not any(steps.shows(second_mac, x) for x in (first, second)),
             f"on the fresh data folder (device {new_device}) both old messages show as unreadable, their text not shown")
-    window = open_encryption(t, second_mac)
-    press_titled(t, second_mac, "Enter Recovery Key…", 120, within=window)
-    sheet = t.wait("the Enter recovery key sheet", lambda: sheet_path(second_mac), 30)
-    field = t.wait("the Recovery key field", lambda: next(
-        (n for n in second_mac.tree() if n["path"].startswith(sheet + "/") and n["subrole"] == "AXSecureTextField"), None), 30)
+    open_encryption(t, second_mac)
+    press_titled(t, second_mac, "Enter Recovery Key…", 120, within="settings")
+    t.wait("the Enter recovery key sheet", lambda: sheet_path(second_mac), 30)
+    field = t.wait("the Recovery key field", lambda: secure_field_in_sheet(second_mac), 30)
     second_mac.set(f"path={field['path']}", recovery_key)
-    press_titled(t, second_mac, "Continue", 30, role="AXButton", within=sheet)
+    press_titled(t, second_mac, "Continue", 30, role="AXButton", within="sheet")
     accepted = t.wait("the result of entering the recovery key", lambda: next(
         (s for s in ("Your recovery key was accepted.", "Your backup key was accepted.", "That does not open",
                      "That is not a recovery key", "Something went wrong") if steps.shows(second_mac, s)), None), 180)
@@ -544,13 +616,13 @@ def d5(t: Row) -> None:
     signed = t.wait("the new Mac to be signed by the self-signing key on the server",
                     lambda: published_device_signed(alice, new_device), 120, interval=2)
     t.note(f"the server shows device {new_device} signed by alice's self-signing key: {bool(signed)}")
-    close_window(t, second_mac, window)
+    close_settings(t, second_mac)
     for text in (first, second):
         took = steps.wait_shows(t, second_mac, text, timeout=180)
         t.note(f"the new Mac's window shows “{text}” {took:.1f} s after the key was entered")
     t.check(not unreadable_rows(second_mac), "no message of the room shows as unreadable any more")
 
-    leaks = log_leaks(t, key_material + texts + [passphrase, alice.password])
+    leaks = log_leaks(t, watch, key_material + texts + [passphrase, alice.password])
     t.check(not leaks, f"the unified log of the row's bundle copy holds none of: the recovery key, the secret-storage "
                        f"key, the backup key, the {opened} backed-up session keys, the export passphrase, the password "
                        f"or the message texts" + (f": LEAKED {leaks[:3]}" if leaks else ""))
