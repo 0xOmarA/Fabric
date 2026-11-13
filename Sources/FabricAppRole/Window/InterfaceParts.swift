@@ -28,6 +28,8 @@ package struct InterfaceParts {
     package let exporter: any LogExporting
     /// The save panel of Export Logs.
     package let chooser: any FileChoosing
+    /// The open panels of the composer's Photos… and Files…: AppKit's, or a suite's folder (`FileChoiceSource`).
+    package var panels: FilePanels
     /// Brings the app forward after a navigation.
     package let activator: any ApplicationActivating
     /// Where launch milestones go.
@@ -101,8 +103,9 @@ package struct InterfaceParts {
         poster: any AccessibilityPosting = SystemAccessibilityPoster(), screenReader: any ScreenReaderStatus = SystemScreenReaderStatus(),
         agentHelperPath: String = InterfaceParts.bundledAgentHelper,
         echoClock: (any EchoClock)? = nil, displayOptions: DisplayOptionsSource = .shared, sounds: any AlertSounding, capture: CaptureParts,
-        sheets: any WindowSheets = AppKitSheets(), screen: WindowScreenPlacement = .process
+        sheets: any WindowSheets = AppKitSheets(), screen: WindowScreenPlacement = .process, panels: FilePanels = .system
     ) {
+        self.panels = panels
         self.screen = screen
         self.sounds = sounds
         self.capture = capture
@@ -147,20 +150,22 @@ package struct InterfaceParts {
     /// sheets that bring an ordered-out window forward there first (`PromptWindows`), the unified log (merged with the
     /// agent's through the data root `paths` for a user who is not an administrator), the system panels and the system
     /// browser sheet; calls, alert sounds and capture devices on `devices`, the Mac's own in the shipping app and silent
-    /// stand-ins in a suite bundle.
+    /// stand-ins in a suite bundle; every request for a file through `files`, the system panels in the shipping app.
     package static func production(
-        recording: any LaunchRecording, frames: any FrameSourceMaking, time: TimeSource, devices: AppDevices, paths: FabricPaths
+        recording: any LaunchRecording, frames: any FrameSourceMaking, time: TimeSource, devices: AppDevices, paths: FabricPaths,
+        files: FileChoiceSource = .panels
     ) -> InterfaceParts {
         let screen = WindowScreenPlacement.process
+        let panels = files.panels
         let logs = AppLogExport(folder: LogExportFolder(paths: paths), source: OSLogExporter(), signals: DistributedProcessSignals(), time: time)
         return InterfaceParts(
-            frames: frames, presentation: .onScreen, exporter: AppLogExporter(logs), chooser: PanelFileChooser(),
+            frames: frames, presentation: .onScreen, exporter: AppLogExporter(logs), chooser: PanelFileChooser(panels: panels),
             activator: SystemActivation(), recording: recording, time: time, clock: TimeSourceInstantClock(time), locale: .autoupdatingCurrent,
             webSessions: SystemWebAuthSessionStarter(), prompts: SheetPrompts(windows: .running(screen: screen)),
             preferences: DefaultsWindowPreferences(defaults: .standard),
             calls: WebRTCMedia(time: time, configuration: devices.callMedia), systemSettings: WorkspaceSettingsOpener(),
             timeZone: .system, conversations: .standardDefaults(), echoClock: WallEchoClock(clock: TimeSourceInstantClock(time)),
-            sounds: devices.alertSounds(), capture: devices.capture(), screen: screen)
+            sounds: devices.alertSounds(), capture: devices.capture(), screen: screen, panels: panels)
     }
 }
 

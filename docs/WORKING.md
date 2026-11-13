@@ -27,6 +27,7 @@ def b9(t):
 - Start the app only with `t.launch()`, never `open` or a bundle of your own: it runs a `--suite gui` copy under the instance's own identifier, data folder, keychain file and launchd job, and refuses anything that could run as the real app (its login item, `~/Library/Application Support/Fabric Dev`, the real keychain); only `notifications=True` rows use the authorised identity `app.fabric.mac.dev`, one at a time, announced and cleaned up.
 - Drive the app only through `app.set/press/select/menu` (Accessibility by process id). `app.tree()` prints what the window exposes; never post keystrokes or clicks.
 - Check the outcome from outside the app, put the evidence in `t.check`/`t.note`, and wait with `t.wait`, never a bare sleep.
+- Files without a panel: `t.launch(extra_env=t.choose_files(photo, ...))` sets `FABRIC_SUITE_CHOOSE`. Every open request (Photos…, Files…, Choose Photo…, key import) answers the files of `t.folder / "choose"` sorted by name, and every save (key export, Export Logs) writes its suggested name there; call `t.choose_files` again to change the next answer.
 - When the row passes, change its "how it is checked" cell to the command and run it once with `--record`.
 
 ## What the code must keep

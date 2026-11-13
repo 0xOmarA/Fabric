@@ -601,6 +601,18 @@ class Row:
             self.wait("the app's first window", lambda: app.tree(1), 30)
         return app
 
+    def choose_files(self, *files: Path) -> Dict[str, str]:
+        """Empties the row's chooser folder and copies `files` into it; returns the launch setting
+        (`FABRIC_SUITE_CHOOSE`) under which the app shows no open or save panel: an open request answers the folder's
+        files sorted by name, a save request writes the suggested name into the folder. Calling it again while the app
+        runs changes what the next request answers."""
+        folder = self.folder / "choose"
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir()
+        for file in files:
+            shutil.copy2(file, folder / file.name)
+        return {"FABRIC_SUITE_CHOOSE": str(folder)}
+
     def refuse_unless_contained(self, env: Dict[str, str]) -> None:
         """Refuses a launch that could run as the real app: a bundle other than the row's copy, one assembled without
         `--suite gui` (it would ignore the data root and use the channel's folder, keychain and login item), an
@@ -616,6 +628,8 @@ class Row:
             problems.append("the data root is not inside the instance folder")
         if not env.get("FABRIC_KEYCHAIN_RUN") or env.get("FABRIC_AGENT_LABEL") != self.instance.label:
             problems.append("the keychain run or the agent's launchd label is not the instance's")
+        if "FABRIC_SUITE_CHOOSE" in env and not env["FABRIC_SUITE_CHOOSE"].startswith(str(self.instance.folder) + "/"):
+            problems.append("the file chooser's folder is not inside the instance folder")
         if problems:
             raise SetupError("refusing to launch: " + "; ".join(problems))
 
