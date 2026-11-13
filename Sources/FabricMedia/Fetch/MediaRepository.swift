@@ -41,8 +41,10 @@ package actor MediaRepository {
     var generation: MediaEndpointGeneration
     /// The last value handed out for tokens and subscription IDs.
     private var counter: UInt64 = 0
-    /// Previews fetched in this session, by URL.
-    var previews: [PreviewURL: LinkPreviewOutcome] = [:]
+    /// Previews fetched in this session, by URL, each with the instant it may be asked for again.
+    var previews: [PreviewURL: KeptPreview] = [:]
+    /// The asks waiting for a preview request on its way, by URL, so two rows showing one link make one request.
+    var previewWaiters: [PreviewURL: [TrackedResumer<LinkPreviewOutcome, Never>]] = [:]
 
     /// How long a fetch nobody wants keeps running.
     static let lingerDelay = Duration.seconds(2)

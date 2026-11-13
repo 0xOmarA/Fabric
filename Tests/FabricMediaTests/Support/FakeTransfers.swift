@@ -63,7 +63,13 @@ final class FakeTransfers: TransferSender, Sendable {
             return (state.answers[path] ?? state.answers[pathOnly] ?? .failure(.rejected(.notFound, status: 404)), woken)
         }
         woken.forEach { $0.continuation.resume() }
-        switch answer {
+        var resolved = answer
+        if case .gated(let gate) = answer {
+            resolved = .bytes(await gate.bytes())
+        }
+        switch resolved {
+        case .gated:
+            throw .localFault(.unclassifiedTransportOutcome)
         case .bytes(let data):
             do {
                 try data.write(to: target.destination, options: .atomic)
@@ -95,6 +101,51 @@ enum FakeAnswer: Sendable {
     case failure(NetworkFailure)
     /// Nothing until the download is cancelled.
     case hold
+    /// Whatever `gate` is opened with, once it is.
+    case gated(FakeGate)
+}
+
+/// An answer the test opens when it chooses: each download waiting on it gets the bytes then.
+final class FakeGate: Sendable {
+    /// The bytes once opened, and the downloads parked until then.
+    private let state = Mutex(FakeGateState())
+
+    /// A closed gate.
+    init() {}
+
+    /// Opens the gate with `data`.
+    func open(with data: Data) {
+        let waiting = state.withLock { state -> [TrackedResumer<Data, Never>] in
+            state.data = data
+            defer { state.waiting.removeAll() }
+            return state.waiting
+        }
+        waiting.forEach { $0.resume(returning: data) }
+    }
+
+    /// The bytes, once the gate opens.
+    func bytes() async -> Data {
+        await TrackedContinuation.wait { (resumer: TrackedResumer<Data, Never>) in
+            let open = state.withLock { state -> Data? in
+                guard let data = state.data else {
+                    state.waiting.append(resumer)
+                    return nil
+                }
+                return data
+            }
+            if let open {
+                resumer.resume(returning: open)
+            }
+        }
+    }
+}
+
+/// The state of a gate.
+private struct FakeGateState {
+    /// The bytes it opened with.
+    var data: Data?
+    /// The downloads waiting.
+    var waiting: [TrackedResumer<Data, Never>] = []
 }
 
 /// The state of a fake.
