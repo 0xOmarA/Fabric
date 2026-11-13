@@ -148,7 +148,8 @@ final class ScriptedSyncServer: RequestSender {
     }
 
     /// Adds `rooms` (answered by the chunk fallback) to every answer of a chunk that names no rooms, as a server
-    /// answers every joined room of the account.
+    /// answers every joined room of the account. Such an answer lists its rooms in an order of the server's own, the
+    /// reverse of the chunk's, so only the job's ordering puts them in priority order.
     func answerUnnamedChunks(alsoWith rooms: [String]) {
         unplannedRooms.withLock { $0 = rooms }
     }
@@ -231,7 +232,7 @@ final class ScriptedSyncServer: RequestSender {
             }
             let named = request.filter != .everyRoomSnapshot
             let rooms = request.rooms.map(\.rawValue)
-            answer = .body(chunk(named ? rooms : rooms + unplannedRooms.withLock { $0 }))
+            answer = .body(chunk(named ? rooms : (rooms + unplannedRooms.withLock { $0 }).reversed()))
         } else if endpoint is GetRoomStateWithKey {
             memberStateReads.withLock { $0 += 1 }
             switch memberState.withLock({ $0 }) {
