@@ -158,11 +158,18 @@ package struct TuwunelConfiguration: Sendable, Equatable {
         }
     }
 
-    /// Native OAuth.
+    /// Native OAuth, and the password login a stand-in single sign-on server may leave out.
     private var oauthLines: [String] {
-        switch configuration.oauth {
-        case .disabled: []
-        case .native: ["oidc_native_auth = true"]
+        let native: [String] =
+            switch configuration.oauth {
+            case .disabled, .brokered: []
+            case .native: ["oidc_native_auth = true"]
+            }
+        switch configuration.sso {
+        case .standIn(let sso) where sso.password == .notOffered:
+            return native + ["login_with_password = false"]
+        case .none, .upstream, .standIn:
+            return native
         }
     }
 
@@ -199,6 +206,16 @@ package struct TuwunelConfiguration: Sendable, Equatable {
     /// or a launch on it.
     static func checkStartable(_ configuration: ServerConfiguration) throws(HarnessFailure) {
         _ = try mediaLines(for: configuration.media)
+        switch (configuration.sso, configuration.oauth) {
+        case (.standIn(let sso), _) where sso.providers.isEmpty:
+            throw .invalidVariant(reason: "a stand-in single sign-on server needs at least one provider")
+        case (.standIn, _) where configuration.listening != .reserved:
+            throw .invalidVariant(reason: "stand-in single sign-on names tuwunel's own callback URL; use Listening.reserved")
+        case (.none, .brokered), (.upstream, .brokered):
+            throw .invalidVariant(reason: "a brokered OAuth server needs the stand-in single sign-on to broker to")
+        default:
+            break
+        }
     }
 
     /// Media limits.
@@ -254,9 +271,9 @@ package struct TuwunelConfiguration: Sendable, Equatable {
         switch configuration.oauth {
         case .disabled:
             return []
-        case .native:
+        case .native, .brokered:
             guard let client = baseURL else {
-                throw .invalidVariant(reason: "native OAuth needs its URL before start; use Listening.reserved")
+                throw .invalidVariant(reason: "tuwunel's OAuth server needs its URL before start; use Listening.reserved")
             }
             return ["", "[global.well_known]", "client = \(Self.string(client.absoluteString))"]
         }
@@ -270,6 +287,20 @@ package struct TuwunelConfiguration: Sendable, Equatable {
         switch configuration.sso {
         case .none:
             return []
+        case .standIn(let sso):
+            guard let base = baseURL else {
+                throw .invalidVariant(reason: "stand-in single sign-on needs tuwunel's URL before start; use Listening.reserved")
+            }
+            return sso.providers.enumerated().flatMap { index, settings in
+                let provider = settings.provider
+                let callback = base.appending(path: "/_matrix/client/unstable/login/sso/callback/\(provider.clientID)")
+                return [
+                    "", "[[global.identity_provider]]", "brand = \(Self.string(provider.brand))", "name = \(Self.string(provider.name))",
+                    "client_id = \(Self.string(provider.clientID))", "client_secret = \(Self.string(provider.clientSecret))",
+                    "issuer_url = \(Self.string(settings.issuer.absoluteString))", "callback_url = \(Self.string(callback.absoluteString))",
+                    "default = \(index == 0)",
+                ]
+            }
         case .upstream(let issuer):
             guard let provider = identityProvider, provider.issuer == issuer else {
                 throw .invalidVariant(reason: "legacy SSO needs its client registered with the upstream before start")

@@ -6,7 +6,7 @@ internal import os
 /// `GET /versions` says whether a server accepts new accounts, so the sign-in page asks `POST /register` itself, with
 /// the body `{}`, no `auth` and no access token, the first request the UIA API asks a client to make. A definitive
 /// answer is kept for the server while the sign-in window is open; a temporary one is retried under the probe rule
-/// the reset probe follows (`ProbeDelay`).
+/// (`ProbeDelay`).
 package enum RegistrationProbeAnswer: Sendable, Equatable {
     /// A 401 with `flows`: registration is open, and the Create Account page's stages follow these flows.
     case offered(RegistrationOffer)
@@ -73,5 +73,31 @@ package struct RegistrationProbe: Sendable {
         }
         Log.identity.error("registration probe answered 2xx without auth; Create Account is not drawn")
         return .notOffered
+    }
+}
+
+/// Why the registration probe of the sign-in page has no definitive answer yet, which decides when it is sent again
+/// (DESIGN 3.22's probe rule).
+package enum ProbeDelay: Sendable, Equatable {
+    /// 429 or `M_LIMIT_EXCEEDED`: again after the server's delay, or 5 s when it gave none.
+    case rateLimited(retryAfter: Duration?)
+    /// 5xx, a lost connection, or no answer within the probe's 5 s: again after 5, 15 and 45 s.
+    case unavailable
+    /// The Mac has no network path: again when the network returns.
+    case offline
+
+    /// The delay `failure` stands for when it is a temporary answer (a rate limit, a 5xx, a lost connection, an
+    /// outcome the transport cannot know, a cancelled request or no network path); `nil` for a definitive one.
+    init?(_ failure: NetworkFailure) {
+        switch failure {
+        case .rateLimited(let retryAfter):
+            self = .rateLimited(retryAfter: retryAfter)
+        case .connectivity(.noPath):
+            self = .offline
+        case .connectivity, .outcomeUnknown, .serverUnavailable, .cancelled:
+            self = .unavailable
+        case .interactiveAuthRequired, .rejected, .authentication, .protocolViolation, .localFault:
+            return nil
+        }
     }
 }
