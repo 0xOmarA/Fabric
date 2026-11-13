@@ -4496,8 +4496,30 @@
 /* The composer's Add menu: sends the account's current location to the conversation. */
 "composerAddLocation" = "Location";
 
-/* Said when Location was chosen and macOS does not let Fabric read the location. */
-"locationRefused" = "Fabric can't use your location. Allow it in System Settings › Privacy & Security › Location Services.";
+/* Title of the sheet shown when Location was chosen and macOS does not let Fabric read the location. */
+"locationRefusedTitle" = "Fabric can't use your location";
+
+/* The line under that title: where the user allows it. */
+"locationRefusedDetail" = "Allow Fabric in System Settings › Privacy & Security › Location Services, then choose Location again.";
+
+/* The button of that sheet that opens Location Services in System Settings. */
+"locationOpenSettings" = "Open System Settings";
+
+/* Title of the sheet that shows the position before it is sent. */
+"locationConfirmTitle" = "Send your location?";
+
+/* The line of that sheet with the position; the arguments are the coordinates ("51.5007, -0.1246") and how many metres the position may be off. */
+/* @args coordinates:text, metres:int */
+"locationConfirmDetail" = "%1$@, within %2$d m. Only this position is sent, once.";
+
+/* Label of that sheet's field for the place's description. */
+"locationDescription" = "Description";
+
+/* Placeholder of that field. */
+"locationDescriptionPlaceholder" = "Optional, for example Meeting point";
+
+/* The button of that sheet that sends the position. */
+"locationSend" = "Send Location";
 
 /* Said when Location was chosen and no position could be read. */
 "locationUnavailable" = "Your location isn't available right now.";

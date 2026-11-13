@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricCore
 package import FabricPresentation
+package import FabricRuntime
 package import FabricUI
 internal import FabricRichText
 internal import FabricStrings
@@ -36,6 +37,10 @@ package protocol WindowPrompting: AnyObject {
     /// Asks on `window` for the Matrix ID of the person to write to and calls `answer` once.
     @discardableResult
     func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) -> ShownPrompt
+    /// Shows on `window` the position Location is about to send, with a field for its description, and calls `answer`
+    /// once: nothing is sent unless the user confirms.
+    @discardableResult
+    func confirmLocation(_ position: LocationPreview, on window: NSWindow?, answer: @escaping @MainActor (LocationAnswer) -> Void) -> ShownPrompt
     /// Asks on `window` for a link's words, starting as `text`, and its address (the composer's Add Link) and calls
     /// `answer` once.
     @discardableResult
@@ -575,6 +580,60 @@ extension SheetPrompts {
             answer(.link(url, text: words.field.stringValue))
         }
     }
+}
+
+/// The composer's Location as a sheet that waits for the user.
+extension SheetPrompts {
+    /// The Location sheet on `window`: the position and how far off it may be, a Description field with the focus, and
+    /// Send Location; Return in the field sends.
+    @discardableResult
+    package func confirmLocation(_ position: LocationPreview, on window: NSWindow?, answer: @escaping @MainActor (LocationAnswer) -> Void) -> ShownPrompt {
+        guard let window else {
+            answer(.cancelled)
+            return .gone
+        }
+        let description = FormTextBox(placeholder: L10n.locationDescriptionPlaceholder())
+        let sheet = PromptSheet(
+            question: PromptQuestion(
+                title: L10n.locationConfirmTitle(), detail: L10n.locationConfirmDetail(coordinates: position.coordinates, metres: position.metres),
+                confirm: L10n.locationSend(), cancel: AppCopy.cancel),
+            fields: [(L10n.locationDescription(), description)])
+        _ = sheet.view
+        description.onReturn = { [weak sheet] in
+            sheet?.confirmButton?.performClick(nil)
+        }
+        return begin(sheet, on: window) { response in
+            answer(response == .alertFirstButtonReturn ? .send(description: description.field.stringValue) : .cancelled)
+        }
+    }
+}
+
+/// The position the Location sheet shows before anything is sent.
+nonisolated package struct LocationPreview: Sendable, Equatable {
+    /// The coordinates as the message's `geo:` URI writes them, "51.5007, -0.1246".
+    package let coordinates: String
+    /// How many metres the position may be off, rounded up.
+    package let metres: Int
+
+    /// The preview of `fix`.
+    package init(_ fix: LocationFix) {
+        coordinates = "\(Self.degrees(fix.latitude)), \(Self.degrees(fix.longitude))"
+        metres = Int(fix.accuracy.rounded(.up))
+    }
+
+    /// `value` with at most five decimals and no trailing zeros, as RFC 5870 coordinates are written.
+    private static func degrees(_ value: Double) -> String {
+        let rounded = (value * 100_000).rounded() / 100_000
+        return rounded == rounded.rounded() ? String(Int(rounded)) : String(rounded)
+    }
+}
+
+/// The user's answer to the Location sheet.
+nonisolated package enum LocationAnswer: Sendable, Equatable {
+    /// Send the position, with this description (empty for none).
+    case send(description: String)
+    /// Send nothing.
+    case cancelled
 }
 
 /// Reads what the user typed as the person of New Message.

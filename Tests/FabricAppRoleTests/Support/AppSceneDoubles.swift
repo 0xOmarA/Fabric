@@ -1126,6 +1126,12 @@ final class ScriptedPrompts: WindowPrompting {
         return hold(choices.joined(separator: " "), on: window) { _ in answer(reaction) }
     }
 
+    /// Cancels the Location sheet.
+    func confirmLocation(_ position: LocationPreview, on window: NSWindow?, answer: @escaping @MainActor (LocationAnswer) -> Void) -> ShownPrompt {
+        answer(.cancelled)
+        return .gone
+    }
+
     /// Cancels the composer's Add Link and counts it.
     func askForLink(text: String, on window: NSWindow?, answer: @escaping @MainActor (LinkAnswer) -> Void) -> ShownPrompt {
         linkPrompts += 1

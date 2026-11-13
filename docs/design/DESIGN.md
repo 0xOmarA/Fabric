@@ -6375,27 +6375,36 @@ of the message's More actions menu [C65].
   editing a message that holds emotes keeps them; `ComposerDocumentWriter`
   stops writing an emote as its alt text and `ComposerSerializer`'s comment
   says so. No gating: this keeps what the message already holds.
-- Location (Add menu; `m.location`; CR-W14-22), one step with no draft:
-  choosing Location asks the injected `LocationSource` (the W14.7 headless
-  location repair) for one fix. The first use shows the system's permission
-  prompt. While the fix is found, for at most 15 s, the + circle shows a
-  small indeterminate `NSProgressIndicator` in place of `plus`, and Location
-  is disabled in the menu (a temporary state). The circle stays the same
-  button: it opens the Add menu as usual, with Location disabled. VoiceOver
-  reads it as "Add" with the value "Finding your location", which goes when
-  the fix is sent or fails. The fix is sent at once as `m.location` with
-  `geo_uri` `geo:37.33182,-122.03118;u=35` (RFC 5870, the uncertainty in
-  whole metres) and `body` "Location: 37.33182, -122.03118". There is no
-  address lookup, so nothing leaves for a third party. When permission is
-  denied or restricted, Location stays in the menu and choosing it shows the
-  notice row [C56] "Fabric can't use your location. Allow it in System
-  Settings › Privacy & Security › Location Services." with an Open Settings
-  link; no fix within 15 s shows "Your location isn't available right now."
-  Neither is red. Gating: the Add menu's rule for the type on the wire; the
-  Mac's permission is the user's own setting, not a server fact, so the item
-  stays and explains.
+- Location (Add menu; `m.location`; CR-W14-22; the lead's ruling of
+  2026-11-13: sharing where a person is shows what will be sent and waits
+  for them). Shown only where the account is offered locations and the
+  room's rules do not refuse its `m.room.message` (a known denial hides it;
+  an unknown answer shows it and the server decides). Choosing Location asks
+  the injected `LocationSource` for one fix; the system's permission prompt
+  can appear only then, on the first use, never before. With a fix, a sheet
+  [C67] titled "Send your location?" shows the position and its uncertainty
+  ("51.5007, -0.1246, within 35 m. Only this position is sent, once."), a
+  Description field (placeholder "Optional, for example Meeting point",
+  with the focus) and Send Location; Cancel, Escape or the close × send
+  nothing. Send Location sends `m.location` with `geo_uri`
+  `geo:51.5007,-0.1246;u=35` (RFC 5870, the uncertainty in whole metres) and
+  `body` the description, or "Location (51.5007, -0.1246)" when it is empty,
+  the plain text a client without maps shows; placed as the box's text would
+  be (its thread, or the message it answers). There is no map and no address
+  lookup, so nothing leaves for a third party. When permission is denied or
+  restricted, a sheet says "Fabric can't use your location" with "Allow
+  Fabric in System Settings › Privacy & Security › Location Services, then
+  choose Location again." and Open System Settings, which opens Location
+  Services; no fix shows "Your location isn't available right now." Neither
+  is red. A test copy never asks Core Location: it reads
+  `FABRIC_SUITE_LOCATION` (a fixed position, `denied` or `unavailable`) and
+  is restricted without it.
 - Poll: [C44]'s editor.
-- Checks: `addMenuHasExactlyFabricItems` (Photos…, Stickers, Files…,
+- Checks: `LocationCapabilityTests` (the sheet shows the position and nothing
+  reaches tuwunel until Send Location; the description, or the coordinates,
+  as the body nio receives; a cancelled sheet sends nothing; a refusal opens
+  Location Services; Location offered only where the room takes the
+  message); `addMenuHasExactlyFabricItems` (Photos…, Stickers, Files…,
   Location, Poll; nothing else); Add menu gating in both kinds of room and for a
   guest on v1.1 and v1.2; the CR-W14-22 checks of W14.7's row (captions,
   sticker sending, the pack header, pack references, the pack encryption

@@ -4161,8 +4161,29 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The composer's Add menu: sends the account's current location to the conversation.
     case composerAddLocation
 
-    /// Said when Location was chosen and macOS does not let Fabric read the location.
-    case locationRefused
+    /// Title of the sheet shown when Location was chosen and macOS does not let Fabric read the location.
+    case locationRefusedTitle
+
+    /// The line under that title: where the user allows it.
+    case locationRefusedDetail
+
+    /// The button of that sheet that opens Location Services in System Settings.
+    case locationOpenSettings
+
+    /// Title of the sheet that shows the position before it is sent.
+    case locationConfirmTitle
+
+    /// The line of that sheet with the position; the arguments are the coordinates ("51.5007, -0.1246") and how many metres the position may be off.
+    case locationConfirmDetail
+
+    /// Label of that sheet's field for the place's description.
+    case locationDescription
+
+    /// Placeholder of that field.
+    case locationDescriptionPlaceholder
+
+    /// The button of that sheet that sends the position.
+    case locationSend
 
     /// Said when Location was chosen and no position could be read.
     case locationUnavailable
@@ -10245,9 +10266,40 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Location"),
             ])
-        case .locationRefused:
+        case .locationRefusedTitle:
             L10nTemplate(segments: [
-                .literal("Fabric can't use your location. Allow it in System Settings › Privacy & Security › Location Services."),
+                .literal("Fabric can't use your location"),
+            ])
+        case .locationRefusedDetail:
+            L10nTemplate(segments: [
+                .literal("Allow Fabric in System Settings › Privacy & Security › Location Services, then choose Location again."),
+            ])
+        case .locationOpenSettings:
+            L10nTemplate(segments: [
+                .literal("Open System Settings"),
+            ])
+        case .locationConfirmTitle:
+            L10nTemplate(segments: [
+                .literal("Send your location?"),
+            ])
+        case .locationConfirmDetail:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", within "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(" m. Only this position is sent, once."),
+            ])
+        case .locationDescription:
+            L10nTemplate(segments: [
+                .literal("Description"),
+            ])
+        case .locationDescriptionPlaceholder:
+            L10nTemplate(segments: [
+                .literal("Optional, for example Meeting point"),
+            ])
+        case .locationSend:
+            L10nTemplate(segments: [
+                .literal("Send Location"),
             ])
         case .locationUnavailable:
             L10nTemplate(segments: [
@@ -22082,12 +22134,70 @@ package enum L10n {
         resolver.render(.composerAddLocation, arguments: [])
     }
 
-    /// Said when Location was chosen and macOS does not let Fabric read the location.
+    /// Title of the sheet shown when Location was chosen and macOS does not let Fabric read the location.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func locationRefused(resolver: L10nResolver = .main) -> String {
-        resolver.render(.locationRefused, arguments: [])
+    package static func locationRefusedTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationRefusedTitle, arguments: [])
+    }
+
+    /// The line under that title: where the user allows it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationRefusedDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationRefusedDetail, arguments: [])
+    }
+
+    /// The button of that sheet that opens Location Services in System Settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationOpenSettings(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationOpenSettings, arguments: [])
+    }
+
+    /// Title of the sheet that shows the position before it is sent.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationConfirmTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationConfirmTitle, arguments: [])
+    }
+
+    /// The line of that sheet with the position; the arguments are the coordinates ("51.5007, -0.1246") and how many metres the position may be off.
+    ///
+    /// - Parameters:
+    ///   - coordinates: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - metres: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationConfirmDetail(coordinates: String, metres: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationConfirmDetail, arguments: [.plain(coordinates), .integer(metres)])
+    }
+
+    /// Label of that sheet's field for the place's description.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationDescription(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationDescription, arguments: [])
+    }
+
+    /// Placeholder of that field.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationDescriptionPlaceholder(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationDescriptionPlaceholder, arguments: [])
+    }
+
+    /// The button of that sheet that sends the position.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationSend(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationSend, arguments: [])
     }
 
     /// Said when Location was chosen and no position could be read.
