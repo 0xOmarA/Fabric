@@ -1,0 +1,1 @@
+L41 scripts/allow/L41.txt:2: allowlist entry scripts/acceptance/rows_x.py:shot is preflighted: but scripts/acceptance/rows_x.py never reads the grant first; check CGPreflightScreenCaptureAccess (or axdrive capturable) before the capture

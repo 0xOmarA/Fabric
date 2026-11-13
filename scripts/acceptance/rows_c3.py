@@ -3,7 +3,7 @@
 The app's side is driven only through Accessibility by process id. Every outcome is judged outside the app: the
 server's own copy of each event and each upload (read with the peer user's token), nio's decryption of the events,
 nio's `decrypt_attachment` over the bytes the server serves, the app's data root (the media cache must hold only
-ciphertext) and its private temporary folder `TMPDIR/Fabric-<pid>/`, the one place the app writes decrypted bytes
+ciphertext) and its private temporary folder `TMPDIR/Fabric/<pid>/`, the one place the app writes decrypted bytes
 (TemporaryPlaintextArea), where the file Quick Look shows must equal the original.
 
 The nio peer helper (`NioHost`, `NioPeer`, `events_of`) is copied from rows_d1_d2.py (row D1's helper), with the media
@@ -731,9 +731,11 @@ def files_containing(folder: Path, needles: Dict[str, bytes]) -> Dict[str, List[
 
 
 def plaintext_area(pid: int) -> Path:
-    """`TMPDIR/Fabric-<pid>/` of the app process: the only folder the app writes decrypted attachment bytes to."""
-    temporary = kit.run(["/usr/bin/getconf", "DARWIN_USER_TEMP_DIR"]).stdout.strip()
-    return Path(temporary) / f"Fabric-{pid}"
+    """`TMPDIR/Fabric/<pid>/` of the app process: the only folder the app writes decrypted attachment bytes to (builds
+    before 2026-11-13 used `TMPDIR/Fabric-<pid>/`, which a copy of an older bundle still writes)."""
+    temporary = Path(kit.run(["/usr/bin/getconf", "DARWIN_USER_TEMP_DIR"]).stdout.strip())
+    current, older = temporary / "Fabric" / str(pid), temporary / f"Fabric-{pid}"
+    return older if older.exists() and not current.exists() else current
 
 
 def png_pixels(data: bytes) -> tuple:

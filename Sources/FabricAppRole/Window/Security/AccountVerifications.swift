@@ -32,8 +32,9 @@ package final class AccountVerifications {
     private let source: any VerificationFlowSource
     /// The account's UI feed.
     private let feed: ChangeFeed
-    /// Records the user's actions.
-    package let gateway: InboxVerifications
+    /// Records the user's actions. Settable so a test can record them through a submitter that holds them, and see what
+    /// waits for a recording (a quit waits for the cancels, `cancelsRecorded()`); a sheet keeps the gateway it was made with.
+    package var gateway: InboxVerifications
     /// The user's languages, for the names of the emoji.
     private let languages: [String]
     /// The account's clocks, which each sheet's response wait is timed on.

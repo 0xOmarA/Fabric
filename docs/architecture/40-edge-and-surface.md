@@ -2301,7 +2301,7 @@ post-orientation `w` and `h` for image and thumbnail.
   accepted.
 - Use: `AttachmentReader` decrypts with EI's streaming `AttachmentDecryptor`
   (EI 1.29) and uses plaintext only after `finish()` reports `.hashMatches`: into memory for images up to 16 MiB (then decode), else
-  into `TMPDIR/Fabric-<pid>/<random>` with mode 0600 for decode, Quick Look,
+  into `TMPDIR/Fabric/<pid>/<random>` with mode 0600 for decode, Quick Look,
   AVFoundation, Open With and save. Temporary plaintext is deleted when its
   consumer closes (a viewer window closing, a decode or a save ending). Each
   account's area (`TemporaryPlaintextArea`) keeps a ledger of the files it made
@@ -2311,12 +2311,19 @@ post-orientation `w` and `h` for image and thumbnail.
   account yielded to the background part, the app closes its media viewers and
   deletes what every account's media still hold, before it ends
   (`AppComposition.closeMediaAtQuit`). A copy saved with Save to File… is the
-  user's file elsewhere and stays. The folder itself is never deleted whole by
-  a running process, which holds several accounts' areas and the send
-  pipeline's upload plaintext in it; when a process runtime starts it deletes
-  the folders of processes that no longer run, so a crash or a kill leaves a
-  copy behind only until the next launch of the app or the agent
-  (`TemporaryPlaintextRoot.sweepEnded`, DC 12.5). The background part opens no
+  user's file elsewhere and stays. `TMPDIR/Fabric/` is Fabric's own folder
+  (`PlaintextFolders`): `0700`, kept out of backups, holding one `0700` folder
+  per process. A process's folder is never deleted whole while it runs, since
+  the process holds several accounts' areas and the send pipeline's upload
+  plaintext in it; a process runtime deletes the folders of processes that no
+  longer run, listing `TMPDIR/Fabric/` only, so a crash or a kill leaves a copy
+  behind only until the next launch of the app or the agent
+  (`TemporaryPlaintextRoot.sweepEnded`, DC 12.5). No sweep, removal or
+  creation lists the user's temporary folder itself, which every app shares
+  (53,614 entries on one Mac, where listing it held a launch up to a minute);
+  the one exception is a pass that removes the `TMPDIR/Fabric-<pid>/` folders
+  of builds before this layout, run with the start-up sweep and never on a
+  path a person waits on (`TemporaryPlaintextRoot.sweepLegacy`). The background part opens no
   media and writes no decrypted copy. The cache holds only
   ciphertext for encrypted media, and outgoing media is staged only as
   ciphertext (1.5.7), so neither direction leaves an encrypted room's media at

@@ -66,7 +66,7 @@ nonisolated package struct AppSystem: Sendable {
     /// The process's census (backbone 6.4, CR-W13-70), over `time`'s activity: the runtime's `RuntimeEnvironment.resources`
     /// and the census the coordinator and, in production, the transport count in.
     package let census: ResourceCensus
-    /// The folder whose `Fabric-<pid>/` holds the process's decrypted and rewritten media while they are used, and the
+    /// The folder whose `Fabric/<pid>/` holds the process's decrypted and rewritten media while they are used, and the
     /// send pipeline's upload plaintext (ES 1.5.6, DC 12.5): the process's temporary folder in production, a scratch
     /// folder in tests (BB 1.7).
     package let temporary: TemporaryPlaintextRoot

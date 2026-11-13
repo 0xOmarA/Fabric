@@ -5,7 +5,7 @@ internal import FabricWork
 internal import Foundation
 
 /// The temporary plaintext of an upload into a room confirmed unencrypted (DC 12.5 `decryptForUpload`): the staged
-/// ciphertext streamed through `AttachmentDecryptor` into a 0600 file under `TMPDIR/Fabric-<pid>/` with a random
+/// ciphertext streamed through `AttachmentDecryptor` into a 0600 file under `TMPDIR/Fabric/<pid>/` with a random
 /// name, used only after the ciphertext hash matched, and deleted when the upload step ends; the launch sweep
 /// removes a file a kill left behind.
 ///
@@ -27,11 +27,10 @@ struct PlaintextUpload: Sendable {
     static func decrypt(
         _ staged: StagedUpload, from staging: URL, into root: TemporaryPlaintextRoot, census: ResourceCensus
     ) throws(RemoteFailure) -> PlaintextUpload {
-        let folder = root.processFolder
-        let target = folder.appending(path: UUID().uuidString, directoryHint: .notDirectory)
+        let target: URL
         let source: FileByteSource
         do {
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            target = try root.processFolder().appending(path: UUID().uuidString, directoryHint: .notDirectory)
             source = try FileByteSource(url: staged.url(in: staging))
         } catch {
             throw .classified(.permanent)
