@@ -69,7 +69,7 @@ runs the rows that are not marked as one batch.
 |----|----------------------|-------------------|
 | D1 | Encrypted direct chat both ways. | not automated yet |
 | D2 | A new device joins mid-conversation; an undecryptable message says so and recovers when its key arrives. | not automated yet |
-| D3 | Verify a person by emoji and by QR. | not automated yet; needs an unlocked screen (the QR code is read off the screen) |
+| D3 | Verify a person by emoji and by QR. | `scripts/acceptance.sh --only D3`; needs an unlocked screen (the window is driven through Accessibility). Emoji: matrix-nio peers in the direct chat, SAS computed by vodozemac, the sheet's emoji against nio's table, the signatures on the server judged by vodozemac, a mismatch leaves none; the person's profile must say Verified. QR: only what Accessibility shows (the code's contents are not exposed; the suite bundle has no camera), not the scan itself |
 | D4 | Cross-signing: set up, verify an own second device, reset. | not automated yet |
 | D5 | Secret storage and recovery key; key backup create and restore; export and import keys. | not automated yet |
 | D6 | Warnings for unverified devices and changed identities. | not automated yet |
