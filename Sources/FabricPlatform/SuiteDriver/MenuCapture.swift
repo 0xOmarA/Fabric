@@ -53,7 +53,7 @@ package enum MenuCapture {
                     found.append((view, window))
                 }
             }
-            current = candidate.modern?.accessibilityParent().flatMap { AccessibilityElement($0) }
+            current = candidate.rawParent
         }
         return found
     }
@@ -76,7 +76,7 @@ package enum MenuCapture {
 
     /// The centre of `element`'s frame in `window`, or `view`'s own centre when the element has no frame.
     static func centre(of element: AccessibilityElement, in view: NSView, window: NSWindow) -> NSPoint {
-        guard let frame = element.modern?.accessibilityFrame(), frame.width > 0, frame.height > 0 else {
+        guard let frame = element.frame, frame.width > 0, frame.height > 0 else {
             return view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
         }
         return window.convertPoint(fromScreen: NSPoint(x: frame.midX, y: frame.midY))
