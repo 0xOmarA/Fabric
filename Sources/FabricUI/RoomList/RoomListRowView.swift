@@ -17,7 +17,7 @@ internal import FabricSync
 /// the trailing end, up to two 15 pt preview lines on a 21 pt pitch under it, a hairline between rows, and full-width
 /// square selection and hover fills. The compact row's selection and hover pills fill the
 /// row's height, inset 8 pt from both sides, radius 6, in the list roles; nothing on the row is vibrant or glass (2.9.5).
-package final class RoomListRowView: NSTableRowView {
+package final class RoomListRowView: NSTableRowView, PointerHoverable {
     /// The join-rule glyph of a compact room row.
     private let glyph = DecorativeImageView()
     /// The avatar: a direct conversation's in compact rows, every room's in standard rows.
@@ -69,9 +69,11 @@ package final class RoomListRowView: NSTableRowView {
     /// The avatar image the row subscribed to, released when the row shows another room or is reused.
     private var avatarImage = RowAvatarSubscription.none
     /// The hover: only where the pointer is over the view and a click there would reach it.
-    private lazy var pointerHover = PointerHover() { [weak self] hovered in
-        self?.hovered = hovered
-        self?.needsDisplay = true
+    private let pointerHover = PointerHover()
+    /// Shows or drops the hover look as the pointer hover changed.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        self.hovered = hovered
+        needsDisplay = true
     }
     /// Told when accessibility focus moves onto or off the row.
     package var onAccessibilityFocus: (RowFocus) -> Void = { _ in }

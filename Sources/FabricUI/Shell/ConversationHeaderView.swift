@@ -1200,7 +1200,7 @@ package final class ConversationHeaderView: NSView {
 /// `headerButtonEdge` edge inside its bounds at `cornerRadius` and nothing inside it, so the card's own colour shows
 /// through (owner/02: the huddle button's interior is the background's #1A1E24 inside a #2F3234 edge); `rowHover`
 /// fills it while the pointer is over it. Its content view fills it.
-package final class HeaderButtonBox: NSView {
+package final class HeaderButtonBox: NSView, PointerHoverable {
     /// The corner radius of the edge and the hover fill.
     package var cornerRadius: CGFloat = 8 {
         didSet { needsDisplay = true }
@@ -1227,8 +1227,10 @@ package final class HeaderButtonBox: NSView {
         didSet { needsDisplay = true }
     }
     /// The hover: only where the pointer is over the view and a click there would reach it.
-    private lazy var pointerHover = PointerHover() { [weak self] hovered in
-        self?.isHovered = hovered
+    private let pointerHover = PointerHover()
+    /// Shows or drops the hover look as the pointer hover changed.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        self.isHovered = hovered
     }
 
     /// An empty box.
@@ -1283,7 +1285,7 @@ package final class HeaderButtonBox: NSView {
 
 /// A header button drawn as Slack's bare glyph (C35): the star, the bell, Find and More. No bezel, no box and no fill at
 /// rest; `rowHover` with 6 pt corners behind the glyph while the pointer is over it.
-package final class HeaderGlyphButton: KeyStopButton {
+package final class HeaderGlyphButton: KeyStopButton, PointerHoverable {
     /// Whether the pointer is over the button.
     package private(set) var isHovered = false {
         didSet { refreshHover() }
@@ -1293,8 +1295,10 @@ package final class HeaderGlyphButton: KeyStopButton {
         didSet { refreshHover() }
     }
     /// The hover: only where the pointer is over the view and a click there would reach it.
-    private lazy var pointerHover = PointerHover() { [weak self] hovered in
-        self?.isHovered = hovered
+    private let pointerHover = PointerHover()
+    /// Shows or drops the hover look as the pointer hover changed.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        self.isHovered = hovered
     }
 
     /// A bare button with no image yet.
@@ -1336,12 +1340,14 @@ package final class HeaderGlyphButton: KeyStopButton {
 
 /// The header's title button (3.7.1 item 4): transparent over the kind, the name and the chevron; it tells the header
 /// while the pointer is over it, so the header shows `rowHover` behind them (radius 6).
-package final class HeaderTitleButton: KeyStopButton {
+package final class HeaderTitleButton: KeyStopButton, PointerHoverable {
     /// Called with true when the pointer comes over the button and false when it leaves.
     var hovered: (Bool) -> Void = { _ in }
     /// The hover: only where the pointer is over the view and a click there would reach it.
-    private lazy var pointerHover = PointerHover() { [weak self] hovered in
-        self?.hovered(hovered)
+    private let pointerHover = PointerHover()
+    /// Shows or drops the hover look as the pointer hover changed.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        self.hovered(hovered)
     }
 
     /// A transparent button.

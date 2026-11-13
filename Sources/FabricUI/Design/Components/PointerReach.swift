@@ -39,29 +39,33 @@ extension NSView {
     }
 }
 
+/// A view whose hover a `PointerHover` decides.
+@MainActor
+package protocol PointerHoverable: NSView {
+    /// The view shows or drops its hover look.
+    func pointerHoverChanged(_ hovered: Bool)
+}
+
 /// A view's hover by the rule of `receivesClick(at:)`: the view is hovered only where the pointer is over it and a click
 /// there would reach it. It owns the view's one hover tracking area (enter, move and exit): on enter and on each move
 /// the view is hovered where a click would reach it, so a modal's scrim, a card's layer or anything else lying over the
 /// view and taking the click leaves it unhovered, and the first move once that goes hovers it again; on exit it is
-/// not hovered. `onChange` hears only changes, so nothing redraws while the answer stays the same; a move costs one hit
-/// test of the window.
+/// not hovered. The view hears only changes (`PointerHoverable`), so nothing redraws while the answer stays the same; a
+/// move costs one hit test of the window.
 @MainActor
 package final class PointerHover: NSResponder {
     /// When the area is active (`activeInKeyWindow`, `activeInActiveApp`).
     private let activity: NSTrackingArea.Options
-    /// Hears the hover change.
-    private let onChange: (Bool) -> Void
-    /// The view tracked.
-    private weak var view: NSView?
+    /// The view tracked, which hears the hover change.
+    private weak var view: (any PointerHoverable)?
     /// The tracking area installed.
     private var area: NSTrackingArea?
     /// Whether the view is hovered.
     package private(set) var isHovered = false
 
-    /// A hover active as `activity` says, telling `onChange`.
-    package init(activity: NSTrackingArea.Options = .activeInKeyWindow, onChange: @escaping (Bool) -> Void) {
+    /// A hover active as `activity` says.
+    package init(activity: NSTrackingArea.Options = .activeInKeyWindow) {
         self.activity = activity
-        self.onChange = onChange
         super.init()
     }
 
@@ -72,7 +76,7 @@ package final class PointerHover: NSResponder {
 
     /// Installs the tracking area on `view` over its visible bounds, in place of the one installed before; call it from
     /// the view's `updateTrackingAreas`, or once when the view is built.
-    package func install(on view: NSView) {
+    package func install(on view: some PointerHoverable) {
         if let area, let previous = self.view {
             previous.removeTrackingArea(area)
         }
@@ -82,7 +86,7 @@ package final class PointerHover: NSResponder {
         self.area = area
     }
 
-    /// Forgets the hover without telling `onChange`, for a view reused for other content that drops its hover itself.
+    /// Forgets the hover without telling the view, for a view reused for other content that drops its hover itself.
     package func reset() {
         isHovered = false
     }
@@ -113,6 +117,6 @@ package final class PointerHover: NSResponder {
             return
         }
         isHovered = hovered
-        onChange(hovered)
+        view?.pointerHoverChanged(hovered)
     }
 }

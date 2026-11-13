@@ -8,7 +8,7 @@ internal import FabricStrings
 /// holds an unread row reads Bold in `listTextUnread`. Only the colours differ between the modes. A click anywhere on it
 /// collapses or expands the section; it has no menu. In a right-to-left language both are measured from the right edge
 /// and a collapsed section's caret points left, toward the name.
-package final class SidebarSectionHeaderView: NSTableRowView {
+package final class SidebarSectionHeaderView: NSTableRowView, PointerHoverable {
     /// The disclosure caret.
     private let chevron = SectionCaretView()
     /// The name.
@@ -30,9 +30,11 @@ package final class SidebarSectionHeaderView: NSTableRowView {
         }
     }
     /// The hover: only where the pointer is over the view and a click there would reach it.
-    private lazy var pointerHover = PointerHover() { [weak self] hovered in
-        self?.hovered = hovered
-        self?.restyle()
+    private let pointerHover = PointerHover()
+    /// Shows or drops the hover look as the pointer hover changed.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        self.hovered = hovered
+        restyle()
     }
     /// The caret and the name, mirrored in a right-to-left language.
     private var mirrored = MirroredParts()
@@ -626,15 +628,17 @@ final class ClickThroughImageView: NSImageView {
 /// The list header's scope name and chevron (C32): one button with 4 pt of padding, a `listHover` fill on hover
 /// (radius 6), that opens the scope's menu below itself: the account menu in the whole account (Slack's workspace menu),
 /// the space menu in a space.
-package final class ListScopeButton: NSView {
+package final class ListScopeButton: NSView, PointerHoverable {
     /// The scope's menu, built when the button is clicked; nil leaves the click without a menu.
     package var scopeMenu: () -> NSMenu? = { nil }
     /// Whether the pointer is over the button.
     private var hovered = false
     /// The hover: only where the pointer is over the view and a click there would reach it.
-    private lazy var pointerHover = PointerHover() { [weak self] hovered in
-        self?.hovered = hovered
-        self?.needsDisplay = true
+    private let pointerHover = PointerHover()
+    /// Shows or drops the hover look as the pointer hover changed.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        self.hovered = hovered
+        needsDisplay = true
     }
 
     /// A button with no menu.
@@ -847,7 +851,7 @@ package final class ListSwitch: NSControl {
 
 /// A list header button (C32): a 26 x 24 pt plain symbol in `listText` (`listTextUnread` while emphasised) with a
 /// `listHover` fill on hover.
-package final class ListHeaderButton: KeyStopButton {
+package final class ListHeaderButton: KeyStopButton, PointerHoverable {
     /// The symbol.
     package var symbol = SymbolName.line3HorizontalDecrease {
         didSet { restyle() }
@@ -859,9 +863,11 @@ package final class ListHeaderButton: KeyStopButton {
     /// Whether the pointer is over the button.
     private var hovered = false
     /// The hover: only where the pointer is over the view and a click there would reach it.
-    private lazy var pointerHover = PointerHover() { [weak self] hovered in
-        self?.hovered = hovered
-        self?.restyle()
+    private let pointerHover = PointerHover()
+    /// Shows or drops the hover look as the pointer hover changed.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        self.hovered = hovered
+        restyle()
     }
 
     /// A plain button.

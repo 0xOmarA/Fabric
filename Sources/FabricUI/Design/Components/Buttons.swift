@@ -80,10 +80,12 @@ nonisolated package enum ContentButtonStyle: Sendable, Hashable, CaseIterable {
 /// let retry = ContentButton(title: "Try Again", style: .smallOutlined)
 /// let send = ContentButton(title: "Send Request", style: .green)    // the sheet's default button
 /// ```
-package final class ContentButton: NSButton {
+package final class ContentButton: NSButton, PointerHoverable {
     /// The hover: only where the pointer is over the view and a click there would reach it.
-    private lazy var pointerHover = PointerHover(activity: .activeInActiveApp) { [weak self] hovered in
-        self?.isHovered = hovered
+    private let pointerHover = PointerHover(activity: .activeInActiveApp)
+    /// Shows or drops the hover look as the pointer hover changed.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        self.isHovered = hovered
     }
     /// The style.
     package let style: ContentButtonStyle
