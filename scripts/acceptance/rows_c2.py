@@ -404,6 +404,8 @@ def run_c2(t: Row, server: Any, proxy: CountingProxy) -> None:
                                   f"{names or 'none'}; the app opens media on a double-click or Space only)")
             continue
         before = proxy.requests("/_matrix/client/v1/media/download/")
+        # Found again just before acting: a viewer window opened by the row before moves the window paths.
+        node = (media_rows(app, bob.localpart, sent[kind].label) or [node])[0]
         app.ax("action", f"path={node['path']}", next(a for a in node["actions"] if a.startswith("Name:" + opener)))
         item = sent[kind]
         try:
@@ -448,9 +450,12 @@ def run_c2(t: Row, server: Any, proxy: CountingProxy) -> None:
             findings.check(False, f"{failure} (the chooser folder holds {others or 'nothing'})")
         fetched = [s for s in proxy.requests(f"/_matrix/client/v1/media/download/localhost/{item.media_id}")
                    if s not in before]
-        findings.check(any(s.status == 200 for s in fetched) and all(s.via == "header" for s in fetched),
-                       f"saving the {kind} fetched its original, authenticated: "
-                       f"{[s.shown() for s in fetched] or 'no download request'}")
+        # Opening the row first fetched the original (checked above); a save may then write the copy that download
+        # left, so it counts when every download of the original, before or now, was authenticated.
+        earlier = [s for s in before if s.status == 200 and s.via == "header"]
+        findings.check((any(s.status == 200 for s in fetched) or bool(earlier)) and all(s.via == "header" for s in fetched),
+                       f"saving the {kind} wrote the original fetched authenticated: "
+                       f"{[s.shown() for s in fetched] or 'no new request; the original came from ' + str([s.shown() for s in earlier])}")
 
     # Every media request authenticated, none to the old unauthenticated endpoints.
     media = proxy.requests("/media/")

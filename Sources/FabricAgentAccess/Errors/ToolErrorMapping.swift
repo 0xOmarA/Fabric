@@ -109,6 +109,10 @@ extension OperationFailure {
             self.init(
                 code: OperationCode("precondition_failed"), retryable: false,
                 message: FabricSentence("The conversation changed, so this no longer applies."), errcode: nil)
+        case .notConfirmed:
+            self.init(
+                code: OperationCode("not_confirmed"), retryable: false,
+                message: FabricSentence("The server accepted this but does not show it yet. Look again later."), errcode: nil)
         case .localFault:
             self.init(
                 code: OperationCode("internal_fault"), retryable: false,

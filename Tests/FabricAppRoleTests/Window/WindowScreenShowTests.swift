@@ -519,7 +519,7 @@ struct WindowScreenShowTests {
             account: Self.account, prompts: ScriptedPrompts(), presentation: .onScreen, tasks: ModelTasks(), screen: Self.farPlacement(),
             windows: PromptWindows(screen: Self.farPlacement()))
         let window = Self.recorder()
-        let details = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
+        let details = SheetWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
         details.isReleasedWhenClosed = false
 
         // Act

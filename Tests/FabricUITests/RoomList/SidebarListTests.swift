@@ -609,8 +609,7 @@ struct SidebarListTests {
     /// both, at rest, hovered and holding the keyboard cursor, the caret shows centred at x 30 and the name's text starts
     /// at x 48 in 15 pt Regular `listText`; a collapsed section holding an unread row reads Bold in `listTextUnread`.
     /// Only the colours are the appearance's own. A light form that hides the caret at rest, moves it, or draws the name
-    /// Bold fails. The header's hover tracker gets one move event at the header's origin, inside its bounds and in no
-    /// window, so nothing covers it, standing in for entering and leaving.
+    /// Bold fails. The room list's tracker decides which header shows its hover; here the look is set directly.
     @Test func sectionHeadersLookTheSameInLightAndDark() throws {
         // Arrange
         let make = { (header: SidebarHeader, name: NSAppearance.Name) -> SidebarSectionHeaderView in
@@ -620,9 +619,6 @@ struct SidebarListTests {
             view.layoutSubtreeIfNeeded()
             return view
         }
-        let pointer = try #require(
-            NSEvent.mouseEvent(
-                with: .mouseMoved, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
         let expanded = SidebarHeader(section: .rooms, collapsed: false, first: true, count: 2)
         let collapsedUnread = SidebarHeader(section: .rooms, collapsed: true, first: true, count: 2, unread: true)
         let regular = FabricFont.font(.listRow, list: .medium)
@@ -633,12 +629,10 @@ struct SidebarListTests {
         for (name, design) in [(NSAppearance.Name.aqua, DesignAppearance.light), (.darkAqua, .dark)] {
             let view = make(expanded, name)
             let atRest = HeaderLook(view)
-            view.updateTrackingAreas()
-            let tracker = view.trackingAreas.first { $0.owner is PointerHover }?.owner as? PointerHover
-            tracker?.mouseEntered(with: pointer)
+            view.showHover(true)
             view.layoutSubtreeIfNeeded()
             let hovered = HeaderLook(view)
-            tracker?.mouseExited(with: pointer)
+            view.showHover(false)
             view.keyboardFocused = true
             view.layoutSubtreeIfNeeded()
             let focused = HeaderLook(view)

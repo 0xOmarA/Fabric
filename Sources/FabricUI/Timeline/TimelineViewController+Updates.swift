@@ -137,6 +137,8 @@ extension TimelineViewController {
                 reconfigure(rows: IndexSet(displayed.indices.filter { liveChanged.contains(displayed[$0].id) }))
             }
         }
+        // The bar already showing follows the new rules: a reaction the room no longer allows goes from it.
+        refreshHoverBar()
     }
 
     /// Reconfigures the day dividers, whose words follow the current day ("Today" becomes "Yesterday" at midnight); a

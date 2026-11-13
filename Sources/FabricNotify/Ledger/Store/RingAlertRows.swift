@@ -1,5 +1,6 @@
-internal import FabricCore
-internal import FabricStore
+package import FabricCore
+package import FabricStore
+package import FabricVoIP
 
 /// One `notify_ring` row (PN 1.9).
 struct RingRow: Sendable, Equatable, SQLRowDecodable {
@@ -269,5 +270,36 @@ enum RingAlertStore {
                 alert.key.bytes, alert.key.kind, alert.room?.value, alert.generation, alert.state, alert.shownAt.milliseconds,
                 alert.expiresAt?.milliseconds),
             effect: .changes([.notificationLedger: [.account]]))
+    }
+}
+
+/// A ring the notification ledger holds open (ringing or a silent call-waiting alert), as another part of the app reads
+/// it: the in-app ring at launch presents exactly the invites the system ring still rings for (spec `voip_events.md`
+/// "Call Event Liveness": a still-valid invite found on startup is signalled once a sync completed).
+package struct OpenRing: Sendable, Equatable {
+    /// The call.
+    package let call: CallKey
+    /// Its invite event.
+    package let invite: EventNid
+
+    /// A ring from its parts.
+    package init(call: CallKey, invite: EventNid) {
+        self.call = call
+        self.invite = invite
+    }
+}
+
+/// Reads the notification ledger's open rings.
+package enum LedgerRings {
+    /// Every open ring of the account's store; a ring whose room or call ID cannot be read back is left out.
+    package static func open(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [OpenRing] {
+        var rings: [OpenRing] = []
+        for row in try snapshot.query(OpenRingsQuery.all, NoBindings()) {
+            guard case .interned(let room) = try snapshot.identifier(of: row.room), let call = try? CallID(row.callId) else {
+                continue
+            }
+            rings.append(OpenRing(call: CallKey(room: room, call: call), invite: row.invite))
+        }
+        return rings
     }
 }

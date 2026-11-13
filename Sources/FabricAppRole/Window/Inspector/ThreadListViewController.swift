@@ -165,13 +165,43 @@ extension ThreadListViewController: NSTableViewDataSource, NSTableViewDelegate {
         guard displayed.indices.contains(row) else {
             return nil
         }
-        let label = NSTextField(wrappingLabelWithString: text(of: displayed[row]))
+        let item = displayed[row]
+        let words = text(of: item)
+        let label = NSTextField(wrappingLabelWithString: words)
         // A thread with unread replies reads bold, as Slack's unread threads do.
-        label.font = displayed[row].unread == .read ? Self.textFont : FabricFont.font(size: 15, weight: .bold, design: .standard)
+        label.font = item.unread == .read ? Self.textFont : FabricFont.font(size: 15, weight: .bold, design: .standard)
         label.textColor = FabricColor.color(.bodyText)
         label.maximumNumberOfLines = 2
         label.lineBreakMode = .byTruncatingTail
-        return label
+        label.hideFromVoiceOver()
+        // The cell holds the words and the element VoiceOver reads and presses (`RowPressTarget`): AppKit serves the
+        // cell itself as the row's cell, whose press answers failure out of process although it acts.
+        let cell = NSView()
+        label.frame = cell.bounds
+        label.autoresizingMask = [.width, .height]
+        cell.addSubview(label)
+        let target = RowPressTarget()
+        target.install(in: cell)
+        target.role = .cell
+        let spoken = words.replacingOccurrences(of: "\n", with: ", ")
+        target.read = { spoken }
+        let thread = item.id
+        target.press = { [weak self] in
+            guard self != nil else {
+                return false
+            }
+            // The thread opens on the main queue's next turn, once the press has answered.
+            DispatchQueue.main.async { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, let index = self.displayed.firstIndex(where: { $0.id == thread }) else {
+                        return
+                    }
+                    self.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+                }
+            }
+            return true
+        }
+        return cell
     }
 
     /// Choosing a thread opens it.

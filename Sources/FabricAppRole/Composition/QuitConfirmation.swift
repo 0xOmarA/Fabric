@@ -1,4 +1,4 @@
-internal import AppKit
+package import AppKit
 internal import FabricAccount
 internal import FabricCore
 internal import FabricNotify
@@ -80,6 +80,40 @@ extension AppComposition {
     }
 }
 
+/// What the composition does for a quit before AppKit's own `terminate:` (`FabricApplication`).
+extension AppComposition: QuitPreparing {
+    /// The notification quit question, when it shows, comes to the front: its own window when it runs app-modal (no
+    /// main window on screen), else the main window it is a sheet of; whether it shows.
+    package func bringQuitQuestionForward() -> Bool {
+        guard let window, let quit = window.quitAlert else {
+            return false
+        }
+        if quit.hasWindow, NSApp?.modalWindow === quit.window {
+            quit.window.makeKeyAndOrderFront(nil)
+        } else {
+            window.window?.makeKeyAndOrderFront(nil)
+        }
+        return true
+    }
+
+    /// Asks over `sheet` in the app's confirm dialog (DESIGN.md 3.30.4: Slack's confirm anatomy, Quit destructive, so only
+    /// a deliberate click quits): what quitting loses there, in the form's own words when `sheet` is the window's form
+    /// (`PresentedFormKind.lossAtQuit`), else the general sentence by the sheet's title.
+    package func askToQuit(over sheet: NSWindow, answer: @escaping @MainActor (Bool) -> Void) {
+        let loss: String? = if let form = window?.form, form.window === sheet { form.kind.lossAtQuit } else { nil }
+        let question = Confirmation(
+            message: AppCopy.quitWithSheetTitle, detail: loss ?? AppCopy.quitWithSheet(named: sheet.title), confirmTitle: AppCopy.quitWithSheetQuit,
+            destructive: true)
+        parts.prompts.confirm(question, on: sheet) { answer($0 == .confirmed) }
+    }
+
+    /// Takes down the window's sheets, forms and menus that lose nothing, or with `everything` all of them
+    /// (`MainWindowController.clearForQuit(everything:)`).
+    package func takeDownForQuit(everything: Bool) {
+        window?.clearForQuit(everything: everything)
+    }
+}
+
 /// How the app goes on after the quit question.
 nonisolated package enum QuitConfirmation: Sendable, Equatable {
     /// Quit.
@@ -105,6 +139,7 @@ extension MainWindowController {
     /// before it shows has a dead scope, which refuses it: nothing shows and it is `withdrawn`.
     func askToQuit(_ model: QuitSheetModel) async -> QuitAnswer {
         statistics.quitSheets += 1
+        clearForQuit(everything: false)
         let quit = QuitAlert(model: model)
         let withdrawal = QuitWithdrawal()
         let named: [AccountKey] = if case .asking(let content) = model.state { content.reasons.flatMap(\.accounts).map(\.account) } else { [] }
@@ -128,7 +163,7 @@ extension MainWindowController {
         switch parts.presentation {
         case .onScreen:
             if let window, window.isVisible {
-                window.beginSheet(quit.window, completionHandler: nil)
+                parts.sheets.begin(quit.window, on: window)
             } else {
                 // Shown centred on the display the run asks for before the session starts, so AppKit never shows it on
                 // another display first.
@@ -155,7 +190,34 @@ extension MainWindowController {
             app.stopModal(withCode: .cancel)
             shown.orderOut(nil)
         } else if let window {
-            AccountUIScope.end(shown, on: window)
+            AccountUIScope.end(shown, on: parts.sheets.holder(of: window))
+        }
+    }
+
+    /// Quitting goes ahead of what the window shows (DESIGN.md 3.30.4): AppKit refuses `terminate:` while a sheet is
+    /// attached (`FabricApplication`), and queues a sheet begun while another one shows, so a quit question begun behind
+    /// an open Details sheet waited unseen. Every signed-in account's sheets, menus, cards and suggestions that lose
+    /// nothing go (`AccountUIScope.closeForQuit(everything:)`); with `everything` (the person chose to quit over a form or
+    /// a question, or the session ends) its forms and questions too, and every other sheet on the main window (Export
+    /// Logs, an alert), each ended as Cancel ends it. The verification sheet is closed through its own close, which
+    /// cancels its flow at the other device. Windows of their own stay (a call, View Source, Settings). Called before
+    /// AppKit terminates and again before the notification question.
+    func clearForQuit(everything: Bool) {
+        // The verification sheet loses nothing: its own close ends it and cancels its flow at the other device, so
+        // nothing waits there for a Mac that quit. It goes first, since it may stand on the first-run pages.
+        verificationClose?()
+        if let form, everything || form.kind.lossAtQuit == nil {
+            closeForm()
+        }
+        for account in scopes.accounts {
+            scopes.scope(of: account).closeForQuit(everything: everything)
+        }
+        guard everything, let window else {
+            return
+        }
+        let holder = parts.sheets.holder(of: window)
+        for sheet in holder.sheets.reversed() {
+            AccountUIScope.end(sheet, on: holder)
         }
     }
 }

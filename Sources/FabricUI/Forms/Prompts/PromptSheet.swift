@@ -53,7 +53,7 @@ package final class PromptSheet: FormSheetController {
     /// What the sheet asks.
     private let kind: PromptSheetKind
     /// The sheet's window: what the window's sheets begin, and what renders draw.
-    package private(set) lazy var window: NSWindow = makeWindow()
+    package private(set) lazy var window: SheetWindow = makeWindow()
 
     /// A sheet asking `question`, with `option`'s checkbox when given.
     package init(question: PromptQuestion, option: PromptOption? = nil) {
@@ -199,6 +199,8 @@ package final class PromptSheet: FormSheetController {
             buttons = [button]
         }
         show(FormSheetView(width: Self.width, title: title, body: body, buttons: buttons, closeLabel: closeLabel), firstResponder: firstField)
+        // The sheet's window takes this title, which names it for VoiceOver (`SheetWindow`).
+        self.title = title
         if case .message = kind {
             sheet?.close.isHidden = true
         }
@@ -287,8 +289,8 @@ package final class PromptSheet: FormSheetController {
 
     /// The sheet's window: titled only so it can be a sheet, its title bar transparent and its buttons removed, sized to
     /// the sheet.
-    private func makeWindow() -> NSWindow {
-        let window = NSWindow(contentViewController: self)
+    private func makeWindow() -> SheetWindow {
+        let window = SheetWindow(contentViewController: self)
         window.styleMask = [.titled, .fullSizeContentView]
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden

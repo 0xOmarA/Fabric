@@ -20,7 +20,9 @@ internal import os
 /// | Identity | the security overview's `OwnIdentityState` |
 ///
 /// Nothing is read before `start()` (after the first frame, ES 1.9). The model picks the most severe banner and waits
-/// out the offline grace period itself.
+/// out the offline grace period itself. The delivery facts reach the model through a `DeliveryNoticeHold`: a delivery
+/// state is drawn only once it has held for `DeliveryNoticeHold.settle` and stays at least `minimumShown`, so a health
+/// that flips and flips back draws no card, line or banner and announces nothing.
 ///
 /// ```swift
 /// let health = AccountHealthBanner(account: key, inputs: inputs, security: { settings.security }, actions: actions)
@@ -42,7 +44,18 @@ package final class AccountHealthBanner {
     private let securitySource: () -> SecurityModel
     /// The account's security overview, once started.
     private var security: SecurityModel?
-    /// The facts as last read.
+    /// The delivery facts read from the board, held before the window shows them.
+    private var hold = DeliveryNoticeHold()
+    /// Wakes the hold at the instant its next decision is due.
+    private let holdWake = ModelTasks()
+    /// The clock the hold is read on.
+    private let clock: OpenedClock
+    /// The board's delivery health as the hold shows it: what the notifications pane says (`AccountSettings`), so no place
+    /// in the app reacts to a health that came and went.
+    package private(set) var heldHealth = DeliveryHealth.healthy
+    /// Called whenever `heldHealth` changed.
+    package var heldHealthChanged: () -> Void = {}
+    /// The facts as last shown.
     private var delivery = DeliveryHealth.healthy
     /// Every delivery problem as last read, the ones `delivery` hides included.
     private var problems: [DeliveryProblem] = []
@@ -86,6 +99,7 @@ package final class AccountHealthBanner {
         securitySource = security
         self.actions = actions
         model = HealthBannerModel(time: inputs.time)
+        clock = .continuous(of: inputs.time)
     }
 
     /// Stops following the account's facts (the account left): its listeners and its session's end, and a later start
@@ -93,12 +107,13 @@ package final class AccountHealthBanner {
     package func stop() {
         started = true
         tasks.cancelAll()
+        holdWake.cancelAll()
         session?.stop()
     }
 
     /// The listeners still running, the session's included (tests check it returns to zero once stopped).
     package var runningTasks: Int {
-        tasks.count + (session?.runningTasks ?? 0)
+        tasks.count + holdWake.count + (session?.runningTasks ?? 0)
     }
 
     /// Starts following the account's facts.
@@ -172,10 +187,45 @@ package final class AccountHealthBanner {
         case .some(.known(let known)): preference = known
         case .some(.unrecognized), .none: preference = .off
         }
-        delivery = Self.delivery(health, agent: inputs.agent.reading, preference: preference)
-        problems = Self.problems(boardProblems, agent: inputs.agent.reading, preference: preference)
-        catchingUp = progress
-        refresh()
+        let facts = DeliveryNoticeFacts(
+            health: health, delivery: Self.delivery(health, agent: inputs.agent.reading, preference: preference),
+            problems: Self.problems(boardProblems, agent: inputs.agent.reading, preference: preference), catchingUp: progress)
+        let next = hold.read(facts, at: inputs.time.continuousNow)
+        showHeld(next: next)
+    }
+
+    /// Hands the facts the hold shows to the model when they changed, and wakes the hold at `next`, the instant its next
+    /// decision is due, replacing any earlier wake.
+    private func showHeld(next: ContinuousClock.Instant?) {
+        let shown = hold.shown
+        if shown.health != heldHealth {
+            heldHealth = shown.health
+            heldHealthChanged()
+        }
+        if shown.delivery != delivery || shown.problems != problems || shown.catchingUp != catchingUp {
+            delivery = shown.delivery
+            problems = shown.problems
+            catchingUp = shown.catchingUp
+            refresh()
+        }
+        holdWake.cancelAll()
+        guard let next else {
+            return
+        }
+        let wait = next - inputs.time.continuousNow
+        let clock = clock
+        holdWake.spawn(tracked: inputs.time.activity, "health.deliveryHold") { [weak self] in
+            do throws(CancellationError) {
+                try await clock.sleep(for: max(wait, .zero))
+            } catch {
+                return
+            }
+            guard let self else {
+                return
+            }
+            let again = self.hold.decide(at: self.inputs.time.continuousNow)
+            self.showHeld(next: again)
+        }
     }
 
     /// Every delivery problem: the board's, and the agent's registration problem while background delivery is on and

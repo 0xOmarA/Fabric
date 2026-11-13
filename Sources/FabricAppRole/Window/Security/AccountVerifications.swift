@@ -52,6 +52,13 @@ package final class AccountVerifications {
     package private(set) var reads = 0
     /// The watch.
     private let tasks: ModelTasks
+    /// The cancels of closed flows still being recorded, which a quit waits for (`cancelsRecorded()`).
+    private let cancels: ModelTasks
+    /// The account's own user, whose other devices this device's own requests go to.
+    private let ownUser: UserId?
+    /// Whether the first read after `start` was taken: requests to the own devices still open then were left by an earlier
+    /// run of the app, whose sheet is gone, and are cancelled at the other side.
+    private var sweptLeftovers = false
 
     /// The flows of `device`'s account, read through `readers` at each commit of `feed`, acted on through `commands`, the
     /// sheets' waits timed on `time`.
@@ -59,12 +66,19 @@ package final class AccountVerifications {
         device: OwnDevice, readers: ReaderPool, feed: ChangeFeed, commands: any CommandSubmitter, time: TimeSource,
         languages: [String] = Locale.preferredLanguages
     ) {
-        self.init(source: StoreFlowSource(device: device, readers: readers), feed: feed, commands: commands, time: time, languages: languages)
+        self.init(
+            source: StoreFlowSource(device: device, readers: readers), feed: feed, commands: commands, time: time, languages: languages,
+            ownUser: device.user)
     }
 
     /// The flows `source` reads at each commit of `feed`, acted on through `commands`, the sheets' waits timed on `time`.
-    package init(source: any VerificationFlowSource, feed: ChangeFeed, commands: any CommandSubmitter, time: TimeSource, languages: [String]) {
+    package init(
+        source: any VerificationFlowSource, feed: ChangeFeed, commands: any CommandSubmitter, time: TimeSource, languages: [String],
+        ownUser: UserId? = nil
+    ) {
         tasks = ModelTasks(census: feed.census)
+        cancels = ModelTasks(census: feed.census)
+        self.ownUser = ownUser
         self.source = source
         self.feed = feed
         self.time = time
@@ -96,14 +110,30 @@ package final class AccountVerifications {
         tasks.cancelAll()
     }
 
+    /// Returns once every task the verifications started has returned (the cancels and starts they record): a test reads
+    /// what they recorded once, instead of waiting for the one command it expects.
+    package func settled() async {
+        await tasks.settled()
+        await cancels.settled()
+    }
+
+    /// Returns once every cancel of a closed flow is recorded. A quit waits for it before the accounts yield, so a flow
+    /// whose sheet the quit closed is cancelled at the other device by whichever process owns the account next, even
+    /// though the app ends at once.
+    package func cancelsRecorded() async {
+        await cancels.settled()
+    }
+
     /// The watch's tasks still running (tests check it returns to zero once stopped).
     package var runningTasks: Int {
         tasks.count
     }
 
-    /// The user closed the sheet of `model`: it is not shown again for its flow, and the next open flow gets a sheet.
+    /// The user closed the sheet of `model`: it is not shown again for its flow, a flow still open is cancelled at the
+    /// other side (`m.user`), so nothing waits there for a sheet nobody sees, and the next open flow gets a sheet.
     package func closed(_ model: VerificationSheetModel) {
         closed.insert(model.flowID)
+        cancelIfOpen(model.flowID)
         if shown === model {
             shown = nil
         }
@@ -113,6 +143,12 @@ package final class AccountVerifications {
     /// Asks `target` to verify (a profile's Verify, the security pane's verification) and returns the new flow once the
     /// store holds it, or why it could not be asked; the sheet of the new flow opens by itself.
     package func request(_ target: VerificationTarget) async -> VerificationRequestOutcome {
+        // Never two requests to the own devices at once: a matrix-rust-sdk device that holds two cancels both (the owner's
+        // log: every click sent one, and each pair died together). Asking again while one is open shows that one.
+        if Self.asksOwnDevices(target), let open = openOwnRequest() {
+            bringForward(open.id)
+            return .started(open.id)
+        }
         let before = Set(flows.keys)
         let source = source
         let subscription = feed.subscribeToEveryCommit()
@@ -127,6 +163,11 @@ package final class AccountVerifications {
             if let read = await source.flows() {
                 let new = read.filter { !before.contains($0.id) && $0.role == .initiator }
                 if let open = new.first(where: { $0.phase.isOpen }) {
+                    // The flow the user just asked for is the one shown, whatever sheet showed before: a sheet left
+                    // from an earlier flow (one that ended, or that waits on a request nobody answers) never holds it
+                    // back, so asking always ends in a sheet in front.
+                    take(read, asked: open.id)
+                    bringForward(open.id)
                     return .started(open.id)
                 }
                 // A start the service could not begin is recorded as a flow that already failed, with its reason
@@ -148,8 +189,20 @@ package final class AccountVerifications {
     /// Takes in a read of every flow (the watch's step at each commit): the shown sheet follows its flow, or closes
     /// quietly when `closesQuietly` says so; an open flow without a sheet gets one when none is shown.
     package func take(_ read: [FlowSummary]) {
+        take(read, asked: nil)
+    }
+
+    /// `take(_:)`, where `asked` is the flow the user just asked for, never a leftover.
+    private func take(_ read: [FlowSummary], asked: FlowID?) {
         flows = Dictionary(read.map { ($0.id, $0) }, uniquingKeysWith: { $1 })
         reads += 1
+        if !sweptLeftovers {
+            sweptLeftovers = true
+            for flow in flows.values where isOwnRequest(flow) && flow.phase.isOpen && flow.id != asked {
+                closed.insert(flow.id)
+                cancelIfOpen(flow.id)
+            }
+        }
         if let shown, let flow = flows[shown.flowID] {
             if Self.closesQuietly(flow, interaction: shown.interaction) {
                 closed.insert(flow.id)
@@ -159,7 +212,103 @@ package final class AccountVerifications {
                 shown.update(VerificationFlowSnapshot(flow))
             }
         }
+        if let answer = answerToShownRequest() {
+            bringForward(answer.id)
+        }
         presentNext()
+    }
+
+    /// The request the other side sent while the sheet shows this side's own request still waiting for an answer from
+    /// the same person: the user answered on the other device by asking from there (Element's "verify this new login"
+    /// asks the new device itself), so that request is the one to show, and this side's own is withdrawn.
+    private func answerToShownRequest() -> FlowSummary? {
+        guard let shown, let waiting = flows[shown.flowID], waiting.role == .initiator, case .requested = waiting.phase else {
+            return nil
+        }
+        return flows.values.filter { flow in
+            flow.role == .responder && flow.peerUser == waiting.peerUser && flow.phase.isOpen && !closed.contains(flow.id)
+                && Self.isOlder(waiting, than: flow)
+        }.max(by: { Self.isOlder($0, than: $1) })
+    }
+
+    /// Shows the sheet of the open flow `id` in place of the sheet shown, which closes, its flow cancelled at the other
+    /// side if still open.
+    private func bringForward(_ id: FlowID) {
+        guard let flow = flows[id], flow.phase.isOpen else {
+            return
+        }
+        if let current = shown, current.flowID != id {
+            closed.insert(current.flowID)
+            cancelIfOpen(current.flowID)
+            shown = nil
+            dismiss(current)
+        }
+        closed.remove(id)
+        guard shown == nil else {
+            return
+        }
+        let model = sheet(for: flow)
+        shown = model
+        present(model)
+    }
+
+    /// The sheet of `flow`; one of this device's requests to its own devices can be asked again from its end.
+    private func sheet(for flow: FlowSummary) -> VerificationSheetModel {
+        var restart: (@MainActor @Sendable () -> Void)?
+        if isOwnRequest(flow) {
+            restart = { @MainActor @Sendable [weak self] in
+                guard let self else {
+                    return
+                }
+                self.tasks.spawn { [weak self] in
+                    _ = await self?.request(.ownDevices)
+                }
+            }
+        }
+        return VerificationSheetModel(flow: VerificationFlowSnapshot(flow), gateway: gateway, languages: languages, time: time, restart: restart)
+    }
+
+    /// Whether `flow` is a request this device sent to its own other devices.
+    private func isOwnRequest(_ flow: FlowSummary) -> Bool {
+        flow.role == .initiator && flow.peerUser == ownUser && flow.transport == .toDevice
+    }
+
+    /// This device's open request to its own devices, if one is open.
+    private func openOwnRequest() -> FlowSummary? {
+        flows.values.filter { isOwnRequest($0) && $0.phase.isOpen }.max(by: { Self.isOlder($0, than: $1) })
+    }
+
+    /// Whether `target` asks this account's own devices.
+    private static func asksOwnDevices(_ target: VerificationTarget) -> Bool {
+        switch target {
+        case .ownDevices, .ownDevice: true
+        case .user, .legacyDevice: false
+        }
+    }
+
+    /// Withdraws the flow `id` the user turned away from before its sheet mattered (Skip on first run while its request
+    /// was being sent): cancelled at the other side when open, its sheet taken away, never shown again.
+    package func withdraw(_ id: FlowID) {
+        closed.insert(id)
+        cancelIfOpen(id)
+        if let current = shown, current.flowID == id {
+            shown = nil
+            dismiss(current)
+        }
+        presentNext()
+    }
+
+    /// Cancels `id` at the other side (`m.user`) when the last read has it open.
+    private func cancelIfOpen(_ id: FlowID) {
+        guard flows[id]?.phase.isOpen == true else {
+            return
+        }
+        let gateway = gateway
+        cancels.spawn {
+            if case .failed(let failure) = await gateway.submit(.cancel, to: id) {
+                Log.ui.error("a verification nobody sees could not be cancelled: \(cases: failure)")
+            }
+        }
     }
 
     /// Whether the sheet of `flow` closes by itself: an incoming request the user has not touched that ended without
@@ -186,7 +335,7 @@ package final class AccountVerifications {
         else {
             return
         }
-        let model = VerificationSheetModel(flow: VerificationFlowSnapshot(flow), gateway: gateway, languages: languages, time: time)
+        let model = sheet(for: flow)
         shown = model
         present(model)
     }

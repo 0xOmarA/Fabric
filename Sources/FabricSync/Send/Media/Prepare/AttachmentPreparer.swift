@@ -196,7 +196,7 @@ package struct AttachmentPreparer: Sendable {
         if way == .strippedContainer {
             let stripped: Bool
             do throws(AttachmentPreparationFailure) {
-                stripped = try ContainerStrip.png(try opened.bytes(), orientation: image.orientation, into: &stream)
+                stripped = try ContainerStrip.strip(try opened.bytes(), orientation: image.orientation, into: &stream)
             } catch {
                 stream.discard()
                 throw error

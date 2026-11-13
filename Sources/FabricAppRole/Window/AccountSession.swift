@@ -138,7 +138,11 @@ package final class AccountSession {
     }
     /// The own display name as last read.
     private let storedOwnName = ObservedValue<UserText?>(nil)
-    /// Called after `ownName` was read.
+    /// The user's own photo (`avatar_url`) as the server's profile holds it, read with `ownName` and again whenever the
+    /// photo the user's own member events state changes (a new photo on another device): the rail's own avatar, the
+    /// account menu and the profile menu show it. Nil while unread or when the profile has none.
+    package private(set) var ownPhoto: MxcUri?
+    /// Called after `ownName` or `ownPhoto` changed.
     package var ownNameChanged: () -> Void = {}
     /// Called when the Show When I'm Online choice the rail's own avatar shows is read or changes, once the session
     /// watches it (after the first frame).
@@ -243,6 +247,7 @@ package final class AccountSession {
         health = AccountHealthBanner(
             account: surface.key, inputs: context.health, security: { settings.security }, actions: context.bannerActions,
             fullAccount: { capabilities.current.tokenAccess == .member })
+        settings.followHeldHealth(of: health)
         opener = { [weak self] room, origin in
             self?.open(room, origin: origin)
         }
@@ -525,7 +530,12 @@ package final class AccountSession {
             return
         }
         settings.reread(.activated)
+        personActivated?()
     }
+
+    /// Told of each activation while the window shows a person's page or panel (`PersonProfileWatch`), which reads
+    /// their profile again at most once per `OwnProfileActivationSpacing.interval` for what no member event carries.
+    var personActivated: (@MainActor () -> Void)?
 
     /// A read of the own profile ended: its display name is the account's name, none when it names no one; an
     /// unreadable profile keeps what was known.
@@ -534,10 +544,13 @@ package final class AccountSession {
             return
         }
         let name = profile.displayName.flatMap { $0.isEmpty ? nil : UserText($0) }
-        guard name != ownName else {
+        guard name != ownName || profile.avatar != ownPhoto else {
             return
         }
-        storedOwnName.value = name
+        ownPhoto = profile.avatar
+        if name != ownName {
+            storedOwnName.value = name
+        }
         ownNameChanged()
     }
 

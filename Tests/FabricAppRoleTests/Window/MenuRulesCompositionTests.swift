@@ -57,7 +57,7 @@ struct MenuRulesCompositionTests {
         page.show(form, back: { backs.count += 1 })
         signInWindow.makeFirstResponder(field)
         let signInBefore = MenuSweep(window: signedOut).entries(from: signInWindow.firstResponder)
-        let exportSheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
+        let exportSheet = SheetWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
         scene.sheets.begin(exportSheet, on: signInWindow)
         let signInUnder = MenuSweep(window: signedOut, sheet: exportSheet).entries(from: signInWindow.firstResponder)
         let backUnder = try #require(signInUnder.first { $0.action == .goBack })
@@ -467,10 +467,11 @@ struct MenuRulesCompositionTests {
     }
 
     /// Why `entry` may be shown disabled in a joined conversation with its rows read: one of 3.29's temporary states, or
-    /// a responder another package owes (3.29.10); nil when no such reason holds.
+    /// one of the two controls open until their branches land (`MenuReachabilityTests.openUntilTheirBranchesLand`); nil
+    /// when no such reason holds.
     static func temporaryReason(of entry: MenuSweep.Entry) -> String? {
-        if let owed = MenuReachabilityTests.owedResponders[entry.item.title] {
-            return owed
+        if let open = MenuReachabilityTests.openUntilTheirBranchesLand[entry.item.title] {
+            return open
         }
         return temporaryReason(ofTitle: entry.item.title)
     }

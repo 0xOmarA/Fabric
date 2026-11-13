@@ -43,6 +43,8 @@ package final class FirstRunCoordinator: FirstRunHandling {
     private var waiting: SecurityAction?
     /// Whether `start` ran.
     private var started = false
+    /// Whether the user skipped Verify This Mac while its request was being sent: the request is withdrawn once it exists.
+    private var skippedAsking = false
     /// Whether first run ended.
     package private(set) var ended = false
     /// The next turn's re-read.
@@ -115,7 +117,7 @@ package final class FirstRunCoordinator: FirstRunHandling {
             user: session.surface.account.userId.rawValue, hasIdentityWithOtherDevices: unverified, hasRecovery: setup == .configured, isGuest: guest)
         let made = FirstRunController(plan: plan, appIcon: NSApplication.shared.applicationIconImage, options: window.parts.displayOptions)
         made.handler = self
-        let holder = NSWindow(contentViewController: made)
+        let holder = SheetWindow(contentViewController: made)
         // A sheet on the account's window, registered with its scope: it ends with the account (a sign-out, a removal)
         // as the account's other sheets do, and is laid out off screen where the window is.
         guard let presentation = session.ui.attach(holder, to: window.window, as: .firstRun, ended: { [weak self] in self?.close() }) else {
@@ -150,6 +152,11 @@ package final class FirstRunCoordinator: FirstRunHandling {
             controller.recoveryRefused(SecurityCopy.result(result))
         case (.startVerification, _) where !result.succeeded:
             controller.verificationRefused(SecurityCopy.result(result))
+        case (.startVerification, .completed(.verificationStarted(let flow))) where skippedAsking:
+            skippedAsking = false
+            session.verifications.withdraw(flow)
+        case (.startVerification, _):
+            controller.verificationHandedOver()
         default:
             break
         }
@@ -205,6 +212,11 @@ package final class FirstRunCoordinator: FirstRunHandling {
     /// Asks for the notification permission.
     package func turnOnNotifications() {
         session.health.actions.perform(.requestNotificationPermission)
+    }
+
+    /// Skip while the request was being sent: it is withdrawn once the start ends with its flow.
+    package func skippedWhileAsking() {
+        skippedAsking = true
     }
 
     /// Opens Login Items.
