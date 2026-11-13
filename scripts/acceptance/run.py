@@ -76,10 +76,13 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
     t = None
     started = time.monotonic()
     passed = False
+    blind = False
     try:
         t = kit.Row(instance, spec.id, identity, bundles, hidden=hidden, frames=spec.frames)
         spec.body(t)
         passed = True
+    except kit.WindowsUnreachable:
+        blind = True
     except kit.Fail as failure:
         if t:
             t.note(f"FAILED: {failure}")
@@ -92,21 +95,28 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
         message = "ERROR: " + traceback.format_exc().strip().replace("\n", "\n    ")
         t.note(message) if t else print("  " + message)
     finally:
+        # A row that launched a window and did not pass while the windows were out of reach (the screen locked before
+        # or during it) is skipped: nothing it saw is about the app.
+        if t and not passed and (t.blind or (t.apps and kit.windows_unreachable())):
+            blind = True
         if t:
-            for line in t.evidence:
+            for line in ([] if blind else t.evidence):
                 print(f"  - {line}")
             try:
                 t.clean(keep)
             except Exception as error:  # noqa: BLE001
                 print(f"  - clean-up failed: {error}")
-                passed = False
+                passed = blind = False
     if kit.channel_state() != channel_before:
         print(f"  !! a channel data folder ({', '.join(str(r) for r in kit.CHANNEL_ROOTS)}) changed during {spec.id}; "
               f"this runner's launches never use them, so check other processes", flush=True)
     if login_item_before is None and kit.job(f"{kit.NOTIFYING}.agent") is not None:
         kit.bootout(f"{kit.NOTIFYING}.agent")
         print(f"  !! the real login item {kit.NOTIFYING}.agent appeared during {spec.id}; booted it out", flush=True)
-        passed = False
+        passed = blind = False
+    if blind:
+        print(f"SKIP {spec.id}: {kit.LOCKED_SKIP[len('skipped: '):]}", flush=True)
+        return kit.LOCKED_SKIP
     verdict = "PASS" if passed else "FAIL"
     conditions = ", ".join(c for c in ("screen locked" if locked or kit.screen_locked() else "screen unlocked",
                                        "windows hidden" if hidden else "", f"{spec.frames} frames") if c)
