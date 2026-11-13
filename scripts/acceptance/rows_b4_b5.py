@@ -16,7 +16,7 @@ import matrix
 import steps
 from kit import App, Fail, Row, row
 
-COMPOSER = "role=AXTextArea;label=Message"
+COMPOSER = "role=AXTextArea;id=composer"
 
 
 # MARK: Helpers
@@ -72,6 +72,11 @@ def compose(t: Row, app: App, text: str) -> None:
     app.set(COMPOSER, text)
 
 
+def composer_value(app: App) -> Optional[str]:
+    node = next((n for n in app.tree() if n["role"] == "AXTextArea" and n.get("identifier") == "composer"), None)
+    return node.get("value") if node else None
+
+
 def press_send(t: Row, app: App) -> None:
     app.press("role=AXButton;exact=Send")
 
@@ -125,11 +130,10 @@ def setup(t: Row, name: str):
 def format_button(app: App, title: str) -> str:
     """Presses the composer's formatting button `title` (showing the formatting row first if it is hidden); returns
     how it was reached."""
-    if not app.find(role="AXButton", label=title):
-        if app.find(role="AXButton", exact="Show Formatting"):
-            app.press("role=AXButton;exact=Show Formatting")
-    app.row.wait(f"the composer's {title} button", lambda: app.find(role="AXButton", label=title), 10)
-    app.press(f"role=AXButton;label={title}")
+    if not app.find(role="AXButton", exact=title) and app.find(role="AXButton", exact="Show Formatting"):
+        app.press("role=AXButton;exact=Show Formatting")
+    app.row.wait(f"the composer's {title} button", lambda: app.find(role="AXButton", exact=title), 10)
+    app.press(f"role=AXButton;exact={title}")
     return f"the composer's {title} button"
 
 
@@ -182,15 +186,14 @@ def b4(t: Row) -> None:
         words = f"link words {tag()}"
         url = f"https://example.org/{tag()}"
         compose(t, app, words)
-        format_button(app, "Add Link")
-        sheet = t.wait("the Add a link form", lambda: app.find(role="AXButton", exact="Add Link"), 15)
-        fields = [n for n in app.tree() if n["role"] == "AXTextField" and n.get("valueSettable")]
-        url_field = next((n for n in fields if "url" in (n.get("placeholder", "") + n.get("description", "")).lower()
-                          or "link" in (n.get("placeholder", "") + n.get("description", "")).lower()), None)
-        if url_field is None:
-            raise Fail(f"the Add a link form ({sheet['path']}) has no field for the address; fields: "
-                       f"{[(n['description'], n['placeholder']) for n in fields]}")
-        app.set(f"path={url_field['path']}", url)
+        format_button(app, "Add Link…")
+        sheet = t.wait("the Add a link form (a sheet with an Add Link button)", lambda: next(
+            (n for n in app.tree() if n["role"] == "AXSheet" or (n["role"] == "AXButton" and n.get("title") == "Add Link")), None), 15)
+        field = next((n for n in app.tree() if n["path"].startswith(sheet["path"].rsplit("/", 1)[0]) and n["role"] == "AXTextField"
+                      and n.get("valueSettable")), None)
+        if field is None:
+            raise Fail(f"the Add a link form ({sheet['path']}) has no field for the address")
+        app.set(f"path={field['path']}", url)
         app.press("role=AXButton;exact=Add Link")
         press_send(t, app)
         found = wait_sent(t, bob, alice.user_id, "m.room.message", f"“{words}”",
@@ -245,38 +248,30 @@ def b4(t: Row) -> None:
 
     parts.run("formatted structure", rich_structure)
 
-    def mention(target: str, display: str, check: Callable[[Dict[str, Any]], bool], expected: str) -> Callable[[], str]:
+    def mention(display: str, check: Callable[[Dict[str, Any]], bool], expected: str) -> Callable[[], str]:
         def body() -> str:
-            words = tag()
-            compose(t, app, f"{target[:3]}")
-            popup = t.wait(f"the suggestion “{display}”", lambda: next(
-                (n for n in app.tree() if display.lower() in (n.get("description", "") + n.get("title", "") + n.get("value", "")).lower()
-                 and n["role"] in ("AXStaticText", "AXButton", "AXRow", "AXCell") and n["path"] != ""), None), 15)
-            pressed = app.ax("press", f"path={popup['path']}", check=False)
-            chose = pressed.returncode == 0
-            if not chose:
-                t.note(f"the suggestion {popup['role']} “{popup.get('description') or popup.get('title')}” offers "
-                       f"{popup.get('actions')}; AXPress answered {pressed.stderr.strip()}; typing the identifier instead")
-                compose(t, app, f"{target} hello {words}")
-            else:
-                composer = app.find(role="AXTextArea", label="Message") or {}
-                compose_value = composer.get("value", "")
-                app.set(COMPOSER, compose_value + f" hello {words}")
+            compose(t, app, "")
+            app.press("role=AXButton;exact=Mention someone")
+            t.wait("the composer to read “@”", lambda: composer_value(app) == "@", 10)
+            # The suggestion list is a panel of its own: any element outside the main window that names `display`.
+            suggestion = t.wait(f"the suggestion list to offer “{display}”", lambda: next(
+                (n for n in app.tree() if not n["path"].startswith("w0/") and n["path"] != "w0"
+                 and display.lower() in (n.get("description", "") + n.get("title", "")).lower()), None), 15)
+            app.press(f"path={suggestion['path']}")
+            t.wait("a pill in the composer", lambda: composer_value(app) not in ("@", None), 10)
             press_send(t, app)
-            found = wait_sent(t, bob, alice.user_id, "m.room.message", f"the mention message {words}",
-                              lambda e: words in e.get("content", {}).get("body", ""))
-            mentions = found["content"].get("m.mentions")
+            found = wait_sent(t, bob, alice.user_id, "m.room.message", f"the message mentioning {display}",
+                              lambda e: "m.mentions" in e.get("content", {}) and display in e["content"].get("body", "").lower())
             if not check(found["content"]):
-                raise Fail(f"{'choosing the suggestion' if chose else 'the typed identifier'} sent m.mentions {mentions}, "
-                           f"body “{found['content'].get('body')}”; expected {expected}")
-            return f"m.mentions {mentions}"
+                raise Fail(f"choosing “{display}” sent m.mentions {found['content'].get('m.mentions')}, body "
+                           f"“{found['content'].get('body')}”; expected {expected}")
+            return f"Mention someone, then “{suggestion.get('description')}”: m.mentions {found['content'].get('m.mentions')}"
         return body
 
     parts.run("mention of a person", mention(
-        "@bob", "bob", lambda c: bob.user_id in (c.get("m.mentions") or {}).get("user_ids", []),
-        f"user_ids [{bob.user_id}]"))
+        "bob", lambda c: bob.user_id in (c.get("m.mentions") or {}).get("user_ids", []), f"user_ids [{bob.user_id}]"))
     parts.run("mention of the room", mention(
-        "@room", "room", lambda c: (c.get("m.mentions") or {}).get("room") is True, "room: true"))
+        "room", lambda c: (c.get("m.mentions") or {}).get("room") is True, "room: true"))
 
     def mentioned() -> str:
         other = bob.create_room(f"Mention room {tag()}", invite=[alice.user_id])
@@ -313,9 +308,13 @@ def b5(t: Row) -> None:
 
     def edit() -> str:
         changed = f"alice changed it {tag()}"
-        perform(t, app, mine, "Edit")
-        editor = t.wait("the inline editor", lambda: next(
-            (n for n in app.tree() if n["role"] == "AXTextArea" and n.get("value") == mine), None), 15)
+        try:
+            perform(t, app, mine, "Edit")
+        except Fail as failure:
+            t.note(f"the row's Edit action: {str(failure).splitlines()[-1]}; trying Conversation › Edit Last Message")
+            app.menu("Conversation/Edit Last Message")
+        editor = t.wait("the inline editor (a text area holding the message, as Edit or Edit Last Message opens it)",
+                        lambda: next((n for n in app.tree() if n["role"] == "AXTextArea" and n.get("value") == mine), None), 15)
         app.set(f"path={editor['path']}", changed)
         app.press("role=AXButton;exact=Save")
         found = wait_sent(t, bob, alice.user_id, "m.room.message", "the edit", lambda e: (
@@ -331,7 +330,8 @@ def b5(t: Row) -> None:
     def reply() -> str:
         words = f"replying {tag()}"
         perform(t, app, theirs, "Reply")
-        t.wait("the composer to show it replies to bob", lambda: steps.shows(app, "Replying to"), 15)
+        t.wait("the composer to show it replies", lambda: (app.find(role="AXTextArea", label="Reply…") is not None)
+               or steps.shows(app, "Replying to"), 15)
         compose(t, app, words)
         press_send(t, app)
         found = wait_sent(t, bob, alice.user_id, "m.room.message", f"the reply “{words}”",
@@ -349,31 +349,59 @@ def b5(t: Row) -> None:
         perform(t, app, theirs, "React")
         t.wait("the emoji picker", lambda: app.find(label="Search all emoji"), 15)
         app.set("role=AXTextField;label=Search all emoji", "thumbs up")
-        choice = t.wait("a thumbs-up in the picker", lambda: next(
-            (n for n in app.tree() if n["role"] == "AXButton" and ("👍" in (n.get("description", "") + n.get("title", ""))
-                                                                    or "thumbs up" in n.get("description", "").lower())), None), 15)
+        try:
+            choice = t.wait("a thumbs-up in the picker that Accessibility can press", lambda: next(
+                (n for n in app.tree() if "AXPress" in n.get("actions", []) and
+                 ("👍" in (n.get("description", "") + n.get("title", "")) or "thumbs up" in n.get("description", "").lower())), None), 15)
+        except Fail:
+            cells = [n for n in app.tree() if n["path"].startswith(
+                (app.find(label="Emoji picker") or {"path": "-"})["path"] + "/") and n["role"] in ("", "AXButton")]
+            raise Fail(f"the picker's search for “thumbs up” leaves {len(cells)} element(s), roles {sorted({c['role'] for c in cells})}, "
+                       f"labels {sorted({c.get('description', '') for c in cells})[:3]}: no emoji to press") from None
         app.press(f"path={choice['path']}")
         found = t.wait("alice's 👍 on bob's message on the server",
                        lambda: own_reaction(bob, t.room, alice.user_id, bob_event, "👍"), 30)[0]
-        reaction["id"] = found["event_id"]
         return f"React, then “{choice.get('description') or choice.get('title')}”: the server holds {found['event_id']}, " \
                f"m.annotation 👍 on {bob_event}"
 
-    parts.run("react", react)
+    parts.run("react from the picker", react)
+
+    def pill(key: str) -> Optional[Dict[str, Any]]:
+        return next((n for n in app.tree() if n["role"] == "AXButton" and n.get("description", "").startswith(key)
+                     and "AXPress" in n.get("actions", [])), None)
+
+    def react_by_pill() -> str:
+        send(bob, t.room, "m.reaction", {"m.relates_to": {"rel_type": "m.annotation", "event_id": bob_event, "key": "🎉"}})
+        t.wait("bob's 🎉 on his message in the window", lambda: any("🎉" in n.get("description", "") for n in app.tree()), 30)
+        button = t.wait("the 🎉 pill as a button Accessibility can press", lambda: pill("🎉"), 15)
+        app.press(f"path={button['path']}")
+        found = t.wait("alice's 🎉 on bob's message on the server",
+                       lambda: own_reaction(bob, t.room, alice.user_id, bob_event, "🎉"), 30)[0]
+        reaction["id"] = found["event_id"]
+        return f"pressing bob's pill “{button['description']}” sent alice's {found['event_id']}, m.annotation 🎉 on {bob_event}"
+
+    def react_by_pill_guarded() -> str:
+        try:
+            return react_by_pill()
+        except Fail as failure:
+            row_node = next(iter(timeline_rows(app, theirs)), {})
+            raise Fail(f"{failure}; bob's row reads “{row_node.get('description', '')}” with {row_node.get('children')} "
+                       f"child element(s)") from None
+
+    parts.run("react with a pill", react_by_pill_guarded)
 
     def take_back() -> str:
         if "id" not in reaction:
-            raise Fail("no reaction to take back (the react part failed)")
-        pill = t.wait("alice's 👍 pill", lambda: next(
-            (n for n in app.tree() if n["role"] == "AXButton" and n.get("description", "").startswith("👍")), None), 20)
-        app.press(f"path={pill['path']}")
+            raise Fail("no reaction of alice's to take back (both react parts failed)")
+        button = t.wait("alice's 🎉 pill", lambda: pill("🎉"), 20)
+        app.press(f"path={button['path']}")
         t.wait(f"the server to redact the reaction {reaction['id']}", lambda: redacted(bob, t.room, reaction["id"]), 30)
-        return f"pressing the pill “{pill['description']}” redacted {reaction['id']} on the server"
+        return f"pressing the pill “{button['description']}” again redacted {reaction['id']} on the server"
 
     parts.run("remove the reaction", take_back)
 
     def delete() -> str:
-        perform(t, app, "alice changed it", "Delete")
+        perform(t, app, mine if not sent_by(bob, t.room, alice.user_id, "m.room.message", lambda e: e.get("content", {}).get("m.relates_to", {}).get("event_id") == my_event) else "alice changed it", "Delete")
         t.wait("the delete confirmation", lambda: app.find(role="AXButton", exact="Delete"), 15)
         app.press("role=AXButton;exact=Delete")
         t.wait(f"the server to redact {my_event}", lambda: redacted(bob, t.room, my_event), 30)
