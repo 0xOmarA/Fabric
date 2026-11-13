@@ -165,7 +165,7 @@ class Instance:
         bootout(self.label)
         if self.folder.exists():
             stop_processes(self.folder)
-            for bundle in self.folder.glob("*/Fabric.app"):
+            for bundle in [*self.folder.glob("*/Fabric.app"), *self.folder.glob(f"{APPS}/*/Fabric.app")]:
                 run([LSREGISTER, "-u", str(bundle)], check=False)
             shutil.rmtree(guarded_folder(self.folder), ignore_errors=True)
 
@@ -496,6 +496,18 @@ def queue(arguments: List[str], label: str) -> None:
 
 def parallel_identity(instance: "Instance") -> str:
     return f"{PARALLEL_PREFIX}{instance.number}"
+
+
+# The folder of an instance's copies of the app, one per identity: `<instance folder>/apps/<identifier>/Fabric.app`.
+APPS = "apps"
+
+
+def app_folder(instance: "Instance", identity: str) -> Path:
+    """Where every row of `instance` runs its copy under `identity`: one path per instance and identity, the same for
+    each row and run. macOS presents its background-activity notice ("App Running in Background") once for each app path
+    it records, and it records a path when the app quits while a launchd job the app loaded keeps running for about
+    30 s (`BackgroundWatch`), so a path per row would make every new row and instance pair able to show it once more."""
+    return instance.folder / APPS / identity
 
 
 CONFIGURATIONS = ("debug", "release")
@@ -1143,7 +1155,9 @@ class Row:
         self.root.mkdir(exist_ok=True)
         self.keychain_run = f"acceptance-{instance.number}-{secrets.token_hex(4)}"
         self.source = bundles[identity]
-        self.bundle = self.folder / "Fabric.app"
+        # The copy lives at one path per instance and identity, the same for every row and run (`app_folder`).
+        self.app_folder = app_folder(instance, identity)
+        self.bundle = self.app_folder / "Fabric.app"
         self.evidence: List[str] = []
         self.hidden = hidden
         # Where the windows' frames come from (`row(frames=...)`): "timer" or "display".
@@ -1157,6 +1171,12 @@ class Row:
         self.blind = False
         # The row's place among the rows running on this Mac, taken at its first launch (`RowPlace`).
         self.place: Optional[RowPlace] = None
+        # What could make macOS show its background-activity notice for this row's copy, started at the first launch.
+        self.background: Optional[BackgroundWatch] = None
+        if self.app_folder.exists():
+            stop_processes(self.app_folder)
+            shutil.rmtree(guarded_folder(self.app_folder))
+        self.app_folder.mkdir(parents=True)
         run(["/bin/cp", "-cR", str(self.source), str(self.bundle)])
 
     # Evidence and waits
@@ -1216,6 +1236,8 @@ class Row:
         if self.place is None:
             self.place = RowPlace(self)
             self.place.take()
+        if self.background is None:
+            self.background = BackgroundWatch(self)
         frames = frames or self.frames
         if frames not in FRAME_SOURCES:
             raise SetupError(f"frames must be one of {', '.join(FRAME_SOURCES)}, not {frames!r}")
@@ -1275,7 +1297,7 @@ class Row:
         `--suite gui` (it would ignore the data root and use the channel's folder, keychain and login item), an
         identifier other than the row's, or a data root, keychain run or agent label outside the instance's own."""
         problems = []
-        if self.bundle.parent != self.folder:
+        if self.bundle != app_folder(self.instance, self.identity) / "Fabric.app":
             problems.append(f"the bundle {self.bundle} is not the row's copy")
         if plist_value(self.bundle, "FabricTestSuite") != SUITE:
             problems.append("the bundle was assembled without --suite gui, so it would run as the real app")
@@ -1381,14 +1403,112 @@ class Row:
     def _clean(self, keep: bool) -> None:
         for watch in self.watches:
             watch.stop()
+        if self.background is not None:
+            self.background.stop()
         bootout(self.instance.label)
-        recorded = [app.pid for app in self.apps] + [s.process.pid for s in self.servers if s.process]
-        stop_processes(self.folder, recorded)
+        # The copy's processes are under its app folder, the servers' and peers' under the row's folder.
+        stop_processes(self.app_folder, [app.pid for app in self.apps])
+        stop_processes(self.folder, [s.process.pid for s in self.servers if s.process])
         for server in self.servers:
             server.stop()
         run([LSREGISTER, "-u", str(self.bundle)], check=False)
+        if self.background is not None:
+            warning = self.background.warning()
+            if warning:
+                print(f"  !! {self.id}: {warning}", flush=True)
         if not keep:
             shutil.rmtree(guarded_folder(self.folder), ignore_errors=True)
+            shutil.rmtree(guarded_folder(self.app_folder), ignore_errors=True)
+
+
+# MARK: Background-activity notices
+
+
+# The app paths whose run met `BackgroundWatch`'s condition on this Mac, one per line: macOS has recorded each, so it
+# presents no further notice for it.
+BACKGROUND_PATHS = SCRATCH / "background-paths"
+# Seconds after an app process quits while the job it loaded runs on before macOS records the app as running in the
+# background (31.6 to 33.3 s in all 18 records of 2026-11-13 03:20 to 05:20); the watch counts from 30.
+BACKGROUND_AFTER = 30.0
+# Seconds between the watch's looks.
+BACKGROUND_POLL = 2.0
+
+
+class BackgroundWatch:
+    """Watches one row for what makes macOS present its "App Running in Background" notice for the row's copy: one of
+    the row's app processes quits while the instance's agent keeps running, and BACKGROUND_AFTER seconds later macOS
+    records the copy's path as an app with background activity, presenting the notice the first time it records that
+    path (`backgroundtaskmanagementd`: `checkTasksAllowedInBackgroundForAppURL ... shouldRegister:true`, then `should
+    post background tasks=true`). It counts only an agent process that was already running when the app process
+    quit, and only while that same process runs.
+
+    `warning()` names a run that met the condition on a path no earlier run on this Mac met it on (`BACKGROUND_PATHS`),
+    and records the path; a path met before gives no warning, since macOS presents nothing for a path it has recorded.
+    `apps`, `agent` and `now` are what it reads: the pids of the row's launched app processes, the agent's pid (None
+    when launchd runs none) and a monotonic clock."""
+
+    def __init__(self, row: Optional["Row"] = None, apps: Optional[Callable[[], List[int]]] = None,
+                 agent: Optional[Callable[[], Optional[int]]] = None, now: Callable[[], float] = time.monotonic,
+                 path: Optional[Path] = None, record: Optional[Path] = None, poll: Optional[float] = BACKGROUND_POLL):
+        self.apps = apps or (lambda: [app.pid for app in row.apps])
+        self.agent = agent or (lambda: row.agent_pid())
+        self.now = now
+        self.path = os.path.realpath(path or row.bundle)
+        self.record = record or BACKGROUND_PATHS
+        # The app processes seen ended, with when and the agent's pid then, and whether one met the condition.
+        self.ended: Dict[int, Any] = {}
+        self.met = False
+        self.lock = threading.Lock()
+        self.stopped = threading.Event()
+        self.thread: Optional[threading.Thread] = None
+        if poll is not None:
+            self.thread = threading.Thread(target=self._loop, args=(poll,), daemon=True)
+            self.thread.start()
+
+    def _loop(self, poll: float) -> None:
+        while not self.stopped.wait(poll):
+            try:
+                self.look()
+            except (OSError, subprocess.SubprocessError):
+                continue
+
+    def look(self) -> None:
+        """One look: notes app processes that ended and whether the agent running when one ended has outlived it by
+        BACKGROUND_AFTER seconds."""
+        agent = self.agent()
+        moment = self.now()
+        with self.lock:
+            for pid in self.apps():
+                if pid not in self.ended and not running(pid):
+                    self.ended[pid] = (moment, agent)
+            for ended_at, agent_then in self.ended.values():
+                if agent_then is not None and agent == agent_then and moment - ended_at >= BACKGROUND_AFTER:
+                    self.met = True
+
+    def stop(self) -> None:
+        """Ends the looks, after one last look, before the clean-up stops the agent."""
+        self.stopped.set()
+        if self.thread is not None:
+            self.thread.join(BACKGROUND_POLL + 5)
+        try:
+            self.look()
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+    def warning(self) -> str:
+        """The line a run prints when it may have shown the owner a background-activity notice, or ""."""
+        if not self.met:
+            return ""
+        self.record.parent.mkdir(parents=True, exist_ok=True)
+        with open(self.record, "a+") as handle:
+            fcntl.flock(handle, fcntl.LOCK_EX)
+            handle.seek(0)
+            if self.path in handle.read().splitlines():
+                return ""
+            handle.write(self.path + "\n")
+        return (f"the app quit while the agent ran on for {BACKGROUND_AFTER:g} s or more, on {self.path}, a path no "
+                "earlier run on this Mac did that on: this run may have shown a background-activity notice "
+                "(“App Running in Background”) on the owner's screen")
 
 
 # MARK: The unified log
