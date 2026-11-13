@@ -123,26 +123,29 @@ package final class TimelineHoverBar: NSView {
         return [firstAction]
     }
 
-    /// Shows `cells`, with `disabled` among them disabled and `selected` emoji drawn pressed (the account gave them).
+    /// Shows `cells`, with `disabled` among them disabled and `selected` emoji drawn pressed (the account gave them). The
+    /// cell buttons are built again only when the cells or the disabled ones change; which emoji draw pressed is set on
+    /// every show, as the next message's bar usually has the same cells and its own reactions.
     package func show(_ cells: [Cell], disabled: Set<Cell>, selected: Set<String> = []) {
-        guard cells != self.cells || disabled != self.disabled else {
-            return
+        if cells != self.cells || disabled != self.disabled {
+            self.cells = cells
+            self.disabled = disabled
+            buttons.forEach { $0.removeFromSuperview() }
+            buttons = cells.map { cell in
+                let button = HoverCellButton(cell: cell)
+                button.target = self
+                button.action = #selector(pressed(_:))
+                button.isEnabled = !disabled.contains(cell)
+                content.addSubview(button)
+                return button
+            }
+            needsLayout = true
         }
-        self.cells = cells
-        self.disabled = disabled
-        buttons.forEach { $0.removeFromSuperview() }
-        buttons = cells.map { cell in
-            let button = HoverCellButton(cell: cell)
-            button.target = self
-            button.action = #selector(pressed(_:))
-            button.isEnabled = !disabled.contains(cell)
-            if case .emoji(let key) = cell {
+        for button in buttons {
+            if case .emoji(let key) = button.barCell {
                 button.isPressedLook = selected.contains(key)
             }
-            content.addSubview(button)
-            return button
         }
-        needsLayout = true
     }
 
     /// Lays the cells and separators out in the capsule.
