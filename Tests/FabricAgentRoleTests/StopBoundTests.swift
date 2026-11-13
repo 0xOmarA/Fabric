@@ -6,14 +6,13 @@ import Synchronization
 import Testing
 
 /// The 5-second bound of the headless role's stop (backbone 3.3, PN 1.2.4): it counts on the role's clock from the
-/// first stop request, `SIGTERM` or AppKit's termination request, and ends the process when the stop has not ended it
+/// first stop request, `SIGTERM` or the composition's own `stop()`, and ends the process when the stop has not ended it
 /// first; without a request it arms nothing.
 @Suite
 struct StopBoundTests {
-    /// Either stop request starts the bound, `SIGTERM` and AppKit's termination request alike (`AgentDelegate` relies on
-    /// the latter): the process is still alive a nanosecond before 5 s of awake time and is ended exactly once at 5 s,
-    /// and the lifecycle hears `terminate` as well.
-    @Test(arguments: [StopRequest.sigterm, .applicationTermination])
+    /// Either stop request starts the bound, `SIGTERM` and the composition's `stop()` alike: the process is still alive a
+    /// nanosecond before 5 s of awake time and is ended exactly once at 5 s, and the lifecycle hears `terminate` as well.
+    @Test(arguments: [StopRequest.sigterm, .composition])
     func stopRequestEndsTheProcessAfterFiveSecondsOfAwakeTime(request: StopRequest) async {
         // Arrange
         let time = ManualTimeSource()
@@ -113,7 +112,7 @@ struct StopBoundTests {
         let exits = CountingExit()
         let bound = StopBound(time: time.timeSource, exit: exits)
         let running = time.activity.root("test.stopBound") { await bound.run(feed.stopRequests) }
-        feed.requestStop(.applicationTermination)
+        feed.requestStop(.composition)
         await time.settle()
 
         // Act

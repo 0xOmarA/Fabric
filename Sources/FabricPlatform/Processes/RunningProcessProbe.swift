@@ -3,15 +3,18 @@ package import FabricRuntime
 internal import FabricCore
 internal import os
 
-/// Confirms what a pid is before anything signals it (backbone 3.3, PN 1.2.3, 1.3.3), over
-/// `NSRunningApplication(processIdentifier:)`, which resolves the launchd-spawned headless role with this bundle's
-/// executable URL and activation policy `.prohibited`, and the UI role with `.regular` (F-PN27, W0-12).
+/// Confirms what a pid is before anything signals it (backbone 3.3, PN 1.2.3, 1.3.3), from the kernel: the executable
+/// the process runs (`proc_pidpath`) and the arguments it was started with (`KERN_PROCARGS2`), through
+/// `ProcessKernel`.
 ///
 /// A pid is this bundle's headless role only when its executable, symlinks resolved, is this bundle's
-/// `Contents/MacOS/Fabric` and its policy is `.prohibited`; the same executable with `.regular` or `.accessory` is a
-/// UI role; anything else, including a pid `NSRunningApplication` cannot resolve, is `unconfirmed` and is never
-/// signalled. A pid that `kill(pid, 0)` reports as gone is `notRunning`. It also finds the running UI role for an
-/// activator (PN 1.8.7 step 3: this bundle, policy `.regular`, a pid other than its own).
+/// `Contents/MacOS/Fabric` and its arguments select the agent role by the rule `main.swift` applies
+/// (`LaunchRole.parse`); the same executable selecting the app role is a UI role; another executable, arguments the
+/// executable would refuse, or a process whose figures the kernel does not give (another user's) is `unconfirmed` and is
+/// never signalled. A pid that `kill(pid, 0)` reports as gone is `notRunning`. This is the only way the package
+/// recognises the headless role: it is no application LaunchServices knows (`AgentRole` never creates
+/// `NSApplication`), so `NSRunningApplication` cannot resolve it. It also finds the running UI role for an activator
+/// (PN 1.8.7 step 3: this bundle, policy `.regular`, a pid other than its own), which is an application.
 ///
 /// ```swift
 /// let probe = RunningProcessProbe()
@@ -31,12 +34,10 @@ package struct RunningProcessProbe: HolderProbe {
 
     /// What process `pid` is.
     package func identify(pid: Int32) async -> ProbedProcess {
-        guard let application = NSRunningApplication(processIdentifier: pid), !application.isTerminated else {
+        guard pid > 0, let path = ProcessKernel.executablePath(of: pid), let arguments = ProcessKernel.arguments(of: pid) else {
             return Self.liveness(of: pid)
         }
-        return ProcessClassification.classify(
-            executable: application.executableURL.map { $0.resolvingSymlinksInPath() }, policy: application.activationPolicy,
-            expected: executable)
+        return ProcessClassification.classify(executable: URL(filePath: path).resolvingSymlinksInPath(), arguments: arguments, expected: executable)
     }
 
     /// Sends `SIGTERM` to `pid`; the caller confirmed it is the headless role.
@@ -52,10 +53,8 @@ package struct RunningProcessProbe: HolderProbe {
     package func runningInterface() -> InterfaceLookup {
         let own = ProcessInfo.processInfo.processIdentifier
         let candidates = NSWorkspace.shared.runningApplications.filter { application in
-            application.processIdentifier != own && !application.isTerminated
-                && ProcessClassification.classify(
-                    executable: application.executableURL.map { $0.resolvingSymlinksInPath() }, policy: application.activationPolicy,
-                    expected: executable) == .uiRole && application.activationPolicy == .regular
+            application.processIdentifier != own && !application.isTerminated && application.activationPolicy == .regular
+                && ProcessClassification.sameExecutable(application.executableURL.map { $0.resolvingSymlinksInPath() }, as: executable)
         }
         guard let interface = candidates.first else {
             return .none
@@ -84,18 +83,27 @@ package enum InterfaceLookup: Sendable {
     case none
 }
 
-/// What a resolved application is, by its executable and activation policy (F-PN27).
+/// What a process is, by its executable and the arguments it was started with.
 package enum ProcessClassification {
-    /// `headlessRole` for this bundle's executable with policy `.prohibited`, `uiRole` with `.regular` or
-    /// `.accessory`, `unconfirmed` for another or an unknown executable, or a policy a later macOS adds.
-    package static func classify(executable: URL?, policy: NSApplication.ActivationPolicy, expected: URL) -> ProbedProcess {
-        guard let executable, executable.standardizedFileURL.path(percentEncoded: false) == expected.standardizedFileURL.path(percentEncoded: false) else {
+    /// `headlessRole` for this bundle's executable whose arguments select the agent role (`LaunchRole.parse`),
+    /// `uiRole` when they select the app role, `unconfirmed` for another or an unknown executable, or for arguments the
+    /// executable refuses (it exits at once, `LaunchRole.select`).
+    package static func classify(executable: URL?, arguments: [String], expected: URL) -> ProbedProcess {
+        guard sameExecutable(executable, as: expected) else {
             return .unconfirmed
         }
-        switch policy {
-        case .prohibited: return .headlessRole
-        case .regular, .accessory: return .uiRole
-        @unknown default: return .unconfirmed
+        switch try? LaunchRole.parse(arguments) {
+        case .agent: return .headlessRole
+        case .app: return .uiRole
+        case nil: return .unconfirmed
         }
+    }
+
+    /// Whether `executable` is `expected`, both with symlinks resolved.
+    package static func sameExecutable(_ executable: URL?, as expected: URL) -> Bool {
+        guard let executable else {
+            return false
+        }
+        return executable.standardizedFileURL.path(percentEncoded: false) == expected.standardizedFileURL.path(percentEncoded: false)
     }
 }

@@ -1092,7 +1092,7 @@ package final class TimelineModel: Observable {
     private static func isOnItsWay(_ phase: OutgoingPhase) -> Bool {
         switch phase {
         case .queued, .waiting, .uploading, .sending: true
-        case .sent, .blocked, .failed: false
+        case .sent, .blocked, .failed, .withdrawn: false
         }
     }
 
@@ -1104,7 +1104,7 @@ package final class TimelineModel: Observable {
     static func takesPendingLook(_ phase: OutgoingPhase) -> Bool {
         switch phase {
         case .queued, .sending, .waiting: true
-        case .uploading, .sent, .blocked, .failed: false
+        case .uploading, .sent, .blocked, .failed, .withdrawn: false
         }
     }
 

@@ -71,6 +71,38 @@ struct RoomCreationPlacementTests {
         #expect(edits == [.spaceChild(space: Self.space, child: Self.created, .set(fields))])
     }
 
+    /// A group New Message creates carries its first message (version 3): the command keeps it through its JSON form,
+    /// the creation stores it, and the creation's `settle` queues the message's send in the new room with the command's
+    /// transaction and content, so the message goes once the room exists and never without it.
+    @Test func groupCreationQueuesItsFirstMessageWhenItSettles() async throws {
+        // Arrange
+        let harness = try await SendHarness.make()
+        let first = FirstMessage(transaction: try TransactionId("groupfirst"), send: .random(), content: SendHarness.content("hello both"))
+        let command = CreateRoomCommand(request: CreateRoomRequest(name: "Group"), firstMessage: first)
+        let decoded = try CreateRoomCommand(json: try JSONDocument.parse(command.jsonValue().encoded()).root)
+        let intent = try await harness.submit(command, lane: .independent)
+        let created = try await Self.answered(intent, with: Self.created, harness)
+        let own = OwnDevice(user: SendHarness.me, device: try DeviceId("SENDDEVICE"), account: harness.schema.store.account)
+        let kind = CreateRoomKind(device: own, sender: harness.server, kinds: harness.kinds)
+
+        // Act
+        try await harness.write { txn throws(StoreFailure) in
+            _ = try kind.runLocal(.settle, created, in: &txn)
+        }
+        let queued = try await harness.outgoing(first.transaction)
+        let content = try await harness.content(first.transaction)
+
+        // Assert
+        #expect(decoded == command)
+        #expect(created.firstMessage == first)
+        guard case .found(let row) = queued else {
+            Issue.record("the first message was not queued with the room")
+            return
+        }
+        #expect(row.room == Self.created)
+        #expect(content == first.content)
+    }
+
     /// The command and the creation keep the space through their JSON forms at version 2, and a version 1 command, which
     /// has no `space`, reads as a standalone room.
     @Test func creationInASpaceKeepsTheSpaceThroughItsStoredForms() throws {
@@ -90,7 +122,7 @@ struct RoomCreationPlacementTests {
         #expect(versionOne.place == .standalone)
         #expect(purposeDecoded == purpose)
         #expect(purpose.jsonValue() == ["inSpace": "!space:example.org"])
-        #expect(CreateRoomCommand.payloadVersions == DeclaredPayloadVersions(oldestReadable: 1, current: 2))
+        #expect(CreateRoomCommand.payloadVersions == DeclaredPayloadVersions(oldestReadable: 1, current: 3))
         #expect(CreateRoomKind.payloadVersions == DeclaredPayloadVersions(oldestReadable: 1, current: 2))
     }
 }

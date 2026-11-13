@@ -63,7 +63,7 @@ struct SendGiveUpTests {
                 return nil
             }
             switch record.phase {
-            case .sent, .failed: return record.phase
+            case .sent, .failed, .withdrawn: return record.phase
             case .queued, .waiting, .uploading, .sending, .blocked:
                 let stillFailed = try SendFailureTests.hasFailed(record.intent, in: snapshot)
                 return stillFailed ? record.phase : nil
@@ -95,7 +95,7 @@ struct SendGiveUpTests {
                 return nil
             }
             switch record.phase {
-            case .sent, .failed: return record.phase
+            case .sent, .failed, .withdrawn: return record.phase
             case .queued, .waiting, .uploading, .sending, .blocked: return nil
             }
         }

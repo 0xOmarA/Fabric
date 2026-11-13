@@ -162,6 +162,7 @@ struct ClassifierCase: Sendable, CustomTestStringConvertible {
         row("403 M_UNKNOWN", response(403, body: #"{"errcode":"M_UNKNOWN"}"#), expected: .failure(.rejected(.forbidden, status: 403))),
         row("405 M_UNKNOWN", response(405, body: #"{"errcode":"M_UNKNOWN"}"#), expected: .failure(.rejected(.unrecognized, status: 405))),
         row("413 M_UNKNOWN", response(413, body: #"{"errcode":"M_UNKNOWN"}"#), effect: .nonIdempotentWrite, expected: .failure(.rejected(.tooLarge, status: 413))),
+        row("nginx HTML 413", response(413, headers: ["Content-Type": "text/html"], body: "<html><title>413 Request Entity Too Large</title></html>"), effect: .nonIdempotentWrite, expected: .failure(.rejected(.tooLarge, status: 413))),
         row("401 M_UNKNOWN with a token", response(401, body: #"{"errcode":"M_UNKNOWN"}"#), expected: .failure(.rejected(.unauthorized, status: 401))),
         row("400 M_UNKNOWN", response(400, body: #"{"errcode":"M_UNKNOWN"}"#), expected: .failure(.rejected(.unknown, status: 400))),
         row("409 M_UNKNOWN", response(409, body: #"{"errcode":"M_UNKNOWN"}"#), effect: .idempotentWrite, expected: .failure(.rejected(.unknown, status: 409))),

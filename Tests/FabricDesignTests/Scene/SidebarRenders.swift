@@ -126,8 +126,8 @@ struct SidebarRenders {
     /// The Home list with the group direct conversation (Ava's with Ben and Maya, a favourite) shown, so its row is the
     /// selected pill, in light and dark at window scale: its group glyph's chip takes the pill's own colour in both modes
     /// (C34), a notch in the avatar under the selected text's digits, never the white or near-black chip of the plain
-    /// row, which would show as a square on the pill. The row is found by its label's start, its name; its preview
-    /// ("You joined": the group has no message yet) follows.
+    /// row, which would show as a square on the pill. The row is found by the start of what VoiceOver reads for it (its
+    /// press target's label), its name; its preview ("You joined": the group has no message yet) follows.
     @Test func selectedGroupConversationRendersInLightAndDark() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "sidebar")
@@ -150,7 +150,9 @@ struct SidebarRenders {
         #expect(run.value.count == 2)
         for output in run.value {
             let sidecar = output.sidecar
-            let row = sidecar.views.first { $0.className == RenderedTranscript.listRowClass && $0.accessibility?.label?.hasPrefix(DesignCorpus.groupName) == true }
+            let row = sidecar.views.first {
+                $0.className == RenderedTranscript.listRowClass && RenderedTranscript.spoken($0, in: sidecar).hasPrefix(DesignCorpus.groupName)
+            }
             let glyph = sidecar.views.first { $0.className == "FabricUI.GroupGlyphView" && $0.parent == row?.id }
             let chip = glyph?.colours.first { $0.slot == .background }?.colour.hex
             let appearance = sidecar.render.appearance

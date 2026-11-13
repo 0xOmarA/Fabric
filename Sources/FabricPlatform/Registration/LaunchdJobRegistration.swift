@@ -79,7 +79,7 @@ package enum RemovalWait: Sendable, Equatable {
 /// environment. Every call runs off the main thread (PN Law 12).
 ///
 /// ```swift
-/// let registration = LaunchdJobRegistration(label: "app.fabric.mac.dev.acceptance.3", root: root, bundle: .main, forwarded: [:])
+/// let registration = LaunchdJobRegistration(label: "app.fabric.acceptance.3.agent", root: root, bundle: .main, forwarded: [:])
 /// try await registration.register()
 /// ```
 package struct LaunchdJobRegistration: AgentRegistration {
@@ -142,12 +142,13 @@ package struct LaunchdJobRegistration: AgentRegistration {
 
     /// The agent-access Mach service a suite job carries for a copy whose bundle identifier is `identifier`
     /// (`<identifier>.mcp`, the name its agent listens on and its bridge connects to, agent access 3.2): the copy's own
-    /// only when `identifier` is not the channel's. A suite run gives each instance a bundle identifier of its own (the
-    /// acceptance runner's `app.fabric.mac.acceptance.<n>`), so each instance's agent serves its own name, and agent
-    /// access works on every instance at once. A copy under the channel's identifier gets none: the channel's login item
-    /// owns `<channel>.mcp` in the same launchd domain, and a test job must never take it from the person's own agent.
-    package static func machService(of identifier: String, channel: String = BuildIdentity.bundleIdentifier) -> String? {
-        identifier == channel ? nil : identifier + ".mcp"
+    /// only when `identifier` is not a real channel's. A suite run gives each instance a bundle identifier of its own
+    /// (the acceptance runner's `app.fabric.mac.acceptance.<n>`), so each instance's agent serves its own name, and
+    /// agent access works on every instance at once. A copy under a real channel's identifier gets none: that channel's
+    /// login item owns `<channel>.mcp` in the same launchd domain, and a test job must never take it from the person's
+    /// own agent, whichever channel the person runs.
+    package static func machService(of identifier: String) -> String? {
+        Channel.real.contains { $0.bundleIdentifier == identifier } ? nil : identifier + ".mcp"
     }
 
     /// `enabled` while launchd knows the label, otherwise `notRegistered`.

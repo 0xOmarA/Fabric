@@ -225,13 +225,36 @@ private struct HostConnection: MCPConnection {
         guard let parent = try? SystemProcessTable().process(hello.parent) else {
             return PeerMeasurement(principal: ClientMeasurement.unidentifiable(.unreadable))
         }
-        let code = ClientCode.signed(team: HostAccessListener.testTeam, identifier: SigningIdentifier(preamble.clientName))
+        let code = Self.code(of: preamble.clientName)
         let classification = ClientHostKinds.classify(code, bundle: nil)
+        let unsigned = if case .unstable = code { true } else { false }
         let client = MeasuredClient(
-            code: code, kind: classification.kind, displayName: .signingIdentifier(preamble.clientName),
-            executable: ExecutablePath("/test/\(preamble.clientName)"), bundlePath: nil,
+            code: code, kind: classification.kind, displayName: unsigned ? .fabricTitle : .signingIdentifier(preamble.clientName),
+            executable: ExecutablePath(unsigned ? String(preamble.clientName.dropFirst(Self.unsignedPrefix.count)) : "/test/\(preamble.clientName)"),
+            bundlePath: nil,
             process: ProcessID(pid: parent.pid, started: parent.started), warnings: [], steps: 0, steppedOverShell: false)
         return PeerMeasurement(principal: ClientMeasurement.measured(client))
+    }
+
+    /// The prefix of a test identity that stands for unsigned code at the path after it (`unsigned:/Users/me/bin/tool`),
+    /// measured as the production measurer measures an unsigned program: its code directory hash and its path.
+    static let unsignedPrefix = "unsigned:"
+
+    /// The code a test identity measures as: unsigned code at a path for `unsigned:<path>`, signed test code otherwise.
+    static func code(of name: String) -> ClientCode {
+        guard name.hasPrefix(unsignedPrefix) else {
+            return .signed(team: HostAccessListener.testTeam, identifier: SigningIdentifier(name))
+        }
+        let path = String(name.dropFirst(unsignedPrefix.count))
+        // A stand-in code directory hash, one per path: 20 bytes of FNV-1a over the path, salted by each byte's index.
+        let bytes = (0..<20).map { index -> UInt8 in
+            var hash: UInt64 = 0xcbf2_9ce4_8422_2325 ^ UInt64(index)
+            for byte in path.utf8 {
+                hash = (hash ^ UInt64(byte)) &* 0x0000_0100_0000_01b3
+            }
+            return UInt8(truncatingIfNeeded: hash >> 24)
+        }
+        return .unstable(cdhash: CodeDirectoryHash(bytes: bytes), path: ExecutablePath(path))
     }
 
     /// Sends one frame.

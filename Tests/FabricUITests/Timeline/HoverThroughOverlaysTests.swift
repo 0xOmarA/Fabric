@@ -141,7 +141,7 @@ struct HoverThroughOverlaysTests {
     @Test(arguments: PointerPath.Order.allCases)
     func repliesBarUnderTheNextMessagesBarShowsNoHover(order: PointerPath.Order) async throws {
         // Arrange
-        let scene = try await HoverScene.make(direction: .leftToRight, threadOnFirst: true)
+        let scene = try await HoverScene.make(direction: .leftToRight, threadOn: 0)
         let root = try #require(scene.row(scene.upper))
         let replies = root.repliesBar
         let pointer = PointerPath(window: scene.window.window, order: order)
@@ -162,5 +162,34 @@ struct HoverThroughOverlaysTests {
         // Assert
         #expect(!underBar.hovered && underBar.state == scene.hoveredLower, "\(underBar)")
         #expect(beside.hovered && beside.state == scene.hoveredUpper, "\(beside)")
+    }
+
+    /// The pointer rests on a thread root's replies bar, which shows its hover; a scroll then moves the bar from under
+    /// the pointer without the pointer moving: the replies bar drops its hover at once, before the pointer next moves,
+    /// and stays without it after.
+    @Test func repliesBarDropsItsHoverWhenAScrollMovesItFromUnderAStillPointer() async throws {
+        // Arrange
+        let scene = try await HoverScene.make(direction: .leftToRight, messages: 40, threadOn: 36)
+        let root = try #require(scene.window.rowViews().values.first { $0.item?.id == .item(.event(try EventId("$m36"))) }, "the root shows")
+        let replies = root.repliesBar
+        let frame = replies.convert(replies.bounds, to: nil)
+        let resting = CGPoint(x: frame.minX + 20, y: frame.midY)
+        let pointer = PointerPath(window: scene.window.window)
+        pointer.move(through: [CGPoint(x: frame.minX + 20, y: frame.minY - 2), resting])
+        scene.window.timeline.pointerSource = { resting }
+        let before = replies.hovered
+
+        // Act
+        scene.scroll(by: 160)
+        let afterScroll = (hovered: replies.hovered, frame: replies.convert(replies.bounds, to: nil))
+        pointer.settle()
+        let afterMove = replies.hovered
+        await scene.close()
+
+        // Assert
+        #expect(!replies.isHidden && before, "the replies bar under the pointer shows its hover")
+        #expect(!afterScroll.frame.contains(resting), "the scroll moved the replies bar away: \(afterScroll.frame)")
+        #expect(!afterScroll.hovered, "no hover once the scroll moved it away")
+        #expect(!afterMove, "none after the pointer's next move")
     }
 }

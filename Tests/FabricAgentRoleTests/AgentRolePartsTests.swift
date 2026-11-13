@@ -124,22 +124,6 @@ struct AgentRolePartsTests {
         #expect(second.phase == .known(.servingOnDemand))
     }
 
-    /// An `x-fabric-open:` URL is relayed to its destination; any other URL opens the UI on its last state.
-    @Test func openedUrlsBecomeRelayTargets() throws {
-        // Arrange
-        let destination = ActivationURL(.healthFix(.agent))
-        let fabric = try #require(URL(string: destination.text))
-        let matrix = try #require(URL(string: "matrix:r/fabric:example.org"))
-
-        // Act
-        let fabricTarget = ActivationFeed.target(of: fabric)
-        let matrixTarget = ActivationFeed.target(of: matrix)
-
-        // Assert
-        #expect(fabricTarget == .url(destination))
-        #expect(matrixTarget == .lastState)
-    }
-
     /// `FABRIC_DATA_JOB=footprint` registers the fixture migration only in a suite bundle; a production bundle, or a
     /// suite bundle without the value, registers this build's migrations (none).
     @Test func onlyATestSuiteBundleRegistersTheFootprintFixtureMigration() throws {

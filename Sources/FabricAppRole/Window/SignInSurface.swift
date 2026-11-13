@@ -147,36 +147,27 @@ nonisolated private enum SignInAutomation {
     case waitingForMethods
 }
 
-/// The sidebar's sign-in container: one form, with a Back button above it when the form leads back somewhere.
+/// The sidebar's sign-in container: one form, filling it, and where Conversation › Back ⌘[ leads when the form leads
+/// back somewhere. The form draws its own way back (the setup pages' quiet Back, DESIGN 3.22.1); the container draws no
+/// button of its own.
 package final class SignInContainer: NSViewController, NSMenuItemValidation {
     /// The form shown.
     package private(set) var form: NSViewController?
-    /// The Back button, shown while `back` is set.
-    package let backButton = NSButton(title: AppCopy.back, target: nil, action: nil)
     /// Where Back leads.
     private var back: (() -> Void)?
 
-    /// Builds the container and its Back button.
+    /// Builds the container.
     package override func loadView() {
-        let container = NSView(frame: NSRect(x: 0, y: 0, width: 440, height: 600))
-        backButton.bezelStyle = .push
-        backButton.target = self
-        backButton.action = #selector(goBack(_:))
-        backButton.isHidden = true
-        container.addSubview(backButton)
-        view = container
+        view = NSView(frame: NSRect(x: 0, y: 0, width: 440, height: 600))
     }
 
-    /// Frames the Back button on top and the form below it.
+    /// Frames the form over the whole container.
     package override func viewDidLayout() {
         super.viewDidLayout()
-        let bounds = view.bounds
-        let top: CGFloat = backButton.isHidden ? 0 : 36
-        backButton.frame = NSRect(x: 12, y: bounds.height - 32, width: 80, height: 28)
-        form?.view.frame = NSRect(x: 0, y: 0, width: bounds.width, height: max(bounds.height - top, 0))
+        form?.view.frame = view.bounds
     }
 
-    /// Shows `controller`, with a Back button calling `back` when it is given.
+    /// Shows `controller`; Conversation › Back calls `back` when it is given.
     package func show(_ controller: NSViewController, back: (() -> Void)?) {
         _ = view
         form?.view.removeFromSuperview()
@@ -185,7 +176,6 @@ package final class SignInContainer: NSViewController, NSMenuItemValidation {
         view.addSubview(controller.view)
         form = controller
         self.back = back
-        backButton.isHidden = back == nil
         view.needsLayout = true
     }
 
@@ -194,8 +184,8 @@ package final class SignInContainer: NSViewController, NSMenuItemValidation {
         back?()
     }
 
-    /// Conversation › Back ⌘[ reaches the container while the sign-in page is shown, the menu's selector being its
-    /// Back button's: enabled only while the form leads back somewhere, so on the first form it is disabled instead of
+    /// Conversation › Back ⌘[ reaches the container while the sign-in page is shown, the menu's selector being
+    /// `goBack(_:)`: enabled only while the form leads back somewhere, so on the first form it is disabled instead of
     /// enabled and doing nothing. While a sheet or alert is up on the window (DESIGN.md 3.29.2's "Under a sheet", Help ›
     /// Export Logs… for one) it is disabled too: AppKit searches the window's responder chain after the sheet's, and the
     /// container answers the item before the window's router, whose own sheet check never runs for it.

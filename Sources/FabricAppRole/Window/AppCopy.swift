@@ -1,5 +1,5 @@
 package import FabricCallMedia
-package import FabricCore
+internal import FabricCore
 package import FabricMedia
 package import FabricPresentation
 package import FabricVoIP
@@ -13,6 +13,29 @@ internal import FabricUI
 nonisolated package enum AppCopy {
     /// The window title.
     package static let windowTitle = "Fabric"
+    /// The question Quit asks, attached on top of a sheet that holds work, before AppKit may terminate
+    /// (`FabricApplication`, DESIGN.md 3.30.4).
+    package static let quitWithSheetTitle = "Quit Fabric?"
+    /// The button of that question that quits.
+    package static let quitWithSheetQuit = "Quit"
+
+    /// What that question says about New Room's sheet.
+    package static let quitLosesNewRoom = "The room you were setting up has not been created. If you quit, it is lost."
+    /// What that question says about Invite People's sheet.
+    package static let quitLosesInvitations = "The people you chose have not been invited yet. If you quit, no invitation is sent."
+    /// What that question says about a report's sheet.
+    package static let quitLosesReport = "Your report has not been sent. If you quit, it is lost."
+    /// What that question says about a sheet waiting for the person's password.
+    package static let quitCancelsAuthentication = "The action waiting for your password has not been carried out. If you quit, it is cancelled."
+
+    /// What that question says about the open sheet, by its title when it has one.
+    package static func quitWithSheet(named title: String) -> String {
+        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else {
+            return "A sheet is still open in Fabric. If you quit, what you entered there is lost."
+        }
+        return "\u{201C}\(name)\u{201D} is still open. If you quit, what you entered there is lost."
+    }
     /// The conversation card while the shown account has no conversation selected (DESIGN.md 3.3.5).
     package static let noRoomSelected = "No Conversation Selected"
     /// The pane while the account's store cannot be read (C81).
@@ -37,8 +60,6 @@ nonisolated package enum AppCopy {
     package static let loadingRooms = "Loading rooms…"
     /// The banner of a running data migration.
     package static let migrationRunning = "Updating your messages for this version of Fabric. You can keep using Fabric meanwhile."
-    /// The title of the button that leaves a form for the one before it.
-    package static let back = "Back"
     /// The title of the Export Logs sheet's close button.
     package static let done = "Done"
     /// The title of the Settings window.
@@ -49,16 +70,6 @@ nonisolated package enum AppCopy {
     package static let cancel = "Cancel"
     /// The title of the reaction menu.
     package static let react = "React"
-    /// The question of File › New Message.
-    package static let newMessageQuestion = "New Message"
-    /// What File › New Message asks for.
-    package static let newMessageDetail = "Enter the Matrix ID of the person to write to, such as @alex:example.org."
-    /// What File › New Message says when the text is not a Matrix ID.
-    package static let newMessageInvalid = "That is not a Matrix ID. Enter one such as @alex:example.org."
-    /// The placeholder of the person field.
-    package static let newMessagePlaceholder = "@name:server"
-    /// The confirming button of File › New Message.
-    package static let newMessageConfirm = "Start Chat"
     /// The question of Room › Leave.
     package static let leaveQuestion = "Leave this room?"
     /// What Room › Leave does.
@@ -137,12 +148,6 @@ nonisolated package enum AppCopy {
     package static let joinDetail = "You'll see its messages, and its members see that you joined."
     /// The confirming button of joining a linked room.
     package static let joinConfirm = "Join"
-    /// The question of a `matrix:` link asking to chat with someone the account has no direct chat with.
-    package static func chatQuestion(_ user: UserId) -> String {
-        "Start a chat with \(user.rawValue)?"
-    }
-    /// What starting a chat from a link does.
-    package static let chatDetail = "Fabric will create a new direct chat and invite them."
     /// The standing bar's line for an invite (DESIGN C14).
     package static let invitedLine = "You're invited to this room."
     /// The standing bar's button that accepts an invite.
@@ -193,6 +198,8 @@ nonisolated package enum AppCopy {
         case .locationNotCheckable(.picture): "Fabric can't check this kind of picture for location details yet, so it wasn't sent."
         case .locationNotCheckable(.video): "Fabric can't check this kind of video for location details yet, so it wasn't sent."
         case .locationNotCheckable(.recording): "Fabric can't check this kind of recording for location details yet, so it wasn't sent."
+        case .locationNotRemovable(.file): "Fabric couldn't remove where this file was made, so it wasn't sent."
+        case .locationNotCheckable(.file): "Fabric can't check this kind of file for location details yet, so it wasn't sent."
         }
     }
 

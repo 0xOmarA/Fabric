@@ -5,7 +5,8 @@ import FabricStore
 /// use it (`IdentityBindingStore.identity(in:)`): its `id`, `user_nid` and `device_id` columns, under the `account` module that owns the table,
 /// and `device_since`, which EI records on a first sync batch that carries the server's time.
 /// FabricSyncTests cannot import FabricAccount, whose module creates the whole row at login; a test store that reads
-/// the own user adds this module instead (`SendHarness.make(binding: .bound)`).
+/// the own user adds this module instead (`SendHarness.make(binding: .bound)`), and one that reads none adds it without
+/// its row (`.unbound`), since EI's module requires the table's module.
 enum BindingFixtureModule: SchemaModule {
     /// `account`, the owner of `identity_binding`.
     static let id = SchemaModuleID("account")
@@ -40,7 +41,8 @@ enum BindingFixtureStatement: StoreStatement {
 
 /// Whether a harness store is bound to its user, as a store login created is.
 enum HarnessBinding: Sendable {
-    /// No binding row: the store reads no own user (the send tests that never need one).
+    /// The binding table without its row: the store reads no own user (the send tests that never need one). The table is
+    /// there because EI's module requires the module that owns it (`E2EEModule.requires`).
     case unbound
     /// The binding row names the harness's user.
     case bound

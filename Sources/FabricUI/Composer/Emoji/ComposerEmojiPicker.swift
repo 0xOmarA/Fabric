@@ -180,7 +180,7 @@ package final class ComposerEmojiPickerView: ComposerFlippedView {
     /// The search field's box.
     package let searchBox = ComposerFillView(fill: nil, radius: ComposerEmojiPickerView.searchRadius, edge: .pickerSearchEdge)
     /// The search field.
-    package let search = NSTextField(string: "")
+    package let search = AccessibleTextField(string: "")
     /// The grid's scroll view.
     private let scroll = NSScrollView()
     /// The grid's scrolling, which moves the tab underline to the section at its top.
@@ -601,6 +601,9 @@ package final class ComposerEmojiGridView: ComposerFlippedView {
     var onChoose: @MainActor (EmojiEntry) -> Void = { _ in }
     /// Called with the emoji the footer previews.
     var onPreview: @MainActor (EmojiEntry?) -> Void = { _ in }
+    /// Each cell's accessibility element, a button named by the emoji's name that chooses it when pressed, kept while
+    /// the grid shows these cells (`PressableElement`).
+    private var cellElements: [PressableElement] = []
 
     /// A grid drawing its emoji in `tone`.
     init(tone: EmojiSkinTone) {
@@ -622,6 +625,11 @@ package final class ComposerEmojiGridView: ComposerFlippedView {
         hovered = nil
         chosen = nil
         frame.size.height = layout.height
+        cellElements = layout.items.indices.map { index in
+            PressableElement(label: layout.items[index].entry.name, frame: layout.items[index].frame, in: self) { [weak self] in
+                self?.click(index: index)
+            }
+        }
         needsDisplay = true
         onPreview(nil)
     }
@@ -710,6 +718,11 @@ package final class ComposerEmojiGridView: ComposerFlippedView {
             return
         }
         onChoose(layout.items[index].entry)
+    }
+
+    /// The cells, as buttons VoiceOver reads by the emoji's names and presses to choose them.
+    override package func accessibilityChildren() -> [Any]? {
+        cellElements
     }
 
     /// Chooses the cell at `index`, as a click on it does.

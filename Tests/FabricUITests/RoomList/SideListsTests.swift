@@ -207,6 +207,51 @@ struct SideListsTests {
         ])
     }
 
+    /// The rail's Mentions count (DESIGN.md 3.5.3) never holds up the first frame: the region's first frame shows the
+    /// spaces while the count is still unknown, its query not yet started; at the frames after it the count arrives,
+    /// counting the rooms with a mention and leaving out the one whose alerts are hidden.
+    @Test func mentionsCountArrivesAfterTheFirstFrameWithoutHoldingItUp() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let id = { (name: String) in try RoomId("!\(name):example.org") }
+        let space = try id("space"), m1 = try id("m1"), m2 = try id("m2"), q1 = try id("q1"), plain = try id("plain")
+        let alice = [ListsStore.alice]
+        try await store.joinAll(
+            [m1, m2, q1, plain].map { ListsRoom(room: $0, name: $0.rawValue, members: alice) } + [
+                ListsRoom(room: space, name: "Space", kind: .space, children: [m1])
+            ])
+        try await store.syncGlobalAccountData(
+            type: "m.push_rules", content: #"{"global":{"room":[{"rule_id":"!q1:example.org","default":false,"enabled":true,"actions":[]}]}}"#)
+        let mention = #"{"msgtype":"m.text","body":"look","m.mentions":{"user_ids":["@me:example.org"]}}"#
+        try await store.sync([
+            ListsMessage("$m1", in: m1, from: ListsStore.alice, type: "m.room.message", content: mention, at: 1_700_000_100_000),
+            ListsMessage("$m2", in: m2, from: ListsStore.alice, type: "m.room.message", content: mention, at: 1_700_000_100_000),
+            ListsMessage("$q1", in: q1, from: ListsStore.alice, type: "m.room.message", content: mention, at: 1_700_000_100_000),
+            ListsMessage("$p1", in: plain, body: "plain"),
+        ])
+        let frames = HandFrameSource()
+        let scheduler = FrameScheduler(source: frames)
+        let rail = SpacesRailViewController(
+            scheduler: scheduler, reader: store.readers, feed: store.feed, locale: Locale(identifier: "en_US_POSIX"), account: ListsStore.me, choose: { _ in })
+        var heard: [Int?] = []
+        rail.mentionedRoomsChanged = { heard.append($0) }
+        let window = Self.window(for: rail)
+
+        // Act
+        await frames.run { rail.displayed.count == 1 }
+        let atFirstFrame = (spaces: rail.displayed.map(\.id), count: rail.mentionedRooms, heard: heard)
+        await frames.run { rail.mentionedRooms != nil && scheduler.state == .paused }
+        let afterwards = rail.mentionedRooms
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(atFirstFrame.spaces == [space])
+        #expect(atFirstFrame.count == nil && atFirstFrame.heard.isEmpty)
+        #expect(afterwards == 2)
+        #expect(heard == [2])
+    }
+
     /// A space tile marks its rooms as Slack's workspace switcher marks a workspace (DESIGN.md 3.5.3, shell/020): the
     /// number of its rooms with a mention (subspaces' rooms included), else a 7 pt dot just outside its top trailing
     /// corner while one is unread with alerts on; a space whose only unread room has its alerts hidden, or with nothing
@@ -515,8 +560,9 @@ struct SideListsTests {
         await store.release()
     }
 
-    /// The room list's rows pass the audit: each reads its name, its unread count and its preview, and the list
-    /// offers the "Update list" action.
+    /// The room list's rows pass the audit: each reads its name, its unread count and its preview through the button
+    /// inside the row (the row view, which AppKit serves as the row's cell, reads nothing itself), and the list offers
+    /// the "Update list" action.
     @Test func roomRowsReadNameCountsAndPreview() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -528,12 +574,12 @@ struct SideListsTests {
 
         // Act
         let report = AccessibilityAudit.audit(window.window.contentView)
-        let row = report.elements.first { $0.element is RoomListRowView }
+        let row = report.elements.first { $0.element is RowPressTarget && $0.label.contains("Audited") }
         let listActions = window.list.table.accessibilityCustomActions()?.map(\.name) ?? []
 
         // Assert
         #expect(report.findings.isEmpty)
-        #expect(row?.role == .row)
+        #expect(row?.role == .cell)
         #expect(row.map { SideListsTests.withoutIsolation($0.label) } == "Audited, 1 unread, hi there")
         #expect(listActions == ["Update list"])
         window.close()

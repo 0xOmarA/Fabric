@@ -100,6 +100,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
     var pointerOver: PointerPlace?
     /// Where the pointer was last reported, which the hover is decided again from when the message menu card goes.
     var pointerReport: PointerReport?
+    /// The row views that took a hover look, weakly: the ones the hover takes it from again, never every loaded row.
+    let hoverLooks = NSHashTable<TimelineRowView>.weakObjects()
+    /// What the bar's cells last followed the pointer at, so an unchanged bar costs no hit test.
+    var barFollowed: BarFollow?
     /// Where the pointer is, in window coordinates, in place of the window's pointer: tests set it, as no test moves the
     /// real pointer.
     package var pointerSource: (() -> CGPoint?)?
@@ -973,6 +977,7 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
         view.thread = openThreadRoot.map { configuration.item.id == .item(.event($0)) } == true ? .openBeside : .closed
         view.tableKeyboardFocus = table.keyboardFocus
         showJump(in: view, item: configuration.item)
+        view.inlineEditor = inlineEdit?.item == configuration.item.id ? inlineEdit?.cover.editor : nil
         if configuration.item.id == menuItem {
             // A row reloaded while its message menu shows keeps its hover look (C65).
             view.setHovering(true)

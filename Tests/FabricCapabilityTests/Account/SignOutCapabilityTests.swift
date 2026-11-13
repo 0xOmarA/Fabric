@@ -1,7 +1,9 @@
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricSQLite
 import FabricTestHarness
+import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestStore
 import FabricUI
@@ -70,8 +72,99 @@ struct SignOutCapabilityTests {
         }
     }
 
+    /// Alice signs in, opens a room where Bob's image is shown and opens it in Quick Look, so the app reads her store
+    /// and its log, her inbox and the image in her media cache. She signs out from Settings: once her folder and her
+    /// cache folder are gone, the app (this process; no agent is started) holds no descriptor on any file of the account,
+    /// under its folders or the tombstones the wipe renamed them to, so nothing of the wiped account stays readable or
+    /// keeps its blocks while the app runs on.
+    @Test func signOutLeavesNoDescriptorOnTheAccountsFilesWhileTheAppRuns() async throws {
+        OpenConnectionLedger.record(true)
+        defer { OpenConnectionLedger.record(false) }
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.mediaExtensions)
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let room = try await bob.createRoom(named: "Photos", members: [alice])
+            let app = try await scenario.launchApp()
+            let key = try await app.signIn(alice).surface.account.key
+            let paths = app.mac.paths.account(key)
+            try await app.open(room)
+            let url = try await bob.uploadMedia(at: try MediaCapabilityTests.write(MediaCapabilityTests.picture, named: "sunrise.png"), contentType: "image/png")
+            let sent = try await bob.sendMedia(
+                CapabilityMediaMessage(
+                    messageType: "m.image", name: "sunrise.png", url: url, mimeType: "image/png", size: Int64(MediaCapabilityTests.picture.count), width: 3,
+                    height: 2),
+                to: room)
+            try await app.settle("Bob's image in Alice's timeline") { (try? app.shownMedia().contains { $0.event == sent }) == true }
+            try await app.openMedia(sent)
+            try await Self.settleQuickLook(app)
+            let cached = app.cachedFiles(holding: MediaCapabilityTests.picture)
+            let heldWhileSignedIn = try OpenFiles.named(containing: key.rawValue)
+
+            // Act
+            try await Self.signOut(app)
+            try await app.settle("the account's folder and cache folder gone from the Mac") {
+                !FileManager.default.fileExists(atPath: paths.directory.path(percentEncoded: false))
+                    && !FileManager.default.fileExists(atPath: paths.cacheDirectory.path(percentEncoded: false))
+            }
+            let heldAfterTheWipe = try OpenFiles.named(containing: key.rawValue)
+            let windowParts = try app.window.partsHoldingAnotherSession
+
+            // Assert
+            #expect(!cached.isEmpty)
+            #expect(heldWhileSignedIn.contains { $0.hasSuffix("/store.sqlite") }, "held while signed in: \(heldWhileSignedIn)")
+            #expect(windowParts.isEmpty, "the window's parts still holding the departed session: \(windowParts)")
+            #expect(
+                heldAfterTheWipe.isEmpty,
+                """
+                held after the wipe: \(heldAfterTheWipe); the connections still open and who opened them: \
+                \(OpenConnectionLedger.open(onFilesContaining: key.rawValue)); the window's parts holding the departed session: \(windowParts)
+                """)
+        }
+    }
+
+    /// Alice signs out and signs in again to the same account on the same Mac: the account comes back under a new key
+    /// with a folder of its own, and the old key is not registered again. A process that let go of the old key for good
+    /// when it logged out (`ProcessAccess.forget(_:)`) therefore never refuses the account that came back.
+    @Test func signingInAgainAfterSigningOutRegistersTheAccountUnderANewKey() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let app = try await scenario.launchApp()
+            let first = try await app.signIn(alice).surface.account.key
+            let firstFolder = app.mac.paths.account(first).directory
+            try await Self.signOut(app)
+            try await app.settle("the first key's folder gone from the Mac") { !FileManager.default.fileExists(atPath: firstFolder.path(percentEncoded: false)) }
+
+            // Act
+            let second = try await app.signIn(alice).surface.account.key
+            let registered = try await #require(app.composition.process).registry.accounts().map(\.key)
+
+            // Assert
+            #expect(second != first)
+            #expect(registered == [second])
+            #expect(FileManager.default.fileExists(atPath: app.mac.paths.account(second).directory.path(percentEncoded: false)))
+        }
+    }
+
+    /// Waits until the open image shows in one Quick Look window, keeping nothing of the session's viewing.
+    private static func settleQuickLook(_ app: CapabilityApp) async throws {
+        let viewing = try app.session.viewing
+        try await app.settle("the image open in Quick Look") { viewing.quickLookWindows == 1 }
+    }
+
+    /// Signs out from Settings › Account Information and waits for the sign-in form, keeping nothing of the form.
+    private static func signOut(_ app: CapabilityApp) async throws {
+        let form = try await app.openAccountInformation()
+        try await app.settle("Sign Out… offered") { form.facts.signOut }
+        await app.perform(.signOut, on: form)
+        let composition = app.composition
+        try await app.settle("the sign-in form after signing out") { composition.window?.session == nil && composition.signIn != nil }
+    }
+
     /// The Keychain items that name the account `key`, by their service or account attribute.
     static func items(naming key: AccountKey, in keychain: MemoryKeychain) -> [MemoryKeychainItem] {
         keychain.items.filter { $0.account.contains(key.rawValue) || $0.service.contains(key.rawValue) }
     }
 }
+

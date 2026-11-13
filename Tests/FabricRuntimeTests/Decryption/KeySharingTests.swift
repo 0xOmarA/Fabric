@@ -51,6 +51,82 @@ struct KeySharingTests {
         #expect(try await Self.state(of: request.session, in: unit) == .sent)
     }
 
+    /// The waiting message reads as being asked for while its request waits to go out and while the sent request awaits
+    /// the answer; when the two-minute answer wait ends unanswered, the intent sends nothing more, the message reads as
+    /// its own reason again, and that commit re-reads the message. The request stays sent, so a late answer is still
+    /// accepted.
+    @Test func theKeyReadsAsAskedForUntilTheAnswerWaitEndsUnanswered() async throws {
+        // Arrange
+        let unit = try await Self.ownDevices()
+        let request = try await Self.openRequest(in: unit)
+        let server = RecordingToDeviceServer()
+        let kind = RequestKeyKind(device: unit.unit.own, sender: server, custody: OpenCustody())
+        let planned = RequestKeyPayload(session: request.session, room: unit.room, requestID: request.requestID, stage: .planned)
+
+        // Act
+        let pending = try await unit.reason(of: request.event)
+        let frozen = try await unit.write { txn throws(StoreFailure) in try kind.runLocal(.freeze, planned, in: &txn) }
+        guard case .awaitObservation(.send, let payload) = frozen else {
+            Issue.record("freezing did not await observation: \(frozen)")
+            return
+        }
+        let response = try await kind.runRemote(.send, payload, trace: TraceID.random())
+        let recorded = try await unit.write { txn throws(StoreFailure) in try kind.record(.send, response, payload, in: &txn) }
+        let sent = try await unit.reason(of: request.event)
+        let awaiting = try await unit.read { snapshot throws(StoreFailure) in try kind.isObserved(.answer, payload, in: snapshot) }
+        let verdict = await kind.verify(.answer, payload, trace: TraceID.random())
+        let unanswered = try await kind.runRemote(.answer, payload, trace: TraceID.random())
+        let ended = try await CryptoStore.write(unit.unit.bound.writer) { txn throws(StoreFailure) in
+            try kind.record(.answer, unanswered, payload, in: &txn)
+        }
+        let after = try await unit.reason(of: request.event)
+
+        // Assert
+        #expect(pending == .askingOtherDevices(.keyNotYetReceived))
+        guard case .awaitObservation(.answer, _) = recorded else {
+            Issue.record("the send did not await the answer: \(recorded)")
+            return
+        }
+        #expect(sent == .askingOtherDevices(.keyNotYetReceived))
+        #expect(awaiting == .notYet)
+        guard case .absent = verdict, case .succeeded = ended.value else {
+            Issue.record("the answer wait did not end the intent")
+            return
+        }
+        #expect(server.puts.count == 1)
+        #expect(ended.record.changes.scopes(of: .decryption).contains(.event(unit.room, request.event.id)))
+        #expect(after == .keyNotYetReceived)
+        #expect(try await Self.state(of: request.session, in: unit) == .sent)
+        #expect(RequestKeyKind.answerWait == .seconds(120))
+    }
+
+    /// A request whose intent ended before it went out (cancelled here, as a rejection or exhausted retries end it)
+    /// asks nothing, so the waiting message reads as its own reason again.
+    @Test func aRequestWhoseIntentEndedReadsAsItsOwnReason() async throws {
+        // Arrange
+        let unit = try await Self.ownDevices()
+        let request = try await Self.openRequest(in: unit)
+        var kinds = unit.unit.kinds
+        try kinds.register(RequestKeyKind(device: unit.unit.own, sender: RecordingToDeviceServer(), custody: OpenCustody()))
+        let control = IntentControl(kinds: kinds)
+        let session = request.session
+        let before = try await unit.reason(of: request.event)
+
+        // Act
+        let ended = try await unit.write { txn throws(StoreFailure) in
+            guard case .found(let stored) = try KeyRequestStore.request(for: session, in: txn), let intent = stored.intent else {
+                return CancelOutcome.noRow
+            }
+            return try control.cancel(intent, in: &txn)
+        }
+        let after = try await unit.reason(of: request.event)
+
+        // Assert
+        #expect(before == .askingOtherDevices(.keyNotYetReceived))
+        #expect(ended == .cancelled)
+        #expect(after == .keyNotYetReceived)
+    }
+
     /// A key that arrives during the wait ends the request: the observation sees it, so the intent succeeds
     /// without sending anything.
     @Test func keyArrivingDuringTheWaitEndsTheRequestUnsent() async throws {
@@ -198,10 +274,10 @@ struct KeySharingTests {
         _ = try await unit.decrypt(refs)
         let id = try MegolmSessionIdText.of(initial)
         let lookup = try await unit.read { txn throws(StoreFailure) in try KeyRequestStore.request(for: id, in: txn) }
-        guard case .found(let request) = lookup else {
+        guard case .found(let request) = lookup, let event = refs.first else {
             throw KeySharingTestError.noRequest
         }
-        return OpenedRequest(session: id, requestID: request.requestID, outbound: initial, sender: bob)
+        return OpenedRequest(session: id, requestID: request.requestID, outbound: initial, sender: bob, event: event)
     }
 
     /// The state of the request for `session`.
@@ -235,6 +311,8 @@ struct OpenedRequest: Sendable {
     let outbound: MegolmOutboundState
     /// The sender of the waiting event.
     let sender: UserId
+    /// The waiting event.
+    let event: EncryptedEventRef
 }
 
 /// Why a setup failed.

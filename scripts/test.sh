@@ -135,7 +135,7 @@
 #                  targets, in the build folder's report-release subfolder so bench.sh's own release build stays
 #                  untouched; with FABRIC_REPORT=1, so they run, and FABRIC_REPORT_DIR naming <run>/report-figures, where
 #                  each writes its figures; serially (COST_SERIAL), since a figure read while another suite runs measures
-#                  both. Then `scripts/bench.sh --report --include <run>/report-figures` with the extra arguments that are
+#                  both; their run passes only when its event stream says it ended (scripts/lib/run-ended.py). Then `scripts/bench.sh --report --include <run>/report-figures` with the extra arguments that are
 #                  no --filter (`-- --commit-milestone NAME`), which saves the milestone in .build/benchmarks/reports and prints the measured scenarios
 #                  beside the report suites' figures. With --opt-in the report suites of the `gui` suite run too
 #                  (FABRIC_OPT_IN_SUITE=gui; the owner at the machine). A report suite fails the run only on what it
@@ -184,12 +184,20 @@
 # SIGTERM to swift test and every process under it, SIGKILL to what is left after FABRIC_WATCHDOG_GRACE_SECONDS (10),
 # and writes <run>/hang-<label>.json. The harness journals what each test awaits (FabricTestHarness `PendingWaits`) to
 # <run>/waits-<label>.jsonl, named in FABRIC_PENDING_WAITS, so the report lists every unfinished test with its pending
-# waits as hang work items. The run fails, and nothing retries. SIGUSR1 to the watchdog (the parent of `swift test`)
+# waits as hang work items, and the run fails, unless the test process starved. SIGUSR1 to the watchdog (the parent of `swift test`)
 # fires it at once: someone looking at a stuck run ends it with its report, and the runner's own tests fire it the moment their stand-in has written its stream, so they
-# wait on no clock.
+# wait on no clock. Before that, each test process names its own cause: FABRIC_STALL_STACK_SECONDS, four fifths of
+# the interval, is the bound of its in-process stall watch (FabricTestScratchTesting's `StallWatch`), which writes the
+# stack of the process's main thread and the tests it started and has not ended into the call's log, and its verdict
+# (busy, parked, starved or slow) into <run>/stall-<label>.txt, named in FABRIC_STALL_VERDICT. A call the watchdog
+# stopped whose verdict is starved (threads could run and the machine's load reached its processors) is no test
+# failure: the runner says "STARVED, NOT A TEST FAILURE", waits until the load is below the processors, at most
+# FABRIC_STARVED_WAIT_SECONDS (600), and runs the call's unfinished tests once more as <label>-rerun (`starved_rerun`);
+# the rerun's verdict is final, and the report judges those tests by it. Busy, parked and slow stay hangs.
 #
 # Environment overrides: FABRIC_TUWUNEL, FABRIC_PYTHON, FABRIC_KEEP_RUN_DIRS=1, FABRIC_SCRATCH_PATH,
 # FABRIC_WATCHDOG_SECONDS and FABRIC_WATCHDOG_GRACE_SECONDS (whole seconds, the interval at least 1),
+# FABRIC_STARVED_WAIT_SECONDS (how long a starved call's rerun waits for the load at most, whole seconds),
 # FABRIC_LSREGISTER (LaunchServices' lsregister, replaced only by the runner's own tests), FABRIC_WATCHDOG_TICKS (the
 # watchdog's tick FIFO, set only by the runner's own tests; see `WATCHDOG`), FABRIC_UNIT_BUNDLE_WIDTH (how many unit
 # bundles run at once, at least 1; see `unit`), FABRIC_SUITE_WIDTH and FABRIC_SUITE_PROCESS_WIDTH (how many suites of
@@ -197,7 +205,7 @@
 # (SwiftPM's swiftpm-testing-helper, which launches a unit bundle; replaced only by the runner's own tests). Set only by
 # the runner's own tests, so none of them waits on a clock or touches the Mac: FABRIC_SLEEP (the program every pause of
 # the runner runs, `runner_sleep`), FABRIC_CLOCK (the program every time reading of the runner runs, `runner_clock`),
-# FABRIC_MOUNT and FABRIC_HDIUTIL (the tools that list and detach the volumes a killed
+# FABRIC_LOAD (the program that prints the machine's load and processors, `machine_load`), FABRIC_MOUNT and FABRIC_HDIUTIL (the tools that list and detach the volumes a killed
 # test left mounted) and FABRIC_DRIVER_TEST_OVERRIDES (a file sourced after scripts/lib/platform-driver.sh that
 # replaces the platform driver's tick and process seams with a scripted driver).
 # Refused: FABRIC_PROXY_PROFILE. A whole suite never runs under one fault-proxy profile; a test whose behaviour depends
@@ -448,15 +456,18 @@ run_call() {
     started="$(runner_clock "start $label")"
     local log="$FABRIC_RUN_DIR/swift-test-$label.log" stream="$FABRIC_RUN_DIR/events-$label.jsonl"
     local xunit="$FABRIC_RUN_DIR/xunit-$label.xml" waits="$FABRIC_RUN_DIR/waits-$label.jsonl"
-    local hang="$FABRIC_RUN_DIR/hang-$label.json"
-    rm -f "$stream" "$waits" "$hang"
+    local hang="$FABRIC_RUN_DIR/hang-$label.json" verdict="$FABRIC_RUN_DIR/stall-$label.txt" stall=$((interval - interval / 5))
+    [[ $stall -ge 1 ]] || stall=1
+    rm -f "$stream" "$waits" "$hang" "$verdict"
     : > "$waits"
     if [[ "$echo" == console ]]; then
-        (cd "$REPO_ROOT" && SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED=1 FABRIC_PENDING_WAITS="$waits" \
+        (cd "$REPO_ROOT" && SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED=1 FABRIC_PENDING_WAITS="$waits" FABRIC_STALL_STACK_SECONDS="$stall" \
+            FABRIC_STALL_VERDICT="$verdict" \
             perl -e "$WATCHDOG" "$interval" "$WATCHDOG_GRACE_SECONDS" "$TMPDIR" "$stream" "$hang" -- "$@") 2>&1 | tee "$log"
         status="${PIPESTATUS[0]}"
     else
-        (cd "$REPO_ROOT" && SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED=1 FABRIC_PENDING_WAITS="$waits" \
+        (cd "$REPO_ROOT" && SWT_EXPERIMENTAL_EVENT_STREAM_FIELDS_ENABLED=1 FABRIC_PENDING_WAITS="$waits" FABRIC_STALL_STACK_SECONDS="$stall" \
+            FABRIC_STALL_VERDICT="$verdict" \
             perl -e "$WATCHDOG" "$interval" "$WATCHDOG_GRACE_SECONDS" "$TMPDIR" "$stream" "$hang" -- "$@") > "$log" 2>&1
         status=$?
         if [[ "$status" -eq 69 ]] && ! grep -qs '"kind":"testStarted"' "$stream"; then
@@ -469,7 +480,93 @@ run_call() {
     if grep -q "No matching test cases were run" "$log"; then
         echo "test.sh: NOTICE suite $label matched no tests" >&2
     fi
+    if [[ -s "$hang" && "$(head -n 1 "$verdict" 2>/dev/null)" == starved ]]; then
+        if [[ -z "${STARVED_RERUN-}" ]]; then
+            starved_rerun "$label" "$interval" "$echo" "$@"
+            return
+        fi
+        "$FABRIC_PYTHON" -I "$SCRIPT_DIR/lib/starved-rerun.py" mark "$hang" "$verdict" ""
+        echo "test.sh: STARVED again: $label, the one rerun, stopped while the Mac still had no processor to give it; its unfinished tests are not judged and the run fails" >&2
+    fi
     return "$status"
+}
+
+# starved_rerun LABEL INTERVAL console|bundle COMMAND...: the call LABEL, which the watchdog stopped while its test
+# process starved (the stall watch's verdict, <run>/stall-LABEL.txt: threads could run and the machine's load reached
+# its processors, so no test of it failed), runs once more: only its unfinished tests (started and cut off, or never
+# started), as the call LABEL-rerun, once the load allows (`wait_for_load`). The rerun's verdict is final: a rerun that
+# starves again is not run a third time, and fails the run. The watchdog's file of LABEL records the rerun
+# (scripts/lib/starved-rerun.py), so the report judges LABEL's unfinished tests by the rerun and not as hangs. Returns
+# the rerun's exit status.
+starved_rerun() {
+    local label="$1" interval="$2" echo="$3"; shift 3
+    local hang="$FABRIC_RUN_DIR/hang-$label.json" verdict="$FABRIC_RUN_DIR/stall-$label.txt" rerun="$label-rerun"
+    local filters=() filter args=() previous="" line
+    while IFS= read -r filter; do
+        filters+=("$filter")
+    done < <("$FABRIC_PYTHON" -I "$SCRIPT_DIR/lib/starved-rerun.py" filters "$FABRIC_RUN_DIR/events-$label.jsonl")
+    line="$(sed -n 2p "$verdict")"
+    line="${line#test process stall: }"
+    if [[ ${#filters[@]} -eq 0 ]]; then
+        "$FABRIC_PYTHON" -I "$SCRIPT_DIR/lib/starved-rerun.py" mark "$hang" "$verdict" ""
+        echo "test.sh: STARVED, NOT A TEST FAILURE: $label stopped while the Mac had no processor to give it ($line), and its stream names no unfinished test to run again" >&2
+        return 1
+    fi
+    echo "test.sh: STARVED, NOT A TEST FAILURE: $label stopped while the Mac had no processor to give it ($line); its ${#filters[@]} unfinished tests run again once, as $rerun, once the load allows" >&2
+    # The command without its selection (--filter and --skip), the unfinished tests selected instead, and the rerun's
+    # own stream and xUnit report.
+    local argument
+    for argument; do
+        case "$previous" in
+            --filter | --skip) previous=""; continue ;;
+            --event-stream-output-path) args+=("$FABRIC_RUN_DIR/events-$rerun.jsonl"); previous=""; continue ;;
+            --xunit-output) args+=("$FABRIC_RUN_DIR/xunit-$rerun.xml"); previous=""; continue ;;
+        esac
+        previous="$argument"
+        case "$argument" in
+            --filter | --skip | --filter=* | --skip=*) ;;
+            --event-stream-output-path)
+                for filter in "${filters[@]}"; do args+=(--filter "$filter"); done
+                args+=("$argument") ;;
+            *) args+=("$argument") ;;
+        esac
+    done
+    wait_for_load
+    "$FABRIC_PYTHON" -I "$SCRIPT_DIR/lib/starved-rerun.py" mark "$hang" "$verdict" "$rerun"
+    STARVED_RERUN=1 run_call "$rerun" "$interval" "$echo" "${args[@]}"
+}
+
+# machine_load: prints the machine's load average over the last minute and its logical processors, `LOAD PROCESSORS`,
+# from sysctl, unless the runner's own tests name in FABRIC_LOAD a stand-in that prints them, so none of them reads
+# the Mac's load.
+machine_load() {
+    if [[ -n "${FABRIC_LOAD-}" ]]; then
+        "$FABRIC_LOAD"
+        return
+    fi
+    local averages
+    averages="$(sysctl -n vm.loadavg)"
+    averages="${averages#\{ }"
+    echo "${averages%% *} $(sysctl -n hw.logicalcpu)"
+}
+
+# wait_for_load: returns once the machine's load is below its processors (a starved verdict needs it at or above them),
+# reading it every 15 s (`runner_sleep`), or once FABRIC_STARVED_WAIT_SECONDS (600 unless set) passed, saying which.
+wait_for_load() {
+    local waited=0 load processors bound="${FABRIC_STARVED_WAIT_SECONDS:-600}"
+    while :; do
+        read -r load processors < <(machine_load)
+        if awk -v load="$load" -v processors="$processors" 'BEGIN { exit !(load < processors) }'; then
+            echo "test.sh: the load is $load on $processors processors after $waited s; running the starved tests again" >&2
+            return
+        fi
+        if [[ $waited -ge $bound ]]; then
+            echo "test.sh: the load is still $load on $processors processors after $waited s; running the starved tests again anyway" >&2
+            return
+        fi
+        runner_sleep 15
+        waited=$((waited + 15))
+    done
 }
 
 # swift_test_shard SHARD PATTERN: one shard of the design suite, labelled design-<shard> (its watchdog interval is the
@@ -1018,10 +1115,14 @@ NON_UNIT_BUNDLES=(
     FabricPlatformChecks
 )
 # The executables a test target's tests start, `<Target>:<Executable>[ <Executable>...]` (FabricHost through
-# `HostExecutable` and FABRIC_HOST_BIN, the app from beside it, the bridge the relay tests find beside their bundle): a
-# planned build (`plan_build`) builds them with the target, which does not depend on them. scripts/test-target.sh keeps
-# the same table; FabricToolingTests checks both against the targets' sources.
-RUNTIME_EXECUTABLES=("FabricSystemTests:FabricHost Fabric" "FabricInteropTests:FabricHost" "FabricCapabilityTests:FabricHost" "FabricMCPRelayTests:FabricMCPBridge")
+# `HostExecutable` and FABRIC_HOST_BIN, the app from beside it, the bridge the relay tests find beside their bundle, the
+# app the platform checks start from the build's products): a planned build (`plan_build`) builds them with the
+# target, which does not depend on them. scripts/test-target.sh keeps the same table; FabricToolingTests checks both
+# against the targets' sources.
+RUNTIME_EXECUTABLES=(
+    "FabricSystemTests:FabricHost Fabric" "FabricInteropTests:FabricHost" "FabricCapabilityTests:FabricHost" "FabricMCPRelayTests:FabricMCPBridge"
+    "FabricPlatformChecks:Fabric"
+)
 # Set while `plan_build` walks a suite: `swift_test` collects targets instead of running anything.
 PLAN=0
 # The unit bundles launched before the others, longest first by their measured times (Search, Runtime, Sync, Notify,
@@ -1119,8 +1220,15 @@ run_suite() {
             if (cd "$REPO_ROOT" && swift build --build-tests "${REPORT_FLAGS[@]}") \
                 && bin="$(cd "$REPO_ROOT" && swift build "${REPORT_FLAGS[@]}" --show-bin-path)"; then
                 (cd "$REPO_ROOT" && FABRIC_REPORT=1 FABRIC_REPORT_DIR="$figures" FABRIC_HOST_BIN="$bin/FabricHost" \
-                    swift test --skip-build "${REPORT_FLAGS[@]}" "${COST_SERIAL[@]}" "${NARROWED[@]}") 2>&1 | tee "$log"
-                [[ "${PIPESTATUS[0]}" -eq 0 ]] || status=1
+                    swift test --skip-build "${REPORT_FLAGS[@]}" "${COST_SERIAL[@]}" "${NARROWED[@]}" \
+                    --event-stream-output-path "$FABRIC_RUN_DIR/events-report.jsonl") 2>&1 | tee "$log"
+                if [[ "${PIPESTATUS[0]}" -ne 0 ]]; then
+                    status=1
+                elif ! ended="$(/usr/bin/python3 -I "$SCRIPT_DIR/lib/run-ended.py" "$FABRIC_RUN_DIR/events-report.jsonl")"; then
+                    # A test process that exits 0 partway through the run (scripts/lib/run-ended.py) is no pass.
+                    echo "test.sh: report: $ended" >&2
+                    status=1
+                fi
                 grep -q "No matching test cases were run" "$log" && echo "test.sh: NOTICE suite report matched no tests" >&2
             else
                 echo "test.sh: the release build of the report suites failed" >&2

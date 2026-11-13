@@ -1,4 +1,5 @@
 import FabricAccount
+import FabricCore
 import Foundation
 import Synchronization
 
@@ -122,7 +123,7 @@ enum Codes {
     }
 
     /// The genuine helper.
-    static let helper = vouched("app.fabric.mac.mcp", team: "FABRIC0001", path: "/Applications/Fabric.app/Contents/Helpers/fabric-mcp")
+    static let helper = vouched(Channel.tests.bundleIdentifier + ".mcp", team: "FABRIC0001", path: "/Applications/Fabric.app/Contents/Helpers/fabric-mcp")
     /// `/bin/zsh`.
     static let zsh = platform("com.apple.zsh", path: "/bin/zsh")
     /// `/usr/bin/login`.

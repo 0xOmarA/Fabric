@@ -1,6 +1,7 @@
 """I1 to I3. Performance on a large account: launch, scrolling ten thousand messages, first sync.
 
-The three rows share one large account on the instance's tuwunel. `fill` makes it once over the client-server API and
+The three rows share one large account on the instance's tuwunel. `fill` (scripts/acceptance/large_account.py, which the
+test harness's seed script shares) makes it once over the client-server API and
 keeps the server's database under the main checkout's `.build/acceptance-large-account/<key>/`; every later run clones
 that folder (an APFS clone, `cp -c`) instead of filling again. The key changes with `FILL_VERSION`, `SHAPE` and the
 tuwunel binary, so a change to either fills a new one.
@@ -30,7 +31,6 @@ import fcntl
 import hashlib
 import json
 import os
-import random
 import re
 import shutil
 import socket
@@ -39,218 +39,25 @@ import subprocess
 import sys
 import threading
 import time
-import urllib.error
 import uuid
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import kit
 import matrix
 import steps
+from large_account import BIG_ROOM, FILL_VERSION, PREFIX, SHAPE, fill
 from kit import Fail, Row, row
 
 # MARK: The large account
 
-FILL_VERSION = 1
-SHAPE = {
-    "members": 60,            # users besides main and peer
-    "small_rooms": 300,       # unencrypted rooms of main and two members
-    "encrypted_rooms": 60,    # encrypted rooms of main and `encrypted_members` members
-    "encrypted_members": 20,
-    "direct_rooms": 20,       # direct chats of main and peer
-    "spaces": 4,              # spaces of main; each lists `space_children` small rooms, the first also the last space
-    "space_children": 12,
-    "big_messages": 10_000,   # messages in the one big room
-    "big_members": 40,
-}
-PREFIX = "LA"                 # every room name starts with it, so the window's rows of the account are found by name
-BIG_ROOM = f"{PREFIX} ten thousand messages"
 MAIN_BUILD = kit.TOOLS.resolve().parent / ".build"
 CACHE_ROOT = MAIN_BUILD / "acceptance-large-account"
-PARALLEL = 16
 
 
 def uptime_ns() -> int:
     """CLOCK_UPTIME_RAW, the clock the app's suite report stamps its first frame with (ES 1.10)."""
     return time.clock_gettime_ns(time.CLOCK_UPTIME_RAW)
-
-
-def call(base: str, method: str, path: str, token: Optional[str] = None, body: Optional[dict] = None) -> Dict[str, Any]:
-    """One request, retried on 429, 5xx and refused connections (tuwunel under a fully busy machine)."""
-    last: Optional[Exception] = None
-    for attempt in range(8):
-        try:
-            return matrix.request(base, method, path, token, body, timeout=120)
-        except matrix.MatrixError as error:
-            last = error
-            if error.status == 429:
-                try:
-                    time.sleep(json.loads(error.body).get("retry_after_ms", 500) / 1000)
-                except ValueError:
-                    time.sleep(0.5)
-                continue
-            if error.status < 500:
-                raise
-        except (urllib.error.URLError, OSError) as error:
-            last = error
-        time.sleep(0.2 * (attempt + 1))
-    raise RuntimeError(f"{method} {path} failed after retries: {last}")
-
-
-def each(work: Iterable[Callable[[], Any]], workers: int = PARALLEL) -> List[Any]:
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        return [f.result() for f in [pool.submit(w) for w in work]]
-
-
-def message_content(n: int) -> Dict[str, Any]:
-    """Message `n` of the big room: mixed lengths and kinds, each body starting with its five-digit number."""
-    number = f"{n:05d}"
-    if n % 13 == 0:
-        return {"msgtype": "m.text", "body": f"{number} formatted: bold, a link and code",
-                "format": "org.matrix.custom.html",
-                "formatted_body": f"{number} formatted: <b>bold</b>, <a href=\"https://example.org/{n}\">a link</a> "
-                                  f"and <code>code()</code>"}
-    if n % 17 == 0:
-        return {"msgtype": "m.emote", "body": f"{number} waves at the room"}
-    if n % 11 == 0:
-        return {"msgtype": "m.text", "body": f"{number} three lines\nthe second line of {n}\nand the third"}
-    if n % 7 == 0:
-        sentence = f"This is a longer message, number {n}, that wraps over several lines in the transcript. "
-        return {"msgtype": "m.text", "body": number + " " + sentence * 5}
-    return {"msgtype": "m.text", "body": f"{number} short message"}
-
-
-def fill(base: str, log: Callable[[str], None] = print) -> Dict[str, Any]:
-    """Fills an empty server at `base` with the large account; returns its manifest."""
-    started = time.monotonic()
-    token = kit.REGISTRATION_TOKEN
-
-    def register(localpart: str) -> Dict[str, str]:
-        user = matrix.register(base, localpart, "pw-" + uuid.uuid4().hex[:16], token)
-        return {"user_id": user.user_id, "password": user.password, "token": user.token, "device_id": user.device_id}
-
-    names = ["main", "peer"] + [f"member{i:03d}" for i in range(SHAPE["members"])]
-    log(f"registering {len(names)} users")
-    users = each([lambda n=n: register(n) for n in names])
-    main, peer, members = users[0], users[1], users[2:]
-
-    def create(creator: Dict[str, str], body: Dict[str, Any]) -> str:
-        return call(base, "POST", "/_matrix/client/v3/createRoom", creator["token"], body)["room_id"]
-
-    def public(name: str, encrypted: bool = False, space: bool = False) -> Dict[str, Any]:
-        body: Dict[str, Any] = {"preset": "public_chat", "name": name, "visibility": "private"}
-        if encrypted:
-            body["initial_state"] = [{"type": "m.room.encryption", "state_key": "",
-                                      "content": {"algorithm": "m.megolm.v1.aes-sha2"}}]
-        if space:
-            body["creation_content"] = {"type": "m.space"}
-        return body
-
-    # tuwunel refuses a user's concurrent room creations, so each creator creates its rooms one after another and the
-    # creators run in parallel.
-    plan: List[Tuple[str, int, Dict[str, str], Dict[str, Any]]] = []
-    for i in range(SHAPE["small_rooms"]):
-        plan.append(("small", i, members[i % len(members)], public(f"{PREFIX} small {i:03d}")))
-    for i in range(SHAPE["encrypted_rooms"]):
-        plan.append(("encrypted", i, members[(i * 7) % len(members)], public(f"{PREFIX} encrypted {i:03d}", True)))
-    for i in range(SHAPE["direct_rooms"]):
-        plan.append(("direct", i, peer, {"preset": "private_chat", "is_direct": True, "invite": [main["user_id"]],
-                                          "visibility": "private"}))
-    for i in range(SHAPE["spaces"]):
-        plan.append(("space", i, main, public(f"{PREFIX} space {i}", space=True)))
-    plan.append(("big", 0, peer, public(BIG_ROOM)))
-    by_creator: Dict[str, List[Tuple[str, int, Dict[str, str], Dict[str, Any]]]] = {}
-    for item in plan:
-        by_creator.setdefault(item[2]["user_id"], []).append(item)
-    log(f"creating {len(plan)} rooms with {len(by_creator)} creators")
-    rooms: Dict[str, Dict[int, str]] = {"small": {}, "encrypted": {}, "direct": {}, "space": {}, "big": {}}
-
-    def create_all(items: List[Tuple[str, int, Dict[str, str], Dict[str, Any]]]) -> None:
-        for kind, index, creator, body in items:
-            rooms[kind][index] = create(creator, body)
-
-    each([lambda items=items: create_all(items) for items in by_creator.values()])
-    small = [rooms["small"][i] for i in range(SHAPE["small_rooms"])]
-    encrypted = [rooms["encrypted"][i] for i in range(SHAPE["encrypted_rooms"])]
-    direct = [rooms["direct"][i] for i in range(SHAPE["direct_rooms"])]
-    spaces = [rooms["space"][i] for i in range(SHAPE["spaces"])]
-    big = rooms["big"][0]
-
-    def join(user: Dict[str, str], room: str) -> None:
-        call(base, "POST", f"/_matrix/client/v3/join/{matrix.quote(room)}", user["token"], {})
-
-    small_members = [[members[(2 * i + 1) % len(members)]] for i in range(len(small))]
-    encrypted_members = [[members[(i + k) % len(members)] for k in range(1, SHAPE["encrypted_members"])]
-                         for i in range(len(encrypted))]
-    joins = [(main, r) for r in small + encrypted + direct + [big]]
-    joins += [(m, r) for r, ms in zip(small, small_members) for m in ms]
-    joins += [(m, r) for r, ms in zip(encrypted, encrypted_members) for m in ms]
-    joins += [(m, big) for m in members[:SHAPE["big_members"]]]
-    log(f"{len(joins)} joins")
-    each([lambda u=u, r=r: join(u, r) for u, r in joins])
-    call(base, "PUT", f"/_matrix/client/v3/user/{matrix.quote(main['user_id'])}/account_data/m.direct", main["token"],
-         {peer["user_id"]: direct})
-
-    log("spaces and their children")
-    children = []
-    for s, space in enumerate(spaces):
-        listed = small[s * SHAPE["space_children"]:(s + 1) * SHAPE["space_children"]]
-        if s == 0 and len(spaces) > 1:
-            listed = listed + [spaces[-1]]
-        children += [(space, child) for child in listed]
-    each([lambda s=s, c=c: call(base, "PUT", f"/_matrix/client/v3/rooms/{matrix.quote(s)}/state/m.space.child/"
-                                f"{matrix.quote(c)}", main["token"], {"via": ["localhost"]}) for s, c in children])
-
-    def send(user: Dict[str, str], room: str, content: Dict[str, Any], kind: str = "m.room.message") -> str:
-        return call(base, "PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/send/{kind}/{uuid.uuid4().hex}",
-                    user["token"], content)["event_id"]
-
-    log(f"sending {SHAPE['big_messages']} messages to the big room")
-    senders = [peer, main] + members[:SHAPE["big_members"]]
-    big_events: Dict[int, str] = {}
-    lanes = PARALLEL
-
-    def lane(k: int) -> None:
-        for n in range(1 + k, SHAPE["big_messages"] + 1, lanes):
-            big_events[n] = send(senders[n % len(senders)], big, message_content(n))
-
-    each([lambda k=k: lane(k) for k in range(lanes)], workers=lanes)
-
-    log("one recent message per room")
-    recent: Dict[str, Tuple[Dict[str, str], str]] = {}
-
-    def recent_text(user: Dict[str, str], room: str, n: int) -> None:
-        recent[room] = (user, send(user, room, {"msgtype": "m.text", "body": f"recent message {n}"}))
-
-    def recent_encrypted(user: Dict[str, str], room: str) -> None:
-        content = {"algorithm": "m.megolm.v1.aes-sha2", "ciphertext": uuid.uuid4().hex * 4,
-                   "session_id": uuid.uuid4().hex, "sender_key": uuid.uuid4().hex, "device_id": user["device_id"]}
-        recent[room] = (user, send(user, room, content, "m.room.encrypted"))
-
-    work: List[Callable[[], Any]] = []
-    work += [lambda r=r, ms=ms, n=n: recent_text(ms[0], r, n) for n, (r, ms) in enumerate(zip(small, small_members))]
-    work += [lambda r=r: recent_text(peer, r, 0) for r in direct]
-    work += [lambda r=r, ms=ms: recent_encrypted(ms[0], r) for r, ms in zip(encrypted, encrypted_members)]
-    each(work)
-
-    log("receipts")
-
-    def receipt(user: Dict[str, str], room: str, event: str) -> None:
-        call(base, "POST", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/receipt/m.read/{matrix.quote(event)}",
-             user["token"], {})
-
-    chooser = random.Random(7)
-    receipts = [(main, room, event) for i, (room, (_, event)) in enumerate(sorted(recent.items())) if i % 2 == 0]
-    receipts += [(m, big, big_events[chooser.randint(1, SHAPE["big_messages"])]) for m in members[:SHAPE["big_members"]]]
-    receipts += [(main, big, big_events[SHAPE["big_messages"] - 40])]
-    each([lambda u=u, r=r, e=e: receipt(u, r, e) for u, r, e in receipts])
-    took = time.monotonic() - started
-    log(f"filled in {took:.0f} s")
-    return {"users": users, "main": 0, "peer": 1, "small_rooms": small, "encrypted_rooms": encrypted,
-            "direct_rooms": direct, "spaces": spaces, "big_room": big, "big_first_event": big_events[1],
-            "big_messages": SHAPE["big_messages"], "joined_rooms": len(small) + len(encrypted) + len(direct) + 1,
-            "fill_seconds": round(took, 1), "shape": SHAPE, "fill_version": FILL_VERSION}
 
 
 def cache_key() -> str:
@@ -276,7 +83,7 @@ def large_account(work: Path, port: int, log: Callable[[str], None] = print) -> 
             shutil.rmtree(work, ignore_errors=True)
             server = kit.Server(work, port).start()
             try:
-                manifest = fill(server.url, log)
+                manifest = fill(server.url, kit.REGISTRATION_TOKEN, log)
             finally:
                 server.stop()
             manifest["db_bytes"] = folder_bytes(work / "db")
@@ -439,7 +246,7 @@ class SignpostWatch(kit.LogWatch):
     def __init__(self) -> None:  # noqa: super().__init__ is replaced: the command differs
         self.entries = []
         self.lock = threading.Lock()
-        predicate = ('subsystem BEGINSWITH "app.fabric.mac" AND (eventType == "signpostEvent" OR '
+        predicate = (f'subsystem == "{kit.SUBSYSTEM}" AND (eventType == "signpostEvent" OR '
                      'eventMessage CONTAINS "no display refresh")')
         self.process = subprocess.Popen(["/usr/bin/log", "stream", "--style", "ndjson", "--level", "debug",
                                          "--signpost", "--predicate", predicate], stdout=subprocess.PIPE,
@@ -537,6 +344,12 @@ def initialized(t: Row) -> bool:
     return store_read(t, "SELECT lifecycle FROM store_meta") == 3
 
 
+def whole(t: Row) -> bool:
+    """The account is whole: the store is initialized and no room's snapshot is left to fetch (no bootstrap_plan row
+    short of done, DC 6.5); the list is usable earlier, from the skeleton."""
+    return initialized(t) and store_read(t, "SELECT COUNT(*) FROM bootstrap_plan WHERE state != 3") == 0
+
+
 def window_rooms(app: kit.App) -> int:
     """The account's rooms the window's room list shows as rows (by the names the fill gave them)."""
     return sum(1 for n in app.tree() if n["role"] in ("AXRow", "AXCell")
@@ -560,35 +373,55 @@ class FirstSync:
         t = self.t
         app = t.launch(agent=False, extra_env={"FABRIC_APP_REPORT": str(self.report), "FABRIC_SIGNPOSTS": "on"})
         self.app = app
-        steps.sign_in(t, app, type("Through", (), {"url": self.proxy.url})(), self.user)
+        # The clock starts when the server lists the new device, before the first-run pages, which a person clicks
+        # through while the first sync runs: the store's marks are read by a poller of their own meanwhile.
+        steps.sign_in(t, app, type("Through", (), {"url": self.proxy.url})(), self.user, keep_first_run=True)
         start = time.monotonic()
         self.start_ns = uptime_ns()
         self.cpu["token"] = cpu_seconds(app.pid)
         want = joined(self.manifest)
-        required = {"store60", "initialized", "all"}
+        required = {"store60", "initialized", "all", "whole"}
         read_window = not kit.screen_locked() and not t.hidden
+        lock = threading.Lock()
+        stop = threading.Event()
+
+        def read_store() -> None:
+            while not stop.is_set():
+                now = time.monotonic() - start
+                count = listed(t)
+                seen = {"store60": count >= 60, "initialized": initialized(t), "all": count >= want}
+                with lock:
+                    for mark, reached in seen.items():
+                        if reached and mark not in self.marks:
+                            self.marks[mark] = now
+                    if "whole" not in self.marks and "initialized" in self.marks and whole(t):
+                        self.marks["whole"] = now
+                    if required <= set(self.marks):
+                        return
+                stop.wait(0.25)
+
+        poller = threading.Thread(target=read_store, name="first-sync-store", daemon=True)
+        poller.start()
+        steps.skip_first_run(t, app)
 
         def poll() -> bool:
             if not app.alive():
                 raise Fail(f"the app ended during its first sync (marks so far: {self.marks})")
-            now = time.monotonic() - start
-            count = listed(t)
-            if "store60" not in self.marks and count >= 60:
-                self.marks["store60"] = now
-            if "initialized" not in self.marks and initialized(t):
-                self.marks["initialized"] = now
-            if "all" not in self.marks and count >= want:
-                self.marks["all"] = now
             if read_window and "window" not in self.marks and window_rooms(app) >= window_rows:
-                self.marks["window"] = time.monotonic() - start
-            return required <= set(self.marks)
+                with lock:
+                    self.marks["window"] = time.monotonic() - start
+            with lock:
+                return required <= set(self.marks)
 
         try:
-            t.wait(f"the first sync of {want} rooms (60 listed, every room listed, store initialized)", poll, timeout,
-                   interval=0.5)
+            t.wait(f"the first sync of {want} rooms (60 listed, every room listed, store initialized, no snapshot "
+                   f"pending)", poll, timeout, interval=0.5)
         except Fail:
+            stop.set()
             raise Fail(f"the first sync of {want} rooms did not finish within {timeout:g} s (store lists {listed(t)} "
-                       f"rooms, initialized: {initialized(t)}, marks {self.marks})") from None
+                       f"rooms, initialized: {initialized(t)}, whole: {whole(t)}, marks {self.marks})") from None
+        stop.set()
+        poller.join(5)
         self.cpu["synced"] = cpu_seconds(app.pid)
         self.end_ns = uptime_ns()
         if "window" not in self.marks and read_window:
@@ -856,7 +689,10 @@ def i2(t: Row) -> None:
                            f"{seen_cell['role']} has {seen_cell.get('children')} children and no AXLink to press "
                            f"(known defect 1 of acceptance-defects/b7.md); the window's tree is in {dump}") from None
             raise Fail(f"{failure}; the window's tree is in {dump}") from None
-        app.press(f"path={link['path']}")
+        # The transcript is a live table that is still laying out as history arrives, so the path read a moment ago can
+        # point nowhere by the press: the link is pressed by its own label, which survives the table shifting.
+        name = link.get("title") or link.get("description")
+        app.press(f"role=AXLink;exact={name}" if name and ";" not in name else f"path={link['path']}")
         pressed = time.monotonic()
         t.wait("the window to show message 00001 of the big room", lambda: 1 in visible_numbers(app), 60)
         t.check(1 in visible_numbers(app), f"the permalink to message 00001 showed it "
@@ -978,8 +814,11 @@ class TranscriptScroller:
 @row("I3", "First sync of a large account", unlocked=True)
 def i3(t: Row) -> None:
     """Signs in to the large account on an empty data root through a counting proxy; times a usable sidebar and the
-    whole first sync from outside (the store read-only, the window by Accessibility, ps for processor time). Gating:
-    the store lists every joined room and becomes initialized. Reported against ES-B18."""
+    whole first sync from outside (the store read-only, the window by Accessibility, ps for processor time). Two times
+    go in the owner's table: to the room list (60 rooms in the store, 10 in the window: what the person feels) and to
+    the account whole (no room's snapshot left pending, DC 6.5: when every room has its full state and receipts).
+    Gating: the store lists every joined room, becomes initialized and leaves no snapshot pending. The requests and the
+    processor time are counted to the account whole. Reported against ES-B18."""
     server, manifest = large_server(t)
     proxy = CountingProxy(t.instance.port_base + 5, server.port)
     watch = SignpostWatch()
@@ -990,17 +829,20 @@ def i3(t: Row) -> None:
         marks, cpu = sync.marks, sync.cpu
         requests = sync.requests()
         syncs = sum(1 for r in requests if r[2].endswith("/sync"))
-        t.check(listed(t) >= joined(manifest) and initialized(t),
-                f"first sync done: the store lists {listed(t)} rooms and spaces (main joined {joined(manifest)}) and is "
-                f"initialized, after {len(requests)} requests ({syncs} to /sync)")
+        t.check(listed(t) >= joined(manifest) and initialized(t) and whole(t),
+                f"first sync done: the store lists {listed(t)} rooms and spaces (main joined {joined(manifest)}), is "
+                f"initialized and has no snapshot pending, after {len(requests)} requests ({syncs} to /sync)")
+        t.note(f"owner's table: room list after {marks['store60']:.1f} s (60 rooms in the store); account whole after "
+               f"{marks['whole']:.1f} s (no room's snapshot pending)")
         t.note(f"from the new device on the server: store lists 60 rooms after {marks['store60']:.1f} s "
                f"(ES-B18 first 60 rooms, p95 under 10 s: {against(marks['store60'], 10, 's')}); "
                + (f"the window lists 10 of the account's rooms after {marks['window']:.1f} s; " if "window" in marks
                   else "the window's list was not read (no refresh); ")
                + f"store initialized after "
                f"{against(marks['initialized'], 120, 's')} (ES-B18); every room listed after {marks['all']:.1f} s; "
+               f"no snapshot pending after {marks['whole']:.1f} s; "
                f"{QUIET}")
-        t.note(f"processor time of the app: {cpu['synced'] - cpu['token']:.1f} s from the new device to fully synced, "
+        t.note(f"processor time of the app: {cpu['synced'] - cpu['token']:.1f} s from the new device to the account whole, "
                f"{cpu['synced']:.1f} s since launch (ps); no target")
         apply = [i["ms"] for i in watch.intervals("ui.apply", app.pid)]
         if apply:

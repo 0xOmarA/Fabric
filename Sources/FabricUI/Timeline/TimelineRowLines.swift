@@ -147,6 +147,13 @@ nonisolated package enum TimelineRowLines {
             nameRow(
                 of: item, sender: sender, user: item.placement.ownSender?.user.rawValue ?? sender, photo: item.placement.ownSender?.avatar,
                 time: echo.stamp?.time ?? "", textWidth: textWidth, reveal: reveal, locale: context.locale, into: &drawing)
+            // An upload cancelled after its file reached the server: the quiet notice takes the message's place.
+            if case .notice(let title, let text) = SendingState(echo) {
+                cancelNotice(
+                    title: title, text: text, fixes: SendingFixes.of(item), top: TimelineRowMetrics.contentTop(of: item), textWidth: textWidth,
+                    into: &drawing)
+                return drawing
+            }
             if let media = echo.media {
                 echoMedia(media, of: item, name: echo.body?.revealForDisplay() ?? "", phase: echo.phase, rowHeight: height, textWidth: textWidth, into: &drawing)
             }
@@ -547,6 +554,67 @@ nonisolated package enum TimelineRowLines {
             delete = inline(.deleteUnsent, title: L10n.timelineFixDelete())
         }
         drawing.failure = FailureControls(fix: fix, delete: delete, glyph: glyph)
+    }
+
+    /// The title line of a cancelled upload's notice.
+    static let noticeTitleLine: CGFloat = 22
+    /// One line of a cancelled upload's explanation.
+    static let noticeTextLine: CGFloat = 18
+
+    /// The height of a cancelled upload's notice in a text column of `textWidth`: its title line, then its explanation
+    /// wrapped at its spaces onto as many lines as the column needs, so nothing of it is cut off in a narrow window.
+    package static func noticeHeight(title: String, text: String, textWidth: CGFloat) -> CGFloat {
+        noticeTitleLine + CGFloat(wrapped(text, font: RowLineStyle.summary.font, width: textWidth).count) * noticeTextLine
+    }
+
+    /// `text` broken at its spaces into lines no wider than `width` in `font`; a word wider than the column keeps a
+    /// line of its own.
+    static func wrapped(_ text: String, font: NSFont, width: CGFloat) -> [String] {
+        var lines: [String] = []
+        var current = ""
+        for word in text.split(separator: " ") {
+            let candidate = current.isEmpty ? String(word) : current + " " + word
+            if current.isEmpty || ceil(measure(candidate, font: font)) + 1 <= width {
+                current = candidate
+            } else {
+                lines.append(current)
+                current = String(word)
+            }
+        }
+        if !current.isEmpty {
+            lines.append(current)
+        }
+        return lines
+    }
+
+    /// The quiet notice where an own message was whose upload the user cancelled after its file reached the server (owner
+    /// 2026-11-13): a grey information glyph in the avatar column, a button that opens the notice's menu, the title in
+    /// the body's style with Dismiss after it, the one control, then the explanation in grey on the lines it wraps to.
+    /// Never red: nothing failed, and the user only needs to know.
+    private static func cancelNotice(
+        title: String, text: String, fixes: SendingFixes?, top: CGFloat, textWidth: CGFloat, into drawing: inout RowDrawing
+    ) {
+        let leading = TimelineRowMetrics.textLeading
+        let line = noticeTitleLine
+        let glyph = NSRect(x: TimelineRowMetrics.leadingInset, y: top + (line - 18) / 2, width: TimelineRowMetrics.avatarSide, height: 18)
+        drawing.marks.append(RowMark(frame: glyph, shape: .symbol(.infoCircle, size: 15, weight: .regular, colour: .metaText)))
+        let titleFont = RowLineStyle.notice.font
+        let dismissFont = RowLineStyle.failure.font
+        let dismissTitle = L10n.timelineFixDismiss()
+        let dismissWidth = ceil(measure(dismissTitle, font: dismissFont)) + 2
+        let offersDismiss = fixes?.inline == .dismissNotice
+        let room = offersDismiss ? max(textWidth - 8 - dismissWidth, 0) : textWidth
+        let titleWidth = min(ceil(measure(title, font: titleFont)) + 1, room)
+        drawing.lines.append(RowLine(text: title, frame: NSRect(x: leading, y: top, width: titleWidth, height: line), style: .notice))
+        let dismiss =
+            offersDismiss
+            ? InlineFix(action: .dismissNotice, title: dismissTitle, frame: NSRect(x: leading + titleWidth + 8, y: top + 1.5, width: dismissWidth, height: line - 4))
+            : nil
+        for (index, words) in wrapped(text, font: RowLineStyle.summary.font, width: textWidth).enumerated() {
+            let frame = NSRect(x: leading, y: top + line + CGFloat(index) * noticeTextLine, width: textWidth, height: noticeTextLine)
+            drawing.lines.append(RowLine(text: words, frame: frame, style: .summary))
+        }
+        drawing.failure = FailureControls(fix: dismiss, delete: nil, glyph: glyph)
     }
 
     // MARK: Other rows

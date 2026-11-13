@@ -38,7 +38,7 @@ package enum MessagesMissingEvent: AccessEventKind {
     }
 
     /// Never pushed on a channel.
-    package static func channelLine(_ payload: Payload, account: UserId) -> ChannelLine? {
+    package static func channelLine(_ payload: Payload, arrival: JournalArrival, account: OwnIdentifier?, reads: any DerivationReads) async -> ChannelLine? {
         nil
     }
 }

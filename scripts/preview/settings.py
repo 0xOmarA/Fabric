@@ -18,7 +18,9 @@ new one is found the day it is added. Each is classified by where the code uses 
   passes no such variable;
 - unclassified: anything else. check.py fails by name, with the uses that are off the suite path.
 
-The scan reads Swift as text: comments are dropped, string contents are blanked for brace matching, and a function's
+The scan reads Swift as a release build compiles it: code a release build leaves out (`#if DEBUG`, and the `#else` of
+`#if !DEBUG`) is dropped first, and code under any other condition is kept (`release_text`). It reads Swift as text:
+comments are dropped, string contents are blanked for brace matching, and a function's
 callers are found by its name and first argument label. That is enough for this code base, whose readers are small
 functions; a reader it cannot follow is reported unclassified, never passed.
 """
@@ -52,12 +54,12 @@ FORWARDERS: List[Tuple[str, str, str]] = [
     ("FabricCore/Launch/LaunchForwarding.swift", "openArguments",
      "the `open` argument that passes a forwarded setting on"),
 ]
-# Settings every build reads, with the reason it is harmless in the owner's app.
+# Settings a release build reads whatever the bundle, with the reason each is harmless in the owner's app. A setting
+# read only in debug builds is not here: its code is left out of the scan like the build leaves it out.
 ALWAYS: Dict[str, str] = {
     "FABRIC_WINDOW_SCREEN": "puts windows on the built-in display, and keeps a test copy from activating; a Finder, Dock "
                             "or launchd start never sets it",
     "FABRIC_SIGNPOSTS": "turns performance signposts on or off",
-    "FABRIC_CRASH_POINTS": "read by debug builds only; a release build's crash points always proceed",
     "--activation": "the activation hand-over between the app's own processes (ActivationArgument)",
 }
 
@@ -73,6 +75,100 @@ CASE_LABEL = re.compile(r"^\s*case\s+(?:let\s+)?\.([A-Za-z_]\w*)\b([^:]*)")
 
 # A string literal on one line, or a `//` comment (documentation included): what the two passes below tell apart.
 TOKEN = re.compile(r'"(?:\\.|[^"\\\n])*"|//[^\n]*')
+
+
+DIRECTIVE = re.compile(r"^\s*#(if|elseif|else|endif)\b(.*)$")
+
+
+def release_value(condition: str) -> Optional[bool]:
+    """A compilation condition's value in a release build: DEBUG is false; any other atom (`os(macOS)`,
+    `canImport(X)`, `arch(arm64)`, a custom flag) is unknown (None), and so is anything this cannot read. `!`, `&&`,
+    `||` and parentheses combine values as three-valued logic."""
+    tokens = re.findall(r"&&|\|\||!|\(|\)|[A-Za-z_][\w]*(?:\([^()]*\))?|\S", condition)
+    position = 0
+
+    def peek() -> Optional[str]:
+        return tokens[position] if position < len(tokens) else None
+
+    def take() -> Optional[str]:
+        nonlocal position
+        token = peek()
+        position += 1
+        return token
+
+    def disjunction() -> Optional[bool]:
+        value = conjunction()
+        while peek() == "||":
+            take()
+            right = conjunction()
+            value = True if True in (value, right) else (None if None in (value, right) else False)
+        return value
+
+    def conjunction() -> Optional[bool]:
+        value = negation()
+        while peek() == "&&":
+            take()
+            right = negation()
+            value = False if False in (value, right) else (None if None in (value, right) else True)
+        return value
+
+    def negation() -> Optional[bool]:
+        if peek() == "!":
+            take()
+            value = negation()
+            return None if value is None else not value
+        return atom()
+
+    def atom() -> Optional[bool]:
+        token = take()
+        if token == "(":
+            value = disjunction()
+            if take() != ")":
+                raise ValueError("unbalanced")
+            return value
+        if token == "DEBUG":
+            return False
+        if token is None or token in (")", "&&", "||"):
+            raise ValueError("no operand")
+        return None
+
+    try:
+        value = disjunction()
+        return value if peek() is None else None
+    except ValueError:
+        return None
+
+
+def release_text(text: str) -> str:
+    """`text` with every line a release build leaves out blanked (kept as an empty line, so line numbers stay): the
+    branches of `#if`/`#elseif`/`#else` whose condition is certainly false with DEBUG false, nested blocks included, and
+    every directive line. A branch whose condition is unknown is kept, so nothing is dropped on a guess."""
+    lines = text.split("\n")
+    # Per open block: whether the enclosing code is compiled, whether an earlier branch was certainly taken (True),
+    # maybe taken (None) or certainly not (False), and whether the current branch is compiled.
+    stack: List[List[Optional[bool]]] = []
+    for index, line in enumerate(lines):
+        directive = DIRECTIVE.match(line)
+        compiled = all(block[2] for block in stack)
+        if directive:
+            kind, condition = directive.group(1), directive.group(2).split("//")[0].strip()
+            if kind == "if":
+                value = release_value(condition)
+                stack.append([compiled, value, compiled and value is not False])
+            elif kind == "elseif" and stack:
+                block = stack[-1]
+                value = release_value(condition)
+                block[2] = bool(block[0]) and block[1] is not True and value is not False
+                block[1] = True if (block[1] is True or value is True) else (None if None in (block[1], value) else False)
+            elif kind == "else" and stack:
+                block = stack[-1]
+                block[2] = bool(block[0]) and block[1] is not True
+            elif kind == "endif" and stack:
+                stack.pop()
+            lines[index] = ""
+        elif not compiled:
+            lines[index] = ""
+    return "\n".join(lines)
 
 
 def strip_comments(text: str) -> str:
@@ -289,7 +385,7 @@ class Scan:
         raw: Dict[str, str] = {}
         for module in sorted(modules):
             for path in sorted((sources / module).rglob("*.swift")):
-                raw[str(path.relative_to(sources))] = path.read_text()
+                raw[str(path.relative_to(sources))] = release_text(path.read_text())
         self.files = Files(raw)
         self.gate_problems: List[str] = []
         self.gated_spans: Dict[str, List[Tuple[int, int]]] = {}

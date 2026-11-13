@@ -19,7 +19,7 @@ struct UndecryptableRowTests {
         .keyNotYetReceived, .sentBeforeThisDevice, .sentBeforeJoin, .withheld(.unverified), .withheld(.blacklisted), .withheld(.unauthorised),
         .withheld(.unavailable), .withheld(.noOlm), .withheld(.historyNotShared), .withheld(.unknown("org.example.other")), .awaitingBackup,
         .backupCopyUnusable(.decryptionFailed), .ratchetedPastIndex(firstKnown: MessageIndex(4)), .olmChannelBroken, .duplicateIndex, .invalid(.badMac),
-        .unsupportedAlgorithm(.unknown("org.example.algorithm")), .unknown,
+        .unsupportedAlgorithm(.unknown("org.example.algorithm")), .askingOtherDevices(.sentBeforeThisDevice), .unknown,
     ]
 
     /// The row of an undecryptable event for `reason`.
@@ -51,6 +51,7 @@ struct UndecryptableRowTests {
         #expect(UndecryptableText.sentence(of: .sentBeforeThisDevice) == "Sent before you signed in on this Mac. Verify this Mac or enter your recovery key to read it.")
         #expect(UndecryptableText.sentence(of: .withheld(.unverified)) == "The sender's device didn't share this message because this Mac isn't verified.")
         #expect(UndecryptableText.sentence(of: .withheld(.historyNotShared)) == "Sent before you joined, and this conversation doesn't share earlier messages.")
+        #expect(UndecryptableText.sentence(of: .askingOtherDevices(.sentBeforeThisDevice)) == "Asking your other devices for this message's key…")
     }
 
     /// The rows whose key another verified device or the key backup could bring draw Encryption Settings… after their

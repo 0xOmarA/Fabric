@@ -1,0 +1,81 @@
+import AppKit
+import FabricAccount
+import FabricAppRole
+import FabricCore
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Testing
+
+/// The rail's items clicked where a mouse lands, in the production window (DESIGN.md 3.5.1, 3.5.6): the window's hit
+/// test from each item's centre must reach the item, and its press must change what the list pane shows, so an item
+/// that a click never reaches, or that nothing answers, fails here. Each of
+/// Home, DMs and Mentions changes what the list pane shows; the Dock menu's Mentions shows the Mentions list too.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct RailClickCompositionTests {
+    /// From Home, a click on Mentions shows the Mentions list in the room list's place and marks the tab; a click on DMs
+    /// shows the direct messages; a click on Home shows every conversation again, the Mentions list gone.
+    @Test func everyRailTabChangesTheListOnARealClick() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        let window = open.window
+        let rail = window.shell.rail
+        let nswindow = try #require(window.window)
+        let start = (tab: open.session.listView.tab, mentions: window.mentionsList != nil)
+
+        // Act
+        let mentionsSent = try await Self.click(try #require(rail.mentionsTile), in: nswindow, scene: open.scene)
+        await open.scene.settle { window.mentionsList != nil }
+        let onMentions = (
+            tab: open.session.listView.tab, list: window.mentionsList.map { !$0.view.isHiddenOrHasHiddenAncestor } ?? false,
+            rooms: open.session.list.view.isHidden, chosen: rail.mentionsTile?.isChosen
+        )
+        let dmsSent = try await Self.click(rail.tabTiles[1], in: nswindow, scene: open.scene)
+        let onDMs = (tab: open.session.listView.tab, mentions: window.mentionsList != nil, rooms: !open.session.list.view.isHidden)
+        let homeSent = try await Self.click(rail.tabTiles[0], in: nswindow, scene: open.scene)
+        let onHome = (tab: open.session.listView.tab, mentions: window.mentionsList != nil, rooms: !open.session.list.view.isHidden)
+        await open.close()
+
+        // Assert
+        #expect(start.tab == .home && !start.mentions)
+        #expect(mentionsSent && dmsSent && homeSent)
+        #expect(onMentions.tab == .mentions && onMentions.list && onMentions.rooms && onMentions.chosen == true)
+        #expect(onDMs.tab == .directMessages && !onDMs.mentions && onDMs.rooms)
+        #expect(onHome.tab == .home && !onHome.mentions && onHome.rooms)
+    }
+
+    /// The Dock menu's Mentions for the window's account shows the Mentions list, not only the tab's mark.
+    @Test func dockMenuMentionsShowsTheList() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        let window = open.window
+
+        // Act
+        window.showMentions(of: open.account.key)
+        await open.scene.settle { window.mentionsList != nil }
+        let shown = window.mentionsList.map { !$0.view.isHiddenOrHasHiddenAncestor } ?? false
+        let tab = open.session.listView.tab
+        await open.close()
+
+        // Assert
+        #expect(shown)
+        #expect(tab == .mentions)
+    }
+
+    /// Clicks `view` where a mouse at its centre lands: the window's hit test from the view's centre must reach `view`
+    /// (a tile covered, misplaced or outside the window fails here), then the button is pressed as a click presses it.
+    /// Returns whether the hit test reached it. A mouse-down sent through `NSApp.sendEvent` or the window ends this test
+    /// process with status 0 before the scene settles (seen 2026-11-13, not yet understood), so the press is the button's.
+    static func click(_ view: NSView, in window: NSWindow, scene: AppScene) async throws -> Bool {
+        window.contentView?.layoutSubtreeIfNeeded()
+        let centre = view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+        let hit = window.contentView?.hitTest(centre)
+        let reached = hit.map { $0 === view || $0.isDescendant(of: view) } ?? false
+        guard reached, let button = view as? NSButton else {
+            return false
+        }
+        await scene.settled { button.performClick(nil) }
+        return true
+    }
+}

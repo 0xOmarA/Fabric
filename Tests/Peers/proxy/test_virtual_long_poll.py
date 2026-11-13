@@ -60,7 +60,7 @@ class ScriptedServer:
         self.asks = []
         self._answers = []
 
-    async def forward(self, request, context, body, target, strip_ranges=False, query=None):
+    async def forward(self, request, context, body, target, strip_ranges=False, query=None, waits_for_news=False):
         answer = asyncio.get_running_loop().create_future()
         ask = dict(query) if query is not None else {"forwarded": f"{context.method} {context.path}"}
         self.asks.append(ask)

@@ -1,5 +1,5 @@
 package import FabricCore
-internal import FabricJSON
+package import FabricJSON
 package import Foundation
 internal import Synchronization
 
@@ -50,6 +50,11 @@ package final class CapabilityServer: Sendable {
     /// cannot take), named after `test` in `file`.
     package static func open(test: String, file: String, on instance: SynapseInstance) throws(HarnessFailure) -> CapabilityServer {
         CapabilityServer(tenant: TestTenant(server: try instance.farmServer(), naming: TenantNaming(test: "\(file)/\(test)", ordinal: 0)))
+    }
+
+    /// The only tenant of `instance`, a tuwunel of the test's own (a seeded large account), named after `test` in `file`.
+    package static func open(test: String, file: String, on instance: TuwunelInstance) -> CapabilityServer {
+        CapabilityServer(tenant: TestTenant(server: instance.farmServer(), naming: TenantNaming(test: "\(file)/\(test)", ordinal: 0)))
     }
 
     /// The server's parts.
@@ -122,6 +127,18 @@ package final class CapabilityServer: Sendable {
         let peer = try await NioPeer.start(account: account, homeserver: tenant.serverURL, extensions: [Self.peerExtensions] + extensions)
         counterparts.withLock { $0.append(peer) }
         return CapabilityCounterpart(nio: peer, server: self)
+    }
+
+    /// Sends an event of `type` with `content` into `room` straight at tuwunel as `account`'s registration device: for a
+    /// user the composition signed in as, another device of the same user (the composition signs in with a device of its
+    /// own). Its event.
+    package func sendEvent(type: String, content: JSONValue, to room: RoomId, as account: TestAccount) async throws(HarnessFailure) -> EventId {
+        let path = "/_matrix/client/v3/rooms/\(Self.escaped(room.rawValue))/send/\(Self.escaped(type))/cap-\(UUID().uuidString)"
+        let answer = try await tenant.request(RawAdminRequest(method: .put, path: path, body: content), as: account).requiring(status: 200..<300, path: path)
+        let document = try answer.document()
+        return try Self.decoded("the event ID of a send") { () throws(JSONDecodingError) in
+            try document.root.decode(EventId.self, at: "event_id")
+        }
     }
 
     /// Joins `account` to `room` straight at tuwunel (a set-up step, not the capability under test).

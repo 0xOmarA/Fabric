@@ -388,8 +388,10 @@ struct AuditMarkers: Sendable {
     }
 }
 
+#if DEBUG
 /// The audit's emissions as "Export Logs…" writes them: each as the unified log shows it without its private data,
-/// through the export's own line format and secret scan.
+/// through the export's own line format and secret scan. It reads `LogRecord`s, which exist in debug builds only, as
+/// the audit that calls it does.
 enum AuditExport {
     /// Writes `records` to `file` and returns its text.
     static func write(_ records: [LogRecord], to file: URL) throws -> String {
@@ -413,6 +415,7 @@ enum AuditExport {
         }
     }
 }
+#endif
 
 extension RigHost {
     /// Submits a `submit` line's `form` (`send`, `membership`) for `account`.

@@ -311,7 +311,7 @@ struct EndpointBehaviourTests {
 
             // Act
             let client = try await executor.expect(
-                OAuthRegister(endpoint: registration, metadata: .fabric(channel: .release)))
+                OAuthRegister(endpoint: registration, metadata: .fabric(channel: .tests)))
             let refresh = try await executor.send(
                 OAuthToken(
                     endpoint: metadata.tokenEndpoint,
@@ -328,7 +328,7 @@ struct EndpointBehaviourTests {
                         request: OAuthTokenRequest(clientId: client.clientId, grant: .deviceCode(try #require(device).deviceCode))))
             }
             let attempt = try AuthorizationAttempt.begin(
-                metadata: metadata, clientId: client.clientId, redirectURI: OAuthRedirect.oauthCallback(channel: .release),
+                metadata: metadata, clientId: client.clientId, redirectURI: OAuthRedirect.oauthCallback(channel: .tests),
                 deviceId: try DeviceId("KLMNOPQRST"), intent: .signIn)
             let authorization = try await EndpointExecutor.status(of: attempt.url)
 

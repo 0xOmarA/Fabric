@@ -31,6 +31,7 @@ extension TimelineViewController {
     /// The row the pointer entered or left, or that became or stopped being keyboard-selected.
     package func hoverChanged(_ row: TimelineRowView, hovering: Bool) {
         if hovering {
+            hoverLooks.add(row)
             guard let item = row.item, inlineEdit?.item != item.id else {
                 return
             }
@@ -46,6 +47,7 @@ extension TimelineViewController {
             hoverBar.show(shown.cells, disabled: shown.disabled, selected: HoverBarCells.given(shown.cells, on: item))
             placeHoverBar()
             hoverBar.isHidden = false
+            followPointerInBar()
         } else if hoveredItem == row.item?.id, menuItem != row.item?.id {
             hideHoverBar()
         }
@@ -91,17 +93,60 @@ extension TimelineViewController {
 
     /// The rows moved under a pointer that did not move (a scroll, the list following new messages): the bar has been
     /// placed over its row's new position, and the hover goes to what is under the pointer now, the bar's message while
-    /// the pointer is still over the bar. Only while the pointer is over the transcript.
+    /// the pointer is still over the bar; the shown replies bars follow too. Only while the pointer is over the
+    /// transcript.
     func pointerRested() {
         guard let over = pointerOver, over != .nothing, let point = pointerLocation() else {
             return
         }
         pointerReport = PointerReport(point: point, crossing: nil)
         let place = pointerPlace(at: point, crossing: nil)
+        // Applied when the place changed, or when the row under the pointer is a view that lost its hover look (reloaded
+        // under it): otherwise every row is already as the place says, and a frame of the scroll touches none.
+        let lostLook: Bool =
+            if case .row(let id) = place, let row = rowView(under: point), row.item?.id == id { !row.hovering } else { false }
+        let changed = place != pointerOver || lostLook
         pointerOver = place
-        if menuItem == nil {
+        if changed, menuItem == nil {
             applyPointer(place)
         }
+        followPointerInBar()
+        // Only the rows on screen: a replies bar scrolled out of sight is under no pointer.
+        let shown = table.rows(in: scrollView.contentView.documentVisibleRect)
+        for index in shown.location..<NSMaxRange(shown) {
+            HoverWork.rowVisits += 1
+            if let row = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView, !row.repliesBar.isHidden {
+                row.repliesBar.pointerIsAt(point)
+            }
+        }
+    }
+
+    /// The bar's cells draw their hover fill where the pointer was last reported, after the bar moved or showed under
+    /// a pointer that may not have moved.
+    private func followPointerInBar() {
+        let point = hoverBar.isHidden ? nil : pointerReport?.point
+        let followed = BarFollow(frame: hoverBar.frame, point: point, cells: hoverBar.cells, disabled: hoverBar.disabled)
+        // Nothing moved since the last time: the cells' fill already follows the pointer, and no hit test is needed.
+        guard followed != barFollowed else {
+            return
+        }
+        barFollowed = followed
+        hoverBar.pointerIsAt(point)
+    }
+
+    /// The rows were updated: the bar shows its message's cells as the message now has them (a reaction the account
+    /// gave arrived and draws pressed, one it took back no longer does), or goes when the message offers none.
+    func refreshHoverBar() {
+        guard !hoverBar.isHidden, let hoveredItem, let item = displayed.first(where: { $0.id == hoveredItem }) else {
+            return
+        }
+        let shown = HoverBarCells.cells(for: item, context: rowContext, recents: environment.reactions.list)
+        guard !shown.cells.isEmpty else {
+            hideHoverBar()
+            return
+        }
+        hoverBar.show(shown.cells, disabled: shown.disabled, selected: HoverBarCells.given(shown.cells, on: item))
+        placeHoverBar()
     }
 
     /// Where the pointer is, in window coordinates, while the window tracks it (its key window); a test sets
@@ -186,9 +231,14 @@ extension TimelineViewController {
                 hoverChanged(target, hovering: true)
             }
         }
-        table.enumerateAvailableRowViews { view, _ in
-            if let row = view as? TimelineRowView, row !== target, row.hovering {
+        // Only the rows that took a hover look (each passes `hoverChanged` as it does), not every loaded row.
+        for row in hoverLooks.allObjects {
+            HoverWork.rowVisits += 1
+            if row !== target, row.hovering {
                 row.setHovering(false)
+            }
+            if !row.hovering {
+                hoverLooks.remove(row)
             }
         }
     }
@@ -270,6 +320,7 @@ extension TimelineViewController {
         let y = flipped ? top : top - height
         // At the row's trailing end: its top left corner in a right-to-left language (C40).
         hoverBar.frame = LayoutMirror(view)(CGRect(x: view.bounds.maxX - inset - width, y: y, width: width, height: height))
+        followPointerInBar()
     }
 
     /// Takes the bar away.
@@ -421,6 +472,18 @@ struct PointerReport {
     let point: CGPoint
     /// The enter or exit that reported it.
     let crossing: PointerCrossing?
+}
+
+/// What the bar's cells last followed the pointer at: the bar's frame and cells and the pointer's place.
+struct BarFollow: Equatable {
+    /// The bar's frame.
+    let frame: CGRect
+    /// The pointer's place, nil when the bar is hidden or no pointer was reported.
+    let point: CGPoint?
+    /// The cells shown.
+    let cells: [TimelineHoverBar.Cell]
+    /// The cells disabled, whose buttons are built again when they change.
+    let disabled: Set<TimelineHoverBar.Cell>
 }
 
 /// What a click at the pointer would reach.

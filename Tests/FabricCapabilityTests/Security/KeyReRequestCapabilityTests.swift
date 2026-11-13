@@ -74,6 +74,54 @@ struct KeyReRequestCapabilityTests {
             #expect(try app.shownMessages().filter { sent.contains($0.event) }.map(\.text) == bodies)
         }
     }
+
+    /// While the Mac asks the phone for the key of Bob's messages, each of them says so ("Asking your other devices for
+    /// this message's key…"), from the moment the request opens until two minutes after it went out; the phone never
+    /// answers the unverified Mac, so the messages then say again why they cannot be read, and the request stays sent,
+    /// so an answer that comes later is still taken.
+    @Test func theMessagesSayTheKeyIsAskedForUntilTheRequestGoesUnanswered() async throws {
+        try await SecurityPeers.run { scenario, peers in
+            // Arrange
+            let bob = try await peers.person(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let phone = try await peers.anotherDevice(of: alice, keyDelivery: true)
+            try await phone.publishIdentity()
+            let room = try await bob.createRoom(named: "History", encryption: .encrypted, members: [alice])
+            try await phone.sync()
+            try await bob.sync()
+            let event = try await bob.sendText("Before the Mac", to: room)
+            let app = try await scenario.launchApp()
+            _ = try await app.signIn(alice)
+            try await app.open(room)
+
+            // Act
+            try await app.settle("the message says its key is being asked for while the request waits to go out") {
+                if case .undecryptable(_, .askingOtherDevices(.sentBeforeThisDevice)) = (try? app.shownItem(event))?.content { true } else { false }
+            }
+            let waitingLabel = try app.rowView(of: event, in: .conversation).accessibilityLabel() ?? ""
+            try await app.server.timeline.advance(by: .seconds(11))
+            try await app.settle("the request sent", untilAsync: { await app.keyRequests().map(\.state) == [.sent] })
+            try await phone.sync()
+            let sentContent = try app.shownItem(event)?.content
+            try await app.server.timeline.advance(by: RequestKeyKind.answerWait + .seconds(1))
+            try await app.settle("the message says why it cannot be read again") {
+                if case .undecryptable(_, .sentBeforeThisDevice) = (try? app.shownItem(event))?.content { true } else { false }
+            }
+            let unansweredLabel = try app.rowView(of: event, in: .conversation).accessibilityLabel() ?? ""
+            let requests = await app.keyRequests()
+
+            // Assert
+            #expect(waitingLabel.contains("Asking your other devices for this message's key…"))
+            #expect(!waitingLabel.contains("Before the Mac"))
+            guard case .undecryptable(_, .askingOtherDevices(.sentBeforeThisDevice)) = sentContent else {
+                Issue.record("the sent request's message does not say its key is being asked for: \(String(describing: sentContent))")
+                return
+            }
+            #expect(unansweredLabel.contains("Sent before you signed in on this Mac"))
+            #expect(!unansweredLabel.contains("Asking your other devices"))
+            #expect(requests.map(\.state) == [.sent])
+        }
+    }
 }
 
 extension CapabilityApp {

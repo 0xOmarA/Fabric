@@ -60,9 +60,12 @@ package enum PreparedAttachmentThumbnail: Sendable, Equatable {
 
 extension StagedUpload {
     /// DC's record of a file the staging writer staged (CR-W12-60): its random leaf name, its size, the plaintext's MIME
-    /// type and its key. The one initialiser from FabricAPI's `StagedCiphertext`, so every preparer stages through one
-    /// writer and hands DC one shape.
-    package init(_ staged: StagedCiphertext, mimeType: MIMEType) throws(StagedNameError) {
+    /// type and its key. The one initialiser from staging output, and it takes only what `LocationGate` admitted, so
+    /// every preparer stages through one writer, every staged file is checked for a location before a send can carry it
+    /// (ES 1.5.7), and DC gets one shape. (`init(name:size:mimeType:encryption:)` rebuilds a record read back from the
+    /// store.)
+    package init(_ checked: CheckedCiphertext, mimeType: MIMEType) throws(StagedNameError) {
+        let staged = checked.staged
         try self.init(
             name: staged.file.url.lastPathComponent, size: Int64(clamping: staged.file.byteCount), mimeType: mimeType.rawValue,
             encryption: staged.encryption)

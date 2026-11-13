@@ -3,6 +3,7 @@ package import FabricCore
 internal import FabricNet
 internal import FabricNotify
 internal import FabricStore
+internal import FabricSync
 internal import os
 
 /// One process's runtime, the same code in both roles and in the test host (`ProcessRuntime(role:)`, backbone 1.1;
@@ -71,6 +72,14 @@ package actor ProcessRuntime {
     /// of the account set that commits after the first read of it and whose `accountsChanged` comes before the helper
     /// that follows the signals has started would otherwise be lost, and the account would get no ownership loop until
     /// the next change or safety pass (BB 2.5).
+    ///
+    /// Only what ownership needs first stands in front of the account loop, each a local step of a few milliseconds: the
+    /// subscriptions, the creation recovery (no account is acquired while a creation an earlier process left may still
+    /// be undone), the prefix sweep (it removes only notifications of accounts no process may own, before any owner
+    /// posts) and the permission read. The sweep of ended processes' decrypted files lists the whole temporary folder,
+    /// which takes seconds on a busy Mac with tens of thousands of entries; it runs beside the loop at background
+    /// priority, since it deletes only the folders of processes that no longer run, never this one's, and nothing waits
+    /// for it. Run in front, a sign-in during it left the new account unowned and its window waiting until it ended.
     package func run() async {
         let subscriptions = SignalSubscriptions(environment.signals)
         await recoverCreations()
@@ -83,6 +92,14 @@ package actor ProcessRuntime {
                     await helper.run()
                     return .helper
                 }
+            }
+            let (start, temporary) = (environment.plaintextSweep, environment.temporary)
+            group.addTask("process.plaintextSweep", priority: .background) {
+                await start.wait()
+                if !Task.isCancelled {
+                    Self.sweepPlaintext(temporary)
+                }
+                return .helper
             }
             var running: Set<AccountKey> = []
             var retry = AccountSetRetry()
@@ -110,6 +127,21 @@ package actor ProcessRuntime {
                 }
             }
             group.cancelAll()
+        }
+    }
+
+    /// Deletes the temporary plaintext folders of processes that no longer run, which a crash or a kill during an
+    /// upload into an unencrypted room left behind (DC 12.5).
+    private static func sweepPlaintext(_ root: TemporaryPlaintextRoot) {
+        let removed = root.sweepEnded()
+        if removed > 0 {
+            Log.ownership.notice("removed the temporary plaintext of \(removed, privacy: .public) processes that ended")
+        }
+        // The one listing of the temporary folder itself, for the `Fabric-<pid>` folders builds before `Fabric/<pid>/`
+        // left there; it must never run on a path a person waits on.
+        let legacy = root.sweepLegacy()
+        if legacy > 0 {
+            Log.ownership.notice("removed \(legacy, privacy: .public) temporary plaintext folders of older builds")
         }
     }
 

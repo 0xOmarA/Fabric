@@ -2,6 +2,7 @@ package import AppKit
 package import FabricPresentation
 package import FabricRichText
 package import FabricCore
+internal import FabricPlatform
 
 /// One composer (main, thread or edit; ES 1.8.6): the text view, its model, its draft, its autocomplete and its
 /// composing signals, tied together.
@@ -32,6 +33,13 @@ package final class ComposerController: NSObject {
     package weak var prompts: (any ComposerPrompting)?
     /// Hears composing signals.
     package weak var signalSink: (any ComposingSignalSink)?
+    /// New Message's starter, for a composer with no room yet (DESIGN.md 3.17.1): its send hands the first message and
+    /// the attachment chips to it instead of to a room.
+    package weak var starter: (any ConversationStarting)?
+    /// Called after a send of this composer went out (New Message closes its pane then and shows the conversation).
+    package var onSent: (() -> Void)?
+    /// Whether a conversation is being started from this composer: a second send waits for it.
+    var startingConversation = false
     /// The surface drawing the composer, told of every change it draws: the text, the mode, the notice, the chips.
     package weak var observer: (any ComposerStateObserving)?
     /// The window the composer is in, which places the autocomplete popup under the caret.
@@ -49,8 +57,9 @@ package final class ComposerController: NSObject {
     /// pasted images' bytes on each keystroke.
     package private(set) var attachmentsRevision = 0
 
-    /// Which draft this composer keeps.
-    package let draftKey: DraftKey
+    /// Which draft this composer keeps; none for New Message's composer before its conversation exists, which keeps its
+    /// text only while the pane shows.
+    package let draftKey: DraftKey?
     /// Where drafts are kept.
     let drafts: any DraftStoring
     /// The composer's tasks: sends, draft saves and loads, counted in its clock's activity whichever task built the
@@ -69,6 +78,8 @@ package final class ComposerController: NSObject {
     let suggestionSource: any AutocompleteSource
     /// Whether the autocomplete popup goes on screen, which an edit in place shares.
     let presentation: SurfacePresentation
+    /// Where the window's attention facts come from, which an edit in place shares.
+    private let attention: AttentionReading
     /// The emoji picker the box's or the edit's Emoji opened last, while it shows.
     package internal(set) var emojiPicker: EmojiPickerController?
     /// The message as it was loaded for editing, read back from the text view, which an unchanged edit leaves alone.
@@ -89,6 +100,12 @@ package final class ComposerController: NSObject {
     private let editors = NSHashTable<ComposerController>.weakObjects()
     /// Sends whose inbox write has not returned yet.
     var sendsInFlight = 0
+    /// Sends the person pressed while an earlier send of this composer was still being prepared or recorded, oldest
+    /// first: each holds what the box held at its press and goes once the one before it is recorded.
+    var queuedSends: [QueuedComposerSend] = []
+    /// The mode of the send last started or queued, which a press made before it is recorded does not repeat: a reply
+    /// or a thread started for one send is over once that send is pressed.
+    var lastSentMode: ComposerMode?
     /// Waiters for every send to settle.
     var settleWaiters: [TrackedResumer<Void, Never>] = []
 
@@ -101,8 +118,10 @@ package final class ComposerController: NSObject {
         tasks = ModelTasks(census: ResourceCensus(activity: configuration.time.activity))
         suggestionSource = configuration.suggestions
         presentation = configuration.presentation
+        attention = configuration.attention
         draftSaver = DraftSaveScheduler(clock: .continuous(of: configuration.time))
-        autocomplete = AutocompleteController(source: configuration.suggestions, presentation: configuration.presentation)
+        autocomplete = AutocompleteController(
+            source: configuration.suggestions, presentation: configuration.presentation, hidesWhileInactive: configuration.attention.hidesSurfacesWhileInactive)
         textView = ComposerTextView(typography: configuration.typography)
         super.init()
         textView.actions = self
@@ -154,7 +173,7 @@ package final class ComposerController: NSObject {
         let editor = ComposerController(
             configuration: ComposerConfiguration(
                 model: model.editor(of: message.event, mentions: message.mentions), draftKey: draftKey, drafts: UnsavedDrafts(),
-                suggestions: suggestionSource, typography: textView.typography, time: time, presentation: presentation))
+                suggestions: suggestionSource, typography: textView.typography, time: time, presentation: presentation, attention: attention))
         editor.prompts = prompts
         editor.window = window
         editor.beginEdit(of: message)
@@ -288,8 +307,11 @@ package final class ComposerController: NSObject {
 
     /// Delivers composing signals for the room.
     func deliver(_ signals: [ComposingSignal]) {
+        guard let room = model.room else {
+            return
+        }
         for signal in signals {
-            signalSink?.deliver(signal, in: model.room)
+            signalSink?.deliver(signal, in: room)
         }
     }
 }
@@ -358,7 +380,9 @@ extension ComposerController: ComposerTextViewActions {
             deliver(signals.ended(at: time.continuousNow))
         } else {
             deliver(signals.keystroke(at: time.continuousNow))
-            signalSink?.typed(in: model.room, by: self, stopsAt: signals.stopDeadline)
+            if let room = model.room {
+                signalSink?.typed(in: room, by: self, stopsAt: signals.stopDeadline)
+            }
         }
         scheduleDraftSave()
         stateChanged()

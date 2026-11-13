@@ -33,9 +33,6 @@ package protocol WindowPrompting: AnyObject {
     /// Asks on `window` whether to delete the message `preview` shows: Slack's "Delete message" modal (DESIGN.md C68).
     @discardableResult
     func confirmDelete(_ preview: MessagePreview, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt
-    /// Asks on `window` for the Matrix ID of the person to write to and calls `answer` once.
-    @discardableResult
-    func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) -> ShownPrompt
     /// Asks on `window` for a link's words, starting as `text`, and its address (the composer's Add Link) and calls
     /// `answer` once.
     @discardableResult
@@ -52,6 +49,24 @@ package protocol WindowPrompting: AnyObject {
     /// pressed; Escape and dismissal answer OK.
     @discardableResult
     func alert(_ alert: RestrictionAlert, on window: NSWindow?, answer: @escaping @MainActor (RestrictionAlertButton) -> Void) -> ShownPrompt
+    /// Asks on `window` for a day of `calendar` no later than `latest` (Jump to Date…) and calls `answer` once.
+    @discardableResult
+    func chooseDate(latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateAnswer) -> Void) -> ShownPrompt
+    /// Asks `question` on `window` with a field for an optional reason (Remove…, Ban…, Report…) and calls `answer` once
+    /// with the reason typed, empty for none.
+    @discardableResult
+    func askWithReason(_ question: Confirmation, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void) -> ShownPrompt
+    /// Asks `question` on `window` with `options` in a menu, `selected` chosen at first, and calls `answer` once.
+    @discardableResult
+    func chooseOption(
+        _ question: Confirmation, options: [String], selected: Int?, on window: NSWindow?, answer: @escaping @MainActor (OptionAnswer) -> Void
+    ) -> ShownPrompt
+    /// Asks `question` on `window` with one text field holding `initial` (`placeholder` while empty) and calls `answer`
+    /// once with the text.
+    @discardableResult
+    func askForText(
+        _ question: Confirmation, placeholder: String, initial: String, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void
+    ) -> ShownPrompt
 }
 
 /// A question or message a `WindowPrompting` shows, until it is answered or dismissed.
@@ -131,6 +146,39 @@ extension WindowPrompting {
         confirm(Confirmation(message: AppCopy.deleteQuestion, detail: AppCopy.deleteDetail, confirmTitle: AppCopy.deleteConfirm, destructive: true), on: window, answer: answer)
     }
 
+    /// Asks the question without a field (askers that draw none): no reason.
+    @discardableResult
+    package func askWithReason(_ question: Confirmation, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void) -> ShownPrompt {
+        confirm(question, on: window) { choice in
+            answer(choice == .confirmed ? .confirmed(reason: "") : .cancelled)
+        }
+    }
+
+    /// Chooses nothing (askers that draw no menu).
+    @discardableResult
+    package func chooseOption(
+        _ question: Confirmation, options: [String], selected: Int?, on window: NSWindow?, answer: @escaping @MainActor (OptionAnswer) -> Void
+    ) -> ShownPrompt {
+        answer(.cancelled)
+        return .gone
+    }
+
+    /// Asks nothing (askers that draw no field).
+    @discardableResult
+    package func askForText(
+        _ question: Confirmation, placeholder: String, initial: String, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void
+    ) -> ShownPrompt {
+        answer(.cancelled)
+        return .gone
+    }
+
+    /// Chooses no day (askers that draw no calendar).
+    @discardableResult
+    package func chooseDate(latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateAnswer) -> Void) -> ShownPrompt {
+        answer(.cancelled)
+        return .gone
+    }
+
     /// Chooses no conversation (askers that draw no chooser).
     @discardableResult
     package func chooseConversation(
@@ -196,11 +244,27 @@ nonisolated package enum ConversationAnswer: Sendable, Equatable {
     case cancelled
 }
 
-/// The person File › New Message writes to.
-nonisolated package enum PersonAnswer: Sendable, Equatable {
-    /// This user.
-    case person(UserId)
-    /// The user cancelled.
+/// The answer to a question asked with a reason field.
+nonisolated package enum ReasonAnswer: Sendable, Equatable {
+    /// Confirmed, with the reason typed (empty for none).
+    case confirmed(reason: String)
+    /// Cancelled.
+    case cancelled
+}
+
+/// The option chosen in a menu question.
+nonisolated package enum OptionAnswer: Sendable, Equatable {
+    /// The option at this index.
+    case chosen(Int)
+    /// Cancelled.
+    case cancelled
+}
+
+/// The day Jump to Date… opens the conversation at.
+nonisolated package enum DateAnswer: Sendable, Equatable {
+    /// A moment of this day.
+    case chosen(Date)
+    /// The user chose none.
     case cancelled
 }
 
@@ -277,7 +341,7 @@ package final class SheetPrompts: WindowPrompting {
     /// Begins `sheet` on `window` through the window's sheets, its presses ending it there, once the window is brought
     /// forward where it must be (`PromptWindows.bringForward(toAskOn:)`); `ended` hears the response once. The prompt it
     /// returns ends the sheet as Cancel does when dismissed.
-    private func begin(_ sheet: PromptSheet, on window: NSWindow, ended: @escaping @MainActor (NSApplication.ModalResponse) -> Void) -> ShownPrompt {
+    func begin(_ sheet: PromptSheet, on window: NSWindow, ended: @escaping @MainActor (NSApplication.ModalResponse) -> Void) -> ShownPrompt {
         windows.bringForward(toAskOn: window)
         let holder = sheets.holder(of: window)
         let sheetWindow = sheet.window
@@ -429,38 +493,6 @@ package final class SheetPrompts: WindowPrompting {
         _ = sheet.view
         return begin(sheet, on: window) { _ in }
     }
-
-    /// A sheet with one field for the Matrix ID; text that is not a Matrix ID keeps the sheet open and asks again in its
-    /// detail, and dismissing the prompt takes the sheet down.
-    @discardableResult
-    package func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) -> ShownPrompt {
-        guard let window else {
-            answer(.cancelled)
-            return .gone
-        }
-        let field = FormTextBox(placeholder: AppCopy.newMessagePlaceholder)
-        let sheet = PromptSheet(
-            question: PromptQuestion(title: AppCopy.newMessageQuestion, detail: AppCopy.newMessageDetail, confirm: AppCopy.newMessageConfirm, cancel: AppCopy.cancel),
-            field: field)
-        _ = sheet.view
-        sheet.confirms = { sheet in
-            guard case .person = PersonEntry.read(field.field.stringValue) else {
-                sheet.showDetail(AppCopy.newMessageInvalid)
-                return false
-            }
-            return true
-        }
-        field.onReturn = { [weak sheet] in
-            sheet?.confirmButton?.performClick(nil)
-        }
-        return begin(sheet, on: window) { response in
-            guard response == .alertFirstButtonReturn, case .person(let user) = PersonEntry.read(field.field.stringValue) else {
-                answer(.cancelled)
-                return
-            }
-            answer(.person(user))
-        }
-    }
 }
 
 /// The composer's Add Link as Slack asks it.
@@ -500,25 +532,6 @@ extension SheetPrompts {
             answer(.link(url, text: words.field.stringValue))
         }
     }
-}
-
-/// Reads what the user typed as the person of New Message.
-nonisolated package enum PersonEntry {
-    /// The Matrix ID in `text` (surrounding spaces ignored), or that it is not one.
-    package static func read(_ text: String) -> PersonEntryReading {
-        guard let user = try? UserId(text.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-            return .notAMatrixID
-        }
-        return .person(user)
-    }
-}
-
-/// What the typed text of New Message names.
-nonisolated package enum PersonEntryReading: Sendable, Equatable {
-    /// This user.
-    case person(UserId)
-    /// The text is not a Matrix ID; the sheet asks again.
-    case notAMatrixID
 }
 
 /// The prompt of a picker or modal that answers later, filled in once it is made.

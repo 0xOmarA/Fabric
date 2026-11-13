@@ -9,8 +9,8 @@ internal import FabricSync
 package import FabricTextLayout
 
 /// What follows the viewport (ES 1.8.5, 1.8.12): the visible rows reported to the attention publisher, history asked
-/// for near the window's ends, the lines of the rows about to be drawn, media interest, and announcements of new
-/// messages.
+/// for near the window's ends, the lines of the rows about to be drawn, media interest, announcements of new messages,
+/// and the underline of the link under a pointer the rows moved under.
 extension TimelineViewController {
     /// The viewport moved or the rows changed under it.
     func viewportChanged() {
@@ -20,6 +20,7 @@ extension TimelineViewController {
         prepareVisibleText()
         environment.media?.viewportChanged(frames: rowFrames(in: mediaRange), viewport: scrollView.contentView.documentVisibleRect)
         followPreviews()
+        followLinkUnderPointer()
     }
 
     /// Asks for the link previews of the messages near the viewport, in the shown room's encryption and for the shown
@@ -211,8 +212,8 @@ extension TimelineViewController: TimelineRowHandling {
                 return
             }
             model.showFromUnverifiedDevice(event)
-        case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .tryAgain, .sendAsFile, .learnMore,
-            .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .openEncryptionSettings, .saveToFile, .cancelUpload:
+        case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .tryAgain, .sendAsFile, .learnMore,
+            .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .openEncryptionSettings, .saveToFile, .cancelUpload, .dismissNotice, .open:
             environment.actions.perform(action, on: item, in: model.key)
         }
     }

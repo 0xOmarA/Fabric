@@ -26,8 +26,9 @@ package enum ImageRewriter {
     static func write(
         _ way: PictureWrite, of source: CGImageSource, type: String, into sink: EncryptingSink
     ) throws(AttachmentPreparationFailure) -> Bool {
-        guard let consumer = CipherDataIsland.consumer(sink),
-            let destination = CGImageDestinationCreateWithDataConsumer(consumer, type as CFString, 1, nil)
+        let frames = max(CGImageSourceGetCount(source), 1)
+        guard way == .reencoded || frames == 1, let consumer = CipherDataIsland.consumer(sink),
+            let destination = CGImageDestinationCreateWithDataConsumer(consumer, type as CFString, frames, nil)
         else {
             return false
         }
@@ -50,13 +51,24 @@ package enum ImageRewriter {
                 [kCGImageDestinationLossyCompressionQuality: reencodeQuality] as CFDictionary)
             written = CGImageDestinationFinalize(destination)
         case .reencoded:
-            guard let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
-                return false
+            let animation = Animation.of(type)
+            if let animation, let loops = Animation.loopCount(of: source) {
+                CGImageDestinationSetProperties(destination, [animation.dictionary: [animation.loopCount: loops]] as CFDictionary)
             }
-            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
-            let orientation = (properties?[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1
-            let options: [CFString: Any] = [kCGImagePropertyOrientation: orientation, kCGImageDestinationLossyCompressionQuality: reencodeQuality]
-            CGImageDestinationAddImage(destination, image, options as CFDictionary)
+            for index in 0..<frames {
+                guard let image = CGImageSourceCreateImageAtIndex(source, index, nil) else {
+                    return false
+                }
+                let properties = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any]
+                var options: [CFString: Any] = [
+                    kCGImagePropertyOrientation: (properties?[kCGImagePropertyOrientation] as? NSNumber)?.intValue ?? 1,
+                    kCGImageDestinationLossyCompressionQuality: reencodeQuality,
+                ]
+                if let animation, let delay = Animation.delay(in: properties) {
+                    options[animation.dictionary] = [animation.delay: delay, animation.unclampedDelay: delay]
+                }
+                CGImageDestinationAddImage(destination, image, options as CFDictionary)
+            }
             written = CGImageDestinationFinalize(destination)
         }
         try finished(sink)
@@ -178,7 +190,8 @@ package enum PictureWrite: Sendable, Equatable, CustomStringConvertible {
     case strippedContainer
     /// The pixels re-encoded with the metadata without its location properties.
     case reencodedKeepingMetadata
-    /// The pixels re-encoded with no metadata but the orientation: the way known to drop every location.
+    /// The pixels re-encoded with no metadata but the orientation (every frame, with its delay and the loop count, for a
+    /// picture of several): the way known to drop every location.
     case reencoded
 
     /// Whether this way decodes and encodes the pixels, which the preparation budget must allow.
@@ -215,8 +228,75 @@ package struct PictureWrites: Sendable, Equatable {
     }
 
     /// The app's ways: a still picture is copied losslessly by ImageIO, then by hand without its metadata, then
-    /// re-encoded keeping its other metadata, then re-encoded with none; a picture of several frames is sent as it is
-    /// only when it carries no location.
+    /// re-encoded keeping its other metadata, then re-encoded with none; a picture of several frames (an animation, a
+    /// multi-page TIFF) is sent as it is when it carries no location, else rewritten by hand without its metadata (GIF,
+    /// PNG, WebP: every frame and its timing byte for byte), else every frame re-encoded with its delay and the loop
+    /// count, so an animation stays an animation.
     package static let standard = PictureWrites(
-        still: [.lossless, .strippedContainer, .reencodedKeepingMetadata, .reencoded], frames: [.original])
+        still: [.lossless, .strippedContainer, .reencodedKeepingMetadata, .reencoded], frames: [.original, .strippedContainer, .reencoded])
+}
+
+/// The animation properties of the formats ImageIO writes as animations, so a re-encode keeps each frame's delay and the
+/// loop count.
+struct Animation {
+    /// The format's property dictionary.
+    let dictionary: CFString
+    /// Its frame delay.
+    let delay: CFString
+    /// Its frame delay not clamped to a minimum.
+    let unclampedDelay: CFString
+    /// Its loop count.
+    let loopCount: CFString
+
+    /// Every format's animation properties.
+    static var all: [Animation] {
+        [
+        Animation(
+            dictionary: kCGImagePropertyGIFDictionary, delay: kCGImagePropertyGIFDelayTime, unclampedDelay: kCGImagePropertyGIFUnclampedDelayTime,
+            loopCount: kCGImagePropertyGIFLoopCount),
+        Animation(
+            dictionary: kCGImagePropertyPNGDictionary, delay: kCGImagePropertyAPNGDelayTime, unclampedDelay: kCGImagePropertyAPNGUnclampedDelayTime,
+            loopCount: kCGImagePropertyAPNGLoopCount),
+        Animation(
+            dictionary: kCGImagePropertyWebPDictionary, delay: kCGImagePropertyWebPDelayTime,
+            unclampedDelay: kCGImagePropertyWebPUnclampedDelayTime, loopCount: kCGImagePropertyWebPLoopCount),
+        Animation(
+            dictionary: kCGImagePropertyHEICSDictionary, delay: kCGImagePropertyHEICSDelayTime,
+            unclampedDelay: kCGImagePropertyHEICSUnclampedDelayTime, loopCount: kCGImagePropertyHEICSLoopCount),
+        ]
+    }
+
+    /// The animation properties of a file of `type` (GIF, PNG, WebP, HEIC sequence), or nil for a type that does not
+    /// animate (a multi-page TIFF).
+    static func of(_ type: String) -> Animation? {
+        guard let uniform = UTType(type) else {
+            return nil
+        }
+        let formats: [(UTType, Int)] = [(.gif, 0), (.png, 1), (.webP, 2), (.heics, 3)]
+        return formats.first { uniform.conforms(to: $0.0) }.map { all[$0.1] }
+    }
+
+    /// A frame's delay in seconds, from whichever format's dictionary holds it, the unclamped one first.
+    static func delay(in properties: [CFString: Any]?) -> Double? {
+        for animation in all {
+            guard let values = properties?[animation.dictionary] as? [CFString: Any] else {
+                continue
+            }
+            if let delay = (values[animation.unclampedDelay] as? NSNumber)?.doubleValue ?? (values[animation.delay] as? NSNumber)?.doubleValue {
+                return delay
+            }
+        }
+        return nil
+    }
+
+    /// The loop count `source` states, from whichever format's dictionary holds it.
+    static func loopCount(of source: CGImageSource) -> Int? {
+        let properties = CGImageSourceCopyProperties(source, nil) as? [CFString: Any]
+        for animation in all {
+            if let values = properties?[animation.dictionary] as? [CFString: Any], let loops = (values[animation.loopCount] as? NSNumber)?.intValue {
+                return loops
+            }
+        }
+        return nil
+    }
 }

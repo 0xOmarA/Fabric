@@ -114,7 +114,7 @@ package final class AccountUIScope {
     }
 
     /// Shows `controller`'s window for the account (on screen in the running app, placed first on the display the run
-    /// asks for) and registers it: at the departure it closes, with any sheet on it, and `closed` runs. Nil once the
+    /// asks for; off screen placed there too, never shown) and registers it: at the departure it closes, with any sheet on it, and `closed` runs. Nil once the
     /// account left: nothing shows.
     @discardableResult
     package func open(
@@ -132,6 +132,10 @@ package final class AccountUIScope {
         }
         if case .onScreen = presentation {
             screen.showWindow(controller)
+        } else if let window = controller.window {
+            // Off screen it is placed all the same: its fields still take text, and what the system attaches to the
+            // window for them (the text input bubble) opens where AppKit believes the window is.
+            screen.place(window)
         }
         return entry
     }
@@ -148,8 +152,8 @@ package final class AccountUIScope {
         }
     }
 
-    /// Puts `window` in the middle of the screen (moved onto the display the run asks for) and in front for the account
-    /// (the verification window) and registers it: at the departure it closes, with any sheet on it, and `closed` runs.
+    /// Puts `window` in the middle of the screen (moved onto the display the run asks for, also off screen) and in front
+    /// for the account (the verification window) and registers it: at the departure it closes, with any sheet on it, and `closed` runs.
     /// Nil once the account left.
     @discardableResult
     package func open(_ window: NSWindow, as kind: AccountPresentationKind, closed: @escaping @MainActor () -> Void = {}) -> AccountPresentation? {
@@ -163,8 +167,8 @@ package final class AccountUIScope {
             }
             closed()
         }
+        screen.placeCentred(window)
         if case .onScreen = presentation {
-            screen.placeCentred(window)
             window.makeKeyAndOrderFront(nil)
         }
         return entry
@@ -177,7 +181,7 @@ package final class AccountUIScope {
     /// read, and the window may have been closed meanwhile. Nil once the account left.
     @discardableResult
     package func attach(
-        _ sheet: NSWindow, to parent: NSWindow?, as kind: AccountPresentationKind, ended: @escaping @MainActor () -> Void
+        _ sheet: SheetWindow, to parent: NSWindow?, as kind: AccountPresentationKind, ended: @escaping @MainActor () -> Void
     ) -> AccountPresentation? {
         guard isLive else {
             refuse(kind)
@@ -316,10 +320,41 @@ package final class AccountUIScope {
         }
     }
 
-    /// Asks on `window` for the person to write to for the account; as `confirm`.
-    package func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) {
+    /// Asks `question` with a reason field on `window` for the account (Remove…, Ban…, Report…); as `confirm`.
+    package func askWithReason(_ question: Confirmation, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void) {
         ask(.question) { [prompts] answered in
-            prompts.askForPerson(on: window) { choice in
+            prompts.askWithReason(question, on: window) { choice in
+                answered { answer(choice) }
+            }
+        }
+    }
+
+    /// Asks `question` with `options` in a menu on `window` for the account (Room Settings' Permissions); as `confirm`.
+    package func chooseOption(
+        _ question: Confirmation, options: [String], selected: Int?, on window: NSWindow?, answer: @escaping @MainActor (OptionAnswer) -> Void
+    ) {
+        ask(.question) { [prompts] answered in
+            prompts.chooseOption(question, options: options, selected: selected, on: window) { choice in
+                answered { answer(choice) }
+            }
+        }
+    }
+
+    /// Asks `question` with one text field on `window` for the account (a room address); as `confirm`.
+    package func askForText(
+        _ question: Confirmation, placeholder: String, initial: String, on window: NSWindow?, answer: @escaping @MainActor (ReasonAnswer) -> Void
+    ) {
+        ask(.question) { [prompts] answered in
+            prompts.askForText(question, placeholder: placeholder, initial: initial, on: window) { choice in
+                answered { answer(choice) }
+            }
+        }
+    }
+
+    /// Asks on `window` for the day to jump to for the account (Jump to Date…); as `confirm`.
+    package func chooseDate(latest: Date, calendar: Calendar, on window: NSWindow?, answer: @escaping @MainActor (DateAnswer) -> Void) {
+        ask(.question) { [prompts] answered in
+            prompts.chooseDate(latest: latest, calendar: calendar, on: window) { choice in
                 answered { answer(choice) }
             }
         }
@@ -348,6 +383,8 @@ package final class AccountUIScope {
         let prompt = show { [weak self] deliver in
             entry.end()
             guard self?.isLive == true else {
+                // Never quietly: an answer the person gave that is not acted on leaves a line in the log.
+                Log.ui.notice("an answer the person gave arrived after its account left; not acted on")
                 return
             }
             deliver()
@@ -380,6 +417,31 @@ package final class AccountUIScope {
             entry.takeDown()
         }
     }
+
+    /// The app is about to quit (DESIGN.md 3.30.4; `FabricApplication`): what the account shows on or over the main window
+    /// that loses nothing when it goes (the first-run pages with their wait for another device, the details sheet, an
+    /// informing message, an open menu, a profile card, the composers' suggestions) is taken down, newest first, as the
+    /// departure takes it down; with `everything` also what holds work (a form, a question), once the person chose to
+    /// quit over it or the session ends. The verification sheet is not taken down here: the window closes it through its
+    /// own close first (`MainWindowController.clearForQuit(everything:)`), which cancels its flow at the other device. Its
+    /// windows of their own stay (View Source, galleries, the media viewers, the call surfaces, Settings' panes and the
+    /// profile panel), and the scope stays live, so the quit question
+    /// registers with it and an answer of Cancel leaves the account as it was otherwise.
+    package func closeForQuit(everything: Bool) {
+        let kinds = everything ? Self.losesNothingAtQuit.union(Self.holdsWorkAtQuit) : Self.losesNothingAtQuit
+        let closing = entries.filter { kinds.contains($0.value.kind) }.sorted { $0.key > $1.key }
+        for (number, entry) in closing {
+            entries[number] = nil
+            entry.takeDown()
+        }
+    }
+
+    /// What a quit takes down without asking.
+    private static let losesNothingAtQuit: Set<AccountPresentationKind> = [
+        .firstRun, .detailsSheet, .message, .menu, .profileCard, .composerSuggestions,
+    ]
+    /// What a quit takes down only once the person chose to quit over it, or the session ends.
+    private static let holdsWorkAtQuit: Set<AccountPresentationKind> = [.form, .question]
 
     // MARK: Bookkeeping
 

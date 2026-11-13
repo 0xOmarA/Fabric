@@ -172,6 +172,11 @@ final class StateRecorder: Sendable {
         states.withLock { $0.last }
     }
 
+    /// Every state delivered so far, oldest first.
+    var all: [MediaFetchState] {
+        states.withLock { $0 }
+    }
+
     /// Ends the recording and waits for its task.
     func stop() async {
         let task = loop.withLock { $0 }

@@ -121,7 +121,6 @@ nonisolated package enum MenuLayout {
             .separator,
             .item(.fabric(.menuThreads, .showThreads, nil, trace: .feature("Threads and the thread list"))),
             .separator,
-            .item(.fabric(.menuShowTimes, .toggleShowTimes, nil, trace: .feature("Message times"))),
             .item(.fabric(.menuShowJoinsAndLeaves, .toggleJoinsAndLeaves, nil, trace: .feature("System lines for membership changes"))),
             .separator,
             .item(.fabric(.menuBigger, .makeTextBigger, MenuKeyEquivalent("+", [.command]), trace: .feature("Message text size"))),

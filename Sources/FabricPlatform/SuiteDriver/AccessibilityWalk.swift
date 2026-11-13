@@ -226,6 +226,12 @@ package struct AccessibilityElement {
         return Self.elements(legacy("AXChildren")).filter { !$0.role.isEmpty }
     }
 
+    /// What `accessibilityChildren()` alone gives, with no fallback: the list a SwiftUI hosting view leaves empty until
+    /// SwiftUI has built its tree.
+    package var declaredChildren: [Any] {
+        sent.axChildren?() ?? nil ?? []
+    }
+
     /// The elements a client gets for `children`: each accessibility element with a role, and in place of one that is
     /// not an element, its own children, read by the same rule.
     static func unignored(_ children: [Any]?) -> [AccessibilityElement] {

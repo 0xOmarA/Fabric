@@ -4,7 +4,9 @@ internal import FabricSQLite
 /// The validated set of schema modules a build registers for one file (backbone 3.8, DC 2.6).
 ///
 /// Validation makes a malformed module list a startup failure instead of a half-migrated file: identifiers
-/// are unique, and every module's steps lead from version 1 to its `currentVersion` one version at a time.
+/// are unique, every module's steps lead from version 1 to its `currentVersion` one version at a time, and every
+/// module its `requires` names is registered before it, by identifier (so a test's stand-in under the same identifier
+/// satisfies it).
 package struct SchemaModuleSet: Sendable {
     /// The modules, in registration order (creation order for a new file).
     let modules: [any SchemaModule.Type]
@@ -13,6 +15,9 @@ package struct SchemaModuleSet: Sendable {
     package init(_ modules: [any SchemaModule.Type]) throws(SchemaModuleSetError) {
         var seen: Set<SchemaModuleID> = []
         for module in modules {
+            if let missing = module.requires.first(where: { !seen.contains($0) }) {
+                throw .requiredModuleMissing(module.id, requires: missing)
+            }
             guard seen.insert(module.id).inserted else {
                 throw .duplicateModule(module.id)
             }
@@ -278,4 +283,6 @@ package enum SchemaModuleSetError: Error, Sendable, Equatable {
     case stepsDoNotReachCurrentVersion(SchemaModuleID)
     /// The step at `position` does not start from version `position + 1`.
     case stepOutOfOrder(SchemaModuleID, position: Int)
+    /// The module needs `requires`, which is not registered before it.
+    case requiredModuleMissing(SchemaModuleID, requires: SchemaModuleID)
 }

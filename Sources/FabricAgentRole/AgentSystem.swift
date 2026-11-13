@@ -122,7 +122,7 @@ package struct AgentSystem: Sendable {
             responses: PresenterResponses(presenter: presenter), platformSignals: DistributedProcessSignals(namespace: options.signalNamespace), systemEvents: WorkspaceSystemEvents(),
             episodes: .production(appVersion: appVersion, keychain: keychain),
             registration: options.agentJob.registration(bundle: bundle, environment: ProcessInfo.processInfo.environment),
-            launcher: ApplicationLauncher(time: options.time), access: AgentAccessEndpoint(listener: listener) { listener.start() },
+            launcher: ApplicationLauncher(time: options.time, handsOver: .none), access: AgentAccessEndpoint(listener: listener) { listener.start() },
             exit: ImmediateProcessExit(), logs: OSLogExporter())
     }
 }

@@ -45,6 +45,8 @@ nonisolated package enum SessionsCopy {
     package static let useManageAccount = "To sign out this device, use Manage Account… in Account information."
     /// Under the list on an OAuth server without an account page.
     package static let serverSignsOutNoDevices = "Your server doesn't let apps sign out other devices."
+    /// The server took a sign-out but its device list still names the session.
+    package static let stillListed = "Your server accepted the sign-out but still lists the session. It may take a moment to go; look again later."
 
     /// The title of the account page's link for `action`.
     package static func pageLink(_ action: DevicePageAction) -> String {
@@ -72,6 +74,7 @@ nonisolated package enum SessionsCopy {
         case .needsFullAccount(let action): GuestCopy.needsFullAccount(action)
         case .signOutNotOffered(.unavailable(.noAccountManagementPage)): serverSignsOutNoDevices
         case .signOutNotOffered: useManageAccount
+        case .stillListed: stillListed
         }
     }
 }

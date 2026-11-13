@@ -187,6 +187,33 @@ struct RestrictionSurfaceCompositionTests {
         #expect(outcome == .failed(.accountRestricted(.suspended)))
     }
 
+    /// A device sign-out the server accepts while its `GET /devices` keeps listing the device (a slow server, a proxy
+    /// serving a cached list) is sent once, never again however long the list lags, and the sessions pane says the
+    /// server still lists the session.
+    @Test func signOutOfADeviceTheServerKeepsListingIsSentOnceAndSaysSo() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        await open.waitUntilOwned()
+        let transport = open.scene.transport
+        transport.answer(.post, Self.deleteDevicesPath, status: 200, body: "{}")
+        transport.answer(.get, SettingsCompositionTests.authMetadataPath, status: 404, body: SettingsCompositionTests.noOAuth)
+        transport.answer(
+            .get, "/_matrix/client/v3/devices", status: 200, body: #"{"devices":[{"device_id":"APPROLEDEV"},{"device_id":"\#(Self.oldDevice.rawValue)"}]}"#)
+        let sessions = try Self.deviceSessions(open)
+
+        // Act
+        let outcome = await open.scene.settled { await sessions.signOut([Self.oldDevice], responder: LateSheet()) }
+        let ended = await open.scene.rest()
+        let deletions = transport.count(.post, Self.deleteDevicesPath)
+        await open.close()
+
+        // Assert
+        #expect(outcome == .stillListed)
+        #expect(ended == .resting)
+        #expect(deletions == 1)
+        #expect(SessionsCopy.notice(.stillListed) == SessionsCopy.stillListed)
+    }
+
     /// After a device sign-out the server refused for a suspension, the refused operation no longer heads the
     /// account-security lane: no `account.deleteDevices` intent is left, and the next operation (a rename) runs and
     /// succeeds instead of waiting behind it.

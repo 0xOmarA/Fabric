@@ -70,6 +70,16 @@ package enum AttentionReading: Sendable {
         }
     }
 
+    /// Whether a surface the app shows over its window while someone types (the composer's suggestion list) hides while
+    /// the app is not the active one, as AppKit hides it in every running app; not while a test copy's stand-in attends,
+    /// which reads the app as active although a test copy is never made active.
+    package var hidesSurfacesWhileInactive: Bool {
+        switch self {
+        case .observed: true
+        case .standIn(let standIn): standIn.attendance != .attended
+        }
+    }
+
     /// The system-wide input idle source the runtime, the receipt gate and presence read: `observed`, or the stand-in.
     package func inputIdle(observed: any InputIdleSource) -> any InputIdleSource {
         switch self {

@@ -31,6 +31,21 @@ package enum SheetText {
         capped(escaped(text), limit: pathLimit)
     }
 
+    /// The most characters of a path in a list row.
+    package static let shortPathLimit = 48
+
+    /// A path in a list row (agent access 16: the apps list tells two unsigned programs apart by where they live):
+    /// escaped, the home folder written `~`, and capped at `shortPathLimit` characters, cut in the middle so the file
+    /// name stays.
+    package static func shortPath(_ text: String, home: String) -> String {
+        var shown = escaped(text)
+        let folder = home.hasSuffix("/") ? String(home.dropLast()) : home
+        if !folder.isEmpty, shown == folder || shown.hasPrefix(folder + "/") {
+            shown = "~" + shown.dropFirst(folder.count)
+        }
+        return capped(shown, limit: shortPathLimit)
+    }
+
     /// `text` without bidirectional controls and with every other control shown as an escape.
     static func escaped(_ text: String) -> String {
         var result = ""

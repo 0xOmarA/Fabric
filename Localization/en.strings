@@ -327,58 +327,17 @@
 /* Settings › Agents: the activity sheet's conversation of a row that involved none. */
 "agentsNoConversation" = "None";
 
-/* Agent activity: listing the accounts. */
-"agentsToolListAccounts" = "List accounts";
-
-/* Agent activity: listing the conversations. */
-"agentsToolListConversations" = "List conversations";
-
-/* Agent activity: looking at one conversation. */
-"agentsToolGetConversation" = "Look at a conversation";
-
-/* Agent activity: reading messages. */
-"agentsToolReadMessages" = "Read messages";
-
-/* Agent activity: waiting for new events. */
-"agentsToolWaitForEvents" = "Wait for new events";
-
-/* Agent activity: sending a message. */
-"agentsToolSendMessage" = "Send a message";
-
-/* Agent activity: searching for people. */
-"agentsToolSearchPeople" = "Search people";
-
-/* Agent activity: messaging a person. */
-"agentsToolMessagePerson" = "Message a person";
-
-/* Agent activity: searching public rooms. */
-"agentsToolSearchPublicRooms" = "Search public rooms";
-
-/* Agent activity: joining a conversation. */
-"agentsToolJoinConversation" = "Join a conversation";
-
-/* Agent activity: answering an invitation. */
-"agentsToolRespondToInvite" = "Answer an invitation";
-
-/* Agent activity: reading the user's own profile. */
-"agentsToolGetMyProfile" = "Read your profile";
-
-/* Agent activity: changing the user's display name. */
-"agentsToolSetDisplayName" = "Change your display name";
-
-/* Agent activity: renaming a conversation. */
-"agentsToolRenameConversation" = "Rename a conversation";
-
-/* Agent activity: checking an earlier request. */
-"agentsToolGetOperation" = "Check a request";
-
-/* Agent activity: withdrawing an earlier request. */
-"agentsToolCancelOperation" = "Withdraw a request";
-
 /* Agent activity: events pushed into the app's session. */
 "agentsToolPush" = "Push events";
 
+/* Agent activity: a read of a resource that does not exist (a URI Fabric does not offer). */
+"agentsToolReadResource" = "Read a resource";
+
+/* Agent activity: events pushed into the app's session with the names and message text of the people who wrote them. */
+"agentsToolPushWithText" = "Push events with names and text";
+
 /* Agent activity: a tool this build has no words for, named by its catalog name. */
+/* Agent activity: a tool the published catalog summary does not list (an older build's tool, or no summary yet), named by its catalog name. */
 /* @args tool:text */
 "agentsToolOther" = "Use %1$@";
 
@@ -426,9 +385,12 @@
 /* Agent activity result: the action waits for the user. */
 "agentsResultWaiting" = "Waiting for you";
 
-/* Agent activity result: the action failed, with Fabric's error code. */
-/* @args code:text */
-"agentsResultFailed" = "Failed (%1$@)";
+/* Agent activity result: the action failed, with what happened in plain words (an agentsReason string). */
+/* @args reason:text */
+"agentsResultFailed" = "Failed: %1$@";
+
+/* Agent activity result: the action failed for a reason this build has no words for. */
+"agentsResultFailedPlain" = "Failed";
 
 /* Agent activity result: refused because the app is not approved. */
 "agentsResultNotApproved" = "Refused: not approved";
@@ -442,9 +404,114 @@
 /* Agent activity result: refused because the app asked too often. */
 "agentsResultRateLimited" = "Refused: too many requests";
 
-/* Agent activity result: refused for another reason, with Fabric's error code. */
-/* @args code:text */
-"agentsResultRefused" = "Refused (%1$@)";
+/* Agent activity result: refused for another reason, with what happened in plain words (an agentsReason string). */
+/* @args reason:text */
+"agentsResultRefused" = "Refused: %1$@";
+
+/* Agent activity result: refused for a reason this build has no words for. */
+"agentsResultRefusedPlain" = "Refused";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error invalid_argument). */
+"agentsReasonInvalidArgument" = "the request was not valid";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error account_required). */
+"agentsReasonAccountRequired" = "it did not say which account";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error account_not_found). */
+"agentsReasonAccountNotFound" = "no such account";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error account_unavailable). */
+"agentsReasonAccountUnavailable" = "the account could not be used";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error conversation_not_found). */
+"agentsReasonConversationNotFound" = "no such conversation";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error not_in_conversation). */
+"agentsReasonNotInConversation" = "not in that conversation";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error event_not_found). */
+"agentsReasonEventNotFound" = "no such message";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error person_not_found). */
+"agentsReasonPersonNotFound" = "no such person";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error person_blocked). */
+"agentsReasonPersonBlocked" = "that person is ignored";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error encrypted_conversations_excluded). */
+"agentsReasonEncryptedExcluded" = "encrypted conversations are left out";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error no_pending_invite). */
+"agentsReasonNoPendingInvite" = "no invitation to answer";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error operation_not_found). */
+"agentsReasonOperationNotFound" = "no such request";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error not_supported). */
+"agentsReasonNotSupported" = "the server does not support it";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error needs_full_account). */
+"agentsReasonNeedsFullAccount" = "it needs a full account";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error facts_unknown). */
+"agentsReasonFactsUnknown" = "what the server supports is not known yet";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error not_permitted_in_conversation). */
+"agentsReasonNotPermittedInConversation" = "not allowed in that conversation";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error client_unidentifiable). */
+"agentsReasonClientUnidentifiable" = "the app could not be identified";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error cursor_invalid). */
+"agentsReasonCursorInvalid" = "the place it gave to read from was not valid";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error cursor_expired). */
+"agentsReasonCursorExpired" = "the place it gave to read from has expired";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error waiting_for_owner). */
+"agentsReasonWaitingForOwner" = "Fabric was not ready yet";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error server_unreachable). */
+"agentsReasonServerUnreachable" = "the server could not be reached";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error server_refused). */
+"agentsReasonServerRefused" = "the server refused it";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error request_id_conflict). */
+"agentsReasonRequestIdConflict" = "it reused a request's ID";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error not_cancellable). */
+"agentsReasonNotCancellable" = "it could no longer be withdrawn";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error confirmation_required). */
+"agentsReasonConfirmationRequired" = "it needed your answer first";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error confirmation_declined). */
+"agentsReasonConfirmationDeclined" = "you declined it";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error too_large). */
+"agentsReasonTooLarge" = "it was too large";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error file_not_allowed). */
+"agentsReasonFileNotAllowed" = "the file is in a place apps may not read";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error file_unreadable). */
+"agentsReasonFileUnreadable" = "the file could not be read";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error file_not_prepared). */
+"agentsReasonFileNotPrepared" = "the file was not ready";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error result_too_large). */
+"agentsReasonResultTooLarge" = "the answer was too large";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error fabric_restarted). */
+"agentsReasonFabricRestarted" = "Fabric restarted";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error internal_fault). */
+"agentsReasonInternalFault" = "something went wrong in Fabric";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error resource_not_found). */
+"agentsReasonResourceNotFound" = "no such resource";
 
 /* Agent activity result: an action recorded as a count, with how many times it happened. */
 /* @args count:int */
@@ -1139,6 +1206,22 @@
 /* View menu item that shows only conversations with one person. */
 "menuPeopleFilter" = "People";
 
+/* The Mentions view's header in the list pane (DESIGN.md 3.5.6). */
+"mentionsHeader" = "Mentions";
+
+/* The Mentions view's empty state title (DESIGN.md 3.5.6). */
+"mentionsEmptyTitle" = "No Mentions";
+
+/* The Mentions view's empty state line (DESIGN.md 3.5.6). */
+"mentionsEmptyLine" = "Messages that mention you appear here.";
+
+/* VoiceOver's name for the Mentions view's list. */
+"mentionsListLabel" = "Mentions";
+
+/* A Mentions row's context line: the conversation's name and the message's time. */
+/* @args room:text, time:text */
+"mentionsContext" = "%1$@ · %2$@";
+
 /* View menu item that shows the list of mentions. */
 "menuMentionsFilter" = "Mentions";
 /* View menu item that shows each message's time in the transcript. */
@@ -1206,6 +1289,294 @@
 
 /* Conversation menu item that asks for a date and shows the conversation there. */
 "menuJumpToDate" = "Jump to Date…";
+
+/* Last item of a Tags submenu: asks for a new tag's name and tags the conversation with it. */
+"menuNewTag" = "New Tag…";
+
+/* Sidebar row menu item on a room the user asked to join: withdraws the request. */
+"sidebarCancelRequest" = "Cancel Request";
+
+/* Sidebar row menu item that opens the conversation with its details. */
+"sidebarViewDetails" = "View Details";
+
+/* Sidebar section header menu item that marks every unread conversation of the section read. */
+"sidebarMarkAllAsRead" = "Mark All as Read";
+
+/* Title of the question that asks for a new tag's name. */
+"sidebarNewTagQuestion" = "New tag";
+
+/* What adding a new tag does. */
+"sidebarNewTagDetail" = "The conversation is tagged with it, and the tag shows as a section of the sidebar.";
+
+/* The button that adds the new tag. */
+"sidebarNewTagConfirm" = "Add Tag";
+
+/* Placeholder of the new tag's name field. */
+"sidebarNewTagPlaceholder" = "Tag name";
+
+/* Title of the sheet Jump to Date… opens, over a calendar. */
+"jumpToDateTitle" = "Jump to date";
+
+/* What choosing a day in Jump to Date… does. */
+"jumpToDateDetail" = "The conversation opens at the first message sent on or after the day you choose.";
+
+/* The button of the Jump to Date… sheet that shows the conversation at the chosen day. */
+"jumpToDateConfirm" = "Jump";
+
+/* Accessibility label of the Jump to Date… sheet's calendar. */
+"jumpToDateCalendar" = "Day to jump to";
+
+/* Message when no message was sent on or after the day the user chose to jump to. */
+"jumpToDateNothingAfter" = "There are no messages on or after that day.";
+
+/* Message when the jump to a date could not be done. */
+"jumpToDateFailed" = "Fabric couldn't jump to that day. Try again in a moment.";
+
+/* Said of a thread with replies the user has not read, in the thread list and to VoiceOver on the replies bar. */
+"threadNewReplies" = "Unread replies";
+
+/* Said of a thread with an unread reply that mentions the user, in the thread list and to VoiceOver on the replies bar. */
+"threadMentionsYou" = "Unread replies that mention you";
+
+/* Person menu item that removes the person from the conversation, offered where the user's power level allows it. */
+"detailsRemovePerson" = "Remove from Conversation…";
+
+/* Person menu item that bans the person from the conversation, offered where the user's power level allows it. */
+"detailsBanPerson" = "Ban from Conversation…";
+
+/* Person menu item that lifts a person's ban, offered where the user's power level allows it. */
+"detailsUnbanPerson" = "Unban…";
+
+/* The question before removing a person from the conversation. */
+/* @args name:user */
+"moderationRemoveQuestion" = "Remove %1$@ from this conversation?";
+
+/* What removing a person does. */
+"moderationRemoveDetail" = "They can join again if the conversation lets them. Everyone in it sees that they were removed.";
+
+/* The button that removes a person from the conversation. */
+"moderationRemoveConfirm" = "Remove";
+
+/* The question before banning a person from the conversation. */
+/* @args name:user */
+"moderationBanQuestion" = "Ban %1$@ from this conversation?";
+
+/* What banning a person does. */
+"moderationBanDetail" = "They're removed and can't join again until someone unbans them. Everyone in it sees that they were banned.";
+
+/* The button that bans a person from the conversation. */
+"moderationBanConfirm" = "Ban";
+
+/* The question before lifting a person's ban. */
+/* @args name:user */
+"moderationUnbanQuestion" = "Unban %1$@?";
+
+/* What lifting a ban does. */
+"moderationUnbanDetail" = "They can join this conversation again if it lets them. They aren't invited.";
+
+/* The button that lifts a person's ban. */
+"moderationUnbanConfirm" = "Unban";
+
+/* Placeholder and accessibility label of the optional reason field of Remove, Ban, Unban and Report. */
+"moderationReasonPlaceholder" = "Reason (optional)";
+
+/* Message menu item that reports another person's message to the server's administrators. */
+"messageMenuReport" = "Report Message…";
+
+/* Button on a row of people asking to join that invites the person in. */
+"detailsApproveRequest" = "Approve";
+
+/* Button on a row of people asking to join that refuses the person's request, and the confirming button of its question. */
+"detailsDeclineRequest" = "Decline";
+
+/* Accessibility label of the Approve button on a person's request to join. */
+/* @args name:user */
+"detailsApproveRequestOf" = "Approve %1$@'s request to join";
+
+/* Accessibility label of the Decline button on a person's request to join. */
+/* @args name:user */
+"detailsDeclineRequestOf" = "Decline %1$@'s request to join";
+
+/* The question before declining a person's request to join. */
+/* @args name:user */
+"detailsDeclineRequestQuestion" = "Decline %1$@'s request to join?";
+
+/* What declining a request to join does. */
+"detailsDeclineRequestDetail" = "They aren't let in. They can ask again if the conversation lets them.";
+
+/* Title of Room Settings' card of who may do what. */
+"roomAdminPermissionsTitle" = "Permissions";
+
+/* What choosing who may do an action in Room Settings does. */
+"roomAdminPermissionDetail" = "Choose who in this conversation can do this.";
+
+/* Room Settings permission: sending messages. */
+"roomAdminSendMessages" = "Send messages";
+
+/* Room Settings permission: inviting people. */
+"roomAdminInvite" = "Invite people";
+
+/* Room Settings permission: removing people. */
+"roomAdminRemovePeople" = "Remove people";
+
+/* Room Settings permission: banning people. */
+"roomAdminBanPeople" = "Ban people";
+
+/* Room Settings permission: deleting other people's messages. */
+"roomAdminDeleteOthers" = "Delete other people's messages";
+
+/* Room Settings permission: changing the conversation's settings. */
+"roomAdminChangeSettings" = "Change conversation settings";
+
+/* Room Settings permission: notifying everyone with @room. */
+"roomAdminNotifyEveryone" = "Notify everyone with @room";
+
+/* Room Settings permission: changing permissions and roles. */
+"roomAdminChangePermissions" = "Change permissions and roles";
+
+/* Who may do an action: everyone in the conversation. */
+"roomAdminEveryone" = "Everyone";
+
+/* Who may do an action: moderators and admins. */
+"roomAdminModeratorsAndAdmins" = "Moderators and admins";
+
+/* Who may do an action: admins only. */
+"roomAdminAdminsOnly" = "Admins only";
+
+/* A level that is none of the named roles, with its number. */
+/* @args level:int */
+"roomAdminCustomLevel" = "Custom (level %1$d)";
+
+/* Title of Room Settings' card of the people with a role. */
+"roomAdminRolesTitle" = "Roles";
+
+/* Role: admin. */
+"roomAdminRoleAdmin" = "Admin";
+
+/* Role: moderator. */
+"roomAdminRoleModerator" = "Moderator";
+
+/* Role: member, no role. */
+"roomAdminRoleMember" = "Member";
+
+/* Link on a person of the Roles card that changes their role. */
+"roomAdminChangeRole" = "Change";
+
+/* The question that changes a person's role. */
+/* @args name:user */
+"roomAdminChangeRoleQuestion" = "Change %1$@'s role";
+
+/* What the roles mean. */
+"roomAdminRoleDetail" = "Admins can change everything. Moderators can remove and ban people and delete messages.";
+
+/* Action of the Roles card that gives someone a role. */
+"roomAdminAddRole" = "Make Someone a Moderator or Admin…";
+
+/* The question that asks whom to give a role. */
+"roomAdminAddRoleQuestion" = "Who should get a role?";
+
+/* What to type when giving someone a role. */
+"roomAdminAddRoleDetail" = "Type their Matrix ID, such as @ava:example.org.";
+
+/* Placeholder of the field that names a person by Matrix ID. */
+"roomAdminPersonPlaceholder" = "@name:example.org";
+
+/* Button that goes on to the next question. */
+"roomAdminNext" = "Next";
+
+/* Message when the typed text is not a Matrix ID. */
+"roomAdminNotAPerson" = "That isn't a Matrix ID. Matrix IDs look like @ava:example.org.";
+
+/* Title of Room Settings' card of the conversation's addresses. */
+"roomAdminAddressesTitle" = "Addresses";
+
+/* The conversation's main published address. */
+"roomAdminPublishedAddress" = "Published address";
+
+/* What the published address is for. */
+"roomAdminPublishedAddressLine" = "People can find and join the conversation with this address.";
+
+/* Shown when the conversation has no published address. */
+"roomAdminNoAddress" = "None";
+
+/* One of the conversation's alternative addresses. */
+"roomAdminAlternativeAddress" = "Alternative address";
+
+/* Action that adds an alternative address. */
+"roomAdminAddAlternative" = "Add an Alternative Address…";
+
+/* The question that asks for an alternative address. */
+"roomAdminAddAlternativeQuestion" = "Add an alternative address";
+
+/* What an address is and what saving one does. */
+"roomAdminAddressDetail" = "An address on your server, such as #design:example.org. It is created if it doesn't exist yet.";
+
+/* Placeholder of the address field. */
+"roomAdminAddressPlaceholder" = "#name:example.org";
+
+/* Message when the typed text is not a room address. */
+"roomAdminNotAnAddress" = "That isn't a room address. Addresses look like #design:example.org.";
+
+/* Link and button that remove an alternative address. */
+"roomAdminRemove" = "Remove";
+
+/* The question before removing an alternative address. */
+/* @args address:text */
+"roomAdminRemoveAddressQuestion" = "Remove %1$@?";
+
+/* What removing an alternative address does. */
+"roomAdminRemoveAddressDetail" = "The conversation stops listing this address. The address itself stays on its server.";
+
+/* Message when a permission or address change is refused. */
+"roomAdminRefused" = "Fabric couldn't make that change. You may no longer have permission to.";
+
+/* Title of Room Settings' card of the conversation's room version and its upgrade. */
+"roomUpgradeTitle" = "Upgrade";
+
+/* Label of the conversation's room version. */
+"roomUpgradeVersion" = "Room version";
+
+/* The conversation's room version. */
+/* @args version:text */
+"roomUpgradeVersionValue" = "Version %1$@";
+
+/* What upgrading the conversation does, under its room version, when an upgrade is offered. */
+/* @args version:text */
+"roomUpgradeLine" = "Version %1$@ is newer. Upgrading moves the conversation to a new one on that version, with the same name, settings and people invited.";
+
+/* Action that upgrades the conversation. */
+"roomUpgradeAction" = "Upgrade Conversation…";
+
+/* The question before upgrading the conversation. */
+"roomUpgradeQuestion" = "Upgrade this conversation?";
+
+/* What upgrading does, in the question before it. */
+/* @args version:text */
+"roomUpgradeDetail" = "Fabric creates a new conversation on room version %1$@ with the same name and settings, and takes you there. This one stays readable but closes: nobody can send to it, and everyone in it is pointed to the new one. You can't undo this.";
+
+/* The button that upgrades the conversation. */
+"roomUpgradeConfirm" = "Upgrade";
+
+/* Line in place of the message box in a conversation another member replaced with a new one. */
+"standingReplacedLine" = "This conversation was replaced by a new one. The conversation continues there.";
+
+/* Button beside that line that joins the new conversation where needed and opens it. */
+"standingGoToNewRoom" = "Go to New Room";
+
+/* Line in a conversation's details when it replaced an earlier conversation (a room upgrade). */
+"detailsContinuesEarlier" = "This conversation continues an earlier one, which still holds the messages from before.";
+
+/* Action in a conversation's details that opens the earlier conversation it replaced, joining it if needed. */
+"detailsGoToEarlierConversation" = "Go to Earlier Conversation";
+
+/* Line in place of the message box in a replaced conversation whose new conversation needs an invitation. */
+"standingReplacedInviteOnly" = "This conversation was replaced by a new one, which you need an invitation to join.";
+
+/* Line in place of the message box in a replaced conversation whose new conversation the user cannot join. */
+"standingReplacedClosed" = "This conversation was replaced by a new one, which you can't join from here.";
+
+/* Line in place of the message box in a conversation where the user may not send messages. */
+"standingReadOnlyLine" = "You can't send messages in this conversation.";
 
 /* Conversation menu item that verifies the person of the conversation, when no name is known. */
 "menuVerify" = "Verify…";
@@ -1597,6 +1968,9 @@
 /* Accessibility label and tooltip of the composer's add button. */
 "composerAdd" = "Add";
 
+/* Tooltip and accessibility label of the formatting bar's "⋯" cell in a narrow box, which opens the formats that do not fit. */
+"composerMoreFormatting" = "More Formatting";
+
 /* Accessibility label of the composer's formatting button; its tooltip says what a click does. */
 "composerFormatting" = "Formatting";
 
@@ -1837,8 +2211,15 @@
 /* First run's recovery key page: its title, after Use Recovery Key on Verify This Mac. */
 "firstRunRecoveryTitle" = "Enter your recovery key";
 
-/* First run's recovery key page: what to type. */
-"firstRunRecoveryBody" = "Type the recovery key or passphrase you saved when you set up recovery on another device.";
+/* First run's recovery key page: what to type, what a recovery key looks like and where it came from, and what an exported keys file is (the owner brought one here, 2026-11-13). Also Settings' Enter Recovery Key sheet. */
+"firstRunRecoveryBody" = "Your recovery key is 48 characters in groups of four, shown when recovery was set up on another device (in Element: Recovery or Security Key). You can type the passphrase chosen for it instead. An exported keys file is something else: import it in Settings › Privacy & Security › Import Keys.";
+
+/* Under a recovery key field, after an exported keys file was pasted or typed into it: it is not a recovery key, and where it goes. */
+"recoveryEntryExportedKeys" = "This is an exported keys file, not a recovery key. To read your older messages, import it in Settings › Privacy & Security › Import Keys with the passphrase you chose when you exported it.";
+
+/* Under a recovery key field, after something far longer than a recovery key or passphrase was pasted into it: nothing was taken. */
+/* @args count:int */
+"recoveryEntryTooLong" = "That paste was %1$d characters, much longer than a recovery key or passphrase, so Fabric didn't take it. A recovery key is 48 characters in groups of four.";
 
 /* First run's recovery key field placeholder, also its VoiceOver label. */
 "firstRunRecoveryField" = "Recovery key or passphrase";
@@ -1908,6 +2289,9 @@
 
 /* Timeline row of an encrypted message whose key is being fetched from the key backup. */
 "timelineUndecryptableRestoring" = "Restoring this message from your key backup…";
+
+/* Timeline row of an encrypted message whose key Fabric is asking the user's other signed-in devices for. */
+"timelineUndecryptableAsking" = "Asking your other devices for this message's key…";
 
 /* Timeline row of an encrypted message whose key backup copy cannot be used. */
 "timelineUndecryptableBackupUnusable" = "Your key backup's copy of this key can't be used. Enter your recovery key to try again.";
@@ -2675,6 +3059,9 @@
 /* @args key:text */
 "actionsReactWith" = "React with %1$@";
 
+/* Said when an emoji the person chose for a message could not be saved to be sent. */
+"reactionNotRecorded" = "Fabric couldn't add your reaction. Try again.";
+
 /* A tooltip line under a hover bar action: the action with its key equivalent (DESIGN.md C51). */
 /* @args action:text, keys:text */
 "actionsTooltipWithKeys" = "%1$@  %2$@";
@@ -2696,6 +3083,9 @@
 
 /* The VoiceOver action of a rich reply that scrolls to the message it answers (DESIGN.md 3.9, C52). */
 "actionsShowOriginal" = "Show Original";
+
+/* The VoiceOver action of a message that opens its sender's profile, as a click on their picture or name does (DESIGN.md 3.13.3). */
+"actionsShowProfile" = "Show Profile";
 
 /* A reply quote whose original came from a device its owner has not verified (DESIGN.md C52). */
 /* @args name:user */
@@ -2973,8 +3363,12 @@
 "roomPreviewInvitation" = "%1$@ invited you";
 
 /* Part of a room's VoiceOver label: how many mentions are unread. */
-/* @args count:text */
-"a11yMentionCount" = "%1$@ mentions";
+/* @args count:int */
+"a11yMentionCount" = "%1$d mentions";
+
+/* Part of a room's VoiceOver label: at least how many mentions are unread, when the count is only a lower bound. */
+/* @args count:int */
+"a11yMentionCountAtLeast" = "%1$d+ mentions";
 
 /* Part of a room's VoiceOver label: how many messages are unread. */
 /* @args count:text */
@@ -4062,9 +4456,6 @@
 /* Placeholder of New Message's people field while no one is chosen. */
 "newMessageToPlaceholder" = "Name or Matrix ID";
 
-/* New Message's button that starts the conversation with the chosen people. */
-"newMessageStartChat" = "Start Chat";
-
 /* Line under New Message's To row when Start Chat is pressed with no one chosen. */
 "newMessageNobodyChosen" = "Choose who to write to by name or Matrix ID.";
 
@@ -4121,8 +4512,53 @@
 /* The message menu's item on a picture, video, audio or file message: saves its original to a place the user chooses. */
 "actionSaveToFile" = "Save to File…";
 
+/* VoiceOver's action on a picture, video, audio or file message: opens it in its viewer, as a double click or Space does. */
+"actionOpen" = "Open";
+
+/* The first item of a message's context menu when it was opened on a link or a pill: opens it, as a click does. */
+"actionOpenLink" = "Open Link";
+
+/* The second item of a message's context menu when it was opened on a link: puts the link's address on the pasteboard. */
+"actionCopyLinkAddress" = "Copy Link Address";
+
 /* Said when a picture, video, audio or file could not be written where the user chose to save it. */
 "mediaNotSaved" = "Fabric couldn't save the file there. Choose another place and try again.";
 
 /* The message menu's item on a picture, video, audio or file still uploading: stops the upload and removes the message. */
 "actionCancelUpload" = "Cancel Upload";
+
+/* The quiet notice where a message was whose upload the user cancelled after the server had answered it; the argument is the file's name. */
+/* @args name:text */
+"timelineCancelledUploaded" = "“%1$@” was already uploaded when you cancelled.";
+
+/* The quiet notice where a message was whose upload the user cancelled after every byte had gone but before the server answered, so the app cannot know whether the server kept it; the argument is the file's name. */
+/* @args name:text */
+"timelineCancelledMayBeUploaded" = "“%1$@” may already have been uploaded when you cancelled.";
+
+/* The quiet notice where a picture or video message was whose upload the user cancelled in time, after its smaller preview copy had already reached the server; the argument is the file's name. */
+/* @args name:text */
+"timelineCancelledPreviewUploaded" = "A preview of “%1$@” was already uploaded when you cancelled.";
+
+/* The explanation under a cancelled-upload notice in a room that is not encrypted: what happened, what it means, and who can remove the file. */
+"timelineCancelledReadable" = "It wasn't sent to anyone, and nobody has a link to it. Your server keeps uploaded files and doesn't let Fabric delete them. Its administrator can.";
+
+/* The explanation under a cancelled-upload notice in an encrypted room: what reached the server cannot be opened by anyone. */
+"timelineCancelledEncrypted" = "It wasn't sent to anyone. What reached your server is encrypted and its key was never sent, so nobody can open it.";
+
+/* The control on a cancelled-upload notice that removes the notice for good. */
+"timelineFixDismiss" = "Dismiss";
+
+/* The composer's upload pill once every byte of the files has gone and the server has not answered yet, in place of the percentage. */
+"composerUploadFinishing" = "Finishing…";
+
+/* Line under New Message's To row while the account is suspended: it cannot start a conversation; the server is the account's. */
+/* @args server:text */
+"newMessageSuspendedLine" = "Your account is suspended, so you can't start a conversation until %1$@ lifts the suspension.";
+
+/* Line of a draft conversation with one person, where its messages would be: what sending the first message does. */
+/* @args name:user */
+"newMessageDraftLineOne" = "You and %1$@ haven't talked yet. Sending your first message invites them to a direct chat.";
+
+/* Line of a draft conversation with several people, where its messages would be: their names as a list ("Ava and Ben"). */
+/* @args names:user */
+"newMessageDraftLineGroup" = "You, %1$@ haven't talked as a group yet. Sending your first message creates the conversation and invites them.";

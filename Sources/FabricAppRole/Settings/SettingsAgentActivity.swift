@@ -86,16 +86,33 @@ nonisolated package struct AgentActivityReader: Sendable {
         }
         let names = await appNames(accounts: accounts)
         let users = AgentAppsReader.names(of: accounts)
+        let titles = await toolTitles()
         var entries: [AgentActivityEntry] = []
         for row in rows.prefix(Self.pageSize) {
-            entries.append(await entry(of: row, apps: names.all, users: users))
+            entries.append(await entry(of: row, apps: names.all, users: users, titles: titles))
         }
         let apps = names.decided.map { AgentActivityApp(id: $0.key, name: $0.value) }.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
         return AgentActivityPage(entries: entries, more: rows.count > Self.pageSize, apps: apps)
     }
 
+    /// Each tool's title by its wire name, from the catalog summary the running agent published; none before an agent
+    /// of this build published one or when it cannot be read.
+    func toolTitles() async -> [String: String] {
+        do throws(StoreFailure) {
+            guard case .published(let summary) = try await agentStore.catalogSummary() else {
+                return [:]
+            }
+            return Dictionary(summary.tools.map { ($0.name, $0.title) }, uniquingKeysWith: { first, _ in first })
+        } catch {
+            Log.ui.error("the agent catalog summary could not be read for the activity log: \(cases: error)")
+            return [:]
+        }
+    }
+
     /// One row in words.
-    func entry(of row: StoredActivity, apps: [ClientKey: String], users: [AccountKey: String]) async -> AgentActivityEntry {
+    func entry(
+        of row: StoredActivity, apps: [ClientKey: String], users: [AccountKey: String], titles: [String: String]
+    ) async -> AgentActivityEntry {
         if row.outcome == .historyReset {
             return .reset(id: row.seq)
         }
@@ -110,7 +127,7 @@ nonisolated package struct AgentActivityReader: Sendable {
             conversation = await conversationName(account, room) ?? AgentActivityCopy.noConversation
         }
         return AgentActivityEntry(
-            id: row.seq, at: row.at.map(AgentAppsReader.date), app: app, account: account, action: AgentActivityWords.action(tool: row.tool, outcome: row.outcome),
+            id: row.seq, at: row.at.map(AgentAppsReader.date), app: app, account: account, action: AgentActivityWords.action(tool: row.tool, outcome: row.outcome, titles: titles),
             conversation: conversation, result: AgentActivityWords.result(row.outcome, count: row.count))
     }
 
@@ -153,11 +170,13 @@ nonisolated package struct AgentActivityReader: Sendable {
 }
 
 /// The activity log's actions and results in Fabric's own words (AA 11): built from the catalog's tool name and the
-/// row's outcome only, never from anything a request carried.
+/// row's outcome only, never from anything a request carried. A tool's action is the title its own definition gives it,
+/// read from the catalog summary the agent publishes (agent access 4.3, 5.8), so a new tool reads correctly with no
+/// edit to the app; a name the summary does not hold (a tool of an older build, no summary yet) reads "Use <name>".
 nonisolated package enum AgentActivityWords {
     /// What the app did, or what the person did to it: an approval event's words with the access it left, a clear's
-    /// or a forget's, or the tool's.
-    package static func action(tool: String?, outcome: ActivityOutcome?) -> String {
+    /// or a forget's, the framework's pushes, or the tool's title from `titles` (wire name to title).
+    package static func action(tool: String?, outcome: ActivityOutcome?, titles: [String: String]) -> String {
         switch outcome {
         case .approval(let event, let scope): return Self.event(event, scope: scope)
         case .historyCleared: return L10n.agentsEventHistoryCleared()
@@ -165,24 +184,10 @@ nonisolated package enum AgentActivityWords {
         default: break
         }
         switch tool {
-        case "list_accounts": return L10n.agentsToolListAccounts()
-        case "list_conversations": return L10n.agentsToolListConversations()
-        case "get_conversation": return L10n.agentsToolGetConversation()
-        case "read_messages": return L10n.agentsToolReadMessages()
-        case "wait_for_events": return L10n.agentsToolWaitForEvents()
-        case "send_message": return L10n.agentsToolSendMessage()
-        case "search_people": return L10n.agentsToolSearchPeople()
-        case "message_person": return L10n.agentsToolMessagePerson()
-        case "search_public_rooms": return L10n.agentsToolSearchPublicRooms()
-        case "join_conversation": return L10n.agentsToolJoinConversation()
-        case "respond_to_invite": return L10n.agentsToolRespondToInvite()
-        case "get_my_profile": return L10n.agentsToolGetMyProfile()
-        case "set_display_name": return L10n.agentsToolSetDisplayName()
-        case "rename_conversation": return L10n.agentsToolRenameConversation()
-        case "get_operation": return L10n.agentsToolGetOperation()
-        case "cancel_operation": return L10n.agentsToolCancelOperation()
         case "push": return L10n.agentsToolPush()
-        case .some(let other): return L10n.agentsToolOther(tool: other)
+        case "push_with_text": return L10n.agentsToolPushWithText()
+        case "read_resource": return L10n.agentsToolReadResource()
+        case .some(let name): return titles[name] ?? L10n.agentsToolOther(tool: name)
         case .none: return L10n.agentsEventOther()
         }
     }
@@ -194,7 +199,7 @@ nonisolated package enum AgentActivityWords {
         switch outcome {
         case .succeeded: words = L10n.agentsResultDone()
         case .pending: words = L10n.agentsResultWaiting()
-        case .failed(let code): words = L10n.agentsResultFailed(code: code)
+        case .failed(let code): words = failure(code)
         case .refused(let code): words = refusal(code)
         case .counted: return times > 1 ? L10n.agentsResultTimes(count: times) : L10n.agentsResultDone()
         case .approval, .historyCleared, .appsForgotten: return L10n.agentsResultByYou()
@@ -210,7 +215,54 @@ nonisolated package enum AgentActivityWords {
         case "client_denied": L10n.agentsResultDenied()
         case "scope_insufficient": L10n.agentsResultReadOnly()
         case "rate_limited", "busy", "too_many_waits": L10n.agentsResultRateLimited()
-        default: L10n.agentsResultRefused(code: code)
+        default: reason(code).map { L10n.agentsResultRefused(reason: $0) } ?? L10n.agentsResultRefusedPlain()
+        }
+    }
+
+    /// A failure's words: what happened, in words a person reads, never the code (agent access 11); a code this build
+    /// has no words for (a later tool's own) reads as "Failed".
+    static func failure(_ code: String) -> String {
+        reason(code).map { L10n.agentsResultFailed(reason: $0) } ?? L10n.agentsResultFailedPlain()
+    }
+
+    /// What an error code means, in plain words, `nil` for a code this build has no words for.
+    static func reason(_ code: String) -> String? {
+        switch code {
+        case "invalid_argument", "protocol": L10n.agentsReasonInvalidArgument()
+        case "account_required": L10n.agentsReasonAccountRequired()
+        case "account_not_found": L10n.agentsReasonAccountNotFound()
+        case "account_unavailable": L10n.agentsReasonAccountUnavailable()
+        case "conversation_not_found": L10n.agentsReasonConversationNotFound()
+        case "not_in_conversation": L10n.agentsReasonNotInConversation()
+        case "event_not_found": L10n.agentsReasonEventNotFound()
+        case "person_not_found": L10n.agentsReasonPersonNotFound()
+        case "person_blocked": L10n.agentsReasonPersonBlocked()
+        case "encrypted_conversations_excluded": L10n.agentsReasonEncryptedExcluded()
+        case "no_pending_invite": L10n.agentsReasonNoPendingInvite()
+        case "operation_not_found": L10n.agentsReasonOperationNotFound()
+        case "not_supported": L10n.agentsReasonNotSupported()
+        case "needs_full_account": L10n.agentsReasonNeedsFullAccount()
+        case "facts_unknown": L10n.agentsReasonFactsUnknown()
+        case "not_permitted_in_conversation": L10n.agentsReasonNotPermittedInConversation()
+        case "client_unidentifiable": L10n.agentsReasonClientUnidentifiable()
+        case "cursor_invalid": L10n.agentsReasonCursorInvalid()
+        case "cursor_expired": L10n.agentsReasonCursorExpired()
+        case "waiting_for_owner": L10n.agentsReasonWaitingForOwner()
+        case "server_unreachable": L10n.agentsReasonServerUnreachable()
+        case "server_refused": L10n.agentsReasonServerRefused()
+        case "request_id_conflict": L10n.agentsReasonRequestIdConflict()
+        case "not_cancellable": L10n.agentsReasonNotCancellable()
+        case "confirmation_required": L10n.agentsReasonConfirmationRequired()
+        case "confirmation_declined": L10n.agentsReasonConfirmationDeclined()
+        case "too_large": L10n.agentsReasonTooLarge()
+        case "file_not_allowed": L10n.agentsReasonFileNotAllowed()
+        case "file_unreadable": L10n.agentsReasonFileUnreadable()
+        case "file_not_prepared": L10n.agentsReasonFileNotPrepared()
+        case "result_too_large": L10n.agentsReasonResultTooLarge()
+        case "fabric_restarted": L10n.agentsReasonFabricRestarted()
+        case "internal_fault": L10n.agentsReasonInternalFault()
+        case "resource_not_found": L10n.agentsReasonResourceNotFound()
+        default: nil
         }
     }
 

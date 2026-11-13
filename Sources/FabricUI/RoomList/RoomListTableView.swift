@@ -17,6 +17,9 @@ package final class RoomListTableView: NSTableView {
     /// Told of Return (3.4.10): opens the conversation under the cursor, keeping focus in the list, or collapses or
     /// expands the section whose header has it; answers whether the key did something.
     package var onOpenKey: () -> Bool = { false }
+    /// The context menu of the row at an index (DESIGN.md 3.4.5): a secondary click, a Control-click or a two-finger
+    /// click on a row opens it; nil where the row has none.
+    package var rowMenu: (Int) -> NSMenu? = { _ in nil }
     /// Whether the table holds keyboard focus, tracked from its own responder calls.
     package private(set) var keyboardFocus = RowFocus.unfocused
 
@@ -52,20 +55,30 @@ package final class RoomListTableView: NSTableView {
         }
     }
 
-    /// The loaded row views are the table's accessibility children (ES 1.8.9: one element per row, labelled and with
-    /// the row's actions); AppKit's own row proxies would expose only cell views, which these tables do not use.
-    package override func accessibilityChildren() -> [Any]? {
-        loadedRowViews()
+    /// The menu of the row under `event`, which AppKit opens at the pointer for a secondary click (and a Control-click);
+    /// nothing outside the rows.
+    package override func menu(for event: NSEvent) -> NSMenu? {
+        let row = row(at: convert(event.locationInWindow, from: nil))
+        guard row >= 0 else {
+            return nil
+        }
+        return rowMenu(row)
     }
 
-    /// The row views AppKit has loaded, in row order.
-    private func loadedRowViews() -> [Any] {
-        var views: [Int: NSTableRowView] = [:]
-        enumerateAvailableRowViews { view, row in
-            views[row] = view
+    /// A row or a section header takes a plain click itself while the window is not the key window, where the table's
+    /// own handling drops it (`SidebarFirstClick`); any other click is the table's as before.
+    package override func validateProposedFirstResponder(_ responder: NSResponder, for event: NSEvent?) -> Bool {
+        if let event, let view = responder as? NSView, view is RoomListRowView || view is SidebarSectionHeaderView,
+            SidebarFirstClick.takes(event, in: view)
+        {
+            return true
         }
-        return views.keys.sorted().compactMap { views[$0] }
+        return super.validateProposedFirstResponder(responder, for: event)
     }
+
+    // No `accessibilityChildren` override: AppKit serves a table's rows to VoiceOver as rows of its own, each holding
+    // the row view as its cell, which reads through its `RowPressTarget`. A table that answered its row views as its
+    // children read as an empty table out of process (`AccessibilityAudit` walks tables as AppKit serves them).
 
     /// Up and Down step through rows and section headers, Left collapses the focused section and Right expands it,
     /// Return opens the row or toggles the header under the cursor; every other key is the table's.

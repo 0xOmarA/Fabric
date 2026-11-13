@@ -4,18 +4,21 @@ internal import FabricSync
 internal import Foundation
 
 /// The people the replies bar shows under a thread root (DESIGN.md C53, Slack's facepile): up to three repliers, the
-/// most recent first, and the time of the latest reply, read in the snapshot of the root's row so the bar follows sync
-/// with the count. Replies from blocked senders are left out, as the count leaves them out (DC 9.9).
+/// most recent first, the time of the latest reply and whether replies are unread, read in the snapshot of the root's row
+/// so the bar follows sync with the count. Replies from blocked senders are left out, as the count leaves them out (DC 9.9).
 nonisolated package struct ThreadRepliers: Sendable, Hashable {
     /// Up to three repliers, the one who replied last first.
     package let repliers: [ThreadReplier]
     /// `origin_server_ts` of the latest reply, display only.
     package let latest: ServerInstant
+    /// Whether the thread has replies the user has not read.
+    package let unread: ThreadUnreadMark
 
     /// Repliers from their parts.
-    package init(repliers: [ThreadReplier], latest: ServerInstant) {
+    package init(repliers: [ThreadReplier], latest: ServerInstant, unread: ThreadUnreadMark = .read) {
         self.repliers = repliers
         self.latest = latest
+        self.unread = unread
     }
 
     /// The most repliers the bar shows.
@@ -59,7 +62,7 @@ nonisolated enum ThreadRepliersRead {
                 }
             repliers.append(ThreadReplier(user: row.sender, name: name, avatar: try names.avatar(of: row.sender, in: room, snapshot: snapshot)))
         }
-        return ThreadRepliers(repliers: repliers, latest: first.latest)
+        return ThreadRepliers(repliers: repliers, latest: first.latest, unread: try ThreadUnreadRead.mark(of: root, in: room, snapshot: snapshot))
     }
 }
 

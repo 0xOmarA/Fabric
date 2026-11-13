@@ -14,6 +14,9 @@ internal import os
 /// One local step, `share`, runs after its `mustAttemptFirst` dependencies: it re-reads the room's facts and
 /// the session's rows, and does nothing when the session is no longer the room's active one (the next
 /// `prepareShares` rotates and shares the new one), when the policy now blocks sends, or when nothing is due.
+/// Devices it claims one-time keys for get `m.no_olm` and another completion that runs once those claims recorded
+/// their answer, as a send queues one after its own claims; a deferred recipient's list that arrives later wakes one
+/// too (`DeferredShareWake`).
 /// Devices still without a session stay at `m.no_olm` and are claimed again by a later send after the hour
 /// (EI 1.15). The step never creates or rotates a session; a recipient that no longer qualifies marks the session
 /// retiring, as any trigger does (EI 1.19).
@@ -192,8 +195,10 @@ struct ShareCompletion {
             share, plan: plan, rows: rows, deferred: try DeferredRecipientStore.recipients(of: session, in: txn), in: &txn)
         try sharing.noticeDeferred(newDeferred, context: share, ownCurve: inputs.own.curve25519, in: &txn)
         let needs = try sharing.claimNeeds(try KeyShareStore.rows(of: session, in: txn), plan: plan, in: txn)
-        _ = try sharing.claim(needs.missing + needs.retrying, in: &txn)
+        let claims = try sharing.claim(needs.missing + needs.retrying, in: &txn)
         try sharing.deferToSession(needs.missing, context: share, in: &txn)
+        // The devices just claimed for got `m.no_olm`; their key follows once a claim recorded its answer, as after a send.
+        try sharing.scheduleCompletion(room: room, session: session, purpose: purpose, after: try sharing.live(claims, in: txn), in: &txn)
         try ShareDistribution(creator: creator).distribute(stored, room: room, plan: plan, ownCurve: inputs.own.curve25519, in: &txn)
     }
 }
