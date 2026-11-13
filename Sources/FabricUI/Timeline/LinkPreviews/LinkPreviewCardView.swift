@@ -7,9 +7,11 @@ internal import FabricStrings
 /// `link`, the description in `bodyText`, and the page's image under the text or as a trailing thumbnail. Clicking the
 /// card opens the link; the hide button shows in its top trailing corner while the pointer is over the card.
 ///
-/// For VoiceOver and every assistive application the card is one link element, named by its title and site, with the
-/// role description "link preview"; pressing it opens the link. Its one child is the Hide Preview button, which works
-/// whether or not the pointer is over the card.
+/// For VoiceOver and every assistive application the card is one link element among the message's parts (the row view
+/// lists it with the message's element as its parent, `TimelineRowCell`), named by its title, site and description,
+/// with the role description "link preview"; pressing it opens the link as a click does. Its one child is the Hide
+/// Preview button's cell, which works whether or not the pointer is over the card. A press acts after the assistive
+/// application's call has answered, as the message's other parts do (`TimelineMessageElement.afterAnswering`).
 package final class LinkPreviewCardView: NSView {
     /// The site's name.
     private let site = NSTextField(labelWithString: "")
@@ -200,15 +202,18 @@ package final class LinkPreviewCardView: NSView {
     /// The card takes the click itself rather than the row under it.
     package override func mouseDown(with event: NSEvent) {}
 
-    /// VoiceOver's press opens the link.
+    /// VoiceOver's press opens the link, once the press has answered.
     package override func accessibilityPerformPress() -> Bool {
-        onOpen()
+        let open = onOpen
+        TimelineMessageElement.afterAnswering { open() }
         return true
     }
 
-    /// The card's one child: Hide Preview.
+    /// The card's one child: Hide Preview, as the element an assistive application reads for a button, its cell.
     package override func accessibilityChildren() -> [Any]? {
-        [hideButton]
+        let hide = VoiceOverGroup.element(of: hideButton)
+        hide.setAccessibilityParent(self)
+        return [hide]
     }
 
     /// The link's address, as a link element carries it.
@@ -224,8 +229,9 @@ package final class LinkPreviewCardView: NSView {
         setHovering(false)
     }
 
-    /// Hide Preview.
+    /// Hide Preview, once a press from an assistive application has answered (the row changes height).
     @objc private func hide(_ sender: Any?) {
-        onHide()
+        let hide = onHide
+        TimelineMessageElement.afterAnswering { hide() }
     }
 }

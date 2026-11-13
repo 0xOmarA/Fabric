@@ -103,7 +103,7 @@ struct LinkPreviewSupportTests {
     }
 
     /// In a right-to-left language the card mirrors: the thumbnail and the hide button sit at its left, the text at its
-    /// right; VoiceOver reads the card's title, then its site, then reaches Hide Preview.
+    /// right; VoiceOver reads the card's title, its site and its description, then reaches Hide Preview.
     @Test func cardMirrorsRightToLeftAndReadsTitleSiteThenHide() throws {
         // Arrange
         let card = LinkPreviewCard(try Self.preview(), image: try Self.image())
@@ -122,8 +122,8 @@ struct LinkPreviewSupportTests {
         #expect(card.image?.placement == .thumbnail)
         #expect(leftToRight.minX > layout.size.width / 2)
         #expect(rightToLeft.maxX < layout.size.width / 2)
-        #expect(view.accessibilityLabel() == L10n.linkPreviewLabel(title: "A page", site: "Example"))
-        #expect((view.accessibilityChildren() as? [NSButton])?.map { $0.accessibilityLabel() } == ["Hide Preview"])
+        #expect(view.accessibilityLabel() == L10n.linkPreviewLabelWithDescription(title: "A page", site: "Example", description: try #require(card.summary)))
+        #expect((view.accessibilityChildren() ?? []).compactMap { ($0 as? any NSAccessibilityProtocol)?.accessibilityLabel() } == ["Hide Preview"])
     }
 
     /// A preview with a title, a site name and a description.

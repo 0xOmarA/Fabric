@@ -78,15 +78,16 @@ struct LinkPreviewTimelineTests {
         let card = try #require(scene.window.rowViews()[row]?.previewCards.first { !$0.isHidden })
         let label = card.accessibilityLabel()
         let role = card.accessibilityRole()
-        let children = card.accessibilityChildren()?.compactMap { $0 as? NSButton } ?? []
+        let children = (card.accessibilityChildren() ?? []).compactMap { $0 as? any NSAccessibilityProtocol }
         _ = card.accessibilityPerformPress()
-        children.first?.performClick(nil)
+        _ = children.first?.accessibilityPerformPress()
+        await Task.yield()
         scene.window.layout()
 
         // Assert
         #expect(pinned)
         #expect(role == .link)
-        #expect(label == L10n.linkPreviewLabel(title: "Page 29", site: "Example"))
+        #expect(label == L10n.linkPreviewLabelWithDescription(title: "Page 29", site: "Example", description: "A page about 29."))
         #expect(timeline.statistics.previewUpdates == 2)
         #expect(children.map { $0.accessibilityLabel() } == ["Hide Preview"])
         #expect(scene.window.actions.opened.map(Self.url) == ["https://example.com/29"])

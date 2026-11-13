@@ -42,9 +42,14 @@ nonisolated package struct LinkPreviewCard {
         text.split(whereSeparator: { $0.isWhitespace || $0.isNewline }).joined(separator: " ")
     }
 
-    /// The name VoiceOver reads for the card: its title (the site when it has none), then its site.
+    /// The name VoiceOver reads for the card: its title (the description, else the site, when it has none), its site,
+    /// then its description when the title did not already say it.
     package var accessibilityName: String {
-        L10n.linkPreviewLabel(title: title ?? summary ?? site, site: site)
+        let heading = title ?? summary ?? site
+        guard let summary, title != nil else {
+            return L10n.linkPreviewLabel(title: heading, site: site)
+        }
+        return L10n.linkPreviewLabelWithDescription(title: heading, site: site, description: summary)
     }
 }
 
