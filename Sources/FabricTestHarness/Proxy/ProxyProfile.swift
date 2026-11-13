@@ -26,6 +26,10 @@ package enum ProxyProfile: Sendable, Equatable {
     /// so every later version, feature and capability is missing as an older server leaves it out; every other answer
     /// passes unchanged. The defaults are v1.1 alone and the capabilities the spec defined by v1.1.
     case olderServer(versions: [String] = ProxyProfile.olderServerVersions, capabilities: [String] = ProxyProfile.olderServerCapabilities)
+    /// Every answer's `Date` comes twice, the listener clock's before the server's, as from an intermediary that stamps
+    /// its own (Python's `http.server` in front of a server does): one field value joining the two with a comma, which
+    /// is how the client's transport hands repeated field lines over (RFC 9110 section 5.3).
+    case repeatedDate
 
     /// What `olderServer` advertises by default: v1.1 alone (`OLDER_SERVER_VERSIONS` in `Tests/Peers/proxy/profiles.py`).
     package static let olderServerVersions = ["v1.1"]
@@ -46,6 +50,8 @@ package enum ProxyProfile: Sendable, Equatable {
             ["name": "lazy-everywhere"]
         case .hostile:
             ["name": "hostile"]
+        case .repeatedDate:
+            ["name": "repeated-date"]
         case .skewedAge(let age, let timestamp, let date):
             .object(
                 JSONObject(

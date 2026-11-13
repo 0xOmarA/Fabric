@@ -309,6 +309,19 @@ class AnswerDateTests(unittest.TestCase):
         # Assert
         self.assertEqual(headers, {"Content-Type": "application/json", "Date": "Thu, 01 Jan 2026 00:00:20 GMT"})
 
+    def test_repeated_date_sends_the_listener_clock_date_before_the_served_one(self):
+        # Arrange
+        clock = VirtualClock(wall=FixedWall(1_767_225_600_000))
+        clock.advance(20)
+        headers = {"Content-Type": "application/json", "date": self.SERVED}
+
+        # Act
+        profiles.rewrite_answer_date(headers, [{"name": "repeated-date"}], "server", clock)
+
+        # Assert
+        self.assertEqual(
+            headers, {"Content-Type": "application/json", "Date": f"Thu, 01 Jan 2026 00:00:20 GMT, {self.SERVED}"})
+
 
 class RuleRemovalTests(unittest.TestCase):
     def test_rule_set_holds_a_used_up_rule_until_it_is_removed(self):

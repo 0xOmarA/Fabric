@@ -28,7 +28,7 @@ import re
 
 import spec_minimum
 
-PROFILE_NAMES = ("spec-minimum", "lazy-everywhere", "hostile", "skewed-age", "older-server")
+PROFILE_NAMES = ("spec-minimum", "lazy-everywhere", "hostile", "skewed-age", "older-server", "repeated-date")
 
 # What ``older-server`` advertises unless the profile names its own: v1.1 alone, and the capabilities of v1.1.
 OLDER_SERVER_VERSIONS = ("v1.1",)
@@ -121,16 +121,20 @@ def rewrite_answer_date(headers, profiles, date_source, clock):
     (tuwunel sends ``date``), and a missed one would be replaced by ``clock``'s. A ``skewed-age`` date shift starts
     from the server's ``Date`` (``clock``'s when the server sent none or the listener answers server time from it),
     and the result replaces the server's header rather than standing beside it. An answer the profiles and the
-    server time leave unchanged keeps its header as it came."""
+    server time leave unchanged keeps its header as it came. A ``repeated-date`` profile then sends the listener clock's
+    ``Date`` before that one, as an intermediary that stamps its own does (Python's ``http.server`` in front of a
+    server): the two field lines are written as one comma-joined value, which RFC 9110 section 5.3 makes the same
+    thing and which is what the client's transport hands over either way."""
     names = [name for name in headers if name.lower() == "date"]
     served = headers[names[0]] if names else None
     date = clock.http_date() if date_source == "virtual_clock" or served is None else served
     shifted = rewrite_date_header(profiles, date)
-    if shifted is None and date == served:
+    repeated = any(profile["name"] == "repeated-date" for profile in profiles)
+    if shifted is None and date == served and not repeated:
         return
     for name in names:
         del headers[name]
-    headers["Date"] = shifted or date
+    headers["Date"] = f"{clock.http_date()}, {shifted or date}" if repeated else shifted or date
 
 
 def virtual_ages(document, clock):
