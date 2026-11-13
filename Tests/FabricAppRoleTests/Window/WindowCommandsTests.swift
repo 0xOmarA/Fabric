@@ -489,6 +489,22 @@ struct WindowCommandsTests {
         #expect(hits == [try EventId("$m0-0:fabric.test")])
     }
 
+    /// New Message opened for Alice (a profile's Message) shows her chip in "To:" and, with no chat with her yet, a
+    /// composer for one under the pane, having queued nothing.
+    @Test func newMessageToAPersonStartsWithTheirChip() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+
+        // Act
+        open.window.showNewMessage(to: [AppScene.alice], in: open.session)
+        await open.scene.settle { open.window.pane.newConversationComposer != nil }
+        let people = open.window.newMessage?.pane.people
+        await open.close()
+
+        // Assert
+        #expect(people == [AppScene.alice])
+    }
+
     /// File › New Message shows the To pane; Alice's Matrix ID typed there and Return makes her chip, and the card shows
     /// a composer for a chat with her that does not exist yet; the first message typed there and Return queues the
     /// direct chat with that message and closes the pane.

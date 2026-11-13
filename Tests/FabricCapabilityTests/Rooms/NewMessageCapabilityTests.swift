@@ -1,4 +1,7 @@
 import AppKit
+import ImageIO
+import UniformTypeIdentifiers
+import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricJSON
@@ -181,6 +184,183 @@ struct NewMessageCapabilityTests {
             #expect(try await scenario.server.joinedRooms(of: alice).count == joinedBefore.count)
             #expect(try await bob.invitedRooms().isEmpty)
         }
+    }
+
+    /// A picture attached to the first message of a conversation that does not exist yet goes out once the chat
+    /// exists, through the location check every staged file takes: the picture carries a location when chosen, and what
+    /// Bob decrypts once he joined holds none, beside Alice's message.
+    @Test func firstSendsPictureGoesThroughTheLocationCheck() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.mediaExtensions)
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let app = try await scenario.launchApp()
+            _ = try await app.signIn(alice)
+            let session = try app.session
+            let window = try app.window
+            let picture = try MediaCapabilityTests.write(try Self.locatedJPEG(), named: "harbour.jpg")
+            let pane = try await app.openNewMessage()
+            try await app.choose(bob.user, in: pane)
+            let composer = try await app.composerUnderNewMessage()
+            await app.act { composer.attach([.file(picture)]) }
+
+            // Act
+            await app.send("The harbour", from: composer)
+            try await app.settle("the new chat shown") { window.newMessage == nil && session.shownRoom != nil }
+            let room = try #require(session.shownRoom)
+            _ = try await bob.join(room.rawValue)
+            try await app.settle("Alice's picture placed in her timeline") { (try? app.shownMedia().contains { $0.sender == alice.userID }) == true }
+            var events: [CapabilityRoomEvent] = []
+            try await app.settle("Alice's picture decrypted by Bob", untilAsync: {
+                events = (try? await bob.roomEvents(in: room)) ?? []
+                return events.contains { $0.sender == alice.userID && CapabilityEncryptedFile($0.content) != nil }
+            })
+            let image = try #require(events.lazy.filter { $0.sender == alice.userID }.compactMap { CapabilityEncryptedFile($0.content) }.first)
+            let received = try await bob.fetchMedia(image)
+
+            // Assert
+            #expect(Self.location(in: try Data(contentsOf: picture)) != nil)
+            #expect(Self.location(in: received) == nil)
+            #expect(events.contains { $0.sender == alice.userID && $0.content["body"] == "The harbour" })
+        }
+    }
+
+    /// While tuwunel holds the chat's creation, the attachment of the first send is not uploading, so there is no upload
+    /// for Cancel Upload to stop: no upload request has left the app and no chip remains. Once the chat exists, the file
+    /// goes as that room's own upload, which Cancel Upload stops as any other (`cancel-upload`'s tests).
+    @Test func noUploadRunsWhileTheConversationIsBeingCreated() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let app = try await scenario.launchApp()
+            let session = try await app.signIn(alice)
+            let window = try app.window
+            let notes = try MediaCapabilityTests.write(Data("plan".utf8), named: "plan.txt")
+            let pane = try await app.openNewMessage()
+            try await app.choose(bob.user, in: pane)
+            let composer = try await app.composerUnderNewMessage()
+            await app.act { composer.attach([.file(notes)]) }
+            let mark = try await app.listener.logMark()
+            _ = try await app.listener.addRule(.exactPath("/_matrix/client/v3/createRoom", method: .post), .hold(name: "create", until: .release), times: 1)
+
+            // Act
+            await app.send("Plan attached", from: composer)
+            try await app.settle("the creation held at the proxy", untilAsync: {
+                ((try? await app.listener.log(since: mark)) ?? []).contains { $0.path == "/_matrix/client/v3/createRoom" }
+            })
+            let whileCreating = try await app.listener.log(since: mark).map(\.path)
+            let chipsWhileCreating = composer.attachments
+            _ = try await app.listener.release(name: "create")
+            try await app.settle("the chat shown with its file") {
+                window.newMessage == nil && session.shownRoom != nil && ((try? app.shownMedia().isEmpty) == false)
+            }
+            let afterCreation = try await app.listener.log(since: mark).map(\.path)
+
+            // Assert
+            #expect(!whileCreating.contains { $0.contains("/upload") })
+            #expect(chipsWhileCreating.isEmpty)
+            #expect(afterCreation.contains { $0.contains("/upload") })
+        }
+    }
+
+    /// The server refuses the chat's creation because the account is suspended (`403 M_USER_SUSPENDED`): the text comes
+    /// back, and from then on New Message says the account is suspended and offers no composer for a conversation that
+    /// does not exist, while nothing exists at tuwunel.
+    @Test func suspendedAccountSaysSoAndOffersNoNewConversation() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let carol = try await scenario.server.counterpart(prefix: "carol")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let app = try await scenario.launchApp()
+            let session = try await app.signIn(alice)
+            let window = try app.window
+            let joinedBefore = try await scenario.server.joinedRooms(of: alice)
+            let suspended: JSONValue = ["errcode": "M_USER_SUSPENDED", "error": "suspended by the test"]
+            _ = try await app.listener.addRule(
+                .exactPath("/_matrix/client/v3/createRoom", method: .post), .replace(ReplacementResponse(status: 403, body: .json(suspended)), forward: .never), times: 5)
+            let pane = try await app.openNewMessage()
+            try await app.choose(bob.user, in: pane)
+            let composer = try await app.composerUnderNewMessage()
+
+            // Act
+            await app.send("Hello Bob", from: composer)
+            try await app.settle("the suspension recorded") {
+                if case .restricted(.suspended, _) = session.health.restriction { composer.notice != nil } else { false }
+            }
+            await app.act { pane.field.remove(at: 0) }
+            try await app.choose(carol.user, in: pane)
+            try await app.settle("Carol's lookup answered") { pane.notice.stringValue.contains("suspended") }
+            let line = pane.notice.stringValue.filter { $0 != "\u{2068}" && $0 != "\u{2069}" }
+
+            // Assert
+            #expect(composer.textView.string == "Hello Bob")
+            #expect(line == "Your account is suspended, so you can't start a conversation until \(scenario.server.serverName) lifts the suspension.")
+            #expect(window.pane.newConversationComposer == nil)
+            #expect(window.newMessage != nil)
+            #expect(try await scenario.server.joinedRooms(of: alice).count == joinedBefore.count)
+            #expect(try await carol.invitedRooms().isEmpty)
+        }
+    }
+
+    /// Alice's chat with Bob became read-only for her (the room's power levels let only Bob post): New Message to Bob
+    /// shows that chat under the pane with its read-only line in place of the message box, and creates nothing.
+    @Test func readOnlyChatShowsItsLineAndNoMessageBox() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let app = try await scenario.launchApp()
+            let session = try await app.signIn(alice)
+            let window = try app.window
+            let chat = try await app.startDirectMessage(with: bob.user)
+            _ = try await bob.join(chat.rawValue)
+            let levels: JSONValue = [
+                "users": [JSONKey(alice.userID.rawValue): 0, JSONKey(bob.user.rawValue): 100], "users_default": 0, "events_default": 50,
+                "state_default": 50, "ban": 50, "kick": 50, "redact": 50, "invite": 50,
+            ]
+            try await scenario.server.setState("m.room.power_levels", content: levels, in: chat, as: alice)
+            await app.act { session.showNoRoom() }
+            let joinedBefore = try await scenario.server.joinedRooms(of: alice)
+
+            // Act
+            let pane = try await app.openNewMessage()
+            try await app.choose(bob.user, in: pane)
+            try await app.settle("the chat's read-only line under the pane") {
+                session.shownRoom == chat && RoomPostingCapabilityTests.line(of: window) == "You can't send messages in this conversation."
+            }
+
+            // Assert
+            #expect(window.newMessage != nil)
+            #expect(window.pane.newConversationComposer == nil)
+            #expect(try await scenario.server.joinedRooms(of: alice).count == joinedBefore.count)
+        }
+    }
+
+    /// A one-pixel JPEG carrying a GPS location in its metadata.
+    private static func locatedJPEG() throws -> Data {
+        let png = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="))
+        let source = try #require(CGImageSourceCreateWithData(png as CFData, nil))
+        let image = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+        let output = NSMutableData()
+        let destination = try #require(CGImageDestinationCreateWithData(output as CFMutableData, UTType.jpeg.identifier as CFString, 1, nil))
+        let gps: [CFString: Any] = [
+            kCGImagePropertyGPSLatitude: 51.5, kCGImagePropertyGPSLatitudeRef: "N", kCGImagePropertyGPSLongitude: 0.12, kCGImagePropertyGPSLongitudeRef: "W",
+        ]
+        CGImageDestinationAddImage(destination, image, [kCGImagePropertyGPSDictionary: gps] as CFDictionary)
+        try #require(CGImageDestinationFinalize(destination))
+        return output as Data
+    }
+
+    /// The GPS dictionary ImageIO reads from `bytes`, nil when the picture carries none.
+    private static func location(in bytes: Data) -> [CFString: Any]? {
+        guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),
+            let properties = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any]
+        else {
+            return nil
+        }
+        return properties[kCGImagePropertyGPSDictionary] as? [CFString: Any]
     }
 
     /// A name that finds no one at tuwunel says so; Return makes a grey chip, the card shows no composer, and Return in

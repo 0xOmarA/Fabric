@@ -151,6 +151,17 @@ package final class NewMessagePaneController: NSViewController {
     /// Ends the header at the hard edge while no notice shows.
     private var noticeHeight: NSLayoutConstraint?
 
+    /// The line that stays under the To row while the account cannot start conversations (a suspended account), shown
+    /// whenever no other notice is; nil for none.
+    package var restriction: String? {
+        didSet {
+            guard restriction != oldValue, isViewLoaded else {
+                return
+            }
+            say(notice.isHidden || notice.stringValue == oldValue ? "" : notice.stringValue)
+        }
+    }
+
     /// Puts the cursor in the To field.
     package func focus() {
         FormKit.window(of: view)?.makeFirstResponder(field.input)
@@ -190,6 +201,7 @@ package final class NewMessagePaneController: NSViewController {
 
     /// Shows `text` under the To row, the header growing to hold it.
     private func say(_ text: String) {
+        let text = text.isEmpty ? restriction ?? "" : text
         notice.stringValue = text
         notice.isHidden = text.isEmpty
         noticeHeight?.isActive = text.isEmpty

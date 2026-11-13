@@ -1,8 +1,10 @@
 internal import AppKit
+internal import FabricAPI
 internal import FabricCore
 internal import FabricMedia
 internal import FabricPresentation
 internal import FabricStore
+internal import FabricStrings
 internal import FabricSync
 package import FabricUI
 internal import FabricWork
@@ -73,11 +75,42 @@ extension MainWindowController {
             self.conversationCard.overlayReach = .inPlaceOfHeader(shown.headerHeight)
         }
         newMessage = NewMessagePresence(pane: shown, photos: photos, account: session.surface.key, previous: session.shownRoom, expected: session.shownRoom, body: .nothing)
+        _ = shown.view
+        shown.restriction = Self.startRestriction(of: session)
         pane.showStatus("")
         conversationCard.slots.fill(.overlay, with: shown)
         conversationCard.overlayReach = .inPlaceOfHeader(shown.headerHeight)
         conversationCard.view.layoutSubtreeIfNeeded()
         shown.focus()
+    }
+
+    /// New Message with `people` already in "To:" (a profile's or a person page's Message): the pane opens as
+    /// `showNewMessage(in:)` opens it, then their chips are added, named and pictured as the account's stored member
+    /// events show them, and the card shows the conversation with exactly them (the existing one) or a composer whose
+    /// first send creates it. Nothing is created before that send.
+    func showNewMessage(to people: [UserId], in session: AccountSession) {
+        showNewMessage(in: session)
+        guard let shown = newMessage?.pane, !people.isEmpty else {
+            return
+        }
+        let readers = session.surface.readers
+        session.ui.spawn { [weak self, weak shown] _ in
+            var tokens: [PersonToken] = []
+            for person in people {
+                let stored = try? await readers.read { snapshot throws(StoreFailure) in
+                    try StoredMemberNames.profile(of: person, preferring: nil, in: snapshot)
+                }.value
+                var name: String?
+                if case .named(let named)? = stored?.name {
+                    name = RoomCopy.profileName(.found(named))
+                }
+                tokens.append(PersonToken(user: person, name: name, photo: stored?.photo.uri))
+            }
+            guard let self, let shown, self.newMessage?.pane === shown else {
+                return
+            }
+            shown.field.add(tokens)
+        }
     }
 
     /// Does what the pane asked.
@@ -118,7 +151,13 @@ extension MainWindowController {
             case .existing(let room):
                 self.show(.conversation(room), in: session)
             case .none:
-                self.showNewConversation(with: people, in: session)
+                // A suspended account cannot start a conversation: the pane says so and offers no composer for one.
+                if let line = Self.startRestriction(of: session) {
+                    self.newMessage?.pane.restriction = line
+                    self.show(.nothing, in: session)
+                } else {
+                    self.showNewConversation(with: people, in: session)
+                }
             case .unreadable:
                 self.show(.nothing, in: session)
                 session.ui.inform(RoomAdminCopy.failure(.storage), on: self.window)
@@ -176,6 +215,10 @@ extension MainWindowController {
     func startConversation(
         with people: [UserId], message: FirstMessage?, attachments: [ComposerAttachment], in session: AccountSession
     ) async -> ConversationStart {
+        if let line = Self.startRestriction(of: session) {
+            newMessage?.pane.restriction = line
+            return .notStarted(line)
+        }
         let room: RoomId
         switch await session.surface.links.conversation(with: people) {
         case .unreadable:
@@ -235,6 +278,15 @@ extension MainWindowController {
         case .failed(let failure): return .failure(NewConversationFailure(.notStarted(RoomAdminCopy.failure(failure))))
         case .refused(let refusal): return .failure(NewConversationFailure(.notStarted(RoomCopy.problem(.refused(refusal)))))
         }
+    }
+
+    /// Why `session`'s account cannot start a conversation now: the server reported it suspended (DESIGN 3.20.5), so a
+    /// new conversation would only be refused; nil when nothing stops it.
+    static func startRestriction(of session: AccountSession) -> String? {
+        guard case .restricted(.suspended, _) = session.health.restriction else {
+            return nil
+        }
+        return L10n.newMessageSuspendedLine(server: session.surface.account.userId.server.rawValue)
     }
 
     /// A message went out from the shown conversation's composer while the pane showed it: the pane becomes that

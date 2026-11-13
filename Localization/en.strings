@@ -4369,3 +4369,7 @@
 
 /* The composer's upload pill once every byte of the files has gone and the server has not answered yet, in place of the percentage. */
 "composerUploadFinishing" = "Finishing…";
+
+/* Line under New Message's To row while the account is suspended: it cannot start a conversation; the server is the account's. */
+/* @args server:text */
+"newMessageSuspendedLine" = "Your account is suspended, so you can't start a conversation until %1$@ lifts the suspension.";

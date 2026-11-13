@@ -4034,6 +4034,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The composer's upload pill once every byte of the files has gone and the server has not answered yet, in place of the percentage.
     case composerUploadFinishing
 
+    /// Line under New Message's To row while the account is suspended: it cannot start a conversation; the server is the account's.
+    case newMessageSuspendedLine
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -9905,6 +9908,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerUploadFinishing:
             L10nTemplate(segments: [
                 .literal("Finishing…"),
+            ])
+        case .newMessageSuspendedLine:
+            L10nTemplate(segments: [
+                .literal("Your account is suspended, so you can't start a conversation until "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" lifts the suspension."),
             ])
         }
     }
@@ -21334,5 +21343,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerUploadFinishing(resolver: L10nResolver = .main) -> String {
         resolver.render(.composerUploadFinishing, arguments: [])
+    }
+
+    /// Line under New Message's To row while the account is suspended: it cannot start a conversation; the server is the account's.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func newMessageSuspendedLine(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.newMessageSuspendedLine, arguments: [.plain(server)])
     }
 }

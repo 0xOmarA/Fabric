@@ -193,6 +193,25 @@ struct NewMessagePaneTests {
         #expect(!scene.requests.contains(.focusComposer))
     }
 
+    /// The line of a suspended account stays under the To row while chips come and go, and gives way to Return's own
+    /// reason only while that shows.
+    @Test func restrictionLineStaysWhileChipsChange() async throws {
+        // Arrange
+        let scene = try await Self.typed("av")
+        let line = L10n.newMessageSuspendedLine(server: "example.org")
+
+        // Act
+        scene.pane.restriction = line
+        let shown = scene.pane.notice.stringValue
+        scene.press(#selector(NSResponder.insertNewline(_:)))
+        let afterChip = scene.pane.notice.stringValue
+
+        // Assert
+        #expect(shown == line)
+        #expect(afterChip == line)
+        #expect(!scene.pane.notice.isHidden)
+    }
+
     /// A chosen person's chip shows their picture, as their suggestion did.
     @Test func chipShowsTheChosenPersonsPicture() async throws {
         // Arrange
