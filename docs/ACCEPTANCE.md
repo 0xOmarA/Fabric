@@ -9,7 +9,8 @@ for every window (measured 2026-11-13: the app's window list comes back empty). 
 window today. A row's window gets its frames from a timer of the suite bundle, so it updates hidden or covered by other
 windows, unless its check says "display frames": those rows run on the window's real display link, and the runner
 places and raises their window on the built-in display before each read. `--when-locked` waits for a locked screen and
-runs the rows that are not marked as one batch.
+runs the rows that are not marked as one batch; a row that launches the app while the screen is locked ends as skipped,
+never as failed, whatever its marks say.
 
 ## A. Launch and accounts
 
@@ -25,6 +26,7 @@ runs the rows that are not marked as one batch.
 | A8 | Quit from the menu ends the app and the background agent takes over. | `scripts/acceptance.sh --only A8`; needs an unlocked screen (the window is driven through Accessibility) |
 | A9 | The engine starts although no display shows the window. | `scripts/acceptance.sh --only A9`; needs an unlocked screen (the window is driven through Accessibility); display frames |
 | A10 | The session survives token refresh. | `scripts/acceptance.sh --only A10`; needs an unlocked screen (Accessibility). tuwunel issues 40 s access tokens; the app signs in through a recording proxy that sees each request's token: refreshes by the app and by the agent alone, sync and send on the new tokens, old tokens refused, none reused, refresh before expiry, no token, password or message text in the app's or agent's unified log |
+| A11 | The window's frames come from its display link, and they arrive (the shipping app's path; every other row runs on a timer). | `scripts/acceptance.sh --only A11`; needs an unlocked screen (the window is driven through Accessibility); display frames |
 
 ## B. Rooms and messages
 
@@ -149,8 +151,8 @@ runs the rows that are not marked as one batch.
 | K3 | The full test run is green in under ten minutes and lint under thirty seconds. | not automated yet |
 | K4 | Tests use only tuwunel, matrix-nio, vodozemac, aiortc and the MCP SDK. | not automated yet |
 | K5 | No flaky test. | not automated yet |
-| K6 | VoiceOver reaches and operates every screen. | not automated yet |
-| K7 | Light, dark and right-to-left. | not automated yet; needs an unlocked screen (rendered appearance is compared) |
+| K6 | VoiceOver reaches and operates every screen. | `scripts/acceptance.sh --only K6`; needs an unlocked screen (macOS hides every app's windows from Accessibility while it is locked). Walks every surface's Accessibility tree from outside the app (role, name, action, reachable through AXChildren, AXParent, each message read with sender, text and time), then opens a room, sends, reacts and opens Settings through Accessibility only, checked on the server |
+| K7 | Light, dark and right-to-left. | `scripts/acceptance.sh --only K7`; needs an unlocked screen (the window is driven through Accessibility and its picture is read): three launches on one sign-in, each mode given to that process alone as launch arguments (`-NSRequiresAquaSystemAppearance YES` for light, since `-AppleInterfaceStyle Light` still draws dark on a dark Mac; `-AppleInterfaceStyle Dark`; light plus `-AppleLanguages (ar) -AppleTextDirection YES -NSForceRightToLeftWritingDirection YES`), the Mac's own settings read before and after; from Accessibility frames: AppKit's window buttons at the right edge only right to left, the room list right of the timeline, the rail, room list, timeline, conversation header, composer and search field at the mirrored frames, no element outside its parent and no overlapping siblings; from the window's own picture (`screencapture -l`, only where capture is already allowed): the timeline light (luminance > 0.5) or dark (< 0.1) as asked, an Arabic message's text on the right and an English one's on the left in both layouts, the avatar on the leading side, every text 4.5:1 against its own background (80th percentile of its ink), the pictures kept in `.build/acceptance/k7/` for a person's eye |
 | K8 | The assembled window matches Slack apart from Liquid Glass. | not automated yet; needs an unlocked screen (the assembled window is compared) |
 
 ## L. Robustness
