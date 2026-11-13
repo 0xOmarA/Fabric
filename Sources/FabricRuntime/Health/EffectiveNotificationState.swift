@@ -51,12 +51,13 @@ extension EffectiveNotificationState {
         }
     }
 
-    /// Whether quitting the app leaves the account with notifications only while open or worse, which the quit
-    /// sheet names before the app quits (PN 1.10.4). An account turned off by the user is not named.
+    /// Whether quitting the app stops notifications the account gets while the app is open, which the quit sheet
+    /// names before the app quits (PN 1.10.4): only `onlyWhileOpen`. An account turned off by the user, and one whose
+    /// notifications do not arrive even while the app is open (`degraded`), lose nothing by quitting.
     package var isWorseAfterQuit: Bool {
         switch self {
-        case .on, .off: false
-        case .onlyWhileOpen, .degraded: true
+        case .on, .off, .degraded: false
+        case .onlyWhileOpen: true
         }
     }
 }

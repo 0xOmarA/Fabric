@@ -19,8 +19,8 @@ struct ReactCapabilityTests {
     /// emoji yet, so Slack's ✅ first): tuwunel holds her `m.reaction`, an `m.annotation` of Bob's message with that key,
     /// nio delivers it to Bob, and the row shows the key's pill counting one, hers, under the event tuwunel gave her
     /// reaction.
-    @Test func reactFromTheRowReachesNioAndTuwunel() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func reactFromTheRowReachesNioAndTuwunel(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -53,8 +53,8 @@ struct ReactCapabilityTests {
     }
 
     /// Bob reacts to Alice's message from nio: her open room shows the key's pill on her message, counting one, not hers.
-    @Test func reactFromNioShowsThePillInTheOpenTimeline() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func reactFromNioShowsThePillInTheOpenTimeline(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")

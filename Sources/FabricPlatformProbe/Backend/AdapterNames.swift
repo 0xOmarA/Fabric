@@ -77,6 +77,7 @@ enum AdapterNames {
         case .logExportRequested: "logExportRequested"
         case .agentAccessChanged: "agentAccessChanged"
         case .logExportWritten: "logExportWritten"
+        case .quitRequested: "quitRequested"
         }
     }
 }

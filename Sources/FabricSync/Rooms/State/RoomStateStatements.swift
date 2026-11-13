@@ -105,7 +105,7 @@ enum StateValidityUpdate: StoreStatement {
     var heat: StatementHeat { .hot }
 }
 
-/// Deletes the non-member keys a complete snapshot of every type did not write.
+/// Deletes the keys a complete snapshot of every type did not write, member keys and the create event aside.
 enum AbsentStateDelete: StoreStatement {
     /// Keys written before the snapshot's first commit.
     case everyType
@@ -115,7 +115,7 @@ enum AbsentStateDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString {
-        "DELETE FROM room_state WHERE room_nid = ?1 AND type <> 'm.room.member' AND written_commit < ?2"
+        "DELETE FROM room_state WHERE room_nid = ?1 AND type NOT IN ('m.room.member', 'm.room.create') AND written_commit < ?2"
     }
     /// The sync module.
     var module: SchemaModuleID { .sync }
@@ -123,8 +123,8 @@ enum AbsentStateDelete: StoreStatement {
     var heat: StatementHeat { .hot }
 }
 
-/// Deletes the non-member keys a complete snapshot of every type did not write, except stream values newer
-/// than the snapshot's request (DC 6.5 "Stream wins per key").
+/// Deletes the keys a complete snapshot of every type did not write, member keys and the create event aside, except
+/// stream values newer than the snapshot's request (DC 6.5 "Stream wins per key").
 enum ProtectedAbsentStateDelete: StoreStatement {
     /// Keys written before the snapshot's first commit and not by the stream after its request.
     case everyType
@@ -135,7 +135,7 @@ enum ProtectedAbsentStateDelete: StoreStatement {
     /// The SQL.
     var sql: StaticString {
         """
-        DELETE FROM room_state WHERE room_nid = ?1 AND type <> 'm.room.member' AND written_commit < ?2
+        DELETE FROM room_state WHERE room_nid = ?1 AND type NOT IN ('m.room.member', 'm.room.create') AND written_commit < ?2
           AND NOT (source = 1 AND written_commit > ?3)
         """
     }

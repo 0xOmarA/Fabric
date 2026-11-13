@@ -107,7 +107,7 @@ struct OwnershipTests {
         // Arrange
         let url = try TestScratch.newFolder(named: "store").appending(path: "owner.lock")
         let handle = try #require(LockFile.lock(url, wait: .immediate).lockedHandle)
-        let descriptor = LockDescriptor(handle)
+        let descriptor = LockDescriptor(handle, path: url.path(percentEncoded: false), holder: .current)
         let sharer = try OpenFileSharer.start(sharing: handle)
         defer { sharer.stop() }
 

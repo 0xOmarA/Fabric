@@ -22,6 +22,7 @@ package import Foundation
 /// | `FABRIC_SIGN_IN_SERVER=<server>` (environment, ES-S1) | with no account, the sign-in form looks up `<server>` and starts its OAuth sign-in in the system browser sheet, where the owner continues |
 /// | `FABRIC_SUITE_CALL=<room ID>` (environment, ES-S5) | once the runtime runs, the shown account places a voice call in that room as soon as it is a one-to-one room |
 /// | `FABRIC_SUITE_FRAMES=timer` (environment) | the window's frames come from a 60 Hz timer (`TimerFrameSource`) instead of its display link, so it updates whether or not a display shows it; any other value keeps the display link |
+/// | `FABRIC_SUITE_DRIVER=<socket>` (environment, with `FABRIC_DATA_ROOT`) | the acceptance driver's in-app backend listens on that Unix socket, a path inside the data root (`SuiteDriverChoice`) |
 ///
 /// None is role-like, so `LaunchRole.parse` ignores them. The activation argument (`--activation <seq>`, PN 1.8.7) is
 /// not a suite setting: every bundle reads it (`ActivationArgument`). A suite bundle also plays and captures through
@@ -61,6 +62,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package let attendance: PerfAttendance
     /// Where the window's frames come from.
     package let frames: SuiteFramesChoice
+    /// Whether the acceptance driver's in-app backend listens, and where.
+    package let driver: SuiteDriverChoice
 
     /// The production options: the channel's root and namespace, registration on, no report, no scenario, no self-test,
     /// no sign-in started by itself, the Mac's devices.
@@ -72,7 +75,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package init(
         root: AppDataRoot, keychain: AppKeychainChoice, registration: AgentRegistrationChoice, report: SuiteReportChoice, scenario: PerfScenarioChoice,
         selfTest: SelfTestChoice, signIn: SuiteSignInChoice, call: SuiteCallChoice, devices: AppDevices,
-        attendance: PerfAttendance = .unattended, agentJob: AgentJobChoice = .bundleItem, frames: SuiteFramesChoice = .display
+        attendance: PerfAttendance = .unattended, agentJob: AgentJobChoice = .bundleItem, frames: SuiteFramesChoice = .display,
+        driver: SuiteDriverChoice = .none
     ) {
         self.root = root
         self.keychain = keychain
@@ -86,6 +90,7 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         self.devices = devices
         self.attendance = attendance
         self.frames = frames
+        self.driver = driver
     }
 
     /// The options of a process of `bundle` started with `arguments` and `environment`: production unless the bundle
@@ -143,7 +148,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         let frames: SuiteFramesChoice = environment[SuiteFramesChoice.variable] == SuiteFramesChoice.timerValue ? .timer : .display
         return AppLaunchOptions(
             root: root, keychain: keychain, registration: registration, report: report, scenario: scenario, selfTest: selfTest(in: arguments),
-            signIn: signIn, call: call, devices: .silent, attendance: attendance, agentJob: agentJob, frames: frames)
+            signIn: signIn, call: call, devices: .silent, attendance: attendance, agentJob: agentJob, frames: frames,
+            driver: SuiteDriverChoice(environment[SuiteDriverChoice.variable], root: root))
     }
 
     /// The data root's paths.
@@ -284,6 +290,40 @@ nonisolated package enum SuiteFramesChoice: Sendable, Equatable {
     package static let variable = "FABRIC_SUITE_FRAMES"
     /// Its value that selects the timer.
     package static let timerValue = "timer"
+}
+
+/// Whether a suite bundle answers the acceptance driver's requests itself (`scripts/acceptance/axdrive.swift --in-app`):
+/// while the login session is locked, macOS hands an outside process none of the app's windows through Accessibility,
+/// so the runner asks the app to walk its own accessibility tree instead (`SuiteDriverListener`). The socket can press
+/// any control, so only a suite bundle reads the setting (`AppLaunchOptions.read`), only on a data root of its own, and
+/// only for a path strictly inside that root; the listener checks the bundle's suite mark again before it binds.
+nonisolated package enum SuiteDriverChoice: Sendable, Equatable {
+    /// No socket: every production bundle, and a suite bundle without the setting or with one outside its data root.
+    case none
+    /// Listen on the Unix socket at `socket`, inside the data root `root`.
+    case socket(URL, root: URL)
+
+    /// The environment variable that names the socket.
+    package static let variable = "FABRIC_SUITE_DRIVER"
+
+    /// The choice `value` names for a run on `root`: a socket only for an absolute path without `.` or `..` parts
+    /// strictly inside a data root of the suite's own and outside its account directories.
+    package init(_ value: String?, root: AppDataRoot) {
+        guard case .folder(let folder) = root, let value, value.hasPrefix("/") else {
+            self = .none
+            return
+        }
+        let parts = value.split(separator: "/", omittingEmptySubsequences: false).dropFirst()
+        let base = folder.path(percentEncoded: false)
+        let prefix = base.hasSuffix("/") ? base : base + "/"
+        guard !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }), value.hasPrefix(prefix), value.count > prefix.count,
+            !value.dropFirst(prefix.count).hasPrefix("accounts/")
+        else {
+            self = .none
+            return
+        }
+        self = .socket(URL(filePath: value, directoryHint: .notDirectory), root: folder)
+    }
 }
 
 /// The self-test a suite bundle runs instead of the UI (ES-S2; CR-W12-88).
