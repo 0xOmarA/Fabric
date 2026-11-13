@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricCore
 internal import Foundation
 
 /// The acceptance driver's commands as the app answers them itself (`axdrive --in-app <socket> <command> <pid> ...`):
@@ -116,7 +117,7 @@ package enum SuiteDriverCommands {
 
     /// The commands that read or act on the accessibility tree, the only ones that tell the application a client reads
     /// it: `attention` and `onscreen` read nothing of the tree.
-    package static let treeCommands: Set<String> = ["tree", "find", "press", "action", "set", "focus", "select", "menu", "popup-items", "popup-pick"]
+    nonisolated package static let treeCommands: Set<String> = ["tree", "find", "press", "action", "set", "focus", "select", "menu", "popup-items", "popup-pick"]
 
     /// The most main-queue turns the request that announces the client waits for SwiftUI's tree.
     static let treeTurns = 200

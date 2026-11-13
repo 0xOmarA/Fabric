@@ -1306,7 +1306,7 @@ class App:
         """Runs `axdrive <command> <pid> ...` on the row's backend (`backend` forces one). `quick`: one call into the app
         may take one second and nothing is asked again, for a look at a process that may be ending."""
         inside = self.in_app(arguments[0]) if backend is None else (backend == backends.IN_APP and self.socket is not None)
-        if inside and getattr(self.row, "measures", False):
+        if inside and getattr(self.row, "measures", False) is True:
             raise SetupError(f"{self.row.id} measures the app, so it makes no in-app request: one would set the app's "
                              f"AXEnhancedUserInterface, as VoiceOver does, and change what the row measures "
                              f"(axdrive {arguments[0]} {' '.join(arguments[1:])[:80]})")
