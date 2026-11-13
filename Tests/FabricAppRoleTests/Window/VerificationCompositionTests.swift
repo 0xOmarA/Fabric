@@ -128,7 +128,7 @@ struct VerificationCompositionTests {
         // Arrange
         let sheets = WindowQueues()
         let main = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled], backing: .buffered, defer: true)
-        let pages = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 360), styleMask: [.titled], backing: .buffered, defer: true)
+        let pages = SheetWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 360), styleMask: [.titled], backing: .buffered, defer: true)
         main.isReleasedWhenClosed = false
         pages.isReleasedWhenClosed = false
         let bare = MainWindowController.topmostSheet(of: main, in: sheets)
