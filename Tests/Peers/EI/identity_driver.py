@@ -168,8 +168,9 @@ class Driver:
         room = args["room"]
         session = vodozemac.GroupSession()
         exported = vodozemac.InboundGroupSession(session.session_key).export_at(0).to_base64()
-        sender_key = b64(os.urandom(32))
-        claimed = b64(os.urandom(32))
+        # A device the server never listed still has real keys: a valid X25519 identity key and Ed25519 signing key.
+        sender_key = x_public(os.urandom(32))
+        claimed = ed_public(os.urandom(32))
         if args.get("sender_device"):
             # A device the server lists for this user: the session names its real keys, as a real client's does.
             _, answer = self.request("POST", "/_matrix/client/v3/keys/query", {"device_keys": {self.user: [args["sender_device"]]}})
