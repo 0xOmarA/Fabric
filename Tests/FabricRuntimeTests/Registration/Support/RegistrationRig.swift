@@ -82,9 +82,12 @@ struct RegistrationRig {
         }
     }
 
-    /// A launchd stand-in whose item starts with `status` and whose agent does what `agent` says.
-    func launchd(status: AgentRegistrationStatus, agent: StandInAgent) -> LaunchdStandIn {
-        LaunchdStandIn(status: status, agent: agent, rig: self)
+    /// A launchd stand-in whose item starts with `status` and whose agent does what `agent` says; `status()` first gives
+    /// the `scripted` answers, in order.
+    func launchd(
+        status: AgentRegistrationStatus, agent: StandInAgent, scripted: [AgentRegistrationStatus] = [], holdsFirstRegister: Bool = false
+    ) -> LaunchdStandIn {
+        LaunchdStandIn(status: status, agent: agent, rig: self, scripted: scripted, holdsFirstRegister: holdsFirstRegister)
     }
 
     /// A registrar for the copy under test over `registration`.
@@ -163,6 +166,8 @@ enum StandInAgent: Sendable, Equatable {
     case reusesTheOldInstance
     /// Reports `running` with a new instance, but its pid is gone.
     case dies
+    /// Reports `launching` with a new instance and a live pid, and stays there until the test writes another phase.
+    case launchesSlowly
     /// `register()` fails with this code.
     case refused(code: Int)
 }
@@ -177,6 +182,17 @@ final class LaunchdStandIn: AgentRegistration {
 
     /// The item's status.
     private let state: Mutex<AgentRegistrationStatus>
+    /// The answers `status()` gives before it reports the item's state, in order: Service Management's status can lag
+    /// behind a registration made a moment before.
+    private let scriptedStatus: Mutex<[AgentRegistrationStatus]>
+    /// The `status()` reads so far: one per reconcile pass (step 2), besides stopping a not-wanted item.
+    private let reads = Mutex(0)
+    /// Whether the first `register()` waits, as a launchd slow to load the job, until `releaseRegister()`.
+    private let holdsFirstRegister: Bool
+    /// Ends the held `register()` (a tracked wait, which the task's cancellation also ends, as a quit would see it).
+    private let registerReleased = WakeSignal()
+    /// The `register()` calls that waited on the hold and are waiting now.
+    private let held = Mutex(0)
     /// The calls, by name.
     private let log = Mutex<[String]>([])
     /// The stamps `register()` found, in order.
@@ -189,8 +205,13 @@ final class LaunchdStandIn: AgentRegistration {
     private let rig: RegistrationRig
 
     /// A stand-in starting at `status`.
-    init(status: AgentRegistrationStatus, agent: StandInAgent, rig: RegistrationRig) {
+    init(
+        status: AgentRegistrationStatus, agent: StandInAgent, rig: RegistrationRig, scripted: [AgentRegistrationStatus] = [],
+        holdsFirstRegister: Bool = false
+    ) {
         state = Mutex(status)
+        scriptedStatus = Mutex(scripted)
+        self.holdsFirstRegister = holdsFirstRegister
         self.agent = agent
         self.rig = rig
     }
@@ -210,14 +231,41 @@ final class LaunchdStandIn: AgentRegistration {
         standings.withLock { $0 }
     }
 
-    /// The item's status.
+    /// The `register()` calls held now.
+    var heldRegisters: Int {
+        held.withLock { $0 }
+    }
+
+    /// Lets the held `register()` go on.
+    func releaseRegister() {
+        registerReleased.notify()
+    }
+
+    /// The `status()` reads so far.
+    var statusReads: Int {
+        reads.withLock { $0 }
+    }
+
+    /// The item's status, or the next scripted answer.
     func status() async -> AgentRegistrationStatus {
-        state.withLock { $0 }
+        reads.withLock { $0 += 1 }
+        if let scripted = scriptedStatus.withLock({ $0.isEmpty ? nil : $0.removeFirst() }) {
+            return scripted
+        }
+        return state.withLock { $0 }
     }
 
     /// Records the stamp, then starts the stand-in agent from the registered copy's path.
     func register() async throws(AgentRegistrationError) {
-        log.withLock { $0.append("register") }
+        let first = log.withLock { log -> Bool in
+            log.append("register")
+            return log.filter { $0 == "register" }.count == 1
+        }
+        if holdsFirstRegister, first {
+            held.withLock { $0 += 1 }
+            await registerReleased.wait(since: 0)
+            held.withLock { $0 -= 1 }
+        }
         let stamp = (try? await rig.preferences.stamp()) ?? .absent
         stamps.withLock { $0.append(stamp) }
         if case .refused(let code) = agent {
@@ -267,6 +315,8 @@ final class LaunchdStandIn: AgentRegistration {
             try? await rig.writeStatus(build: RegistrationRig.build, pid: Self.agentPid, instance: old, phase: phase)
         case .dies:
             try? await rig.writeStatus(build: RegistrationRig.build, pid: Self.deadPid, instance: fresh, phase: phase)
+        case .launchesSlowly:
+            try? await rig.writeStatus(build: RegistrationRig.build, pid: Self.agentPid, instance: fresh, phase: .launching)
         }
     }
 }

@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricCore
+internal import FabricPlatform
 package import FabricUI
 
 /// The UI role's `NSApplicationDelegate` (ES 1.9, PN 1.8.7, 1.10.4; DESIGN.md 3.28), installed before `finishLaunching`.
@@ -126,12 +127,16 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVali
         false
     }
 
-    /// Quitting: while the runtime runs every account yields first and the role's task replies; otherwise at once.
+    /// Quitting: while the runtime runs every account yields first and the role's task replies; otherwise at once. The
+    /// end of the session (log out, restart, shut down) asks nothing (`sessionEnds`); any other request may ask first.
     package func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         autoreleasepool {
             switch composition.phase {
             case .running, .launching, .quitting:
-                events.send(.terminate)
+                switch TerminationRequest.current() {
+                case .sessionEnds: events.send(.sessionEnds)
+                case .quitFabric: events.send(.terminate)
+                }
                 return .terminateLater
             case .ended, .failed:
                 return .terminateNow
@@ -148,6 +153,9 @@ nonisolated package enum AppEvent: Sendable, Equatable {
     case becameActive
     /// AppKit asked to terminate; the task replies when every account yielded.
     case terminate
+    /// AppKit asked to terminate because the session ends (log out, restart, shut down): the task quits without asking,
+    /// so nothing holds the session's end up, and replies when every account yielded.
+    case sessionEnds
 }
 
 /// The delegate's events as a stream the role's task reads: a `TrackedStream`, so the task parked between events is a

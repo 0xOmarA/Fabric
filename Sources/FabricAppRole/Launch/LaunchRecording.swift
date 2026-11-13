@@ -32,6 +32,9 @@ nonisolated package enum LaunchMilestone: Sendable, Equatable {
     /// A call invite for the account arrived in this room and was not presented, because the account is not offered
     /// calls (ES 1.4.7: a guest on a server not known to advertise v1.2), so nothing could answer or decline it.
     case callNotOffered(room: RoomId)
+    /// Sign-in opens this suite browser instead of the system browser session (`AppBrowser.loopback`), reported at launch
+    /// so a runner presses no browser method in a bundle that would open the system session.
+    case suiteBrowser(String)
 }
 
 /// What a navigation opened, as the suite report names it.
@@ -141,6 +144,7 @@ nonisolated extension LaunchMilestone {
         case .signedIn: "signedIn"
         case .callPhase: "callPhase"
         case .callNotOffered: "callNotOffered"
+        case .suiteBrowser: "suiteBrowser"
         }
     }
 
@@ -179,6 +183,8 @@ nonisolated extension LaunchMilestone {
             object["phase"] = .string(phase.rawValue)
         case .callNotOffered(let room):
             object["room"] = .string(room.rawValue)
+        case .suiteBrowser(let browser):
+            object["browser"] = .string(browser)
         }
         return .object(object)
     }

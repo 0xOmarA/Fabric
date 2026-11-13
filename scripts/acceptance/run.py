@@ -1,9 +1,14 @@
 """The acceptance runner: runs rows of docs/ACCEPTANCE.md against the real bundle built from this folder.
 
 Usage: scripts/acceptance.sh [--only ROW...] [--instance N] [--no-build] [--keep] [--hidden] [--when-locked]
-                             [--driver auto|outside|in-app] [--compare] [--when-unlocked] [--record] [--list]
+                             [--driver auto|outside|in-app] [--compare] [--when-unlocked]
+                             [--configuration debug|release] [--record] [--list]
+                             [--server tuwunel|synapse]
 
   --only ROW...   the rows to run (default: every automated row)
+  --configuration debug|release
+                  the SwiftPM configuration of the test copy (default debug); release is the optimised build the
+                  owner's app is made with, still a --suite gui copy, in its own folders beside the debug one's
   --instance N    the instance number, 1 to 3054 (default 1); runs with different numbers never meet, and each
                   number's windows have their own place on the built-in display
   --no-build      reuse the bundle the last run built instead of assembling this folder's code again
@@ -28,6 +33,9 @@ Usage: scripts/acceptance.sh [--only ROW...] [--instance N] [--no-build] [--keep
   --record        write each row's result and date under .build/acceptance/records; only a row run on the outside
                   backend is written, since the in-app backend can see what VoiceOver does not
   --list          list the automated rows and exit
+  --server S      the homeserver every row's `t.server()` starts: "tuwunel" (the default) or "synapse" (Synapse from
+                  .tools/synapse, scripts/install-synapse.sh, on the instance's ports, cloned from the machine's
+                  template). A run on Synapse is never recorded: records are reserved for the tuwunel outside driver
 
 Exit status: 0 every row passed, 1 a row failed, 2 the runner could not set up.
 """
@@ -100,8 +108,13 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
     if locked and spec.unlocked and backend == backends.OUTSIDE:
         print(f"SKIP {spec.id}: needs an unlocked screen for the outside driver, and the screen is locked", flush=True)
         return "skipped: needs an unlocked screen"
+    if backend == backends.IN_APP and spec.notifications:
+        print(f"SKIP {spec.id}: needs the authorised identity {kit.NOTIFYING}, whose copies never open the in-app "
+              f"driver's socket (a person runs that identifier), and the in-app driver was chosen "
+              f"({'the screen is locked' if locked else 'asked for'})", flush=True)
+        return "skipped: the in-app driver cannot drive the authorised identity"
     BACKEND_OF[spec.id] = backend
-    print(f"  {backends.describe(backend, locked)}", flush=True)
+    print(f"  {backends.describe(backend, locked, backends.OUTSIDE if compare else driver)}", flush=True)
     if locked and spec.unlocked:
         print(f"  {spec.id} is marked as needing an unlocked screen; it runs because the in-app driver reaches the "
               f"windows while locked (a row that needs pixels fails here and should say pixels=True)", flush=True)
@@ -142,6 +155,10 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
         # or during it) is skipped: nothing it saw is about the app.
         if t and not passed and backend == backends.OUTSIDE and (t.blind or (t.apps and kit.windows_unreachable())):
             blind = True
+        if t and t.driver_check:
+            t.note(t.driver_check.summary())
+            for line in t.driver_check.differences:
+                t.note(line)
         if t:
             for line in ([] if blind or refused else t.evidence):
                 print(f"  - {line}")
@@ -205,6 +222,8 @@ def main(argv: List[str]) -> int:
     parser.add_argument("--driver", choices=backends.CHOICES, default=backends.AUTO)
     parser.add_argument("--compare", action="store_true")
     parser.add_argument("--when-unlocked", action="store_true")
+    parser.add_argument("--configuration", choices=kit.CONFIGURATIONS, default="debug")
+    parser.add_argument("--server", choices=kit.HOMESERVERS, default="tuwunel")
     args = parser.parse_args(argv)
 
     load_rows()
@@ -223,13 +242,15 @@ def main(argv: List[str]) -> int:
         return 2
 
     instance = kit.Instance(args.instance)
+    instance.homeserver = args.server
     try:
         instance.acquire()
-        print(f"instance {instance.number}: {instance.folder}, ports {instance.port_base}+, agent job {instance.label}",
-              flush=True)
+        print(f"instance {instance.number}: {instance.folder}, ports {instance.port_base}+, agent job {instance.label}, "
+              f"server {instance.homeserver}", flush=True)
         kit.build_driver()
         kit.check_accessibility()
-        bundles = kit.build_bundles(args.no_build, instance)
+        bundles = kit.build_bundles(args.no_build, instance, args.configuration,
+                                    notifying=any(kit.ROWS[r].notifications for r in selected))
     except kit.SetupError as error:
         print(f"setup failed: {error}", file=sys.stderr)
         instance.release(keep=False)
@@ -270,7 +291,9 @@ def main(argv: List[str]) -> int:
         print("interrupted; cleaning up", file=sys.stderr)
     finally:
         instance.release(args.keep)
-    if args.record and results:
+    if args.record and results and args.server != "tuwunel":
+        print(f"not recorded, run on {args.server}: records are reserved for the tuwunel outside driver", flush=True)
+    elif args.record and results:
         inside = [r for r in results if BACKEND_OF.get(r) == backends.IN_APP]
         if inside:
             print(f"not recorded, run on the in-app driver: {' '.join(inside)}", flush=True)

@@ -47,7 +47,7 @@ extension EncryptionService {
             inputs.users, purpose: purpose, policy: inputs.policy, unsettled: lists.unsettled, in: txn)
         let ensured = try OutboundLifecycle(own: inputs.own).ensure(
             room: room, settings: inputs.settings, history: inputs.history, recipients: SessionRecipientsCheck(plan: plan, purpose: purpose),
-            now: inputs.now, in: &txn)
+            aging: inputs.aging, in: &txn)
         let sharing = SessionSharing(context: context, creator: creator)
         let share = try sharing.shareContext(of: ensured.session, room: room)
         let newDeferred = try ShareReconciler.reconcile(
