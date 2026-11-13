@@ -55,6 +55,50 @@ struct ReleasedWriterTests {
         #expect(afterTheReaders.modes.isEmpty, "the parked descriptor closes with the last reader: \(afterTheReaders)")
     }
 
+    /// The generation is raised and then the writer cannot be built from the lease (here: the lease names another store,
+    /// the writer's first check), with a reader of the process open on the store. The lease is consumed by the failed
+    /// build and its lock released with it, no writer connection is left, nothing more is written than the acquisition's
+    /// bump (generation N + 1, under which no commit exists), and the next owner acquires at once, owns at N + 2 and
+    /// writes, which the open reader reads. The coordinator above reports the start failure and waits for a change or a
+    /// backoff (`AccountRuntime.start`, `OwnershipCoordinator`), so the account is left owned by nobody until then.
+    @Test func writerThatCannotBeBuiltAfterTheBumpLeavesTheLockFreeAndTheNextOwnerWrites() async throws {
+        // Arrange
+        let world = try StoreFixture.fresh()
+        let elsewhere = try StoreFixture.fresh()
+        let first = try await world.writer(checkpoints: .manual)
+        try await first.insertProbe(label: "first owner")
+        await first.release()
+        let readers = try world.readers()
+        _ = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(ProbeLabels.all, NoBindings()) }
+        let file = world.store.paths.store
+        let lease = try await world.acquirer().acquire(world.store, as: .app, wait: .immediate)
+        let bumped = lease.generation
+        let bytesAfterTheBump = try FileBytes.databaseDigests(file)
+
+        // Act
+        let failure: StoreFailure?
+        do {
+            _ = try FencedWriter(store: elsewhere.store, lease: lease, registry: .empty, sealing: world.keys, feed: ChangeFeed(), checkpoints: .manual)
+            failure = nil
+        } catch {
+            failure = error
+        }
+        let logAfterTheFailure = try HeldDescriptors.held(onLogOf: file)
+        let bytesAfterTheFailure = try FileBytes.databaseDigests(file)
+        let next = try await world.writer(checkpoints: .manual)
+        try await next.insertProbe(label: "next owner")
+        let read = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(ProbeLabels.all, NoBindings()) }.value
+        await next.release()
+
+        // Assert
+        #expect(failure == .constraint(ConstraintName(kind: .storeInvariant, detail: "the lease covers another store")))
+        #expect(bumped.value == first.generation.value + 1)
+        #expect(logAfterTheFailure.writable == 0, "no writer connection after the failed build: \(logAfterTheFailure)")
+        #expect(bytesAfterTheFailure == bytesAfterTheBump)
+        #expect(next.generation.value == bumped.value + 1)
+        #expect(read == ["first owner", "next owner"])
+    }
+
     /// The store failure `body` throws, `nil` when it returns.
     private static func failure(_ body: () async throws -> Void) async -> StoreFailure? {
         do {

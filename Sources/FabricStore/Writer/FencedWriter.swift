@@ -195,6 +195,16 @@ package actor FencedWriter {
     /// Stops the background checkpointer, closes the connection and releases the lock; every later `write`
     /// throws `fenced`. The checkpointer stops first, so no pass it has queued opens its checkpoint connection
     /// after the writer closed and before the lock is released.
+    ///
+    /// What `lsof` shows afterwards: while read-only connections of this process stay open on the store (an
+    /// agent's reader pools, which agent access keeps for an approved client), the store file is still listed open
+    /// read-write (`u`) by this process. That is the descriptor of the writer connection closed here, which SQLite's
+    /// unix layer keeps rather than closes, since closing any descriptor of a file drops every lock the process holds
+    /// on it, the readers' among them; SQLite closes it when the process's last connection on the file closes, and
+    /// a later read-write open may reuse it, which only a new holder of `owner.lock` can make. No connection uses it,
+    /// nothing writes through it (`ReleasedWriterTests`), and the log file (`-wal`) shows no read-write descriptor once
+    /// the writer closed, which tells a parked descriptor from a writer connection. Ownership is `owner.lock` and the
+    /// generation, never which process has the store file open read-write.
     package func release() {
         guard case .active = state else {
             return
