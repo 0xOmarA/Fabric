@@ -17,7 +17,7 @@ internal import FabricSync
 /// the trailing end, up to two 15 pt preview lines on a 21 pt pitch under it, a hairline between rows, and full-width
 /// square selection and hover fills. The compact row's selection and hover pills fill the
 /// row's height, inset 8 pt from both sides, radius 6, in the list roles; nothing on the row is vibrant or glass (2.9.5).
-package final class RoomListRowView: NSTableRowView, PointerHoverable {
+package final class RoomListRowView: NSTableRowView, HoverLook {
     /// The join-rule glyph of a compact room row.
     private let glyph = DecorativeImageView()
     /// The avatar: a direct conversation's in compact rows, every room's in standard rows.
@@ -68,10 +68,11 @@ package final class RoomListRowView: NSTableRowView, PointerHoverable {
     private var accessibilityFocus = RowFocus.unfocused
     /// The avatar image the row subscribed to, released when the row shows another room or is reused.
     private var avatarImage = RowAvatarSubscription.none
-    /// The hover: only where the pointer is over the view and a click there would reach it.
-    private let pointerHover = PointerHover()
-    /// Shows or drops the hover look as the pointer hover changed.
-    package func pointerHoverChanged(_ hovered: Bool) {
+    /// Shows or drops the hover look; the room list's one tracker decides which row has it (`HoverTracker`).
+    package func showHover(_ hovered: Bool) {
+        guard hovered != self.hovered else {
+            return
+        }
         self.hovered = hovered
         needsDisplay = true
     }
@@ -591,12 +592,6 @@ package final class RoomListRowView: NSTableRowView, PointerHoverable {
         restyle()
     }
 
-    /// Tracks the pointer for the hover pill.
-    package override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        pointerHover.install(on: self)
-    }
-
     /// The parts the current layout pass framed, left to right until the pass ends.
     private var placed: [NSView] = []
 
@@ -761,7 +756,6 @@ package final class RoomListRowView: NSTableRowView, PointerHoverable {
         releaseAvatar()
         item = nil
         hovered = false
-        pointerHover.reset()
         accessibilityFocus = .unfocused
         onPress = { false }
     }

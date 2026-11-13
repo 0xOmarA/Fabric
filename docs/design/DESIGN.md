@@ -4454,6 +4454,10 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   (`mentionOther`) in `mentionOtherText` on `mentionOtherFill`.
   Clicking a person pill opens the profile card [S13]; a room pill opens the
   room or its preview [S15].
+- The pointer over a link, a person pill or a room pill is the pointing hand,
+  as Slack's, and the arrow over the rest of the text; the hand shows only
+  where a click would reach the link (the rule of the hover, [C51]), so never
+  under the Delete modal's scrim or under the next message's hover bar.
 - Mentions of you (owner decision 16, answer 6; `mentions.md`, `push.md`).
   Each message item carries two facts, both from the A123 repair (4.4):
   which of its pills name the account's user, and whether the account's push
@@ -4687,7 +4691,9 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   `metaText` (three lines), and the image: under the text at the card's
   width (aspect 1.91:1, at most 220 pt tall) when the image is at least 400
   pt wide, else an 80 pt square thumbnail on the trailing side. The whole
-  card opens the link. In an encrypted room no preview is fetched or drawn.
+  card opens the link, and the pointer over it is the pointing hand where a
+  click would reach it, the arrow over Hide Preview [C41]. In an encrypted
+  room no preview is fetched or drawn.
 - Polls: [C44]. Photo groups: [C43].
 - Checks: `mediaFitsTheThreeSixtyPointBox`; `mediaHeightIsReservedFromInfo`;
   `captionDrawsAsTheBodyAboveTheMedia` (replaces
@@ -5563,10 +5569,44 @@ of the message's More actions menu [C65].
   composer, a jump pill or the sticky date pill.
 - Shows when the pointer enters a message row, or a row becomes
   keyboard-selected, with `materialize` (`glassEffectTransition`, `quick`,
-  no delay, no bounce; Reduce Motion: fade). It stays while the pointer is
-  over the row or the bar, and goes 0.1 s after it leaves both. It hides when
-  scrolling starts and returns when scrolling stops under the pointer. One
-  bar per card. While a menu or popover that opened from it is open, it
+  no delay, no bounce; Reduce Motion: fade). One bar per card.
+- Which message the pointer hovers is decided in one place, from where the
+  pointer is and what a click there would reach (the window's own hit test):
+  on the bar, the bar's message, as the bar's whole area belongs to it, the
+  part over the row before included, so every cell is reachable over its full
+  height; in the list, the row under the pointer; anywhere else, nothing. So
+  no message is hovered under something that lies over the list and takes
+  the click: the Delete modal's scrim, a card's layer, a jump pill, the
+  message menu card. The rows' and the bar's enter, exit and move events only
+  report the pointer's place, so the answer never depends on the order AppKit
+  sends them in; there is no delay. Leaving the bar onto another row hovers
+  that row at once; leaving it onto its own row changes nothing; leaving it
+  where no row is takes it away.
+  The sidebar's room list keeps one hover for the whole list
+  (`HoverTracker`): on every move, exit, scroll and reload, and when the
+  window's key state, its sheets or the app's activity change, it reads where
+  the pointer is from the window and lights the one row the layout puts
+  there, or none where something lying over the list takes the click (the
+  Unread mentions capsule, a modal's scrim, a card's layer). At most one row
+  shows the hover at any moment, and after a scroll it is the row now under
+  the pointer. Each change is traced in the `hover` log category by kind and
+  class name only, at most four lines a second. The list's buttons, the
+  header's buttons, the details panel's pills, content buttons and members
+  list follow the same rule through `PointerHover`: hovered only where the
+  pointer is over them and a click there would reach them.
+- Rows moving under a still pointer (a scroll, the list following new
+  messages) are decided again from where the pointer is: the bar moves with
+  its message while the pointer stays on it, and the row now under the
+  pointer takes the hover and the bar once it does not, as Slack's hover
+  follows the content under a resting pointer. The cells' hover fill follows
+  the pointer when the bar moves under it, and a bar already showing follows
+  its message (a reaction of the account's that arrives draws pressed) and
+  the room's rules (a reaction the room no longer allows goes from it).
+- Cost (`HoverCostTests`): a scroll frame under a resting pointer costs at
+  most 3 hit tests and walks the rows on screen (plus the two whose look
+  changes when the hovered message changes), never every loaded row; a
+  pointer move within one message costs one hit test; nothing redraws while
+  the hovered message stays the same. While a menu or popover that opened from it is open, it
   stays and that cell shows a pressed fill.
 - Choosing: an emoji calls `toggleReaction` [C49] (so an emoji the user
   already gave, shown with a pressed fill and read "selected", takes it
@@ -5722,8 +5762,10 @@ of the message's More actions menu [C65].
   aggregation (`m.relations` `m.thread`: `count`, `latest_event`) and ES's
   thread summary, updated by sync (`threads.md`, v1.4 for the bundle; the
   summary works from the events Fabric holds on older servers).
-- The whole line is one button (`threads/017`, `threads/021`). Hovered or
-  keyboard-focused, it takes a `cardBackground` fill with a 1 pt `hairline`
+- The whole line is one button (`threads/017`, `threads/021`). Hovered (only
+  where a click would reach it, so not where the next message's hover bar
+  rises over its lower part, and not once a scroll moved it from under a
+  still pointer) or keyboard-focused, it takes a `cardBackground` fill with a 1 pt `hairline`
   edge, radius 6, extended to the text column's end or 520 pt, whichever is
   less, and "View thread" with `chevron.right` in 12 pt `metaText` at its
   trailing end.
