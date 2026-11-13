@@ -28,8 +28,11 @@ struct VerificationOneRequestTests {
         let rig = try OneRequestRig()
         let open = try Self.ownRequest("own-open", startedAt: 1_000)
         let other = try Self.incoming("bob-request", from: try UserId("@bob:example.org"), startedAt: 500)
+        let second = try Self.ownRequest("own-second", startedAt: 2_000)
         rig.verifications.take([])
         rig.verifications.take([open, other])
+        rig.source.set([open, other])
+        rig.commands.onStart = { [source = rig.source] in source.set([open, other, second]) }
         let shownBefore = rig.verifications.shown?.flowID
 
         // Act
