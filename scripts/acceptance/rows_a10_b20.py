@@ -73,7 +73,11 @@ class TokenProxy:
 
             do_GET = do_POST = do_PUT = do_DELETE = do_OPTIONS = do_HEAD = forward
 
-        self.httpd = ThreadingHTTPServer(("127.0.0.1", port), Handler)
+        class Quiet(ThreadingHTTPServer):
+            def handle_error(self, request: Any, client_address: Any) -> None:
+                pass  # a client that closed its connection (a cancelled long-poll); every answer is recorded above
+
+        self.httpd = Quiet(("127.0.0.1", port), Handler)
         self.httpd.daemon_threads = True
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
 
@@ -98,7 +102,8 @@ class TokenProxy:
             connection.close()
         path = urllib.parse.urlsplit(handler.path).path
         record = {"at": arrived, "done": time.monotonic(), "method": handler.command, "path": path, "token": token,
-                  "status": status, "body": payload if path.endswith("/sync") else b"", "sent": body or b""}
+                  "status": status, "body": payload if path.endswith("/sync") else b"", "sent": body or b"",
+                  "errcode": errcode(payload) if status >= 400 else None}
         with self.lock:
             self.requests.append(record)
             if status == 200 and handler.command == "POST" and (path.endswith("/login") or path.endswith("/refresh")):
@@ -110,14 +115,18 @@ class TokenProxy:
                 self.issued.append({"at": record["done"], "kind": "login" if path.endswith("/login") else "refresh",
                                     "access": issued.get("access_token"), "refresh": issued.get("refresh_token"),
                                     "expires_ms": issued.get("expires_in_ms"), "presented": presented})
-        handler.send_response(status, reason)
-        for key, value in answer_headers:
-            if key.lower() not in ("transfer-encoding", "connection", "content-length", "keep-alive"):
-                handler.send_header(key, value)
-        handler.send_header("Content-Length", str(len(payload)))
-        handler.end_headers()
-        if handler.command != "HEAD":
-            handler.wfile.write(payload)
+        try:
+            handler.send_response(status, reason)
+            for key, value in answer_headers:
+                if key.lower() not in ("transfer-encoding", "connection", "content-length", "keep-alive"):
+                    handler.send_header(key, value)
+            handler.send_header("Content-Length", str(len(payload)))
+            handler.end_headers()
+            if handler.command != "HEAD":
+                handler.wfile.write(payload)
+        except (BrokenPipeError, ConnectionResetError):
+            # The client gave up on the request (a long-poll it cancelled); the record above still holds.
+            handler.close_connection = True
 
     def grants(self, kind: Optional[str] = None, after: float = 0.0) -> List[Dict[str, Any]]:
         with self.lock:
@@ -134,6 +143,32 @@ class TokenProxy:
     def close(self) -> None:
         self.httpd.shutdown()
         self.httpd.server_close()
+
+
+def errcode(payload: bytes) -> Optional[str]:
+    try:
+        return json.loads(payload or b"{}").get("errcode")
+    except (ValueError, AttributeError):
+        return None
+
+
+def refresh_timing(proxy: TokenProxy) -> List[Dict[str, Any]]:
+    """For each refresh: how long after the replaced token was issued it came, that token's lifetime, and how many
+    requests carrying the replaced token the server answered M_UNKNOWN_TOKEN before it."""
+    with proxy.lock:
+        grants, requests = list(proxy.issued), list(proxy.requests)
+    found = []
+    for grant in grants:
+        if grant["kind"] != "refresh":
+            continue
+        replaced = next((g for g in grants if g["refresh"] == grant["presented"]), None)
+        if replaced is None:
+            continue
+        refused = [r for r in requests if r["token"] == replaced["access"] and r["errcode"] == "M_UNKNOWN_TOKEN"]
+        found.append({"after": grant["at"] - replaced["at"], "lifetime": (replaced["expires_ms"] or 0) / 1000,
+                      "refused": len(refused), "first_refused": refused[0]["path"] if refused else None,
+                      "token": short(replaced["access"])})
+    return found
 
 
 class Via:
@@ -185,13 +220,15 @@ def rejected(token: str, base: str) -> Optional[str]:
 # MARK: The unified log
 
 
-def log_leaks(t: Row, words: List[str], marker: str, since: str) -> List[str]:
-    """Which of `words` the app's and its agent's unified log entries hold since `since`: every entry of a process
-    whose executable lies in the row's folder (both roles run from the row's bundle copy), at every level, searched
-    here rather than in the predicate, because /usr/bin/log writes its own arguments into the log. `marker` was
-    written into the log by the row itself (/usr/bin/logger) and must come back, and the app must have logged
-    something, so an empty answer means the search worked and found nothing, not that it saw no log at all."""
-    predicate = f'processImagePath BEGINSWITH "{t.folder}/" OR eventMessage == "{marker}"'
+def log_leaks(t: Row, pids: List[int], words: List[str], marker: str, since: str) -> List[str]:
+    """Which of `words` the unified log entries of `pids` (the app's launches and the agent) hold since `since`, at
+    every level, searched here rather than in the predicate, because /usr/bin/log writes its own arguments into the
+    log. The entries are chosen by process id, not by path: every row's bundle is a clone of the same binary, and the
+    log names all of them by the path of whichever copy it saw first. `marker` was written into the log by the row
+    itself (/usr/bin/logger) and must come back, and the processes must have logged something, so an empty answer
+    means the search worked and found nothing, not that it saw no log at all."""
+    chosen = " OR ".join(f"processID == {pid}" for pid in sorted(set(pids)))
+    predicate = f'({chosen}) OR eventMessage == "{marker}"'
     result = kit.run(["/usr/bin/log", "show", "--start", since, "--style", "ndjson", "--info", "--debug",
                       "--predicate", predicate], check=False, timeout=600)
     entries = []
@@ -201,13 +238,15 @@ def log_leaks(t: Row, words: List[str], marker: str, since: str) -> List[str]:
                 entries.append(json.loads(line))
             except json.JSONDecodeError:
                 continue
-    messages = [e.get("eventMessage", "") for e in entries]
-    own = [e for e in entries if str(e.get("processImagePath", "")).startswith(f"{t.folder}/")]
+    messages = [e.get("eventMessage", "") for e in entries if "eventMessage" in e]
+    own = [e for e in entries if e.get("processID") in pids]
     if marker not in messages or not own:
         raise Fail(f"the unified log search since {since} found the row's marker: {marker in messages}, entries of "
-                   f"the app or agent: {len(own)} (exit {result.returncode}: {result.stderr.strip()[:200]}), so it "
-                   f"cannot vouch that nothing was logged")
-    t.note(f"read {len(own)} unified log entries of the app and agent since {since}")
+                   f"pids {sorted(set(pids))}: {len(own)} (exit {result.returncode}: {result.stderr.strip()[:200]}), "
+                   f"so it cannot vouch that nothing was logged")
+    fabric = sum(1 for e in own if str(e.get("subsystem", "")).startswith("app.fabric"))
+    t.note(f"read {len(own)} unified log entries of pids {sorted(set(pids))} since {since}, {fabric} of them under "
+           f"Fabric's own subsystem")
     return [w for w in words if any(w in m for m in messages)]
 
 
@@ -247,6 +286,13 @@ def a10(t: Row) -> None:
 def a10_body(t: Row, server: kit.Server, proxy: TokenProxy, alice: matrix.User, bob: matrix.User, marker: str,
              since: str) -> None:
     texts: List[str] = []
+    agents: List[int] = []
+
+    def note_agent() -> None:
+        pid = t.agent_pid()
+        if pid and pid not in agents:
+            agents.append(pid)
+
     app = t.launch()
     device = steps.sign_in(t, app, Via(proxy.url), alice)
     login = t.wait("the app's login answer through the proxy", lambda: proxy.grants("login"), 10)[0]
@@ -255,6 +301,7 @@ def a10_body(t: Row, server: kit.Server, proxy: TokenProxy, alice: matrix.User, 
             f"lives {login['expires_ms']} ms)")
     name = f"Refresh room {secrets.token_hex(2)}"
     steps.open_room(t, app, alice, bob, name)
+    note_agent()
 
     # The app refreshes while it runs.
     refreshed = t.wait("the app to refresh its access token", lambda: proxy.grants("refresh"), ACCESS_TTL * 3)[0]
@@ -290,6 +337,7 @@ def a10_body(t: Row, server: kit.Server, proxy: TokenProxy, alice: matrix.User, 
     quit_at = time.monotonic()
     agent = t.wait("the agent launchd runs to hold the account store",
                    lambda: t.agent_pid() if set(t.store_writers()) == {t.agent_pid()} else None, 60)
+    note_agent()
     handed = proxy.grants("refresh")[-1]
     agent_refresh = t.wait("the agent to refresh the access token",
                            lambda: proxy.grants("refresh", after=quit_at), ACCESS_TTL * 3)[0]
@@ -308,6 +356,7 @@ def a10_body(t: Row, server: kit.Server, proxy: TokenProxy, alice: matrix.User, 
                        for g in proxy.grants("refresh", after=quit_at)), 60)
     t.note(f"the agent's sync with its refreshed token received bob's {event}")
 
+    note_agent()
     # The app comes back on the agent's tokens.
     relaunched = time.monotonic()
     second = t.launch()
@@ -326,8 +375,19 @@ def a10_body(t: Row, server: kit.Server, proxy: TokenProxy, alice: matrix.User, 
             f"the relaunched app sent “{back}” ({sent}) with a token refreshed after the quit "
             f"({', '.join(short(r['token']) for r in send) or 'no send seen'})")
     never_asked_to_sign_in(t, second, "after the relaunch")
+    note_agent()
     logins = proxy.grants("login")
     t.check(len(logins) == 1, f"one password login in the whole run ({len(logins)}): nothing signed in again")
+
+    # Neither token, nor the password, nor a message text in the unified log.
+    mark_log(marker)
+    words = proxy.all_secrets() + [alice.password] + texts
+    leaked = log_leaks(t, [a.pid for a in t.apps] + agents, words, marker, since)
+    names = [short(w) if w in proxy.all_secrets() else ("the password" if w == alice.password else f"“{w}”")
+             for w in leaked]
+    t.check(not leaked, f"none of the {len(proxy.all_secrets())} access and refresh tokens, the password or the "
+            f"{len(texts)} message texts appears in the app's or agent's unified log entries"
+            + (f"; FOUND: {', '.join(names)}" if leaked else ""))
 
     # No token was used after it was replaced, no refresh token twice, no 401 answered to the app or the agent.
     stale = stale_use(proxy)
@@ -335,21 +395,17 @@ def a10_body(t: Row, server: kit.Server, proxy: TokenProxy, alice: matrix.User, 
     reused = refresh_reuse(proxy)
     t.check(not reused, f"each refresh token was presented once ({len(proxy.grants('refresh'))} refreshes)"
             + (f"; reused: {reused}" if reused else ""))
-    unauthorised = [f"{r['method']} {r['path']}" for r in proxy.seen() if r["status"] == 401
-                    and not r["path"].endswith("/login")]
-    t.note(f"401 answers to the app or agent during the run: {len(unauthorised)} {unauthorised[:3] or ''}")
+    others = [f"{r['method']} {r['path']} {r['errcode']}" for r in proxy.seen() if r["status"] == 401
+              and r["errcode"] != "M_UNKNOWN_TOKEN"]
+    t.note(f"other 401 answers (user-interactive auth offers): {others}")
+    timing = refresh_timing(proxy)
+    late = [f"token {x['token']} refreshed {x['after']:.1f} s after issue, lifetime {x['lifetime']:.0f} s, "
+            f"{x['refused']} requests refused first ({x['first_refused']})" for x in timing if x["refused"]]
+    schedule = ", ".join(f"{x['after']:.1f} s of {x['lifetime']:.0f}" for x in timing)
+    t.check(not late, f"every refresh came before its token expired, so the server refused no request ({schedule})"
+            + (f"; LATE: {late}" if late else ""))
     t.note(f"refreshes: {len(proxy.grants('refresh'))}, requests through the proxy: {len(proxy.seen())}, after the "
            f"relaunch {len(proxy.seen(relaunched))}")
-
-    # Neither token, nor the password, nor a message text in the unified log.
-    mark_log(marker)
-    words = proxy.all_secrets() + [alice.password] + texts
-    leaked = log_leaks(t, words, marker, since)
-    names = [short(w) if w in proxy.all_secrets() else ("the password" if w == alice.password else f"“{w}”")
-             for w in leaked]
-    t.check(not leaked, f"none of the {len(proxy.all_secrets())} access and refresh tokens, the password or the "
-            f"{len(texts)} message texts appears in the app's or agent's unified log entries"
-            + (f"; FOUND: {', '.join(names)}" if leaked else ""))
 
 
 # MARK: B20
@@ -397,94 +453,134 @@ def checkbox(app: kit.App, label: str) -> Optional[bool]:
 
 
 def field_value(app: kit.App, label: str) -> Optional[str]:
-    node = app.find(role="AXTextField", label=label)
+    node = app.find(role="AXTextField", exact=label)
     return None if node is None else node.get("value", "")
 
 
 NAME = "role=AXTextField;exact=Name"
 SHARE = "role=AXCheckBox;label=Share my time zone"
-PHOTO = "label=Profile photo"
+PHOTO = "role=AXButton;exact=Profile photo"
 
 
 def open_account_information(t: Row, app: kit.App, user: matrix.User) -> None:
-    """Settings…, then the account's row: its Account information shows the Name field."""
+    """Settings…, then the account's row, then its Account information tab, which shows the Name field. The
+    sidebar's rows carry no label through Accessibility (a defect, recorded), so the account's row is chosen by its
+    place: the list holds the account rows first."""
     app.menu("Fabric/Settings…")
-    app.wait_for("the Settings window's row of the account", 20, role="AXRow", label=user.user_id)
-    app.press(f"role=AXRow;label={user.user_id}")
+    listing = app.wait_for("the Settings window's list of sections", 20, role="AXList", label="Settings sections")
+    rows = [n for n in app.tree() if n["path"].startswith(listing["path"] + "/") and n["role"] == "AXRow"]
+    t.note(f"the Settings sidebar lists {len(rows)} rows, of which "
+           f"{sum(1 for n in rows if n.get('title') or n.get('description'))} carry a label")
+    app.select(f"path={listing['path']}/0")
+    app.wait_for(f"the account pane of {user.user_id}", 20, role="AXStaticText", label=user.user_id)
+    app.press("role=AXButton;exact=Account information")
     app.wait_for("Account information's Name field", 20, role="AXTextField", exact="Name")
 
 
 def photo_actions(app: kit.App) -> List[str]:
-    node = app.find(label="Profile photo")
+    node = app.find(role="AXButton", exact="Profile photo")
     return [a for a in (node or {}).get("actions", [])]
+
+
+def fetched(proxy: TokenProxy, mxc: str, after: float) -> List[str]:
+    """The app's requests for the media `mxc` (download or thumbnail) that arrived after `after`."""
+    media = mxc.split("/")[-1]
+    return [r["path"] for r in proxy.seen(after) if "/media/" in r["path"] and r["path"].endswith(media)
+            and r["status"] == 200]
 
 
 @row("B20", "Profile: display name, picture, time zone", unlocked=True)
 def b20(t: Row) -> None:
     server = t.server()
+    proxy = TokenProxy(server, t.instance.port_base + 9)
+    try:
+        b20_body(t, server, proxy)
+    finally:
+        proxy.close()
+
+
+def b20_body(t: Row, server: kit.Server, proxy: TokenProxy) -> None:
+    problems: List[str] = []
+
+    def expect(what: str, predicate: Any, timeout: float, evidence: str) -> bool:
+        """Waits for `predicate`; notes `evidence` when it holds, and the failure when it does not, then goes on, so
+        one defect does not hide the next. The row fails at the end with every failure."""
+        try:
+            t.wait(what, predicate, timeout)
+        except Fail as failure:
+            problems.append(str(failure))
+            t.note(f"FAILED: {failure}")
+            return False
+        t.note(evidence)
+        return True
+
     alice, bob = server.register("alice"), server.register("bob")
     room = bob.create_room(f"Profile room {secrets.token_hex(2)}", invite=[alice.user_id])
     alice.join(room)
     app = t.launch(agent=False)
-    steps.sign_in(t, app, server, alice)
+    steps.sign_in(t, app, Via(proxy.url), alice)
     app.wait_for("the main window", 30, role="AXRadioButton", label="Home")
     elsewhere = matrix.login(server.url, alice.localpart, alice.password, "ELSEWHERE")
+    me = matrix.quote(alice.user_id)
     open_account_information(t, app, alice)
 
-    # Display name: the app sets it, the server and bob see it.
+    # Display name: the app sets it, the server and bob see it; another session sets it, the field follows.
     name = f"Alice {secrets.token_hex(2)}"
+    # The field takes the text only while it has the focus, as a person typing it would give it.
+    app.ax("focus", NAME)
     app.set(NAME, name)
     app.ax("action", NAME, "AXConfirm")
-    t.wait("the server's profile to hold the name typed in the app",
-           lambda: profile(bob, alice.user_id).get("displayname") == name, 30)
-    t.wait("bob's view of alice's member event to carry the new name",
-           lambda: bob.call("GET", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/state/m.room.member/"
-                                   f"{matrix.quote(alice.user_id)}").get("displayname") == name, 30)
-    t.note(f"Name “{name}” typed in Settings: the server's profile and alice's member event in the room carry it")
-
-    # Display name from another session: the field follows.
+    expect("the server's profile to hold the name typed in the app",
+           lambda: profile(bob, alice.user_id).get("displayname") == name, 30,
+           f"Name “{name}” typed in Settings: the server's profile holds it")
+    expect("bob's view of alice's member event to carry the new name",
+           lambda: bob.call("GET", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/state/m.room.member/{me}"
+                            ).get("displayname") == name, 30,
+           "alice's member event in the room, read by bob, carries it")
     other = f"Alice elsewhere {secrets.token_hex(2)}"
-    elsewhere.call("PUT", f"/_matrix/client/v3/profile/{matrix.quote(alice.user_id)}/displayname",
-                   {"displayname": other})
-    t.wait(f"the Name field to show “{other}” set from another session",
-           lambda: field_value(app, "Name") == other, 30)
-    t.note(f"Name set to “{other}” by another session over the API: the app's Name field shows it")
+    elsewhere.call("PUT", f"/_matrix/client/v3/profile/{me}/displayname", {"displayname": other})
+    expect(f"the Name field to show “{other}” set from another session",
+           lambda: field_value(app, "Name") == other, 30,
+           f"Name set to “{other}” by another session over the API: the app's Name field shows it")
 
-    # Time zone: the app shares and stops sharing the Mac's.
+    # Time zone: the app shares and stops sharing the Mac's; another session's change shows in the checkbox.
     zone = mac_time_zone()
     t.check(checkbox(app, "Share my time zone") is False,
             "Account information offers “Share my time zone”, off by default (tuwunel offers m.profile_fields)")
     app.press(SHARE)
-    t.wait(f"the server's profile to hold m.tz {zone}", lambda: profile(bob, alice.user_id).get("m.tz") == zone, 30)
-    t.note(f"“Share my time zone” turned on in the app: the server's profile holds m.tz = {zone}, the Mac's zone")
+    expect(f"the server's profile to hold m.tz {zone}", lambda: profile(bob, alice.user_id).get("m.tz") == zone, 30,
+           f"“Share my time zone” turned on in the app: the server's profile holds m.tz = {zone}, the Mac's zone")
     app.press(SHARE)
-    t.wait("the server's profile to drop m.tz", lambda: "m.tz" not in profile(bob, alice.user_id), 30)
-    t.note("turned off again: the server's profile holds no m.tz")
-
-    # Time zone from another session: the checkbox follows.
+    expect("the server's profile to drop m.tz", lambda: "m.tz" not in profile(bob, alice.user_id), 30,
+           "turned off again in the app: the server's profile holds no m.tz")
     far = "Pacific/Auckland" if zone != "Pacific/Auckland" else "America/Lima"
-    elsewhere.call("PUT", f"/_matrix/client/v3/profile/{matrix.quote(alice.user_id)}/m.tz", {"m.tz": far})
-    t.wait("the checkbox to turn on after another session shared a time zone",
-           lambda: checkbox(app, "Share my time zone") is True, 30)
-    t.note(f"another session set m.tz = {far}: the app's “Share my time zone” shows on; the server now holds "
-           f"{profile(bob, alice.user_id).get('m.tz')}")
-    elsewhere.call("DELETE", f"/_matrix/client/v3/profile/{matrix.quote(alice.user_id)}/m.tz")
-    t.wait("the checkbox to turn off after another session removed m.tz",
-           lambda: checkbox(app, "Share my time zone") is False, 30)
-    t.note("another session removed m.tz: the checkbox shows off")
+    elsewhere.call("PUT", f"/_matrix/client/v3/profile/{me}/m.tz", {"m.tz": far})
+    if not expect("the checkbox to turn on after another session shared a time zone",
+                  lambda: checkbox(app, "Share my time zone") is True, 30,
+                  f"another session set m.tz = {far}: the app's “Share my time zone” shows on"):
+        app.press("role=AXButton;exact=Close")
+        open_account_information(t, app, alice)
+        t.note(f"after closing and reopening Settings the checkbox shows "
+               f"{'on' if checkbox(app, 'Share my time zone') else 'off'}; the server holds m.tz = "
+               f"{profile(bob, alice.user_id).get('m.tz')}")
+    else:
+        elsewhere.call("DELETE", f"/_matrix/client/v3/profile/{me}/m.tz")
+        expect("the checkbox to turn off after another session removed m.tz",
+               lambda: checkbox(app, "Share my time zone") is False, 30,
+               "another session removed m.tz: the checkbox shows off")
 
-    # Picture from another session: the app's photo offers Remove Photo; removing it in the app reaches the server.
-    t.check(not any("Remove Photo" in a for a in photo_actions(app)),
-            f"before any picture the profile photo offers no Remove Photo ({photo_actions(app)})")
+    # Picture from another session: the app fetches it from the server (the picture itself is not readable through
+    # Accessibility, so the proxy's record of the app's media requests is the outside view).
+    set_at = time.monotonic()
     mxc = upload(elsewhere, png())
-    elsewhere.call("PUT", f"/_matrix/client/v3/profile/{matrix.quote(alice.user_id)}/avatar_url", {"avatar_url": mxc})
-    remove = t.wait("the app's profile photo to offer Remove Photo after another session set a picture",
-                    lambda: next((a for a in photo_actions(app) if "Remove Photo" in a), None), 30)
-    t.note(f"another session set the picture {mxc}: the app's profile photo now offers Remove Photo")
-    app.ax("action", PHOTO, remove)
-    t.wait("the server's profile to drop the picture removed in the app",
-           lambda: not profile(bob, alice.user_id).get("avatar_url"), 30)
-    t.note("Remove Photo in the app: the server's profile holds no avatar_url")
-    raise Fail("not automatable yet: choosing a picture in the app. Choose Photo… opens the system open panel, and "
-               "the suite bundle offers no stand-in that answers it with a file (see the defect file); everything "
-               "else above passed")
+    elsewhere.call("PUT", f"/_matrix/client/v3/profile/{me}/avatar_url", {"avatar_url": mxc})
+    expect("the app to fetch the picture another session set", lambda: fetched(proxy, mxc, set_at), 30,
+           f"another session set the picture {mxc}: the app fetched it from the server "
+           f"({', '.join(fetched(proxy, mxc, set_at)[:2])})")
+    actions = photo_actions(app)
+    t.note(f"the profile photo offers {actions} through Accessibility; its Choose Photo and Remove Photo actions "
+           f"are not among them (a defect, recorded), and its menu is not part of a window the driver reads")
+    problems.append("not automatable yet: choosing or removing a picture in the app. Choose Photo… opens the "
+                    "system open panel, which the suite bundle offers no stand-in for, and neither picture action "
+                    "is reachable through Accessibility (see the defect file)")
+    raise Fail(" | ".join(problems))
