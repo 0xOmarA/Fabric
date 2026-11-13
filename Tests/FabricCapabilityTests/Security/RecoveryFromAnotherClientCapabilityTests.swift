@@ -82,6 +82,35 @@ struct RecoveryFromAnotherClientCapabilityTests {
         }
     }
 
+    /// Offline: a phone signed out before the Mac signed in backed up a session whose message nobody has sent yet. The
+    /// restore finds no message and no device to name its owner, and holds the copy. Once every room is restored the
+    /// backup's endpoints answer nothing but 503, and only then does the message arrive: it decrypts from the held copy,
+    /// and every request the Mac made to the backup since the block failed.
+    @Test func aHeldKeyOpensItsFirstMessageWithTheBackupOutOfReach() async throws {
+        try await SecurityPeers.run { scenario, peers in
+            // Arrange
+            let other = try await OtherClientRecovery.setUp(scenario, peers, passphrase: nil, senders: [.deletedDevice], unsentFrom: .deletedDevice)
+            _ = try await other.app.perform(.enterRecovery(.recoveryKey(other.recoveryKey)))
+            try await other.app.settle(identity: "this Mac verified by the recovered identity") { $0 == .verified }
+            try await other.readEveryMessage()
+            try await other.settleRestoreFinished()
+            let blocked = ReplacementResponse(status: 503, body: .json(["errcode": "M_UNKNOWN", "error": "backup out of reach"]))
+            _ = try await other.app.listener.addRule(ProxyMatch(path: "^/_matrix/client/v3/room_keys/"), .replace(blocked, forward: .never))
+            let mark = try await other.app.listener.logMark()
+
+            // Act
+            try await other.sendUnsent()
+            try await other.app.settle("the unsent message decrypted from the held copy") {
+                (try? other.app.shownMessages().contains { $0.text == OtherClientRecovery.unsentBody }) == true
+            }
+            let backupCalls = try await other.app.listener.log(since: mark).filter { $0.path.hasPrefix("/_matrix/client/v3/room_keys/") }
+
+            // Assert
+            #expect(try other.app.shownMessages().map(\.text).contains(OtherClientRecovery.unsentBody))
+            #expect(backupCalls.allSatisfy { $0.status == 503 || $0.status == nil }, "\(backupCalls.map { "\($0.method) \($0.path) \($0.status ?? 0)" })")
+        }
+    }
+
     /// After the restore, Alice's other device sends a message and backs up its key, which the Mac never receives from
     /// the device: the message arrives undecryptable, the on-demand fetch asks the backup for that one session, and the
     /// message becomes readable without another restore.
@@ -114,6 +143,15 @@ enum BackedUpSender: Sendable, Hashable {
     case knownDevice
     /// Alice's other phone, which sent and backed up its message and was then signed out, before the Mac signed in.
     case deletedDevice
+
+    /// The device the session names: Alice's phone, her signed-out phone, or none the server lists.
+    func device(phone: DeviceId, gone: DeviceId?) -> DeviceId? {
+        switch self {
+        case .unseenDevice: nil
+        case .knownDevice: phone
+        case .deletedDevice: gone
+        }
+    }
 
     /// The body of its message.
     var body: String {
@@ -151,17 +189,24 @@ struct OtherClientRecovery {
     let master: String
     /// The bodies of the messages whose sessions only the backup holds.
     let bodies: [String]
+    /// The event content of a backed-up message not sent yet, when `setUp` was asked for one.
+    let unsent: JSONValue?
+
+    /// The body of the message not sent at setup.
+    static let unsentBody = "Sent once the backup was out of reach"
 
     /// Sets the account up as the other client would, the key derived from `passphrase` when given, sends one backed-up
-    /// message per sender in `senders`, and signs the new Mac in, settled unverified with recovery set up.
+    /// message per sender in `senders`, backs up one more as `unsentFrom` without sending it when given, and signs the
+    /// new Mac in, settled unverified with recovery set up.
     static func setUp(
-        _ scenario: CapabilityScenario, _ peers: SecurityPeers, passphrase: String?, senders: [BackedUpSender]
+        _ scenario: CapabilityScenario, _ peers: SecurityPeers, passphrase: String?, senders: [BackedUpSender],
+        unsentFrom: BackedUpSender? = nil
     ) async throws -> OtherClientRecovery {
         let alice = try await scenario.server.registerUser(prefix: "alice")
         let bob = try await peers.person(prefix: "bob")
         let room = try await bob.createRoom(named: "History", encryption: .encrypted, members: [alice])
         let phone = try await peers.anotherDevice(of: alice)
-        let gone = senders.contains(.deletedDevice) ? try await peers.anotherDevice(of: alice) : nil
+        let gone = senders.contains(.deletedDevice) || unsentFrom == .deletedDevice ? try await peers.anotherDevice(of: alice) : nil
         let made = try await IdentityDriver.with(account: phone.account, baseURL: scenario.server.tenant.serverURL) { driver in
             let identity = try await driver.send("bootstrap_identity")
             let seeds = try identity.member("seeds")
@@ -194,15 +239,19 @@ struct OtherClientRecovery {
             let version = try backup.decode(String.self, at: "version")
             let publicKey = try backup.decode(String.self, at: "public_key")
             for sender in senders {
-                let device: DeviceId? =
-                    switch sender {
-                    case .unseenDevice: nil
-                    case .knownDevice: phone.device
-                    case .deletedDevice: gone?.device
-                    }
+                let device = sender.device(phone: phone.device, gone: gone?.device)
                 try await Self.send(sender.body, as: device, room: room, version: version, publicKey: publicKey, through: driver)
             }
-            return (master, key, version, publicKey)
+            let unsent: JSONValue? =
+                switch unsentFrom {
+                case nil: nil
+                case let sender?:
+                    try await Self.send(
+                        unsentBody, as: sender.device(phone: phone.device, gone: gone?.device), room: room, version: version,
+                        publicKey: publicKey, through: driver, sending: false
+                    ).member("content").value()
+                }
+            return (master, key, version, publicKey, unsent)
         }
         if let gone {
             let path = "/_matrix/client/v3/logout"
@@ -217,25 +266,51 @@ struct OtherClientRecovery {
         return OtherClientRecovery(
             app: app, server: scenario.server, alice: alice, phone: phone.account, room: room,
             recoveryKey: RecoveryKeyText(try made.1.decode(String.self, at: "recovery_key")), version: made.2, publicKey: made.3, master: made.0,
-            bodies: senders.map(\.body))
+            bodies: senders.map(\.body), unsent: made.4)
     }
 
     /// The other client sends `body` into `room`, encrypted under a new session created by `device` (a device the server
-    /// never listed when nil), and backs that session up; the Mac never receives its key from the device.
+    /// never listed when nil), and backs that session up; the Mac never receives its key from the device. With `sending`
+    /// false the message is only backed up, and the answer holds its event content.
+    @discardableResult
     static func send(
-        _ body: String, as device: DeviceId?, room: RoomId, version: String, publicKey: String, through driver: IdentityDriver
-    ) async throws {
+        _ body: String, as device: DeviceId?, room: RoomId, version: String, publicKey: String, through driver: IdentityDriver,
+        sending: Bool = true
+    ) async throws -> JSONView {
         try await driver.send(
             "send_backed_up_message",
             [
                 "room": .string(room.rawValue), "body": .string(body), "version": .string(version), "public_key": .string(publicKey),
                 "device_id": .string(device?.rawValue ?? "UNSEEN"), "sender_device": device.map { .string($0.rawValue) } ?? .null,
+                "send": .bool(sending),
             ])
+    }
+
+    /// Sends the message `setUp` backed up without sending, as Alice's phone, straight at tuwunel.
+    func sendUnsent() async throws {
+        let content = try #require(unsent, "setUp backed up no unsent message")
+        let encodedRoom = room.rawValue.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? room.rawValue
+        let path = "/_matrix/client/v3/rooms/\(encodedRoom)/send/m.room.encrypted/unsent\(UInt32.random(in: 0...UInt32.max))"
+        _ = try await server.tenant.request(RawAdminRequest(method: .put, path: path, body: content), as: phone)
+            .requiring(status: 200..<300, path: path)
+    }
+
+    /// Settles until the restore finished every room it planned.
+    func settleRestoreFinished() async throws {
+        try await app.settle("the backup's restore finished every room", untilAsync: {
+            guard let readers = try? app.session.surface.readers else {
+                return false
+            }
+            let states = try? await readers.read { snapshot throws(StoreFailure) in
+                try snapshot.query(RecoveryDiagnostics.restoreStates, NoBindings())
+            }.value
+            return states.map { !$0.isEmpty && $0.allSatisfy { $0 == "2" } } ?? false
+        })
     }
 
     /// The other client sends and backs up `body` now, as `sender` (a device the server never listed, or Alice's phone).
     func sendBackedUp(_ body: String, sender: BackedUpSender) async throws {
-        try await IdentityDriver.with(account: phone, baseURL: server.tenant.serverURL) { driver in
+        _ = try await IdentityDriver.with(account: phone, baseURL: server.tenant.serverURL) { driver in
             try await Self.send(
                 body, as: sender == .knownDevice ? phone.deviceID : nil, room: room, version: version, publicKey: publicKey, through: driver)
         }
@@ -280,6 +355,8 @@ enum RecoveryDiagnostics: StoreQuery {
     case held
     /// The stored inbound sessions with their provenance code.
     case stored
+    /// Each restored room's state code (2 is done).
+    case restoreStates
 
     /// None.
     typealias Bindings = NoBindings
@@ -293,6 +370,7 @@ enum RecoveryDiagnostics: StoreQuery {
         case .asked: "SELECT session_id FROM backup_fetch_asked"
         case .held: "SELECT session_id FROM backup_held_copy"
         case .stored: "SELECT session_id || ':' || provenance FROM inbound_megolm"
+        case .restoreStates: "SELECT CAST(state AS TEXT) FROM restore_progress"
         }
     }
 
