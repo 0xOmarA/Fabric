@@ -309,7 +309,7 @@ def agent_settled(t: kit.Row, app: kit.App, timeout: float = 90, strict: bool = 
         settled = t.wait("the app's agent registration to settle (running or serving)", state, timeout, interval=2.0)
     except kit.Fail as failure:
         said = [f"{e.get('timestamp', '')[11:23]} {e.get('processID')} {e.get('category')}: {e['eventMessage'][:160]}"
-                for e in t.log('subsystem == "app.fabric.mac.dev"', since=t.wall_start) if e.get("processID") in agents]
+                for e in t.log(f'subsystem == "{kit.SUBSYSTEM}"', since=t.wall_start) if e.get("processID") in agents]
         raise kit.Fail(f"{failure}; the app (pid {app.pid}) logged: {', '.join(seen) or 'no agent registration line'}; "
                        f"the agent processes launchd ran ({', '.join(map(str, agents)) or 'none seen'}) logged: "
                        + (" | ".join(said[-25:]) or "nothing")) from None
