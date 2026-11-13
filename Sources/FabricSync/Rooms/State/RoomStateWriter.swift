@@ -48,6 +48,10 @@ package enum RoomStateWriter {
     /// Deletes the non-member keys of `selection` that a complete snapshot did not write: keys written before
     /// `firstCommit` (the snapshot's first chunk or part), except, under `streamWins`, keys the stream wrote
     /// after the snapshot's request (DC 6.5, 6.6).
+    ///
+    /// The room's `m.room.create` is never deleted: it never changes, so a snapshot without it is the server's omission.
+    /// Synapse 1.165 leaves it out of the timeline and `state_after` of every room version 12 room when the filter
+    /// names rooms, as Fabric's per-room snapshot does.
     package static func deleteAbsent(
         of selection: StateTypeFilter, firstCommit: CommitSeq, context: StateWriteContext, in txn: inout WriteTransaction
     ) throws(StoreFailure) {
@@ -58,11 +62,11 @@ package enum RoomStateWriter {
         case (.all, .streamWins(let issuedAt)):
             try txn.execute(ProtectedAbsentStateDelete.everyType, Parameters(context.nid, firstCommit, issuedAt), effect: effect)
         case (.listed(let types), .none):
-            for type in types where type.rawValue != StateTypes.member {
+            for type in types where type.rawValue != StateTypes.member && type.rawValue != StateTypes.create {
                 try txn.execute(AbsentTypedStateDelete.listedType, Parameters(context.nid, firstCommit, type.rawValue), effect: effect)
             }
         case (.listed(let types), .streamWins(let issuedAt)):
-            for type in types where type.rawValue != StateTypes.member {
+            for type in types where type.rawValue != StateTypes.member && type.rawValue != StateTypes.create {
                 try txn.execute(
                     ProtectedAbsentTypedStateDelete.listedType, Parameters(context.nid, firstCommit, type.rawValue, issuedAt),
                     effect: effect)

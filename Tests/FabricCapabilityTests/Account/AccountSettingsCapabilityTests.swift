@@ -18,8 +18,8 @@ import Testing
 struct AccountSettingsCapabilityTests {
     /// Alice types "Back at three" into the Status field and commits it: tuwunel serves it as her `status_msg`, to Bob
     /// as to nio's client. She then sets "On the train" in another client: the Status field shows that one.
-    @Test func accountSettingsStatusReachesNioAndTuwunelAndFollowsAStatusSetElsewhere() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func accountSettingsStatusReachesNioAndTuwunelAndFollowsAStatusSetElsewhere(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -50,8 +50,8 @@ struct AccountSettingsCapabilityTests {
 
     /// Alice unchecks Show when I'm online: tuwunel serves her presence to Bob as offline, as nio's client reads it, and
     /// the form keeps the box unchecked; checking it again brings her back online.
-    @Test func showWhenOnlineHidesAndShowsThePresenceAtNioAndTuwunel() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func showWhenOnlineHidesAndShowsThePresenceAtNioAndTuwunel(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -90,8 +90,8 @@ struct AccountSettingsCapabilityTests {
 
     /// Alice checks Share my time zone: tuwunel's profile holds her `m.tz` as the Mac's zone (GMT in the composition's
     /// test column); unchecking it removes the field.
-    @Test func shareMyTimeZoneSetsAndRemovesTz() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func shareMyTimeZoneSetsAndRemovesTz(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
@@ -120,8 +120,8 @@ struct AccountSettingsCapabilityTests {
 
     /// Alice changes her password through Change Password…, giving her current one: the sheet says it was changed, and
     /// tuwunel then signs her in with the new password and no longer with the old.
-    @Test func changePasswordChangesWhatTuwunelSignsInWith() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func changePasswordChangesWhatTuwunelSignsInWith(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
@@ -153,8 +153,8 @@ struct AccountSettingsCapabilityTests {
 
     /// The email and phone card lists what tuwunel holds for the account (`GET /account/3pid`): none for a new account,
     /// which the card shows as its empty state, with the add pull-down still drawn under it.
-    @Test func emailAndPhoneListShowsWhatTuwunelHolds() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func emailAndPhoneListShowsWhatTuwunelHolds(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
