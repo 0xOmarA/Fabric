@@ -1,5 +1,4 @@
 package import AppKit
-internal import CoreServices
 
 /// Why AppKit asks a role to terminate (PN 1.2.4), read from the quit Apple event that carries the request: the system
 /// ending the session, or a request to quit Fabric.

@@ -73,12 +73,11 @@ package actor FencedWriter {
         }
         self.store = store
         generation = lease.generation
-        let grant = WriteGrant.owner(store.paths, lease.lock)
-        self.grant = grant
+        self.grant = WriteGrant.owner(store.paths, lease.lock)
         connection = try ConnectionOpener(kind: .accountStore, profile: profile, census: census)
-            .open(store.paths.store, as: .writer(grant))
+            .open(store.paths.store, as: .writer(self.grant))
         checkpointer = try BackgroundCheckpointer.attached(
-            to: connection, file: store.paths.store, kind: .accountStore, grant: grant, profile: profile, policy: checkpoints,
+            to: connection, file: store.paths.store, kind: .accountStore, grant: self.grant, profile: profile, policy: checkpoints,
             census: census)
         self.lease = lease
         self.registry = registry
