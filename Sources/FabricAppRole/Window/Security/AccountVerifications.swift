@@ -107,6 +107,12 @@ package final class AccountVerifications {
         tasks.cancelAll()
     }
 
+    /// Returns once every task the verifications started has returned (the cancels and starts they record): a test reads
+    /// what they recorded once, instead of waiting for the one command it expects.
+    package func settled() async {
+        await tasks.settled()
+    }
+
     /// The watch's tasks still running (tests check it returns to zero once stopped).
     package var runningTasks: Int {
         tasks.count

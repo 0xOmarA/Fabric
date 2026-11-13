@@ -54,7 +54,8 @@ struct VerificationOneRequestTests {
 
         // Act
         rig.verifications.take([leftover, incoming])
-        let commands = try await rig.commands.recorded(count: 1)
+        await rig.verifications.settled()
+        let commands = try rig.commands.recorded()
 
         // Assert
         #expect(commands == [.act(leftover.id, .cancel)])
@@ -74,7 +75,8 @@ struct VerificationOneRequestTests {
         // Act
         rig.verifications.closed(sheet)
         rig.verifications.take([open])
-        let commands = try await rig.commands.recorded(count: 1)
+        await rig.verifications.settled()
+        let commands = try rig.commands.recorded()
 
         // Assert
         #expect(commands == [.act(open.id, .cancel)])
@@ -94,7 +96,8 @@ struct VerificationOneRequestTests {
 
         // Act
         rig.verifications.take([waiting, fromPhone])
-        let commands = try await rig.commands.recorded(count: 1)
+        await rig.verifications.settled()
+        let commands = try rig.commands.recorded()
 
         // Assert
         #expect(rig.presented.map(\.flowID) == [waiting.id, fromPhone.id])
@@ -119,7 +122,8 @@ struct VerificationOneRequestTests {
 
         // Act
         let outcome = await rig.verifications.request(.ownDevices)
-        let commands = try await rig.commands.recorded(count: 2)
+        await rig.verifications.settled()
+        let commands = try rig.commands.recorded()
 
         // Assert
         #expect(outcome == .started(fresh.id))
@@ -201,14 +205,10 @@ nonisolated private final class ScriptedFlows: VerificationFlowSource, Sendable 
     }
 }
 
-/// The verification commands recorded, in order, as the inbox would hold them; a test awaits the ones it expects.
+/// The verification commands recorded, in order, as the inbox would hold them.
 nonisolated private final class AwaitedVerificationCommands: CommandSubmitter, Sendable {
     /// The commands, in order.
     private let commands = Mutex<[Command]>([])
-    /// Woken at each command.
-    private let arrivals: AsyncStream<Void>
-    /// Yields at each command.
-    private let arrived: AsyncStream<Void>.Continuation
     /// Runs when a start is recorded (the store then holds its flow).
     private let startHook = Mutex<@Sendable () -> Void>({})
 
@@ -219,9 +219,7 @@ nonisolated private final class AwaitedVerificationCommands: CommandSubmitter, S
     }
 
     /// Nothing recorded.
-    init() {
-        (arrivals, arrived) = AsyncStream.makeStream(of: Void.self)
-    }
+    init() {}
 
     /// Records the command.
     func submit(_ command: Command) async throws(CommandSubmitFailure) -> CommandReceipt {
@@ -229,24 +227,12 @@ nonisolated private final class AwaitedVerificationCommands: CommandSubmitter, S
         if let payload = try? Self.decode(command), case .start = payload {
             startHook.withLock { $0 }()
         }
-        arrived.yield()
         return CommandReceipt(id: command.id, placement: .alreadyPresent)
     }
 
     /// The commands' payloads so far.
     func recorded() throws -> [VerificationCommand] {
         try commands.withLock { $0 }.map(Self.decode)
-    }
-
-    /// The commands' payloads once at least `count` were recorded.
-    func recorded(count: Int) async throws -> [VerificationCommand] {
-        var waits = arrivals.makeAsyncIterator()
-        while commands.withLock({ $0.count }) < count {
-            guard await waits.next() != nil else {
-                break
-            }
-        }
-        return try recorded()
     }
 
     /// A command's verification payload.
