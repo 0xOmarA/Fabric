@@ -1,4 +1,5 @@
 internal import AppKit
+internal import FabricAPI
 internal import FabricCore
 internal import FabricSearch
 
@@ -25,6 +26,8 @@ package final class PeoplePicker {
     private var follower: FormFollower?
     /// Called after the chips change.
     package var onTokensChange: (([PersonToken]) -> Void)?
+    /// Whether a typed email address becomes an email chip (the form invites by email), not a grey one.
+    package var acceptsEmail: () -> Bool = { false }
 
     /// A picker over `field`, searching `people` (none: only typed Matrix IDs), naming `server` while its directory is
     /// read; the search's state is applied in the field's constraint passes.
@@ -122,7 +125,16 @@ package final class PeoplePicker {
         guard !entries.isEmpty else {
             return false
         }
-        field.add(entries.map { entry in (try? UserId(entry)).map { PersonToken(user: $0, name: nil) } ?? PersonToken(unknown: entry) })
+        field.add(
+            entries.map { entry in
+                if let user = try? UserId(entry) {
+                    return PersonToken(user: user, name: nil)
+                }
+                if acceptsEmail(), let address = try? ThreePidAddress(email: entry) {
+                    return PersonToken(email: address.address)
+                }
+                return PersonToken(unknown: entry)
+            })
         people?.clear()
         panel.isHidden = true
         return true

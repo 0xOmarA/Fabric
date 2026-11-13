@@ -166,13 +166,16 @@ package final class DetailsMembersFeed: FrameClient {
         case .counted(let present): joinedTotal = max(Int(present) - output.invited, 0)
         case .notCounted: joinedTotal = joined.count
         }
+        let pending = output.pendingInvites.entries.map { entry in
+            DetailsPendingInvite(token: entry.token, name: entry.displayName.revealForDisplay(), revocable: facts.canInvite)
+        }
         return DetailsMembersContent(
             addPeople: facts.canInvite, partial: partial,
             groups: [
                 DetailsMemberGroup(kind: .askedToJoin, members: knocking, total: output.knocks),
                 DetailsMemberGroup(kind: .joined, members: ranked, total: joinedTotal),
                 DetailsMemberGroup(kind: .invited, members: invited, total: output.invited),
-            ], more: more)
+            ], more: more, pendingInvites: pending)
     }
 
     /// A member row of `item`, with the presence `presence` gives a joined member (a request or an invitation shows

@@ -53,6 +53,8 @@ package final class AccountSettings {
     private var accountSecurityModel: AccountSecuritySettings?
     /// Email and phone, once asked for.
     private var contactsModel: ContactSettings?
+    /// The identity server row, once asked for.
+    private var identityServerModel: IdentityServerSettings?
     /// "Show when I'm online", once asked for.
     private var presenceModel: PresenceSetting?
     /// The own profile's wait for the Mac's time zone changes, once the profile was asked for.
@@ -230,6 +232,28 @@ package final class AccountSettings {
         contactsModel = model
         tasks.spawn { [weak model] in
             await model?.refresh()
+        }
+        return model
+    }
+
+    /// Settings › Accounts › Server Settings' identity server (DESIGN 3.24.4): the account's choice from its account
+    /// data, the homeserver's suggestion, changing it after a check and turning it off; built the first time it is asked
+    /// for, read then, and following the account data from then on.
+    package var identityServer: IdentityServerSettings {
+        if let identityServerModel {
+            return identityServerModel
+        }
+        let model = IdentityServerSettings(
+            homeserverName: surface.account.userId.server.hostname, identity: surface.identity, permissions: serverPermissions,
+            access: { [capabilities] in capabilities.current.tokenAccess == .member ? .member : .guest })
+        identityServerModel = model
+        let subscription = surface.feed.subscribe([.accountData])
+        tasks.spawn { [weak model] in
+            await model?.refresh()
+            for await _ in subscription.wakeups {
+                _ = subscription.drain()
+                await model?.refresh()
+            }
         }
         return model
     }

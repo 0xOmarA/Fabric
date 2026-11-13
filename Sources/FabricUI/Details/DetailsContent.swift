@@ -466,6 +466,8 @@ nonisolated package enum DetailsCommand: Sendable, Hashable {
     case call
     /// A member row: the person page.
     case member(UserId)
+    /// A pending invitation by email's Revoke: the invitation of this token.
+    case revokeInvite(String)
     /// "Send message keys to:" chose a policy for the conversation; nil is Use Default.
     case keySharing(DetailsKeySharing?)
     /// A conversation row of Shared Conversations: open the conversation.

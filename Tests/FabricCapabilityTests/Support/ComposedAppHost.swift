@@ -58,10 +58,10 @@ final class ComposedAppHost: TimelineHost {
     /// The external waits of the app's composition that only something outside the process ends: a request on the wire
     /// (only the server's answer ends it), a lease acquisition blocked on another holder's lock, the agent's standby,
     /// and the waits of the interface doubles that only the test ends (the quit decision, an authentication stage, the
-    /// browser sheet, the Mac's time-zone changes).
+    /// browser sheet, the Mac's time-zone changes, an identity server's terms sheet).
     static let appOutsideWaits: Set<String> = [
         RequestCoordinator.exchangeWaitSource, FileLeaseAcquirer.holderWaitSource, RoleLock.appStandbyWaitSource, "app.quitDecision",
-        "ui.uiaStage", "ui.webAuthentication", "settings.systemTimeZone",
+        "ui.uiaStage", "ui.webAuthentication", "settings.systemTimeZone", "ui.identityTerms",
     ]
 
     /// The host of a composition named `name` on `root`, read from `time`, `exchanges` and `frames`, with the

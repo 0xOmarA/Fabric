@@ -3602,8 +3602,153 @@
 /* @args address:text */
 "contactMayStillBeLinked" = "%1$@ may still be linked on an identity server.";
 
+/* Settings > Account Information: the line in place of the Add Email or Phone Number pull-down when the server does not let addresses be changed here. */
+/* @args server:text */
+"contactsManaged" = "%1$@ doesn't allow changing email addresses and phone numbers here.";
+
 /* The line when an address could not be removed. */
 "contactRemoveFailed" = "Fabric couldn't remove this address.";
+
+/* Settings > Accounts > Server Settings: the identity server section's title. */
+"identityServerTitle" = "Identity server";
+
+/* Settings > Accounts > Server Settings: the identity server section's description, what an identity server is for. */
+"identityServerDescription" = "Used to find people, and to let people find you, by email address or phone number.";
+
+/* Settings > Accounts > Server Settings: the plain statement under the identity server pop-up of what the identity server learns. */
+"identityServerLearns" = "The identity server learns the email addresses and phone numbers you look up, and the ones you let people find you by, together with your Matrix ID. It never sees your messages.";
+
+/* The identity server pop-up's item while the account has not chosen one: the first email or phone feature asks. */
+"identityServerAskWhenNeeded" = "Ask when needed";
+
+/* The identity server pop-up's item that turns every identity feature off. */
+"identityServerNone" = "None";
+
+/* The identity server pop-up's last item, which opens the sheet for another server's address. */
+"identityServerOther" = "Other…";
+
+/* The identity server pop-up's item while the account's identity server setting names no usable server. */
+"identityServerUnusable" = "Not usable";
+
+/* The identity server pop-up's section header over the server the homeserver suggests; the argument is the homeserver's name. */
+/* @args server:text */
+"identityServerSuggestedBy" = "Suggested by %1$@";
+
+/* The title of the sheet that asks for another identity server's address. */
+"identityServerSheetTitle" = "Identity Server";
+
+/* The identity server sheet's address field placeholder. */
+"identityServerAddressPlaceholder" = "https://";
+
+/* The identity server sheet's line while the server is being checked. */
+"identityServerChecking" = "Checking…";
+
+/* The identity server sheet's default button, which checks and then uses the server. */
+"identityServerUse" = "Use";
+
+/* The identity server sheet's error when the address does not start with https://. */
+"identityServerMustUseHTTPS" = "Identity servers must use https.";
+
+/* The identity server sheet's error when the text is not an address. */
+"identityServerAddressInvalid" = "Enter the identity server's address, starting with https://.";
+
+/* The identity server sheet's error when the server answered but is not an identity server Fabric can use. */
+/* @args server:text */
+"identityServerNotAnIdentityServer" = "%1$@ isn't an identity server.";
+
+/* The identity server sheet's error when the server did not answer. */
+/* @args server:text */
+"identityServerNotResponding" = "%1$@ isn't responding.";
+
+/* The identity server sheet's error when the server's terms were not accepted. */
+/* @args server:text */
+"identityServerTermsNotAccepted" = "%1$@ can't be used until you accept its terms.";
+
+/* The line under the identity server pop-up when the choice could not be saved. */
+"identityServerNotSaved" = "Fabric couldn't save your identity server. Try again.";
+
+/* The title of the sheet that asks the user to accept an identity server's terms. */
+/* @args server:text */
+"identityTermsTitle" = "Terms of %1$@";
+
+/* The line at the top of the identity server terms sheet. */
+/* @args server:text */
+"identityTermsBody" = "%1$@ needs you to accept its terms before Fabric can use it to find people and to let people find you.";
+
+/* The link under one policy of the identity server terms sheet, which opens it in the browser. */
+/* @args policy:text */
+"identityTermsRead" = "Read %1$@";
+
+/* The identity server terms sheet's button that declines for now. */
+"identityTermsNotNow" = "Not Now";
+
+/* The identity server terms sheet's default button, enabled once every policy is ticked. */
+"identityTermsAgree" = "Agree";
+
+/* Settings > Accounts > Server Settings: the line when the identity server in use has terms the user has not accepted. */
+"identityServerTermsMissing" = "Your identity server has terms you haven't accepted. Until you do, it can't find people or let people find you.";
+
+/* Settings > Accounts > Server Settings: the button that shows the identity server's terms. */
+"identityServerAcceptTerms" = "Accept Terms…";
+
+/* Members tab: the line under a pending invitation by email in the Invited group. */
+"detailsInvitedByEmail" = "Invited by email";
+
+/* Members tab: the button that revokes a pending invitation by email. */
+"detailsRevokeInvite" = "Revoke";
+
+/* Members tab: VoiceOver label and tooltip of the button that revokes a pending invitation by email. */
+/* @args name:text */
+"detailsRevokeInviteOf" = "Revoke the invitation of %1$@";
+
+/* The alert when a pending invitation by email could not be revoked. */
+"detailsRevokeInviteFailed" = "Fabric couldn't revoke this invitation.";
+
+/* New Room: why the room was not created when its email invitees could not be looked up or invited. */
+"newRoomEmailInviteesUnavailable" = "Fabric couldn't invite these email addresses. Check your identity server in Settings > Accounts, or remove them.";
+
+/* Settings > Account Information: VoiceOver label of the find-me checkbox of one address. */
+/* @args address:text */
+"findMeBoxLabel" = "Let people find me by %1$@";
+
+/* Settings > Account Information: VoiceOver value of a find-me checkbox whose state Fabric has not asked the identity server for. */
+"findMeNotChecked" = "not checked yet";
+
+/* Settings > Account Information: the help line under the email and phone card, what the find-me boxes do. */
+"findMeHelp" = "People can find you by checked addresses.";
+
+/* Settings > Account Information: the sentence after the find-me help line while some box is not known yet. */
+/* @args server:text */
+"findMeNotCheckedYet" = "Fabric hasn't checked %1$@ yet.";
+
+/* The title of the sheet that confirms an address before people can find you by it. */
+/* @args address:text */
+"findMeConfirmTitle" = "Confirm %1$@";
+
+/* The body of the find-me confirmation sheet. */
+/* @args server:text, address:text */
+"findMeConfirmBody" = "%1$@ sent a message to %2$@. Open its link, or type the code it contains, then click Continue.";
+
+/* The find-me confirmation sheet's error when the code was not accepted. */
+"findMeWrongCode" = "That code isn't right.";
+
+/* The line under the email and phone card when letting people find you, or stopping it, failed. */
+"findMeFailed" = "Fabric couldn't change who can find you by this address.";
+
+/* Add People: the result of an email address the identity server now holds an invitation for. */
+"inviteSentByEmail" = "Invitation sent by email";
+
+/* Add People: why an email address was not invited when no identity server is in use. */
+"inviteEmailIdentityServerOff" = "Finding people by email address and phone number is turned off in Settings.";
+
+/* Add People: why an email address was not invited when the identity server's terms were not accepted. */
+"inviteEmailTermsNotAccepted" = "Your identity server needs you to accept its terms.";
+
+/* Add People: why an email address was not invited when the server refused the invitation. */
+"inviteEmailRefusedByServer" = "The server didn't accept an invitation by email.";
+
+/* Add People: why an email address was not invited when the invitation could not be sent. */
+"inviteEmailFailed" = "Fabric couldn't send this invitation.";
 /* The name the Settings window's modal header shows: Preferences, as Slack's does. */
 "settingsWindowTitle" = "Preferences";
 

@@ -71,6 +71,8 @@ extension MainWindowController {
             }
         case .member(let user):
             pushPersonPage(of: user, in: session)
+        case .revokeInvite(let token):
+            revokeInvitation(token, in: room, of: session)
         case .editName, .editTopic:
             details.sheet?.select(.settings)
         case .sharedConversations:

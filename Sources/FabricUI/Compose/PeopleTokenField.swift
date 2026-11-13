@@ -5,6 +5,8 @@ package import FabricCore
 nonisolated package struct PersonToken: Sendable, Equatable {
     /// The person, nil for text that finds no one.
     package let user: UserId?
+    /// The email address a chip invites by (DESIGN 3.17.4), nil for a person or unknown text.
+    package let email: String?
     /// What the chip reads: the display name, or the typed text.
     package let name: String
     /// Whether the person is ticked as a co-creator (3.17.2).
@@ -13,13 +15,23 @@ nonisolated package struct PersonToken: Sendable, Equatable {
     /// A chip for `user` named `name`.
     package init(user: UserId, name: String?, isCoCreator: Bool = false) {
         self.user = user
+        email = nil
         self.name = name ?? user.rawValue
         self.isCoCreator = isCoCreator
+    }
+
+    /// A chip for the email address `address`, which the identity server looks up or holds an invitation for.
+    package init(email address: String) {
+        user = nil
+        email = address
+        name = address
+        isCoCreator = false
     }
 
     /// A grey chip for `text`, which finds no one.
     package init(unknown text: String) {
         user = nil
+        email = nil
         name = text
         isCoCreator = false
     }
@@ -31,7 +43,7 @@ nonisolated package struct PersonToken: Sendable, Equatable {
 
     /// Whether the chip found no one.
     package var isUnknown: Bool {
-        user == nil
+        user == nil && email == nil
     }
 }
 
@@ -101,13 +113,15 @@ package final class PersonChipView: FormSurfaceView {
             avatar.translatesAutoresizingMaskIntoConstraints = false
             NSLayoutConstraint.activate([avatar.widthAnchor.constraint(equalToConstant: Self.height), avatar.heightAnchor.constraint(equalToConstant: Self.height)])
             views.append(avatar)
+        } else if token.email != nil {
+            views.append(FormKit.symbol(.envelope, size: 12, weight: .regular, ink: ink))
         }
         views += [name, removeButton]
         let row = FormKit.row(views, spacing: 8)
         addSubview(row)
         NSLayoutConstraint.activate([
             heightAnchor.constraint(equalToConstant: Self.height),
-            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: token.isUnknown ? 8 : 0),
+            row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: token.user == nil ? 8 : 0),
             row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
             row.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
@@ -267,7 +281,7 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
         remove.target = self
         remove.tag = index
         menu.addItem(remove)
-        guard !token.isUnknown else {
+        guard token.user != nil else {
             return menu
         }
         let copy = NSMenuItem(title: FormsCopy.copyUserID, action: #selector(copyChosenID(_:)), keyEquivalent: "")
@@ -301,7 +315,7 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
 
     /// Co-creator in a chip's menu ticks or unticks the person.
     @objc private func toggleCoCreator(_ sender: NSMenuItem) {
-        guard tokens.indices.contains(sender.tag), !tokens[sender.tag].isUnknown else {
+        guard tokens.indices.contains(sender.tag), tokens[sender.tag].user != nil else {
             return
         }
         tokens[sender.tag].isCoCreator.toggle()

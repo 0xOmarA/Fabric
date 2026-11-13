@@ -3311,8 +3311,140 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The line when the identity server could not unbind a removed address.
     case contactMayStillBeLinked
 
+    /// Settings > Account Information: the line in place of the Add Email or Phone Number pull-down when the server does not let addresses be changed here.
+    case contactsManaged
+
     /// The line when an address could not be removed.
     case contactRemoveFailed
+
+    /// Settings > Accounts > Server Settings: the identity server section's title.
+    case identityServerTitle
+
+    /// Settings > Accounts > Server Settings: the identity server section's description, what an identity server is for.
+    case identityServerDescription
+
+    /// Settings > Accounts > Server Settings: the plain statement under the identity server pop-up of what the identity server learns.
+    case identityServerLearns
+
+    /// The identity server pop-up's item while the account has not chosen one: the first email or phone feature asks.
+    case identityServerAskWhenNeeded
+
+    /// The identity server pop-up's item that turns every identity feature off.
+    case identityServerNone
+
+    /// The identity server pop-up's last item, which opens the sheet for another server's address.
+    case identityServerOther
+
+    /// The identity server pop-up's item while the account's identity server setting names no usable server.
+    case identityServerUnusable
+
+    /// The identity server pop-up's section header over the server the homeserver suggests; the argument is the homeserver's name.
+    case identityServerSuggestedBy
+
+    /// The title of the sheet that asks for another identity server's address.
+    case identityServerSheetTitle
+
+    /// The identity server sheet's address field placeholder.
+    case identityServerAddressPlaceholder
+
+    /// The identity server sheet's line while the server is being checked.
+    case identityServerChecking
+
+    /// The identity server sheet's default button, which checks and then uses the server.
+    case identityServerUse
+
+    /// The identity server sheet's error when the address does not start with https://.
+    case identityServerMustUseHTTPS
+
+    /// The identity server sheet's error when the text is not an address.
+    case identityServerAddressInvalid
+
+    /// The identity server sheet's error when the server answered but is not an identity server Fabric can use.
+    case identityServerNotAnIdentityServer
+
+    /// The identity server sheet's error when the server did not answer.
+    case identityServerNotResponding
+
+    /// The identity server sheet's error when the server's terms were not accepted.
+    case identityServerTermsNotAccepted
+
+    /// The line under the identity server pop-up when the choice could not be saved.
+    case identityServerNotSaved
+
+    /// The title of the sheet that asks the user to accept an identity server's terms.
+    case identityTermsTitle
+
+    /// The line at the top of the identity server terms sheet.
+    case identityTermsBody
+
+    /// The link under one policy of the identity server terms sheet, which opens it in the browser.
+    case identityTermsRead
+
+    /// The identity server terms sheet's button that declines for now.
+    case identityTermsNotNow
+
+    /// The identity server terms sheet's default button, enabled once every policy is ticked.
+    case identityTermsAgree
+
+    /// Settings > Accounts > Server Settings: the line when the identity server in use has terms the user has not accepted.
+    case identityServerTermsMissing
+
+    /// Settings > Accounts > Server Settings: the button that shows the identity server's terms.
+    case identityServerAcceptTerms
+
+    /// Members tab: the line under a pending invitation by email in the Invited group.
+    case detailsInvitedByEmail
+
+    /// Members tab: the button that revokes a pending invitation by email.
+    case detailsRevokeInvite
+
+    /// Members tab: VoiceOver label and tooltip of the button that revokes a pending invitation by email.
+    case detailsRevokeInviteOf
+
+    /// The alert when a pending invitation by email could not be revoked.
+    case detailsRevokeInviteFailed
+
+    /// New Room: why the room was not created when its email invitees could not be looked up or invited.
+    case newRoomEmailInviteesUnavailable
+
+    /// Settings > Account Information: VoiceOver label of the find-me checkbox of one address.
+    case findMeBoxLabel
+
+    /// Settings > Account Information: VoiceOver value of a find-me checkbox whose state Fabric has not asked the identity server for.
+    case findMeNotChecked
+
+    /// Settings > Account Information: the help line under the email and phone card, what the find-me boxes do.
+    case findMeHelp
+
+    /// Settings > Account Information: the sentence after the find-me help line while some box is not known yet.
+    case findMeNotCheckedYet
+
+    /// The title of the sheet that confirms an address before people can find you by it.
+    case findMeConfirmTitle
+
+    /// The body of the find-me confirmation sheet.
+    case findMeConfirmBody
+
+    /// The find-me confirmation sheet's error when the code was not accepted.
+    case findMeWrongCode
+
+    /// The line under the email and phone card when letting people find you, or stopping it, failed.
+    case findMeFailed
+
+    /// Add People: the result of an email address the identity server now holds an invitation for.
+    case inviteSentByEmail
+
+    /// Add People: why an email address was not invited when no identity server is in use.
+    case inviteEmailIdentityServerOff
+
+    /// Add People: why an email address was not invited when the identity server's terms were not accepted.
+    case inviteEmailTermsNotAccepted
+
+    /// Add People: why an email address was not invited when the server refused the invitation.
+    case inviteEmailRefusedByServer
+
+    /// Add People: why an email address was not invited when the invitation could not be sent.
+    case inviteEmailFailed
 
     /// The name the Settings window's modal header shows: Preferences, as Slack's does.
     case settingsWindowTitle
@@ -8266,9 +8398,201 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" may still be linked on an identity server."),
             ])
+        case .contactsManaged:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" doesn't allow changing email addresses and phone numbers here."),
+            ])
         case .contactRemoveFailed:
             L10nTemplate(segments: [
                 .literal("Fabric couldn't remove this address."),
+            ])
+        case .identityServerTitle:
+            L10nTemplate(segments: [
+                .literal("Identity server"),
+            ])
+        case .identityServerDescription:
+            L10nTemplate(segments: [
+                .literal("Used to find people, and to let people find you, by email address or phone number."),
+            ])
+        case .identityServerLearns:
+            L10nTemplate(segments: [
+                .literal("The identity server learns the email addresses and phone numbers you look up, and the ones you let people find you by, together with your Matrix ID. It never sees your messages."),
+            ])
+        case .identityServerAskWhenNeeded:
+            L10nTemplate(segments: [
+                .literal("Ask when needed"),
+            ])
+        case .identityServerNone:
+            L10nTemplate(segments: [
+                .literal("None"),
+            ])
+        case .identityServerOther:
+            L10nTemplate(segments: [
+                .literal("Other…"),
+            ])
+        case .identityServerUnusable:
+            L10nTemplate(segments: [
+                .literal("Not usable"),
+            ])
+        case .identityServerSuggestedBy:
+            L10nTemplate(segments: [
+                .literal("Suggested by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .identityServerSheetTitle:
+            L10nTemplate(segments: [
+                .literal("Identity Server"),
+            ])
+        case .identityServerAddressPlaceholder:
+            L10nTemplate(segments: [
+                .literal("https://"),
+            ])
+        case .identityServerChecking:
+            L10nTemplate(segments: [
+                .literal("Checking…"),
+            ])
+        case .identityServerUse:
+            L10nTemplate(segments: [
+                .literal("Use"),
+            ])
+        case .identityServerMustUseHTTPS:
+            L10nTemplate(segments: [
+                .literal("Identity servers must use https."),
+            ])
+        case .identityServerAddressInvalid:
+            L10nTemplate(segments: [
+                .literal("Enter the identity server's address, starting with https://."),
+            ])
+        case .identityServerNotAnIdentityServer:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" isn't an identity server."),
+            ])
+        case .identityServerNotResponding:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" isn't responding."),
+            ])
+        case .identityServerTermsNotAccepted:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" can't be used until you accept its terms."),
+            ])
+        case .identityServerNotSaved:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't save your identity server. Try again."),
+            ])
+        case .identityTermsTitle:
+            L10nTemplate(segments: [
+                .literal("Terms of "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .identityTermsBody:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" needs you to accept its terms before Fabric can use it to find people and to let people find you."),
+            ])
+        case .identityTermsRead:
+            L10nTemplate(segments: [
+                .literal("Read "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .identityTermsNotNow:
+            L10nTemplate(segments: [
+                .literal("Not Now"),
+            ])
+        case .identityTermsAgree:
+            L10nTemplate(segments: [
+                .literal("Agree"),
+            ])
+        case .identityServerTermsMissing:
+            L10nTemplate(segments: [
+                .literal("Your identity server has terms you haven't accepted. Until you do, it can't find people or let people find you."),
+            ])
+        case .identityServerAcceptTerms:
+            L10nTemplate(segments: [
+                .literal("Accept Terms…"),
+            ])
+        case .detailsInvitedByEmail:
+            L10nTemplate(segments: [
+                .literal("Invited by email"),
+            ])
+        case .detailsRevokeInvite:
+            L10nTemplate(segments: [
+                .literal("Revoke"),
+            ])
+        case .detailsRevokeInviteOf:
+            L10nTemplate(segments: [
+                .literal("Revoke the invitation of "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .detailsRevokeInviteFailed:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't revoke this invitation."),
+            ])
+        case .newRoomEmailInviteesUnavailable:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't invite these email addresses. Check your identity server in Settings > Accounts, or remove them."),
+            ])
+        case .findMeBoxLabel:
+            L10nTemplate(segments: [
+                .literal("Let people find me by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .findMeNotChecked:
+            L10nTemplate(segments: [
+                .literal("not checked yet"),
+            ])
+        case .findMeHelp:
+            L10nTemplate(segments: [
+                .literal("People can find you by checked addresses."),
+            ])
+        case .findMeNotCheckedYet:
+            L10nTemplate(segments: [
+                .literal("Fabric hasn't checked "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" yet."),
+            ])
+        case .findMeConfirmTitle:
+            L10nTemplate(segments: [
+                .literal("Confirm "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .findMeConfirmBody:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" sent a message to "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(". Open its link, or type the code it contains, then click Continue."),
+            ])
+        case .findMeWrongCode:
+            L10nTemplate(segments: [
+                .literal("That code isn't right."),
+            ])
+        case .findMeFailed:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't change who can find you by this address."),
+            ])
+        case .inviteSentByEmail:
+            L10nTemplate(segments: [
+                .literal("Invitation sent by email"),
+            ])
+        case .inviteEmailIdentityServerOff:
+            L10nTemplate(segments: [
+                .literal("Finding people by email address and phone number is turned off in Settings."),
+            ])
+        case .inviteEmailTermsNotAccepted:
+            L10nTemplate(segments: [
+                .literal("Your identity server needs you to accept its terms."),
+            ])
+        case .inviteEmailRefusedByServer:
+            L10nTemplate(segments: [
+                .literal("The server didn't accept an invitation by email."),
+            ])
+        case .inviteEmailFailed:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't send this invitation."),
             ])
         case .settingsWindowTitle:
             L10nTemplate(segments: [
@@ -17890,12 +18214,378 @@ package enum L10n {
         resolver.render(.contactMayStillBeLinked, arguments: [.plain(address)])
     }
 
+    /// Settings > Account Information: the line in place of the Add Email or Phone Number pull-down when the server does not let addresses be changed here.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func contactsManaged(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.contactsManaged, arguments: [.plain(server)])
+    }
+
     /// The line when an address could not be removed.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func contactRemoveFailed(resolver: L10nResolver = .main) -> String {
         resolver.render(.contactRemoveFailed, arguments: [])
+    }
+
+    /// Settings > Accounts > Server Settings: the identity server section's title.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerTitle, arguments: [])
+    }
+
+    /// Settings > Accounts > Server Settings: the identity server section's description, what an identity server is for.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerDescription(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerDescription, arguments: [])
+    }
+
+    /// Settings > Accounts > Server Settings: the plain statement under the identity server pop-up of what the identity server learns.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerLearns(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerLearns, arguments: [])
+    }
+
+    /// The identity server pop-up's item while the account has not chosen one: the first email or phone feature asks.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerAskWhenNeeded(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerAskWhenNeeded, arguments: [])
+    }
+
+    /// The identity server pop-up's item that turns every identity feature off.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerNone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerNone, arguments: [])
+    }
+
+    /// The identity server pop-up's last item, which opens the sheet for another server's address.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerOther(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerOther, arguments: [])
+    }
+
+    /// The identity server pop-up's item while the account's identity server setting names no usable server.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerUnusable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerUnusable, arguments: [])
+    }
+
+    /// The identity server pop-up's section header over the server the homeserver suggests; the argument is the homeserver's name.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerSuggestedBy(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerSuggestedBy, arguments: [.plain(server)])
+    }
+
+    /// The title of the sheet that asks for another identity server's address.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerSheetTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerSheetTitle, arguments: [])
+    }
+
+    /// The identity server sheet's address field placeholder.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerAddressPlaceholder(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerAddressPlaceholder, arguments: [])
+    }
+
+    /// The identity server sheet's line while the server is being checked.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerChecking(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerChecking, arguments: [])
+    }
+
+    /// The identity server sheet's default button, which checks and then uses the server.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerUse(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerUse, arguments: [])
+    }
+
+    /// The identity server sheet's error when the address does not start with https://.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerMustUseHTTPS(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerMustUseHTTPS, arguments: [])
+    }
+
+    /// The identity server sheet's error when the text is not an address.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerAddressInvalid(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerAddressInvalid, arguments: [])
+    }
+
+    /// The identity server sheet's error when the server answered but is not an identity server Fabric can use.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerNotAnIdentityServer(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerNotAnIdentityServer, arguments: [.plain(server)])
+    }
+
+    /// The identity server sheet's error when the server did not answer.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerNotResponding(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerNotResponding, arguments: [.plain(server)])
+    }
+
+    /// The identity server sheet's error when the server's terms were not accepted.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerTermsNotAccepted(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerTermsNotAccepted, arguments: [.plain(server)])
+    }
+
+    /// The line under the identity server pop-up when the choice could not be saved.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerNotSaved(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerNotSaved, arguments: [])
+    }
+
+    /// The title of the sheet that asks the user to accept an identity server's terms.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityTermsTitle(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityTermsTitle, arguments: [.plain(server)])
+    }
+
+    /// The line at the top of the identity server terms sheet.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityTermsBody(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityTermsBody, arguments: [.plain(server)])
+    }
+
+    /// The link under one policy of the identity server terms sheet, which opens it in the browser.
+    ///
+    /// - Parameters:
+    ///   - policy: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityTermsRead(policy: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityTermsRead, arguments: [.plain(policy)])
+    }
+
+    /// The identity server terms sheet's button that declines for now.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityTermsNotNow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityTermsNotNow, arguments: [])
+    }
+
+    /// The identity server terms sheet's default button, enabled once every policy is ticked.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityTermsAgree(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityTermsAgree, arguments: [])
+    }
+
+    /// Settings > Accounts > Server Settings: the line when the identity server in use has terms the user has not accepted.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerTermsMissing(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerTermsMissing, arguments: [])
+    }
+
+    /// Settings > Accounts > Server Settings: the button that shows the identity server's terms.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerAcceptTerms(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerAcceptTerms, arguments: [])
+    }
+
+    /// Members tab: the line under a pending invitation by email in the Invited group.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsInvitedByEmail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsInvitedByEmail, arguments: [])
+    }
+
+    /// Members tab: the button that revokes a pending invitation by email.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsRevokeInvite(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsRevokeInvite, arguments: [])
+    }
+
+    /// Members tab: VoiceOver label and tooltip of the button that revokes a pending invitation by email.
+    ///
+    /// - Parameters:
+    ///   - name: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsRevokeInviteOf(name: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsRevokeInviteOf, arguments: [.plain(name)])
+    }
+
+    /// The alert when a pending invitation by email could not be revoked.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsRevokeInviteFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsRevokeInviteFailed, arguments: [])
+    }
+
+    /// New Room: why the room was not created when its email invitees could not be looked up or invited.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func newRoomEmailInviteesUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.newRoomEmailInviteesUnavailable, arguments: [])
+    }
+
+    /// Settings > Account Information: VoiceOver label of the find-me checkbox of one address.
+    ///
+    /// - Parameters:
+    ///   - address: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func findMeBoxLabel(address: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.findMeBoxLabel, arguments: [.plain(address)])
+    }
+
+    /// Settings > Account Information: VoiceOver value of a find-me checkbox whose state Fabric has not asked the identity server for.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func findMeNotChecked(resolver: L10nResolver = .main) -> String {
+        resolver.render(.findMeNotChecked, arguments: [])
+    }
+
+    /// Settings > Account Information: the help line under the email and phone card, what the find-me boxes do.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func findMeHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.findMeHelp, arguments: [])
+    }
+
+    /// Settings > Account Information: the sentence after the find-me help line while some box is not known yet.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func findMeNotCheckedYet(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.findMeNotCheckedYet, arguments: [.plain(server)])
+    }
+
+    /// The title of the sheet that confirms an address before people can find you by it.
+    ///
+    /// - Parameters:
+    ///   - address: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func findMeConfirmTitle(address: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.findMeConfirmTitle, arguments: [.plain(address)])
+    }
+
+    /// The body of the find-me confirmation sheet.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - address: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func findMeConfirmBody(server: String, address: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.findMeConfirmBody, arguments: [.plain(server), .plain(address)])
+    }
+
+    /// The find-me confirmation sheet's error when the code was not accepted.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func findMeWrongCode(resolver: L10nResolver = .main) -> String {
+        resolver.render(.findMeWrongCode, arguments: [])
+    }
+
+    /// The line under the email and phone card when letting people find you, or stopping it, failed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func findMeFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.findMeFailed, arguments: [])
+    }
+
+    /// Add People: the result of an email address the identity server now holds an invitation for.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func inviteSentByEmail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.inviteSentByEmail, arguments: [])
+    }
+
+    /// Add People: why an email address was not invited when no identity server is in use.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func inviteEmailIdentityServerOff(resolver: L10nResolver = .main) -> String {
+        resolver.render(.inviteEmailIdentityServerOff, arguments: [])
+    }
+
+    /// Add People: why an email address was not invited when the identity server's terms were not accepted.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func inviteEmailTermsNotAccepted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.inviteEmailTermsNotAccepted, arguments: [])
+    }
+
+    /// Add People: why an email address was not invited when the server refused the invitation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func inviteEmailRefusedByServer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.inviteEmailRefusedByServer, arguments: [])
+    }
+
+    /// Add People: why an email address was not invited when the invitation could not be sent.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func inviteEmailFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.inviteEmailFailed, arguments: [])
     }
 
     /// The name the Settings window's modal header shows: Preferences, as Slack's does.
