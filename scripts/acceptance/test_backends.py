@@ -1,0 +1,87 @@
+"""Checks of the driver's backend choice and of the comparison of the two backends (backends.py)."""
+
+from __future__ import annotations
+
+import unittest
+
+import backends
+
+
+def node(path: str, role: str, title: str = "", **fields: object) -> dict:
+    line = {"path": path, "role": role, "subrole": "", "title": title, "description": "", "value": "", "placeholder": "",
+            "identifier": "", "enabled": True, "focused": False, "actions": [], "valueSettable": False, "children": 0}
+    line.update(fields)
+    return line
+
+
+class ChoiceChecks(unittest.TestCase):
+    def test_auto_takes_the_outside_backend_on_a_lit_screen_and_the_in_app_one_while_locked(self) -> None:
+        self.assertEqual(backends.choose("auto", locked=False), backends.OUTSIDE)
+        self.assertEqual(backends.choose("auto", locked=True), backends.IN_APP)
+
+    def test_a_backend_asked_for_is_used_whatever_the_screen(self) -> None:
+        self.assertEqual(backends.choose("outside", locked=True), backends.OUTSIDE)
+        self.assertEqual(backends.choose("in-app", locked=False), backends.IN_APP)
+
+    def test_an_unknown_backend_is_refused(self) -> None:
+        with self.assertRaises(ValueError):
+            backends.choose("inside", locked=False)
+
+    def test_only_an_outside_run_says_it_can_be_the_record(self) -> None:
+        self.assertIn("can be the record", backends.describe(backends.OUTSIDE, locked=False))
+        self.assertIn("not the record", backends.describe(backends.IN_APP, locked=True))
+        self.assertNotIn("can be the record", backends.describe(backends.IN_APP, locked=True))
+
+
+class TreeDifferenceChecks(unittest.TestCase):
+    def test_equal_trees_have_no_difference(self) -> None:
+        tree = [node("w0", "AXWindow", "Fabric", children=1), node("w0/0", "AXButton", "Send")]
+        self.assertEqual(backends.tree_differences(tree, [dict(n) for n in tree]), [])
+
+    def test_rows_only_one_backend_lists_are_named_once_with_what_lies_below(self) -> None:
+        outside = [node("w0", "AXWindow", "Fabric", children=1), node("w0/0", "AXTable", "Rooms")]
+        inside = [node("w0", "AXWindow", "Fabric", children=1), node("w0/0", "AXTable", "Rooms", children=1),
+                  node("w0/0/0", "AXRow", "General", children=1), node("w0/0/0/0", "AXCell", "General")]
+        found = backends.tree_differences(outside, inside)
+        self.assertEqual(found, [
+            "AXTable “Rooms” at w0/0: children outside 0, in-app 1",
+            "only in-app: AXRow “General” at in-app path w0/0/0 with 1 element below it",
+        ])
+
+    def test_an_extra_element_does_not_shift_the_comparison_of_its_siblings(self) -> None:
+        outside = [node("w0", "AXWindow", children=2), node("w0/0", "AXButton", "Back"), node("w0/1", "AXButton", "Send")]
+        inside = [node("w0", "AXWindow", children=3), node("w0/0", "AXButton", "Back"), node("w0/1", "AXGroup"),
+                  node("w0/2", "AXButton", "Send", enabled=False)]
+        found = backends.tree_differences(outside, inside)
+        self.assertEqual(found, [
+            "AXWindow at w0: children outside 2, in-app 3",
+            "only in-app: AXGroup at in-app path w0/1",
+            "AXButton “Send” at w0/1: enabled outside True, in-app False",
+        ])
+
+
+class ComparisonChecks(unittest.TestCase):
+    def test_a_tree_that_changed_between_the_outside_walks_is_not_compared(self) -> None:
+        comparison = backends.Comparison()
+        walks = iter([[node("w0", "AXWindow", "A")], [node("w0", "AXWindow", "B")]] * 3)
+        comparison.trees(lambda: next(walks), lambda: [node("w0", "AXWindow", "C")])
+        self.assertEqual((comparison.walks, comparison.unsettled, comparison.order), (0, 1, []))
+
+    def test_a_difference_seen_in_several_walks_is_listed_once_with_its_count(self) -> None:
+        comparison = backends.Comparison()
+        for _ in range(2):
+            comparison.trees(lambda: [node("w0", "AXWindow", "A")], lambda: [node("w0", "AXWindow", "B")])
+        report = comparison.report()
+        self.assertEqual(report[1:], ["AXWindow “A” at w0: title outside 'A', in-app 'B' (in 2 walks)"])
+        self.assertTrue(report[0].startswith("2 tree walks compared"))
+
+    def test_a_query_each_backend_resolves_differently_is_a_difference(self) -> None:
+        comparison = backends.Comparison()
+        comparison.query("press", "label=Send", node("w0/1", "AXButton", "Send"), node("w0/1", "AXButton", "Send"))
+        comparison.query("press", "label=Back", node("w0/0", "AXButton", "Back"), None)
+        self.assertEqual(comparison.order, [
+            "press label=Back: the in-app backend finds no element; the other finds AXButton “Back”"])
+
+
+if __name__ == "__main__":
+    unittest.main()

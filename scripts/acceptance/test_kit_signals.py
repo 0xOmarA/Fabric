@@ -215,6 +215,34 @@ class Stop(Guarded):
         self.assertEqual(self.refused, [])
 
 
+class InAppDriver(Guarded):
+    """The in-app driver (`axdrive --in-app <socket>`) names a process only as an argument the app checks against its
+    own pid; nothing on its path signals a process or checks one with a broadcast."""
+
+    def test_an_app_record_of_minus_one_driven_in_app_signals_nothing(self) -> None:
+        import backends
+        notes: list = []
+        row = mock.Mock(driver=backends.IN_APP, comparison=None, in_app_steps=[], note=notes.append)
+        app = kit.App(row, -1, socket=self.folder / "root" / "driver" / "socket")
+        commands: list = []
+
+        def answered(command: list, **_: object) -> subprocess.CompletedProcess:
+            commands.append(command)
+            return subprocess.CompletedProcess(command, 2, "", "no windows")
+
+        with mock.patch.object(kit, "run", answered):
+            self.assertEqual(app.tree(), [])
+            with self.assertRaises(kit.Fail) as failure:
+                app.in_app_menu("label=Probe Space", "Browse Conversations", "Space menu")
+            with self.assertRaises(kit.Fail):
+                app.press("role=AXButton")
+        self.assertTrue(all(command[1] == "--in-app" for command in commands), commands)
+        self.assertIn("step done in-app: Space menu", str(failure.exception))
+        self.assertEqual(row.in_app_steps, [])
+        self.assert_nothing_sent()
+        self.assertEqual(self.refused, [])
+
+
 def tearDownModule() -> None:
     for binary in COMPILED:
         shutil.rmtree(binary.parent, ignore_errors=True)
