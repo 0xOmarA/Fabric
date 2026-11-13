@@ -692,6 +692,8 @@ def numbers_in(tree: List[Dict[str, Any]]) -> List[int]:
 BACK = 1500          # messages I2 pages back through the window
 WINDOW_ROWS = 400    # TimelineWindow.maximumRows: the most rows the transcript's window holds
 WINDOW_SLACK = 10    # the table's rows besides messages: day dividers, the gap or start row, the typing line
+PRESSES = 3          # page-up presses between two reads of the store
+READ_EVERY = 15      # seconds between two reads of the window (one read costs seconds on a busy machine)
 
 
 def big_room_stored(t: Row) -> int:
@@ -752,25 +754,44 @@ def i2(t: Row) -> None:
         t.note(f"the transcript opened at messages {opened:05d}..{max(newest):05d}; the store holds {state['stored']} "
                f"of the room's messages; paging back to {goal:05d}")
 
+        cost = {"press": 0.0, "read": 0.0, "reads": 0}
+
+        def progress() -> str:
+            presses, reads = max(state["presses"], 1), max(cost["reads"], 1)
+            history = sum(1 for r in proxy.between(since, uptime_ns()) if "/messages" in r[2])
+            return (f"after {time.monotonic() - started:.0f} s: {state['presses']} page presses at "
+                    f"{cost['press'] / presses:.2f} s each, {cost['reads']} window reads at {cost['read'] / reads:.1f} s "
+                    f"each, {history} /messages requests, {state['stored'] - state['initial']} older messages in the "
+                    f"store, oldest shown {state['oldest']:05d}")
+
         def paged_back() -> bool:
-            scroller.page_up()
-            state["presses"] += 1
+            began = time.monotonic()
+            for _ in range(PRESSES):
+                scroller.page_up()
+                state["presses"] += 1
+            cost["press"] += time.monotonic() - began
             stored = big_room_stored(t)
             if stored != state["stored"]:
                 state["stored"], state["changed"] = stored, time.monotonic()
-            if time.monotonic() - state["read"] > 8 or stored - state["initial"] >= BACK:
-                state["read"] = time.monotonic()
+            if time.monotonic() - state["read"] > READ_EVERY or stored - state["initial"] >= BACK:
+                began = time.monotonic()
                 shown = visible_numbers(app)
                 if shown and min(shown) < state["oldest"]:
                     state["oldest"], state["changed"] = min(shown), time.monotonic()
                 rows_seen.append(table_rows(app, table))
                 rss.append(resident_mb(app.pid))
+                cost["read"] += time.monotonic() - began
+                cost["reads"] += 1
+                state["read"] = time.monotonic()
             if time.monotonic() - state["changed"] > 60:
-                raise Fail(f"paging back stalled: for 60 s neither the store ({state['stored']} messages) nor the "
-                           f"window (oldest shown {state['oldest']:05d}) moved, after {state['presses']} page presses")
+                raise Fail(f"paging back stalled: for 60 s neither the store nor the window moved; {progress()}")
             return state["oldest"] <= goal
 
-        t.wait(f"the window to page back to message {goal:05d}", paged_back, 240, interval=0.2)
+        try:
+            t.wait(f"the window to page back to message {goal:05d}", paged_back, 240, interval=0.1)
+        except Fail as failure:
+            raise Fail(f"{failure}; {progress()}") from None
+        t.note(f"paging: {progress()}")
         took = time.monotonic() - started
         history = [r for r in proxy.between(since, uptime_ns()) if "/messages" in r[2]]
         t.check(state["oldest"] <= goal,
