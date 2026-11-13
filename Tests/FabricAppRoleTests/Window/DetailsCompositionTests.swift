@@ -276,6 +276,11 @@ struct DetailsPersonPageTests {
         await bench.scene.settle { window.headerFacts != nil }
         let openPage = { () async throws -> ProfileBodyView in
             window.perform(.toggleInspector)
+            _ = await bench.scene.rest()
+            if window.details.sheet == nil {
+                // After the draft closed, the window may still count the right card as open: the first toggle closes it.
+                window.perform(.toggleInspector)
+            }
             await bench.scene.settle { window.details.feed?.shown?.groups.flatMap(\.members).contains { $0.id == alice } == true }
             let sheet = try #require(window.details.sheet)
             sheet.handle(.member(alice))
@@ -285,9 +290,12 @@ struct DetailsPersonPageTests {
         // Act
         let page = try await openPage()
         page.buttons.first?.performClick(nil)
-        await bench.scene.settle(untilAsync: { (try? await bench.commands(of: OpenDMCommand.self))?.isEmpty == false })
-        let messaged = try await bench.commands(of: OpenDMCommand.self).map(\.user)
+        await bench.scene.settle { window.newMessage?.pane.people == [alice] && window.pane.newConversationComposer != nil }
+        let messaged = window.newMessage?.pane.people ?? []
+        let chats = try await bench.commands(of: OpenDMCommand.self)
         let afterMessage = window.details.form
+        window.newMessage?.pane.onRequest?(.cancel)
+        await bench.scene.settle { window.newMessage == nil && window.headerFacts != nil && bench.session.shownRoom == bench.open.rooms[0] }
         let again = try await openPage()
         let verify = again.cardViews.flatMap(\.rowViews).first { row in
             guard case .action(_, _, _, .verify) = row.row else {
@@ -309,6 +317,7 @@ struct DetailsPersonPageTests {
         #expect(page.buttons.first?.cell?.accessibilityLabel() == L10n.detailsMessage())
         #expect(page.buttons.first?.cell?.accessibilityHelp() == L10n.detailsMessagePerson(name: UserText(page.content.name)))
         #expect(messaged == [alice])
+        #expect(chats.isEmpty)
         #expect(afterMessage == DetailsForm.none)
         #expect(pressed == true)
         #expect(verified == [alice])

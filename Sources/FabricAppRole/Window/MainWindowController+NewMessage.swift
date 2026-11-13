@@ -19,7 +19,7 @@ enum NewMessageBody {
     /// The conversation the chosen people already share: its history and its own composer.
     case conversation(RoomId)
     /// No conversation with exactly them exists: a composer whose first send creates it.
-    case newConversation(ComposerController, NewConversationStarter, NewConversationHost)
+    case newConversation(ComposerController, NewConversationStarter, NewConversationHost, line: String)
 }
 
 /// The New Message pane the window shows over its conversation card (DESIGN.md 3.17.1), with what it opened over and
@@ -43,7 +43,7 @@ package struct NewMessagePresence {
 
     /// The composer under the pane's header: the shown conversation's, or the new conversation's.
     package var composerUnder: ComposerController? {
-        if case .newConversation(let composer, _, _) = body {
+        if case .newConversation(let composer, _, _, _) = body {
             return composer
         }
         return nil
@@ -184,14 +184,16 @@ extension MainWindowController {
             newMessage = shown
             session.show(room, anchor: .liveEnd, thread: .main)
             pane.composer?.onSent = { [weak self] in self?.newMessageSent() }
-        case .newConversation(let composer, _, let host):
+        case .newConversation(let composer, _, let host, let line):
             newMessage = shown
-            pane.showNewConversation(composer: composer, host: host)
+            pane.showNewConversation(composer: composer, host: host, line: line)
         }
         conversationCard.view.needsLayout = true
     }
 
-    /// A composer whose first send creates the conversation with `people`, its placeholder naming them.
+    /// The draft of the conversation with `people` (DESIGN 3.17.1): a composer whose first send creates it, its
+    /// placeholder naming them, and the line where the messages would be that says what sending will do. Nothing is
+    /// created and nobody is invited before that send.
     private func showNewConversation(with people: [UserId], in session: AccountSession) {
         guard let shown = newMessage else {
             return
@@ -204,9 +206,13 @@ extension MainWindowController {
         let starter = NewConversationStarter(window: self, session: session, people: people)
         let host = NewConversationHost(window: self)
         composer.starter = starter
-        show(.newConversation(composer, starter, host), in: session)
         let names = shown.pane.field.tokens.filter { $0.user != nil }.map(\.name)
-        pane.composerSurface.show(subject: ComposerSubject(name: ListFormatter.localizedString(byJoining: names), glyph: nil, notEncrypted: false))
+        let joined = ListFormatter.localizedString(byJoining: names)
+        let line =
+            names.count > 1
+            ? L10n.newMessageDraftLineGroup(names: UserText(joined)) : L10n.newMessageDraftLineOne(name: UserText(joined))
+        show(.newConversation(composer, starter, host, line: line), in: session)
+        pane.composerSurface.show(subject: ComposerSubject(name: joined, glyph: nil, notEncrypted: false))
     }
 
     /// The first send from New Message's composer: the conversation with `people` is made now (or the one that came to

@@ -1,0 +1,173 @@
+import AppKit
+import FabricAPI
+@testable import FabricAppRole
+import FabricCore
+import FabricJSON
+import FabricPresentation
+import FabricRichText
+import FabricStore
+import FabricSync
+import FabricTestScratchTesting
+import FabricTextLayout
+import FabricUI
+import Foundation
+import Testing
+
+/// Choosing a person the account has no chat with, by every route a person can be chosen, opens the conversation as a
+/// draft and sends nothing (DESIGN 3.17.1: nothing another person can see happens because someone looked at, searched
+/// for or selected something). Each route ends in New Message with the person in "To:", the draft's line where the
+/// messages would be and a composer; the server receives no `createRoom` and no invitation, and no creation is
+/// recorded. The first message then creates the chat: the server receives one `createRoom` inviting the person, marked
+/// direct, and the message is queued in the new room.
+///
+/// Alice shares the scene's room with the account but no direct chat. Breakage (recorded 2026-11-13): with
+/// `openDirectMessage(with:in:)` recording `sync.openDM` for a person with no chat, as it did before, every route but
+/// New Message records the creation (and the server receives `createRoom`) at once, and the checks before the send fail.
+@MainActor
+@Suite(.scratchDirectory)
+struct DraftConversationRouteTests {
+    /// The routes to a person.
+    enum Route: String, CaseIterable, Sendable {
+        /// The search field's "Message <person>" row (the owner's route, 2026-11-13).
+        case searchResult
+        /// File › New Message with the person's Matrix ID typed into "To:".
+        case newMessage
+        /// The profile card a click on a sender opens, and its Message.
+        case profileCard
+        /// A mention pill of the person, whose card's Message.
+        case mentionPill
+        /// The person page a member list row opens in the conversation's details, and its Message.
+        case memberList
+        /// A link to the person (`matrix.to`, `matrix:u/`), whose person page's Message.
+        case userLink
+        /// A `matrix:` link to the person with `action=chat`.
+        case chatLink
+    }
+
+    /// The route opens the draft and sends nothing; the first message creates the chat, invites Alice and is queued.
+    @Test(arguments: Route.allCases)
+    func choosingAPersonOpensADraftAndOnlyTheFirstMessageCreatesTheChat(_ route: Route) async throws {
+        // Arrange
+        let open = try await Self.launch(messages: 1)
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        let made = try RoomId("!made:fabric.test")
+
+        // Act
+        try await Self.choose(AppScene.alice, by: route, in: open)
+        await open.scene.settle { window.newMessage?.pane.people == [AppScene.alice] && window.pane.newConversationComposer != nil }
+        await open.commandsSettled()
+        let line = window.pane.draftLine
+        let createdBefore = open.scene.transport.count(.post, "/_matrix/client/v3/createRoom")
+        let invitesBefore = open.scene.transport.requests(.post, under: "/_matrix/client/v3/rooms/").filter { Self.root(of: $0)?["user_id"] != nil }.count
+        let intentsBefore = try await open.scene.intentKinds(of: open.account.key)
+        let composer = try #require(window.pane.newConversationComposer)
+        open.scene.transport.answer(.post, "/_matrix/client/v3/createRoom", status: 200, body: #"{"room_id":"\#(made.rawValue)"}"#)
+        composer.textView.insertText("Hello Alice", replacementRange: NSRange(location: NSNotFound, length: 0))
+        composer.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        await open.scene.settle { window.newMessage == nil && open.session.shownRoom == made }
+        let creations = open.scene.transport.requests(.post, "/_matrix/client/v3/createRoom").compactMap(Self.root(of:))
+        let intentsAfter = try await open.scene.intentKinds(of: open.account.key)
+        await open.close()
+
+        // Assert
+        #expect(line?.hasPrefix("You and ") == true)
+        #expect(line?.hasSuffix("haven't talked yet. Sending your first message invites them to a direct chat.") == true)
+        #expect(createdBefore == 0)
+        #expect(invitesBefore == 0)
+        #expect(!intentsBefore.contains("sync.openDM"))
+        #expect(creations.count == 1)
+        #expect((try? creations.first?.decode([String].self, at: "invite")) == [AppScene.alice.rawValue])
+        #expect((try? creations.first?.decode(Bool.self, at: "is_direct")) == true)
+        #expect(intentsAfter.contains("sync.sendRoomEvent"))
+    }
+
+    /// Several people chosen in New Message: the draft names them, nothing is sent; the first message creates one group
+    /// inviting both, not marked direct.
+    @Test func severalPeopleOpenADraftAndOnlyTheFirstMessageCreatesTheGroup() async throws {
+        // Arrange
+        let open = try await Self.launch(messages: 0)
+        let window = open.window
+        let carol = try UserId("@carol:fabric.test")
+        let made = try RoomId("!group:fabric.test")
+
+        // Act
+        window.showNewMessage(to: [AppScene.alice, carol], in: open.session)
+        await open.scene.settle { window.newMessage?.pane.people == [AppScene.alice, carol] && window.pane.newConversationComposer != nil }
+        await open.commandsSettled()
+        let line = window.pane.draftLine
+        let createdBefore = open.scene.transport.count(.post, "/_matrix/client/v3/createRoom")
+        let composer = try #require(window.pane.newConversationComposer)
+        open.scene.transport.answer(.post, "/_matrix/client/v3/createRoom", status: 200, body: #"{"room_id":"\#(made.rawValue)"}"#)
+        composer.textView.insertText("Hello both", replacementRange: NSRange(location: NSNotFound, length: 0))
+        composer.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        await open.scene.settle { window.newMessage == nil && open.session.shownRoom == made }
+        let creations = open.scene.transport.requests(.post, "/_matrix/client/v3/createRoom").compactMap(Self.root(of:))
+        await open.close()
+
+        // Assert
+        #expect(line?.hasPrefix("You, ") == true)
+        #expect(line?.contains("haven't talked as a group yet") == true)
+        #expect(createdBefore == 0)
+        #expect(creations.count == 1)
+        #expect((try? creations.first?.decode([String].self, at: "invite")) == [AppScene.alice.rawValue, carol.rawValue])
+        #expect((try? creations.first?.decode(Bool.self, at: "is_direct")) != true)
+    }
+
+    /// A window over one room shared with Alice (and `messages` messages from her), whose server facts offer room
+    /// versions, owned by this process, its wire answering the read-back a creation makes before its request (no joined
+    /// room carries the creation's key yet).
+    private static func launch(messages: Int) async throws -> OpenWindow {
+        let open = try await OpenWindow.launch(rooms: 1, messages: messages) { scene, account in
+            try await scene.recordFacts(versions: ["v1.12"], capabilities: RoomCreationCompositionTests.modern, of: account.key)
+        }
+        await open.waitUntilOwned()
+        open.scene.transport.answer(.get, "/_matrix/client/v3/joined_rooms", status: 200, body: #"{"joined_rooms":[]}"#)
+        return open
+    }
+
+    /// The JSON body of `request`, nil when it has none.
+    private static func root(of request: SeenRequest) -> JSONView? {
+        try? JSONDocument.parse(request.body).root
+    }
+
+    /// Chooses `person` by `route` in `open`'s window.
+    private static func choose(_ person: UserId, by route: Route, in open: OpenWindow) async throws {
+        let window = open.window
+        switch route {
+        case .searchResult:
+            window.searchField.onMessage(person)
+        case .newMessage:
+            window.perform(.newMessage)
+            let pane = try #require(window.newMessage?.pane)
+            pane.field.text = person.rawValue
+            pane.field.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: pane.field.input))
+            _ = pane.field.control(pane.field.input, textView: NSTextView(), doCommandBy: #selector(NSResponder.insertNewline(_:)))
+        case .profileCard:
+            window.showProfileCard(of: person, in: open.session, at: CGPoint(x: 200, y: 300))
+            await open.scene.settle { window.details.card != nil }
+            window.details.card?.press(.message)
+        case .mentionPill:
+            window.pane.open(.mention(.user(person), action: nil), in: open.timelineKey)
+            await open.scene.settle { window.details.card != nil || window.details.panel != nil }
+            if let card = window.details.card {
+                card.press(.message)
+            } else {
+                PersonPanelProbe.pressMessage(in: window)
+            }
+        case .memberList:
+            window.perform(.toggleInspector)
+            await open.scene.settle { window.details.feed?.shown?.groups.flatMap(\.members).contains { $0.id == person } == true }
+            let sheet = try #require(window.details.sheet)
+            sheet.handle(.member(person))
+            let page = try #require(sheet.pages.last?.profile)
+            page.buttons.first?.performClick(nil)
+        case .userLink:
+            window.navigate(to: .user(open.account.key, person))
+            await open.scene.settle { window.inspector.content == .profile(person) }
+            PersonPanelProbe.pressMessage(in: window)
+        case .chatLink:
+            window.navigate(to: .chat(open.account.key, person))
+        }
+    }
+}

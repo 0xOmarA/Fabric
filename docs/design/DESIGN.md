@@ -13636,7 +13636,10 @@ Where it opens: ⌘N, the list header's New Message button (`square.and.pencil`,
 menu (3.3.4), a `chat` link (3.17.6), and the profile entry points 3.13 gives. The New Message pane takes the place of
 the conversation card's header (the card's overlay slot over the whole card, 3.3.3); under it the card shows the
 conversation with the people chosen (below), and the right card closes. Nothing is created on the server before the
-first message is sent.
+first message is sent. The rule this follows: nothing another person can see happens because someone looked at, searched
+for or selected something. So every route to a person (a search result's "Message <person>", a profile card's or person
+page's Message, a member list, a mention, a link to a person, a `chat` link) opens the conversation they share or, with
+none, this pane with them in "To:" as a draft.
 
 - Header, [C35] with the hard edge:
   - Title row, 44 pt: "New Message" in 17 pt Bold (`headerTitle`), 20 pt from the card's leading edge. No trailing
@@ -13679,8 +13682,11 @@ first message is sent.
   member, newest first; then a pending direct invitation from them; then an invited chat). Several people's is a
   joined group with no name or address, not direct and not a space, whose other joined or invited members are exactly
   them, newest first (`GroupConversations`); a group whose member list the server sent only partly is never reused.
-  With no such conversation, an empty body and [C55]'s composer at the card's foot, its placeholder naming the people
-  ("Message Ava Chen and Ben Ito").
+  With no such conversation, the draft: [C55]'s composer at the card's foot, its placeholder naming the people
+  ("Message Ava Chen and Ben Ito"), and where the messages would be one centred line in `emptyTitle` saying what
+  sending will do: "You and Ava Chen haven't talked yet. Sending your first message invites them to a direct chat.",
+  and for several people "You, Ava Chen and Ben Ito haven't talked as a group yet. Sending your first message creates
+  the conversation and invites them."
 - Return in the emptied To field moves the cursor to that composer.
 - Sending: in an existing conversation the message goes there. Otherwise the first send creates the conversation with
   the message travelling in the creation, so it is sent once the room exists and never without it: one person's

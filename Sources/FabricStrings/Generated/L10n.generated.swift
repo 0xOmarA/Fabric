@@ -4091,6 +4091,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Line under New Message's To row while the account is suspended: it cannot start a conversation; the server is the account's.
     case newMessageSuspendedLine
 
+    /// Line of a draft conversation with one person, where its messages would be: what sending the first message does.
+    case newMessageDraftLineOne
+
+    /// Line of a draft conversation with several people, where its messages would be: their names as a list ("Ava and Ben").
+    case newMessageDraftLineGroup
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -10044,6 +10050,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("Your account is suspended, so you can't start a conversation until "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" lifts the suspension."),
+            ])
+        case .newMessageDraftLineOne:
+            L10nTemplate(segments: [
+                .literal("You and "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" haven't talked yet. Sending your first message invites them to a direct chat."),
+            ])
+        case .newMessageDraftLineGroup:
+            L10nTemplate(segments: [
+                .literal("You, "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" haven't talked as a group yet. Sending your first message creates the conversation and invites them."),
             ])
         }
     }
@@ -21629,5 +21647,23 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func newMessageSuspendedLine(server: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.newMessageSuspendedLine, arguments: [.plain(server)])
+    }
+
+    /// Line of a draft conversation with one person, where its messages would be: what sending the first message does.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func newMessageDraftLineOne(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.newMessageDraftLineOne, arguments: [.user(name)])
+    }
+
+    /// Line of a draft conversation with several people, where its messages would be: their names as a list ("Ava and Ben").
+    ///
+    /// - Parameters:
+    ///   - names: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func newMessageDraftLineGroup(names: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.newMessageDraftLineGroup, arguments: [.user(names)])
     }
 }
