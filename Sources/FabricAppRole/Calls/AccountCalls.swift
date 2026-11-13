@@ -139,7 +139,7 @@ package final class AccountCalls {
             placeCall: { room in await placer.place(room) })
         let frames: any CallWindowFrames =
             switch display {
-            case .onScreen: DefaultsCallWindowFrames()
+            case .onScreen, .amongOwnWindows: DefaultsCallWindowFrames()
             case .held: MemoryCallWindowFrames()
             }
         coordinator = CallSurfaceCoordinator(

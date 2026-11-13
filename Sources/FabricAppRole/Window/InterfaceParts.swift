@@ -109,9 +109,10 @@ package struct InterfaceParts {
         agentHelperPath: String = InterfaceParts.bundledAgentHelper,
         echoClock: (any EchoClock)? = nil, displayOptions: DisplayOptionsSource = .shared, sounds: any AlertSounding, capture: CaptureParts,
         sheets: any WindowSheets = AppKitSheets(), screen: WindowScreenPlacement = .process, menuTracking: NotificationCenter = .default,
-        panels: FilePanels = .system
+        panels: FilePanels = .system, callSurfaces: SurfaceDisplay = .onScreen
     ) {
         self.panels = panels
+        self.callSurfaces = callSurfaces
         self.menuTracking = menuTracking
         self.screen = screen
         self.sounds = sounds
@@ -144,10 +145,13 @@ package struct InterfaceParts {
         self.screenReader = screenReader
     }
 
-    /// Whether call windows and ring panels go on screen.
+    /// How call windows and ring panels go on screen when the windows do (`AppDevices.callSurfaces`).
+    package var callSurfaces: SurfaceDisplay
+
+    /// Whether and how call windows and ring panels go on screen.
     package var callDisplay: SurfaceDisplay {
         switch presentation {
-        case .onScreen: .onScreen
+        case .onScreen: callSurfaces
         case .offscreen: .held
         }
     }
@@ -173,7 +177,7 @@ package struct InterfaceParts {
             preferences: DefaultsWindowPreferences(defaults: .standard),
             calls: WebRTCMedia(time: time, configuration: devices.callMedia), systemSettings: WorkspaceSettingsOpener(),
             timeZone: .system, conversations: .standardDefaults(), echoClock: WallEchoClock(clock: TimeSourceInstantClock(time)),
-            sounds: devices.alertSounds(), capture: devices.capture(), screen: screen, panels: panels)
+            sounds: devices.alertSounds(), capture: devices.capture(), screen: screen, panels: panels, callSurfaces: devices.callSurfaces)
     }
 }
 
