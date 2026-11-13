@@ -132,6 +132,7 @@ struct SynapseFirstSyncReportTests {
             let firstPage = min(RoomListModel.pageRows, manifest.rooms.count)
             let poll = StorePoll(accounts: app.mac.paths.accounts, firstPage: firstPage, start: start)
             let polling = Task.detached { await poll.run() }
+            let probing = Task.detached { await poll.probeMainThread() }
             let session = try await app.signIn(manifest.main)
             let signedIn = clock.now
             try await app.settle("the room list's first page") { session.listModel.content.items.count >= firstPage }
@@ -144,6 +145,7 @@ struct SynapseFirstSyncReportTests {
             let serverRest = Self.processorSeconds(of: serverProcess)
             poll.stop()
             let seen = await polling.value
+            let lateness = await probing.value
             #expect(session.listModel.content.items.count >= firstPage)
             var byPath: [String: (count: Int, bytesIn: Int, bytesOut: Int)] = [:]
             for entry in entries {
@@ -177,6 +179,11 @@ struct SynapseFirstSyncReportTests {
             figures["seconds_to_store_first_page"] = seen.firstPage.map { Self.seconds(start, $0) }
             figures["seconds_to_store_initialized"] = seen.initialized.map { Self.seconds(start, $0) }
             figures["seconds_to_snapshots_done"] = seen.snapshotsDone.map { Self.seconds(start, $0) }
+            figures["peak_rss_mb"] = seen.peakResidentKilobytes / 1_024
+            figures["main_thread_hops"] = lateness.count
+            figures["main_thread_max_late_ms"] = Self.rounded((lateness.max() ?? 0) * 1_000)
+            figures["main_thread_hops_late_over_50ms"] = lateness.filter { $0 > 0.05 }.count
+            figures["main_thread_p99_late_ms"] = Self.rounded(Self.percentile(lateness, 0.99) * 1_000)
             let data = try JSONSerialization.data(withJSONObject: figures, options: [.sortedKeys])
             print("first-sync: \(String(decoding: data, as: UTF8.self))")
             if let report {
@@ -246,6 +253,15 @@ struct SynapseFirstSyncReportTests {
         return Double(duration.components.seconds) + Double(duration.components.attoseconds / 1_000_000_000_000_000) / 1_000
     }
 
+    /// The `fraction` quantile of `values` (nearest rank), 0 for none.
+    nonisolated static func percentile(_ values: [Double], _ fraction: Double) -> Double {
+        let sorted = values.sorted()
+        guard !sorted.isEmpty else {
+            return 0
+        }
+        return sorted[min(sorted.count - 1, Int((Double(sorted.count) * fraction).rounded(.up)) - 1)]
+    }
+
     /// `value` to the millisecond.
     static func rounded(_ value: Double) -> Double {
         (value * 1_000).rounded() / 1_000
@@ -276,11 +292,28 @@ private final class StorePoll: Sendable {
         stopped.withLock { $0 = true }
     }
 
-    /// Reads until `stop()`, returning the instants it saw each step.
+    /// Every 50 ms of real time until `stop()`, asks to run on the main actor and records how many seconds late it ran:
+    /// the main thread's responsiveness while the app syncs (the app's composition runs on it in this process).
+    func probeMainThread() async -> [Double] {
+        let clock = ContinuousClock()
+        var lateness: [Double] = []
+        while !stopped.withLock({ $0 }) {
+            try? await clock.sleep(for: .milliseconds(50))
+            let asked = clock.now
+            await MainActor.run {}
+            lateness.append(SynapseFirstSyncReportTests.seconds(asked, clock.now))
+        }
+        return lateness
+    }
+
+    /// Reads until `stop()`, returning the instants it saw each step and the process's peak resident size.
     func run() async -> StorePollSeen {
         let clock = ContinuousClock()
         var seen = StorePollSeen()
+        let pid = String(ProcessInfo.processInfo.processIdentifier)
         while !stopped.withLock({ $0 }) {
+            let resident = SynapseFirstSyncReportTests.command("/bin/ps", ["-o", "rss=", "-p", pid]).first.flatMap { Int($0) } ?? 0
+            seen.peakResidentKilobytes = max(seen.peakResidentKilobytes, resident)
             if let store = storeFile() {
                 if seen.firstPage == nil, integer("SELECT COUNT(*) FROM room_list_entry", in: store) ?? 0 >= firstPage {
                     seen.firstPage = clock.now
@@ -320,4 +353,6 @@ private struct StorePollSeen: Sendable {
     var initialized: ContinuousClock.Instant?
     /// No room's snapshot was left to fetch.
     var snapshotsDone: ContinuousClock.Instant?
+    /// The test process's largest resident size seen, in kilobytes.
+    var peakResidentKilobytes = 0
 }
