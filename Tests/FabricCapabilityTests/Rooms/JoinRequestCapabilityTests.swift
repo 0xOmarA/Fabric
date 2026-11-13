@@ -104,7 +104,8 @@ struct JoinRequestCapabilityTests {
             }.first
 
             // Assert
-            #expect(row?.answers == DetailsRequestAnswers(approve: true, decline: false))
+            #expect(row?.answers.approve == true)
+            #expect(row?.answers.decline == false)
         }
     }
 }

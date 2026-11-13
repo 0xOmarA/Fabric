@@ -3,7 +3,6 @@ internal import FabricPresentation
 internal import FabricStrings
 internal import FabricSync
 internal import FabricUI
-internal import Observation
 
 /// Conversation › Jump to Date… and the header's ⋯ item (DC 9.9): the user chooses a day in a calendar, and the shown
 /// conversation's transcript opens at the first message sent on or after its start. Offered only in a joined
