@@ -915,10 +915,10 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated {
-                guard let self, let index = row(of: room), table.selectedRow != index else {
+                guard let self, let index = self.row(of: room), self.table.selectedRow != index else {
                     return
                 }
-                table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+                self.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
             }
         }
         return true
