@@ -212,7 +212,7 @@ private struct MovieWalk {
                     checkXMP(content + 16..<boxEnd)
                 }
             case "chpl":
-                traces.insert(.unreadableMetadata(.movieTrack))
+                traces.insert(.unreadableMetadata(.textTrack))
             case "ID32":
                 traces.insert(.unreadableMetadata(.id3))
             default:
@@ -227,6 +227,9 @@ private struct MovieWalk {
     /// other kind (text, subtitles, captions, chapters, hints, a maker's own) may carry words or coordinates the check
     /// does not read.
     static let trackKinds: Set<String> = ["vide", "auxv", "soun", "tmcd", "meta"]
+    /// The track kinds that hold words the person sees: text (QuickTime text and chapters), subtitles (`sbtl`, `subt`)
+    /// and captions (`clcp`). Reported apart (`textTrack`), since removing one changes what the person meant to send.
+    static let textKinds: Set<String> = ["text", "sbtl", "subt", "clcp"]
 
     /// Records an unreadable track when the track between `start` and `end` has no media handler or one whose kind is
     /// not in `trackKinds`, read from the file's own track table (`trak/mdia/hdlr`), whatever AVFoundation lists.
@@ -235,7 +238,9 @@ private struct MovieWalk {
             let kind = read(handler.lowerBound + 8..<handler.lowerBound + 12).map({ String(decoding: $0, as: Unicode.ASCII.self) }),
             Self.trackKinds.contains(kind)
         else {
-            traces.insert(.unreadableMetadata(.movieTrack))
+            let kind = child("mdia", from: start, to: end).flatMap { child("hdlr", from: $0.lowerBound, to: $0.upperBound) }
+                .flatMap { read($0.lowerBound + 8..<$0.lowerBound + 12) }.map { String(decoding: $0, as: Unicode.ASCII.self) }
+            traces.insert(.unreadableMetadata(kind.map(Self.textKinds.contains) == true ? .textTrack : .movieTrack))
             return
         }
     }

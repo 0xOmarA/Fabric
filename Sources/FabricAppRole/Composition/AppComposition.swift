@@ -224,8 +224,23 @@ package final class AppComposition {
         placeSuiteCall(in: window)
         driveScenario(in: window, process: process)
         await runRuntime(process, receipts: receipts)
+        closeMediaAtQuit()
         phase = .ended
         return .quit
+    }
+
+    /// The app quits, whichever way (the menu, the Dock, a quit event, the end of the session at log out), once every
+    /// account yielded to the background part: each account's media viewer windows close, each deleting the decrypted
+    /// file it shows, and every decrypted or rewritten file its media still hold is deleted (ES 1.5.6), so nothing the
+    /// app decrypted stays in the temporary folder after it ends. A copy saved with Save to File… is elsewhere and stays.
+    private func closeMediaAtQuit() {
+        for controller in window?.quickLooks ?? [] {
+            controller.window?.close()
+        }
+        for session in sessions.values {
+            session.viewing.closeAll()
+            session.surface.releaseMediaFiles()
+        }
     }
 
     /// The app became active (`applicationDidBecomeActive`, the launch's first activation included; PN 1.8.1): while the
@@ -262,7 +277,8 @@ package final class AppComposition {
     }
 
     /// The app is quitting (`applicationShouldTerminate`): a browser sheet of a sign-in or re-authentication closes, the
-    /// shown account's typing stops and the stops are in its inbox before anything else stops (ES 1.8.6 rule 11), every account yields and `run(_:)` returns once every lease
+    /// shown account's typing stops and the stops are in its inbox before anything else stops (ES 1.8.6 rule 11), the
+    /// cancels of verification flows whose sheet the quit closed are recorded, every account yields and `run(_:)` returns once every lease
     /// ended. During the launch the runtime is never started and the launch's wait for its first frame ends at once, so
     /// `run(_:)` returns whether or not a display ever showed the window.
     /// Returns whether `run(_:)` is still to end (otherwise the app can terminate at once).
@@ -277,6 +293,11 @@ package final class AppComposition {
             signIn?.authenticator.closeSession()
             sessionParts?.reauthentication.authenticator.closeSession()
             await window?.session?.composing.stopAll()
+            // A verification sheet the quit closed cancelled its flow (`MainWindowController.clearForQuit`): the cancel is
+            // recorded before the accounts yield, so the next owner sends it and the other device stops waiting.
+            for session in sessions.values {
+                await session.verifications.cancelsRecorded()
+            }
             guard let process else {
                 return .nothingToStop
             }

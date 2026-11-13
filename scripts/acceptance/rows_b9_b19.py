@@ -12,7 +12,6 @@ from __future__ import annotations
 import json
 import re
 import secrets
-import subprocess
 import threading
 import time
 from typing import Any, Dict, List, Optional, Tuple
@@ -372,17 +371,17 @@ def b19_own(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User, room: st
             f"other than offline ({online or 'none'}) and the server still shows {presence(bob, alice.user_id)}")
 
 
+# Presence switched off, in each server's own configuration: tuwunel's `[global]` keys, and a Synapse configuration
+# file's top-level `presence` (YAML; JSON is YAML).
+PRESENCE_OFF = {
+    "tuwunel": ["allow_local_presence = false", "allow_outgoing_presence = false"],
+    "synapse": ['presence: {"enabled": false}'],
+}
+
+
 def presence_disabled_server(t: Row) -> kit.Server:
-    """A second tuwunel of the row's, with presence switched off (`allow_local_presence` and `allow_outgoing_presence` false)."""
-    server = t.server()
-    server.stop()
-    config = server.folder / "tuwunel.toml"
-    config.write_text(config.read_text() + "allow_local_presence = false\nallow_outgoing_presence = false\n")
-    log = open(server.folder / "tuwunel.log", "a")
-    server.process = subprocess.Popen([str(kit.TUWUNEL), "-c", str(config)], stdout=log, stderr=subprocess.STDOUT,
-                                      stdin=subprocess.DEVNULL, start_new_session=True)
-    matrix.wait_until_up(server.url, 30)
-    return server
+    """A second server of the run's kind with presence switched off from its first start (`PRESENCE_OFF`)."""
+    return t.server(extra_config=PRESENCE_OFF[t.instance.homeserver])
 
 
 def b19_presence_disabled(t: Row, problems: List[str]) -> None:

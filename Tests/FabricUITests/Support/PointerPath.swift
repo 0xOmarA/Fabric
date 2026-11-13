@@ -109,9 +109,10 @@ final class PointerPath {
         guard let content = window.contentView else {
             return nil
         }
-        // `hitTest` takes the point in the content view's superview, the window's frame view, whose origin is the window's.
-        let local = content.convert(point, from: nil)
-        return content.hitTest(CGPoint(x: local.x + content.frame.minX, y: local.y + content.frame.minY))
+        // `hitTest` takes the point in the content view's superview, the window's frame view, which lies at the window's
+        // origin, unflipped: a point in window coordinates is already in its coordinates, whether the content is flipped
+        // or not.
+        return content.hitTest(point)
     }
 
     /// Presses at `point` (window coordinates) and returns what the press reached: a control the window hits there is

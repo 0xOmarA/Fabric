@@ -177,9 +177,9 @@ class Look:
 
     def layout_faults(self) -> List[str]:
         """Elements outside their parent and overlapping siblings. Content inside a scroll area or a table may lie
-        outside it (scrolled away), so containment is not asked of it; scroll bars float over their content, and the
-        window's close, minimise and full-screen buttons sit over the toolbar, by design, so those are not compared
-        with their siblings."""
+        outside it (scrolled away), so containment is not asked of it; scroll bars float over their content, a table's
+        columns span its rows (AppKit lists them beside the rows), and the window's close, minimise and full-screen
+        buttons sit over the toolbar, by design, so those are not compared with their siblings."""
         faults = []
         children: Dict[str, List[Dict[str, Any]]] = {}
         for node in self.tree:
@@ -194,7 +194,7 @@ class Look:
                 faults.append(f"{name(node)} {self.relative(frame)} lies outside its parent {name(parent)} "
                               f"{self.relative(outer)}")
         for kids in children.values():
-            kids = [k for k in kids if k["role"] != "AXScrollBar" and k.get("subrole") not in WINDOW_CONTROLS]
+            kids = [k for k in kids if k["role"] not in ("AXScrollBar", "AXColumn") and k.get("subrole") not in WINDOW_CONTROLS]
             for index, first in enumerate(kids):
                 for second in kids[index + 1:]:
                     shared = overlap(frame_of(first), frame_of(second))  # type: ignore[arg-type]

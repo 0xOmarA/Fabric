@@ -105,12 +105,15 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate {
     package weak var facts: (any MenuBarFacts)?
     /// Counts for checks.
     package private(set) var updates = 0
+    /// Fills Conversation › Tags › as it opens, with the shown conversation's tags; the main window sets it.
+    package var fillTags: (NSMenu) -> Void = { _ in }
 
     /// An empty bar whose titles come from `resolver`.
     init(resolver: L10nResolver) {
         servicesMenu = NSMenu(title: resolver.render(.menuServices, arguments: []))
         tagsMenu = NSMenu(title: resolver.render(.menuTags, arguments: []))
         super.init()
+        tagsMenu.delegate = self
     }
 
     /// The Window menu (`NSApp.windowsMenu`).
@@ -147,6 +150,10 @@ package final class FabricMenuBar: NSObject, NSMenuDelegate {
     /// Shows, hides and titles the gated items from the facts as the menu opens; with no facts every item shows with its
     /// base title (and validation disables what nobody answers).
     package func menuNeedsUpdate(_ menu: NSMenu) {
+        if menu === tagsMenu {
+            fillTags(menu)
+            return
+        }
         updates += 1
         for item in menu.items {
             let subject: MenuBarItem

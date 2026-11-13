@@ -208,8 +208,10 @@ package final class PersonChipView: FormSurfaceView {
 package final class PeopleTokenField: NSView, NSTextFieldDelegate {
     /// The chips, in order.
     package private(set) var tokens: [PersonToken] = []
-    /// The text being typed.
-    package let input = NSTextField(string: "")
+    /// The text being typed: a field that takes a value set through Accessibility as an edit, into the field editor
+    /// while the field has the keyboard (step 3 gives it the keyboard), so the editor never writes its old text back over
+    /// it (`AccessibleTextField`).
+    package let input = AccessibleTextField(string: "")
     /// Called after the typed text changes.
     package var onTextChange: ((String) -> Void)?
     /// Called after a chip is added or removed.
