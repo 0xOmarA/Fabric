@@ -77,7 +77,8 @@ struct OwnProfileElsewhereCapabilityTests {
             // Assert
             #expect(sent == 0)
             #expect(form.facts.shareTimeZone == false)
-            #expect(reads.activations == OwnProfileActivations(read: 0, tooSoon: 2))
+            #expect(reads.activations.read == 0)
+            #expect(reads.activations.tooSoon == 2)
         }
     }
 

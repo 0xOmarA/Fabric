@@ -14,12 +14,26 @@ struct OwnProfileActivationSpacingTests {
 
     /// Before any read ended, an activation reads.
     @Test func activationBeforeAnyReadReads() {
-        #expect(OwnProfileActivationSpacing.reads(now: start, lastEnded: nil, readUnderWay: false))
+        // Arrange
+        let lastEnded: ContinuousClock.Instant? = nil
+
+        // Act
+        let reads = OwnProfileActivationSpacing.reads(now: start, lastEnded: lastEnded, readUnderWay: false)
+
+        // Assert
+        #expect(reads)
     }
 
     /// While a read is under way, an activation joins it, however recent the last one.
     @Test func activationDuringAReadJoinsIt() {
-        #expect(OwnProfileActivationSpacing.reads(now: start + .seconds(1), lastEnded: start, readUnderWay: true))
+        // Arrange
+        let now = start + .seconds(1)
+
+        // Act
+        let reads = OwnProfileActivationSpacing.reads(now: now, lastEnded: start, readUnderWay: true)
+
+        // Assert
+        #expect(reads)
     }
 
     /// An activation reads only once 5 minutes have passed since the last read ended: not a second before, and at once
