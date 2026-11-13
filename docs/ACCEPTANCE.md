@@ -33,8 +33,8 @@ runs the rows that are not marked as one batch.
 | B1 | An invitation appears; accept; decline. | `scripts/acceptance.sh --only B1`; needs an unlocked screen (the window is driven through Accessibility); display frames |
 | B2 | Others' messages appear live. | `scripts/acceptance.sh --only B2`; needs an unlocked screen (the window is driven through Accessibility) |
 | B3 | Send text once; it reaches the server. | `scripts/acceptance.sh --only B3`; needs an unlocked screen (the window is driven through Accessibility) |
-| B4 | Formatted text, emotes, notices, mentions of people and of the room. | not automated yet |
-| B5 | Edit, delete, reply, react and remove a reaction. | not automated yet |
+| B4 | Formatted text, emotes, notices, mentions of people and of the room. | `scripts/acceptance.sh --only B4`; needs an unlocked screen (the window is driven through Accessibility). Sent from the composer, read back as the other user from the server: bold, italic, inline code, bulleted and numbered list (`formatted_body`), a link through Add Link…, `/me` (`m.emote`), a mention of a person and of the room through the suggestion list (`m.mentions`). Sent by the other user over the API, read in the window: a notice, an emote, an HTML message with a list and a link (the link as an element), a mention in another room (its room list row counts it) |
+| B5 | Edit, delete, reply, react and remove a reaction. | `scripts/acceptance.sh --only B5`; needs an unlocked screen (the window is driven through Accessibility). The row's actions as Accessibility offers them (Edit, Reply, React, Delete, falling back to Conversation › Edit Last Message), the emoji picker and the reaction pills; the other user reads from the server the `m.replace` edit, the reply's `m.in_reply_to`, the `m.annotation` and its redaction, and the message's redaction; the other user's edit reads "edited" in the window |
 | B6 | Threads: reply in thread, thread list, thread unread. | not automated yet |
 | B7 | Scroll back to the beginning, jump to a date, open a permalink. | not automated yet |
 | B8 | Read receipts, read marker, unread counts, mark unread. | not automated yet |
