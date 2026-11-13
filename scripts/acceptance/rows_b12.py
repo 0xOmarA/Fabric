@@ -267,10 +267,15 @@ class Scene:
         self.alice.join(self.dm)
         self.alice.call("PUT", f"/_matrix/client/v3/user/{matrix.quote(self.alice.user_id)}/account_data/m.direct",
                         {self.bob.user_id: [self.dm]})
+        # The ignore part's own room, which no moderation part touches: bob and carol stay in it.
+        self.quiet_name = f"Quiet {tag}"
+        self.quiet = self.alice.create_room(self.quiet_name, invite=[self.bob.user_id, self.carol.user_id])
+        self.bob.join(self.quiet)
+        self.carol.join(self.quiet)
         self.bob_old = f"bob before the block {secrets.token_hex(3)}"
         self.carol_old = f"carol before the block {secrets.token_hex(3)}"
-        self.bob.send_text(self.room, self.bob_old)
-        self.carol.send_text(self.room, self.carol_old)
+        self.bob.send_text(self.quiet, self.bob_old)
+        self.carol.send_text(self.quiet, self.carol_old)
 
 
 def privacy_settings(t: Row, app: App) -> None:
@@ -289,7 +294,7 @@ def privacy_settings(t: Row, app: App) -> None:
 def part_ignore(t: Row, s: Scene, app: App) -> App:
     """Block bob in Settings › Privacy & Security: his messages leave the window and stay away after a relaunch, the
     ignore list is on the server; Unblock brings them back."""
-    open_conversation(t, app, s.room_name)
+    open_conversation(t, app, s.quiet_name)
     steps.wait_shows(t, app, s.bob_old, timeout=30)
     steps.wait_shows(t, app, s.carol_old, timeout=30)
     privacy_settings(t, app)
@@ -307,14 +312,14 @@ def part_ignore(t: Row, s: Scene, app: App) -> App:
     t.check(steps.shows(app, s.carol_old), "after the block bob's earlier message left the window; carol's stayed")
     bob_new = f"bob while blocked {secrets.token_hex(3)}"
     carol_new = f"carol while bob is blocked {secrets.token_hex(3)}"
-    s.bob.send_text(s.room, bob_new)
-    s.carol.send_text(s.room, carol_new)
+    s.bob.send_text(s.quiet, bob_new)
+    s.carol.send_text(s.quiet, carol_new)
     steps.wait_shows(t, app, carol_new, timeout=30)
     absent_for(t, app, [bob_new, s.bob_old], "bob's message sent while blocked")
     t.note("bob's message sent while blocked never showed; carol's, sent after it, did")
 
     app = relaunch(t, app)
-    open_conversation(t, app, s.room_name)
+    open_conversation(t, app, s.quiet_name)
     steps.wait_shows(t, app, carol_new, timeout=60)
     absent_for(t, app, [bob_new, s.bob_old], "after a relaunch, bob's messages")
     t.check(s.bob.user_id in ignored(s.alice), "after a relaunch bob's messages stay away; carol's show; the server "
