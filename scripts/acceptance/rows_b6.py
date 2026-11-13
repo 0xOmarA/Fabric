@@ -207,7 +207,7 @@ def thread_list_rows(app: kit.App) -> List[Dict[str, Any]]:
 
 def one_reply(node: Optional[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
     """`node` when its label gives the thread one reply ("1 reply", or the app's "1 replies in thread")."""
-    return node if node and re.search(r"\b1 repl", node.get("description") or "") else None
+    return node if node and re.search(r"\b1 repl", plain(node.get("description"))) else None
 
 
 def say_replies(t: Row, app: kit.App) -> None:
@@ -316,7 +316,7 @@ def b6(t: Row) -> None:
                         "header's Threads tab opens nothing")
         marked_before = False
     else:
-        if not re.search(r"\b1 repl", listed["text"]):
+        if not re.search(r"\b1 repl", plain(listed["text"])):
             problems.append(f"the thread list's row for bob's thread gives no reply count of 1: “{listed['text']}”")
         if not any(root_a_text in r["text"] for r in thread_list_rows(app)):
             problems.append("the thread list does not list the thread alice started")
@@ -347,8 +347,10 @@ def b6(t: Row) -> None:
                f"{receipts.threads_of(alice.user_id, reply_b)}; None is unthreaded)")
     except kit.Fail:
         seen = {k: v for k, v in receipts.poll().items() if k[0] == alice.user_id}
-        problems.append(f"no threaded read receipt of alice's for bob's reply reached the server within 45 s of "
-                        f"opening the thread (alice's receipts the server shows: {seen or 'none'})")
+        problems.append(f"no read receipt of alice's covering bob's reply reached the server within 45 s of opening "
+                        f"the thread (alice's receipts the server shows: {seen or 'none'}); the app sends receipts only "
+                        f"from its key window, and a test copy is never frontmost until the suite-seams fix is in the "
+                        f"shared app, so this step does not yet tell an app defect from the test's limits")
     unread_after = thread_count(server_thread_unread(alice, room), root_b)
     t.note(f"the server counts {unread_after} unread notification(s) for alice in bob's thread after it was opened")
     if not (unread_before and unread_after == 0):
@@ -397,6 +399,11 @@ def open_thread_list(t: Row, app: kit.App, text: str) -> Optional[Dict[str, Any]
         return None
 
 
+def plain(text: Optional[str]) -> str:
+    """`text` without the invisible direction marks the app wraps names and numbers in (U+2066 to U+2069)."""
+    return re.sub("[\u2066-\u2069]", "", text or "")
+
+
 def unread_mark(text: str) -> bool:
     """Whether a thread list row's words mark it unread."""
-    return "unread" in text.lower()
+    return "unread" in plain(text).lower()
