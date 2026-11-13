@@ -27,7 +27,7 @@ package struct StatementPlanProbe {
     package init(at url: URL, creating ddl: [String]) throws(StatementPlanError) {
         do {
             connection = try ConnectionOpener(kind: .accountStore, profile: .host)
-                .open(url, as: .writer, mode: .createIfMissing)
+                .open(url, as: .writer(.scratch, creation: .createIfMissing))
         } catch {
             throw .open(error)
         }

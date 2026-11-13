@@ -272,6 +272,14 @@ internal import SQLite3
         return unsafe String(cString: name)
     }
 
+    /// How SQLite opened the connection's main database (`sqlite3_db_readonly`): `readOnly` for a connection opened with
+    /// `SQLITE_OPEN_READONLY`, whose file descriptor cannot write the file, so neither a statement nor a checkpoint nor
+    /// the close of the connection changes it. `PRAGMA query_only` does not make a connection read-only in this sense.
+    package func fileAccess() throws(SQLiteFailure) -> SQLiteFileAccess {
+        let handle = try unsafe openHandle()
+        return unsafe sqlite3_db_readonly(handle, "main") == 1 ? .readOnly : .readWrite
+    }
+
     /// Rows changed by the most recent `INSERT`, `UPDATE` or `DELETE` on this connection; compare-and-set
     /// writers read it, so a closed connection throws `misuse` rather than reporting that no row changed.
     package func changes() throws(SQLiteFailure) -> Int64 {
@@ -433,7 +441,8 @@ package enum SQLiteOpenMode: Sendable, Equatable {
     case createIfMissing
     /// Read and write an existing file; a missing file fails with `cannotOpen`.
     case existingOnly
-    /// Read only (the file and its `-shm` must already exist).
+    /// Read only: the file descriptor cannot write the file. A write-ahead-log file must also have its `-wal` file
+    /// (SQLite creates the `-shm` itself), or the first read fails with `cannotOpen`.
     case readOnly
 
     /// The `sqlite3_open_v2` flags.
@@ -445,6 +454,14 @@ package enum SQLiteOpenMode: Sendable, Equatable {
         case .readOnly: SQLITE_OPEN_READONLY | shared
         }
     }
+}
+
+/// Whether a connection's main database was opened for writing (`SQLiteConnection.fileAccess()`).
+package enum SQLiteFileAccess: Sendable, Equatable {
+    /// Opened with `SQLITE_OPEN_READONLY`.
+    case readOnly
+    /// Opened with `SQLITE_OPEN_READWRITE`.
+    case readWrite
 }
 
 /// The per-connection switches of `sqlite3_db_config` that Fabric sets (DC 2.1).
