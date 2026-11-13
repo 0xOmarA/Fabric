@@ -902,8 +902,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         }
     }
 
-    /// + opens the Add menu from the circle.
+    /// + opens the Add menu from the circle, which shows its pressed fill while the menu is open (DESIGN.md 3.11.7).
     @objc private func openAddMenu(_ sender: Any?) {
+        plusButton.isOn = true
+        defer { plusButton.isOn = false }
         addMenu().popUp(positioning: nil, at: CGPoint(x: 0, y: plusButton.bounds.height + 4), in: plusButton)
     }
 
