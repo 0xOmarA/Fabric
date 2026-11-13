@@ -2,28 +2,55 @@ internal import FabricCore
 package import FabricSQLite
 internal import Foundation
 
-/// Per-process connection sizes (DC 2.1): the agent's footprint stays under 40 MB (backbone 9.1).
-package enum ConnectionProfile: Sendable, Hashable {
-    /// The app: large caches and memory-mapped reads.
-    case app
-    /// The agent: small caches, no memory mapping (mapped pages count against its footprint).
-    case agent
-    /// The test host: between the two.
-    case host
+/// Per-process connection settings (DC 2.1): the sizes of the role's connections, so the agent's footprint stays under
+/// 40 MB (backbone 9.1), and whether they make their files' syncs (`StoreSyncs`, declared everywhere but in the test
+/// host).
+package struct ConnectionProfile: Sendable, Hashable {
+    /// The sizes of a role's connections.
+    package enum Sizes: Sendable, Hashable {
+        /// The app: large caches and memory-mapped reads.
+        case app
+        /// The agent: small caches, no memory mapping (mapped pages count against its footprint).
+        case agent
+        /// The test host: between the two.
+        case host
+    }
 
-    /// The profile of a process role.
+    /// The sizes.
+    package let sizes: Sizes
+    /// Whether the connections make their files' syncs.
+    package let syncs: StoreSyncs
+
+    /// The app's profile.
+    package static let app = ConnectionProfile(sizes: .app, syncs: .declared)
+    /// The agent's profile.
+    package static let agent = ConnectionProfile(sizes: .agent, syncs: .declared)
+    /// The test host's profile, with every declared sync.
+    package static let host = ConnectionProfile(sizes: .host, syncs: .declared)
+
+    /// A profile of `sizes` making `syncs`.
+    package init(sizes: Sizes, syncs: StoreSyncs) {
+        self.sizes = sizes
+        self.syncs = syncs
+    }
+
+    /// The profile of a process role, with every declared sync.
     package init(_ role: ProcessRole) {
-        self =
-            switch role {
-            case .app: .app
-            case .agent: .agent
-            case .host: .host
-            }
+        switch role {
+        case .app: self = .app
+        case .agent: self = .agent
+        case .host: self = .host
+        }
+    }
+
+    /// This profile's sizes making `syncs`.
+    package func making(_ syncs: StoreSyncs) -> ConnectionProfile {
+        ConnectionProfile(sizes: sizes, syncs: syncs)
     }
 
     /// `PRAGMA cache_size` of a connection, in KiB (negative pragma values are KiB).
     func cacheKibibytes(_ purpose: ConnectionPurpose) -> Int {
-        switch (self, purpose) {
+        switch (sizes, purpose) {
         case (.app, .writer), (.app, .checkpoint): 32 * 1024
         case (.app, .reader), (.app, .inspection): 16 * 1024
         case (.agent, .writer), (.agent, .checkpoint): 4 * 1024
@@ -35,7 +62,7 @@ package enum ConnectionProfile: Sendable, Hashable {
 
     /// `PRAGMA mmap_size` in bytes.
     var mmapBytes: Int {
-        switch self {
+        switch sizes {
         case .app: 256 * 1024 * 1024
         case .agent, .host: 0
         }
@@ -135,14 +162,10 @@ struct ConnectionOpener: Sendable {
         }
     }
 
-    /// `synchronous`, `fullfsync` and `checkpoint_fullfsync` of the file's durability (backbone 2.4, F3).
+    /// `synchronous`, `fullfsync` and `checkpoint_fullfsync` of the file's durability (backbone 2.4, F3), or none when
+    /// the profile skips every sync (`StoreSyncs`, the test host only).
     private func applyDurability(_ connection: SQLiteConnection) throws(StoreFailure) {
-        let settings =
-            switch kind.durability {
-            case .powerSafe: "PRAGMA synchronous = FULL; PRAGMA fullfsync = 1; PRAGMA checkpoint_fullfsync = 1;"
-            case .crashSafe: "PRAGMA synchronous = NORMAL; PRAGMA fullfsync = 0; PRAGMA checkpoint_fullfsync = 1;"
-            }
-        try StatementRunner.script(settings, on: connection)
+        try StatementRunner.script(profile.syncs.durabilityPragmas(of: kind.durability), on: connection)
     }
 }
 

@@ -31,8 +31,8 @@ struct EncryptedFilesCapabilityTests {
     /// serves her message only as a Megolm envelope; nio decrypts it into her `m.file` with the file's name and size and
     /// a version 2 `file` (an AES-CTR key, an IV and a SHA-256) instead of a `url`; the server holds ciphertext, and nio
     /// decrypts the download into the file byte for byte. Her own timeline shows the file row under the event.
-    @Test func filesSendInAnEncryptedRoomCarriesItsKeyAndNioDecryptsIt() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func filesSendInAnEncryptedRoomCarriesItsKeyAndNioDecryptsIt(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(
                 prefix: "bob", extensions: CapabilityServer.mediaExtensions + CapabilityServer.crossSigningExtensions)
@@ -80,8 +80,8 @@ struct EncryptedFilesCapabilityTests {
     /// her app decrypted into a `0600` file of its temporary area (a `0700` folder named for the process), byte for byte
     /// what Bob encrypted, while no file of the media cache holds the plaintext; closing the Quick Look window deletes
     /// the file.
-    @Test func filesOpenOfNiosEncryptedFileDecryptsItIntoAPrivateFileQuickLookReleases() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func filesOpenOfNiosEncryptedFileDecryptsItIntoAPrivateFileQuickLookReleases(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(
                 prefix: "bob", extensions: CapabilityServer.mediaExtensions + CapabilityServer.crossSigningExtensions)

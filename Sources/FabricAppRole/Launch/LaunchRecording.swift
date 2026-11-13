@@ -1,7 +1,6 @@
 package import FabricCore
 internal import FabricJSON
 package import FabricPlatform
-package import FabricRuntime
 package import Foundation
 internal import Synchronization
 internal import os
@@ -28,8 +27,6 @@ nonisolated package enum LaunchMilestone: Sendable, Equatable {
     case selfTest(SelfTestOutcome)
     /// What Notification Center held for the bundle when a notification self-test read it.
     case delivered([DeliveredContentEntry])
-    /// The status Service Management gave the bundle's background item when a login-item self-test read it.
-    case loginItem(AgentRegistrationStatus)
     /// Sign-in created this account for this device.
     case signedIn(AccountKey, DeviceId)
     /// The call of a room moved to this phase.
@@ -144,7 +141,6 @@ nonisolated extension LaunchMilestone {
         case .eventShown: "eventShown"
         case .selfTest: "selfTest"
         case .delivered: "delivered"
-        case .loginItem: "loginItem"
         case .signedIn: "signedIn"
         case .callPhase: "callPhase"
         case .callNotOffered: "callNotOffered"
@@ -180,8 +176,6 @@ nonisolated extension LaunchMilestone {
             object["reason"] = .string(reason)
         case .delivered(let entries):
             object["notifications"] = .array(entries.map(\.json))
-        case .loginItem(let status):
-            object["status"] = .string(Self.name(of: status))
         case .signedIn(let account, let device):
             object["account"] = .string(account.rawValue)
             object["deviceId"] = .string(device.rawValue)
@@ -192,16 +186,6 @@ nonisolated extension LaunchMilestone {
             object["room"] = .string(room.rawValue)
         }
         return .object(object)
-    }
-
-    /// The report name of a background item's status.
-    private static func name(of status: AgentRegistrationStatus) -> String {
-        switch status {
-        case .notRegistered: "notRegistered"
-        case .enabled: "enabled"
-        case .requiresApproval: "requiresApproval"
-        case .notFound: "notFound"
-        }
     }
 
     /// The report name of an activator's outcome.

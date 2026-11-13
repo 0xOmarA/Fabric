@@ -21,8 +21,8 @@ struct DirectoryCapabilityTests {
     /// Alice searches the directory for Bob's listed room: the page lists it with the name, topic, member count and join
     /// rule tuwunel's directory serves; its row's Join joins her at tuwunel, Bob's nio reads her join, the row says
     /// Joined and the window lists the room.
-    @Test func directorySearchListsTheServersRoomAndJoinsIt() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func directorySearchListsTheServersRoomAndJoinsIt(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")

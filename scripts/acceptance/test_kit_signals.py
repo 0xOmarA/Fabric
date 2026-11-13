@@ -215,6 +215,34 @@ class Stop(Guarded):
         self.assertEqual(self.refused, [])
 
 
+class InAppDriver(Guarded):
+    """The in-app driver (`axdrive --in-app <socket>`) names a process only as an argument the app checks against its
+    own pid; nothing on its path signals a process or checks one with a broadcast."""
+
+    def test_an_app_record_of_minus_one_driven_in_app_signals_nothing(self) -> None:
+        import backends
+        notes: list = []
+        row = mock.Mock(driver=backends.IN_APP, comparison=None, in_app_steps=[], note=notes.append)
+        app = kit.App(row, -1, socket=self.folder / "root" / "driver" / "socket")
+        commands: list = []
+
+        def answered(command: list, **_: object) -> subprocess.CompletedProcess:
+            commands.append(command)
+            return subprocess.CompletedProcess(command, 2, "", "no windows")
+
+        with mock.patch.object(kit, "run", answered):
+            self.assertEqual(app.tree(), [])
+            with self.assertRaises(kit.Fail) as failure:
+                app.in_app_menu("label=Probe Space", "Browse Conversations", "Space menu")
+            with self.assertRaises(kit.Fail):
+                app.press("role=AXButton")
+        self.assertTrue(all(command[1] == "--in-app" for command in commands), commands)
+        self.assertIn("step done in-app: Space menu", str(failure.exception))
+        self.assertEqual(row.in_app_steps, [])
+        self.assert_nothing_sent()
+        self.assertEqual(self.refused, [])
+
+
 def tearDownModule() -> None:
     for binary in COMPILED:
         shutil.rmtree(binary.parent, ignore_errors=True)
@@ -222,3 +250,67 @@ def tearDownModule() -> None:
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RowSignal(Guarded):
+    """`Row.signal` (rows that kill or freeze their own app or agent: E8, E10) and `Row.adopt` (the app the agent
+    starts for a notification click: E4) reach only the row's own processes inside its own folder."""
+
+    def row(self, apps: tuple = (), agent: object = None) -> "kit.Row":
+        row = kit.Row.__new__(kit.Row)
+        row.folder = self.folder
+        row.bundle = self.folder / "Fabric.app"
+        row.apps = [kit.App(row, pid) for pid in apps]
+        row.self_tests = []
+        row.agent_pid = lambda: agent
+        return row
+
+    def test_broadcast_group_and_launchd_pids_are_refused(self) -> None:
+        row = self.row(apps=(-1, 0, 1), agent=1)
+        for pid in (-1, 0, 1):
+            with self.assertRaises(kit.SignalRefused):
+                row.signal(pid, signal.SIGKILL)
+        self.assert_nothing_sent()
+        self.assertEqual([r for r in self.refused if r[0] in (-1, 0, 1)], [])
+
+    def test_a_process_of_another_instance_is_refused_even_when_recorded(self) -> None:
+        other = self.root / "8" / "R1"
+        other.mkdir(parents=True)
+        shutil.copy2(compiled_sleeper(), other / "sleeper")
+        stranger = self.start([str(other / "sleeper")])
+        for row in (self.row(), self.row(apps=(stranger.pid,)), self.row(agent=stranger.pid)):
+            with self.assertRaises(kit.SignalRefused):
+                row.signal(stranger.pid, signal.SIGKILL)
+        self.assert_nothing_sent()
+        self.assertIsNone(stranger.poll())
+
+    def test_a_recorded_process_running_something_outside_the_folder_is_refused(self) -> None:
+        outsider = self.start(["/bin/sleep", "30"])
+        with self.assertRaises(kit.SignalRefused):
+            self.row(apps=(outsider.pid,)).signal(outsider.pid, signal.SIGSTOP)
+        self.assert_nothing_sent()
+        self.assertIsNone(outsider.poll())
+
+    def test_the_rows_own_app_and_agent_inside_its_folder_are_signalled(self) -> None:
+        app, agent = self.start([str(self.binary)]), self.start([str(self.binary)])
+        row = self.row(apps=(app.pid,), agent=agent.pid)
+        row.signal(app.pid, signal.SIGKILL)
+        row.signal(agent.pid, signal.SIGTERM)
+        app.wait(5)
+        agent.wait(5)
+        self.assertEqual(self.sent, [(app.pid, signal.SIGKILL), (agent.pid, signal.SIGTERM)])
+
+    def test_adopt_takes_only_an_app_process_of_the_rows_bundle(self) -> None:
+        executable = self.folder / "Fabric.app" / "Contents" / "MacOS" / "Fabric"
+        executable.parent.mkdir(parents=True)
+        shutil.copy2(compiled_sleeper(), executable)
+        app = self.start([str(executable)])
+        agent = self.start([str(executable), "--fabric-role=agent"])
+        other = self.start([str(self.binary)])
+        row = self.row()
+        for pid in (-1, 0, 1, agent.pid, other.pid):
+            with self.assertRaises(kit.SignalRefused):
+                row.adopt(pid)
+        self.assertEqual(row.adopt(app.pid).pid, app.pid)
+        self.assertEqual([a.pid for a in row.apps], [app.pid])
+        self.assert_nothing_sent()

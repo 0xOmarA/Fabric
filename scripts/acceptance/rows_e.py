@@ -8,6 +8,7 @@ and a matrix-nio peer.
 
 from __future__ import annotations
 
+import os
 import secrets
 import time
 from datetime import datetime
@@ -339,50 +340,52 @@ def e8(t: Row) -> None:
            "that stops during sleep")
 
 
-@row("E10", "The agent is running after login: the real login item through Service Management", notifications=True, unlocked=True)
+@row("E10", "The agent runs after login: the bundle's agent job loads, runs at load and comes back after a kill",
+     notifications=True, unlocked=True)
 def e10(t: Row) -> None:
-    import os
+    """On the instance's own launchd job, never Service Management (which would change the owner's own background-item
+    record): the bundle's agent job file is valid and asks for the agent role at load, kept alive; the app loads it as
+    the instance's job, launchd starts the bundle's own executable in the agent role at once, the agent delivers with
+    the app closed, and launchd starts it again after a kill -9. The app's registration call itself is checked in-process
+    against a stand-in (AgentRegistrarTests, LaunchAndRegistrationTests); the real Service Management path and a real
+    log in are a supervised pass with the owner present."""
+    import plistlib
     import signal
 
-    label = f"{NOTIFYING}.agent"
-    t.contain_login_item()
-    status = t.login_item_status()
-    t.check(status in ("notRegistered", "notFound"), f"before the row Service Management reports the identity's login "
-                                                     f"item {status} and launchd knows no {label}")
-    server = t.server()
-    alice, bob = server.register("alice"), server.register("bob")
-    log = notify.SystemLog(t)
-    app = t.launch(login_item=True)
-    steps.sign_in(t, app, server, alice)
-    log.account = notify.account_key(t)
-    state = t.wait(f"launchd to run {label}", lambda: (lambda j: j if j and j.get("state") == "running" else None)(kit_job(label)), 60)
-    printed = t_run(["/bin/launchctl", "print", f"gui/{os.getuid()}/{label}"])
-    texts = t_run(["/usr/sbin/lsof", "-a", "-p", str(state.get("pid")), "-d", "txt", "-F", "n"]).splitlines()
+    plist = t.bundle / "Contents" / "Library" / "LaunchAgents" / f"{t.identity}.agent.plist"
+    linted = t_run(["/usr/bin/plutil", "-lint", str(plist)]).strip()
+    with open(plist, "rb") as handle:
+        template = plistlib.load(handle)
+    t.check(linted.endswith(": OK") and template.get("BundleProgram") == "Contents/MacOS/Fabric"
+            and "--fabric-role=agent" in template.get("ProgramArguments", []) and template.get("RunAtLoad") is True
+            and template.get("KeepAlive") is True and template.get("LimitLoadToSessionType") == "Aqua",
+            f"the bundle's agent job file {plist.name} is valid ({linted.rsplit(' ', 1)[-1]}): BundleProgram "
+            f"{template.get('BundleProgram')}, arguments {template.get('ProgramArguments')}, RunAtLoad "
+            f"{template.get('RunAtLoad')}, KeepAlive {template.get('KeepAlive')}, session {template.get('LimitLoadToSessionType')}")
+    server, alice, bob, app, log = setup(t)
+    label = t.instance.label
+    agent = t.wait(f"launchd to run the instance's job {label}", t.agent_pid, 60)
+    texts = t_run(["/usr/sbin/lsof", "-a", "-p", str(agent), "-d", "txt", "-F", "n"]).splitlines()
     program = next((line[1:] for line in texts if line.startswith("n") and line.endswith("/Contents/MacOS/Fabric")), "")
-    managed = [l.strip() for l in printed.splitlines() if any(k in l for k in ("managed_by", "parent bundle identifier", "BTM uuid"))]
-    t.check(program == str(t.bundle / "Contents" / "MacOS" / "Fabric") and "--fabric-role=agent" in printed
-            and "managed_by = com.apple.xpc.ServiceManagement" in printed,
-            f"launchd runs {label} (pid {state.get('pid')}), registered through Service Management, not a hand-made job: "
-            f"{'; '.join(managed[:3])}; the process runs {program} --fabric-role=agent, the row's bundle")
-    status = t.login_item_status()
-    t.check(status == "enabled", f"Service Management reports the bundle's login item {status}")
-    room = joined_room(t, alice, bob, f"Login item {secrets.token_hex(2)}", app=app)
-    agent = int(state["pid"])
+    printed = t_run(["/bin/launchctl", "print", f"gui/{os.getuid()}/{label}"])
+    t.check(program == str(t.bundle / "Contents" / "MacOS" / "Fabric") and "--fabric-role=agent" in printed,
+            f"the app loaded the agent as the instance's launchd job {label}, and launchd started it at load (pid "
+            f"{agent}) running the row's bundle {program} --fabric-role=agent")
+    room = joined_room(t, alice, bob, f"Agent job {secrets.token_hex(2)}", app=app)
     took = app.quit(timeout=120)
-    t.wait("the login item's agent to hold the account store",
-           lambda: set(t.store_writers()) == {int((kit_job(label) or {}).get("pid", "0") or 0)}, 60)
-    text = f"through the login item {secrets.token_hex(3)}"
-    post, sent = notified(t, log, lambda: bob.send_text(room, text), "a notification from the login item's agent")
+    owner = t.wait("the agent to hold the account store",
+                   lambda: t.agent_pid() if set(t.store_writers()) == {t.agent_pid()} else None, 60)
+    text = f"through the agent job {secrets.token_hex(3)}"
+    post, sent = notified(t, log, lambda: bob.send_text(room, text), "a notification from the agent with the app closed")
     t.note(f"the app quit {took:.1f} s after Quit; {log.describe(post, sent)}")
-    agent = int(kit_job(label)["pid"])
-    t.signal(agent, signal.SIGKILL)
+    t.signal(owner, signal.SIGKILL)
     killed = time.monotonic()
-    again = t.wait("launchd to start the login item's agent again",
-                   lambda: (lambda j: int(j["pid"]) if j and j.get("pid", "").isdigit() and int(j["pid"]) != agent else None)(kit_job(label)), 40)
-    t.note(f"after kill -9 launchd started the login item's agent again (pid {again}) {time.monotonic() - killed:.1f} s "
-           f"later, as RunAtLoad and KeepAlive in the shipped plist ask")
-    t.note("not exercised: a real log out and log in, which would end the owner's session; at login launchd loads the "
-           "jobs Service Management registered, which is the registration this row checks")
+    again = t.wait("launchd to start the agent again after kill -9",
+                   lambda: (lambda p: p if p and p != owner else None)(t.agent_pid()), 40)
+    t.note(f"after kill -9 launchd started the agent again (pid {owner} -> {again}) {time.monotonic() - killed:.1f} s "
+           f"later, as KeepAlive in the bundle's job file asks")
+    t.note("not exercised here: the registration through Service Management and a real log out and log in, which "
+           "change the owner's own background-item record and end his session; a supervised pass with him present")
 
 
 def kit_job(label: str):

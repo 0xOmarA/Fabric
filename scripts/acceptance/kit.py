@@ -33,6 +33,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
+import backends
 import matrix
 
 REPO = Path(__file__).resolve().parents[2]
@@ -473,21 +474,52 @@ def parallel_identity(instance: "Instance") -> str:
     return f"{PARALLEL_PREFIX}{instance.number}"
 
 
-def build_bundles(skip_build: bool, instance: "Instance") -> Dict[str, Path]:
-    """The gui-suite bundle of this folder (authorised identity) and its copy under the instance's own identity."""
-    output = WORK / "bundle"
-    notifying = output / "Fabric.app"
-    if not skip_build or not notifying.exists():
-        queue([str(REPO / "scripts" / "bundle.sh"), "assemble", "--suite", "gui", "--configuration", "debug",
-               "--scratch-path", str(REPO / ".build" / "b"), "--output", str(output)], "acceptance-bundle")
-    if plist_value(notifying, "FabricTestSuite") != SUITE:
-        raise SetupError(f"{notifying} was not assembled with --suite {SUITE}; refusing it")
-    build_id = plist_value(notifying, "FabricBuildID")
-    identity = parallel_identity(instance)
-    parallel = WORK / f"bundle-{identity}" / "Fabric.app"
-    if not parallel.exists() or plist_value(parallel, "FabricBuildID") != build_id:
-        derive_identity(notifying, parallel, identity)
-    return {NOTIFYING: notifying, identity: parallel}
+CONFIGURATIONS = ("debug", "release")
+# The identifier the shared gui-suite bundle is assembled under: never the authorised one, so the bundle every copy is
+# made from can never register the owner's login item, data folder or notification settings if something starts it.
+SHARED = f"{PARALLEL_PREFIX}shared"
+
+
+def shared_identity_plist() -> Path:
+    """Packaging/Identity.plist with the development bundle identifier replaced by `SHARED`, for `bundle.sh
+    --identity-plist`: the build still compiles the development channel, signs with the same identity and keeps the
+    display name, but the assembled bundle and its agent plist name `SHARED`."""
+    with open(REPO / "Packaging" / "Identity.plist", "rb") as handle:
+        values = plistlib.load(handle)
+    values["Bundles"]["development"]["BundleIdentifier"] = SHARED
+    WORK.mkdir(parents=True, exist_ok=True)
+    path = WORK / "shared-identity.plist"
+    with open(path, "wb") as handle:
+        plistlib.dump(values, handle, fmt=plistlib.FMT_XML)
+    return path
+
+
+def build_bundles(skip_build: bool, instance: "Instance", configuration: str = "debug",
+                  notifying: bool = True) -> Dict[str, Path]:
+    """The gui-suite bundle of this folder, assembled under `SHARED`, its copy under the instance's own identity and,
+    when `notifying`, its copy under the authorised identity (made only for a run that has a notification row).
+    `configuration` is the SwiftPM configuration; a release build keeps its own folders beside the debug one's."""
+    if configuration not in CONFIGURATIONS:
+        raise SetupError(f"configuration must be one of {', '.join(CONFIGURATIONS)}, not {configuration!r}")
+    suffix = "" if configuration == "debug" else f"-{configuration}"
+    output = WORK / f"bundle{suffix}"
+    shared = output / "Fabric.app"
+    if not skip_build or not shared.exists():
+        queue([str(REPO / "scripts" / "bundle.sh"), "assemble", "--suite", "gui", "--configuration", configuration,
+               "--identity-plist", str(shared_identity_plist()), "--scratch-path", str(REPO / ".build" / "b"),
+               "--output", str(output)], f"acceptance-bundle{suffix}")
+    if plist_value(shared, "FabricTestSuite") != SUITE:
+        raise SetupError(f"{shared} was not assembled with --suite {SUITE}; refusing it")
+    if plist_value(shared, "CFBundleIdentifier") != SHARED:
+        raise SetupError(f"{shared} is not under {SHARED}; assemble it again without --no-build")
+    build_id = plist_value(shared, "FabricBuildID")
+    bundles: Dict[str, Path] = {}
+    for identity in [parallel_identity(instance)] + ([NOTIFYING] if notifying else []):
+        copy = WORK / f"bundle{suffix}-{identity}" / "Fabric.app"
+        if not copy.exists() or plist_value(copy, "FabricBuildID") != build_id:
+            derive_identity(shared, copy, identity)
+        bundles[identity] = copy
+    return bundles
 
 
 def plist_value(app: Path, key: str) -> Any:
@@ -602,15 +634,26 @@ class Server:
 class App:
     """One running UI-role process of the row's bundle, driven by its pid only."""
 
-    def __init__(self, row: "Row", pid: int, launched: bool = False):
+    def __init__(self, row: "Row", pid: int, launched: bool = False, socket: Optional[Path] = None):
         self.row = row
         self.pid = pid
         self.launched = launched
         self.placed = 0.0
         self.shown = ""
+        # The in-app backend's socket of a process the row launched (`FABRIC_SUITE_DRIVER`); None for a process another
+        # program started, such as a browser sheet, which only the outside backend drives.
+        self.socket = socket
 
-    def ax(self, *arguments: str, check: bool = True) -> subprocess.CompletedProcess:
-        command = [str(AXDRIVE), arguments[0], str(self.pid), *arguments[1:]]
+    def in_app(self, command: str) -> bool:
+        """Whether `command` goes to the in-app backend: the row runs on it, this process has its socket, and the
+        backend answers the command."""
+        return self.row.driver == backends.IN_APP and self.socket is not None and command in backends.IN_APP_COMMANDS
+
+    def ax(self, *arguments: str, check: bool = True, backend: Optional[str] = None) -> subprocess.CompletedProcess:
+        """Runs `axdrive <command> <pid> ...` on the row's backend (`backend` forces one)."""
+        inside = self.in_app(arguments[0]) if backend is None else (backend == backends.IN_APP and self.socket is not None)
+        prefix = ["--in-app", str(self.socket)] if inside else []
+        command = [str(AXDRIVE), *prefix, arguments[0], str(self.pid), *arguments[1:]]
         result = run(command, check=False, timeout=60)
         # Status 5: the app was too busy to answer Accessibility in time; ask again rather than fail the row on load.
         for _ in range(3):
@@ -620,8 +663,59 @@ class App:
             result = run(command, check=False, timeout=60)
         if check and result.returncode != 0:
             state = "still running" if alive(self.pid) else "no longer running"
-            raise Fail(f"axdrive {' '.join(arguments)}: {result.stderr.strip()} (pid {self.pid} {state})")
+            raise Fail(f"axdrive {' '.join(arguments)}{' (in-app)' if inside else ''}: {result.stderr.strip()} "
+                       f"(pid {self.pid} {state})")
         return result
+
+    def walk(self, depth: int, backend: Optional[str] = None) -> List[Dict[str, Any]]:
+        result = self.ax("tree", str(depth), check=False, backend=backend)
+        if result.returncode != 0:
+            # A locked session hands the outside driver no window (it then answers "no windows", status 2).
+            outside = backend == backends.OUTSIDE or (backend is None and not self.in_app("tree"))
+            if result.returncode == 2 and outside and windows_unreachable():
+                self.row.blind = True
+            return []
+        return [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
+
+    def found(self, query: str, backend: str) -> Optional[Dict[str, Any]]:
+        result = self.ax("find", query, check=False, backend=backend)
+        lines = [line for line in result.stdout.splitlines() if line.startswith("{")]
+        return json.loads(lines[0]) if result.returncode == 0 and lines else None
+
+    # In-app steps: the one way a run on the outside driver may use the in-app backend. A test copy is never the
+    # frontmost application, and in that state macOS closes a pop-up or context menu by itself or never shows its items
+    # to an outside client, so a row reads and picks a control's menu here. Each call is named in the row's evidence
+    # and on its result line ("step done in-app: Space menu › Browse Conversations").
+
+    def in_app_menu_items(self, query: str, what: str) -> List[Dict[str, Any]]:
+        """The items of the menu the element `query` matches carries, read in the app without showing it, after the
+        app's own validation: one dict per item with path, title, enabled, state ("on", "off", "mixed"), separator,
+        submenu, hidden and alternate. `what` names the menu in the evidence, such as "Space menu". An in-app step."""
+        result = self.in_app_step("popup-items", query, f"read {what}")
+        return [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
+
+    def in_app_menu(self, query: str, item: str, what: str) -> None:
+        """Performs the item `item` (titles joined by "/" for a submenu) of the menu the element `query` matches
+        carries, as a person's pick does, without showing the menu; refuses a disabled item. `what` names the menu in
+        the evidence. An in-app step."""
+        shown = " \u203a ".join(item.split("/"))
+        self.in_app_step("popup-pick", query, f"{what} \u203a {shown}", item)
+
+    def in_app_step(self, command: str, query: str, step: str, *rest: str) -> subprocess.CompletedProcess:
+        if self.socket is None:
+            raise SetupError(f"{step}: an in-app step needs a process the row launched (it has the driver's socket)")
+        result = self.ax(command, query, *rest, check=False, backend=backends.IN_APP)
+        if result.returncode != 0:
+            raise Fail(f"step done in-app: {step}: {result.stderr.strip()}")
+        self.row.in_app_steps.append(step)
+        self.row.note(f"step done in-app: {step}")
+        return result
+
+    def compare_query(self, command: str, query: str) -> None:
+        """In a comparison run, what each backend's `query` finds before the outside backend acts on it."""
+        if self.row.comparison is not None and self.socket is not None:
+            self.row.comparison.query(command, query, self.found(query, backends.OUTSIDE),
+                                      self.found(query, backends.IN_APP))
 
     def place(self) -> str:
         """Puts the windows at the instance's slot on the built-in display and raises them over the other test windows
@@ -637,15 +731,11 @@ class App:
         return seen[0]
 
     def tree(self, depth: int = 60) -> List[Dict[str, Any]]:
-        if self.launched and time.monotonic() - self.placed > 1.0:
+        if self.launched and self.row.driver == backends.OUTSIDE and time.monotonic() - self.placed > 1.0:
             self.place()
-        result = self.ax("tree", str(depth), check=False)
-        if result.returncode != 0:
-            # A locked session hands out no window (the driver then answers "no windows", status 2).
-            if result.returncode == 2 and windows_unreachable():
-                self.row.blind = True
-            return []
-        return [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
+        if self.row.comparison is not None and self.socket is not None:
+            self.row.comparison.trees(lambda: self.walk(depth, backends.OUTSIDE), lambda: self.walk(depth, backends.IN_APP))
+        return self.walk(depth)
 
     def texts(self) -> List[str]:
         """Every non-empty title, description and value the windows show."""
@@ -675,12 +765,15 @@ class App:
         return self.row.wait(what, lambda: self.find(**query), timeout)
 
     def press(self, query: str) -> None:
+        self.compare_query("press", query)
         self.ax("press", query)
 
     def set(self, query: str, value: str) -> None:
+        self.compare_query("set", query)
         self.ax("set", query, value)
 
     def select(self, query: str) -> None:
+        self.compare_query("select", query)
         self.ax("select", query)
 
     def menu(self, path: str) -> None:
@@ -720,7 +813,13 @@ class Row:
     """One row's run: its folder, server, bundle copy, data root, launches and evidence; cleans up after itself."""
 
     def __init__(self, instance: Instance, row_id: str, identity: str, bundles: Dict[str, Path], hidden: bool = False,
-                 frames: str = "timer"):
+                 frames: str = "timer", driver: str = backends.OUTSIDE, comparison: Optional[backends.Comparison] = None):
+        # The driver's backend for the row's own app (`backends.choose`), and in a comparison run the record of how the
+        # in-app backend differs from the outside one.
+        self.driver = driver
+        self.comparison = comparison
+        # The steps done through the in-app backend on purpose (`App.in_app_menu`), named on the result line.
+        self.in_app_steps: List[str] = []
         self.instance = instance
         self.id = row_id
         self.identity = identity
@@ -789,16 +888,14 @@ class Row:
         return self.root
 
     def launch(self, agent: bool = True, extra_env: Optional[Dict[str, str]] = None, hidden: bool = False,
-               login_item: bool = False, frames: Optional[str] = None, arguments: Optional[List[str]] = None) -> App:
+               frames: Optional[str] = None, arguments: Optional[List[str]] = None) -> App:
         """Launches a new UI-role process of the row's bundle on the row's data root, in the background (`hidden`:
         with its windows hidden, so no display shows them). `frames` overrides the row's frame source for this launch:
         "timer" refreshes the window whether or not a display shows it (`FABRIC_SUITE_FRAMES=timer`), "display" keeps
         the window's display link, whose window is then placed and raised on the built-in display before each read.
         `arguments` go to that process alone; AppKit reads `-Key value` pairs among them as the process's own defaults
-        (`-AppleInterfaceStyle Dark`). `login_item`: the app registers its agent as the bundle's real login item through
-        Service Management instead of the instance's launchd job; only after `contain_login_item()` made the copy's agent
-        run on the row's data root."""
-        if windows_unreachable():
+        (`-AppleInterfaceStyle Dark`)."""
+        if self.driver == backends.OUTSIDE and windows_unreachable():
             raise WindowsUnreachable()
         if self.place is None:
             self.place = RowPlace(self)
@@ -810,12 +907,10 @@ class Row:
                "FABRIC_WINDOW_SCREEN": "builtin", "FABRIC_AGENT_LABEL": self.instance.label}
         if frames == "timer":
             env["FABRIC_SUITE_FRAMES"] = "timer"
+        socket = self.root / "driver" / "socket"
+        env["FABRIC_SUITE_DRIVER"] = str(socket)
         env.update(extra_env or {})
-        if login_item:
-            del env["FABRIC_AGENT_LABEL"]
-            self.refuse_unless_login_item_contained()
-            self.login_item = True
-        self.refuse_unless_contained(env, login_item=login_item)
+        self.refuse_unless_contained(env)
         hidden = hidden or self.hidden
         command = [str(AXDRIVE), "launch", str(self.bundle)] + (["--hide"] if hidden else [])
         for key, value in env.items():
@@ -834,7 +929,8 @@ class Row:
             if refusal:
                 raise LaunchRefused(refusal)
             raise Fail(f"the launch of {self.bundle.name} reported no running process of it ({answer[-200:]})")
-        app = App(self, pid, launched=not hidden and frames == "display")
+        app = App(self, pid, launched=not hidden and frames == "display",
+                  socket=Path(env["FABRIC_SUITE_DRIVER"]) if env.get("FABRIC_SUITE_DRIVER") else None)
         self.apps.append(app)
         if not hidden:
             try:
@@ -846,49 +942,7 @@ class Row:
                 raise
         return app
 
-    def agent_plist(self) -> Path:
-        return self.bundle / "Contents" / "Library" / "LaunchAgents" / f"{self.identity}.agent.plist"
-
-    def contain_login_item(self) -> None:
-        """Makes the row's bundle copy a login item that stays inside the row: its agent plist gains the row's data
-        root and Keychain run in `EnvironmentVariables` (launchd gives an agent Service Management starts nothing else),
-        and the copy's outer bundle is signed again by the certificate that signed it, its identifier, entitlements and
-        hardening kept (bundle.sh refuses a plist that differs from the template). Everything else of the job is the
-        shipped plist."""
-        plist = self.agent_plist()
-        with open(plist, "rb") as handle:
-            job = plistlib.load(handle)
-        environment = dict(job.get("EnvironmentVariables", {}))
-        environment.update({"FABRIC_DATA_ROOT": str(self.root), "FABRIC_KEYCHAIN_RUN": self.keychain_run,
-                            "FABRIC_WINDOW_SCREEN": "builtin"})
-        job["EnvironmentVariables"] = environment
-        with open(plist, "wb") as handle:
-            plistlib.dump(job, handle, fmt=plistlib.FMT_XML)
-        details = run(["/usr/bin/codesign", "-dvv", str(self.bundle)]).stderr
-        authority = next((line.split("=", 1)[1] for line in details.splitlines() if line.startswith("Authority=")), "")
-        if not authority.startswith("Apple Development"):
-            raise SetupError(f"the row's bundle is not signed with an Apple Development certificate ({authority or 'none'})")
-        run(["/usr/bin/codesign", "--force", "--sign", authority, "--timestamp=none",
-             "--preserve-metadata=identifier,entitlements,requirements,flags,runtime", str(self.bundle)], timeout=120)
-        run(["/usr/bin/codesign", "--verify", "--deep", "--strict", str(self.bundle)], timeout=120)
-
-    def refuse_unless_login_item_contained(self) -> None:
-        """Refuses a login-item launch unless it runs on the authorised identity of a suite bundle whose agent plist
-        names the row's data root and Keychain run, and no login item of the identity exists already (the owner's
-        would be replaced)."""
-        problems = []
-        if self.identity != NOTIFYING:
-            problems.append(f"a login item is only registered on {NOTIFYING}")
-        with open(self.agent_plist(), "rb") as handle:
-            environment = plistlib.load(handle).get("EnvironmentVariables", {})
-        if environment.get("FABRIC_DATA_ROOT") != str(self.root) or environment.get("FABRIC_KEYCHAIN_RUN") != self.keychain_run:
-            problems.append("the copy's agent plist does not name the row's data root and Keychain run")
-        if job(f"{self.identity}.agent") is not None and not getattr(self, "login_item", False):
-            problems.append(f"launchd already runs a login item {self.identity}.agent, which this row would replace")
-        if problems:
-            raise SetupError("refusing to register a login item: " + "; ".join(problems))
-
-    def refuse_unless_contained(self, env: Dict[str, str], login_item: bool = False) -> None:
+    def refuse_unless_contained(self, env: Dict[str, str]) -> None:
         """Refuses a launch that could run as the real app: a bundle other than the row's copy, one assembled without
         `--suite gui` (it would ignore the data root and use the channel's folder, keychain and login item), an
         identifier other than the row's, or a data root, keychain run or agent label outside the instance's own."""
@@ -901,7 +955,9 @@ class Row:
             problems.append(f"the bundle's identifier is not {self.identity}")
         if not env.get("FABRIC_DATA_ROOT", "").startswith(str(self.instance.folder) + "/"):
             problems.append("the data root is not inside the instance folder")
-        if not env.get("FABRIC_KEYCHAIN_RUN") or (env.get("FABRIC_AGENT_LABEL") != self.instance.label and not login_item):
+        if env.get("FABRIC_SUITE_DRIVER") and not env["FABRIC_SUITE_DRIVER"].startswith(env.get("FABRIC_DATA_ROOT", "") + "/"):
+            problems.append("the in-app driver's socket is not inside the data root")
+        if not env.get("FABRIC_KEYCHAIN_RUN") or env.get("FABRIC_AGENT_LABEL") != self.instance.label:
             problems.append("the keychain run or the agent's launchd label is not the instance's")
         if problems:
             raise SetupError("refusing to launch: " + "; ".join(problems))
@@ -920,12 +976,13 @@ class Row:
         command = [str(AXDRIVE), "launch", str(self.bundle), "--hide", "--arg", "--self-test", "--arg", name]
         for key, value in env.items():
             command += ["--env", f"{key}={value}"]
-        pid = int(run(command, timeout=90).stdout.strip().splitlines()[-1])
-        if not valid_pid(pid):
-            raise SetupError(f"the self-test {name} did not start (the driver answered pid {pid})")
-        self.self_tests.append(pid)
+        answer = run(command, timeout=90).stdout.strip().splitlines()
+        # 0 when the self-test already ended (or never started): its report says which.
+        pid = launched_process(answer[-1] if answer else "", self.bundle)
+        if pid:
+            self.self_tests.append(pid)
         deadline = time.monotonic() + 40
-        while alive(pid):
+        while pid and alive(pid):
             if time.monotonic() > deadline:
                 self.signal(pid, signal.SIGKILL)
                 raise Fail(f"the self-test {name} did not end within 40 s")
@@ -950,6 +1007,11 @@ class Row:
         return len(next((line["notifications"] for line in lines if line.get("event") == "delivered"), []))
 
     def onscreen_windows(self, pid: int) -> int:
+        """How many of `pid`'s windows show at the normal level: from the window server, or on the in-app backend from
+        the app itself (the window server lists no window of the app while the screen is locked)."""
+        mine = next((app for app in self.apps if app.pid == pid), None)
+        if mine is not None and mine.in_app("onscreen"):
+            return int(mine.ax("onscreen").stdout.strip() or "0")
         return int(run([str(AXDRIVE), "onscreen", str(pid)]).stdout.strip() or "0")
 
     def stores(self) -> List[Path]:
@@ -1022,40 +1084,16 @@ class Row:
         return app
 
     def signal(self, pid: int, sig: int) -> None:
-        """Sends `sig` to one of the row's own processes: an app it launched, a self-test it started, or the agent that
-        its instance's launchd job or its login item runs, and only while that process runs an executable inside the
-        row's folder. Anything else is refused before a signal is sent (`_send`, the runner's one place that signals,
-        checks the pid again). For the rows that crash or freeze the app or the agent on purpose (E8, E10)."""
+        """Sends `sig` to one of the row's own processes: an app it launched, a self-test it started, or the agent its
+        instance's launchd job runs, and only while that process runs an executable inside the row's folder. Anything
+        else is refused before a signal is sent (`_send`, the runner's one place that signals, checks the pid again).
+        For the rows that crash or freeze the app or the agent on purpose (E8, E10)."""
         prefix = guarded_folder(self.folder) + "/"
-        agents = [self.agent_pid()]
-        if getattr(self, "login_item", False):
-            state = job(f"{self.identity}.agent") or {}
-            agents.append(int(state["pid"]) if state.get("pid", "").isdigit() else None)
-        own = {app.pid for app in self.apps} | set(self.self_tests) | {p for p in agents if p}
+        agent = self.agent_pid()
+        own = {app.pid for app in self.apps} | set(self.self_tests) | ({agent} if agent else set())
         if not valid_pid(pid) or pid not in own or not executable(pid).startswith(prefix):
             raise SignalRefused(f"refusing to signal pid {pid!r}: not one of the row's own processes inside {prefix}")
         _send(pid, sig)
-
-    def login_item_status(self) -> str:
-        """Service Management's status of the bundle's background item, read by a process of the bundle."""
-        lines = self.self_test("login-item")
-        return next((line["status"] for line in lines if line.get("event") == "loginItem"), "?")
-
-    def unregister_login_item(self) -> None:
-        """Removes the login item the row registered through the app's own unregister call, and checks launchd lets
-        the job go."""
-        lines = self.self_test("unregister-login-item")
-        status = next((line["status"] for line in lines if line.get("event") == "loginItem"), "?")
-        label = f"{self.identity}.agent"
-        deadline = time.monotonic() + 15
-        while job(label) is not None and time.monotonic() < deadline:
-            time.sleep(0.2)
-        gone = job(label) is None
-        self.note(f"clean-up: the app's unregister call left the login item {status}; launchd "
-                  f"{'no longer knows' if gone else 'still knows'} {label}")
-        if status != "notRegistered" or not gone:
-            raise Fail(f"the login item {label} is still registered ({status}) after the clean-up")
-        self.login_item = False
 
     def clear_notifications(self) -> None:
         """Takes every notification of the authorised identity off Notification Center (banners and the list) once the
@@ -1090,8 +1128,6 @@ class Row:
                 cleanup()
             except Exception as error:  # noqa: BLE001 - every clean-up step runs
                 print(f"  - clean-up step failed: {error}")
-        if getattr(self, "login_item", False):
-            self.unregister_login_item()
         if self.identity == NOTIFYING:
             self.clear_notifications()
         for server in self.servers:
@@ -1148,8 +1184,9 @@ class LogWatch:
 
 class RowSpec:
     def __init__(self, row_id: str, title: str, body: Callable[[Row], None], notifications: bool, unlocked: bool,
-                 frames: str = "timer"):
+                 frames: str = "timer", pixels: bool = False):
         self.frames = frames
+        self.pixels = pixels
         self.id = row_id
         self.title = title
         self.body = body
@@ -1161,12 +1198,15 @@ ROWS: Dict[str, RowSpec] = {}
 
 
 def row(row_id: str, title: str, notifications: bool = False, unlocked: bool = False,
-        frames: str = "timer") -> Callable[[Callable[[Row], None]], Callable[[Row], None]]:
+        frames: str = "timer", pixels: bool = False) -> Callable[[Callable[[Row], None]], Callable[[Row], None]]:
     """Declares an automated row: `body(t)` raises `Fail` with the evidence when the app does not do it.
     `notifications`: it needs real notification permission (the authorised identity, one run at a time).
     `unlocked`: it needs pixels on a lit screen or something macOS refuses while the screen is locked, which includes
     driving any window through Accessibility from outside (a locked session gives an outside process no windows); the
-    runner skips it while the screen is locked and says so.
+    runner skips it while the screen is locked on the outside driver, and runs it on the in-app driver, which reaches
+    the windows while the screen is locked.
+    `pixels`: it needs something a locked screen cannot give whichever driver runs it (pixels on a lit screen, a
+    window the window server lists, another process's window); the runner always skips it while the screen is locked.
     `frames`: "timer" (the default) gives the windows a timer frame source, so they update hidden or covered; "display"
     keeps the real display link, for the few rows that prove the display path."""
 
@@ -1175,7 +1215,7 @@ def row(row_id: str, title: str, notifications: bool = False, unlocked: bool = F
             raise SetupError(f"row {row_id} is declared twice")
         if frames not in FRAME_SOURCES:
             raise SetupError(f"row {row_id}: frames must be one of {', '.join(FRAME_SOURCES)}, not {frames!r}")
-        ROWS[row_id] = RowSpec(row_id, title, body, notifications, unlocked, frames)
+        ROWS[row_id] = RowSpec(row_id, title, body, notifications, unlocked, frames, pixels)
         return body
 
     return register

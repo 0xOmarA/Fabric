@@ -1,7 +1,6 @@
 internal import FabricCallMedia
 internal import FabricCore
 internal import FabricPlatform
-internal import FabricRuntime
 internal import FabricUI
 internal import FabricVoIP
 internal import Foundation
@@ -24,9 +23,7 @@ internal import os
 /// `deliveredNotifications` and `removeNotifications` read and empty what Notification Center holds for the bundle
 /// (`DeliveredContents`), reported as one `delivered` line: the acceptance runner reads the notifications the real app
 /// posted, with their text, and removes them all when a check ends. They run before `app.lock`, so they work beside a
-/// running app and agent of the same bundle, whose notifications they are. `loginItem` and `unregisterLoginItem` read
-/// and unregister the bundle's background item through Service Management (`ServiceManagementRegistration`), reported
-/// as one `loginItem` line: the runner reads macOS's status of the real login item and removes one it registered.
+/// running app and agent of the same bundle, whose notifications they are.
 ///
 /// The call engine is main-actor isolated, so `AppRole` waits for a self-test on a thread of its own, bounded by
 /// `bound`, while the main thread serves the main queue; blocking the main thread for it, as the role once did,
@@ -44,10 +41,6 @@ enum SelfTest: Sendable {
     case deliveredNotifications
     /// Remove them, and report what is left.
     case removeNotifications
-    /// Report the background item's status.
-    case loginItem
-    /// Unregister the background item, and report its status.
-    case unregisterLoginItem
 
     /// How long a self-test may take before the process exits with `EXIT_FAILURE`. Nonisolated, because `AppRole` reads
     /// it on the thread that waits for the self-test, off the main actor.
@@ -61,8 +54,6 @@ enum SelfTest: Sendable {
         case .media: self = .media
         case .deliveredNotifications: self = .deliveredNotifications
         case .removeNotifications: self = .removeNotifications
-        case .loginItem: self = .loginItem
-        case .unregisterLoginItem: self = .unregisterLoginItem
         }
     }
 
@@ -73,25 +64,7 @@ enum SelfTest: Sendable {
         case .media: await Self.media(recording: recording, sound: Bundle.main.url(forResource: "fabric-ring", withExtension: "caf", subdirectory: "Sounds"))
         case .deliveredNotifications: await Self.notifications(.read, recording: recording, contents: DeliveredContents())
         case .removeNotifications: await Self.notifications(.removeAll, recording: recording, contents: DeliveredContents())
-        case .loginItem: await Self.loginItem(.read, recording: recording, registration: ServiceManagementRegistration())
-        case .unregisterLoginItem: await Self.loginItem(.unregister, recording: recording, registration: ServiceManagementRegistration())
         }
-    }
-
-    /// Unregisters `registration` when `step` says so, then records its status as one `loginItem` line; returns the exit
-    /// status, a failure when the unregistration failed.
-    static func loginItem(_ step: LoginItemStep, recording: any LaunchRecording, registration: any AgentRegistration) async -> Int32 {
-        if case .unregister = step {
-            do {
-                try await registration.unregister()
-            } catch {
-                recording.record(.loginItem(await registration.status()))
-                return failed("unregistering the background item failed", String(describing: error), recording: recording)
-            }
-        }
-        recording.record(.loginItem(await registration.status()))
-        recording.record(.selfTest(.passed))
-        return EXIT_SUCCESS
     }
 
     /// Reads or empties `contents`, records what it then holds as one `delivered` line, and passes; returns the exit
@@ -155,12 +128,4 @@ enum NotificationContentsStep: Sendable {
     case read
     /// Removes every delivered and pending one, then reports what is left.
     case removeAll
-}
-
-/// What a login-item self-test does to the bundle's background item before it reports its status.
-enum LoginItemStep: Sendable {
-    /// Nothing.
-    case read
-    /// Unregisters it.
-    case unregister
 }
