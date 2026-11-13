@@ -111,9 +111,24 @@ def start_edit(t: Row, app: kit.App, text: str) -> Optional[str]:
     return None
 
 
+EDITOR_OPENED = "Edit opened the message's editor"
+
+
+def opened_notice(t: Row, watch: Any) -> Optional[str]:
+    """The app's own notice that Edit opened the message's editor in its row (category ui), from a log stream started
+    before the edit, waiting up to 10 s more for it (the stream delivers entries a little late on a busy Mac)."""
+    deadline = time.monotonic() + 10
+    while True:
+        found = watch.matching(lambda e: EDITOR_OPENED in e.get("eventMessage", ""))
+        if found or time.monotonic() > deadline:
+            return found[0]["eventMessage"] if found else None
+        time.sleep(0.5)
+
+
 def edit(t: Row, app: kit.App, room: str, author: Any, original: str, event: str, text: str) -> None:
     """Edits the message `original` (event `event`) into `text` as a person would; requires the edit at the server
     and the new text in the timeline."""
+    watch = t.watch_log(f'processID == {app.pid} AND eventMessage CONTAINS "{EDITOR_OPENED}"')
     route = start_edit(t, app, original)
     if route is None:
         raise Fail(f"A person could not start editing the message “{original}”: no Edit on its bar, in what a right-click "
@@ -122,7 +137,12 @@ def edit(t: Row, app: kit.App, room: str, author: Any, original: str, event: str
         editor = t.wait("the message's editor", lambda: [n for n in app.tree() if n["role"] == "AXTextArea"
                                                          and n.get("value") == original], 10)[0]
     except Fail:
-        raise Fail(f"A person who chose Edit on “{original}” ({route}) would see no editor holding its text") from None
+        notice = opened_notice(t, watch)
+        if notice:
+            raise Fail(f"The editor of “{original}” opened ({route}; the app's log: “{notice}”) but cannot be reached "
+                       "through Accessibility, so the row could not edit; a person with a mouse probably can") from None
+        raise Fail(f"A person who chose Edit on “{original}” ({route}) would see no editor holding its text (and the "
+                   "app's log does not say it opened one)") from None
     app.set(f"path={editor['path']}", text)
     save = app.find(role="AXButton", exact="Save")
     if save is None:
