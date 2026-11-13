@@ -24,6 +24,7 @@ from __future__ import annotations
 import ctypes
 import fcntl
 import json
+import mmap
 import os
 import plistlib
 import secrets
@@ -63,13 +64,21 @@ NOTIFY_BUNDLE = Path(os.path.realpath(Path(__file__).resolve().parents[2] / ".to
 # The owner's identities: no bundle the runner makes or launches may ever carry one of them.
 OWNER_IDENTITIES = ("app.fabric.mac", "app.fabric.mac.dev")
 # How long the permission request waits for the owner to answer the system's prompt (`SelfTest.bound` of
-# `requestNotificationPermission` in Sources/FabricAppRole/Launch/SelfTest.swift).
-PERMISSION_ANSWER_SECONDS = 300
+# `requestNotificationPermission` in Sources/FabricAppRole/Launch/SelfTest.swift). Long on purpose: a request whose
+# process ended before the answer left an identity decided as denied on this Mac (Tests/Platform/ManualChecks.md, "The
+# two permanent changes").
+PERMISSION_ANSWER_SECONDS = 1800
+# A text only an executable with the permission self-tests contains (`AppLaunchOptions.selfTest(in:)`).
+PERMISSION_SELF_TEST_MARK = b"request-notification-permission"
 PARALLEL_PREFIX = "app.fabric.mac.acceptance."
 SUITE = "gui"
 CHANNEL_ROOTS = [Path.home() / "Library" / "Application Support" / name for name in ("Fabric", "Fabric Dev")]
 REGISTRATION_TOKEN = "fabric-acceptance"
 MAX_INSTANCE = 3054
+# The instance the permission commands (`run.py --request-notification-permission`, `--check-notification-permission`)
+# run on unless `--instance` says otherwise: the top number, which no helper is given, so the owner's command never
+# finds its instance in use.
+PERMISSION_INSTANCE = MAX_INSTANCE
 # The places for test windows on the built-in display, one per instance number modulo this (`axdrive place`).
 WINDOW_SLOTS = 48
 # Where a row's windows get their frames: a timer of the suite bundle, refreshing whether or not a display shows the
@@ -648,17 +657,34 @@ def shared_identity_plist() -> Path:
     return path
 
 
-def permission_given(permission: Dict[str, Any]) -> bool:
-    """Whether a reading of the notification permission (`Row.notification_permission`) lets the test identity post:
-    authorised with alerts on. Provisional, denied, undecided or alerts off is not given."""
-    return permission.get("status") == "authorized" and permission.get("alerts") == "enabled"
+def permission_step(permission: Dict[str, Any]) -> str:
+    """What the owner's permission command does with a reading (`Row.notification_permission`): "given" when the test
+    identity may post; "ask" while macOS has not had an answer (undecided, or provisional, whose request shows the
+    prompt); "settings" when an answer or a setting refuses it (denied, or alerts switched off), which only System
+    Settings can change, so asking again would show nothing; "unknown" when the self-test reported no reading."""
+    status = permission.get("status")
+    if permission_given(permission):
+        return "given"
+    if status in ("notDetermined", "provisional"):
+        return "ask"
+    if status in ("denied", "authorized", "ephemeral"):
+        return "settings"
+    return "unknown"
 
 
-def build_bundles(skip_build: bool, instance: "Instance", configuration: str = "debug",
-                  notifying: bool = True) -> Dict[str, Path]:
-    """The gui-suite bundle of this folder, assembled under `SHARED`, its copy under the instance's own identity and,
-    when `notifying`, its copy under the notification test identity (made only for a run that has a notification row).
-    `configuration` is the SwiftPM configuration; a release build keeps its own folders beside the debug one's."""
+def supports_permission_self_tests(bundle: Path) -> bool:
+    """Whether `bundle`'s executable has the permission self-tests. One built before them ignores `--self-test
+    notification-permission` and would start its interface instead, so the permission commands refuse it."""
+    executable = bundle / "Contents" / "MacOS" / "Fabric"
+    try:
+        with open(executable, "rb") as handle, mmap.mmap(handle.fileno(), 0, access=mmap.ACCESS_READ) as content:
+            return content.find(PERMISSION_SELF_TEST_MARK) >= 0
+    except (OSError, ValueError):
+        return False
+
+
+def build_shared(skip_build: bool, configuration: str = "debug") -> Path:
+    """The gui-suite bundle of this folder, assembled under `SHARED` unless `skip_build` and it exists."""
     if configuration not in CONFIGURATIONS:
         raise SetupError(f"configuration must be one of {', '.join(CONFIGURATIONS)}, not {configuration!r}")
     suffix = "" if configuration == "debug" else f"-{configuration}"
@@ -672,6 +698,35 @@ def build_bundles(skip_build: bool, instance: "Instance", configuration: str = "
         raise SetupError(f"{shared} was not assembled with --suite {SUITE}; refusing it")
     if plist_value(shared, "CFBundleIdentifier") != SHARED:
         raise SetupError(f"{shared} is not under {SHARED}; assemble it again without --no-build")
+    return shared
+
+
+def prepare_notify_identity(skip_build: bool, configuration: str = "debug") -> Path:
+    """Assembles the shared bundle (unless `skip_build`) and installs it as the test identity's fixed bundle, under the
+    notification turn. Launches nothing and asks nothing: what is left for the owner's command is the question."""
+    shared = build_shared(skip_build, configuration)
+    if not supports_permission_self_tests(shared):
+        raise SetupError(f"{shared} has no permission self-tests; it was built from an older checkout")
+    with NotificationLock():
+        bundle = install_notify_identity(shared)
+    if not supports_permission_self_tests(bundle):
+        raise SetupError(f"{bundle} has no permission self-tests after the install")
+    return bundle
+
+
+def permission_given(permission: Dict[str, Any]) -> bool:
+    """Whether a reading of the notification permission (`Row.notification_permission`) lets the test identity post:
+    authorised with alerts on. Provisional, denied, undecided or alerts off is not given."""
+    return permission.get("status") == "authorized" and permission.get("alerts") == "enabled"
+
+
+def build_bundles(skip_build: bool, instance: "Instance", configuration: str = "debug",
+                  notifying: bool = True) -> Dict[str, Path]:
+    """The gui-suite bundle of this folder, assembled under `SHARED`, its copy under the instance's own identity and,
+    when `notifying`, its copy under the notification test identity (made only for a run that has a notification row).
+    `configuration` is the SwiftPM configuration; a release build keeps its own folders beside the debug one's."""
+    shared = build_shared(skip_build, configuration)
+    suffix = "" if configuration == "debug" else f"-{configuration}"
     build_id = plist_value(shared, "FabricBuildID")
     bundles: Dict[str, Path] = {}
     identity = parallel_identity(instance)
@@ -694,6 +749,11 @@ def install_notify_identity(source: Path) -> Path:
     if target.exists() and plist_value(target, "FabricBuildID") == plist_value(source, "FabricBuildID") \
             and plist_value(target, "CFBundleIdentifier") == NOTIFYING:
         return target
+    if not supports_permission_self_tests(source):
+        # A checkout that took develop's runner folder but not its app would put an app without the permission
+        # self-tests at the fixed path: every notification row and the owner's step would then fail on it.
+        raise SetupError(f"{source} has no permission self-tests (its checkout predates them): merge develop before "
+                         f"running a notification row; {target} was left as it is")
     staging = target.parent / ".staging" / target.name
     derive_identity(source, staging, NOTIFYING, display_name=NOTIFY_NAME)
     if target.exists():
@@ -1338,7 +1398,11 @@ class Row:
     """One row's run: its folder, server, bundle copy, data root, launches and evidence; cleans up after itself."""
 
     def __init__(self, instance: Instance, row_id: str, identity: str, bundles: Dict[str, Path], hidden: bool = False,
-                 frames: str = "timer", driver: str = backends.OUTSIDE, comparison: Optional[backends.Comparison] = None):
+                 frames: str = "timer", driver: str = backends.OUTSIDE, comparison: Optional[backends.Comparison] = None,
+                 place: bool = True):
+        # Whether the row takes a place among the rows running on this Mac (`RowPlace`) at its first launch: every row
+        # does; the permission commands, which only start the test identity's self-tests, do not wait for one.
+        self.uses_place = place
         # The driver's backend for the row's own app (`backends.choose`), and in a comparison run the record of how the
         # in-app backend differs from the outside one.
         self.driver = driver
@@ -1513,11 +1577,13 @@ class Row:
             shutil.copy2(file, folder / file.name)
         return {"FABRIC_SUITE_CHOOSE": str(folder)}
 
-    def self_test(self, name: str, timeout: float = 40) -> List[Dict[str, Any]]:
+    def self_test(self, name: str, timeout: float = 40,
+                  waiting: Optional[Callable[[float], None]] = None) -> List[Dict[str, Any]]:
         """Runs the suite self-test `name` in a new hidden process of the row's bundle on the row's data root, waits at
-        most `timeout` seconds for it to exit and returns its report lines. The self-tests run before the app takes
-        `app.lock`, so they run beside the row's app and agent."""
-        if self.place is None:
+        most `timeout` seconds for it to exit and returns its report lines; `waiting` is called with the seconds waited
+        so far, every tenth of a second while it runs. The self-tests run before the app takes `app.lock`, so they run
+        beside the row's app and agent."""
+        if self.place is None and self.uses_place:
             self.place = RowPlace(self)
             self.place.take()
         report = self.folder / f"self-test-{secrets.token_hex(4)}.jsonl"
@@ -1532,11 +1598,14 @@ class Row:
         pid = launched_process(answer[-1] if answer else "", self.bundle)
         if pid:
             self.self_tests.append(pid)
-        deadline = time.monotonic() + timeout
+        started = time.monotonic()
+        deadline = started + timeout
         while pid and alive(pid):
             if time.monotonic() > deadline:
                 self.signal(pid, signal.SIGKILL)
                 raise Fail(f"the self-test {name} did not end within {timeout:g} s")
+            if waiting is not None:
+                waiting(time.monotonic() - started)
             time.sleep(0.1)
         lines = [json.loads(line) for line in report.read_text().splitlines() if line.startswith("{")] if report.exists() else []
         report.unlink(missing_ok=True)
@@ -1564,14 +1633,14 @@ class Row:
         lines = self.self_test("notification-permission")
         return next((line for line in lines if line.get("event") == "notificationPermission"), {})
 
-    def request_notification_permission(self) -> Dict[str, Any]:
+    def request_notification_permission(self, waiting: Optional[Callable[[float], None]] = None) -> Dict[str, Any]:
         """Asks macOS for the test identity's notification permission and returns it as `notification_permission` does.
-        macOS shows its prompt while the permission is undecided, and the self-test waits up to five minutes for the
-        answer (`SelfTest.bound`). Only `scripts/acceptance.sh --request-notification-permission`, the owner's one grant
-        at the Mac, calls this; no row does."""
+        macOS shows its prompt while the permission is undecided, and the self-test waits up to PERMISSION_ANSWER_SECONDS
+        for the answer (`SelfTest.bound`), calling `waiting` meanwhile (`self_test`). Only `scripts/acceptance.sh
+        --request-notification-permission`, the owner's one grant at the Mac, calls this; no row does."""
         if self.identity != NOTIFYING:
             raise SetupError(f"only the notification test identity {NOTIFYING} asks for the permission, not {self.identity}")
-        lines = self.self_test("request-notification-permission", timeout=PERMISSION_ANSWER_SECONDS + 20)
+        lines = self.self_test("request-notification-permission", timeout=PERMISSION_ANSWER_SECONDS + 20, waiting=waiting)
         return next((line for line in lines if line.get("event") == "notificationPermission"), {})
 
     def require_notification_permission(self) -> None:
@@ -1757,7 +1826,9 @@ class Row:
                 print(f"  !! {self.id}: {warning}", flush=True)
         if not keep:
             shutil.rmtree(guarded_folder(self.folder), ignore_errors=True)
-            shutil.rmtree(guarded_folder(self.app_folder), ignore_errors=True)
+            # The test identity's row has no copy folder: its app is the fixed bundle, which stays.
+            if self.app_folder.exists():
+                shutil.rmtree(guarded_folder(self.app_folder), ignore_errors=True)
 
 
 # MARK: Background-activity notices

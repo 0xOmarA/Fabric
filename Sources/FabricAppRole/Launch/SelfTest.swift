@@ -48,12 +48,13 @@ enum SelfTest: Sendable {
     /// Ask for the notification permission, then report it.
     case requestNotificationPermission
 
-    /// How long a self-test may take before the process exits with `EXIT_FAILURE`: five minutes for the permission
-    /// request, which waits for the owner to answer the system's prompt, thirty seconds for every other. Nonisolated,
-    /// because `AppRole` reads it on the thread that waits for the self-test, off the main actor.
+    /// How long a self-test may take before the process exits with `EXIT_FAILURE`: thirty minutes for the permission
+    /// request, which waits for the owner to answer the system's prompt (a request whose process ended before the
+    /// answer once left an identity decided as denied, Tests/Platform/ManualChecks.md), thirty seconds for every other.
+    /// Nonisolated, because `AppRole` reads it on the thread that waits for the self-test, off the main actor.
     nonisolated var bound: Duration {
         switch self {
-        case .requestNotificationPermission: .seconds(300)
+        case .requestNotificationPermission: .seconds(1800)
         case .webrtc, .media, .deliveredNotifications, .removeNotifications, .notificationPermission: .seconds(30)
         }
     }

@@ -8,7 +8,11 @@ Run: /usr/bin/python3 -I -B -m unittest discover -s scripts/acceptance -p test_k
 
 from __future__ import annotations
 
+import contextlib
+import io
+import json
 import os
+import plistlib
 import shutil
 import signal
 import subprocess
@@ -462,6 +466,21 @@ class NotifyIdentity(Guarded):
                 kit.derive_identity(self.folder, self.base / "copy" / "Fabric.app", identity)
         self.assertFalse((self.base / "copy").exists())
 
+    def test_a_notification_rows_clean_up_ends_without_a_copy_folder_and_keeps_the_fixed_bundle(self) -> None:
+        row = kit.Row.__new__(kit.Row)
+        row.identity, row.bundle, row.folder = kit.NOTIFYING, self.fixed, self.folder
+        row.app_folder = self.root / "7" / "apps" / kit.NOTIFYING
+        row.instance = types.SimpleNamespace(label="app.fabric.acceptance.7.agent")
+        row.watches, row.background, row.apps, row.servers, row.self_tests, row.cleanups = [], None, [], [], [], []
+        cleared = []
+        row.clear_notifications = lambda: cleared.append(True)
+        with mock.patch.object(kit, "bootout"), mock.patch.object(kit, "run") as ran:
+            row._clean(keep=False)
+        self.assertEqual(cleared, [True])
+        self.assertFalse(self.folder.exists())
+        self.assertTrue(self.executable.exists())
+        self.assertFalse(any(kit.LSREGISTER in str(call) for call in ran.call_args_list))
+
     def test_no_row_runs_under_the_owners_identities(self) -> None:
         instance = types.SimpleNamespace(folder=self.root / "7", number=7, label="app.fabric.acceptance.7.agent")
         for identity in kit.OWNER_IDENTITIES:
@@ -486,18 +505,147 @@ class NotifyIdentity(Guarded):
     def test_only_the_test_identity_asks_for_the_permission(self) -> None:
         row = kit.Row.__new__(kit.Row)
         asked = []
-        row.self_test = lambda name, timeout=40: asked.append(name) or []
+        row.self_test = lambda name, timeout=40, waiting=None: asked.append(name) or []
         for identity in ("app.fabric.mac.acceptance.7",) + kit.OWNER_IDENTITIES:
             row.identity = identity
             with self.assertRaises(kit.SetupError):
                 row.request_notification_permission()
         self.assertEqual(asked, [])
         row.identity = kit.NOTIFYING
-        row.self_test = lambda name, timeout=40: asked.append((name, timeout)) or [
+        row.self_test = lambda name, timeout=40, waiting=None: asked.append((name, timeout)) or [
             {"event": "notificationPermission", "status": "authorized", "alerts": "enabled"},
             {"event": "selfTest", "outcome": "passed"}]
         self.assertTrue(kit.permission_given(row.request_notification_permission()))
         self.assertEqual(asked, [("request-notification-permission", kit.PERMISSION_ANSWER_SECONDS + 20)])
+
+
+class OwnersPermissionStep(unittest.TestCase):
+    """The owner's one step, `run.py --request-notification-permission`, and its read-only twin: they build nothing,
+    refuse a copy without the permission self-tests, ask only while macOS has had no answer, and while waiting only read
+    Notification Center's banners."""
+
+    def setUp(self) -> None:
+        import run  # noqa: E402 - the runner's entry module, imported only by these checks
+        self.run = run
+        self.base = Path(os.path.realpath(tempfile.mkdtemp(prefix="kit-permission-", dir="/private/tmp")))
+        self.addCleanup(shutil.rmtree, self.base, True)
+        self.bundle = self.base / "Fabric Notify Test.app"
+        (self.bundle / "Contents" / "MacOS").mkdir(parents=True)
+        self.calls: list = []
+        for name in ("build_bundles", "build_shared", "queue", "prepare_notify_identity"):
+            patch = mock.patch.object(kit, name, side_effect=AssertionError(f"the owner's step called {name}"))
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def step(self, readings: list, ask: bool, prepared: bool = True) -> tuple:
+        calls = self.calls
+
+        class FakeRow:
+            def __init__(self, *arguments, **options):
+                calls.append(("row", options.get("place")))
+
+            def notification_permission(self):
+                calls.append("read")
+                return readings.pop(0)
+
+            def request_notification_permission(self, waiting=None):
+                calls.append("ask")
+                return readings.pop(0)
+
+            def clean(self, keep):
+                calls.append("clean")
+
+        instance = mock.MagicMock()
+        patches = [mock.patch.object(kit, "NOTIFY_BUNDLE", self.bundle),
+                   mock.patch.object(kit, "supports_permission_self_tests", return_value=prepared),
+                   mock.patch.object(kit, "Instance", return_value=instance),
+                   mock.patch.object(kit, "Row", FakeRow),
+                   mock.patch.object(kit, "NotificationLock", contextlib.nullcontext),
+                   mock.patch.object(kit, "build_driver"), mock.patch.object(kit, "driver_fresh", return_value=True),
+                   mock.patch.object(self.run, "accessibility", return_value=False)]
+        for patch in patches:
+            patch.start()
+        try:
+            with mock.patch("sys.stdout", new_callable=io.StringIO) as out:
+                status = self.run.permission_command(types.SimpleNamespace(instance=None), ask=ask)
+        finally:
+            for patch in reversed(patches):
+                patch.stop()
+        return status, out.getvalue()
+
+    def test_the_owners_step_asks_only_while_macos_has_had_no_answer(self) -> None:
+        undecided = {"status": "notDetermined", "alerts": "notSupported", "alertStyle": "none"}
+        allowed = {"status": "authorized", "alerts": "enabled", "alertStyle": "banner"}
+        status, out = self.step([dict(undecided), dict(allowed)], ask=True)
+        self.assertEqual((status, self.calls), (0, [("row", False), "read", "ask", "clean"]))
+        self.assertIn(self.run.ASKING, out)
+        self.assertIn(self.run.ALLOWED, out)
+        for reading in ({"status": "denied", "alerts": "disabled"}, {"status": "authorized", "alerts": "disabled"}):
+            self.calls.clear()
+            status, out = self.step([dict(reading)], ask=True)
+            self.assertEqual((status, self.calls), (1, [("row", False), "read", "clean"]))
+            self.assertIn(self.run.TO_SETTINGS, out)
+        self.calls.clear()
+        status, out = self.step([dict(allowed)], ask=True)
+        self.assertEqual((status, self.calls), (0, [("row", False), "read", "clean"]))
+
+    def test_the_check_reads_and_never_asks(self) -> None:
+        status, out = self.step([{"status": "notDetermined", "alerts": "notSupported"}], ask=False)
+        self.assertEqual((status, self.calls), (1, [("row", False), "read", "clean"]))
+        self.assertNotIn(self.run.ASKING, out)
+
+    def test_an_unprepared_test_identity_is_refused_before_anything_starts(self) -> None:
+        status, out = self.step([], ask=True, prepared=False)
+        self.assertEqual((status, self.calls), (2, []))
+        self.assertIn(self.run.NOT_PREPARED, out)
+
+    def test_a_copy_without_the_permission_self_tests_is_not_prepared(self) -> None:
+        executable = self.bundle / "Contents" / "MacOS" / "Fabric"
+        self.assertFalse(kit.supports_permission_self_tests(self.bundle))
+        executable.write_bytes(b"\0" * 4096 + b"delivered-notifications\0remove-notifications\0")
+        self.assertFalse(kit.supports_permission_self_tests(self.bundle))
+        executable.write_bytes(b"\0" * 4096 + b"notification-permission\0request-notification-permission\0")
+        self.assertTrue(kit.supports_permission_self_tests(self.bundle))
+
+    def test_the_prompt_watch_only_reads_banners(self) -> None:
+        shown: list = []
+        commands: list = []
+        banners = [[], [{"texts": ["“Fabric Notify Test” Notifications"], "actions": ["Options"]}]]
+
+        def fake_run(command, check=True, **options):
+            commands.append(command[1:])
+            return types.SimpleNamespace(stdout="\n".join(json.dumps(b) for b in banners.pop(0)) if banners else "")
+
+        with mock.patch.object(kit, "run", side_effect=fake_run):
+            watch = self.run.PromptWatch(readable=True, show=shown.append)
+            for waited in (0.5, 2.0, 4.0, 6.0, 299.0, 300.0, 601.0):
+                watch(waited)
+            hidden = self.run.PromptWatch(readable=True, show=shown.append)
+            for waited in (2.0, 16.0, 20.0):
+                hidden(waited)
+        self.assertEqual(commands, [["banners"]] * 4)
+        self.assertEqual(shown, ["The request is on screen at the top right.", "Still waiting for your answer (5 minutes so far).",
+                                 "Still waiting for your answer (10 minutes so far).", self.run.HIDDEN])
+
+    def test_an_app_without_the_permission_self_tests_never_replaces_the_test_identity(self) -> None:
+        source = self.base / "old" / "Fabric.app"
+        (source / "Contents" / "MacOS").mkdir(parents=True)
+        (source / "Contents" / "MacOS" / "Fabric").write_bytes(b"delivered-notifications\0")
+        with open(source / "Contents" / "Info.plist", "wb") as handle:
+            plistlib.dump({"FabricBuildID": "old", "CFBundleIdentifier": kit.SHARED}, handle)
+        target = self.base / "notify-identity" / "Fabric Notify Test.app"
+        with mock.patch.object(kit, "NOTIFY_BUNDLE", target), \
+                mock.patch.object(kit, "derive_identity", side_effect=AssertionError("derived an old app")):
+            with self.assertRaises(kit.SetupError):
+                kit.install_notify_identity(source)
+        self.assertFalse(target.exists())
+
+    def test_the_owners_step_states_every_permission_reading(self) -> None:
+        steps = [kit.permission_step(reading) for reading in (
+            {"status": "authorized", "alerts": "enabled"}, {"status": "notDetermined", "alerts": "notSupported"},
+            {"status": "provisional", "alerts": "enabled"}, {"status": "denied", "alerts": "disabled"},
+            {"status": "authorized", "alerts": "disabled"}, {})]
+        self.assertEqual(steps, ["given", "ask", "ask", "settings", "settings", "unknown"])
 
 
 if __name__ == "__main__":
