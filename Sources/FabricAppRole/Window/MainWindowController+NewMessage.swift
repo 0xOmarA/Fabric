@@ -3,6 +3,7 @@ internal import FabricAPI
 internal import FabricCore
 internal import FabricMedia
 internal import FabricPresentation
+internal import FabricRichText
 internal import FabricSearch
 internal import FabricStore
 internal import FabricStrings
@@ -246,18 +247,82 @@ extension MainWindowController {
             case .success(let created): room = created
             case .failure(let failure): return failure.end
             }
+            if let message {
+                // The creation queues the first message in its own step after the room is known; the sends pressed
+                // meanwhile go after it, so they wait until it is queued.
+                await firstMessageQueued(message, in: room, of: session)
+            }
         }
         guard self.session === session, session.drawsInWindow else {
             return .started
         }
+        let draft = newMessage?.composerUnder
         closeNewMessage(restoring: false)
         session.show(room, anchor: .liveEnd, thread: .main)
         parts.recording.record(.navigated(.room(session.surface.key, room)))
-        if !attachments.isEmpty, let composer = pane.composer {
-            composer.attach(attachments)
-            composer.send()
+        if let composer = pane.composer {
+            carry(draft, attachments: attachments, into: composer)
         }
         return .started
+    }
+
+    /// Carries what New Message's draft holds into `room`, the composer of the conversation it became, so nothing typed is
+    /// lost (DESIGN.md 3.17.1): the first send's `attachments` and the sends pressed while the conversation was being
+    /// created go in the order pressed, and the text still in the draft's box (with the cursor where it was) and its
+    /// chips move into `room`'s box.
+    private func carry(_ draft: ComposerController?, attachments: [ComposerAttachment], into room: ComposerController) {
+        var waiting: [QueuedComposerSend] = []
+        if !attachments.isEmpty {
+            waiting.append(QueuedComposerSend(document: RichDocument(blocks: []), attachments: attachments, mode: room.model.restingMode))
+        }
+        guard let draft else {
+            room.sendWaiting(waiting)
+            return
+        }
+        waiting += draft.takeWaitingSends()
+        let leftover = draft.textView.document
+        let selection = draft.textView.selectedRange()
+        let chips = draft.attachments
+        if !leftover.blocks.isEmpty {
+            room.textView.setDocument(RichDocument(blocks: leftover.blocks + room.textView.document.blocks))
+            if NSMaxRange(selection) <= (room.textView.string as NSString).length {
+                room.textView.setSelectedRange(selection)
+            }
+        }
+        if !chips.isEmpty {
+            room.attach(chips)
+        }
+        draft.textView.setDocument(RichDocument(blocks: []))
+        room.sendWaiting(waiting)
+    }
+
+    /// Returns once `message`, the first message of `room`, a conversation just created, is queued in the account's store
+    /// (its send's intent or its outgoing row exists); or once the store shows the account joined to `room`, which the
+    /// server's sync brings even when the creation's step that queues the message failed, so the wait never outlasts
+    /// the creation; or when the store cannot be read or the wait is cancelled.
+    private func firstMessageQueued(_ message: FirstMessage, in room: RoomId, of session: AccountSession) async {
+        let readers = session.surface.readers
+        let subscription = session.surface.feed.subscribeToEveryCommit()
+        var wakeups = subscription.wakeups.makeAsyncIterator()
+        while !Task.isCancelled {
+            let queued =
+                (try? await readers.read { snapshot throws(StoreFailure) -> Bool in
+                    if case .found = try OutgoingRows.record(of: message.transaction, in: snapshot) {
+                        return true
+                    }
+                    if case .found = try IntentRecords.header(of: IntentID(message.send), in: snapshot) {
+                        return true
+                    }
+                    guard case .interned(let nid) = try snapshot.lookup(room), case .known(let meta) = try RoomMetaStore.presence(of: nid, in: snapshot) else {
+                        return false
+                    }
+                    return meta.ownMembership == .joined
+                }.value) ?? true
+            guard !queued, await wakeups.next() != nil else {
+                return
+            }
+            _ = subscription.drain()
+        }
     }
 
     /// Creates the conversation with `people`: one person's direct chat (encrypted, marked direct), or several people's
