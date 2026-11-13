@@ -17,7 +17,13 @@ struct FirstDirectMessageSystemTests {
     /// reads the message, decrypted, whether she joins after the send or before it.
     @Test(arguments: CarolJoins.allCases)
     func carolReadsTheFirstMessageWhenTheAccountSharesWithIdentitylessUsers(join: CarolJoins) async throws {
-        let delivery = try await FirstDirectMessage.send(join: join, sharingPolicy: "crossSignedOrIdentityless")
+        // Arrange
+        let policy = "crossSignedOrIdentityless"
+
+        // Act
+        let delivery = try await FirstDirectMessage.send(join: join, sharingPolicy: policy)
+
+        // Assert
         #expect(delivery.decrypted == [true])
         #expect(delivery.undecryptable == 0)
         #expect(delivery.withheldCodes.isEmpty)
@@ -28,7 +34,13 @@ struct FirstDirectMessageSystemTests {
     /// unreadable for her, whether she joins after the send or before it.
     @Test(arguments: CarolJoins.allCases)
     func carolsUnsignedDeviceIsToldTheKeyIsWithheldUnderTheDefaultPolicy(join: CarolJoins) async throws {
-        let delivery = try await FirstDirectMessage.send(join: join, sharingPolicy: "default")
+        // Arrange
+        let policy = "default"
+
+        // Act
+        let delivery = try await FirstDirectMessage.send(join: join, sharingPolicy: policy)
+
+        // Assert
         #expect(delivery.decrypted.isEmpty)
         #expect(delivery.undecryptable == 1)
         #expect(delivery.withheldCodes == ["m.unverified"])
