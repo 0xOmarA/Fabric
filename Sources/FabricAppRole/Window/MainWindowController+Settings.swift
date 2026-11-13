@@ -1,3 +1,4 @@
+internal import FabricAPI
 internal import FabricTextLayout
 internal import AppKit
 internal import FabricCallMedia
@@ -192,6 +193,7 @@ extension MainWindowController {
             sessions: { [weak self] in self?.openedSessions() ?? [] },
             accounts: process.accounts,
             openSession: process.openSession,
+            linkPreviewReach: { [weak self] in self?.linkPreviewReach ?? .offered },
             preferences: { [weak self] in self?.settingsValues ?? .standard },
             keepPreferences: { [weak self] previous, next in self?.keepSettingsValues(from: previous, to: next) },
             mediaCaches: { [weak self] in self?.openedMediaCaches() ?? [] },
@@ -213,6 +215,15 @@ extension MainWindowController {
             addAccount: process.addAccount,
             leaveAccount: { [weak self] account, guest in self?.askToLeave(account, guest: guest) },
             departures: process.departures, guestUpgrades: process.guestUpgrades, upgradeGuest: process.upgradeGuest, guestRemoval: process.guestRemoval)
+    }
+
+    /// Whether Settings offers the link preview rows: for the accounts the window opened, with their token access and
+    /// what their servers showed of previews.
+    private var linkPreviewReach: LinkPreviewReach {
+        let accounts = openedSessions().map { session in
+            (account: session.surface.key, access: session.capabilities.current.tokenAccess)
+        }
+        return LinkPreviewReach.of(accounts, support: linkPreviewSource.support)
     }
 
     /// The app-wide rows' values: the step nearest the window's text size, its download limit and the pinned camera.

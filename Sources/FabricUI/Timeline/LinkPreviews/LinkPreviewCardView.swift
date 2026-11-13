@@ -98,14 +98,14 @@ package final class LinkPreviewCardView: NSView {
         self.card = card
         layoutShown = layout
         site.attributedStringValue = NSAttributedString(
-            string: card.site, attributes: LinkPreviewCardLayout.attributes(role: .linkPreviewSite, line: LinkPreviewCardLayout.siteLine, colour: FabricColor.color(.metaText)))
+            string: card.site, attributes: LinkPreviewCardLayout.attributes(role: .linkPreviewSite, scale: layout.scale, colour: FabricColor.color(.metaText)))
         title.isHidden = card.title == nil
         title.attributedStringValue = NSAttributedString(
-            string: card.title ?? "", attributes: LinkPreviewCardLayout.attributes(role: .linkPreviewTitle, line: LinkPreviewCardLayout.titleLine, colour: FabricColor.color(.link)))
+            string: card.title ?? "", attributes: LinkPreviewCardLayout.attributes(role: .linkPreviewTitle, scale: layout.scale, colour: FabricColor.color(.link)))
         summary.isHidden = card.summary == nil
         summary.attributedStringValue = NSAttributedString(
             string: card.summary ?? "",
-            attributes: LinkPreviewCardLayout.attributes(role: .linkPreviewDescription, line: LinkPreviewCardLayout.summaryLine, colour: FabricColor.color(.bodyText)))
+            attributes: LinkPreviewCardLayout.attributes(role: .linkPreviewDescription, scale: layout.scale, colour: FabricColor.color(.bodyText)))
         picture.isHidden = card.image == nil
         picture.layer?.contents = card.image?.image
         setAccessibilityLabel(card.accessibilityName)
@@ -114,17 +114,29 @@ package final class LinkPreviewCardView: NSView {
         needsDisplay = true
     }
 
-    /// Frames the parts from the layout.
+    /// Frames the parts from the layout; in a right-to-left language the card mirrors as the row does, the thumbnail and
+    /// the hide button at its leading (left) side.
     package override func layout() {
         super.layout()
         guard let layoutShown else {
             return
         }
-        site.frame = layoutShown.site
-        title.frame = layoutShown.title ?? .zero
-        summary.frame = layoutShown.summary ?? .zero
-        picture.frame = layoutShown.image ?? .zero
-        hideButton.frame = layoutShown.hide
+        let mirror = { (frame: CGRect) -> CGRect in
+            guard self.userInterfaceLayoutDirection == .rightToLeft else {
+                return frame
+            }
+            return CGRect(x: self.bounds.width - frame.maxX, y: frame.minY, width: frame.width, height: frame.height)
+        }
+        site.frame = mirror(layoutShown.site)
+        title.frame = mirror(layoutShown.title ?? .zero)
+        summary.frame = mirror(layoutShown.summary ?? .zero)
+        picture.frame = mirror(layoutShown.image ?? .zero)
+        hideButton.frame = mirror(layoutShown.hide)
+    }
+
+    /// The direction changed: the parts are framed again.
+    package override var userInterfaceLayoutDirection: NSUserInterfaceLayoutDirection {
+        didSet { needsLayout = true }
     }
 
     /// The fill and the edge in the current appearance.

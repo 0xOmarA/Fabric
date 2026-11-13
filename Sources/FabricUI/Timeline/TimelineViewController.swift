@@ -575,7 +575,13 @@ package final class TimelineViewController: NSViewController, FrameClient {
         guard let cards = environment.previews?.cards(for: item.id), !cards.isEmpty else {
             return 0
         }
-        return LinkPreviewCardLayout.height(of: cards, column: textWidth)
+        return LinkPreviewCardLayout.height(of: cards, column: textWidth, scale: previewScale)
+    }
+
+    /// The text size of the cards: the step nearest the transcript's body size.
+    var previewScale: TranscriptScale {
+        let points = environment.textLayout.style.textSize.points
+        return TranscriptScale.allCases.min { abs(Double($0.bodyPointSize) - points) < abs(Double($1.bodyPointSize) - points) } ?? .standard
     }
 
     /// The link previews of `row` arrived, or one was hidden: the row takes its new height in one anchored update, so the
@@ -604,7 +610,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             item: item, prepared: environment.textLayout.preparedText(of: item, in: model.key, width: width),
             textHeight: environment.textLayout.textHeight(of: item, in: model.key, width: width) ?? 0,
             image: environment.media?.image(for: item.id), context: rowContext, handler: self, photos: environment.people?.images ?? [:],
-            previews: environment.previews?.cards(for: item.id) ?? [])
+            previews: environment.previews?.cards(for: item.id) ?? [], previewScale: previewScale)
     }
 
     /// Keeps the pictures the shown rows and intro want subscribed, and lets go of the others (C28).

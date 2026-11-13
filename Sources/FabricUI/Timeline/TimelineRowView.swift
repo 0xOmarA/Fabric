@@ -283,7 +283,7 @@ package final class TimelineRowView: NSTableRowView {
     /// the reply context and quote, the reaction pills and the replies bar) take the direction with it.
     package override var userInterfaceLayoutDirection: NSUserInterfaceLayoutDirection {
         didSet {
-            ([lines, replyContext, replyQuote, pills, repliesBar] as [NSView]).forEach {
+            ([lines, replyContext, replyQuote, pills, repliesBar] + previewCards as [NSView]).forEach {
                 $0.userInterfaceLayoutDirection = self.userInterfaceLayoutDirection
                 $0.needsLayout = true
                 $0.needsDisplay = true
@@ -443,7 +443,8 @@ package final class TimelineRowView: NSTableRowView {
             }
             let card = cards[index]
             view.isHidden = false
-            view.show(card, layout: LinkPreviewCardLayout(card, column: textWidth))
+            view.show(card, layout: LinkPreviewCardLayout(card, column: textWidth, scale: configuration.previewScale))
+            view.userInterfaceLayoutDirection = userInterfaceLayoutDirection
             let item = configuration.item
             view.onOpen = { [weak self] in
                 self?.configuration?.handler?.openPreview(card.url, on: item)
@@ -461,7 +462,7 @@ package final class TimelineRowView: NSTableRowView {
             guard let card = view.card else {
                 continue
             }
-            let layout = LinkPreviewCardLayout(card, column: textWidth)
+            let layout = LinkPreviewCardLayout(card, column: textWidth, scale: configuration?.previewScale ?? .standard)
             top += LinkPreviewCardLayout.above
             view.show(card, layout: layout)
             view.frame = NSRect(origin: NSPoint(x: TimelineRowMetrics.textLeading, y: top), size: layout.size)
@@ -960,6 +961,8 @@ package struct TimelineRowConfiguration {
     package let photos: [PersonPhoto: CGImage]
     /// The link preview cards under a message's text (C42), once they arrived.
     package let previews: [LinkPreviewCard]
+    /// The text size the cards' text follows: the transcript's.
+    package let previewScale: TranscriptScale
     /// Where actions, link activations and focus changes go: the timeline controller, held weakly. The controller owns
     /// the table, the table owns its row views (the shown ones and those waiting in AppKit's reuse queue, which keep
     /// their configuration until they are reused) and each view owns its configuration, so a strong reference here
@@ -971,8 +974,10 @@ package struct TimelineRowConfiguration {
     /// A configuration from its parts; no person's picture is decoded unless `photos` gives them.
     package init(
         item: TimelineItem, prepared: PreparedText?, textHeight: Double, image: CGImage?, context: TimelineRowContext,
-        handler: any TimelineRowHandling, photos: [PersonPhoto: CGImage] = [:], previews: [LinkPreviewCard] = []
+        handler: any TimelineRowHandling, photos: [PersonPhoto: CGImage] = [:], previews: [LinkPreviewCard] = [],
+        previewScale: TranscriptScale = .standard
     ) {
+        self.previewScale = previewScale
         self.item = item
         self.prepared = prepared
         self.textHeight = textHeight
@@ -993,6 +998,7 @@ package struct TimelineRowConfiguration {
         handler = base.handler
         photos = base.photos
         previews = base.previews
+        previewScale = base.previewScale
     }
 
     /// The configuration with other prepared lines.

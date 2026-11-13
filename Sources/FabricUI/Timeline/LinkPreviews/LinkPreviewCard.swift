@@ -96,13 +96,11 @@ nonisolated package struct LinkPreviewCardLayout: Equatable {
     package static let hideSide: CGFloat = 20
     /// The space above each card, under the text or the card before it (`blockAbove`).
     package static let above: CGFloat = 6
-    /// The site line's height.
+    /// The site line's height at the standard text size.
     static let siteLine: CGFloat = 16
-    /// The title's line height.
-    static let titleLine: CGFloat = 20.5
-    /// The description's line height.
-    static let summaryLine: CGFloat = 18
 
+    /// The text size the card's text follows, the transcript's (DESIGN 2.2's "× s" roles).
+    package let scale: TranscriptScale
     /// The card's size.
     package let size: CGSize
     /// The site's name.
@@ -116,24 +114,26 @@ nonisolated package struct LinkPreviewCardLayout: Equatable {
     /// The hide button.
     package let hide: CGRect
 
-    /// The layout of `card` in a text column `column` wide.
-    package init(_ card: LinkPreviewCard, column: CGFloat) {
+    /// The layout of `card` in a text column `column` wide, its text at `scale`.
+    package init(_ card: LinkPreviewCard, column: CGFloat, scale: TranscriptScale = .standard) {
+        self.scale = scale
+        let siteLine = Self.line(.linkPreviewSite, scale: scale)
         let width = max(min(Self.widestCard, column), Self.thumbnailSide + 2 * Self.inset + 40)
         let inner = width - 2 * Self.inset
         let thumbnail = card.image?.placement == .thumbnail
         let textWidth = thumbnail ? inner - Self.thumbnailSide - Self.imageGap : inner
         var y = Self.inset
-        site = CGRect(x: Self.inset, y: y, width: max(textWidth - Self.hideSide - 4, 0), height: Self.siteLine)
-        y += Self.siteLine
+        site = CGRect(x: Self.inset, y: y, width: max(textWidth - Self.hideSide - 4, 0), height: siteLine)
+        y += siteLine
         if let text = card.title {
-            let height = Self.height(of: text, role: .linkPreviewTitle, width: textWidth, line: Self.titleLine, most: 2)
+            let height = Self.height(of: text, role: .linkPreviewTitle, width: textWidth, scale: scale, most: 2)
             title = CGRect(x: Self.inset, y: y + Self.lineGap, width: textWidth, height: height)
             y += Self.lineGap + height
         } else {
             title = nil
         }
         if let text = card.summary {
-            let height = Self.height(of: text, role: .linkPreviewDescription, width: textWidth, line: Self.summaryLine, most: 3)
+            let height = Self.height(of: text, role: .linkPreviewDescription, width: textWidth, scale: scale, most: 3)
             summary = CGRect(x: Self.inset, y: y + Self.lineGap, width: textWidth, height: height)
             y += Self.lineGap + height
         } else {
@@ -154,28 +154,39 @@ nonisolated package struct LinkPreviewCardLayout: Equatable {
         hide = CGRect(x: width - Self.hideSide - 4, y: 4, width: Self.hideSide, height: Self.hideSide)
     }
 
-    /// The height of the cards `cards` under a message's text in a column `column` wide, each with the space above it;
-    /// zero without cards.
-    package static func height(of cards: [LinkPreviewCard], column: CGFloat) -> CGFloat {
-        cards.reduce(0) { total, card in total + above + LinkPreviewCardLayout(card, column: column).size.height }
+    /// The height of the cards `cards` under a message's text in a column `column` wide at `scale`, each with the space
+    /// above it; zero without cards.
+    package static func height(of cards: [LinkPreviewCard], column: CGFloat, scale: TranscriptScale = .standard) -> CGFloat {
+        cards.reduce(0) { total, card in total + above + LinkPreviewCardLayout(card, column: column, scale: scale).size.height }
     }
 
-    /// The height of `text` in `role`'s font at `width`: whole lines of `line` points, at least one, at most `most`.
-    private static func height(of text: String, role: TextRole, width: CGFloat, line: CGFloat, most: Int) -> CGFloat {
+    /// The line height of `role` at `scale`: the role's exact one (the title's 20.5, the description's 18), the site
+    /// line's 16, each times the scale's factor.
+    static func line(_ role: TextRole, scale: TranscriptScale) -> CGFloat {
+        role.style.lineHeight(at: scale) ?? TextScaling.roundedToHalf(siteLine * scale.factor)
+    }
+
+    /// The height of `text` in `role`'s font at `width` and `scale`: whole lines, at least one, at most `most`.
+    private static func height(of text: String, role: TextRole, width: CGFloat, scale: TranscriptScale, most: Int) -> CGFloat {
+        let line = line(role, scale: scale)
         let bounds = (text as NSString).boundingRect(
             with: CGSize(width: max(width, 1), height: .greatestFiniteMagnitude), options: [.usesLineFragmentOrigin],
-            attributes: attributes(role: role, line: line, colour: nil))
+            attributes: attributes(role: role, scale: scale, colour: nil))
         let lines = min(max(Int((bounds.height / line - 0.01).rounded(.up)), 1), most)
         return CGFloat(lines) * line
     }
 
-    /// The attributes of a card's text in `role` with lines `line` points apart, in `colour` when drawing.
-    static func attributes(role: TextRole, line: CGFloat, colour: NSColor?) -> [NSAttributedString.Key: Any] {
+    /// The attributes of a card's text in `role` at `scale`, in `colour` when drawing; the text takes the direction its
+    /// own characters give it.
+    static func attributes(role: TextRole, scale: TranscriptScale, colour: NSColor?) -> [NSAttributedString.Key: Any] {
+        let line = line(role, scale: scale)
         let paragraph = NSMutableParagraphStyle()
         paragraph.minimumLineHeight = line
         paragraph.maximumLineHeight = line
         paragraph.lineBreakMode = .byWordWrapping
-        var attributes: [NSAttributedString.Key: Any] = [.font: FabricFont.font(role), .paragraphStyle: paragraph]
+        paragraph.alignment = .natural
+        paragraph.baseWritingDirection = .natural
+        var attributes: [NSAttributedString.Key: Any] = [.font: FabricFont.font(role, scale: scale), .paragraphStyle: paragraph]
         if let colour {
             attributes[.foregroundColor] = colour
         }

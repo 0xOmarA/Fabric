@@ -184,6 +184,34 @@ struct SettingsCompositionTests {
         #expect(kept == applied)
     }
 
+    /// The link preview rows are offered for a full account whose server is not known to lack previews; once the
+    /// window learnt from an answer that the server does not recognise the preview endpoint, Settings shows no rows,
+    /// and the timelines ask that server nothing more.
+    @Test func linkPreviewRowsGoWhenTheServerOffersNone() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        open.window.openSettings(.messagesAndMedia)
+        let local = try #require(open.window.settings?.panes.local)
+        await open.scene.settle { local.facts.mediaCache != .measuring }
+        let before = local.facts.linkPreviews
+
+        // Act
+        open.window.linkPreviewSource.support.record(.unavailable(.network(.rejected(.unrecognized, status: 404))), for: open.account.key)
+        open.window.openSettings(.messagesAndMedia)
+        let reopened = try #require(open.window.settings?.panes.local)
+        await open.scene.settle { reopened.facts.mediaCache != .measuring }
+        let after = reopened.facts.linkPreviews
+        let asks = open.window.linkPreviewSource.support.mayAsk(open.account.key)
+        let kept = open.scene.preferences.linkPreviewSupport[open.account.key.rawValue]
+        await open.close()
+
+        // Assert
+        #expect(before == .offered)
+        #expect(after == .notOfferedByServer)
+        #expect(!asks)
+        #expect(kept.map { if case .notOffered = $0 { true } else { false } } == true)
+    }
+
     /// Settings › Calls' Open Privacy Settings… opens the camera's and the microphone's panes in System Settings.
     @Test func callsPaneOpensThePrivacyPanes() async throws {
         // Arrange

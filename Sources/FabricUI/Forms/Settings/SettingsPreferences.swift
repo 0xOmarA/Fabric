@@ -59,16 +59,23 @@ nonisolated package struct SettingsMachineFacts: Sendable, Equatable {
     package var microphone: CapturePermissionState
     /// The media cache's use.
     package var mediaCache: MediaCacheUse
+    /// Whether the link preview rows have anything to set: not when every signed-in account is a guest or every full
+    /// account's server is known to offer no previews.
+    package var linkPreviews: LinkPreviewReach
 
     /// No camera, nothing asked yet, the cache being measured.
     package static let unread = SettingsMachineFacts(cameras: [], camera: .notAsked, microphone: .notAsked, mediaCache: .measuring)
 
-    /// Facts of their parts.
-    package init(cameras: [CameraDescription], camera: CapturePermissionState, microphone: CapturePermissionState, mediaCache: MediaCacheUse) {
+    /// Facts of their parts; the link preview rows offered unless `linkPreviews` says otherwise.
+    package init(
+        cameras: [CameraDescription], camera: CapturePermissionState, microphone: CapturePermissionState, mediaCache: MediaCacheUse,
+        linkPreviews: LinkPreviewReach = .offered
+    ) {
         self.cameras = cameras
         self.camera = camera
         self.microphone = microphone
         self.mediaCache = mediaCache
+        self.linkPreviews = linkPreviews
     }
 }
 

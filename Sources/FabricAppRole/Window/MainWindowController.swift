@@ -190,7 +190,7 @@ package final class MainWindowController: NSWindowController {
     /// The people's pictures the conversation and the thread card show, sent to the shown account's avatars (C28).
     package let peoplePhotos = WindowPeoplePhotos()
     /// The link previews of the conversation and the thread card, asked of the shown account's media repository.
-    package let linkPreviewSource = WindowLinkPreviews()
+    package let linkPreviewSource: WindowLinkPreviews
     /// Settings › Messages & Media › Link previews, as the window's timelines read them.
     package let linkPreviewSettings: LinkPreviewSettingsSource
     /// The link previews the person hid, kept in the window preferences.
@@ -298,6 +298,8 @@ package final class MainWindowController: NSWindowController {
         downloadLimit = AutomaticDownloadLimit(bytes: parts.preferences.automaticDownloadLimit)
         linkPreviewSettings = LinkPreviewSettingsSource(parts.preferences.linkPreviewSettings)
         hiddenLinkPreviews = HiddenLinkPreviews(store: parts.preferences)
+        let echoClock = parts.echoClock
+        linkPreviewSource = WindowLinkPreviews(support: LinkPreviewServerSupport(store: parts.preferences) { echoClock.now() })
         settingsModel = SettingsModel(memory: parts.preferences.settingsMemory)
         let window = ShellWindow(size: Self.initialSize)
         window.title = AppCopy.windowTitle
@@ -617,7 +619,7 @@ package final class MainWindowController: NSWindowController {
         }
         mediaInterest.use(session.mediaInterest)
         inlineImages.use(session.inlineImages)
-        linkPreviewSource.use(session.linkPreviews)
+        linkPreviewSource.use(session.linkPreviews, for: session.surface.key)
         peoplePhotos.use(session.avatars)
         followRecentEmoji(of: session)
         sidebar.show(session.sidebar)

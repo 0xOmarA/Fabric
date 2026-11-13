@@ -3629,6 +3629,9 @@
 /* Settings › Messages & Media: the help under "Also in encrypted conversations", saying plainly what turning it on shares. */
 "settingsEncryptedLinkPreviewsHelp" = "Your server sees every link it previews, so with this on it learns the links in your encrypted messages.";
 
+/* Settings › Messages & Media: the line in place of the link preview checkboxes when the server of every signed-in account offers no link previews. */
+"settingsLinkPreviewsNotOffered" = "Your server doesn't offer link previews.";
+
 /* Settings › Messages & Media: the heading of the media section. */
 "settingsMedia" = "Media";
 

@@ -1,3 +1,4 @@
+package import FabricCore
 package import FabricMedia
 package import FabricTextLayout
 package import FabricPresentation
@@ -78,6 +79,8 @@ package protocol WindowPreferences: AnyObject {
     var linkPreviewSettings: LinkPreviewSettings { get set }
     /// The keys of the link previews the person hid (`HiddenLinkPreviews`), oldest first: digests, never a URL.
     var hiddenLinkPreviewKeys: [String] { get set }
+    /// What each account's server showed of URL previews (`LinkPreviewServerSupport`), by account key.
+    var linkPreviewSupport: [String: LinkPreviewSupport] { get set }
 }
 
 /// The running app's preferences in its user defaults.
@@ -153,6 +156,38 @@ package final class DefaultsWindowPreferences: WindowPreferences {
         }
     }
 
+    /// The key of the accounts whose servers refused previews in a row, with the count.
+    private static let previewRefusalsKey = "FabricLinkPreviewRefusals"
+    /// The key of the accounts whose servers offer no previews, with the instant it was learnt in milliseconds.
+    private static let previewsNotOfferedKey = "FabricLinkPreviewsNotOffered"
+
+    /// What each account's server showed of previews, kept as two dictionaries by account key.
+    package var linkPreviewSupport: [String: LinkPreviewSupport] {
+        get {
+            var all: [String: LinkPreviewSupport] = [:]
+            for (account, count) in (defaults.dictionary(forKey: Self.previewRefusalsKey) as? [String: Int]) ?? [:] where count > 0 {
+                all[account] = .refused(count)
+            }
+            for (account, since) in (defaults.dictionary(forKey: Self.previewsNotOfferedKey) as? [String: Int64]) ?? [:] {
+                all[account] = .notOffered(since: ServerInstant(milliseconds: since))
+            }
+            return all
+        }
+        set {
+            var refusals: [String: Int] = [:]
+            var notOffered: [String: Int64] = [:]
+            for (account, support) in newValue {
+                switch support {
+                case .unknown: break
+                case .refused(let count): refusals[account] = count
+                case .notOffered(let since): notOffered[account] = since.milliseconds
+                }
+            }
+            defaults.set(refusals, forKey: Self.previewRefusalsKey)
+            defaults.set(notOffered, forKey: Self.previewsNotOfferedKey)
+        }
+    }
+
     /// The pinned camera, or nil for the system's default.
     package var pinnedCamera: String? {
         get {
@@ -220,6 +255,8 @@ package final class MemoryWindowPreferences: WindowPreferences {
     package var linkPreviewSettings = LinkPreviewSettings.standard
     /// The hidden link previews' digests.
     package var hiddenLinkPreviewKeys: [String] = []
+    /// What each account's server showed of previews.
+    package var linkPreviewSupport: [String: LinkPreviewSupport] = [:]
     /// Settings' chosen row and tabs, kept as long as these preferences, so a relaunch over the same preferences finds them.
     package let settingsMemory: any SettingsMemory = MemorySettingsMemory()
 
@@ -271,8 +308,8 @@ nonisolated package final class MemoryQuitSuppression: QuitPromptSuppression {
     }
 }
 
-/// The app's user defaults keep the hidden link previews.
-extension DefaultsWindowPreferences: HiddenLinkPreviewStore {}
+/// The app's user defaults keep the hidden link previews and what each server showed of previews.
+extension DefaultsWindowPreferences: HiddenLinkPreviewStore, LinkPreviewSupportStore {}
 
 /// In-process tests keep them in memory.
-extension MemoryWindowPreferences: HiddenLinkPreviewStore {}
+extension MemoryWindowPreferences: HiddenLinkPreviewStore, LinkPreviewSupportStore {}
