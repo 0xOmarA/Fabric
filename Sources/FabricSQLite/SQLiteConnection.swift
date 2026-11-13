@@ -70,6 +70,9 @@ internal import SQLite3
         unsafe sqlite3_extended_result_codes(handle, 1)
         unsafe lifecycle = .open(handle)
         counting.connectionOpened()
+        #if DEBUG
+            OpenConnectionLedger.opened(ObjectIdentifier(self), path: path)
+        #endif
     }
 
     /// The work this connection has done since it opened; subtract two readings for the work in between.
@@ -309,6 +312,9 @@ internal import SQLite3
         unsafe sqlite3_close_v2(handle)
         walObserver = nil
         counting.connectionClosed()
+        #if DEBUG
+            OpenConnectionLedger.closed(ObjectIdentifier(self))
+        #endif
     }
 
     /// Closes the handle if `close()` did not run.

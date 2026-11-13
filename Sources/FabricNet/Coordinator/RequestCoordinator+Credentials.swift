@@ -7,9 +7,7 @@ internal import os
 /// the answer.
 extension RequestCoordinator {
     /// Where a request in `scope` goes: the homeserver, or an identity server, whose requests go to their absolute
-    /// address and whose answers never count for any homeserver's connectivity (ES 1.2.8). While the registry cannot be
-    /// read, an account's request waits out a backoff on the coordinator's clock and looks again, as a request waits for
-    /// an unavailable token: only an account the registry says is not there fails as not signed in.
+    /// address and whose answers never count for any homeserver's connectivity (ES 1.2.8).
     func origin(of scope: RequestScope) async throws(NetworkFailure) -> RequestOrigin {
         switch scope {
         case .anonymous(let homeserver):
@@ -19,22 +17,9 @@ extension RequestCoordinator {
         case .identityServer:
             return .identityServer
         case .account(let account):
-            var attempt = RetryAttempt.first
-            while true {
-                switch await configuration.accounts.homeserver(of: account) {
-                case .found(let homeserver):
-                    return .homeserver(homeserver)
-                case .notRegistered:
-                    throw .authentication(.notSignedIn)
-                case .unreadable:
-                    Log.network.error("the registry could not be read for a request's homeserver; the request waits and looks again")
-                    do {
-                        try await clock.sleep(for: RetryPolicy.backoff(profile: .mustSucceed, attempt: attempt, jitter: configuration.jitter.next()))
-                    } catch {
-                        throw .cancelled
-                    }
-                    attempt = attempt.next
-                }
+            switch await configuration.accounts.homeserver(of: account) {
+            case .found(let homeserver): return .homeserver(homeserver)
+            case .notRegistered: throw .authentication(.notSignedIn)
             }
         }
     }

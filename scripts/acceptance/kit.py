@@ -1147,43 +1147,97 @@ class DriverServer:
 
     def call(self, argv: List[str], overrides: Dict[str, str], timeout: float) -> subprocess.CompletedProcess:
         with self.lock:
-            if self.process is None or self.process.poll() is not None:
-                self.process = subprocess.Popen([str(AXDRIVE), "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                                stderr=subprocess.DEVNULL, text=True, bufsize=1)
+            if self.process is not None and self.process.poll() is not None:
+                self.end(self.process)
+                self.process = None
+            if self.process is None:
+                self.process = self.start()
             process = self.process
-            assert process.stdin is not None and process.stdout is not None
             try:
-                process.stdin.write(json.dumps({"argv": argv, "env": overrides}) + "\n")
-                process.stdin.flush()
-            except (BrokenPipeError, OSError):
+                result = self.exchange(process, argv, overrides, timeout)
+            except subprocess.TimeoutExpired:
+                self.end(process)
                 self.process = None
-                return subprocess.CompletedProcess(argv, 70, "", f"the driver process ended before {argv[0]}")
-            ready, _, _ = select.select([process.stdout], [], [], timeout)
-            if not ready:
-                process.kill()
-                process.wait(10)
+                raise
+            if result.returncode == 70:
+                self.end(process)
                 self.process = None
-                raise subprocess.TimeoutExpired(["axdrive", *argv], timeout)
-            line = process.stdout.readline()
-            if not line:
+            elif result.returncode == 5 and f"AXError {AX_API_DISABLED}" in result.stderr:
+                # macOS refused this process Accessibility, and a refusal can stay with a process for its life: end it, so
+                # the runner's next try (it asks again on status 5) goes to a process of its own.
+                self.end(process)
                 self.process = None
-                return subprocess.CompletedProcess(argv, 70, "", f"the driver process ended during {argv[0]}")
-            answer = json.loads(line)
-            return subprocess.CompletedProcess(argv, int(answer["status"]), answer.get("out", ""), answer.get("err", ""))
+            return result
+
+    def start(self) -> subprocess.Popen:
+        """A driver process that macOS trusts for Accessibility: one that answers "trusted" with no is ended and another
+        started, up to DRIVER_STARTS times (at 8 rows at once a process was refused at its start and stayed refused).
+        The last one is kept whatever it answers, so a shell that may not use Accessibility is told so."""
+        process: Optional[subprocess.Popen] = None
+        for attempt in range(DRIVER_STARTS):
+            if process is not None:
+                self.end(process)
+                time.sleep(0.5)
+            process = subprocess.Popen([str(AXDRIVE), "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                       stderr=subprocess.DEVNULL, text=True, bufsize=1)
+            try:
+                answer = self.exchange(process, ["trusted"], {}, 30)
+            except subprocess.TimeoutExpired:
+                continue
+            if answer.returncode == 0 and answer.stdout.strip() == "yes":
+                return process
+        assert process is not None
+        if process.poll() is not None:
+            self.end(process)
+            process = subprocess.Popen([str(AXDRIVE), "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                       stderr=subprocess.DEVNULL, text=True, bufsize=1)
+        return process
+
+    @staticmethod
+    def exchange(process: subprocess.Popen, argv: List[str], overrides: Dict[str, str],
+                 timeout: float) -> subprocess.CompletedProcess:
+        """Sends one request to `process` and reads its answer; status 70 when the process is gone. A call that outlasts
+        `timeout` raises subprocess.TimeoutExpired."""
+        assert process.stdin is not None and process.stdout is not None
+        try:
+            process.stdin.write(json.dumps({"argv": argv, "env": overrides}) + "\n")
+            process.stdin.flush()
+        except (BrokenPipeError, OSError):
+            return subprocess.CompletedProcess(argv, 70, "", f"the driver process ended before {argv[0]}")
+        ready, _, _ = select.select([process.stdout], [], [], timeout)
+        if not ready:
+            raise subprocess.TimeoutExpired(["axdrive", *argv], timeout)
+        line = process.stdout.readline()
+        if not line:
+            return subprocess.CompletedProcess(argv, 70, "", f"the driver process ended during {argv[0]}")
+        answer = json.loads(line)
+        return subprocess.CompletedProcess(argv, int(answer["status"]), answer.get("out", ""), answer.get("err", ""))
+
+    @staticmethod
+    def end(process: subprocess.Popen) -> None:
+        """Ends `process` through its Popen: its input closed, then kill() if it has not ended within 5 s; its pipes are
+        closed."""
+        try:
+            if process.stdin is not None:
+                process.stdin.close()
+            process.wait(5)
+        except (OSError, subprocess.TimeoutExpired):
+            process.kill()
+            process.wait(10)
+        if process.stdout is not None:
+            process.stdout.close()
 
     def stop(self) -> None:
         with self.lock:
             process, self.process = self.process, None
-        if process is None:
-            return
-        try:
-            if process.stdin is not None:
-                process.stdin.close()
-            process.wait(10)
-        except (OSError, subprocess.TimeoutExpired):
-            process.kill()
-            process.wait(10)
+        if process is not None:
+            self.end(process)
 
+
+# How many driver processes a start tries before it keeps one that macOS does not trust (`DriverServer.start`).
+DRIVER_STARTS = 5
+# kAXErrorAPIDisabled: macOS refused the process Accessibility.
+AX_API_DISABLED = -25211
 
 DRIVER = DriverServer()
 atexit.register(DRIVER.stop)
@@ -2539,10 +2593,16 @@ class LogWatch:
 # MARK: Rows
 
 
+# The debug-only facility a row may need: fault injection (`FABRIC_CRASH_POINTS`, CrashPoint.swift), which `#if DEBUG`
+# leaves out of a release build, so a row that needs it cannot run on a `--configuration release` copy.
+FAULT_INJECTION = "fault injection (FABRIC_CRASH_POINTS), which only a debug build compiles in"
+
+
 class RowSpec:
     def __init__(self, row_id: str, title: str, body: Callable[[Row], None], notifications: bool, unlocked: bool,
-                 frames: str = "timer", pixels: bool = False, measures: bool = False):
+                 frames: str = "timer", pixels: bool = False, measures: bool = False, debug_only: str = ""):
         self.frames = frames
+        self.debug_only = debug_only
         self.pixels = pixels
         self.measures = measures or row_id in MEASUREMENT_ROWS
         self.id = row_id
@@ -2561,7 +2621,7 @@ MEASUREMENT_ROWS = ("I1", "I4", "I5")
 
 def row(row_id: str, title: str, notifications: bool = False, unlocked: bool = False,
         frames: str = "timer", pixels: bool = False,
-        measures: bool = False) -> Callable[[Callable[[Row], None]], Callable[[Row], None]]:
+        measures: bool = False, debug_only: str = "") -> Callable[[Callable[[Row], None]], Callable[[Row], None]]:
     """Declares an automated row: `body(t)` raises `Fail` with the evidence when the app does not do it.
     `notifications`: it needs real notification permission (the notification test identity, one run at a time).
     `unlocked`: it needs pixels on a lit screen or something macOS refuses while the screen is locked, which includes
@@ -2571,7 +2631,10 @@ def row(row_id: str, title: str, notifications: bool = False, unlocked: bool = F
     `pixels`: it needs something a locked screen cannot give whichever driver runs it (pixels on a lit screen, a
     window the window server lists, another process's window); the runner always skips it while the screen is locked.
     `frames`: "timer" (the default) gives the windows a timer frame source, so they update hidden or covered; "display"
-    keeps the real display link, for the few rows that prove the display path."""
+    keeps the real display link, for the few rows that prove the display path.
+    `debug_only`: the debug-only facility the row needs (`FAULT_INJECTION`); on a `--configuration release` copy the
+    runner does not run it and counts it as not applicable, with this reason. rowcheck.py refuses a rows file whose row
+    names such a facility without declaring it."""
 
     def register(body: Callable[[Row], None]) -> Callable[[Row], None]:
         if row_id in ROWS:
@@ -2580,7 +2643,7 @@ def row(row_id: str, title: str, notifications: bool = False, unlocked: bool = F
             raise SetupError(f"row {row_id} is declared {where}. If one of them is not yours, it is {STALE_HINT}")
         if frames not in FRAME_SOURCES:
             raise SetupError(f"row {row_id}: frames must be one of {', '.join(FRAME_SOURCES)}, not {frames!r}")
-        ROWS[row_id] = RowSpec(row_id, title, body, notifications, unlocked, frames, pixels, measures)
+        ROWS[row_id] = RowSpec(row_id, title, body, notifications, unlocked, frames, pixels, measures, debug_only)
         return body
 
     return register

@@ -128,7 +128,7 @@ extension MainWindowController {
         switch parts.presentation {
         case .onScreen:
             if let window, window.isVisible {
-                window.beginSheet(quit.window, completionHandler: nil)
+                quit.window.begin(on: window)
             } else {
                 // Shown centred on the display the run asks for before the session starts, so AppKit never shows it on
                 // another display first.
