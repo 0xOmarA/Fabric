@@ -18,11 +18,18 @@ struct HandoverCryptoSystemTests {
     /// of nio's device in its whole life, and nio, syncing once after the rig settled, decrypts the message (read from
     /// what that sync gave it, so a message that never came fails at once instead of waiting). nio's next room key, over the same Olm session, reaches the app,
     /// which decrypts the message under it (BB-A7 across processes).
-    @Test func agentReceivedOlmSessionUsedByAppAfterHandover() async throws {
+    ///
+    /// With `firstUpload` failing, the server answers the agent's first key upload with a 500 (as a request the
+    /// server refused to connect under load reaches the agent through its listener): the agent retries it after its
+    /// back-off, so bob may look the user up only once the server lists the device's keys (`sharedRoom`), or he shares
+    /// his first room key with no device of the user and the agent never reads his message.
+    @Test(arguments: [FirstKeyUpload.answered, .failsOnce])
+    func agentReceivedOlmSessionUsedByAppAfterHandover(firstUpload: FirstKeyUpload) async throws {
         try await ProcessRig.with { rig in
             try await HandoverCryptoPeer.with(in: rig) { bob in
                 // Arrange
                 let agent = try await rig.launch(.agent)
+                try await firstUpload.arm(at: agent.listener)
                 let account = try await rig.signIn("inbound", through: agent)
                 let first = try await agent.waitForOwning(account.key)
                 try await rig.settle()
@@ -55,6 +62,30 @@ struct HandoverCryptoSystemTests {
     }
 }
 
+/// What the server does with an owner's first `POST /keys/upload`.
+enum FirstKeyUpload: String, Sendable, CaseIterable, CustomTestStringConvertible {
+    /// It answers it.
+    case answered
+    /// The listener answers it 500 without forwarding it, once; the owner's retry reaches the server.
+    case failsOnce
+
+    /// The path of a key upload.
+    static let path = "/_matrix/client/v3/keys/upload"
+
+    var testDescription: String {
+        rawValue
+    }
+
+    /// Arms the failure, if any, at `listener` before the owner signs in.
+    func arm(at listener: FaultProxy) async throws {
+        guard case .failsOnce = self else {
+            return
+        }
+        let failure = ReplacementResponse(status: 500, body: .text("500 Internal Server Error"), contentType: "text/plain")
+        try await listener.addRule(.exactPath(Self.path, method: .post), .replace(failure, forward: .never), times: 1)
+    }
+}
+
 /// Bob, the nio peer of `HandoverCryptoSystemTests`, on the rig's tenant: he talks to the server directly, outside the
 /// rig's listeners, and runs the EI extensions (`ext_ei_rotate`).
 enum HandoverCryptoPeer {
@@ -79,8 +110,11 @@ enum HandoverCryptoPeer {
 
 extension ProcessRig {
     /// An encrypted room `peer` creates with `account`'s user invited, which the user joins directly at the server; the
-    /// peer then syncs once, so it knows the member and the device keys the rig's settled owner published.
+    /// peer then syncs once, so it knows the member and its device. The room is made only once the server lists the
+    /// device's keys (`deviceKeysPublished`): a peer that looks the user up before then records no device, shares its
+    /// room keys with none and is not told again before it sends, so the account could never read its first message.
     func sharedRoom(_ account: SystemAccount, with peer: NioPeer) async throws -> RoomId {
+        try await deviceKeysPublished(of: account)
         let room = try await peer.createRoom(name: "Shared", encryption: .encrypted, invite: [account.user.userID])
         _ = try await tenant.request(RawAdminRequest(method: .post, path: "/_matrix/client/v3/join/\(room.rawValue)", body: [:]), as: account.user)
             .requiring(status: 200..<300, path: "join")
@@ -88,22 +122,63 @@ extension ProcessRig {
         return room
     }
 
-    /// `event`'s state in `account`'s store once `host` placed it, read through `host`. Event-driven, with no deadline:
-    /// each round settles the rig and reads the store; while the event is not placed, it waits for the long poll `host`
-    /// has parked at its listener to finish, which on the listener's virtual clock only news from the server does (the
-    /// peer's to-device room key or its message). The server answers that poll in its own time, so the answer can come
-    /// between a round's settle and its reads: the host then has no poll parked while it applies the batch, and the next
-    /// round's settle waits for that batch. A round that finds no poll parked and no sync finished since the last such
-    /// round fails, since the host has stopped syncing. The peer sends the room key before the message, so once the
-    /// message is placed the key has come too and the body read in that round is final.
+    /// Returns once the server lists the device keys of `account`'s device (`POST /keys/query`, asked at the server as
+    /// the account): what a peer must find before it can share a room key with the device. The owner publishes them
+    /// after its identity gate, which a settle waits for; a request of that chain the server failed (one it refused to
+    /// connect, under load) is retried after the intent back-off on the owner's clock, which only the rig moves. So each
+    /// round settles and, while the keys are not listed, moves the rig's clocks by a second, up to the back-off's cap
+    /// (`keyUploadRetryCap`), past which the owner has stopped trying and the wait fails.
+    func deviceKeysPublished(of account: SystemAccount) async throws {
+        var moved = Duration.zero
+        while true {
+            try await settle()
+            if try await serverLists(account) {
+                return
+            }
+            try #require(moved < Self.keyUploadRetryCap, "the server lists no keys of \(account.user.deviceID.rawValue) after \(moved) of the rig's clocks")
+            try await advance(by: .seconds(1))
+            moved += .seconds(1)
+        }
+    }
+
+    /// The longest back-off of a key upload (`RetryProfile.mustSucceed`'s cap) plus one second.
+    static var keyUploadRetryCap: Duration {
+        .seconds(301)
+    }
+
+    /// Whether the server's `POST /keys/query` lists the device keys of `account`'s device.
+    private func serverLists(_ account: SystemAccount) async throws -> Bool {
+        let user = account.user.userID.rawValue
+        let response = try await tenant.request(
+            RawAdminRequest(method: .post, path: "/_matrix/client/v3/keys/query", body: ["device_keys": .object(JSONObject(members: [JSONObject.Member(key: JSONKey(user), value: .array([]))]))]),
+            as: account.user
+        ).requiring(status: 200..<300, path: "keys/query")
+        let document = try response.document()
+        return (try? document.root.member("device_keys").member(JSONKey(user)).member(JSONKey(account.user.deviceID.rawValue))) != nil
+    }
+
+    /// `event`'s state in `account`'s store once `host` placed it, read through `host` (`awaitStore`). The body read in
+    /// that round is whatever the store holds then: a message placed before its room key reads `nil`.
     func applied(_ event: EventId, account: SystemAccount, through host: ProcessRigHost) async throws -> EventState {
+        try await awaitStore(through: host, "the placement of \(event.rawValue)") {
+            try await host.eventStates([event], account: account.key).first.flatMap { $0.placements >= 1 ? $0 : nil }
+        }
+    }
+
+    /// The first value `read` returns from `host`'s store. Event-driven, with no deadline: each round settles the rig
+    /// and reads; while `read` returns `nil`, it waits for the long poll `host` has parked at its listener to finish,
+    /// which on the listener's virtual clock only news from the server does (a peer's to-device message or room
+    /// event). The server answers that poll in its own time, so the answer can come between a round's settle and its
+    /// read: the host then has no poll parked while it applies the batch, and the next round's settle waits for that
+    /// batch. A round that finds no poll parked and no sync finished since the last such round fails, naming `what`,
+    /// since the host has stopped syncing and what it waits for will not come.
+    func awaitStore<Value>(through host: ProcessRigHost, _ what: String, _ read: () async throws -> Value?) async throws -> Value {
         var lastFinished: Int?
         while true {
             try await settle()
             let syncs = try await host.listener.log().filter { $0.path == SystemSync.path }
-            let state = try await host.eventStates([event], account: account.key).first
-            if let state, state.placements >= 1 {
-                return state
+            if let value = try await read() {
+                return value
             }
             if let poll = syncs.first(where: { $0.progress == .inFlight }) {
                 _ = try await host.listener.finishedLog(since: poll.index) { $0.index == poll.index }
@@ -112,7 +187,7 @@ extension ProcessRig {
             let newest = syncs.last?.index
             try #require(
                 newest != nil && newest != lastFinished,
-                "\(host.name) has no long poll parked at its listener and finished no sync since the last round")
+                "\(host.name) has no long poll parked at its listener and finished no sync since the last round, waiting for \(what)")
             lastFinished = newest
         }
     }
