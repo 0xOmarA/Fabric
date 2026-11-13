@@ -98,7 +98,8 @@ enum SessionStanding: Sendable {
     case ended(SessionEnd)
 }
 
-/// The last generation a refused request led this refresher to commit, until a proactive refresh replaces it.
+/// The last generation a refused request led this refresher to commit, until a request with it is accepted or a
+/// proactive refresh replaces it.
 enum ReactiveRefresh: Sendable, Equatable {
     /// None: the stored pair came from a sign-in, a proactive refresh or another owner.
     case none

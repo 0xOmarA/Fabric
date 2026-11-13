@@ -120,6 +120,14 @@ package actor CredentialStore: CredentialSource {
         return true
     }
 
+    /// The owner's refresher learns that the token a refusal led to was accepted (`CredentialSource`).
+    package func resentTokenAccepted(_ account: AccountKey, generation: CredentialGeneration) async {
+        guard case .owner(let refresher) = attached[account]?.route else {
+            return
+        }
+        await refresher.accepted(generation)
+    }
+
     /// What follows `rejection`, before it is kept.
     private func recovery(after rejection: TokenRejection) async -> CredentialRecovery {
         switch await signInState(of: rejection.account) {
@@ -271,6 +279,13 @@ package enum RefreshRoute: Sendable {
 package protocol CredentialRefreshing: Sendable {
     /// Re-reads, refreshes once if still needed, commits the new pair and says what the caller does next.
     func refresh(after rejection: TokenRejection) async -> CredentialRecovery
+    /// A request resent with `generation` after a rejection was accepted.
+    func accepted(_ generation: CredentialGeneration) async
+}
+
+extension CredentialRefreshing {
+    /// A refresher that keeps no refusal history takes nothing from an accepted resend.
+    package func accepted(_ generation: CredentialGeneration) async {}
 }
 
 /// A non-owner's way to ask the owner for a refresh (submits the `refreshCredentials` command, EI 1.10).

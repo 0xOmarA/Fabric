@@ -110,10 +110,12 @@ package actor TokenRefresher {
     /// without a refresh token, and a soft rejection of the stored generation is remembered, so a refresh token
     /// refused afterwards ends the session softly (see `softSignal`).
     ///
-    /// A server that refuses the token a refusal just led to, while that token's lifetime has not ended, refuses every
-    /// fresh token (a proxy that strips the credentials, a server that dropped the device): refreshing again would loop
-    /// through refused requests and refreshes. The coordinator has resent the request once with that token by then, so
-    /// the session ends softly instead (`softLoggedOut`, the same-device sign-in that keeps the device and its keys).
+    /// A server that refuses the token a refusal just led to, before any request with it was accepted and while its
+    /// lifetime has not ended, refuses every fresh token (a proxy that strips the credentials, a server that dropped the
+    /// device): refreshing again would loop through refused requests and refreshes. The coordinator has resent the
+    /// request once with that token by then, so the session ends softly instead (`softLoggedOut`, the same-device
+    /// sign-in that keeps the device and its keys). Once a resend with it was accepted (`accepted(_:)`), a rejection is
+    /// an expiry and is refreshed.
     package func refresh(after rejected: CredentialGeneration, reported: SoftLogout = .hard) async -> RefreshOutcome {
         if known.generation > rejected {
             return .refreshed(known.generation)
@@ -130,6 +132,14 @@ package actor TokenRefresher {
             reactive = .committed(generation)
         }
         return outcome
+    }
+
+    /// A request with `generation` was accepted after a resend: if a refusal led to it, a later rejection is an
+    /// expiry and is refreshed as any other.
+    func refusalLedTokenAccepted(_ generation: CredentialGeneration) {
+        if case .committed(let reactiveGeneration) = reactive, reactiveGeneration == generation {
+            reactive = .none
+        }
     }
 
     /// Whether `phase` says the token's lifetime is over.
@@ -385,5 +395,10 @@ extension TokenRefresher: CredentialRefreshing {
     /// Refreshes after `rejection` and tells the coordinator what to do with the rejected request.
     package nonisolated func refresh(after rejection: TokenRejection) async -> CredentialRecovery {
         await refresh(after: rejection.generation, reported: rejection.softLogout).recovery
+    }
+
+    /// A request resent with `generation` after a rejection was accepted (`refusalLedTokenAccepted(_:)`).
+    package nonisolated func accepted(_ generation: CredentialGeneration) async {
+        await refusalLedTokenAccepted(generation)
     }
 }

@@ -186,9 +186,10 @@ private enum EstimateNotice {
             Log.crypto.notice("the homeserver's answers carry no readable Date header; this Mac's clock stands in for the server's time")
         case .standInEnded:
             Log.crypto.notice("a homeserver answer carried a readable Date header; the server's clock replaces this Mac's")
-        case .farOffBy(let minutes, let serverAhead):
-            Log.crypto.notice(
-                "the homeserver's clock is \(minutes, privacy: .public) min \(serverAhead ? "ahead of" : "behind", privacy: .public) this Mac's; the server's is used")
+        case .farOffBy(let minutes, serverAhead: true):
+            Log.crypto.notice("the homeserver's clock is \(minutes, privacy: .public) min ahead of this Mac's; the server's is used")
+        case .farOffBy(let minutes, serverAhead: false):
+            Log.crypto.notice("the homeserver's clock is \(minutes, privacy: .public) min behind this Mac's; the server's is used")
         }
     }
 }

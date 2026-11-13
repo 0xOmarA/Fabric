@@ -91,6 +91,11 @@ extension RequestCoordinator: RequestSender {
             record(verdict, of: request, on: origin, wire: wire)
             switch verdict {
             case .success(let response):
+                if case .resentWithNewerToken = credentialAttempt, case .account(let account) = request.scope,
+                    case .token(let generation) = authorization.used
+                {
+                    await configuration.credentials.resentTokenAccepted(account, generation: generation)
+                }
                 return SuccessAnswer(response: response, trace: wire.trace, duty: wire.duty)
             case .failure(.authentication(.tokenRejected(let generation, let softLogout))):
                 guard case .account(let account) = request.scope else {

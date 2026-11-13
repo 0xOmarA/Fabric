@@ -417,6 +417,11 @@ struct RejectionCountingCredentials: CredentialSource {
         return await base.tokenRejected(rejection)
     }
 
+    /// Tells the store that a resent request was accepted.
+    func resentTokenAccepted(_ account: AccountKey, generation: CredentialGeneration) async {
+        await base.resentTokenAccepted(account, generation: generation)
+    }
+
     /// The store's generation changes.
     func generationChanges(_ account: AccountKey) -> TrackedStream<CredentialGeneration> {
         base.generationChanges(account)

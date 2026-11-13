@@ -102,6 +102,10 @@ package protocol CredentialSource: Sendable {
     /// Reports a rejected token and returns what to do about it: the owner re-reads and refreshes once, a
     /// reader waits for the owner.
     func tokenRejected(_ rejection: TokenRejection) async -> CredentialRecovery
+    /// Reports that a request resent with the newer token after a rejection was accepted with `generation`
+    /// (EI 1.10): the token a refusal led to works, so a later rejection of it is an expiry, not a server that
+    /// refuses every fresh token.
+    func resentTokenAccepted(_ account: AccountKey, generation: CredentialGeneration) async
     /// The generations of the account's credentials as they change, so a request waiting for a token (or
     /// for the owner's refresh) resumes on the change.
     ///
@@ -118,4 +122,9 @@ package protocol CredentialSource: Sendable {
     /// The stream is a `TrackedStream` (backbone 3.7, CR-W13-19), so a request parked on it is idle to a manual clock
     /// and the announcement that wakes it counts it busy first.
     func generationChanges(_ account: AccountKey) -> TrackedStream<CredentialGeneration>
+}
+
+extension CredentialSource {
+    /// A source that keeps no refusal history takes nothing from an accepted resend.
+    package func resentTokenAccepted(_ account: AccountKey, generation: CredentialGeneration) async {}
 }
