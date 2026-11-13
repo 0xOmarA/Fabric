@@ -7,16 +7,19 @@ import Testing
 /// `scripts/test-target.sh`); this keeps both tables complete.
 struct TestTargetProductsTests {
     /// The executables each test target's sources start: FabricHost wherever they use `HostExecutable` or
-    /// `FABRIC_HOST_BIN`, and every product they find beside their own test bundle
-    /// (`Bundle(for:).bundleURL.deletingLastPathComponent()` followed by `.appending(path: "<Product>"`).
+    /// `FABRIC_HOST_BIN`, and every product they find beside their own test bundle or another product
+    /// (`Bundle(for:).bundleURL.deletingLastPathComponent()`, `HostExecutable.url().deletingLastPathComponent()` or a
+    /// folder named `buildProducts`, followed by `.appending(path: "<Product>"`). The platform checks' folder is
+    /// `Tests/Platform`, their target `FabricPlatformChecks`.
     static func started() throws -> [String: Set<String>] {
         let tests = Tooling.repositoryRoot.appending(path: "Tests", directoryHint: .isDirectory)
-        let beside = /bundleURL\.deletingLastPathComponent\(\)\s*\.appending\(path: "([A-Za-z]+)"/
+        let beside = /(?:bundleURL\.deletingLastPathComponent\(\)|\.url\(\)\.deletingLastPathComponent\(\)|buildProducts)\s*\.appending\(path: "([A-Za-z]+)"/
         var started: [String: Set<String>] = [:]
         let targets = try FileManager.default.contentsOfDirectory(atPath: tests.path(percentEncoded: false))
-            .filter { $0.hasPrefix("Fabric") && $0.hasSuffix("Tests") && $0 != "FabricToolingTests" }
-        for target in targets {
-            let folder = tests.appending(path: target, directoryHint: .isDirectory)
+            .filter { ($0.hasPrefix("Fabric") && $0.hasSuffix("Tests") && $0 != "FabricToolingTests") || $0 == "Platform" }
+        for name in targets {
+            let target = name == "Platform" ? "FabricPlatformChecks" : name
+            let folder = tests.appending(path: name, directoryHint: .isDirectory)
             let files = FileManager.default.enumerator(at: folder, includingPropertiesForKeys: nil)?
                 .compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" } ?? []
             for file in files {
@@ -41,7 +44,9 @@ struct TestTargetProductsTests {
     }
 
     /// Each executable a target's tests start is in both runners' tables for that target, the bridge of the relay
-    /// tests and FabricHost of the capability tests among them.
+    /// tests, FabricHost of the capability tests, the app the system tests start beside the host and the app the
+    /// platform checks start among them (their role dispatch checks run without the platform suite's opt-in, so a run
+    /// of that target alone starts whatever app the build folder holds).
     @Test(arguments: ["test.sh", "test-target.sh"])
     func everyStartedExecutableIsBuiltWithItsTarget(script: String) throws {
         // Arrange
@@ -54,6 +59,8 @@ struct TestTargetProductsTests {
         // Assert
         #expect(started["FabricMCPRelayTests"]?.contains("FabricMCPBridge") == true)
         #expect(started["FabricCapabilityTests"]?.contains("FabricHost") == true)
+        #expect(started["FabricSystemTests"]?.contains("Fabric") == true)
+        #expect(started["FabricPlatformChecks"]?.contains("Fabric") == true)
         #expect(missing.sorted() == [], "\(script) does not build \(missing.sorted())")
     }
 
