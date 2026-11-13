@@ -38,10 +38,10 @@ nonisolated package enum ListPaneCollapse: Sendable, Hashable {
 ///
 /// The list pane is 260 pt by default in the Home list and 380 pt in the DMs view, as Slack's DMs list is about half as
 /// wide again as its Home sidebar (sidebar/008 and 009); each view keeps the width it was last dragged to. Either is
-/// 200 to 420 pt by dragging; a drag ending below 200 pt snaps to the 56 pt
-/// icon-only list, and a drag of the icon-only list ending above 128 pt snaps to 200 pt. NSSplitViewController has no
-/// implementation of `splitView(_:constrainSplitPosition:ofSubviewAt:)` or `splitView(_:effectiveRect:forDrawnRect:
-/// ofDividerAt:)` at run time (P6, 4.2), so the overrides never call `super`. Below 1100 pt of window width, opening
+/// 200 to 420 pt: as Slack's sidebar, the pane stops at 200 pt however far a drag goes, and a window resize that
+/// cannot keep it at 200 pt collapses it rather than squeezing its rows (`canCollapseFromWindowResize`).
+/// NSSplitViewController has no implementation of `splitView(_:constrainSplitPosition:ofSubviewAt:)` or
+/// `splitView(_:effectiveRect:forDrawnRect:ofDividerAt:)` at run time (P6, 4.2), so the overrides never call `super`. Below 1100 pt of window width, opening
 /// the right card collapses the list pane so the conversation card keeps 400 pt; closing the card brings the pane back
 /// only when the shell collapsed it.
 ///
@@ -59,8 +59,6 @@ package final class MainSplitViewController: NSSplitViewController {
     package let conversationItem: NSSplitViewItem
     /// The right card's item, collapsed until a thread or a profile opens.
     package let rightCardItem: NSSplitViewItem
-    /// Snaps to and from the icon-only list, for checks.
-    package private(set) var snaps = 0
     /// Who collapsed the list pane.
     package private(set) var listCollapse = ListPaneCollapse.shown
     /// The list pane's width when search's results took its place, which the toolbar's field keeps its place by.
@@ -80,14 +78,10 @@ package final class MainSplitViewController: NSSplitViewController {
     package static let listWidth = MetricToken.listWidth.numbers[0]
     /// The list pane's default width in the DMs view.
     package static let directMessagesListWidth = MetricToken.listWidth.numbers[4]
-    /// The narrowest a drag leaves the list pane before it snaps to the icon-only list.
+    /// The narrowest the list pane can be, Slack's sidebar minimum: a drag stops here.
     package static let listMinimum = MetricToken.listWidth.numbers[1]
     /// The widest the list pane can be dragged.
     package static let listMaximum = MetricToken.listWidth.numbers[2]
-    /// The icon-only list's width.
-    package static let iconOnlyWidth = MetricToken.listWidth.numbers[3]
-    /// A drag of the icon-only list that ends above this snaps to `listMinimum`.
-    package static let iconOnlyRelease: CGFloat = 128
     /// The narrowest the conversation card can be.
     package static let contentMinimum = FabricMetric[.contentMinimum]
     /// The right card's default width.
@@ -107,7 +101,7 @@ package final class MainSplitViewController: NSSplitViewController {
         super.init(nibName: nil, bundle: nil)
         splitView = ShellSplitView()
         splitView.isVertical = true
-        listItem.minimumThickness = Self.iconOnlyWidth
+        listItem.minimumThickness = Self.listMinimum
         listItem.maximumThickness = Self.listMaximum
         listItem.preferredThicknessFraction = NSSplitViewItem.unspecifiedDimension
         listItem.canCollapse = true
@@ -165,17 +159,13 @@ package final class MainSplitViewController: NSSplitViewController {
         layoutChanged()
     }
 
-    /// The icon-only snap of 3.3.3 for the list pane's divider; every other position is the one proposed (the items'
+    /// The list pane's divider stops at the pane's limits (3.3.3); every other position is the one proposed (the items'
     /// own limits apply after this).
     override package func splitView(_ splitView: NSSplitView, constrainSplitPosition proposedPosition: CGFloat, ofSubviewAt dividerIndex: Int) -> CGFloat {
         guard dividerIndex == 0, !listItem.isCollapsed else {
             return proposedPosition
         }
-        let snapped = Self.snappedListWidth(proposedPosition, from: listItem.viewController.view.frame.width)
-        if snapped != proposedPosition {
-            snaps += 1
-        }
-        return snapped
+        return Self.constrainedListWidth(proposedPosition)
     }
 
     /// The drag area: 8 pt centred on each divider, over the gutter.
@@ -185,13 +175,10 @@ package final class MainSplitViewController: NSSplitViewController {
         drawnRect.insetBy(dx: -Self.dragReach, dy: 0)
     }
 
-    /// Where a drag of the list pane's divider to `proposed` ends, from a pane `current` wide: below 200 pt it snaps to
-    /// the 56 pt icon-only list; from the icon-only list, a drag ending above 128 pt snaps to 200 pt.
-    package static func snappedListWidth(_ proposed: CGFloat, from current: CGFloat) -> CGFloat {
-        if current <= iconOnlyWidth {
-            return proposed > iconOnlyRelease ? max(proposed, listMinimum) : iconOnlyWidth
-        }
-        return proposed < listMinimum ? iconOnlyWidth : proposed
+    /// Where a drag of the list pane's divider to `proposed` ends: within 200 to 420 pt, as Slack's sidebar stops at its
+    /// minimum.
+    package static func constrainedListWidth(_ proposed: CGFloat) -> CGFloat {
+        min(max(proposed, listMinimum), listMaximum)
     }
 
     /// Opens or closes the right card. Opening it in a window narrower than 1100 pt collapses the list pane first, so
@@ -224,12 +211,12 @@ package final class MainSplitViewController: NSSplitViewController {
         }
         if !listItem.isCollapsed {
             let current = listItem.viewController.view.frame.width
-            if current > Self.iconOnlyWidth {
+            if current > 0 {
                 listWidths[listView] = current
             }
         }
         listView = view
-        guard !listItem.isCollapsed, listItem.viewController.view.frame.width > Self.iconOnlyWidth, let width = listWidths[view] else {
+        guard !listItem.isCollapsed, listItem.viewController.view.frame.width > 0, let width = listWidths[view] else {
             return
         }
         splitView.layoutSubtreeIfNeeded()
