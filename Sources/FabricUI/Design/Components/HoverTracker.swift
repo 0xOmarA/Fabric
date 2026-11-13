@@ -19,6 +19,21 @@ package import FabricRuntime
 /// Each change of the answer is traced in the `hover` log category (`HoverTrace`): the container's kind, the element's
 /// kind, what the window's hit test returned (a class name) and whether the window is key, never anything of the
 /// content, at most a few lines a second.
+///
+/// Putting a container on the tracker (the room list, `RoomListViewController`, is the worked example):
+/// 1. Hold one `HoverTracker<Element>(container: kind, clock: environment.clock)`, `Element` the container's row
+///    identity (stable across reloads, never an index), adding a case to `HoverContainerKind` (and `HoverElementKind`).
+/// 2. As the view is built, set `element` (the one element the layout puts under a window point; nil where
+///    `windowHit(at:)` lands outside the container's scroll view, so a scrim, card or capsule over it takes the hover),
+///    `elementKind`, and `changed` (show the look, and the pointing hand where a click acts, on the element's loaded
+///    view and drop it on every other); give each view the look for `current` as it is configured or reused.
+/// 3. Call `install(on:)` with the container view (its scroll view) from `viewDidLayout` or `updateTrackingAreas`;
+///    call `recompute(.scroll)` when the clip view's bounds change and `recompute(.layout)` after every reload, update
+///    or relayout; remove every per-row or per-control tracking area the container's views had.
+/// 4. Test with no model of AppKit: set `tracker.pointerSource = { point }` and call `recompute(.move)` as the pointer
+///    moves (and `.exit` as it leaves); after moves, scrolls and reloads, assert that at most one element shows the look
+///    and that it is the one under the pointer, none under an overlay (`SidebarHoverTests` shows each).
+/// 5. Each change is traced in the `hover` log category on its own; nothing more to add.
 @MainActor
 package final class HoverTracker<Element: Hashable> {
     /// The element hovered now, or nil.
