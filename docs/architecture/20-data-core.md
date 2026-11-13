@@ -79,7 +79,7 @@ means `.tools/src/tuwunel` at v1.9.3.
 | # | Fact | How verified | Consequence |
 |---|------|--------------|-------------|
 | D1 | A `/sync` without `since` returns pending to-device events but deletes none; tuwunel deletes to-device rows only for `count <= since` of the request (`remove_to_device_events(user, device, since)`). A later no-`since` request returns the same events again. | `tuwunel/probe.py` steps 1-2; source `api/client/sync/v3.rs` | Room snapshot chunks fetched with `/sync` without `since` acknowledge nothing (6.5). Only a request carrying `since` acknowledges. |
-| D2 | `filter.room.rooms = [R]` restricts every room section of an initial sync to R; `rooms = []` returns no rooms; to-device, account data and device lists are not room-filtered. | `probe.py` 1-2; source `filter.room.matches` on join, leave, invite, knock | Bootstrap fetches rooms in chunks of a known room list (6.5). |
+| D2 | `filter.room.rooms = [R]` restricts every room section of an initial sync to R; `rooms = []` returns no rooms; to-device, account data and device lists are not room-filtered. | `probe.py` 1-2; source `filter.room.matches` on join, leave, invite, knock | A bootstrap chunk of up to 25 rooms names them (6.5). On Synapse the filter restricts the answer, not the work: every joined room is computed first (6.5 "One request, not pages"). |
 | D3 | `use_state_after=true` yields `state_after` and no `state` on tuwunel, also for type-filtered initial syncs. If tuwunel fails to load the after-boundary it silently falls back per room to legacy `state` (`StateAfter::Off`). | `probe.py` 1, 3; source `compute_join_state_changes` | Each room of one response may carry either field; ingestion decides per room (6.6). |
 | D4 | Incremental limited timelines carry `prev_batch` equal to the first event's stream position; `/messages` bounds are exclusive (`pdus_rev(until)` exclusive), so paginating back from `prev_batch` returns only older events (no overlap). | `probe.py` 4-5; source `pdus.rs` | Contiguity at a gap is proven by the spec's token semantics or by overlap, never by `limited` alone (7.3). |
 | D5 | `/messages?dir=b&from=<prev_batch>&to=<since of the gappy sync>` returns exactly the events of the gap (2 events), with an `end`; the follow-up from that `end` with the same `to` returns an empty chunk without `end`. | `probe.py` 5, 5b | Gap closure by "empty chunk, no `end`, `to`-bounded" is observable on tuwunel and is the spec's own recipe (Syncing, `_index.md` 3398-3410). |
@@ -1361,7 +1361,7 @@ is not used.
 | What sliding sync would offer | How Fabric obtains it with classic sync |
 |-------------------------------|------------------------------------------|
 | A room list ordered by server recency before the account is loaded | The skeleton sync (6.5) returns every room's latest event in one small response; the list is ordered from it and then by commit order (10.4). |
-| Windowed, resumable initial load | Room-filtered initial syncs in chunks, each committed with its progress (6.5). |
+| Windowed, resumable initial load | One initial sync for every pending room's snapshot after the skeleton, applied room by room, each room's progress committed (6.5). |
 | Per-room `required_state` and timeline limits | Skeleton state types, chunk filters, and per-room `GET /state`, `/messages`, `/members` reads. |
 | Room subscriptions to make the open room live | The single stream already carries every room; the open room's gap is filled by pagination (7.4). |
 
@@ -1372,6 +1372,38 @@ Why not use it, even for bootstrap:
 | It is a second protocol with its own acknowledging path: the to-device extension deletes to-device rows up to its own `since` (D13). Fabric's guarantee "only the committed `since` acknowledges" would have to cover two token types and sticky per-connection extension state. | C19, C55 (a merely contacted proxy consumed to-device), D13 |
 | Server-side connection state (`pos`, sticky lists, expiry) produced its own family of failures: duplicated responses per `pos`, `M_UNKNOWN_POS` loops, rooms never sent after leave and rejoin, required-state changes ignored. | sync report mode 12, room-list R10, server report mode 11 |
 | It is not part of Matrix v1.19, and Fabric must work with any v1.19 server; the classic path is required anyway, so sliding sync could only be an extra path (Law 18). | REQUIREMENTS 6 |
+
+Measured, for the decision after the finish date (2026-11-13, `SlidingSyncProbeReportTests`, a report suite):
+the first room list costs a Synapse on PostgreSQL this, in server time alone, the classic skeleton being Fabric's own
+`skeleton(.initialLogin)` filter and the sliding page the 60 most recent rooms with the same state types and one
+timeline event (`POST /_matrix/client/unstable/org.matrix.simplified_msc3575/sync`). Each cell is one request on a
+freshly started server, then the median of three on the same server; the Mac was busy with other test runs.
+
+| Account (50 encrypted rooms of 150 members) | Classic skeleton, cold / warm | First sliding page of 60 rooms, cold / warm |
+|---|---|---|
+| 500 rooms | 12.7 s / 5.3 s, 1.37 MB | 1.1 s / 0.27 s, 0.16 MB |
+| 2,000 rooms | 29.7 s / 21.7 s, 5.35 MB | 0.7 s / 0.20 s, 0.16 MB |
+
+The sliding page costs the same at any account size; the skeleton grows with the account, and Fabric's apply of it
+(9 to 22 s from the answer to `initialized` in a debug build for 500 rooms) comes on top. Synapse 1.165 and tuwunel
+1.9.3 both serve the endpoint and advertise `org.matrix.simplified_msc3575` in `/versions`.
+
+What a correct use would take, without the acknowledging problems above: sliding sync for the first sync only. The
+classic stream starts from an initial sync whose filter names no room (`room.rooms = []`, D2), which Synapse answers
+without computing any room, so its `next_batch` is the position the classic stream continues from and the only one
+that acknowledges; no sliding-sync extension is requested, so nothing else ever touches to-device rows (C19, C55,
+D13). The room list comes from one sliding list (`ranges` in pages of the room list's size, `timeline_limit` 1,
+`required_state` the summary types with `m.room.member` as `$LAZY` and `$ME`), each page converted to the same
+`RoomDelta`s a skeleton segment produces and applied with `summaryTypes` coverage, planning each room in
+`bootstrap_plan` in the server's order; the snapshots then come either from today's one classic chunk or from room
+subscriptions with the snapshot's state and timeline, applied by the bootstrap job under the same stream-wins and
+overlap rules, since a sliding answer acknowledges nothing. An opened room may be subscribed first. The app would
+choose it when `/versions` lists `org.matrix.simplified_msc3575`, remember that per server, and fall back to the
+classic skeleton on 404, `M_UNRECOGNIZED` or any refusal; the agent keeps the classic path. Estimate: 6 to 8 days at
+the median for the first sync alone (request and answer types in FabricAPI, the converter to `RoomDelta`, the
+server-order planning, the choice and its fallback, contract tests on both servers), a bad case of 12 to 15 (how
+faithfully tuwunel implements required state and lazy members is unknown); replacing the stream itself, with its
+own position, expiry and extensions, 20 to 30 days and a bad case of 45.
 
 The sync layer's contract (ordered batches, durable position, explicit gaps,
 explicit continuity loss) is protocol-independent in its types
@@ -1392,7 +1424,8 @@ produced by FabricJSON once per spec and cached.
 | `live(.agent)` | agent's acknowledging stream | as `live(.app)` but `"presence":{"types":[]}` and `"ephemeral":{"not_types":["m.typing"]}` (backbone 2.6) |
 | `skeleton(.initialLogin)` | first request of a new store (6.5) | `{"room":{"include_leave":true,"timeline":{"limit":1},"state":{"types":["m.room.create","m.room.name","m.room.avatar","m.room.canonical_alias","m.room.topic","m.room.encryption","m.room.tombstone","m.room.join_rules","m.room.history_visibility","m.room.power_levels","m.room.member","m.space.child","m.space.parent","m.room.server_acl","m.room.policy"],"lazy_load_members":true},"ephemeral":{"types":[]},"account_data":{}},"presence":{"types":[]},"account_data":{}}`; `include_leave` lists left rooms, so the store learns the rooms the list holds after a removal or a ban (6.5, 10.5) |
 | `skeleton(.afterContinuityLoss)` | first request after a continuity loss on an existing store (6.8) | as `skeleton(.initialLogin)` but `"ephemeral":{"types":["m.receipt"]}`, so the user's receipts from the lost window reach the store in the same response and the ledger's reduction suppresses what was read elsewhere (attack R1-B3); the response is applied in segments like any other (backbone 2.2) |
-| `snapshot(rooms)` | bootstrap chunk (6.5) and multi-room repair | `{"room":{"rooms":[...],"timeline":{"limit":20},"state":{"lazy_load_members":true},"ephemeral":{"types":["m.receipt"]},"account_data":{}},"presence":{"types":[]},"account_data":{"types":[]}}` |
+| `snapshot(rooms)` | bootstrap chunk of at most 25 rooms (6.5) and multi-room repair | `{"room":{"rooms":[...],"timeline":{"limit":20},"state":{"lazy_load_members":true},"ephemeral":{"types":["m.receipt"]},"account_data":{}},"presence":{"types":[]},"account_data":{"types":[]}}` |
+| `everyRoomSnapshot` | bootstrap chunk of more than 25 rooms (6.5) | as `snapshot(rooms)` without `rooms`: the server answers every joined room and the job applies only the chunk's (a request line naming hundreds of rooms outgrows what proxies accept) |
 
 No filter restricts timeline or state event types for the acknowledging
 stream, so a filter change can never hide events from the shared position.
@@ -1655,14 +1688,14 @@ App (owner)                                     Server
  │    state_coverage = summaryTypes, bootstrap_plan rows (priority = activity rank);
  │    final segment: position = T0, phase = streaming, lifecycle -> initialized (section 22, row 22.5)
  │ ── live stream continues from T0 in parallel ─────────────────────────────────────────────
- │ bootstrap job (appOnly): for the next pending rooms by priority, up to 25 rooms and 5,000 joined members by the
- │    skeleton's m.joined_member_count hints (a larger room is a chunk of its own):
- │    /sync (no since, filter=snapshot(rooms))           ─▶   (acknowledges nothing, D1)
+ │ bootstrap job (appOnly): one chunk of every pending room, in priority order:
+ │    /sync (no since, filter=snapshot(rooms) for up to 25 rooms, else everyRoomSnapshot)  ─▶   (acknowledges nothing, D1)
  │ ◀─ full state (lazy members), 20 latest events, receipts, room account data
  │ write(.job(bootstrap)) per segment and state part (same applier and SegmentBudget as sync, 6.4): per room,
  │    snapshot apply with the stream-wins rule, timeline merge by overlap only, state_coverage = full,
- │    bootstrap_plan.state = done in the room's final part
- │ ... until no pending rows
+ │    bootstrap_plan.state = done in the room's final part; rooms applied in plan order, rooms the chunk does not hold
+ │    skipped (RoomOrdering.chosen)
+ │ ... until no pending rows (one chunk unless an interruption left rooms pending)
 ```
 
 Rules:
@@ -1673,7 +1706,9 @@ Rules:
 | Only `since` acknowledges | Chunk requests carry no `since`; their `next_batch` is discarded; their to-device, device-list and global account-data sections are ignored (D1). The live stream alone advances the position. | C19, C55 |
 | Stream wins per key | A chunk records the store `commit_seq` when its request was issued (`issuedAt`). At apply, a state key whose `room_state.written_commit > issuedAt` and `source = streamDelta` keeps its value: the stream's value is at least as new, and any later change reaches the stream anyway. Other keys take the snapshot value; non-member keys absent from a complete snapshot are deleted (they no longer exist at the snapshot's time and the stream has not written them since). | C85, C49 |
 | Timeline by overlap only | Chunk timeline events are merged only if they overlap events already in the room's main sequence (7.3 closure by overlap); otherwise they are dropped: events after T0 arrive through the stream and events before the skeleton's latest event are reachable by pagination from the gap the skeleton recorded. | C21, C45 |
-| Resumable and bounded | A chunk's response is applied with the sync applier's segments and state parts (6.4, backbone 2.1), each a transaction under the job budget, with a room's plan row set `done` in its final part; a body above 4 MiB spills to `staging/spill/bootstrap.json` (one chunk in flight; backbone 2.1), deleted after the chunk's last part. A kill, an ownership change (acquisition empties `staging/spill/`) or a missing file re-runs the chunk from `pending` (`inFlight` rows reset to `pending` on job start; re-applied parts are upserts), so the chunk never reads another response's bytes (attack R3-PERFORMANCE-07). Chunks are sized by members as well as rooms, so a chunk of 5,000-member encrypted rooms (tuwunel sends every member of an encrypted room, D6) is never one transaction (attack R2-PERFORMANCE-01). | C82, STARTUP-01 |
+| Resumable and bounded | A chunk's response is applied with the sync applier's segments and state parts (6.4, backbone 2.1), each a transaction under the job budget, with a room's plan row set `done` in its final part; a body above 4 MiB spills to `staging/spill/bootstrap.json` (one chunk in flight; backbone 2.1), deleted after the chunk's last part. A kill, an ownership change (acquisition empties `staging/spill/`) or a missing file re-runs the chunk from `pending` (`inFlight` rows reset to `pending` on job start; re-applied parts are upserts), so the chunk never reads another response's bytes (attack R3-PERFORMANCE-07). The response's size is bounded where it is applied, not by the request: a room of 5,000 members (tuwunel sends every member of an encrypted room, D6) is applied in state parts, never one transaction (attack R2-PERFORMANCE-01). | C82, STARTUP-01 |
+| One request, not pages | The chunk is every pending room. A room-filtered initial sync costs Synapse the whole account whatever rooms it names: its classic `/sync` builds every joined room's timeline and state and only then drops the rooms the filter does not list (Synapse 1.165 `handlers/sync.py`; its access log showed about 2,177 database transactions per 25-room page of a 500-room account, whichever rooms the page named), so pages cost a whole-account sync each and grew with the square of the account. On a server where pages are cheap, one answer costs the app the same to apply, so the request is the same on every server. Measured on a 500-room account with 50 encrypted rooms of 150 members: Synapse's database transactions for the snapshots fell from about 43,500 to 2,600 and its processor time for the first sync from 42 s to 8 s (`SynapseFirstSyncReportTests`). | quadratic first sync on Synapse |
+| An unanswered chunk is asked again unchanged | A chunk the server did not answer in time (the client's first-byte deadline, a connection lost after the request left, a gateway's 504) or that failed for a reason outside it is asked again after the maintenance backoff with the same rooms, filter and `set_presence`, so a server that finished the first computation late can answer from its cache (Synapse keeps a finished `/sync` answer for `sync_response_cache_duration`, two minutes by default); only the client's deadline grows. After four unanswered tries in a row (about half an hour) the job reports `SnapshotStanding.serverSlow`, which the room list's footer words as "<server> is slow to send room details · Fabric will try again later", and stops until the next lease or skeleton; the next applied chunk reports `fetching`. | a slow server never answers in time and the job loops |
 | Notifies exactly what the stream would have | Chunks merge timeline events by overlap only, so a chunk places only events newer than the skeleton's latest event, which are after the room's notification horizon (PN 1.7.3). An event that reached the server after `T0` and that a chunk places before the long poll delivers it is evaluated in the chunk's transaction, by age; the stream's later delivery finds it placed and evaluates nothing. Either order yields exactly one candidate (attack R1-IC-01). | notify-once |
 | Readable before `initialized` | Readers may read an `awaitingFirstSync` store (the lifecycle restricts ownership, not reading, backbone 2.6). Skeleton segments commit whole rooms with their summaries, ordered by activity rank (below), so ES's room list renders each committed segment, most active first, with a "Loading rooms" state until the store is `initialized` (ES 1.4.3). The first segment commits only after the server has computed the whole skeleton and Fabric has downloaded and indexed it (the reader is two-pass, 6.4), so this shortens only the apply phase; time to the first rooms is bounded by server compute plus transfer, which ES-B18 measures and reports to the owner (backbone 9.1, attack R3-PERFORMANCE-05). Notifications are unaffected: a new store's skeleton is at or behind every room's horizon (PN 1.7.3). | attack R2-PERFORMANCE-09 |
 | Left rooms only when held | Both skeletons (`.initialLogin`, `.afterContinuityLoss`) set `room.include_leave` (`definitions/sync_filter.yaml`), so the server lists the rooms the user left; the applier keeps a left room the store has never seen only when its own member event removed or banned the user over a `join` its `unsigned.prev_content` states, which becomes a held room (10.5, `HeldRooms.keepsUnseenLeave`); every other unseen left room is skipped whole (no `room_meta`, no events), so a new store holds no room the user left or never joined. A room the store knows is applied as always. The live filter does not set the flag: an incremental response carries every leave of its window. On a server whose `m.forget_forced_upon_leave` is enabled, a forgotten room is never listed, so held rooms there come only from the store (CR-W3-14). | a removed user's new device shows nothing; left rooms flood a new store |
