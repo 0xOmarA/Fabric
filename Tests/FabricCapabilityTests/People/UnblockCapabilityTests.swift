@@ -19,7 +19,7 @@ import Testing
 struct UnblockCapabilityTests {
     /// Block and Unblock from the app while Alice reads Lunch: after the unblock Plans shows every message the server
     /// serves Alice, in the server's order, Bob's edit, Carol's reaction and the thread replies on both sides included,
-    /// and the refetch posted no notification.
+    /// and the refetch posted no notification, not even for Bob's mention of Alice newer than what she read in Plans, which notifies when it arrives live.
     @Test(arguments: HomeserverKind.allCases) func unblockShowsWhatTheyWroteWhileBlockedInPlace(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
@@ -28,14 +28,18 @@ struct UnblockCapabilityTests {
             _ = try await app.signIn(world.alice)
             let written = try await world.blockAndWrite(in: app, blocking: .fromTheApp)
 
-            // Act
             try await app.open(world.lunch)
+            let aliceName = try await scenario.server.displayName(of: world.alice.userID, as: world.bob.account)
+            let unread = try await world.bob.sendMention(of: world.alice.userID, named: aliceName, saying: "are you there?", to: world.plans)
+            try await app.settle("the app at rest in Lunch") { true }
             let notified = try app.deliveredNotifications().count
+
+            // Act
             try await world.unblock(in: app, from: .fromTheApp)
             try await app.settle("the refetch at rest") { true }
             let notifiedAfter = try app.deliveredNotifications().count
             try await app.open(world.plans)
-            try await app.settle("Bob's messages from the block shown") { app.shownIDs().contains(written.bobLast) }
+            try await app.settle("Bob's messages from the block shown") { app.shownIDs().contains(unread) }
 
             // Assert
             #expect(written.withheld)
