@@ -82,6 +82,63 @@ struct SetupPointerTests {
         #expect(SetupPagesTests.near(prominentHovered, hovered), "\(String(prominentHovered, radix: 16))")
     }
 
+    /// A setup link (Forgot password?, Create Account…, Try Again, Resend Code, Use Anyway…) is the shared link button:
+    /// underlined while hovered, drawn with more ink then, and acting on the first click while Fabric's window is not
+    /// the active one; a disabled link (Create Account… while the page checks the server) stays plain.
+    @Test func setupLinksUnderlineWhileHoveredAndTakeTheFirstClick() throws {
+        // Arrange
+        var retrying = SetupPagesTests.named
+        retrying.retry = .signInWithPassword
+        let view = SetupPageView(
+            page: SetupPages.page(for: .choosing(SetupPagesTests.everyMethod(), .connection(.offline)), context: retrying), appIcon: nil,
+            options: .fixed(.standard))
+        let window = SetupFlowHarness.window(showing: view)
+        window.appearance = NSAppearance(named: .aqua)
+        let links = Self.descendants(of: view).compactMap { $0 as? ContentLinkButton }
+        let forgot = try #require(links.first { $0.title == SetupCopy.forgotPassword })
+        let tryAgain = try #require(links.first { $0.title == SetupCopy.tryAgain })
+        for link in links {
+            link.pointerHand.cursor.show = { _ in }
+        }
+        let disabled = ContentLinkButton(title: SetupCopy.createAccount, ink: .fixed(.metaText))
+        disabled.isEnabled = false
+
+        // Act
+        let rest = try Self.inkedRows(of: forgot)
+        forgot.pointerHoverChanged(true)
+        tryAgain.pointerHoverChanged(true)
+        let hovered = try Self.inkedRows(of: forgot)
+        disabled.pointerHoverChanged(true)
+        window.close()
+
+        // Assert
+        #expect(forgot.isUnderlined && tryAgain.isUnderlined)
+        #expect(hovered > rest, "rows with ink: \(rest) at rest, \(hovered) hovered")
+        #expect(links.allSatisfy { $0.acceptsFirstMouse(for: nil) })
+        #expect(!disabled.isUnderlined)
+    }
+
+    /// Every button a setup page draws answers the pointer: its links are the shared link button and its other buttons
+    /// setup pointer buttons.
+    @Test func everyButtonOfAPageAnswersThePointer() {
+        // Arrange
+        var retrying = SetupPagesTests.named
+        retrying.retry = .signInWithPassword
+        let page = SetupPages.page(for: .choosing(SetupPagesTests.everyMethod(), .connection(.offline)), context: retrying)
+
+        // Act
+        let view = SetupPageView(page: page, appIcon: nil, options: .fixed(.standard))
+        let window = SetupFlowHarness.window(showing: view)
+        let buttons = Self.descendants(of: view).compactMap { $0 as? NSButton }
+        let plain = buttons.filter { !($0 is SetupPointerButton) && !($0 is ContentLinkButton) }.map(\.title)
+        let links = buttons.compactMap { $0 as? ContentLinkButton }.map(\.title)
+        window.close()
+
+        // Assert
+        #expect(plain.isEmpty, "buttons that do not answer the pointer: \(plain)")
+        #expect(links.contains(SetupCopy.tryAgain) && links.contains(SetupCopy.forgotPassword), "\(links)")
+    }
+
     /// The method buttons and the checkbox show the pointing hand while hovered, as everything a click acts on does;
     /// an outlined method button shows `rowHover` while hovered and keeps it while pressed (DESIGN 3.22.2).
     @Test func methodButtonsAndTheCheckboxShowTheHand() throws {
@@ -149,6 +206,21 @@ struct SetupPointerTests {
         let y = view.isFlipped ? point.y : view.bounds.height - point.y
         let colour = try #require(bitmap.colorAt(x: Int(point.x * scale), y: Int(y * scale)))
         return [colour.redComponent, colour.greenComponent, colour.blueComponent].reduce(0) { ($0 << 8) | Int(($1 * 255).rounded()) }
+    }
+
+    /// How many pixel rows of `view`'s drawing hold ink.
+    static func inkedRows(of view: NSView) throws -> Int {
+        let cached = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: cached)
+        let bitmap = try #require(cached.converting(to: .sRGB, renderingIntent: .default))
+        return (0..<bitmap.pixelsHigh).filter { y in
+            (0..<bitmap.pixelsWide).contains { x in (bitmap.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.3 }
+        }.count
+    }
+
+    /// Every view under `view`.
+    static func descendants(of view: NSView) -> [NSView] {
+        view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 
     /// `colour` as `0xRRGGBB`.
