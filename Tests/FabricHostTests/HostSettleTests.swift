@@ -203,6 +203,24 @@ struct HostSettleTests {
         #expect(answer[member: "running"] == [])
     }
 
+    /// The answer line keeps the `exchangesInFlight` its command read (`settle`'s, read while the host stayed settled)
+    /// and states the count at the write only in a result that has none: the count at the write is the one `settle`
+    /// avoids, read after a response may have left the wire while its caller still works on it (2026-11-13: the line
+    /// replaced settle's count with that one, so the host answered no exchange in flight with a sync batch running).
+    @Test func answerLineKeepsTheExchangeCountItsCommandRead() {
+        // Arrange
+        let lines = CapturedLines()
+        let output = HostOutput(sink: lines)
+
+        // Act
+        output.answer(1, ["exchangesInFlight": 2, "running": []], exchangesInFlight: 0)
+        output.answer(2, ["items": []], exchangesInFlight: 3)
+
+        // Assert
+        #expect(lines.answer(to: 1)[member: "result"][member: "exchangesInFlight"] == 2)
+        #expect(lines.answer(to: 2)[member: "result"][member: "exchangesInFlight"] == 3)
+    }
+
     /// A timer an advance wakes starts a local external wait (a Keychain lane, whose answer comes without any stimulus):
     /// `advanceClock` does not answer while the lane runs, where the manual source's own advance has already returned
     /// at quiescence. Cancelled while the lane is pending, the advance fails as still settling; once the lane answers
