@@ -184,6 +184,41 @@ struct AppLaunchOptionsTests {
         #expect(production == [.none, .none])
     }
 
+    /// A suite bundle on a data root of its own reads `--self-test notification-permission` and `--self-test
+    /// request-notification-permission`; one without a data root of its own, or with a relative one, is refused before
+    /// it reads either (`SuiteRefusal`, the gate of every suite setting), and a production bundle ignores both, so only
+    /// a run on its own folder can ask macOS for the permission.
+    @Test func onlyASuiteBundleOnItsOwnDataRootReadsThePermissionSelfTests() throws {
+        // Arrange
+        let names = ["notification-permission", "request-notification-permission"]
+        let folder = ["FABRIC_DATA_ROOT": "/Users/someone/permission-run", "FABRIC_KEYCHAIN_RUN": "suite"]
+        let elsewhere: [[String: String]] = [["FABRIC_KEYCHAIN_RUN": "suite"], ["FABRIC_DATA_ROOT": "permission-run", "FABRIC_KEYCHAIN_RUN": "suite"]]
+
+        // Act
+        let own = try names.map {
+            try AppLaunchOptions.suite(arguments: ["Fabric", "--self-test", $0], environment: Self.isolated([:]), benchmarks: .excluded).selfTest
+        }
+        let refused = elsewhere.flatMap { environment in
+            names.map { name in
+                Result { () throws(SuiteRefusal) in
+                    try AppLaunchOptions.suite(arguments: ["Fabric", "--self-test", name], environment: environment, benchmarks: .excluded)
+                }
+            }
+        }
+        let production = try names.map {
+            try AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric", "--self-test", $0], environment: folder, benchmarks: .excluded)
+                .selfTest
+        }
+
+        // Assert
+        #expect(own == [.notificationPermission, .requestNotificationPermission])
+        #expect(refused.count == 4)
+        for (index, refusal) in refused.enumerated() {
+            #expect(throws: index < 2 ? SuiteRefusal.noDataRoot : SuiteRefusal.relativeDataRoot) { try refusal.get() }
+        }
+        #expect(production == [.none, .none])
+    }
+
     /// The benchmark scenario needs both arguments and a bench build; its seeded root becomes the data root.
     @Test(arguments: [BenchmarkSupport.included, .excluded])
     func perfScenarioNeedsABenchBuildAndUsesItsSeededRoot(benchmarks: BenchmarkSupport) throws {

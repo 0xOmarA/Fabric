@@ -22,6 +22,8 @@ package import Foundation
 /// | `--self-test media` (argument, CR-W12-88) | decode the bundled ring sound and render it offline with sound, report and exit |
 /// | `--self-test delivered-notifications` (argument) | report every notification Notification Center holds for the bundle, with its text, and exit |
 /// | `--self-test remove-notifications` (argument) | remove every delivered and pending notification of the bundle, report what is left, and exit |
+/// | `--self-test notification-permission` (argument) | report the bundle's notification permission as macOS gives it (status, alerts, alert style), asking nothing, and exit |
+/// | `--self-test request-notification-permission` (argument) | ask for the notification permission, which shows the system's prompt while it is undecided, report it, and exit: the one self-test that can prompt, run once while the owner is there |
 /// | `FABRIC_SIGN_IN_SERVER=<server>` (environment, ES-S1) | with no account, the sign-in form looks up `<server>` and starts its OAuth sign-in in the system browser sheet, where the owner continues |
 /// | `FABRIC_SUITE_BROWSER=loopback`, `FABRIC_SUITE_BROWSER_ACCOUNT=<sub>` (environment) | sign-in opens the loopback browser (`AppBrowser.loopback`) instead of the system browser session: loopback addresses only, continuing as the stand-in provider's account `<sub>` |
 /// | `FABRIC_SUITE_CALL=<room ID>` (environment, ES-S5) | once the runtime runs, the shown account places a voice call in that room as soon as it is a one-to-one room |
@@ -236,6 +238,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         case "media": .media
         case "delivered-notifications": .deliveredNotifications
         case "remove-notifications": .removeNotifications
+        case "notification-permission": .notificationPermission
+        case "request-notification-permission": .requestNotificationPermission
         case .some, .none: .none
         }
     }
@@ -395,6 +399,12 @@ nonisolated package enum SelfTestChoice: Sendable, Equatable {
     /// Remove every delivered and pending notification of the bundle, report what the center still lists, exit: how a
     /// check of the real app takes away what it caused.
     case removeNotifications
+    /// Report the bundle's notification permission as macOS gives it, asking nothing, exit: how a notification check
+    /// learns at its start whether the test identity may post.
+    case notificationPermission
+    /// Ask for the notification permission, which shows the system's prompt while it is undecided, report it, exit: the
+    /// one self-test that can prompt, run once while the owner is there to answer.
+    case requestNotificationPermission
 }
 
 /// The suite setting that picks the source.

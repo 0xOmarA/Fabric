@@ -85,13 +85,13 @@ package enum AppRole {
         }
     }
 
-    /// Runs `selfTest` on the role's clocks `time` and exits with its status. The wait, bounded by `SelfTest.bound` as
+    /// Runs `selfTest` on the role's clocks `time` and exits with its status. The wait, bounded by `selfTest.bound` as
     /// `bound` measures it, runs on a thread of its own while the main thread serves the main queue, because the call
     /// engine the self-tests drive is main-actor isolated and blocking the main thread for it deadlocked; the exit
     /// itself runs on the main actor, where the process's frameworks expect their teardown.
     private static func runAndExit(_ selfTest: SelfTest, recording: any LaunchRecording, time: TimeSource, bound: any LaunchBound) -> Never {
         Thread.detachNewThread {
-            let status = BlockingWait.value(within: SelfTest.bound, on: bound, orElse: EXIT_FAILURE) {
+            let status = BlockingWait.value(within: selfTest.bound, on: bound, orElse: EXIT_FAILURE) {
                 await selfTest.run(recording: recording, time: time)
             }
             Task { @MainActor in exit(status) }
