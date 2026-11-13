@@ -48,6 +48,9 @@ package struct QueryKeysKind: IntentKind {
     private let changes: KeyChangeSource
     /// What learns which users an applied answer covered.
     private let answers: any DeviceListAnswers
+    /// The account's homeserver clock, which stamps a list's validation when the query's answer carried no readable
+    /// `Date` (the Mac's clock standing in while the server never told its time); none outside an owner.
+    private let clock: (any HomeserverClock)?
 
     /// A full account's kind querying for `device` through `sender`, asking `/keys/changes` after a stream restart;
     /// nothing learns of its answers.
@@ -62,12 +65,15 @@ package struct QueryKeysKind: IntentKind {
     }
 
     /// A kind querying for `device` through `sender`, learning a stream restart's changes from `changes`, that tells
-    /// `answers` which users each applied answer covered.
-    package init(device: OwnDevice, sender: any RequestSender, changes: KeyChangeSource, answers: any DeviceListAnswers) {
+    /// `answers` which users each applied answer covered, stamping a list from an undated answer on `clock`.
+    package init(
+        device: OwnDevice, sender: any RequestSender, changes: KeyChangeSource, answers: any DeviceListAnswers, clock: (any HomeserverClock)? = nil
+    ) {
         self.device = device
         self.sender = sender
         self.changes = changes
         self.answers = answers
+        self.clock = clock
     }
 
     /// `prepare` is local; the requests are reads.
@@ -125,7 +131,7 @@ package struct QueryKeysKind: IntentKind {
             do {
                 let received = try await sender.send(DeviceKeysQuery(users: batch.map(\.user)), scope: device.scope, options: options)
                 let validation: ListValidation =
-                    switch received.serverDate {
+                    switch UploadKeysKind.stamp(received.serverDate, clock: clock) {
                     case .known(let instant): .at(instant)
                     case .confirmedAbsent, .unknown, .unavailable: .never
                     }

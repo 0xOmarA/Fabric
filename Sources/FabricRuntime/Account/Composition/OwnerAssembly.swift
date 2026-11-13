@@ -86,7 +86,8 @@ package struct OwnerAssembly: Sendable {
             facts: facts, decryption: decryption, verification: verification,
             ingest: CryptoIngest(
                 device: context.own, creator: creator, sources: sources, consumers: consumers,
-                keyBackup: context.access.keyBackupPreference(creator: creator), arrivals: context.arrivals, requests: context.access.keyRequests),
+                keyBackup: context.access.keyBackupPreference(creator: creator), arrivals: context.arrivals, requests: context.access.keyRequests,
+                clock: context.homeserverClock),
             encryptionContext: encryptionContext, encryption: EncryptionService(context: encryptionContext, creator: creator), release: release,
             gate: IdentityGate(creator: creator), keys: KeyMaintenance(creator: creator))
     }
@@ -133,8 +134,9 @@ package struct OwnerAssembly: Sendable {
                 .register(into: &kinds)
             try kinds.register(SharedDocumentEditKind<UserDocuments>(editor: editor))
             try kinds.register(SharedDocumentEditKind<IdentityDocuments>(editor: editor))
-            try kinds.register(UploadKeysKind(device: own, sender: sender, custody: custody))
-            try kinds.register(QueryKeysKind(device: own, sender: sender, changes: context.access.keyChanges, answers: services.verification))
+            try kinds.register(UploadKeysKind(device: own, sender: sender, custody: custody, clock: context.homeserverClock))
+            try kinds.register(QueryKeysKind(
+                device: own, sender: sender, changes: context.access.keyChanges, answers: services.verification, clock: context.homeserverClock))
             try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
             try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody))
             try kinds.register(RequestKeyKind(device: own, sender: sender, custody: custody))
