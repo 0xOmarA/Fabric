@@ -114,10 +114,13 @@ package enum AppRole {
             case .drive(_, _, let meter, _, _, _): meter
             case .none: options.frames.sources(time: time)
             }
+        if case .loopback = options.browser {
+            recording.record(.suiteBrowser("loopback"))
+        }
         Log.launch.notice("the window's frames come from \(options.frames.name, privacy: .public)")
         let composition = AppComposition(
-            parts: .production(recording: recording, frames: frames, time: time, devices: options.devices, paths: paths), interval: interval,
-            signIn: options.signIn,
+            parts: .production(recording: recording, frames: frames, time: time, devices: options.devices, paths: paths, browser: options.browser),
+            interval: interval, signIn: options.signIn,
             call: options.call,
             scenario: scenario)
         let interface = AppInterface(composition: composition)
