@@ -47,11 +47,11 @@ runs the rows that are not marked as one batch.
 | B15 | Public room directory and a preview before joining. | not automated yet |
 | B16 | Favourites, low priority, server notices. | not automated yet |
 | B17 | Stickers, image packs, recent emoji. | not automated yet |
-| B18 | Location messages. | not automated yet |
+| B18 | Location messages. | `scripts/acceptance.sh --only B18`; needs an unlocked screen: bob sends an `m.location` (body and `geo_uri`) over the API, the server's `/event` confirms it, and the timeline cell above a later marker must read as a location, carry the body in its label, and show the coordinates or offer an action that opens the place; the window must also hold a control that sends a location (none exists; a suite bundle would also need a fixed position instead of Core Location) |
 | B19 | Presence shown, set, switched off. | not automated yet |
 | B20 | Profile: name, picture, time zone. | not automated yet |
 | B21 | Third-party identifiers and invitations. | not automated yet |
-| B22 | Maths in messages. | not automated yet |
+| B22 | Maths in messages. | `scripts/acceptance.sh --only B22`; needs an unlocked screen: bob sends `data-mx-maths` block, inline and unsettable formulas over the API with plain-text controls; a formula's label reads its TeX either way, so each row's Accessibility height (`axdrive frames`) is compared with its control: the typeset block and inline matrix are more than half a line taller, the unsettable formula is as tall as its three-paragraph fallback, and that row's label must read the fallback it draws; height shows the layout, not the pixels |
 | B23 | Only controls the server and room support are shown. | not automated yet |
 
 ## C. Media
