@@ -25,9 +25,9 @@ internal import os
 /// The stamp is written before `register()`, so the agent launchd starts reads its own path and runs; an agent of
 /// another copy that reads the new stamp idles and never unregisters, so it cannot race this registration (round 3:
 /// R3-NOTIFICATIONS-01, R3-INTEGRITY-09). `status` only chooses between register, re-register and approval; it never
-/// stands in for a live agent (F-PN3). The probe must answer `headlessRole`: `NSRunningApplication` resolves the
-/// launchd-spawned role (F-PN27, W0-12), so the `kill(pid, 0)` fallback of PN 1.2.3 is never needed and a pid it
-/// cannot classify is not accepted.
+/// stands in for a live agent (F-PN3). The probe must answer `headlessRole`: it reads the launchd-spawned role's
+/// executable and arguments from the kernel (`RunningProcessProbe`), so the `kill(pid, 0)` fallback of PN 1.2.3 is
+/// never needed and a pid it cannot classify is not accepted.
 ///
 /// ```swift
 /// let registrar = AgentRegistrar(registration: ServiceManagementRegistration(), preferences: preferences,

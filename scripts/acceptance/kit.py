@@ -1922,7 +1922,8 @@ class Row:
         """Sends `sig` to a process of the row that is not an app (an app ends or stops through `App.kill`,
         `App.freeze` and `App.resume`): the agent its instance's launchd job runs, or a self-test it started, and only
         while that process runs the row's own bundle. Anything else is refused before a signal is sent (`_send`, the
-        runner's one place that signals, checks the pid again). For E8 and E10, which crash or freeze the agent."""
+        runner's one place that signals, checks the pid again). For E8 and E10, which crash or freeze the agent, and A13,
+        which sends it the SIGTERM launchd sends at a log out."""
         bundle = os.path.realpath(self.bundle) + "/"
         agent = self.agent_pid()
         own = set(self.self_tests) | ({agent} if agent else set())

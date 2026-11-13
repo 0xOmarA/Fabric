@@ -65,6 +65,10 @@
 //                                           only its own windows). It works while the screen is locked, when macOS
 //                                           gives an outside process no windows; what it sees can differ from what
 //                                           VoiceOver gets, so only the outside backend's results are the record
+//   axdrive apps <bundle identifier>        the pids LaunchServices counts as applications of the identifier, one a line
+//   axdrive open <app> [--env K=V]...       opens the bundle as the Finder and the Dock do (no new instance,
+//                                           activating it; the environment applies only to a process LaunchServices
+//                                           starts) and prints the pid LaunchServices answered
 //   axdrive quit-event <pid> [logout]       sends <pid> the quit Apple event (with loginwindow's log-out reason when
 //                                           `logout` is given), only after macOS says no consent would be asked for
 //                                           (AEDeterminePermissionToAutomateTarget without asking): prints `sent`, or
@@ -730,6 +734,52 @@ case "launch":
         fail(4, "the app's process ended at launch (pid \(pid)); macOS may have refused to start it")
     case .success(let pid): print(pid)
     case .failure(let error): fail(4, "launch failed: \(error)")
+    }
+case "apps":
+    // The processes LaunchServices counts as applications of a bundle identifier: what the Dock, the Finder, a quit
+    // addressed to the identifier and an open of the bundle can reach.
+    guard arguments.count == 2 else {
+        fail(64, "usage: axdrive apps <bundle identifier>")
+    }
+    for application in NSRunningApplication.runningApplications(withBundleIdentifier: arguments[1]) where !application.isTerminated {
+        print(application.processIdentifier)
+    }
+case "open":
+    // Opens the bundle as the Finder and the Dock do: no new instance and no arguments, activating it, so a running
+    // instance LaunchServices knows of the bundle receives the open. The --env pairs are the environment of a process
+    // LaunchServices starts when none does (a test copy needs the runner's data root; without it, it refuses to start).
+    guard arguments.count >= 2, arguments.count % 2 == 0 else {
+        fail(64, "usage: axdrive open <app> [--env K=V]...")
+    }
+    let configuration = NSWorkspace.OpenConfiguration()
+    configuration.createsNewApplicationInstance = false
+    configuration.activates = true
+    configuration.addsToRecentItems = false
+    var environment: [String: String] = [:]
+    for index in stride(from: 2, to: arguments.count, by: 2) {
+        guard arguments[index] == "--env" else {
+            fail(64, "unknown open option \(arguments[index])")
+        }
+        let pair = arguments[index + 1].split(separator: "=", maxSplits: 1).map(String.init)
+        if pair.count == 2 { environment[pair[0]] = pair[1] }
+    }
+    configuration.environment = environment
+    let done = DispatchSemaphore(value: 0)
+    nonisolated(unsafe) var outcome: Result<pid_t, any Error> = .failure(CocoaError(.featureUnsupported))
+    NSWorkspace.shared.openApplication(at: URL(filePath: arguments[1]), configuration: configuration) { application, error in
+        if let application {
+            outcome = .success(application.processIdentifier)
+        } else if let error {
+            outcome = .failure(error)
+        }
+        done.signal()
+    }
+    guard done.wait(timeout: .now() + 60) == .success else {
+        fail(4, "the open did not finish within 60 s")
+    }
+    switch outcome {
+    case .success(let pid): print(pid)
+    case .failure(let error): fail(4, "open failed: \(error)")
     }
 case "tree":
     guard arguments.count >= 2, let pid = pid_t(arguments[1]) else {
