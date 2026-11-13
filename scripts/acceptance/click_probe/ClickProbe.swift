@@ -130,7 +130,7 @@ final class Probe: NSObject, NSApplicationDelegate, NSTableViewDataSource, NSTab
 
     func menuWillOpen(_ menu: NSMenu) {
         log("menu opened for row \(table.clickedRow)")
-        let close = Timer(timeInterval: 0.3, repeats: false) { _ in menu.cancelTracking() }
+        let close = Timer(timeInterval: Double(ProcessInfo.processInfo.environment["CLICK_PROBE_MENU_SECONDS"] ?? "") ?? 0.3, repeats: false) { _ in menu.cancelTracking() }
         RunLoop.main.add(close, forMode: .common)
     }
 

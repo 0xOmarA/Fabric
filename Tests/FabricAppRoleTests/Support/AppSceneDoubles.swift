@@ -163,6 +163,12 @@ final class HeldTransport: HTTPTransport {
         deliver(state.withLock { $0.script { $0.prefixed["\(method) \(prefix)"] = .fixed(ScriptedAnswer.of(status: status, body: body)) } })
     }
 
+    /// Answers every later `method` request whose path starts with `prefix`, and the ones held now, with `status` and the
+    /// raw `bytes` (a download's ciphertext).
+    func answer(_ method: HTTPMethod, pathPrefix prefix: String, status: Int, bytes: [UInt8]) {
+        deliver(state.withLock { $0.script { $0.prefixed["\(method) \(prefix)"] = .fixed(ScriptedAnswer(status: status, body: bytes)) } })
+    }
+
     /// Answers every later `method` request whose path starts with `prefix` and that carries `authorization`, and the
     /// ones held now, with `status` and the JSON text `body`, before any other answer: one account's refusal on a path
     /// several accounts of the same user share (the account's one rollback-marker document).
