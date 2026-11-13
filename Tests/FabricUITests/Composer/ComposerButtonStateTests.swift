@@ -97,7 +97,8 @@ struct ComposerButtonStateTests {
     }
 
     /// An attachment chip's ✕ is drawn and takes the keyboard, so Tab reaches it; it is invisible and takes no click
-    /// until the chip is hovered or the ✕ has the keyboard, and shows while it has it.
+    /// until the chip is hovered or the ✕ has the keyboard, and shows while it has it. (The window's content view lies at
+    /// the window's origin unflipped, so a window point is a point of its own superview, which its `hitTest` takes.)
     @Test func chipRemoveIsReachableByKeyboardAndShowsWithFocus() throws {
         // Arrange
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 400, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
@@ -108,7 +109,6 @@ struct ComposerButtonStateTests {
         window.contentView?.addSubview(chip)
         chip.layoutSubtreeIfNeeded()
         let content = try #require(window.contentView)
-        // The content view lies at the window's origin unflipped, so a window point is a point of its own superview.
         let centre = chip.remove.convert(CGPoint(x: chip.remove.bounds.midX, y: chip.remove.bounds.midY), to: nil)
 
         // Act
