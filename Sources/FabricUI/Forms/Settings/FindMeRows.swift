@@ -30,6 +30,14 @@ nonisolated package struct FindMeFacts: Sendable, Equatable {
     }
 }
 
+/// The country a listed phone number is read from when it is bound: the Mac's region (DESIGN 3.24.2).
+package enum FindMeCountry {
+    /// The Mac's region's ISO 3166 code, "US" when it names none.
+    package static var current: String {
+        Locale.current.region?.identifier ?? "US"
+    }
+}
+
 /// One address's find-me box.
 nonisolated package enum FindMeBox: Sendable, Equatable {
     /// The identity server finds the account by this address.

@@ -4,9 +4,11 @@ import FabricCore
 import FabricJSON
 import FabricNet
 import FabricPresentation
+import FabricTestDoubles
 import FabricTestHarness
 import FabricUI
 import Foundation
+import Synchronization
 
 /// The identity server's side of a capability test: an app launched with `IdentityServerStandIn` on its transport,
 /// Server Settings' form, and the reads at tuwunel that check what the app wrote there.
@@ -57,7 +59,7 @@ extension CapabilityScenario {
         guard answer.status == 200 else {
             return nil
         }
-        return try JSONValue(json: answer.document().root)
+        return try answer.document().root.value()
     }
 
     /// Gives `account` the email address `address` on tuwunel through the operator's admin API (`PUT
@@ -65,8 +67,9 @@ extension CapabilityScenario {
     func giveEmail(_ address: String, to account: TestAccount) async throws {
         let user = account.userID.rawValue.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? account.userID.rawValue
         let path = "/_synapse/admin/v2/users/\(user)"
-        let body: JSONValue = ["threepids": [["medium": "email", "address": .string(address)]]]
-        _ = try await server.tenant.request(RawAdminRequest(method: .put, path: path, body: body), as: try server.tenant.operatorAccount())
+        _ = try await server.tenant.request(
+            RawAdminRequest(method: .put, path: path, body: ["threepids": [["medium": "email", "address": .string(address)]]]),
+            as: try server.tenant.operatorAccount())
             .requiring(status: 200..<300, path: path)
     }
 
@@ -195,7 +198,13 @@ extension CapabilityApp {
 }
 
 /// Holds the stand-in the launch's transport wrapper made.
-private final class StandInSlot: @unchecked Sendable {
+private final class StandInSlot: Sendable {
     /// The stand-in, once made.
-    var standIn: IdentityServerStandIn?
+    private let made = Mutex<IdentityServerStandIn?>(nil)
+
+    /// The stand-in, once made.
+    var standIn: IdentityServerStandIn? {
+        get { made.withLock { $0 } }
+        set { made.withLock { $0 = newValue } }
+    }
 }

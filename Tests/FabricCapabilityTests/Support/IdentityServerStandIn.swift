@@ -248,7 +248,7 @@ final class IdentityServerStandIn: HTTPTransport, Sendable {
     private func createRoom(_ request: TransportRequest, inviting invites: [JSONView]) async -> StandInAnswer {
         let (status, bytes) = await Self.answer(of: request, through: inner)
         guard status == 200, let root = try? JSONDocument.parse(bytes).root, let room = try? root.decode(String.self, at: "room_id") else {
-            return StandInAnswer(status, (try? JSONValue(json: JSONDocument.parse(bytes).root)) ?? [:])
+            return StandInAnswer(status, (try? JSONDocument.parse(bytes).root.value()) ?? [:])
         }
         for invite in invites {
             let server = (try? invite.decode(String.self, at: "id_server")) ?? ""

@@ -83,7 +83,7 @@ struct IdentityTermsSheet: View {
                                 }
                             }))
                     if let url = policy.url {
-                        Link(L10n.identityTermsRead(policy: policy.name), destination: url).font(.system(size: 13)).padding(.leading, 26)
+                        Link(L10n.identityTermsRead(policy: policy.name), destination: url).font(Font(FabricFont.font(.prefsBody))).padding(.leading, 26)
                             .accessibilityLabel(L10n.identityTermsRead(policy: policy.name))
                     }
                 }

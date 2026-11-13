@@ -25,7 +25,7 @@ final class IdentityServerPane {
     /// The line under the pop-up after a write that failed, until the next choice.
     private var failure: String?
     /// The terms sheet's presenter, which the identity session asks (the find-me boxes share it).
-    lazy var terms = IdentityTermsAsk { [weak self] shown in self?.form()?.showTermsSheet(shown) }
+    let terms: IdentityTermsAsk
 
     /// The section of `settings` drawn in `form`, redrawn through `redraw`, its work in `tasks`.
     init(settings: IdentityServerSettings, form: @escaping () -> AccountFormModel?, tasks: ModelTasks, redraw: @escaping () -> Void) {
@@ -33,6 +33,7 @@ final class IdentityServerPane {
         self.form = form
         self.tasks = tasks
         self.redraw = redraw
+        terms = IdentityTermsAsk { shown in form()?.showTermsSheet(shown) }
     }
 
     /// The section's facts, or nil while the row is not offered.

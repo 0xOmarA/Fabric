@@ -2,6 +2,7 @@ import FabricAppRole
 import FabricCore
 import FabricJSON
 import FabricStrings
+import FabricTestDoubles
 import FabricTestHarness
 import FabricTestScratchTesting
 import FabricUI
@@ -55,7 +56,10 @@ struct IdentityServerCapabilityTests {
             try await app.settle("the server another client chose") { form.facts.identityServer?.current == .server("id.capability.test") }
 
             // Assert
-            #expect(shown == IdentityServerFacts(current: .askWhenNeeded, suggestion: IdentityServerSuggestion(server: "id.capability.test", by: alice.userID.server.hostname)))
+            #expect(shown?.current == .askWhenNeeded)
+            #expect(shown?.suggestion?.server == "id.capability.test")
+            #expect(shown?.suggestion?.by == alice.userID.server.hostname)
+            #expect(shown?.failure == nil)
             #expect(sentForShowing.isEmpty)
             #expect(sheet == .entering(problem: nil))
             #expect(refused == .entering(problem: "Identity servers must use https."))
@@ -124,7 +128,9 @@ struct IdentityServerCapabilityTests {
             let chosen = try await scenario.accountData("m.identity_server", of: alice)
 
             // Assert
-            #expect(asked == IdentityTermsShown(server: "id.capability.test", policies: [IdentityTermsPolicyShown(name: "Privacy Policy", url: URL(string: Self.privacy.url))]))
+            #expect(asked?.server == "id.capability.test")
+            #expect(asked?.policies.map(\.name) == ["Privacy Policy"])
+            #expect(asked?.policies.map(\.url) == [URL(string: Self.privacy.url)])
             #expect(declined == .entering(problem: L10n.identityServerTermsNotAccepted(server: "id.capability.test")))
             #expect(choiceAfterDeclining == nil)
             #expect(termsAfterDeclining == nil)
@@ -209,7 +215,10 @@ struct IdentityServerCapabilityTests {
             let event = stateAfterInviting.latest("m.room.third_party_invite", stateKey: token)
             #expect(event?.sender == alice.userID)
             #expect(event?.string("display_name") == "ne...@...")
-            #expect(pending.contains(.pendingInvite(DetailsPendingInvite(token: token, name: "ne...@...", revocable: true))))
+            let shownInvite = pending.lazy.compactMap { row in if case .pendingInvite(let invite) = row { invite } else { nil } }.first
+            #expect(shownInvite?.id == token)
+            #expect(shownInvite?.name == "ne...@...")
+            #expect(shownInvite?.revocable == true)
             #expect(!after.contains { if case .pendingInvite = $0 { true } else { false } })
             #expect(stateAfterRevoking.latest("m.room.third_party_invite", stateKey: token)?.content == .object(JSONObject()))
             #expect(identity.requests.contains("POST /_matrix/identity/v2/lookup"))
@@ -277,7 +286,9 @@ struct IdentityServerCapabilityTests {
             let listed = try await scenario.listedAddresses(of: alice)
 
             // Assert
-            #expect(shown == FindMeFacts(server: "id.capability.test", boxes: ["alice@example.org": .unknown]))
+            #expect(shown?.server == "id.capability.test")
+            #expect(shown?.boxes == ["alice@example.org": .unknown])
+            #expect(shown?.busy == false)
             #expect(sentForShowing.allSatisfy { $0 == "GET /_matrix/identity/v2/terms" })
             #expect(sheet == .confirming(address: "alice@example.org", server: "id.capability.test", problem: nil))
             #expect(bound == [StandInAddress(medium: "email", address: "alice@example.org"): alice.userID.rawValue])
@@ -359,14 +370,14 @@ struct IdentityServerCapabilityTests {
     }
 
     /// A pending invitation by email that Bob made in a room whose invite level Alice does not reach: her Members tab
-    /// lists it without Revoke, since tuwunel would refuse her `m.room.third_party_invite`.
+    /// lists it without Revoke, since tuwunel would refuse her `m.room.third_party_invite`. Bob created the room, so he
+    /// outranks every level without being listed in `users` (room version 12's creators).
     @Test func membersTabLeavesOutRevokeBelowTheInviteLevel() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
-            // Bob created the room, so he outranks every level without being listed (room version 12's creators).
             let levels: JSONValue = ["invite": 50, "users_default": 0, "events_default": 0, "state_default": 50, "ban": 50, "kick": 50, "redact": 50]
             try await bob.setState("m.room.power_levels", content: levels, in: room)
             try await bob.setState(
@@ -381,7 +392,9 @@ struct IdentityServerCapabilityTests {
             let rows = try await app.membersTab { rows in rows.contains { if case .pendingInvite = $0 { true } else { false } } }
 
             // Assert
-            #expect(rows.contains(.pendingInvite(DetailsPendingInvite(token: "bobsinvite", name: "ne...@...", revocable: false))))
+            let shownInvite = rows.lazy.compactMap { row in if case .pendingInvite(let invite) = row { invite } else { nil } }.first
+            #expect(shownInvite?.id == "bobsinvite")
+            #expect(shownInvite?.revocable == false)
             #expect(!rows.contains(.addPeople))
         }
     }

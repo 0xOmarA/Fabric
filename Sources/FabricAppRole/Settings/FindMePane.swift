@@ -67,7 +67,7 @@ final class FindMePane {
         redraw()
         let contacts = contacts
         let terms = terms
-        let country = Locale.current.region?.identifier ?? "US"
+        let country = FindMeCountry.current
         tasks.spawn { [weak self] in
             if on {
                 let start = await contacts.startFindMe(contact, country: country, terms: terms)
