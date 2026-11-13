@@ -3680,9 +3680,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Placeholder of New Message's people field while no one is chosen.
     case newMessageToPlaceholder
 
-    /// New Message's button that starts the conversation with the chosen people.
-    case newMessageStartChat
-
     /// Line under New Message's To row when Start Chat is pressed with no one chosen.
     case newMessageNobodyChosen
 
@@ -9088,10 +9085,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .newMessageToPlaceholder:
             L10nTemplate(segments: [
                 .literal("Name or Matrix ID"),
-            ])
-        case .newMessageStartChat:
-            L10nTemplate(segments: [
-                .literal("Start Chat"),
             ])
         case .newMessageNobodyChosen:
             L10nTemplate(segments: [
@@ -19630,14 +19623,6 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func newMessageToPlaceholder(resolver: L10nResolver = .main) -> String {
         resolver.render(.newMessageToPlaceholder, arguments: [])
-    }
-
-    /// New Message's button that starts the conversation with the chosen people.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func newMessageStartChat(resolver: L10nResolver = .main) -> String {
-        resolver.render(.newMessageStartChat, arguments: [])
     }
 
     /// Line under New Message's To row when Start Chat is pressed with no one chosen.

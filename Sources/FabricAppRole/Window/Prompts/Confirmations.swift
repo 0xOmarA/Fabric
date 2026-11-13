@@ -32,9 +32,6 @@ package protocol WindowPrompting: AnyObject {
     /// Asks on `window` whether to delete the message `preview` shows: Slack's "Delete message" modal (DESIGN.md C68).
     @discardableResult
     func confirmDelete(_ preview: MessagePreview, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt
-    /// Asks on `window` for the Matrix ID of the person to write to and calls `answer` once.
-    @discardableResult
-    func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) -> ShownPrompt
     /// Asks on `window` for a link's words, starting as `text`, and its address (the composer's Add Link) and calls
     /// `answer` once.
     @discardableResult
@@ -188,14 +185,6 @@ nonisolated package enum ConversationAnswer: Sendable, Equatable {
     /// This conversation.
     case chosen(RoomId)
     /// The user chose none.
-    case cancelled
-}
-
-/// The person File › New Message writes to.
-nonisolated package enum PersonAnswer: Sendable, Equatable {
-    /// This user.
-    case person(UserId)
-    /// The user cancelled.
     case cancelled
 }
 
@@ -409,38 +398,6 @@ package final class SheetPrompts: WindowPrompting {
         _ = sheet.view
         return begin(sheet, on: window) { _ in }
     }
-
-    /// A sheet with one field for the Matrix ID; text that is not a Matrix ID keeps the sheet open and asks again in its
-    /// detail, and dismissing the prompt takes the sheet down.
-    @discardableResult
-    package func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) -> ShownPrompt {
-        guard let window else {
-            answer(.cancelled)
-            return .gone
-        }
-        let field = FormTextBox(placeholder: AppCopy.newMessagePlaceholder)
-        let sheet = PromptSheet(
-            question: PromptQuestion(title: AppCopy.newMessageQuestion, detail: AppCopy.newMessageDetail, confirm: AppCopy.newMessageConfirm, cancel: AppCopy.cancel),
-            field: field)
-        _ = sheet.view
-        sheet.confirms = { sheet in
-            guard case .person = PersonEntry.read(field.field.stringValue) else {
-                sheet.showDetail(AppCopy.newMessageInvalid)
-                return false
-            }
-            return true
-        }
-        field.onReturn = { [weak sheet] in
-            sheet?.confirmButton?.performClick(nil)
-        }
-        return begin(sheet, on: window) { response in
-            guard response == .alertFirstButtonReturn, case .person(let user) = PersonEntry.read(field.field.stringValue) else {
-                answer(.cancelled)
-                return
-            }
-            answer(.person(user))
-        }
-    }
 }
 
 /// The composer's Add Link as Slack asks it.
@@ -480,25 +437,6 @@ extension SheetPrompts {
             answer(.link(url, text: words.field.stringValue))
         }
     }
-}
-
-/// Reads what the user typed as the person of New Message.
-nonisolated package enum PersonEntry {
-    /// The Matrix ID in `text` (surrounding spaces ignored), or that it is not one.
-    package static func read(_ text: String) -> PersonEntryReading {
-        guard let user = try? UserId(text.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-            return .notAMatrixID
-        }
-        return .person(user)
-    }
-}
-
-/// What the typed text of New Message names.
-nonisolated package enum PersonEntryReading: Sendable, Equatable {
-    /// This user.
-    case person(UserId)
-    /// The text is not a Matrix ID; the sheet asks again.
-    case notAMatrixID
 }
 
 /// The prompt of a picker or modal that answers later, filled in once it is made.

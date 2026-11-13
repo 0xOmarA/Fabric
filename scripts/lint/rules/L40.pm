@@ -13,8 +13,7 @@
 #   `.fileExporter(`, `.fullScreenCover(` and `.inspector(` with an `isPresented:` or `item:` argument (an enum case
 #   such as `.sheet(title, .repair)` is not one), whose state must belong to a model the scope reaches;
 # - a question or message of the window's prompts: `prompts.confirm(`, `prompts.inform(`, `prompts.chooseReaction(`,
-#   `prompts.askForPerson(`, `prompts.chooseConversation(`, and a sheet begun through the window's sheets:
-#   `sheets.begin(` (WindowSheets).
+#   `prompts.chooseConversation(`, and a sheet begun through the window's sheets: `sheets.begin(` (WindowSheets).
 #
 # A new presenter therefore cannot show account content past the scope: it either calls the scope or names the reason
 # it may not need to. Matched on the code view (comments gone, string contents blanked). Each finding's symbol is the
@@ -54,7 +53,7 @@ my @CHECKS = (
     [qr/(?<![A-Za-z0-9_])(presentAsSheet|presentAsModalWindow)\s*\(/a, 'presents a sheet or a modal window'],
     [qr/(?<![A-Za-z0-9_])(asPopoverRelativeTo)\s*:/a, 'presents a popover'],
     [qr/\.\s*show\s*\(\s*(relativeTo)\s*:/a, 'shows a popover'],
-    [qr/(?<![A-Za-z0-9_])prompts\s*\??\s*\.\s*(confirm|inform|chooseReaction|askForPerson|chooseConversation)\s*\(/a, 'asks a question or shows a message'],
+    [qr/(?<![A-Za-z0-9_])prompts\s*\??\s*\.\s*(confirm|inform|chooseReaction|chooseConversation)\s*\(/a, 'asks a question or shows a message'],
     [qr/(?<![A-Za-z0-9_])sheets\s*\??\s*\.\s*(begin)\s*\(/a, 'begins a sheet through the window\'s sheets'],
     [qr/\.\s*(sheet|alert|popover|confirmationDialog|fileImporter|fileExporter|fullScreenCover|inspector)\s*\((?:[^()]|\([^()]*\))*?(?<![A-Za-z0-9_])(?:isPresented|item)\s*:/a,
         'presents a SwiftUI sheet, alert, popover or dialog'],

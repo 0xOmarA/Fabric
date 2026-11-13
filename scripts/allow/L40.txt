@@ -14,7 +14,6 @@ Sources/FabricAppRole/Window/AccountUIScope.swift:show  # scope: the account's p
 Sources/FabricAppRole/Window/AccountUIScope.swift:confirm  # scope: the account's questions, dismissed when it leaves
 Sources/FabricAppRole/Window/AccountUIScope.swift:inform  # scope: the account's messages, dismissed when it leaves
 Sources/FabricAppRole/Window/AccountUIScope.swift:chooseReaction  # scope: the account's reaction choice, dismissed when it leaves
-Sources/FabricAppRole/Window/AccountUIScope.swift:askForPerson  # scope: the account's person prompt, dismissed when it leaves
 Sources/FabricAppRole/Window/AccountUIScope.swift:chooseConversation  # scope: the account's Forward… chooser, dismissed when it leaves
 Sources/FabricAppRole/Window/MainWindowController+Calls.swift:shareEnded  # app: a screen share the Mac refused, which offers System Settings and names nothing of an account
 Sources/FabricAppRole/Window/MainWindowController+Commands.swift:openHelp  # app: the Help window
@@ -24,7 +23,7 @@ Sources/FabricAppRole/Window/MainWindowController.swift:present  # app: the main
 Sources/FabricAppRole/Window/MainWindowController.swift:presentExportLogs  # app: Export Logs, which collects the process's log
 Sources/FabricAppRole/Window/MainWindowController.swift:refuseSignedOut  # app: says that an account is not signed in on this Mac and names nothing of it
 Sources/FabricAppRole/Window/MainWindowController.swift:refuseUnreadableAccounts  # app: says that the list of accounts cannot be read and names no account
-Sources/FabricAppRole/Window/Prompts/Confirmations.swift:begin  # scope: the questions', messages', New Message's and Forward…'s sheets, reached through AccountUIScope's confirm, inform, askForPerson and chooseConversation and the app's own questions above
+Sources/FabricAppRole/Window/Prompts/Confirmations.swift:begin  # scope: the questions', messages' and Forward…'s sheets, reached through AccountUIScope's confirm, inform and chooseConversation and the app's own questions above
 Sources/FabricAppRole/Window/Prompts/PromptWindows.swift:bringForward  # scope: the window a prompt of the window's prompts or an account's sheet begins on, placed on the display the run asks for and brought forward before the sheet begins while it is ordered out; reached only through the prompts and AccountUIScope's attach above
 Sources/FabricAppRole/Window/Prompts/WindowSheets.swift:begin  # scope: AppKit's sheets, which only the scope's attach and the window's prompts begin through (each a finding of this rule)
 Sources/FabricUI/Calls/CallAlerts.swift:screenAccessRefused  # owned: an alert on the call window, which the account's call coordinator shuts down for good when its scope tears down

@@ -3989,9 +3989,6 @@
 /* Placeholder of New Message's people field while no one is chosen. */
 "newMessageToPlaceholder" = "Name or Matrix ID";
 
-/* New Message's button that starts the conversation with the chosen people. */
-"newMessageStartChat" = "Start Chat";
-
 /* Line under New Message's To row when Start Chat is pressed with no one chosen. */
 "newMessageNobodyChosen" = "Choose who to write to by name or Matrix ID.";
 
