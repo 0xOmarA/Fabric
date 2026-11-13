@@ -166,9 +166,21 @@ def a8(t: Row) -> None:
             f"Quit: {readings}; Quit after a relaunch with the agent running: {relaunched})")
 
 
-@row("A14", "After Quit the Dock shows Fabric as not running, also when Fabric was opened from the Finder or the Dock "
-            "while the agent ran", unlocked=True)
+@row("A14", "After Quit the Dock shows Fabric as not running: when Fabric was opened from the Finder or the Dock while the "
+            "agent ran, and when the app loaded the agent's job itself", unlocked=True)
 def a14(t: Row) -> None:
+    """Two setups, each reading the copy's Dock item from the Dock's own Accessibility tree after Quit, with the agent
+    running on:
+
+    1. The runner's agent job (every row's): the copy is opened as the Finder and the Dock open it while the agent runs.
+       On develop 21c8ecfeb LaunchServices handed that open to the agent, which started the app, and the Dock kept the
+       tile "running" 60 s after the app quit. Readings at 2, 10 and 60 s.
+    2. The copy's own agent job (`Row.launch(own_agent_job=True)`), tied to the app's process as the shipping app's
+       registration ties it: the copy runs 10 s, quits, and the Dock is read at 2, 10 and 15 s; the job is stopped right
+       after, well before macOS records a copy whose agent outlives it by about 30 s as an app with background activity
+       (which would show the owner a notice). On develop's app the notifications helper saw the tile kept 10 s of 10 in
+       4 of 4 such runs (`.build/acceptance-defects/notifications-real-app.md`, N5). A job the runner loads never keeps
+       the tile there, so only this setup measures that tie."""
     import notify
     idle = notify.idle_seconds()
     if idle < 120:
@@ -184,17 +196,23 @@ def a14(t: Row) -> None:
     t.wait("the app to hold the account store", lambda: set(t.store_writers()) == {app.pid}, 30)
     app.quit()
     t.wait("the agent to hold the account store", lambda: set(t.store_writers()) == {agent}, 30)
+    identifier = plist_value(t.bundle, "CFBundleIdentifier")
+
+    # 1. The runner's job; the copy opened as the Finder does.
+    environment = t.launch_environment(t.frames, None, False)
+    pairs = [part for key, value in sorted(environment.items()) for part in ("--env", f"{key}={value}")]
     taken = time.monotonic()
-    answered = int(kit.run([str(kit.AXDRIVE), "open", str(t.bundle)]).stdout.strip() or "0")
+    answered = int(kit.run([str(kit.AXDRIVE), "open", str(t.bundle)] + pairs).stdout.strip() or "0")
     pid = t.wait("an app process of the copy to start after the open",
                  lambda: next((p for p in app_processes(t) if p != app.pid), None), 30)
     opened = t.adopt(pid)
-    t.note(f"opened as the Finder and the Dock do with the agent (pid {agent}) running: LaunchServices answered pid "
-           f"{answered} ({'the agent' if answered == agent else 'the started app' if answered == pid else 'another process'}), "
+    t.note(f"setup 1, the runner's agent job: opened as the Finder and the Dock do with the agent (pid {agent}) running; "
+           f"LaunchServices answered pid {answered} "
+           f"({'the agent' if answered == agent else 'the started app' if answered == pid else 'another process'}), "
            f"and an app process (pid {pid}) started")
     t.wait("the opened app to hold the account store", lambda: set(t.store_writers()) == {opened.pid}, 60)
     shown = t.wait("the Dock to show the copy running", lambda: (dock_tile(t) or {}).get("running") and dock_tile(t), 15)
-    t.note(f"while the opened app runs the Dock shows {dock_reading(shown)}")
+    t.note(f"setup 1: while the opened app runs the Dock shows {dock_reading(shown)}")
     opened.quit()
     ended = time.monotonic()
     notify.give_back(before)
@@ -206,16 +224,39 @@ def a14(t: Row) -> None:
             f"(pid {front})")
     tiles = [dock_after(t, ended, 2), dock_after(t, ended, 10), dock_after(t, ended, 60)]
     t.check(t.agent_pid() == agent and kit.alive(agent),
-            f"{tiles[-1][0]:.0f} s after Quit the same agent (pid {agent}) still runs, so every Dock reading below was "
-            f"taken with the background part running")
-    readings = "; ".join(f"{after:.1f} s: {dock_reading(tile)}" for after, tile in tiles)
-    t.check(all(tile is None or not tile["running"] for _, tile in tiles),
-            f"after Quit the Dock shows Fabric as not running, read from the Dock's own Accessibility tree ({readings})")
-    identifier = plist_value(t.bundle, "CFBundleIdentifier")
+            f"setup 1: {tiles[-1][0]:.0f} s after Quit the same agent (pid {agent}) still runs, so every Dock reading of "
+            f"setup 1 was taken with the background part running")
     listed = launchservices_apps(identifier)
-    t.check(agent not in listed,
-            f"after the open, the app it started and its Quit, LaunchServices still does not list the agent (pid {agent}) "
-            f"as the application {identifier} (listed: {sorted(listed) or 'none'})")
+    readings = "; ".join(f"{after:.1f} s: {dock_reading(tile)}" for after, tile in tiles)
+    first = all(tile is None or not tile["running"] for _, tile in tiles)
+    t.note(f"setup 1, the runner's agent job, after Quit: {readings}; LaunchServices lists "
+           f"{sorted(listed) or 'no process'} as {identifier}, {'among them the agent' if agent in listed else 'not the agent'}")
+
+    # 2. The copy's own job, tied to its process as the shipping app's registration ties it.
+    kit.bootout(t.instance.label)
+    t.wait("the runner's agent job to be gone", lambda: kit.job(t.instance.label) is None and not t.agent_pid(), 30)
+    own = t.launch(own_agent_job=True)
+    tied = t.wait("the copy to load its own agent job and launchd to run it", t.agent_pid, 60)
+    t.wait("the copy's own app to hold the account store", lambda: set(t.store_writers()) == {own.pid}, 60)
+    running = t.wait("the Dock to show the copy running", lambda: (dock_tile(t) or {}).get("running") and dock_tile(t), 20)
+    time.sleep(10)
+    own.quit()
+    quit_at = time.monotonic()
+    own_tiles = [dock_after(t, quit_at, 2), dock_after(t, quit_at, 10), dock_after(t, quit_at, 15)]
+    tied_listed = tied in launchservices_apps(identifier)
+    tied_runs = t.agent_pid() == tied and kit.alive(tied)
+    kit.bootout(t.instance.label)
+    stopped = time.monotonic() - quit_at
+    own_readings = "; ".join(f"{after:.1f} s: {dock_reading(tile)}" for after, tile in own_tiles)
+    second = all(tile is None or not tile["running"] for _, tile in own_tiles)
+    t.note(f"setup 2, the copy's own agent job (pid {tied}): the Dock showed {dock_reading(running)} while the copy ran "
+           f"10 s; after Quit: {own_readings}; the agent {'ran on through every reading' if tied_runs else 'was gone'}, "
+           f"{'listed' if tied_listed else 'not listed'} by LaunchServices as {identifier}; the job was stopped "
+           f"{stopped:.0f} s after the quit")
+    t.check(first and agent not in listed and tied_runs and second and not tied_listed,
+            f"after Quit the Dock shows Fabric as not running and LaunchServices lists no agent, in both setups, read from "
+            f"the Dock's own Accessibility tree (setup 1, the runner's job: {readings}; setup 2, the copy's own job: "
+            f"{own_readings})")
 
 
 def app_processes(t: Row) -> list:

@@ -27,6 +27,7 @@ import json
 import mmap
 import os
 import plistlib
+import re
 import secrets
 import shutil
 import signal
@@ -898,6 +899,24 @@ def build_bundles(skip_build: bool, instance: "Instance", configuration: str = "
     return bundles
 
 
+def clear_defaults(identity: str) -> None:
+    """Deletes the user defaults of a test copy's identity, so each row starts from clean settings: a copy keeps them
+    under its bundle identifier, not in its data root, so without this a row inherits what earlier rows and runs on the
+    same identity left (Settings reopening on the last pane chosen, `FabricSettingsRow`). Only an instance identity
+    (`app.fabric.mac.acceptance.<n>`) or the notification test identity: the owner's identities are refused by name, and
+    so is every other domain. The notification permission is no default: Notification Center keeps it in a store of its
+    own, which this never touches; the only commands are `defaults delete` and `defaults read` of that one domain."""
+    if identity in OWNER_IDENTITIES:
+        raise SetupError(f"refusing to clear the user defaults of the owner's identity {identity}")
+    if identity != NOTIFYING and not re.fullmatch(re.escape(PARALLEL_PREFIX) + r"[0-9]+", identity):
+        raise SetupError(f"refusing to clear the user defaults of {identity}: not a test copy's identity")
+    run(["/usr/bin/defaults", "delete", identity], check=False)
+    left = run(["/usr/bin/defaults", "read", identity], check=False)
+    # A domain just deleted can still read as an empty dictionary, "{ }".
+    if left.returncode == 0 and "".join(left.stdout.split()) not in ("", "{}"):
+        raise SetupError(f"the user defaults of {identity} are still there after the delete: {left.stdout.strip()[:200]}")
+
+
 def install_notify_identity(source: Path) -> Path:
     """The test identity's bundle at its one fixed path, its contents replaced in place from `source` when `source` is
     another build: signed under `NOTIFYING`, shown as `NOTIFY_NAME`, never unregistered and never deleted, so macOS keeps
@@ -1306,6 +1325,10 @@ class App:
         """Runs `axdrive <command> <pid> ...` on the row's backend (`backend` forces one). `quick`: one call into the app
         may take one second and nothing is asked again, for a look at a process that may be ending."""
         inside = self.in_app(arguments[0]) if backend is None else (backend == backends.IN_APP and self.socket is not None)
+        if inside and getattr(self.row, "measures", False) is True:
+            raise SetupError(f"{self.row.id} measures the app, so it makes no in-app request: one would set the app's "
+                             f"AXEnhancedUserInterface, as VoiceOver does, and change what the row measures "
+                             f"(axdrive {arguments[0]} {' '.join(arguments[1:])[:80]})")
         prefix = ["--in-app", str(self.socket)] if inside else []
         command = [str(AXDRIVE), *prefix, arguments[0], str(self.pid), *arguments[1:]]
         started = time.monotonic()
@@ -1556,7 +1579,9 @@ class Row:
 
     def __init__(self, instance: Instance, row_id: str, identity: str, bundles: Dict[str, Path], hidden: bool = False,
                  frames: str = "timer", driver: str = backends.OUTSIDE, comparison: Optional[backends.Comparison] = None,
-                 place: bool = True):
+                 place: bool = True, measures: bool = False):
+        # Whether the row measures the app (`row(..., measures=True)`): it then makes no in-app request (`App.ax`).
+        self.measures = measures
         # Whether the row takes a place among the rows running on this Mac (`RowPlace`) at its first launch: every row
         # does; the permission commands, which only start the test identity's self-tests, do not wait for one.
         self.uses_place = place
@@ -1608,10 +1633,13 @@ class Row:
         self.launchd_answered = len(instance.launchd.history) if instance.launchd else 0
         if identity == NOTIFYING:
             self.bundle = install_notify_identity(self.source)
+            clear_defaults(identity)
             return
         if self.app_folder.exists():
             stop_processes(self.app_folder)
             shutil.rmtree(guarded_folder(self.app_folder))
+        # After the copy's old processes are gone, which could write their cached settings back on the way out.
+        clear_defaults(identity)
         self.app_folder.mkdir(parents=True)
         run(["/bin/cp", "-cR", str(self.source), str(self.bundle)])
 
@@ -1658,9 +1686,30 @@ class Row:
         self.keychain_run = f"acceptance-{self.instance.number}-{secrets.token_hex(4)}"
         return self.root
 
+    def launch_environment(self, frames: str, attention: Optional[str], own_agent_job: bool) -> Dict[str, str]:
+        """The test settings a launch of the row's copy gets (`launch`): its data root, keychain run, display and agent
+        label, the runner's launchd socket unless `own_agent_job` (which needs the instance's job unloaded), the frame
+        source, the attention stand-in and the in-app driver's socket."""
+        env = {"FABRIC_DATA_ROOT": str(self.root), "FABRIC_KEYCHAIN_RUN": self.keychain_run,
+               "FABRIC_WINDOW_SCREEN": "builtin", "FABRIC_AGENT_LABEL": self.instance.label}
+        if own_agent_job:
+            if job(self.instance.label) is not None:
+                raise SetupError(f"own_agent_job needs the instance's job {self.instance.label} unloaded first")
+        elif self.instance.launchd is not None:
+            # The copy asks the runner to run its agent job's launchctl commands (`LaunchdRunner`).
+            env[LAUNCHD_VARIABLE] = str(self.instance.launchd.socket)
+        if frames == "timer":
+            env["FABRIC_SUITE_FRAMES"] = "timer"
+        if attention is not None:
+            if attention not in ATTENTION_VALUES:
+                raise SetupError(f"attention must be one of {', '.join(ATTENTION_VALUES)}, not {attention!r}")
+            env["FABRIC_SUITE_ATTENTION"] = attention
+        env["FABRIC_SUITE_DRIVER"] = str(self.root / "driver" / "socket")
+        return env
+
     def launch(self, agent: bool = True, extra_env: Optional[Dict[str, str]] = None, hidden: bool = False,
                frames: Optional[str] = None, arguments: Optional[List[str]] = None,
-               attention: Optional[str] = None) -> App:
+               attention: Optional[str] = None, own_agent_job: bool = False) -> App:
         """Launches a new UI-role process of the row's bundle on the row's data root, in the background (`hidden`:
         with its windows hidden, so no display shows them). `frames` overrides the row's frame source for this launch:
         "timer" refreshes the window whether or not a display shows it (`FABRIC_SUITE_FRAMES=timer`), "display" keeps
@@ -1671,7 +1720,14 @@ class Row:
         `attention` starts the copy with a stand-in person (`FABRIC_SUITE_ATTENTION`): "attended" counts the main window
         as looked at (active, key, recent input) so read receipts go out, "idle" as nobody there; `App.set_attention`
         switches it while the app runs. Without it the copy reads the Mac's own facts, and a test copy, never the active
-        application, sends no receipt."""
+        application, sends no receipt.
+
+        `own_agent_job`: the copy runs its agent job's launchctl commands itself instead of asking the runner
+        (`LaunchdRunner`), so the job is tied to the copy's process, as the shipping app's own registration ties its
+        agent; a row uses it only to read what that tie shows (the Dock keeps the tile of a copy whose agent is its own
+        "running" after Quit, E4). The instance's job must not be loaded (the copy's own load would fail and leave the
+        job the runner's), and the row stops the job well within BACKGROUND_AFTER of the copy's quit, before macOS can
+        record the copy as an app with background activity; `BackgroundWatch` fails the clean-up otherwise."""
         if self.driver == backends.OUTSIDE and windows_unreachable():
             raise WindowsUnreachable()
         if self.place is None:
@@ -1682,19 +1738,7 @@ class Row:
         frames = frames or self.frames
         if frames not in FRAME_SOURCES:
             raise SetupError(f"frames must be one of {', '.join(FRAME_SOURCES)}, not {frames!r}")
-        env = {"FABRIC_DATA_ROOT": str(self.root), "FABRIC_KEYCHAIN_RUN": self.keychain_run,
-               "FABRIC_WINDOW_SCREEN": "builtin", "FABRIC_AGENT_LABEL": self.instance.label}
-        if self.instance.launchd is not None:
-            # The copy asks the runner to run its agent job's launchctl commands (`LaunchdRunner`).
-            env[LAUNCHD_VARIABLE] = str(self.instance.launchd.socket)
-        if frames == "timer":
-            env["FABRIC_SUITE_FRAMES"] = "timer"
-        if attention is not None:
-            if attention not in ATTENTION_VALUES:
-                raise SetupError(f"attention must be one of {', '.join(ATTENTION_VALUES)}, not {attention!r}")
-            env["FABRIC_SUITE_ATTENTION"] = attention
-        socket = self.root / "driver" / "socket"
-        env["FABRIC_SUITE_DRIVER"] = str(socket)
+        env = self.launch_environment(frames, attention, own_agent_job)
         env.update(extra_env or {})
         self.refuse_unless_contained(env)
         hidden = hidden or self.hidden
@@ -2225,9 +2269,10 @@ class LogWatch:
 
 class RowSpec:
     def __init__(self, row_id: str, title: str, body: Callable[[Row], None], notifications: bool, unlocked: bool,
-                 frames: str = "timer", pixels: bool = False):
+                 frames: str = "timer", pixels: bool = False, measures: bool = False):
         self.frames = frames
         self.pixels = pixels
+        self.measures = measures or row_id in MEASUREMENT_ROWS
         self.id = row_id
         self.title = title
         self.body = body
@@ -2236,10 +2281,15 @@ class RowSpec:
 
 
 ROWS: Dict[str, RowSpec] = {}
+# Rows that measure the app (timings, wake-ups), counted as `row(..., measures=True)` until their own files say so. An
+# in-app request sets the application's AXEnhancedUserInterface, as VoiceOver does, which changes how the app behaves,
+# so such a row never makes one (`App.ax`), never runs on the in-app driver and is never compared (run.py).
+MEASUREMENT_ROWS = ("I1", "I4", "I5")
 
 
 def row(row_id: str, title: str, notifications: bool = False, unlocked: bool = False,
-        frames: str = "timer", pixels: bool = False) -> Callable[[Callable[[Row], None]], Callable[[Row], None]]:
+        frames: str = "timer", pixels: bool = False,
+        measures: bool = False) -> Callable[[Callable[[Row], None]], Callable[[Row], None]]:
     """Declares an automated row: `body(t)` raises `Fail` with the evidence when the app does not do it.
     `notifications`: it needs real notification permission (the notification test identity, one run at a time).
     `unlocked`: it needs pixels on a lit screen or something macOS refuses while the screen is locked, which includes
@@ -2258,7 +2308,7 @@ def row(row_id: str, title: str, notifications: bool = False, unlocked: bool = F
             raise SetupError(f"row {row_id} is declared {where}. If one of them is not yours, it is {STALE_HINT}")
         if frames not in FRAME_SOURCES:
             raise SetupError(f"row {row_id}: frames must be one of {', '.join(FRAME_SOURCES)}, not {frames!r}")
-        ROWS[row_id] = RowSpec(row_id, title, body, notifications, unlocked, frames, pixels)
+        ROWS[row_id] = RowSpec(row_id, title, body, notifications, unlocked, frames, pixels, measures)
         return body
 
     return register
