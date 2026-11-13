@@ -146,7 +146,7 @@ package struct AttachmentPreparer: Sendable {
             let traces = try Self.traces(of: candidate.staged)
             if traces.isEmpty {
                 if !refused.isEmpty {
-                    Log.media.notice("a picture was written \(way, privacy: .public) after \(refused, privacy: .public) kept a location")
+                    Log.media.notice("a picture was written \(cases: way) after \(refused.count, privacy: .public) other ways kept a location")
                 }
                 return candidate.staged
             }
@@ -158,7 +158,7 @@ package struct AttachmentPreparer: Sendable {
         guard anyWritten else {
             throw .unreadable
         }
-        Log.media.error("a picture was not sent: every way kept a location: \(refused, privacy: .public)")
+        Log.media.error("a picture was not sent: each of the \(refused.count, privacy: .public) ways tried kept a location")
         throw .locationNotRemovable
     }
 

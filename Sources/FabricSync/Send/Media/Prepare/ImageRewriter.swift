@@ -151,7 +151,7 @@ package enum ImageRewriter {
         }
         let traces = LocationCheck.traces(in: data as Data)
         guard traces.isEmpty else {
-            Log.media.error("a thumbnail was left out: it carried \(traces.map(\.description).sorted(), privacy: .public)")
+            Log.media.error("a thumbnail was left out: it carried \(traces.count, privacy: .public) traces of a location")
             return .unavailable(.renderingFailed)
         }
         return .rendered(data as Data, size)
