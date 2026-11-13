@@ -806,7 +806,7 @@ extension CancelOutgoingCommand: RegisteredCommandPayload {
         switch reason {
         case .preconditionFailed: .registered(tooLate)
         case .concurrentEditing: .registered(inFlight)
-        case .rejected, .gaveUp, .cancelled, .localFault, .notPermittedByServer: .shared
+        case .rejected, .gaveUp, .cancelled, .localFault, .notPermittedByServer, .notConfirmed: .shared
         }
     }
 
