@@ -220,14 +220,28 @@ def edit(t: Row, app: kit.App, room: str, author: Any, original: str, event: str
     if save is None:
         raise Fail(f"A person editing “{original}” would find no Save button to finish the edit")
     app.click("role=AXButton;exact=Save")
+    saved_by: Optional[str] = None
     try:
         t.wait("the editor to close after a real click on Save", lambda: not editor_open(app, original), 5)
         saved_by = "a real click on Save"
     except Fail:
-        problems.append(f"A person who clicked Save would see the editor of “{original}” stay open: "
-                        f"{what_the_click_met(app, 'role=AXButton;exact=Save', control=True)}")
+        # A second real click, before any in-app read (which turns on what VoiceOver turns on): a first click that only
+        # arms the button and a second that saves point the fault at the button's first-click handling.
+        app.click("role=AXButton;exact=Save")
+        try:
+            t.wait("the editor to close after a second real click on Save", lambda: not editor_open(app, original), 5)
+            second = True
+        except Fail:
+            second = False
+        if second:
+            problems.append(f"A person who clicked Save once would see the editor of “{original}” stay open; a second "
+                            "click saved it (what the first click met is not read: the editor and its Save were gone)")
+            saved_by = "a second real click on Save after the first left the editor open"
+    if saved_by is None:
+        problems.append(f"A person who clicked Save, and clicked it again, would see the editor of “{original}” stay "
+                        f"open: {what_the_click_met(app, 'role=AXButton;exact=Save', control=True)}")
         app.press("role=AXButton;exact=Save")
-        saved_by = "Save pressed through Accessibility after the real click left the editor open"
+        saved_by = "Save pressed through Accessibility after two real clicks left the editor open"
         try:
             t.wait("the editor to close after Save was pressed", lambda: not editor_open(app, original), 5)
         except Fail:
@@ -253,8 +267,7 @@ def edit(t: Row, app: kit.App, room: str, author: Any, original: str, event: str
     except Fail:
         raise Fail(f"A person who saved the edit would still see “{original}” in the conversation") from None
     if problems:
-        raise Fail(" ".join(problems) + f"; with Save pressed through Accessibility the edit reached the server and the "
-                                        "transcript")
+        raise Fail(" ".join(problems) + f"; after {saved_by}, the edit reached the server and the transcript")
     t.note(f"“{original}” edited into “{text}” through {route} and {saved_by}: at the server (m.replace) and in "
            "the transcript")
 
