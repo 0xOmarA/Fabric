@@ -60,7 +60,8 @@ struct SynapseInstanceTests {
     /// The single sign-on option: Synapse configured with an OpenID Connect provider and password sign-in off offers
     /// only `m.login.sso` with that provider, and its redirect sends the browser to the provider's authorization
     /// endpoint with the client ID, the scopes and `oidcCallbackURL` as the redirect URI. Nothing listens at the
-    /// provider: the endpoints are named, so Synapse fetches nothing before a browser comes back.
+    /// provider: Synapse's fetch of its key set at start fails (logged CRITICAL, Synapse keeps running), and with the
+    /// endpoints named the redirect needs nothing fetched.
     @Test func identityProviderIsOfferedAndRedirectsToTheProvider() async throws {
         // Arrange
         let provider = try #require(URL(string: "http://127.0.0.1:9/provider"))

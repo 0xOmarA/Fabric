@@ -7,6 +7,8 @@ import secrets
 import socket
 import threading
 import time
+from datetime import datetime
+from typing import Optional
 
 import kit
 import steps
@@ -101,6 +103,19 @@ def a2(t: Row) -> None:
            "local test server")
 
 
+def app_termination(t: Row, pid: int) -> Optional[float]:
+    """Seconds from AppKit's `terminate:` to its "Termination complete" in the unified log of `pid`, or None until both
+    are in the log: the app's own time to quit, apart from how long Accessibility took to press the menu item."""
+    entries = t.log(f'processID == {pid} AND (eventMessage == "terminate:" OR eventMessage BEGINSWITH "Termination complete")')
+    stamps = {}
+    for entry in entries:
+        key = "start" if entry["eventMessage"] == "terminate:" else "end"
+        stamps.setdefault(key, datetime.strptime(entry["timestamp"], "%Y-%m-%d %H:%M:%S.%f%z"))
+    if "start" not in stamps or "end" not in stamps:
+        return None
+    return max((stamps["end"] - stamps["start"]).total_seconds(), 0.001)
+
+
 @row("A8", "Quit from the menu ends the app and the background agent takes over", unlocked=True)
 def a8(t: Row) -> None:
     server = t.server()
@@ -111,7 +126,10 @@ def a8(t: Row) -> None:
     t.wait("the app to hold the account store", lambda: set(t.store_writers()) == {app.pid}, 30)
     t.note(f"before Quit: the app (pid {app.pid}) holds the account store for writing; the agent job runs (pid {agent})")
     took = app.quit()
-    t.check(took < 5, f"the app process ended {took:.1f} s after its Quit menu item")
+    termination = t.wait("the app's own record of its termination", lambda: app_termination(t, app.pid), 15)
+    t.check(termination < 2, f"the app terminated {termination:.2f} s after AppKit's terminate: (its own log: terminate: to "
+                             f"Termination complete); the process was gone {took:.1f} s after the Quit menu item was "
+                             f"pressed from outside, which counts the Accessibility calls of a loaded machine too")
     t.check(app.asked is None, "Quit asked nothing: this identity may not notify at all, so quitting stops no notification")
     owner = t.wait("the agent launchd runs to hold the account store",
                    lambda: t.agent_pid() if set(t.store_writers()) == {t.agent_pid()} else None, 30)
