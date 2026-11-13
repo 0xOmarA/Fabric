@@ -25,3 +25,36 @@ package class PressableView: NSView {
         return true
     }
 }
+
+/// A part a view draws but holds no view for (a grid's cell), as an accessibility element: a button named `label`,
+/// framed in its parent view, whose press does what a click on that part does. The view that lists it keeps it for as
+/// long as it shows the part: an assistive application asks the element for its role, name, frame and actions after it
+/// was listed, so an element made afresh for each listing is gone by then and reads as nothing.
+///
+/// `NSAccessibilityElement` is not main-actor isolated, so neither is this subclass; assistive applications call it on
+/// the main thread, where the press runs.
+package nonisolated final class PressableElement: NSAccessibilityElement {
+    /// What a press does.
+    private let press: @MainActor () -> Void
+
+    /// A button named `label` at `frame` in `parent`'s coordinates, pressed by `press`.
+    @MainActor
+    package init(label: String, frame: NSRect, in parent: NSView, press: @escaping @MainActor () -> Void) {
+        self.press = press
+        super.init()
+        setAccessibilityElement(true)
+        setAccessibilityRole(.button)
+        setAccessibilityLabel(label)
+        setAccessibilityFrameInParentSpace(frame)
+        setAccessibilityParent(parent)
+    }
+
+    /// The press does what a click does.
+    override package func accessibilityPerformPress() -> Bool {
+        let press = press
+        MainActor.assumeIsolated {
+            press()
+        }
+        return true
+    }
+}

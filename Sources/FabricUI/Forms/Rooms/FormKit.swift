@@ -568,6 +568,10 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
         // (a page's search field) has only its placeholder to say what it asks for.
         field.setVoiceOverLabel(placeholder)
         field.delegate = self
+        // An Accessibility confirm (VoiceOver, Voice Control, a password manager, any client by process id) sends the
+        // field's action: it does what Return does. Return itself is taken in `doCommandBy`, so it never sends both.
+        field.target = self
+        field.action = #selector(confirmed(_:))
         field.translatesAutoresizingMaskIntoConstraints = false
         if lines > 1 {
             field.cell?.wraps = true
@@ -641,6 +645,11 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
     /// Reports the edit.
     package func controlTextDidChange(_ notification: Notification) {
         onChange?(field.stringValue)
+    }
+
+    /// The field's action, which an Accessibility confirm sends: what Return does.
+    @objc private func confirmed(_ sender: NSTextField) {
+        onReturn?()
     }
 
     /// Return presses the form's default action.
