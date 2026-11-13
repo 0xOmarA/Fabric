@@ -419,14 +419,15 @@ struct ComposerControllerFixture {
     init(
         failing failure: CommandSubmitFailure? = nil, sendGate: ComposerGate = ComposerGate(), openSends: Bool = true, drafts: RecordingDrafts = RecordingDrafts(),
         suggestions: ListSuggestions = ListSuggestions(names: []), time: ManualTimeSource = ManualTimeSource(),
-        capabilities: LiveCapabilities = LiveCapabilities(.member), attention: AttentionReading = .observed
+        capabilities: LiveCapabilities = LiveCapabilities(.member), attention: AttentionReading = .observed, timeline: ThreadSelection = .main,
+        fallback: any ThreadFallbackReading = RootThreadFallback()
     ) {
         if openSends {
             sendGate.open()
         }
         let sender = GatedSender(failing: failure, gate: sendGate)
         let model = ComposerModel(
-            room: ComposerFixture.room, own: ComposerModelFixtures.me, timeline: .main, sender: sender, fallback: RootThreadFallback(), capabilities: capabilities)
+            room: ComposerFixture.room, own: ComposerModelFixtures.me, timeline: timeline, sender: sender, fallback: fallback, capabilities: capabilities)
         controller = ComposerController(
             configuration: ComposerConfiguration(
                 model: model, draftKey: ComposerFixture.draftKey, drafts: drafts, suggestions: suggestions, time: time.timeSource,
