@@ -39,7 +39,7 @@ extension SheetPrompts {
         picker.font = FormKit.bodyFont
         picker.maxDate = latest
         picker.dateValue = latest
-        picker.setAccessibilityLabel(L10n.jumpToDateCalendar())
+        picker.setVoiceOverLabel(L10n.jumpToDateCalendar())
         picker.translatesAutoresizingMaskIntoConstraints = false
         return picker
     }

@@ -20,7 +20,7 @@ extension SheetPrompts {
         if let selected, options.indices.contains(selected) {
             menu.selectItem(at: selected)
         }
-        menu.setAccessibilityLabel(question.message)
+        menu.setVoiceOverLabel(question.message)
         let sheet = PromptSheet(question: Self.words(of: question), chooser: menu)
         _ = sheet.view
         return begin(sheet, on: window) { response in

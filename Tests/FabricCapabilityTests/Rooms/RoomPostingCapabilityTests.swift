@@ -56,7 +56,6 @@ struct RoomPostingCapabilityTests {
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
-            // A public room, which anyone may join after the upgrade too; an invite-only one would need a new invite.
             let room = try await bob.createPublicRoom(named: "Plans")
             try await scenario.server.join(alice, to: room)
             let app = try await scenario.launchApp()
@@ -66,7 +65,7 @@ struct RoomPostingCapabilityTests {
 
             // Act
             let successor = try await Self.upgrade(room, by: bob)
-            try await app.settle("Go to New Room offered") { window.pane.standingBar.map { !$0.goToNewRoomButton.isHidden } == true }
+            try await app.settle("Go to New Room offered") { Self.offersGoToNewRoom(window) }
             let line = Self.line(of: window)
             let bar = try #require(window.pane.standingBar)
             await app.act { CapabilityApp.press(bar.goToNewRoomButton) }
@@ -100,7 +99,7 @@ struct RoomPostingCapabilityTests {
 
             // Act
             let successor = try await Self.upgrade(room, by: bob)
-            try await app.settle("Go to New Room offered") { window.pane.standingBar.map { !$0.goToNewRoomButton.isHidden } == true }
+            try await app.settle("Go to New Room offered") { Self.offersGoToNewRoom(window) }
             let bar = try #require(window.pane.standingBar)
             await app.act { CapabilityApp.press(bar.goToNewRoomButton) }
             try await app.settle("the refusal told") { !app.prompts.informations.isEmpty }
@@ -139,6 +138,14 @@ struct RoomPostingCapabilityTests {
             let redaction = try await scenario.server.messageEvents(of: room, as: bob.account).first { $0.redacts == message }
             #expect(redaction?.sender == alice.userID)
         }
+    }
+
+    /// Whether the pane shows the standing bar with Go to New Room.
+    static func offersGoToNewRoom(_ window: MainWindowController) -> Bool {
+        guard case .bar(let content) = window.pane.standing else {
+            return false
+        }
+        return content.buttons.contains(.goToNewRoom)
     }
 
     /// The standing bar's line, while the pane shows the bar.
