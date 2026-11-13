@@ -132,19 +132,34 @@ package struct AccessibilityElement {
     /// The texts a query's `label` matches: title, description, value, placeholder, help and identifier.
     package var labels: [String] { [title, label, value, placeholder, help, identifier].filter { !$0.isEmpty } }
 
-    /// Its children as a client gets them: the protocol's `accessibilityChildren()` with each child that is not an
-    /// accessibility element replaced by its own children (as `NSAccessibilityUnignoredChildren` does), or for an
-    /// element without the protocol AppKit's `AXChildren`; a table, outline or list without children gives its rows.
+    /// Its children as a client gets them. A table, outline or list gives all its rows (`accessibilityRows()`, or
+    /// AppKit's `AXRows`), loaded or on screen, as the outside driver walks them; any other element gives
+    /// `ownChildren`.
     package var children: [AccessibilityElement] {
-        var found = modern.map { Self.unignored($0.accessibilityChildren()) } ?? Self.elements(legacy("AXChildren"))
-        if found.isEmpty, Self.collections.contains(role) {
-            found = modern.map { Self.unignored($0.accessibilityRows()) } ?? Self.elements(legacy("AXRows"))
+        if Self.collections.contains(role) {
+            let rows = Self.unignored(modern?.accessibilityRows())
+            let all = rows.isEmpty ? Self.elements(legacy("AXRows")).filter { !$0.role.isEmpty } : rows
+            if !all.isEmpty {
+                return all
+            }
         }
-        return found
+        return ownChildren
+    }
+
+    /// Its children other than rows: the protocol's `accessibilityChildren()` with each child that is not an
+    /// accessibility element replaced by its own (as `NSAccessibilityUnignoredChildren` does), or, when that gives none,
+    /// AppKit's answer to the `AXChildren` request a client sends, which is the only place a SwiftUI hosting view lists
+    /// its content.
+    var ownChildren: [AccessibilityElement] {
+        let found = Self.unignored(modern?.accessibilityChildren())
+        guard found.isEmpty else {
+            return found
+        }
+        return Self.elements(legacy("AXChildren")).filter { !$0.role.isEmpty }
     }
 
     /// The elements a client gets for `children`: each accessibility element, and in place of one that is not, its
-    /// own children.
+    /// own children, read by the same rule.
     static func unignored(_ children: [Any]?) -> [AccessibilityElement] {
         (children ?? []).flatMap { child -> [AccessibilityElement] in
             guard let element = AccessibilityElement(child) else {
@@ -153,7 +168,7 @@ package struct AccessibilityElement {
             guard let modern = element.modern, !modern.isAccessibilityElement() else {
                 return element.role.isEmpty ? [] : [element]
             }
-            return unignored(modern.accessibilityChildren())
+            return element.ownChildren
         }
     }
 

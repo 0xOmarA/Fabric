@@ -14,9 +14,9 @@ internal import Foundation
 /// or a click posted to the application ends it), so no such menu is taken: the answer says so.
 @MainActor
 package enum MenuCapture {
-    /// The menu AppKit would show for `element`, or nil when it carries none.
-    package static func menu(of element: AccessibilityElement, in application: NSApplication) -> NSMenu? {
-        let drawn = views(of: element, in: application)
+    /// The menu AppKit would show for `element`, drawn in one of `windows`, or nil when it carries none.
+    package static func menu(of element: AccessibilityElement, in windows: [NSWindow]) -> NSMenu? {
+        let drawn = views(of: element, in: windows)
         guard let (first, window) = drawn.first else {
             return nil
         }
@@ -44,11 +44,11 @@ package enum MenuCapture {
 
     /// The views that draw `element` and its accessibility ancestors, nearest first, with their windows: for each, the
     /// element itself when it is a view, or the control whose cell it is.
-    static func views(of element: AccessibilityElement, in application: NSApplication) -> [(NSView, NSWindow)] {
+    static func views(of element: AccessibilityElement, in windows: [NSWindow]) -> [(NSView, NSWindow)] {
         var found: [(NSView, NSWindow)] = []
         var current: AccessibilityElement? = element
         while let candidate = current, !(candidate.object is NSWindow) {
-            for window in application.windows {
+            for window in windows {
                 if let content = window.contentView, let view = drawing(candidate.object, in: content), !found.contains(where: { $0.0 === view }) {
                     found.append((view, window))
                 }

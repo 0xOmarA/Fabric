@@ -68,6 +68,7 @@ package enum SuiteDriverCommands {
         }
         let rest = Array(argv.dropFirst(2))
         let application = app()
+        announceClient(to: application)
         switch command {
         case "tree":
             let depth = rest.first.flatMap { Int($0) } ?? defaultDepth
@@ -107,6 +108,27 @@ package enum SuiteDriverCommands {
             standIn.set(attendance)
         }
         return .done(standIn.attendance.rawValue + "\n")
+    }
+
+    // MARK: The assistive client
+
+    /// Whether this process was told an assistive client reads it.
+    package static var announced = false
+
+    /// Tells `application` once that an assistive client reads it, as VoiceOver does when it starts reading an app:
+    /// it sets the application's `AXEnhancedUserInterface`. SwiftUI builds the accessibility tree of its hosted
+    /// content only once it knows a client is there (an outside client's first request tells it; a request from
+    /// inside the process does not), so without this the walk finds a hosted control without the label and the place
+    /// SwiftUI gives it. The windows' content is laid out again so the tree exists before the walk that follows.
+    package static func announceClient(to application: NSApplication) {
+        guard !announced, let app = AccessibilityElement(application) else {
+            return
+        }
+        announced = true
+        _ = app.set("AXEnhancedUserInterface", to: NSNumber(value: true))
+        for window in application.windows {
+            window.contentView?.layoutSubtreeIfNeeded()
+        }
     }
 
     // MARK: Walking
@@ -371,7 +393,7 @@ package enum SuiteDriverCommands {
         let element = node.element
         let picking = command == "popup-pick"
         guard !picking || !arguments.isEmpty else { return usage(command) }
-        guard let menu = MenuCapture.menu(of: element, in: application) else {
+        guard let menu = MenuCapture.menu(of: element, in: application.windows) else {
             return Outcome(
                 answer: .failed(
                     3,
