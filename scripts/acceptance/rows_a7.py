@@ -304,13 +304,31 @@ def guest_row(t: Row) -> None:
     t.check(sent[0]["sender"] == guest, f"alice reads “{text}” from {guest}; the guest read alice's message in the window")
 
     # 3. What a guest may not do. A public room that does not allow guests: its join is refused and said so.
-    if not by_address:
+    refusal = "This room doesn't allow guests."
+    if not by_address and is_synapse(server):
+        # Synapse refuses a guest's join of a room without guest access even when the guest is invited, so the
+        # invitation's Accept stands in for the address there.
+        t.note(f"not reachable yet: New Group or Room…'s explanation ({MENU_UNREACHABLE})")
+        alice.invite(closed, guest)
+        steps.wait_shows(t, app, closed_name, timeout=30)
+        app.select(f"role=AXCell;label={closed_name}")
+        offered = findings.within(f"the Accept button of “{closed_name}”",
+                                  lambda: app.find(role="AXButton", exact="Accept"), 20)
+        if offered:
+            app.press("role=AXButton;exact=Accept")
+        said = findings.within(f"the window to say “{refusal}”", lambda: shows(app, refusal), 30)
+        membership = alice.membership(closed, guest)
+        findings.check(said and membership == "invite",
+                       f"a guest invited to “{closed_name}”, a public room without guest access: "
+                       f"{'Accept was offered and pressed; ' if offered else 'no Accept was offered; '}the window "
+                       f"{'says' if said else 'never says'} “{refusal}”; Synapse shows the guest's membership as "
+                       f"{membership or 'none'}")
+    elif not by_address:
         t.note(f"not reachable yet: the join of a public room without guest access by its address, and New Group or "
-               f"Room…'s explanation ({MENU_UNREACHABLE}); an invited guest is no test, since tuwunel lets an invited "
+               f"Room…'s explanation ({MENU_UNREACHABLE}); an invitation is no test on tuwunel, which lets an invited "
                f"guest join such a room")
     else:
         open_by_address(t, app, f"#{closed_alias}:localhost")
-        refusal = "This room doesn't allow guests."
         seen = findings.within(f"the preview of “{closed_name}”: its Join or “{refusal}”",
                                lambda: app.find(role="AXButton", exact="Join") or shows(app, refusal), 30)
         offered_join = bool(app.find(role="AXButton", exact="Join"))
