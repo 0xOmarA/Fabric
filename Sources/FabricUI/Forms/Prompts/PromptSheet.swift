@@ -38,6 +38,10 @@ package final class PromptSheet: FormSheetController {
     package private(set) var field: FormTextBox?
     /// Forward…'s conversation menu.
     package private(set) var chooser: NSPopUpButton?
+    /// The labelled fields of a question that asks for several values (Add Link's Text and Link), top to bottom.
+    package private(set) var fields: [FormTextBox] = []
+    /// The line under the fields that says why the values can't be used, hidden until it has something to say.
+    package private(set) var errorLabel: NSTextField?
     /// Ends the sheet with a response; the asker sets it before the sheet begins.
     package var onEnd: @MainActor (NSApplication.ModalResponse) -> Void = { _ in }
     /// Decides whether the confirming button may end the sheet; New Message's checks the typed Matrix ID and shows the
@@ -61,6 +65,15 @@ package final class PromptSheet: FormSheetController {
         kind = .field(question)
         super.init()
         self.field = field
+        onCancel = { [weak self] in self?.onEnd(.cancel) }
+    }
+
+    /// A sheet asking `question` with `fields` under its detail, each under its label, the first that `focused` names
+    /// taking the focus (Add Link: Text, then Link).
+    package init(question: PromptQuestion, fields: [(label: String, box: FormTextBox)], focused: Int = 0) {
+        kind = .fields(question, labels: fields.map(\.label), focused: focused)
+        super.init()
+        self.fields = fields.map(\.box)
         onCancel = { [weak self] in self?.onEnd(.cancel) }
     }
 
@@ -121,6 +134,14 @@ package final class PromptSheet: FormSheetController {
             closeLabel = question.cancel
             body = detail(question.detail) + [field].compactMap { $0 }
             footer(question)
+        case .fields(let question, let labels, _):
+            title = question.title
+            closeLabel = question.cancel
+            let error = FormKit.label("", font: FormKit.helpFont, ink: .inputError, lines: 0)
+            error.isHidden = true
+            errorLabel = error
+            body = detail(question.detail) + zip(labels, fields).map { FormKit.labelled($0, $1) } + [error]
+            footer(question)
         case .chooser(let question):
             title = question.title
             closeLabel = question.cancel
@@ -136,10 +157,33 @@ package final class PromptSheet: FormSheetController {
             confirmButton = button
             buttons = [button]
         }
-        show(FormSheetView(width: Self.width, title: title, body: body, buttons: buttons, closeLabel: closeLabel), firstResponder: field?.field)
+        show(FormSheetView(width: Self.width, title: title, body: body, buttons: buttons, closeLabel: closeLabel), firstResponder: firstField)
         if case .message = kind {
             // Slack's one-button alert has no close × (`states/058`); Escape still closes it as OK does.
             sheet?.close.isHidden = true
+        }
+    }
+
+    /// The field that takes the focus when the sheet shows.
+    private var firstField: NSTextField? {
+        if case .fields(_, _, let focused) = kind, fields.indices.contains(focused) {
+            return fields[focused].field
+        }
+        return field?.field
+    }
+
+    /// Shows `text` under the fields of a question that asks for several values, where the user looks for why the
+    /// values can't be used; VoiceOver announces it.
+    package func showError(_ text: String) {
+        guard let errorLabel else {
+            return
+        }
+        errorLabel.stringValue = text
+        errorLabel.isHidden = false
+        SystemAccessibilityPoster().announce(text, priority: .medium, from: errorLabel)
+        view.layoutSubtreeIfNeeded()
+        if let sheet {
+            preferredContentSize = sheet.fittingSize
         }
     }
 
@@ -203,6 +247,8 @@ package final class PromptSheet: FormSheetController {
             window.standardWindowButton(button)?.isHidden = true
         }
         window.isReleasedWhenClosed = false
+        // The view loads before this window exists, so the field asked for focus takes it when the sheet begins.
+        window.initialFirstResponder = firstField
         return window
     }
 }
@@ -253,6 +299,8 @@ private enum PromptSheetKind {
     case question(PromptQuestion, PromptOption?)
     /// A question with a text field under it.
     case field(PromptQuestion)
+    /// A question with labelled text fields under it, the focused one first to take the focus.
+    case fields(PromptQuestion, labels: [String], focused: Int)
     /// A question with a menu of choices under it.
     case chooser(PromptQuestion)
     /// A message with one OK.

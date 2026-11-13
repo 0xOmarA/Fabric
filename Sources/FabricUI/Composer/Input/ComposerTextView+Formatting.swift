@@ -109,6 +109,44 @@ extension ComposerTextView {
         return formats
     }
 
+    /// Puts a link to `url` showing `text` (the address when `text` is empty) in place of `range`, as one undoable edit,
+    /// and leaves the caret after it, typing on unlinked. When `text` is what `range` already shows, its formatting is
+    /// kept and the link added to it; other words replace it in the range's formatting.
+    package func insertLink(_ url: LinkURL, text: String, replacing range: NSRange) {
+        guard let storage, NSMaxRange(range) <= storage.length else {
+            return
+        }
+        let shown = text.isEmpty ? url.rawValue : text
+        let block = paragraphBlock(at: range.location)
+        let keepsWords = range.length > 0 && plainText(in: range) == shown
+        let start = ComposerRuns.runs(of: storage, in: range).first?.format ?? InlineFormat(attributes: typingAttributes)
+        asUserEdit {
+            if keepsWords {
+                reformat(range, block: block) { format in
+                    var linked = format
+                    linked.link = url
+                    return linked
+                }
+            } else {
+                var linked = start
+                linked.link = url
+                replace(range, with: NSAttributedString(string: shown, attributes: typography.attributes(for: linked, in: block)))
+            }
+            setSelectedRange(NSRange(location: range.location + (shown as NSString).length, length: 0))
+        }
+        var after = InlineFormat(attributes: typingAttributes)
+        after.link = nil
+        typingAttributes = typography.attributes(for: after, in: paragraphBlock(at: selectedRange().location))
+    }
+
+    /// The plain text of `range`, each pill its display text; empty for an empty or out-of-bounds range.
+    package func plainText(in range: NSRange) -> String {
+        guard let storage, range.length > 0, NSMaxRange(range) <= storage.length else {
+            return ""
+        }
+        return Self.plainText(of: storage.attributedSubstring(from: range))
+    }
+
     /// Makes `range` a link to `url`, as one undoable edit.
     package func applyLink(_ url: LinkURL, to range: NSRange) {
         let block = paragraphBlock(at: range.location)

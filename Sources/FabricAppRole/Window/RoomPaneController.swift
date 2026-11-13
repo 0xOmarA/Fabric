@@ -33,8 +33,9 @@ package final class RoomPaneController: NSViewController {
     private let status = NSTextField(wrappingLabelWithString: "")
     /// Holds everything the pane draws (the banner, the transcript, the notice, the composer or its bar, the status
     /// line), filling the pane; the locked account's state hides it whole (`LockedAccountSlots`), so a room shown while
-    /// the lock holds stays out of sight, and the pane never hides it itself.
-    package let body = NSView()
+    /// the lock holds stays out of sight, and the pane never hides it itself. Files dropped anywhere on it go to the
+    /// shown room's message box (`ConversationDropView`).
+    package let body = ConversationDropView()
     /// The bar shown in the composer's place while the account cannot send in the shown room (an invite, a left room).
     package private(set) var standingBar: RoomStandingBar?
     /// What the shown room's bottom area shows.
@@ -157,6 +158,7 @@ package final class RoomPaneController: NSViewController {
         }
         body.addSubview(composerSurface)
         composerSurface.overlayHost = body
+        body.dropSurface = composerSurface
         status.alignment = .center
         status.font = FabricFont.font(.emptyTitle)
         status.textColor = FabricColor.color(.metaText)
@@ -629,9 +631,14 @@ extension RoomPaneController: ComposerPrompting {
         ask("This text is too long to paste. Send it as a file?", confirm: "Send as File", answer: answer)
     }
 
-    /// The address of a link for the selection: cancelled until this window offers the link sheet.
-    package func composerAsksForLink(answer: @escaping @MainActor (LinkAnswer) -> Void) {
-        answer(.cancelled)
+    /// Slack's Add link sheet on the window for the account whose composer asks: the link's words, starting as `text`,
+    /// and its address; cancelled when the pane is not in a window or shows no account.
+    package func composerAsksForLink(text: String, answer: @escaping @MainActor (LinkAnswer) -> Void) {
+        guard let window = hostWindow, let ui = accountUI() else {
+            answer(.cancelled)
+            return
+        }
+        ui.askForLink(text: text, on: window, answer: answer)
     }
 
     /// A yes-or-no sheet on the window for the account whose composer asks (`accountUI`), or a cancellation when the

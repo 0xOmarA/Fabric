@@ -1400,6 +1400,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Button that applies the link address the user entered.
     case composerLinkApply
 
+    /// Label of the link prompt's field for the words the link shows; it starts with the selected text.
+    case composerLinkText
+
+    /// Label of the link prompt's field for the link's address.
+    case composerLinkAddress
+
+    /// Placeholder of the link prompt's address field.
+    case composerLinkAddressPlaceholder
+
+    /// The link prompt's line when the address can't be used as a link.
+    case composerLinkInvalid
+
     /// Placeholder of the quick switcher's search field.
     case quickSwitcherPlaceholder
 
@@ -1552,6 +1564,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The add menu's item that attaches files.
     case composerAddFiles
+
+    /// The drop highlight over a conversation while files are dragged over it; the argument is the conversation as its message box names it, "#design-review" or "Ava Chen".
+    case composerDropTitle
+
+    /// The drop highlight's title over a conversation that has no name yet.
+    case composerDropTitleUnnamed
+
+    /// The drop highlight's second line: where dropped files go.
+    case composerDropDetail
+
+    /// The drop highlight's title over a conversation where the account can't send.
+    case composerDropRefusedTitle
+
+    /// The drop highlight's second line over a conversation where the account can't send.
+    case composerDropRefusedDetail
 
     /// The reply row inside the composer; the argument is the name of the person replied to.
     case composerReplyingTo
@@ -5363,6 +5390,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Add Link"),
             ])
+        case .composerLinkText:
+            L10nTemplate(segments: [
+                .literal("Text"),
+            ])
+        case .composerLinkAddress:
+            L10nTemplate(segments: [
+                .literal("Link"),
+            ])
+        case .composerLinkAddressPlaceholder:
+            L10nTemplate(segments: [
+                .literal("https://"),
+            ])
+        case .composerLinkInvalid:
+            L10nTemplate(segments: [
+                .literal("Enter a web or email address, such as https://example.org."),
+            ])
         case .quickSwitcherPlaceholder:
             L10nTemplate(segments: [
                 .literal("Go to room"),
@@ -5576,6 +5619,27 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerAddFiles:
             L10nTemplate(segments: [
                 .literal("Files…"),
+            ])
+        case .composerDropTitle:
+            L10nTemplate(segments: [
+                .literal("Upload to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .composerDropTitleUnnamed:
+            L10nTemplate(segments: [
+                .literal("Upload to this conversation"),
+            ])
+        case .composerDropDetail:
+            L10nTemplate(segments: [
+                .literal("Files are added to your message, ready to send."),
+            ])
+        case .composerDropRefusedTitle:
+            L10nTemplate(segments: [
+                .literal("You can't share files here"),
+            ])
+        case .composerDropRefusedDetail:
+            L10nTemplate(segments: [
+                .literal("You can't send messages in this conversation."),
             ])
         case .composerReplyingTo:
             L10nTemplate(segments: [
@@ -12469,6 +12533,38 @@ package enum L10n {
         resolver.render(.composerLinkApply, arguments: [])
     }
 
+    /// Label of the link prompt's field for the words the link shows; it starts with the selected text.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerLinkText(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerLinkText, arguments: [])
+    }
+
+    /// Label of the link prompt's field for the link's address.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerLinkAddress(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerLinkAddress, arguments: [])
+    }
+
+    /// Placeholder of the link prompt's address field.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerLinkAddressPlaceholder(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerLinkAddressPlaceholder, arguments: [])
+    }
+
+    /// The link prompt's line when the address can't be used as a link.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerLinkInvalid(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerLinkInvalid, arguments: [])
+    }
+
     /// Placeholder of the quick switcher's search field.
     ///
     /// - Parameters:
@@ -12884,6 +12980,47 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerAddFiles(resolver: L10nResolver = .main) -> String {
         resolver.render(.composerAddFiles, arguments: [])
+    }
+
+    /// The drop highlight over a conversation while files are dragged over it; the argument is the conversation as its message box names it, "#design-review" or "Ava Chen".
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerDropTitle(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerDropTitle, arguments: [.user(name)])
+    }
+
+    /// The drop highlight's title over a conversation that has no name yet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerDropTitleUnnamed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerDropTitleUnnamed, arguments: [])
+    }
+
+    /// The drop highlight's second line: where dropped files go.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerDropDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerDropDetail, arguments: [])
+    }
+
+    /// The drop highlight's title over a conversation where the account can't send.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerDropRefusedTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerDropRefusedTitle, arguments: [])
+    }
+
+    /// The drop highlight's second line over a conversation where the account can't send.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerDropRefusedDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerDropRefusedDetail, arguments: [])
     }
 
     /// The reply row inside the composer; the argument is the name of the person replied to.

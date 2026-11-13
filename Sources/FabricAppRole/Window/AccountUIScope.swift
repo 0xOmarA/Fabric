@@ -315,6 +315,15 @@ package final class AccountUIScope {
         }
     }
 
+    /// Asks on `window` for a link's words, starting as `text`, and its address for the account; as `confirm`.
+    package func askForLink(text: String, on window: NSWindow?, answer: @escaping @MainActor (LinkAnswer) -> Void) {
+        ask(.question) { [prompts] answered in
+            prompts.askForLink(text: text, on: window) { choice in
+                answered { answer(choice) }
+            }
+        }
+    }
+
     /// Shows the prompt `show` makes and registers it until it is answered or gone; `show` hands its answer to the
     /// closure it receives, which drops it once the account left.
     private func ask(_ kind: AccountPresentationKind, _ show: (_ deliver: @escaping @MainActor (() -> Void) -> Void) -> ShownPrompt) {
