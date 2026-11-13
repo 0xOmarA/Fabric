@@ -2677,6 +2677,13 @@ command submitted (any process, inbox commit, echo visible)
   message: an edit becomes an `m.replace`, a cancel becomes "send, then redact
   with the user's consent", DC 12.7). The in-memory knowledge "a request has
   not started" is never used, because it does not survive a handover.
+  A cancel that removes an intent's row while a step of it runs stops that
+  step: the engine's next reconcile finds the running intent's row gone and
+  cancels the step's task, which closes a request it has on the wire (an
+  attachment's upload stops within milliseconds instead of running to the
+  server's answer). Whatever removed the row (a cancel, a dismissal, a
+  withdrawal), the step's result could no longer be recorded; a step whose own
+  commit removed its row keeps its completion (`StepRunner.perform(_:unless:in:)`).
 
 ### 4.5 Idempotency keys
 
