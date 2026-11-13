@@ -73,7 +73,7 @@ runs the rows that are not marked as one batch.
 | D4 | Cross-signing: set up, verify an own second device, reset. | not automated yet |
 | D5 | Secret storage and recovery key; key backup create and restore; export and import keys. | not automated yet |
 | D6 | Warnings for unverified devices and changed identities. | not automated yet |
-| D7 | History restored from backup after sign-in on a new device. | not automated yet |
+| D7 | History restored from backup after sign-in on a new device. | `scripts/acceptance.sh --only D7`; needs an unlocked screen (the window is driven through Accessibility). The account is built outside the app (nio devices, the EI identity driver: cross-signing, secret storage, a backup of nio's real Megolm sessions); a vodozemac oracle opens the backups with the recovery key; the window's text before and after the key, and the server's keys, are the evidence; then Fabric's own backup, its data folder removed; the app's unified log is searched for every secret |
 | D8 | Nothing is ever sent in clear to an encrypted room. | not automated yet |
 
 ## E. Notifications
