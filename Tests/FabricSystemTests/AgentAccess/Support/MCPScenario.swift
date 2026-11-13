@@ -461,6 +461,26 @@ final class MCPScenario: Sendable {
         }
     }
 
+    /// Opens the app as the person does while the agent host owns alice's account and serves its clients: launches an
+    /// app host on the rig, settles, and requires that host to own her account then, the agent host having yielded it and
+    /// serving on as an observer of the app's commits (backbone 3.3, CR-W12-114). The settle carries the hand-over: the
+    /// agent's yield ends with a last pass bounded on the rig's clocks, which only a settle moves, so a wait for the app's
+    /// `owning` event before it would wait forever. Clients connected to the agent host stay connected. From here the
+    /// scenario runs as under `.app`: answers go through this app host (`runningApp`), and `quitApp()` hands the
+    /// account back to the agent. Only while no app host runs (under `.agent`).
+    func takeOverWithApp() async throws {
+        guard app.withLock({ $0 }) == nil else {
+            throw MCPScenarioFailure.appAlreadyRunning
+        }
+        let launched = try await rig.launch(.app, arguments: catalog.registrations + HostSeededFault.arguments(seeded, for: .app))
+        app.withLock { $0 = launched }
+        try await rig.settle()
+        let states = launched.ownership(of: world.alice.key).map(\.state)
+        guard states.last == "owning" else {
+            throw MCPScenarioFailure.appDidNotTakeOver(states)
+        }
+    }
+
     /// Quits the running app host, so the agent host owns alice's account from then on as it does once the app is
     /// closed; settles. Only under `.app`.
     func quitApp() async throws {
@@ -831,6 +851,10 @@ enum MCPScenarioFailure: Error, Equatable {
     case firstCallNotRefused(String)
     /// The test needs the app host running, and the scenario's owner is the agent.
     case noRunningApp
+    /// The app is to take the account over from the agent, and an app host already runs.
+    case appAlreadyRunning
+    /// The app host launched to take the account over did not own it once the rig settled; its ownership states.
+    case appDidNotTakeOver([String])
     /// Every scratch room of the world was taken; how many it holds.
     case scratchRoomsTaken(Int)
     /// After an Allow the server accepted no state-changing request of the app's, so no news can come; what the app's
