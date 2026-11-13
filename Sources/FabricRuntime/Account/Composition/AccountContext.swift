@@ -160,6 +160,15 @@ package enum RuntimeRole: Sendable, Equatable {
         }
     }
 
+    /// The process a notification log line names as the poster (`NotificationLog`): the app or the agent, as the role
+    /// behaves, the test host included.
+    package var posterRole: ProcessRole {
+        switch behaviour {
+        case .app: .app
+        case .agent: .agent
+        }
+    }
+
     /// The sync engine's role: its live filter and `set_presence`.
     package var syncRole: SyncRole {
         switch behaviour {

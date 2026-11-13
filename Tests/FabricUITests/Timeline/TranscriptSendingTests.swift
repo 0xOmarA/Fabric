@@ -455,13 +455,19 @@ final class SendingRowHandler: TimelineRowHandling {
 }
 
 /// A wall clock the test moves.
-final class MovingEchoClock: EchoClock, @unchecked Sendable {
-    /// The instant it reads.
-    var instant: ServerInstant
+final class MovingEchoClock: EchoClock {
+    /// The instant it reads, behind a lock, since the reader may read it from any thread.
+    private let reading: Mutex<ServerInstant>
 
     /// A clock reading `instant`.
     init(_ instant: ServerInstant) {
-        self.instant = instant
+        reading = Mutex(instant)
+    }
+
+    /// The instant it reads; the test sets it to move the clock.
+    var instant: ServerInstant {
+        get { reading.withLock { $0 } }
+        set { reading.withLock { $0 = newValue } }
     }
 
     /// The instant.

@@ -36,6 +36,9 @@ package enum ControlAction: Sendable, Hashable {
     case clearActivity(file: AgentFileID, beforeSeq: Int64)
     /// Forget All Apps…: delete every request, step, operation, quota and activity row of the named file.
     case forgetAll(file: AgentFileID)
+    /// Remove… on one app: delete the request rows of `client` in the named file, so the app leaves Settings › Agents
+    /// until it asks again.
+    case forgetClient(file: AgentFileID, client: ClientKey)
 
     /// The stored kind code.
     var code: Int64 {
@@ -43,6 +46,7 @@ package enum ControlAction: Sendable, Hashable {
         case .stepAnswer: 1
         case .clearActivity: 2
         case .forgetAll: 3
+        case .forgetClient: 4
         }
     }
 }
@@ -76,6 +80,9 @@ package struct ControlRequest: Sendable, Hashable {
             Array("fabric.agentAccess.control|clear_activity_before|\(GrantHex.text(id.bytes))|\(GrantHex.text(file.bytes))|\(before)|\(generation)".utf8)
         case .forgetAll(let file):
             Array("fabric.agentAccess.control|forget_all|\(GrantHex.text(id.bytes))|\(GrantHex.text(file.bytes))|\(generation)".utf8)
+        case .forgetClient(let file, let client):
+            Array(
+                "fabric.agentAccess.control|forget_client|\(GrantHex.text(id.bytes))|\(GrantHex.text(file.bytes))|\(client.hex)|\(generation)".utf8)
         }
     }
 

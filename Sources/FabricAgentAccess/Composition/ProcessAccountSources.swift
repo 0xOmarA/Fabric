@@ -364,4 +364,17 @@ struct ProcessServerClocks: AccessServerClock {
     func now(on account: AccountKey) async -> Knowledge<ServerInstant> {
         await access.serverTime(of: account)
     }
+
+    /// The homeserver time now of the first registered account, in the registry's order, whose clock is known.
+    func nowOnAnyAccount() async -> ServerInstant? {
+        guard let accounts = try? await access.registry.accounts() else {
+            return nil
+        }
+        for account in accounts {
+            if case .known(let now) = await access.serverTime(of: account.key) {
+                return now
+            }
+        }
+        return nil
+    }
 }
