@@ -10,9 +10,9 @@ internal import Foundation
 /// scope, so no caller ever holds one.
 ///
 /// Safety: every buffer Core Text fills is a local array sized from the run's glyph count or a local value, read only
-/// inside its call; the colour is narrowed to `CGColor` only after its type identifier says it is one; and a run
-/// delegate's reference is retained once and released once, by the delegate's own deallocation callback or at once when
-/// Core Text refuses the delegate.
+/// inside its call; the colour is narrowed to `CGColor` and the font to `CTFont` only after the type identifier says so;
+/// and a run delegate's reference is retained once and released once, by the delegate's own deallocation callback or at
+/// once when Core Text refuses the delegate.
 enum CoreTextBridge {
     /// The typographic metrics of a line: `CTLineGetTypographicBounds` reports ascent, descent and leading
     /// through out-pointers.
@@ -55,6 +55,16 @@ enum CoreTextBridge {
             return nil
         }
         return unsafe unsafeDowncast(value, to: CGColor.self)
+    }
+
+    /// The font a run is set in (`kCTFontAttributeName`), nil when it names none. The attribute holds a `CTFont`, which
+    /// Swift reads out of the dictionary only by an unchecked downcast after its type is checked.
+    static func font(of run: CTRun) -> CTFont? {
+        let attributes = CTRunGetAttributes(run) as NSDictionary
+        guard let value = attributes[kCTFontAttributeName] as CFTypeRef?, CFGetTypeID(value) == CTFontGetTypeID() else {
+            return nil
+        }
+        return unsafe unsafeDowncast(value, to: CTFont.self)
     }
 
     /// A paragraph style with an explicit base writing direction and, when `tabStops` is not empty, tab stops
