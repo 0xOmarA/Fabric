@@ -579,26 +579,33 @@ package enum SuiteDriverCommands {
     /// What a left click at `point` (window coordinates) in `window` meets, as AppKit decides it for a mouse-down in a
     /// window that is not key: the window's own hit test (from the view that holds the content view, as `sendEvent:`
     /// tests) finds a view, and only if that view takes the first click (`acceptsFirstMouse(for:)`) does it get the
-    /// mouse-down; otherwise the click only brings the window forward. The first line sums it up; the others are the
-    /// view and its superviews up to the first table row or control, or up to the content view.
+    /// mouse-down; otherwise the click only brings the window forward. The hit test starts at the content view, so a
+    /// point on the title bar meets nothing. The first line sums it up; the others are the view and its superviews up
+    /// to the first table row or control, or up to the content view.
     package static func firstClick(at point: NSPoint, in window: NSWindow, appActive: Bool) -> [[String: Any]] {
         guard let content = window.contentView else {
             return [["window": window.windowNumber, "hit": NSNull()]]
         }
-        let root = content.superview ?? content
         let event = NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                        windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
-        let hit = root.hitTest(root.superview.map { $0.convert(point, from: nil) } ?? point)
+        // `hitTest(_:)` takes a point in the view's superview's coordinates: the content view's frame, from the window's.
+        let local = content.convert(point, from: nil)
+        let hit = content.hitTest(NSPoint(x: content.frame.minX + local.x - content.bounds.minX, y: content.frame.minY + local.y - content.bounds.minY))
+        // The views from the content view down to the hit, found from the top (a view's superview is unowned(unsafe)).
+        var path: [NSView] = []
+        var current: NSView? = hit.map { _ in content }
+        while let view = current {
+            path.append(view)
+            current = view === hit ? nil : view.subviews.first { $0 === hit || hit?.isDescendant(of: $0) == true }
+        }
         var chain: [[String: Any]] = []
-        var view = hit
-        while let current = view {
-            let box = current.convert(current.bounds, to: nil)
-            chain.append(["class": String(describing: type(of: current)), "acceptsFirstMouse": current.acceptsFirstMouse(for: event),
+        for view in path.reversed() {
+            let box = view.convert(view.bounds, to: nil)
+            chain.append(["class": String(describing: type(of: view)), "acceptsFirstMouse": view.acceptsFirstMouse(for: event),
                           "frame": [box.minX, box.minY, box.width, box.height]])
-            if current is NSTableRowView || current is NSControl || current === content {
+            if view is NSTableRowView || view is NSControl {
                 break
             }
-            view = current.superview
         }
         let takes = hit?.acceptsFirstMouse(for: event) ?? false
         let summary: [String: Any] = [
