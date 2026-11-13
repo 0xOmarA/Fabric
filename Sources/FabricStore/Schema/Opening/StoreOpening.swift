@@ -5,9 +5,9 @@ internal import Foundation
 /// Step 1 of DC 2.7's store open: readers on an account store, its identity, and what this build may do
 /// with it. `StoreOpenOutcome` says where its shape departs from the one DC 2.7 lists.
 ///
-/// Any process may call it, before and without ownership. It never writes: the catalog and the identity are
-/// read on a connection that cannot write the file, and readers are `query_only` connections that never
-/// checkpoint on close, so a store this build may not write stays byte-identical
+/// Any process may call it, before and without ownership. It never writes: the catalog, the identity and the readers
+/// are read on connections opened read-only (`SQLITE_OPEN_READONLY`), so a store this build may not write stays
+/// byte-identical
 /// (`newerSchemaOpensReadOnlyWithUnchangedHash`). A store that cannot be opened is a typed outcome with a
 /// recovery screen; nothing falls back to an in-memory store (C81).
 ///
@@ -58,7 +58,7 @@ package enum StoreOpening {
         _ store: StoreLocation, modules: SchemaModuleSet, profile: ConnectionProfile, build: BuildNumber, census: ResourceCensus
     ) throws(StoreFailure) -> StoreInspection {
         let connection = try ConnectionOpener(kind: .accountStore, profile: profile, census: census)
-            .open(store.paths.store, as: .inspection, mode: .existingOnly)
+            .open(store.paths.store, as: .inspection)
         defer { connection.close() }
         let records = try SchemaCatalog.records(on: connection)
         let verdict = SchemaVerdict(records: records, modules: modules, build: build, evolution: .ownerMigrated)

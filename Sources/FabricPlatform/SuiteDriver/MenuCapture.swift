@@ -1,0 +1,91 @@
+package import AppKit
+internal import Foundation
+
+/// The menu a control carries, taken without putting it on screen: a test copy is never the frontmost application,
+/// and in that state macOS closes a pop-up or context menu by itself or never shows its items to an outside client.
+/// The acceptance driver's in-app backend reads the menu AppKit itself would show for the element, as AppKit finds it:
+/// a pop-up button's menu, a view's `menu`, or the menu its `menu(for:)` gives for a right click at the element's
+/// centre (an event made for the call and never posted), on the view and then its superviews. The app's own code then
+/// brings the items up to date (`menuNeedsUpdate(_:)`, `update()`, which validates each item against its target), and
+/// an item is performed with `performActionForItem(at:)`, the call AppKit makes when a person picks it.
+///
+/// A menu a control builds in its action and shows with `popUp(positioning:at:in:)` exists only while it tracks, and
+/// an application that is not frontmost cannot leave that tracking (measured: neither `cancelTracking` nor an Escape
+/// or a click posted to the application ends it), so no such menu is taken: the answer says so.
+@MainActor
+package enum MenuCapture {
+    /// The menu AppKit would show for `element`, or nil when it carries none.
+    package static func menu(of element: AccessibilityElement, in application: NSApplication) -> NSMenu? {
+        let drawn = views(of: element, in: application)
+        guard let (first, window) = drawn.first else {
+            return nil
+        }
+        if let popUp = first as? NSPopUpButton {
+            return popUp.menu
+        }
+        let click = rightClick(at: centre(of: element, in: first, window: window), in: window)
+        for (candidate, _) in drawn {
+            if let menu = candidate.menu {
+                return menu
+            }
+            if let click, let menu = candidate.menu(for: click) {
+                return menu
+            }
+        }
+        return nil
+    }
+
+    /// Lets the app's own code bring `menu` up to date, as AppKit does before it shows it: its delegate's
+    /// `menuNeedsUpdate(_:)`, then `update()`, which validates every item against its target.
+    package static func validate(_ menu: NSMenu) {
+        menu.delegate?.menuNeedsUpdate?(menu)
+        menu.update()
+    }
+
+    /// The views that draw `element` and its accessibility ancestors, nearest first, with their windows: for each, the
+    /// element itself when it is a view, or the control whose cell it is.
+    static func views(of element: AccessibilityElement, in application: NSApplication) -> [(NSView, NSWindow)] {
+        var found: [(NSView, NSWindow)] = []
+        var current: AccessibilityElement? = element
+        while let candidate = current, !(candidate.object is NSWindow) {
+            for window in application.windows {
+                if let content = window.contentView, let view = drawing(candidate.object, in: content), !found.contains(where: { $0.0 === view }) {
+                    found.append((view, window))
+                }
+            }
+            current = candidate.modern?.accessibilityParent().flatMap { AccessibilityElement($0) }
+        }
+        return found
+    }
+
+    /// The view below `view` that is `object` or whose cell it is.
+    static func drawing(_ object: NSObject, in view: NSView) -> NSView? {
+        if view === object {
+            return view
+        }
+        if let control = view as? NSControl, control.cell === object {
+            return control
+        }
+        for sub in view.subviews {
+            if let found = drawing(object, in: sub) {
+                return found
+            }
+        }
+        return nil
+    }
+
+    /// The centre of `element`'s frame in `window`, or `view`'s own centre when the element has no frame.
+    static func centre(of element: AccessibilityElement, in view: NSView, window: NSWindow) -> NSPoint {
+        guard let frame = element.modern?.accessibilityFrame(), frame.width > 0, frame.height > 0 else {
+            return view.convert(NSPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+        }
+        return window.convertPoint(fromScreen: NSPoint(x: frame.midX, y: frame.midY))
+    }
+
+    /// A right-mouse-down at `point` of `window`, made for `menu(for:)` and never posted.
+    static func rightClick(at point: NSPoint, in window: NSWindow) -> NSEvent? {
+        NSEvent.mouseEvent(
+            with: .rightMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+            clickCount: 1, pressure: 1)
+    }
+}

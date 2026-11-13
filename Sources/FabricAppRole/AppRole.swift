@@ -114,10 +114,13 @@ package enum AppRole {
             case .drive(_, _, let meter, _, _, _): meter
             case .none: options.frames.sources(time: time)
             }
+        if case .loopback = options.browser {
+            recording.record(.suiteBrowser("loopback"))
+        }
         Log.launch.notice("the window's frames come from \(options.frames.name, privacy: .public)")
         let composition = AppComposition(
-            parts: .production(recording: recording, frames: frames, time: time, devices: options.devices, paths: paths), interval: interval,
-            signIn: options.signIn,
+            parts: .production(recording: recording, frames: frames, time: time, devices: options.devices, paths: paths, browser: options.browser),
+            interval: interval, signIn: options.signIn,
             call: options.call,
             scenario: scenario)
         let interface = AppInterface(composition: composition)
@@ -141,9 +144,25 @@ package enum AppRole {
             await interface.run(system, replying: application)
             withExtendedLifetime(lock) {}
         }
+        let driver = suiteDriver(options.driver)
         application.run()
         withExtendedLifetime(interface) {}
+        withExtendedLifetime(driver) {}
         exit(EXIT_SUCCESS)
+    }
+
+    /// The acceptance driver's in-app backend when the suite settings name its socket (`SuiteDriverChoice`), started on
+    /// the application of the bundle the process runs from, which the listener checks for the suite mark again.
+    private static func suiteDriver(_ choice: SuiteDriverChoice) -> SuiteDriverListener? {
+        guard case .socket(let socket, let root) = choice else {
+            return nil
+        }
+        do {
+            return try SuiteDriverListener.start(socket: socket, root: root, bundle: .main)
+        } catch {
+            Log.launch.error("the suite driver did not start: \(String(describing: error), privacy: .public)")
+            return nil
+        }
     }
 
     /// The suite report of a suite bundle, or logged milestones; in a bench bundle running a scenario, the scenario's
@@ -287,14 +306,23 @@ enum AppMain {
             await composition.activated()
             await composition.queue.checkRequests()
         case .terminate:
-            guard case .quit = await composition.confirmQuit() else {
-                application.reply(toApplicationShouldTerminate: false)
-                return
-            }
-            switch await composition.quit() {
-            case .nothingToStop: application.reply(toApplicationShouldTerminate: true)
-            case .stopping: break
-            }
+            await terminate(.quitFabric, composition: composition, application: application)
+        case .sessionEnds:
+            await terminate(.sessionEnds, composition: composition, application: application)
+        }
+    }
+
+    /// Asks before quitting when `request` lets it (`confirmQuit(_:)`), then stops the composition, replying at once when
+    /// nothing runs; otherwise `runComposition` replies when it ended.
+    @MainActor
+    private static func terminate(_ request: TerminationRequest, composition: AppComposition, application: any TerminationReplying) async {
+        guard case .quit = await composition.confirmQuit(request) else {
+            application.reply(toApplicationShouldTerminate: false)
+            return
+        }
+        switch await composition.quit() {
+        case .nothingToStop: application.reply(toApplicationShouldTerminate: true)
+        case .stopping: break
         }
     }
 }

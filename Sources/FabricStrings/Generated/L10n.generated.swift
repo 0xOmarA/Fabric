@@ -3395,6 +3395,51 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Line ending New Message's suggestions when the server's people directory could not be searched; the server is the account's.
     case peopleSearchDirectoryFailed
 
+    /// The room preview sheet: its title for VoiceOver and the window list.
+    case roomPreviewTitle
+
+    /// The room preview sheet: the line under the room's card when its messages can be read only after joining.
+    case roomPreviewJoinToSee
+
+    /// The room preview sheet: the line under the room's card when its messages can be read only after asking to join.
+    case roomPreviewAskToSee
+
+    /// The room preview sheet: the line when the room's messages could not be read.
+    case roomPreviewMessagesUnavailable
+
+    /// The room preview sheet: the line when the server knows no such room.
+    case roomPreviewNotFound
+
+    /// The room preview sheet: the line when the server refuses to show the room.
+    case roomPreviewNotAllowed
+
+    /// The room preview sheet: VoiceOver's name for the list of recent messages shown before joining.
+    case roomPreviewRecentMessages
+
+    /// The space browser: a row's context menu item that takes the conversation out of the space.
+    case spaceRemoveFromSpace
+
+    /// The composer's Add menu: sends the account's current location to the conversation.
+    case composerAddLocation
+
+    /// Said when Location was chosen and macOS does not let Fabric read the location.
+    case locationRefused
+
+    /// Said when Location was chosen and no position could be read.
+    case locationUnavailable
+
+    /// Said when Location was chosen and the message could not be saved to be sent.
+    case locationNotRecorded
+
+    /// The message menu's item on a picture, video, audio or file message: saves its original to a place the user chooses.
+    case actionSaveToFile
+
+    /// Said when a picture, video, audio or file could not be written where the user chose to save it.
+    case mediaNotSaved
+
+    /// The message menu's item on a picture, video, audio or file still uploading: stops the upload and removes the message.
+    case actionCancelUpload
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -8340,6 +8385,66 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("The people directory couldn't be searched. Type their full Matrix ID, such as @name:"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("."),
+            ])
+        case .roomPreviewTitle:
+            L10nTemplate(segments: [
+                .literal("Conversation Preview"),
+            ])
+        case .roomPreviewJoinToSee:
+            L10nTemplate(segments: [
+                .literal("Join to see messages"),
+            ])
+        case .roomPreviewAskToSee:
+            L10nTemplate(segments: [
+                .literal("Ask to join to see messages"),
+            ])
+        case .roomPreviewMessagesUnavailable:
+            L10nTemplate(segments: [
+                .literal("Messages from this room aren't available right now"),
+            ])
+        case .roomPreviewNotFound:
+            L10nTemplate(segments: [
+                .literal("This conversation can't be found"),
+            ])
+        case .roomPreviewNotAllowed:
+            L10nTemplate(segments: [
+                .literal("You can't preview this conversation"),
+            ])
+        case .roomPreviewRecentMessages:
+            L10nTemplate(segments: [
+                .literal("Recent messages"),
+            ])
+        case .spaceRemoveFromSpace:
+            L10nTemplate(segments: [
+                .literal("Remove from Space"),
+            ])
+        case .composerAddLocation:
+            L10nTemplate(segments: [
+                .literal("Location"),
+            ])
+        case .locationRefused:
+            L10nTemplate(segments: [
+                .literal("Fabric can't use your location. Allow it in System Settings › Privacy & Security › Location Services."),
+            ])
+        case .locationUnavailable:
+            L10nTemplate(segments: [
+                .literal("Your location isn't available right now."),
+            ])
+        case .locationNotRecorded:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't save your location's message. Try again."),
+            ])
+        case .actionSaveToFile:
+            L10nTemplate(segments: [
+                .literal("Save to File…"),
+            ])
+        case .mediaNotSaved:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't save the file there. Choose another place and try again."),
+            ])
+        case .actionCancelUpload:
+            L10nTemplate(segments: [
+                .literal("Cancel Upload"),
             ])
         }
     }
@@ -17715,5 +17820,125 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func peopleSearchDirectoryFailed(server: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.peopleSearchDirectoryFailed, arguments: [.plain(server)])
+    }
+
+    /// The room preview sheet: its title for VoiceOver and the window list.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewTitle, arguments: [])
+    }
+
+    /// The room preview sheet: the line under the room's card when its messages can be read only after joining.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewJoinToSee(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewJoinToSee, arguments: [])
+    }
+
+    /// The room preview sheet: the line under the room's card when its messages can be read only after asking to join.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewAskToSee(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewAskToSee, arguments: [])
+    }
+
+    /// The room preview sheet: the line when the room's messages could not be read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewMessagesUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewMessagesUnavailable, arguments: [])
+    }
+
+    /// The room preview sheet: the line when the server knows no such room.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewNotFound(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewNotFound, arguments: [])
+    }
+
+    /// The room preview sheet: the line when the server refuses to show the room.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewNotAllowed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewNotAllowed, arguments: [])
+    }
+
+    /// The room preview sheet: VoiceOver's name for the list of recent messages shown before joining.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomPreviewRecentMessages(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomPreviewRecentMessages, arguments: [])
+    }
+
+    /// The space browser: a row's context menu item that takes the conversation out of the space.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func spaceRemoveFromSpace(resolver: L10nResolver = .main) -> String {
+        resolver.render(.spaceRemoveFromSpace, arguments: [])
+    }
+
+    /// The composer's Add menu: sends the account's current location to the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerAddLocation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerAddLocation, arguments: [])
+    }
+
+    /// Said when Location was chosen and macOS does not let Fabric read the location.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationRefused(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationRefused, arguments: [])
+    }
+
+    /// Said when Location was chosen and no position could be read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationUnavailable, arguments: [])
+    }
+
+    /// Said when Location was chosen and the message could not be saved to be sent.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationNotRecorded(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationNotRecorded, arguments: [])
+    }
+
+    /// The message menu's item on a picture, video, audio or file message: saves its original to a place the user chooses.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionSaveToFile(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionSaveToFile, arguments: [])
+    }
+
+    /// Said when a picture, video, audio or file could not be written where the user chose to save it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaNotSaved(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaNotSaved, arguments: [])
+    }
+
+    /// The message menu's item on a picture, video, audio or file still uploading: stops the upload and removes the message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionCancelUpload(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionCancelUpload, arguments: [])
     }
 }

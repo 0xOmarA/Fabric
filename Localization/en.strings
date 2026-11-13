@@ -3687,3 +3687,47 @@
 /* Line ending New Message's suggestions when the server's people directory could not be searched; the server is the account's. */
 /* @args server:text */
 "peopleSearchDirectoryFailed" = "The people directory couldn't be searched. Type their full Matrix ID, such as @name:%1$@.";
+/* The room preview sheet: its title for VoiceOver and the window list. */
+"roomPreviewTitle" = "Conversation Preview";
+
+/* The room preview sheet: the line under the room's card when its messages can be read only after joining. */
+"roomPreviewJoinToSee" = "Join to see messages";
+
+/* The room preview sheet: the line under the room's card when its messages can be read only after asking to join. */
+"roomPreviewAskToSee" = "Ask to join to see messages";
+
+/* The room preview sheet: the line when the room's messages could not be read. */
+"roomPreviewMessagesUnavailable" = "Messages from this room aren't available right now";
+
+/* The room preview sheet: the line when the server knows no such room. */
+"roomPreviewNotFound" = "This conversation can't be found";
+
+/* The room preview sheet: the line when the server refuses to show the room. */
+"roomPreviewNotAllowed" = "You can't preview this conversation";
+
+/* The room preview sheet: VoiceOver's name for the list of recent messages shown before joining. */
+"roomPreviewRecentMessages" = "Recent messages";
+
+/* The space browser: a row's context menu item that takes the conversation out of the space. */
+"spaceRemoveFromSpace" = "Remove from Space";
+
+/* The composer's Add menu: sends the account's current location to the conversation. */
+"composerAddLocation" = "Location";
+
+/* Said when Location was chosen and macOS does not let Fabric read the location. */
+"locationRefused" = "Fabric can't use your location. Allow it in System Settings › Privacy & Security › Location Services.";
+
+/* Said when Location was chosen and no position could be read. */
+"locationUnavailable" = "Your location isn't available right now.";
+
+/* Said when Location was chosen and the message could not be saved to be sent. */
+"locationNotRecorded" = "Fabric couldn't save your location's message. Try again.";
+
+/* The message menu's item on a picture, video, audio or file message: saves its original to a place the user chooses. */
+"actionSaveToFile" = "Save to File…";
+
+/* Said when a picture, video, audio or file could not be written where the user chose to save it. */
+"mediaNotSaved" = "Fabric couldn't save the file there. Choose another place and try again.";
+
+/* The message menu's item on a picture, video, audio or file still uploading: stops the upload and removes the message. */
+"actionCancelUpload" = "Cancel Upload";
