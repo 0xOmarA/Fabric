@@ -170,6 +170,28 @@ struct FactsAndHelpersTests {
             ServerInstant(milliseconds: 784_111_777_000), nil, nil,
         ])
     }
+
+    /// The server's time from a response's `Date` header: one date as it is; a proxy's date joined in front of the
+    /// server's into one value (as Foundation hands a repeated field over) or given as a second field gives the later
+    /// of the two; a garbled part beside a date leaves the date; a value with no date, or no field, gives none.
+    @Test func dateHeaderGivesTheLatestDateItHolds() {
+        // Arrange
+        let early = "Fri, 13 Nov 2026 03:37:56 GMT"
+        let late = "Fri, 13 Nov 2026 03:37:57 GMT"
+        let lateInstant = HTTPDate.parse(late)
+        let date = { (values: [String]) in ResponseHeaders(fields: values.map { ResponseHeaders.Field(name: "Date", value: $0) }) }
+        let headers = [
+            date([early]), date([early + ", " + late]), date([late + ", " + early]), date([early, late]), date(["proxy, " + late]),
+            date(["not-a-date"]), ResponseHeaders(fields: [ResponseHeaders.Field(name: "date", value: late)]), ResponseHeaders(fields: []),
+        ]
+
+        // Act
+        let read = headers.map(HTTPDate.serverDate(in:))
+
+        // Assert
+        #expect(read == [HTTPDate.parse(early), lateInstant, lateInstant, lateInstant, lateInstant, nil, lateInstant, nil])
+        #expect(lateInstant != nil)
+    }
 }
 
 /// The endpoint generation of merged values.
