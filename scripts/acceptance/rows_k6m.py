@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import secrets
+import urllib.request
 import uuid
 from typing import Any, Dict, List, Optional
 from urllib.parse import quote
@@ -21,6 +22,15 @@ from kit import App, Row, row
 def send(user: Any, room: str, content: Dict[str, Any], kind: str = "m.room.message") -> str:
     return user.call("PUT", f"/_matrix/client/v3/rooms/{quote(room)}/send/{kind}/{uuid.uuid4().hex}",
                      content)["event_id"]
+
+
+def upload(user: Any, name: str, data: bytes) -> str:
+    """Uploads `data` as `name` for `user` and returns its mxc URI (the media repository takes raw bytes, not JSON)."""
+    req = urllib.request.Request(f"{user.base}/_matrix/media/v3/upload?filename={quote(name)}", data=data, method="POST")
+    req.add_header("Content-Type", "text/plain")
+    req.add_header("Authorization", "Bearer " + user.token)
+    with urllib.request.urlopen(req, timeout=30) as response:
+        return json.loads(response.read().decode())["content_uri"]
 
 
 def dump(t: Row, app: App, name: str) -> List[Dict[str, Any]]:
@@ -94,6 +104,10 @@ def k6m(t: Row) -> None:
                      "m.relates_to": {"rel_type": "m.thread", "event_id": root, "is_falling_back": True,
                                       "m.in_reply_to": {"event_id": root}}})
     send(bob, room, {"m.relates_to": {"rel_type": "m.annotation", "event_id": linked, "key": "🎉"}}, "m.reaction")
+    file_name = f"notes-{tag}.txt"
+    payload = f"the file's words {tag}\n".encode()
+    send(bob, room, {"msgtype": "m.file", "body": file_name, "url": upload(bob, file_name, payload),
+                     "info": {"mimetype": "text/plain", "size": len(payload)}})
     last = f"last {tag}"
     bob.send_text(room, last)
     steps.wait_shows(t, app, last)
@@ -152,8 +166,23 @@ def k6m(t: Row) -> None:
     act(app, "press", "role=AXButton;exact=Close Thread")
     t.wait("the thread card to close", lambda: not app.find(role="AXButton", exact="Close Thread"), 15)
 
+    # A received file: Open is offered first and the message's press opens it in its viewer, whose window names it.
+    file_node = t.wait("the file's message", lambda: message(app.tree(), file_name), 15)
+    names = [a.split("\n")[0][5:] for a in custom(file_node)]
+    t.check(bool(names) and names[0] == "Open" and "AXPress" in file_node["actions"],
+            f"the file's message offers Open first and a press: {names}, {[a for a in file_node['actions'] if not a.startswith('Name:')]}")
+    text_node = message(app.tree(), root_text)
+    t.check(text_node is not None and "AXPress" not in text_node["actions"] and "Open" not in [a.split("\n")[0][5:] for a in custom(text_node)],
+            "a text message offers no press and no Open")
+    answer = act(app, "press", f"path={file_node['path']}")
+    t.check(answer == "press: ok", f"the file's press answered: {answer}")
+    viewer = t.wait(f"a window named “{file_name}” after the press",
+                    lambda: next((n for n in app.tree(1) if n["role"] == "AXWindow" and file_name in words(n)), None), 30)
+    t.note(f"pressed the file's message from outside ({answer}); the viewer window “{words(viewer).strip()}” opened")
+
     pill = t.wait("the room pill again",
                   lambda: part(app, link_text, lambda n: n["role"] == "AXLink" and link_text not in words(n)), 15)
     answer = act(app, "press", f"path={pill['path']}")
     app.wait_for(f"“{target_name}” to open after pressing its pill", 15, role="AXButton", exact=target_name)
     t.note(f"pressed the room pill “{words(pill).strip()}” from outside ({answer}); the conversation “{target_name}” opened")
+
