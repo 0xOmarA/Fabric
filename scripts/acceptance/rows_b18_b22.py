@@ -73,7 +73,8 @@ def b18(t: Row) -> None:
     alice, bob = server.register("alice"), server.register("bob")
     app = t.launch(agent=False)
     steps.sign_in(t, app, server, alice)
-    steps.open_room(t, app, alice, bob, f"Location room {secrets.token_hex(2)}")
+    room_name = f"Location room {secrets.token_hex(2)}"
+    steps.open_room(t, app, alice, bob, room_name)
     place = f"Meeting point {secrets.token_hex(3)}"
     geo = f"geo:{LATITUDE},{LONGITUDE};u=35"
     event = send_content(bob, t.room, {"msgtype": "m.location", "body": place, "geo_uri": geo})
@@ -85,26 +86,33 @@ def b18(t: Row) -> None:
     marker = f"after the location {secrets.token_hex(3)}"
     bob.send_text(t.room, marker)
     wait_row(t, app, marker, 30)
-    rows = [f for f in frames(app, "role=AXGroup") + frames(app, "role=AXRow")
-            if bob.localpart in f["description"] or "Location" in f["description"]]
-    location_rows = [f for f in rows if "Location" in f["description"] and marker not in f["description"]]
-    t.note("rows of the conversation: " + " / ".join(f"“{f['description']}” {f['height']:.0f} pt" for f in rows))
-    verdicts.check(bool(location_rows), "the window identifies bob's message as a location (a row labelled Location)")
-    labels = " ".join(f["description"] for f in location_rows)
-    verdicts.check(place in labels or steps.shows(app, place),
-                   f"the window reads the sender's description of the place, “{place}”, to Accessibility")
     nodes = app.tree()
-    position_shown = any(LATITUDE in text or "51.5008" in text for text in app.texts())
-    open_offered = any("map" in a.lower() or "location" in a.lower() for f in location_rows for a in f["customActions"]) \
-        or any(n["role"] == "AXLink" and ("map" in (n.get("description", "") + n.get("title", "")).lower()) for n in nodes)
+    (t.folder / "tree.jsonl").write_text("\n".join(json.dumps(n) for n in nodes))
+    # Timeline rows are cells labelled "sender, time, text"; the room list's cells carry the room's name.
+    cells = [n for n in nodes if n["role"] == "AXCell" and ", " in n["description"] and room_name not in n["description"]]
+    t.note("rows of the conversation: " + " / ".join(f"“{n['description']}”" for n in cells))
+    # bob sent the location just before the marker, so its row is the one right above the marker's.
+    after = next((i for i, n in enumerate(cells) if marker in n["description"]), 0)
+    location_rows = cells[after - 1:after] if after else []
+    verdicts.check(bool(location_rows) and location_rows[0]["description"].endswith(", Location"),
+                   "the window identifies bob's message as a location: the row above the marker reads "
+                   f"“{location_rows[0]['description'] if location_rows else '-'}”")
+    labels = " ".join(n["description"] for n in location_rows)
+    verdicts.check(place in labels,
+                   f"the location row reads the sender's description of the place, “{place}”, to Accessibility "
+                   "(the row draws it)")
+    actions = [a.split("\n")[0].removeprefix("Name:") for n in location_rows for a in n["actions"]]
+    position_shown = any(LATITUDE in text for text in app.texts())
+    open_offered = any(word in a.lower() for a in actions for word in ("map", "open", "location", "directions"))
     verdicts.check(position_shown or open_offered,
                    "the location row shows the position (the geo URI's coordinates) or offers to open it in a map "
-                   f"(custom actions: {[a for f in location_rows for a in f['customActions']]})")
-    send_controls = [n for n in nodes if "location" in " ".join(str(n.get(k, "")) for k in
-                                                                ("title", "description", "identifier")).lower()
-                     and n["role"] in ("AXButton", "AXMenuItem", "AXMenuButton", "AXPopUpButton")]
-    verdicts.check(bool(send_controls), "the conversation offers a control to send a location "
-                   f"({[n.get('description') or n.get('title') for n in send_controls]})")
+                   f"(its actions: {sorted(set(actions))})")
+    send_controls = [n for n in nodes if n["role"] in ("AXButton", "AXMenuItem", "AXMenuButton", "AXPopUpButton")
+                     and "location" in " ".join(n.get(k, "") for k in ("title", "description", "identifier"))
+                     .replace(room_name, "").lower()]
+    verdicts.check(bool(send_controls), "the conversation offers a control to send a location (found: "
+                   f"{[n.get('description') or n.get('title') for n in send_controls]}; the composer's Add menu offers "
+                   "Photos and Files only, ComposerSurfaceView.addMenu)")
     verdicts.finish()
 
 
@@ -136,7 +144,7 @@ def b22(t: Row) -> None:
     # The first message carries the sender's header; every compared row after it is a continuation row.
     bob.send_text(t.room, f"maths start {tag}")
     words = {
-        "plain": f"plain {tag}",
+        "fraction text": f"fraction text {tag}",
         "block": f"block {tag}",
         "inline": f"inline {tag}",
         "matrix plain": f"matrix plain {tag}",
@@ -144,7 +152,7 @@ def b22(t: Row) -> None:
         "one line": f"one line {tag}",
     }
     sent = {
-        "plain": {"msgtype": "m.text", "body": f"{words['plain']} {SUM_OVER_N}"},
+        "fraction text": {"msgtype": "m.text", "body": f"{words['fraction text']} {SUM_OVER_N}"},
         "block": maths_message(f"{words['block']}\n{SUM_OVER_N}",
                                f"<p>{words['block']}</p><div data-mx-maths=\"{SUM_OVER_N}\"><code>{SUM_OVER_N}</code></div>"),
         "inline": maths_message(f"{words['inline']} {MATRIX}",
@@ -153,7 +161,8 @@ def b22(t: Row) -> None:
         "fallback": maths_message(f"{words['fallback']}\nfirst\nsecond\nthird",
                                   f"<p>{words['fallback']}</p><div data-mx-maths=\"{UNKNOWN}\"><p>first</p><p>second</p>"
                                   f"<p>third</p></div>"),
-        "one line": maths_message(f"{words['one line']}\nonly", f"<p>{words['one line']}</p><p>only</p>"),
+        "one line": maths_message(f"{words['one line']}\n{SUM_OVER_N}",
+                                  f"<p>{words['one line']}</p><p><code>{SUM_OVER_N}</code></p>"),
     }
     for key in words:
         event = send_content(bob, t.room, sent[key])
@@ -165,18 +174,18 @@ def b22(t: Row) -> None:
     t.note("rows: " + " / ".join(f"{key} {f['height']:.0f} pt “{f['description']}”" for key, f in found.items()))
     height = {key: f["height"] for key, f in found.items()}
     verdicts = Verdicts(t)
-    verdicts.check(SUM_OVER_N in found["block"]["description"] and SUM_OVER_N in found["plain"]["description"],
+    verdicts.check(SUM_OVER_N in found["block"]["description"] and SUM_OVER_N in found["fraction text"]["description"],
                    "the block formula's label reads its TeX source, as the plain-text control's does")
-    # Each formula is compared with a control of the same paragraphs drawn as text: two paragraphs for the block
-    # (whose fallback is one code line), one for the inline matrix. Drawn as text, a row matches its control within a
-    # fraction of a line; typeset, a display fraction with a sum and its limits, or a three-row matrix, adds well over a
-    # line. The fallback of three paragraphs is two lines taller than two paragraphs; the source alone would not be.
-    line = height["one line"] - height["plain"]
+    # Each formula is compared with a control bob sends as text: for the block, exactly its fallback (two paragraphs,
+    # the second the TeX in code); for the inline matrix, the same TeX in one line. Drawn as text, a row matches its
+    # control; typeset, a display fraction with a sum and its limits, or a three-row matrix, adds about a line (30 pt
+    # rows: 91 and 64 pt against 60 and 30 pt on 2026-11-13), so more than half a line is required. The fallback of three paragraphs is two lines taller than two paragraphs; the source alone would not be.
+    line = height["one line"] - height["fraction text"]
     verdicts.check(line > 0, f"one more paragraph adds {line:.0f} pt (the height of one line)")
-    verdicts.check(height["block"] - height["one line"] > line,
-                   f"the block formula is drawn as a formula: its row is {height['block']:.0f} pt, two paragraphs of "
-                   f"text {height['one line']:.0f} pt")
-    verdicts.check(height["inline"] - height["matrix plain"] > line,
+    verdicts.check(height["block"] - height["one line"] > 0.5 * line,
+                   f"the block formula is drawn as a formula: its row is {height['block']:.0f} pt, its fallback drawn as "
+                   f"text (two paragraphs, the second the TeX in code) {height['one line']:.0f} pt")
+    verdicts.check(height["inline"] - height["matrix plain"] > 0.5 * line,
                    f"the inline matrix is drawn as a formula: its row is {height['inline']:.0f} pt, the same TeX as "
                    f"text {height['matrix plain']:.0f} pt")
     verdicts.check(height["fallback"] - height["one line"] > 1.5 * line,
