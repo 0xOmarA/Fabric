@@ -101,6 +101,11 @@ nonisolated package struct FixedLocationSource: LocationSource {
         self.outcome = outcome
     }
 
+    /// A source whose every fix is at `latitude`, `longitude` within `accuracy` metres, with no altitude.
+    package static func at(latitude: Double, longitude: Double, accuracy: Double) -> FixedLocationSource {
+        FixedLocationSource(.fix(LocationFix(latitude: latitude, longitude: longitude, altitude: .unknown, accuracy: accuracy)))
+    }
+
     /// Authorized for a fix or a failure, the refusal's state otherwise.
     package func authorization() async -> LocationAuthorization {
         switch outcome {
