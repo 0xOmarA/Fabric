@@ -354,9 +354,19 @@ def press_verify(t: Row, app: kit.App, name: str) -> str:
 
 def profile_label(app: kit.App, user_id: str) -> Optional[str]:
     """The accessibility label of the person profile that names `user_id` (ProfileViews: "name[, Verified], id, …")."""
-    found = [text for node in app.tree() for text in labels_of(node)
-             if user_id in [part.strip() for part in text.split(",")]]
-    return max(found, key=lambda text: len(text.split(",")), default=None)
+    tree = app.tree()
+    found = [text for node in tree for text in labels_of(node)
+             if user_id in [part.strip() for part in text.split(",")] and len(text.split(",")) > 1
+             and node["role"] != "AXCell"]
+    if found:
+        return max(found, key=lambda text: len(text.split(",")))
+    # The profile is no element of its own: its name, user ID and marks are texts of one group in the Details pane.
+    anchor = next((n for n in tree if n["role"] == "AXStaticText" and user_id in labels_of(n)), None)
+    if anchor is None:
+        return None
+    group = anchor["path"].rsplit("/", 1)[0] + "/"
+    return ", ".join(l for n in tree if n["path"].startswith(group) and n["path"].count("/") == group.count("/")
+                     and n["role"] in ("AXStaticText", "AXImage", "AXButton") for l in labels_of(n))
 
 
 def person_shown_verified(t: Row, app: kit.App, name: str, user_id: str) -> Tuple[bool, str]:
