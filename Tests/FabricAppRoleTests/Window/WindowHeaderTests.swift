@@ -332,8 +332,8 @@ struct WindowHeaderTests {
     }
 
     /// The rail's tabs follow the list's view: DMs shows the direct messages and marks DMs; choosing a space marks no
-    /// tab and rings the space; Home shows every conversation and clears the ring; Mentions, whose view no responder
-    /// answers yet, beeps and changes nothing.
+    /// tab and rings the space; Home shows every conversation and clears the ring; Mentions marks its tab and shows the
+    /// Mentions list in the list pane, with no beep (DESIGN.md 3.5.6).
     @Test func railTabsFollowTheListsView() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, space: "Research", spaceChildren: [0])
@@ -349,7 +349,7 @@ struct WindowHeaderTests {
         let home = (rail.chosenTab, open.session.rail.chosen, open.session.listModel.filter)
         let beepsBefore = open.scene.sounds.played.count
         rail.tabTiles[2].performClick(nil)
-        let mentions = (rail.chosenTab, Array(open.scene.sounds.played.dropFirst(beepsBefore)))
+        let mentions = (rail.chosenTab, Array(open.scene.sounds.played.dropFirst(beepsBefore)), open.session.listView.tab, open.window.mentionsList != nil)
         await open.close()
 
         // Assert
@@ -360,8 +360,9 @@ struct WindowHeaderTests {
         #expect(home.0 == .home)
         #expect(home.1 == nil)
         #expect(home.2 == .all)
-        #expect(mentions.0 == .home)
-        #expect(mentions.1 == [.beep])
+        #expect(mentions.0 == .mentions)
+        #expect(mentions.1.isEmpty)
+        #expect(mentions.2 == .mentions && mentions.3)
     }
 
     /// The rail's + menu holds the File menu's New Message, New Group or Room…, Create Space… and Browse Public Rooms…,
