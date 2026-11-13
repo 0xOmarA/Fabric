@@ -5,10 +5,10 @@ server issued to the app, which nothing else outside the app can read, and every
 matrix-nio peer from the tools' environment (the other user of an encrypted room: it encrypts, decrypts and holds the
 room keys), the server's API, the unified log read with /usr/bin/log, and the file the app writes.
 
-Export Logs needs a file chosen in the system's save panel, and the suite bundle offers no stand-in for it. The rows
-drive that panel only through Accessibility by the app's pid (they set its name field and press its Save button; no
-keystroke and no click goes anywhere), and point it at the row's own folder through the instance identity's own
-defaults (`NSNavLastRootDirectory`), which they remove afterwards.
+Export Logs needs a file chosen. A test copy that has `FABRIC_SUITE_CHOOSE` writes it into a folder of the row's with no
+panel; with a bundle built before that, the rows drive the system's save panel only through Accessibility by the app's
+pid (they set its name field and press its Save button; no keystroke and no click goes anywhere), and point it at the
+row's own folder through the instance identity's own defaults (`NSNavLastRootDirectory`), which they remove afterwards.
 """
 
 from __future__ import annotations
@@ -350,40 +350,65 @@ def png(width: int = 48, height: int = 32) -> bytes:
 # MARK: The app's Export Logs
 
 
-def export_logs(t: Row, app: kit.App, folder: Path) -> Tuple[Path, str, float]:
-    """Help > Export Logs…, then the sheet's Export Logs… button, then the save panel through Accessibility by the
-    app's pid: the panel opens in `folder` (the instance identity's own `NSNavLastRootDirectory`, removed afterwards),
-    its name field is set and its Save button pressed. Returns the file, the sheet's result sentence and the seconds the
-    export took after Save."""
+CHOOSER = "FABRIC_SUITE_CHOOSE"
+
+
+def chooser_env(t: Row) -> Dict[str, str]:
+    """The launch setting under which a test copy answers a save request by writing into a folder of the row's, with no
+    panel (`FABRIC_SUITE_CHOOSE`), when the row's bundle has it; nothing for a bundle built before it, whose Export Logs
+    then goes through the real save panel driven by Accessibility (`export_logs`)."""
+    executable = t.bundle / "Contents" / "MacOS" / "Fabric"
+    if kit.run(["/usr/bin/grep", "-q", "-a", CHOOSER, str(executable)], check=False, timeout=120).returncode != 0:
+        return {}
+    folder = t.folder / "choose"
+    folder.mkdir(exist_ok=True)
+    return {CHOOSER: str(folder)}
+
+
+def export_logs(t: Row, app: kit.App, folder: Path, env: Dict[str, str]) -> Tuple[Path, str, float]:
+    """Help > Export Logs…, then the sheet's Export Logs… button. An app launched with `env` from `chooser_env` writes
+    the file into its chooser folder under the suggested name, and no panel shows. Otherwise the real save panel is
+    driven through Accessibility by the app's pid (no keystroke anywhere): it opens in `folder` (the instance identity's
+    own `NSNavLastRootDirectory`, removed afterwards), its name field is set and its Save button pressed. Returns the
+    file, the sheet's result sentence and the seconds the export took after the choice."""
     folder.mkdir(parents=True, exist_ok=True)
-    name = f"exported-{secrets.token_hex(3)}.txt"
-    kit.run(["/usr/bin/defaults", "write", t.identity, "NSNavLastRootDirectory", "-string", str(folder)])
+    panel = CHOOSER not in env
+    if panel:
+        name = f"exported-{secrets.token_hex(3)}.txt"
+        target = folder / name
+        kit.run(["/usr/bin/defaults", "write", t.identity, "NSNavLastRootDirectory", "-string", str(folder)])
+    else:
+        target = Path(env[CHOOSER]) / "fabric-logs.txt"
+        target.unlink(missing_ok=True)
     try:
         app.menu(f"Help/{EXPORT_BUTTON}")
         app.wait_for("the Export Logs sheet", 30, role="AXButton", exact=EXPORT_BUTTON)
         app.press(f"role=AXButton;exact={EXPORT_BUTTON}")
-        field = app.wait_for("the save panel's name field holding fabric-logs.txt", 60, role="AXTextField",
-                             label="fabric-logs")
-        app.set(f"path={field['path']}", name)
-        app.wait_for(f"the name field to hold {name}", 15, role="AXTextField", label=name)
-        app.press("role=AXButton;exact=Save")
-        saved = time.monotonic()
-        target = folder / name
+        if panel:
+            field = app.wait_for("the save panel's name field holding fabric-logs.txt", 60, role="AXTextField",
+                                 label="fabric-logs")
+            app.set(f"path={field['path']}", name)
+            app.wait_for(f"the name field to hold {name}", 15, role="AXTextField", label=name)
+            app.press("role=AXButton;exact=Save")
+        chosen = time.monotonic()
 
         def result() -> Optional[str]:
             return next((text for text in app.texts() if text.startswith("Wrote ") or "could not" in text
                          or "did not let Fabric" in text or "longer than expected" in text), None)
 
         sentence = t.wait("the sheet to state how the export ended", result, 420, interval=1.0)
-        took = time.monotonic() - saved
+        took = time.monotonic() - chosen
         if not target.exists():
             found = [n.get("value") or n.get("title") for n in app.tree() if n["role"] in ("AXPopUpButton", "AXStaticText")]
-            raise Fail(f"the sheet says “{sentence}”, but no file {name} is in {folder}; the window shows {found[:20]}")
+            raise Fail(f"the sheet says “{sentence}”, but there is no file {target}; the window shows {found[:20]}")
+        t.note("the file was chosen " + ("in the real save panel, driven through Accessibility" if panel
+                                          else f"by the test copy's chooser folder ({CHOOSER}); no panel showed"))
         if app.find(role="AXButton", exact="Close"):
             app.press("role=AXButton;exact=Close")
         return target, sentence, took
     finally:
-        kit.run(["/usr/bin/defaults", "delete", t.identity, "NSNavLastRootDirectory"], check=False)
+        if panel:
+            kit.run(["/usr/bin/defaults", "delete", t.identity, "NSNavLastRootDirectory"], check=False)
 
 
 def export_lines(path: Path) -> List[List[str]]:
@@ -617,10 +642,11 @@ def j2(t: Row) -> None:
                "on to its next sync request")
 
         # Export through the app.
-        second = t.launch()
+        choose = chooser_env(t)
+        second = t.launch(extra_env=choose)
         t.wait("the relaunched app to hold the account store", lambda: set(t.store_writers()) == {second.pid}, 90)
-        exported, sentence, took = export_logs(t, second, t.folder / "export")
-        t.note(f"Export Logs: “{sentence}” ({took:.1f} s after Save), {exported.stat().st_size} bytes")
+        exported, sentence, took = export_logs(t, second, t.folder / "export", choose)
+        t.note(f"Export Logs: “{sentence}” ({took:.1f} s after the file was chosen), {exported.stat().st_size} bytes")
     finally:
         agents.stop()
         proxy.stop()
@@ -692,7 +718,8 @@ def j3(t: Row) -> None:
     alice, bob = server.register("alice"), server.register("bob")
     agents = AgentPids(t)
     try:
-        app = t.launch()
+        choose = chooser_env(t)
+        app = t.launch(extra_env=choose)
         steps.sign_in(t, app, server, alice)
         room = bob.create_room(f"Export room {secrets.token_hex(2)}", invite=[alice.user_id])
         alice.join(room)
@@ -702,11 +729,11 @@ def j3(t: Row) -> None:
         t.wait(f"an entry of the agent (pid {agent}) in the unified log",
                lambda: log_show(t.wall_start, f"processID == {agent} AND subsystem == \"{SUBSYSTEM}\"", timeout=120),
                120, interval=5)
-        exported, sentence, took = export_logs(t, app, t.folder / "export")
+        exported, sentence, took = export_logs(t, app, t.folder / "export", choose)
     finally:
         agents.stop()
     lines = export_lines(exported)
-    t.note(f"the sheet said “{sentence}” {took:.1f} s after Save; {exported} holds {len(lines)} lines")
+    t.note(f"the sheet said “{sentence}” {took:.1f} s after the file was chosen; {exported} holds {len(lines)} lines")
     match = re.match(r"Wrote (\d+) log lines to (.+)\.$", sentence)
     t.check(bool(match) and int(match.group(1)) == len(lines) and match.group(2) == exported.name,
             f"the sheet's count and file name match the file ({len(lines)} lines, {exported.name})")
