@@ -197,6 +197,9 @@ final class ScriptedPrompts: WindowPrompting {
     var alertAnswer = RestrictionAlertButton.ok
     /// The reaction the user picks when asked, when the window offers it; nil cancels the choice.
     var reaction: String?
+    /// Whether a reaction is asked with the app's own emoji picker, shown in the window from the control the request
+    /// came from, for the test to choose in as a person does (`reaction` is not used then).
+    var showsRealPicker = false
     /// The reactions each choice offered, in order.
     private(set) var reactionChoices: [[String]] = []
     /// The conversation the user picks when Forward… asks, when the chooser offers it; nil cancels the choice.
@@ -227,6 +230,21 @@ final class ScriptedPrompts: WindowPrompting {
     func confirm(_ question: Confirmation, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt {
         confirmations.append(question)
         answer(confirmation)
+        return .gone
+    }
+
+    /// With `showsRealPicker`, shows the app's own emoji picker from `anchor` (the window's content when nil), whose
+    /// choice answers; otherwise as `chooseReaction(from:on:answer:)`.
+    func chooseReaction(from choices: [String], anchor: NSView?, on window: NSWindow?, answer: @escaping @MainActor (ReactionChoice) -> Void) -> ShownPrompt {
+        guard showsRealPicker, let from = anchor ?? window?.contentView else {
+            return chooseReaction(from: choices, on: window, answer: answer)
+        }
+        reactionChoices.append(choices)
+        // The picker answers through `answer` whenever it is chosen in or closed; the prompt itself is not held, as the
+        // double's other prompts are not (a capability test builds no presentation type of the app's).
+        EmojiPicker.show(from: from, frequentlyUsed: choices) { key in
+            answer(key.map(ReactionChoice.chosen) ?? .cancelled)
+        }
         return .gone
     }
 

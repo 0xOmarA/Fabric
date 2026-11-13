@@ -180,7 +180,7 @@ package final class ComposerEmojiPickerView: ComposerFlippedView {
     /// The search field's box.
     package let searchBox = ComposerFillView(fill: nil, radius: ComposerEmojiPickerView.searchRadius, edge: .pickerSearchEdge)
     /// The search field.
-    package let search = NSTextField(string: "")
+    package let search = AccessibleTextField(string: "")
     /// The grid's scroll view.
     private let scroll = NSScrollView()
     /// The grid's scrolling, which moves the tab underline to the section at its top.

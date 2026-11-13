@@ -6,8 +6,8 @@ internal import FabricStrings
 /// (sidebar/042, sidebar/046, owner-02): Slack's filled caret (pointing down, right when collapsed) centred on the rows'
 /// glyph column at x 30, then the name in 15 pt Regular `listText` at x 48, on the rows' names; a collapsed section that
 /// holds an unread row reads Bold in `listTextUnread`. Only the colours differ between the modes. A click anywhere on it
-/// collapses or expands the section; it has no menu. In a right-to-left language both are measured from the right edge
-/// and a collapsed section's caret points left, toward the name.
+/// collapses or expands the section; its menu (3.4.5) is the room list's. In a right-to-left language both are measured
+/// from the right edge and a collapsed section's caret points left, toward the name.
 package final class SidebarSectionHeaderView: NSTableRowView, HoverLook {
     /// The disclosure caret.
     private let chevron = SectionCaretView()
@@ -639,7 +639,15 @@ package final class ListScopeButton: NSView, PointerHoverable {
     package func pointerHoverChanged(_ hovered: Bool) {
         self.hovered = hovered
         needsDisplay = true
+        if hovered {
+            pointerCursor.follow(.pointingHand)
+        } else {
+            pointerCursor.leave()
+        }
     }
+
+    /// The pointer's shape over the button: the pointing hand while it is hovered, as over anything a click acts on.
+    package let pointerCursor = PointerCursor()
 
     /// A button with no menu.
     package override init(frame frameRect: NSRect) {
@@ -868,7 +876,15 @@ package final class ListHeaderButton: KeyStopButton, PointerHoverable {
     package func pointerHoverChanged(_ hovered: Bool) {
         self.hovered = hovered
         restyle()
+        if hovered {
+            pointerCursor.follow(.pointingHand)
+        } else {
+            pointerCursor.leave()
+        }
     }
+
+    /// The pointer's shape over the button: the pointing hand while it is hovered, as over anything a click acts on.
+    package let pointerCursor = PointerCursor()
 
     /// A plain button.
     package init() {
