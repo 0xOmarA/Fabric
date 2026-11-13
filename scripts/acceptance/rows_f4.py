@@ -1,0 +1,639 @@
+"""Row F4 of docs/ACCEPTANCE.md: new messages, mentions and invitations reach a connected MCP client, and the long-poll
+tool `wait_for_events` gives the same to a client that cannot take pushed events.
+
+The client is the MCP Python SDK running the test copy's bundled helper (`mcp_client.py`, written for rows F1 and F2);
+the other person is bob on a matrix-nio device (Tests/Peers/nio), who sends the messages, the mention and the
+encrypted message, and invites the account. Everything the row claims is checked against what the homeserver holds
+(its client-server API as alice and bob), never against Fabric's own code.
+
+Phases, each with its own evidence lines:
+  1. app open: an unapproved client is refused and given no event; after approval, bob's message, his mention, his
+     invitation and his encrypted message reach the client pushed (a `resources/updated` for the account's events
+     resource, then a read of it) as the right kind, once, in the room's order, with the server's room, sender and event
+     id, and the encrypted one with its decrypted text;
+  2. long-poll: a wait returns when bob sends and not before; a wait with nothing to say ends at its timeout with no
+     events; a call with a cursor returns exactly what came after it;
+  3. reconnect: the client disconnects, bob sends twice, a new connection passes the old cursor and gets exactly those
+     two, then nothing;
+  4. app quit, only the agent running (launchd's job holds the account store): phases 1 to 3 again;
+  5. messages missing: the account's link to the server is held (a proxy the account signed in through) while bob sends
+     more messages than one sync carries; the client is told `messages_missing` for that room and recovers every one of
+     them by reading (`read_messages`);
+  6. another account: carol is signed in after the approval, so the grant does not cover her; her room's events never
+     reach the client.
+
+To see the row fail on purpose, run it with F4_BREAK set (scripts/acceptance.sh passes the environment through):
+  F4_BREAK=duplicate  the row's record of what the client was given counts one delivery twice: "once" must fail;
+  F4_BREAK=lost       the reconnecting client starts from now instead of its cursor: "nothing lost" must fail;
+  F4_BREAK=scope      the row treats bob's plain room as outside the client's scope: "never another room" must fail.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import secrets
+import socket
+import threading
+import time
+import urllib.parse
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+import kit
+import matrix
+import steps
+from kit import Fail, Row, row
+from rows_d1_d2 import NioHost, NioPeer
+
+BREAK = os.environ.get("F4_BREAK", "")
+# More messages than one sync of the account carries (SyncFilterLimits.liveCount is 20), so the next sync after the
+# held link is limited and the app places a gap.
+BURST = 26
+# The proxy's port: past the row's servers (kit's Server takes port_base + 0, 1, ...).
+PROXY_OFFSET = 9
+
+
+# MARK: The account's link to the server, which the row can hold
+
+
+class HeldLink:
+    """A TCP proxy from 127.0.0.1:`port` to the row's tuwunel. While held, it reads nothing from either side, so the
+    account's sync answers wait in the proxy and the server collects what is sent meanwhile. Stopped with the row (it
+    adds itself to the row's watches)."""
+
+    def __init__(self, t: Row, upstream: int, port: int):
+        self.t, self.upstream, self.port = t, upstream, port
+        self.url = f"http://127.0.0.1:{port}"
+        self.flowing = threading.Event()
+        self.flowing.set()
+        self.closed = False
+        self.sockets: List[socket.socket] = []
+        self.listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+        self.listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        self.listener.bind(("127.0.0.1", port))
+        self.listener.listen(64)
+        threading.Thread(target=self._accept, daemon=True).start()
+        t.watches.append(self)
+
+    def _accept(self) -> None:
+        while not self.closed:
+            try:
+                client, _ = self.listener.accept()
+            except OSError:
+                return
+            try:
+                server = socket.create_connection(("127.0.0.1", self.upstream), timeout=10)
+                server.settimeout(None)
+            except OSError:
+                client.close()
+                continue
+            self.sockets += [client, server]
+            threading.Thread(target=self._pipe, args=(client, server), daemon=True).start()
+            threading.Thread(target=self._pipe, args=(server, client), daemon=True).start()
+
+    def _pipe(self, source: socket.socket, target: socket.socket) -> None:
+        try:
+            while True:
+                self.flowing.wait()
+                data = source.recv(65536)
+                if not data:
+                    break
+                self.flowing.wait()
+                target.sendall(data)
+        except OSError:
+            pass
+        finally:
+            for end in (source, target):
+                try:
+                    end.shutdown(socket.SHUT_RDWR)
+                except OSError:
+                    pass
+
+    def hold(self) -> None:
+        self.flowing.clear()
+
+    def release(self) -> None:
+        self.flowing.set()
+
+    def stop(self) -> None:
+        self.closed = True
+        self.flowing.set()
+        for end in [self.listener] + self.sockets:
+            try:
+                end.close()
+            except OSError:
+                pass
+
+
+class ProxiedServer:
+    """What `steps.sign_in` needs of a server: the address the app is given."""
+
+    def __init__(self, url: str):
+        self.url = url
+
+
+# MARK: The client's answers
+
+
+def structured(answer: Any) -> Dict[str, Any]:
+    """The structured result of a tool call, whatever shape mcp_client gives it."""
+    if isinstance(answer, dict):
+        for key in ("structuredContent", "structured_content", "structured"):
+            if isinstance(answer.get(key), dict):
+                return answer[key]
+        if isinstance(answer.get("result"), dict):
+            return structured(answer["result"])
+        content = answer.get("content")
+        if isinstance(content, list) and content and isinstance(content[0], dict) and "text" in content[0]:
+            try:
+                parsed = json.loads(content[0]["text"])
+                if isinstance(parsed, dict):
+                    return parsed
+            except (TypeError, ValueError):
+                pass
+        return answer
+    for attribute in ("structuredContent", "structured_content"):
+        value = getattr(answer, attribute, None)
+        if isinstance(value, dict):
+            return value
+    raise Fail(f"the client's answer has no structured result: {answer!r:.300}")
+
+
+def refused(answer: Any) -> str:
+    """The error text of a tool answer that is an error, or ""."""
+    if isinstance(answer, dict):
+        error = answer.get("isError") or answer.get("is_error")
+        if error:
+            content = answer.get("content") or []
+            text = " ".join(c.get("text", "") for c in content if isinstance(c, dict))
+            return text or json.dumps(answer)[:300]
+        if "error" in answer and answer["error"]:
+            return json.dumps(answer["error"])[:300]
+    if getattr(answer, "isError", False):
+        return " ".join(getattr(c, "text", "") for c in getattr(answer, "content", []) or [])
+    return ""
+
+
+def call(client: Any, name: str, arguments: Dict[str, Any]) -> Dict[str, Any]:
+    answer = client.call(name, arguments)
+    error = refused(answer)
+    if error:
+        raise Fail(f"{name} {json.dumps(arguments)[:200]} was refused: {error[:400]}")
+    return structured(answer)
+
+
+def events_uri(account: str, cursor: Optional[str] = None) -> str:
+    uri = f"fabric://account/{urllib.parse.quote(account, safe='')}/events"
+    return uri + (f"?after={urllib.parse.quote(cursor, safe='')}" if cursor else "")
+
+
+# MARK: What the client was given
+
+
+class Feed:
+    """Every event one client was given, in the order it was given them, and the newest cursor."""
+
+    def __init__(self, t: Row, client: Any, account: str, cursor: str, label: str):
+        self.t, self.client, self.account, self.cursor, self.label = t, client, account, cursor, label
+        self.events: List[Dict[str, Any]] = []
+        self.answers = 0
+
+    def take(self, answer: Dict[str, Any]) -> List[Dict[str, Any]]:
+        got = list(answer.get("events", []))
+        if BREAK == "duplicate" and got and not any(e.get("_f4_doubled") for e in self.events):
+            got.append(dict(got[-1], _f4_doubled=True))
+        self.events.extend(got)
+        self.cursor = answer.get("cursor", self.cursor)
+        self.answers += 1
+        return got
+
+    def wait(self, timeout: int, **filters: Any) -> Tuple[Dict[str, Any], float]:
+        """One `wait_for_events` after the newest cursor; the answer and the seconds it took."""
+        started = time.monotonic()
+        answer = call(self.client, "wait_for_events", dict(after=self.cursor, timeout_seconds=timeout, **filters))
+        took = time.monotonic() - started
+        self.take(answer)
+        return answer, took
+
+    def read(self) -> Dict[str, Any]:
+        """One read of the account's events resource after the newest cursor (what a pushed client does)."""
+        contents = self.client.read_resource(events_uri(self.account, self.cursor))
+        answer = resource_json(contents)
+        self.take(answer)
+        return answer
+
+    def until(self, what: str, done: Callable[[List[Dict[str, Any]]], bool], timeout: float, push: bool = False) -> None:
+        """Long-polls (or, `push`, reads the resource after each update notice) until `done(events)` holds."""
+        deadline = time.monotonic() + timeout
+        seen = len(notices(self.client))
+        while not done(self.events):
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise Fail(f"{what} did not happen within {timeout:g} s on {self.label}; it was given "
+                           f"{describe(self.events)}")
+            if push:
+                updated = self.t.wait(f"a resources/updated notice on {self.label} ({what})",
+                                      lambda: len(notices(self.client)) > seen, max(left, 1))
+                seen = len(notices(self.client)) if updated else seen
+                self.read()
+            else:
+                self.wait(int(min(max(left, 1), 30)))
+
+
+def resource_json(contents: Any) -> Dict[str, Any]:
+    """The JSON object of a resource read (its first text content)."""
+    items = contents
+    if isinstance(contents, dict):
+        items = contents.get("contents", [contents])
+    elif hasattr(contents, "contents"):
+        items = contents.contents
+    for item in items or []:
+        text = item.get("text") if isinstance(item, dict) else getattr(item, "text", None)
+        if text:
+            return json.loads(text)
+    raise Fail(f"the events resource answered no text: {contents!r:.300}")
+
+
+def notices(client: Any, uri_part: str = "/events") -> List[Dict[str, Any]]:
+    """The `notifications/resources/updated` notices the client was sent for a URI containing `uri_part`."""
+    found = []
+    for note in client.notifications():
+        method = note.get("method") if isinstance(note, dict) else getattr(note, "method", "")
+        params = (note.get("params") if isinstance(note, dict) else getattr(note, "params", None)) or {}
+        uri = params.get("uri", "") if isinstance(params, dict) else getattr(params, "uri", "")
+        if method == "notifications/resources/updated" and uri_part in str(uri):
+            found.append({"method": method, "uri": str(uri)})
+    return found
+
+
+def ident(value: Any) -> str:
+    return value.get("id", "") if isinstance(value, dict) else (value or "")
+
+
+def event_id(event: Dict[str, Any]) -> str:
+    return event.get("event_id") or ident(event.get("message", {}).get("event_id"))
+
+
+def describe(events: List[Dict[str, Any]]) -> str:
+    if not events:
+        return "no events"
+    return "; ".join(f"{e.get('kind')} {ident(e.get('conversation'))[:14]} {event_id(e)[:14]} {e.get('revision')}"
+                     for e in events[-12:]) + (f" (and {len(events) - 12} earlier)" if len(events) > 12 else "")
+
+
+def of(events: List[Dict[str, Any]], eid: str) -> List[Dict[str, Any]]:
+    return [e for e in events if event_id(e) == eid]
+
+
+def text_of(event: Dict[str, Any]) -> str:
+    return (event.get("message") or {}).get("text_preview") or ""
+
+
+# MARK: What the server holds
+
+
+def held(user: matrix.User, room: str, eid: str) -> Optional[Dict[str, Any]]:
+    """The event `eid` of `room` as the server gives it to `user`, or None."""
+    try:
+        return user.call("GET", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/event/{matrix.quote(eid)}")
+    except matrix.MatrixError as error:
+        if error.status == 404:
+            return None
+        raise
+
+
+def server_order(user: matrix.User, room: str, eids: List[str]) -> List[str]:
+    """`eids` in the order the server's timeline of `room` holds them."""
+    timeline = [e.get("event_id") for e in reversed(user.messages(room, 100))]
+    return [e for e in timeline if e in eids]
+
+
+def send_mention(peer: NioPeer, room: str, target: matrix.User, text: str) -> str:
+    """bob mentions `target` the way a client does: the Matrix ID in the body and `m.mentions`."""
+    content = {"msgtype": "m.text", "body": f"{target.user_id} {text}", "m.mentions": {"user_ids": [target.user_id]}}
+    return peer.call("send_event", room=room, type="m.room.message", content=content)["event_id"]
+
+
+# MARK: The checks
+
+
+class Sent:
+    """What bob did in one round: each item is (kind, room, event_id or "", text)."""
+
+    def __init__(self) -> None:
+        self.items: List[Tuple[str, str, str, str]] = []
+
+    def add(self, kind: str, room: str, eid: str, text: str = "") -> None:
+        self.items.append((kind, room, eid, text))
+
+
+def round_of_events(t: Row, peer: NioPeer, bob: matrix.User, alice: matrix.User, rooms: Dict[str, str],
+                    tag: str) -> Sent:
+    """bob's message, mention, invitation and encrypted message, each confirmed on the server."""
+    sent = Sent()
+    words = f"plain {tag} {secrets.token_hex(3)}"
+    sent.add("message", rooms["plain"], peer.call("send_text", room=rooms["plain"], body=words)["event_id"], words)
+    words = f"look here {tag} {secrets.token_hex(3)}"
+    sent.add("mention", rooms["plain"], send_mention(peer, rooms["plain"], alice, words), words)
+    invited = peer.call("create_room", name=f"F4 invite {tag}", invite=[alice.user_id])["room_id"]
+    t.wait(f"the server to hold alice's invitation to {invited}", lambda: bob.membership(invited, alice.user_id) == "invite",
+           30)
+    sent.add("invite", invited, "")
+    words = f"secret {tag} {secrets.token_hex(3)}"
+    sent.add("message", rooms["secret"], peer.call("send_text", room=rooms["secret"], body=words)["event_id"], words)
+    encrypted = held(bob, rooms["secret"], sent.items[-1][2])
+    t.check(encrypted is not None and encrypted.get("type") == "m.room.encrypted" and words not in json.dumps(encrypted),
+            f"the server holds bob's message in the encrypted room as m.room.encrypted, without its text "
+            f"({sent.items[-1][2]})")
+    for kind, room, eid, _ in sent.items:
+        if eid:
+            t.check(held(alice, room, eid) is not None and held(alice, room, eid).get("sender") == bob.user_id,
+                    f"the server holds {eid} from {bob.user_id} in {room}")
+    return sent
+
+
+def arrived(sent: Sent) -> Callable[[List[Dict[str, Any]]], bool]:
+    """Whether every item of `sent` is among `events` (the encrypted message with its text)."""
+
+    def done(events: List[Dict[str, Any]]) -> bool:
+        for kind, room, eid, text in sent.items:
+            if kind == "invite":
+                if not any(e.get("kind") == "invite" and ident(e.get("conversation")) == room for e in events):
+                    return False
+            elif not any(text and text in text_of(e) for e in of(events, eid)):
+                return False
+        return True
+
+    return done
+
+
+def check_round(t: Row, feed: Feed, sent: Sent, bob: matrix.User, alice: matrix.User, rooms: Dict[str, str],
+                start: int, how: str) -> None:
+    """Every item of `sent` reached the feed (from event `start` on) as the right kind, once, in its room's order,
+    with the server's room and sender; the encrypted message with its decrypted text."""
+    given = feed.events[start:]
+    lines = []
+    for kind, room, eid, text in sent.items:
+        if kind == "invite":
+            mine = [e for e in given if e.get("kind") == "invite" and ident(e.get("conversation")) == room]
+            t.check(len(mine) == 1, f"{how}: the invitation to {room} arrived once as kind invite "
+                                    f"(given {len(mine)}: {describe(mine)})")
+            invite = mine[0]
+            t.check(ident(invite.get("sender")) == bob.user_id and invite.get("inviter") in (bob.user_id, None)
+                    and invite.get("account") == alice.user_id,
+                    f"{how}: the invitation names the server's inviter {bob.user_id} on account {alice.user_id} "
+                    f"(sender {ident(invite.get('sender'))}, inviter {invite.get('inviter')})")
+            lines.append(f"invite {room}")
+            continue
+        mine = of(given, eid)
+        revisions = [e.get("revision") for e in mine]
+        t.check(len(revisions) == len(set(revisions)) and len(mine) >= 1,
+                f"{how}: {eid} arrived once per revision ({revisions})")
+        kinds = {e.get("kind") for e in mine}
+        t.check(kinds == {kind}, f"{how}: {eid} arrived as kind {kind} only (given {sorted(kinds)})")
+        for event in mine:
+            t.check(ident(event.get("conversation")) == room and ident(event.get("sender")) == bob.user_id
+                    and event.get("account") == alice.user_id,
+                    f"{how}: {eid} names the server's room {room} and sender {bob.user_id} "
+                    f"(given {ident(event.get('conversation'))}, {ident(event.get('sender'))})")
+        readable = [e for e in mine if text in text_of(e)]
+        t.check(len(readable) == 1, f"{how}: {eid} carries bob's text in exactly one delivery "
+                                    f"({[e.get('revision') for e in readable]})")
+        lines.append(f"{kind} {eid[:12]} {'/'.join(revisions)}")
+    for room in {r for k, r, e, _ in sent.items if e}:
+        expected = server_order(alice, room, [e for k, r, e, _ in sent.items if r == room and e])
+        given_order = []
+        for event in given:
+            eid = event_id(event)
+            if eid in expected and eid not in given_order:
+                given_order.append(eid)
+        t.check(given_order == expected, f"{how}: the events of {room} came in the server's order {expected}")
+    t.note(f"{how}: given {', '.join(lines)}")
+
+
+def check_scope(t: Row, feed: Feed, alice: matrix.User, outside: List[str], how: str) -> None:
+    """No event the client was given is of another account or of a room outside its scope."""
+    stray = [e for e in feed.events if e.get("account") != alice.user_id or ident(e.get("conversation")) in outside]
+    t.check(not stray, f"{how}: every one of the {len(feed.events)} events given is alice's and of a room the grant "
+                       f"covers (outside: {outside}; stray: {describe(stray)})")
+
+
+def check_once(t: Row, feed: Feed, how: str) -> None:
+    """No delivery repeats: each (event, revision), and each invitation, is given once over the whole run."""
+    keys = []
+    for e in feed.events:
+        keys.append((e.get("kind"), event_id(e) or ident(e.get("conversation")), e.get("revision")))
+    repeated = sorted({k for k in keys if keys.count(k) > 1})
+    t.check(not repeated, f"{how}: none of the {len(keys)} deliveries repeats (repeated: {repeated})")
+
+
+def blocking_wait(t: Row, feed: Feed, peer: NioPeer, room: str, tag: str, how: str) -> None:
+    """A wait returns when bob sends, and not before; a wait with nothing to say ends at its timeout with nothing."""
+    quiet, took = feed.wait(4)
+    t.check(quiet.get("outcome") == "timeout" and not quiet.get("events") and took >= 3.5,
+            f"{how}: a 4 s wait with nothing new ended at its timeout after {took:.1f} s with no events "
+            f"(outcome {quiet.get('outcome')}, applied {quiet.get('applied_timeout_seconds')} s)")
+    box: Dict[str, Any] = {}
+
+    def waiting() -> None:
+        try:
+            box["answer"], box["took"] = feed.wait(60, conversations=[room])
+        except Exception as error:  # noqa: BLE001 - the main thread reports it
+            box["error"] = error
+        box["ended"] = time.monotonic()
+
+    started = time.monotonic()
+    worker = threading.Thread(target=waiting, daemon=True)
+    worker.start()
+    worker.join(5)
+    t.check(worker.is_alive(), f"{how}: a 60 s wait with nothing new was still waiting after 5 s")
+    words = f"wake {tag} {secrets.token_hex(3)}"
+    sent_at = time.monotonic()
+    eid = peer.call("send_text", room=room, body=words)["event_id"]
+    worker.join(90)
+    if "error" in box:
+        raise box["error"]
+    t.check("answer" in box, f"{how}: the waiting call answered within 90 s of bob's message")
+    answer = box["answer"]
+    t.check(box["ended"] > sent_at and [event_id(e) for e in answer.get("events", [])] == [eid]
+            and text_of(answer["events"][0]).find(words) >= 0,
+            f"{how}: the waiting call returned {box['ended'] - sent_at:.1f} s after bob sent (it waited "
+            f"{box['ended'] - started:.1f} s), with exactly his message {eid}")
+
+
+# MARK: The row
+
+
+@row("F4", "New messages, mentions and invitations reach a connected client; the long-poll tool", unlocked=True)
+def f4(t: Row) -> None:
+    import mcp_client  # written for rows F1 and F2; imported here so the runner lists rows without it
+
+    server = t.server()
+    alice, bob, carol = server.register("alice"), server.register("bob"), server.register("carol")
+    link = HeldLink(t, server.port, t.instance.port_base + PROXY_OFFSET)
+    app = t.launch()
+    device = steps.sign_in(t, app, ProxiedServer(link.url), alice)
+    t.wait("the app's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
+    mcp = f"{kit.parallel_identity(t.instance)}.mcp"
+    agent = kit.run(["/bin/launchctl", "print", f"{kit.domain()}/{t.instance.label}"], check=False).stdout
+    t.check(mcp in agent, f"launchd's job {t.instance.label} holds the Mach service {mcp}")
+
+    nio = NioHost(t)
+    peer = nio.open(bob, "bob's nio")
+    rooms = {"plain": bob.create_room("F4 plain", invite=[alice.user_id]),
+             "secret": peer.call("create_room", name="F4 secret", encrypted=True, invite=[alice.user_id])["room_id"]}
+    for room in rooms.values():
+        alice.join(room)
+    peer.sync()
+    steps.wait_shows(t, app, "F4 plain", 60)
+    steps.wait_shows(t, app, "F4 secret", 60)
+
+    # 1. An unapproved client is given nothing; then it is approved and bob's events reach it pushed.
+    client = mcp_client.connect(t, app)
+    client.initialize()
+    early = f"before approval {secrets.token_hex(3)}"
+    early_id = peer.call("send_text", room=rooms["plain"], body=early)["event_id"]
+    unapproved = client.call("wait_for_events", {"timeout_seconds": 0})
+    t.check(bool(refused(unapproved)) and "not_approved" in refused(unapproved).replace(" ", "_").lower()
+            or "approve" in refused(unapproved).lower(),
+            f"an unapproved client's wait_for_events was refused: {refused(unapproved)[:160]}")
+    t.check(early_id not in json.dumps(unapproved, default=str) and early not in json.dumps(unapproved, default=str),
+            "the refusal carries none of bob's message")
+    mcp_client.approve(t, app, client, "Read Only")
+    start = call(client, "wait_for_events", {"timeout_seconds": 0})
+    t.check(not start.get("events") and start.get("cursor"),
+            f"the approved client's first wait (timeout 0, no cursor) answered a cursor and no events "
+            f"(outcome {start.get('outcome')})")
+    feed = Feed(t, client, alice.user_id, start["cursor"], "the approved client")
+    client.subscribe(events_uri(alice.user_id))
+    sent = round_of_events(t, peer, bob, alice, rooms, "open")
+    feed.until("bob's message, mention, invitation and encrypted message", arrived(sent), 120, push=True)
+    t.note(f"pushed: {len(notices(client))} resources/updated notices for the events resource")
+    check_round(t, feed, sent, bob, alice, rooms, 0, "app open, pushed")
+    t.check(not of(feed.events, early_id), f"the message bob sent before the approval ({early_id}) was never given")
+
+    # 2. Long-poll with the app open.
+    blocking_wait(t, feed, peer, rooms["plain"], "open", "app open, long-poll")
+
+    # 3. Disconnect, bob sends twice, reconnect with the cursor.
+    reconnect(t, mcp_client, app, feed, peer, rooms["plain"], "app open")
+
+    # 4. The app quits; the agent alone serves.
+    app_pid = app.pid
+    app.quit()
+    agent_pid = t.agent_pid()
+    t.check(agent_pid is not None and agent_pid != app_pid and kit.running(agent_pid),
+            f"after Quit, launchd's job {t.instance.label} still runs the agent (pid {agent_pid})")
+    t.wait("the agent to hold the account store alone",
+           lambda: set(t.store_writers()) == {agent_pid}, 60)
+    t.note(f"the account store is open for writing only by the agent, pid {agent_pid}")
+    sent = round_of_events(t, peer, bob, alice, rooms, "quit")
+    first = len(feed.events)
+    feed.until("bob's events with the app quit", arrived(sent), 120, push=True)
+    check_round(t, feed, sent, bob, alice, rooms, first, "app quit, pushed")
+    blocking_wait(t, feed, peer, rooms["plain"], "quit", "app quit, long-poll")
+    reconnect(t, mcp_client, None, feed, peer, rooms["plain"], "app quit")
+
+    # 5. Messages missing: the link is held while bob sends more than one sync carries.
+    missing(t, feed, link, bob, alice, rooms["plain"])
+
+    # 6. Another account's events never reach the client.
+    outside = other_account(t, feed, carol, bob, alice)
+    if BREAK == "scope":
+        outside.append(rooms["plain"])
+    check_scope(t, feed, alice, outside, "over the whole run")
+    check_once(t, feed, "over the whole run")
+    feed.client.close()
+
+
+def reconnect(t: Row, mcp_client: Any, app: Optional[kit.App], feed: Feed, peer: NioPeer, room: str, how: str) -> None:
+    """The client disconnects; bob sends twice; a new connection with the old cursor gets exactly those two, then
+    nothing more."""
+    kept = feed.cursor
+    feed.client.close()
+    words = [f"while away {how} {secrets.token_hex(3)}" for _ in range(2)]
+    eids = [peer.call("send_text", room=room, body=w)["event_id"] for w in words]
+    client = mcp_client.connect(t, app)
+    client.initialize()
+    feed.client = client
+    if BREAK == "lost":
+        feed.cursor = call(client, "wait_for_events", {"timeout_seconds": 0})["cursor"]
+    start = len(feed.events)
+    deadline = time.monotonic() + 60
+    while len(feed.events) - start < 2 and time.monotonic() < deadline:
+        feed.wait(10)
+    given = [event_id(e) for e in feed.events[start:]]
+    t.check(given == eids, f"{how}, reconnected with the cursor kept from before: given exactly bob's two messages "
+                           f"{eids} (given {given})")
+    after, _ = feed.wait(0)
+    t.check(not after.get("events"), f"{how}: a further call with the new cursor gives nothing ({describe(after.get('events', []))})")
+    t.note(f"{how}: the cursor kept across the disconnect ({len(kept)} characters) resumed exactly after the last event")
+
+
+def missing(t: Row, feed: Feed, link: HeldLink, bob: matrix.User, alice: matrix.User, room: str) -> None:
+    """bob sends BURST messages while the account's link is held; the client is told messages may be missing in that
+    room, and reading recovers every one of them."""
+    start = len(feed.events)
+    link.hold()
+    words = [f"burst {i:02d} {secrets.token_hex(2)}" for i in range(BURST)]
+    eids = [bob.send_text(room, w) for w in words]
+    t.note(f"held the account's link while bob sent {BURST} messages over the API")
+    link.release()
+    feed.until("a messages_missing event", lambda events: any(e.get("kind") == "messages_missing" for e in events[start:]),
+               120)
+    gap = [e for e in feed.events[start:] if e.get("kind") == "messages_missing"]
+    t.check(all(ident(e.get("conversation")) == room for e in gap),
+            f"the client was told messages_missing for {room} ({describe(gap)})")
+    delivered = {event_id(e) for e in feed.events[start:]}
+    t.note(f"after the hold, {len(delivered & set(eids))} of the {BURST} messages came as events and "
+           f"{len(gap)} messages_missing event(s)")
+    texts = read_all(t, feed.client, room, words)
+    t.check(all(w in texts for w in words),
+            f"reading the conversation recovers all {BURST} messages sent while the link was held "
+            f"({sum(w in texts for w in words)} found)")
+
+
+def read_all(t: Row, client: Any, room: str, words: List[str]) -> List[str]:
+    """The texts `read_messages` gives for `room`, newest pages first, until every one of `words` is found or the
+    history ends."""
+    texts: List[str] = []
+    arguments: Dict[str, Any] = {"conversation": room, "limit": 50}
+    for _ in range(10):
+        page = call(client, "read_messages", arguments)
+        for message in page.get("messages", []):
+            texts.append(str(message.get("text") or message.get("body") or json.dumps(message)))
+        if all(any(w in x for x in texts) for w in words):
+            break
+        more = page.get("older_cursor")
+        if not more:
+            break
+        arguments = {"conversation": room, "limit": 50, "before": more}
+    return [w for w in words if any(w in x for x in texts)]
+
+
+def other_account(t: Row, feed: Feed, carol: matrix.User, bob: matrix.User, alice: matrix.User) -> List[str]:
+    """carol signs in as a second account after the approval (relaunching the app for it); bob writes to her; nothing
+    of hers reaches the client. Returns her room."""
+    import rows_a6
+
+    app = t.launch()
+    app.wait_for("the main window", 60, role="AXRadioButton", label="Home")
+    rows_a6.account_menu(t, app, alice, "Add Account…")
+    steps.sign_in(t, app, ProxiedServer(bob.base), carol)
+    t.wait("the app to hold two account stores", lambda: len(t.stores()) == 2, 60)
+    room = bob.create_room("F4 carol", invite=[carol.user_id])
+    carol.join(room)
+    words = f"for carol {secrets.token_hex(3)}"
+    eid = bob.send_text(room, words)
+    steps.wait_shows(t, app, "F4 carol", 60)
+    t.note(f"carol's account shows her room; bob sent {eid} there")
+    accounts = call(feed.client, "list_accounts", {})
+    listed = json.dumps(accounts)
+    t.check(carol.user_id not in listed and alice.user_id in listed,
+            f"list_accounts names alice and not carol: {listed[:200]}")
+    # A wait long enough for carol's message to have reached any client it could reach.
+    feed.wait(15)
+    t.check(not of(feed.events, eid) and words not in json.dumps(feed.events),
+            f"carol's message {eid} never reached the client approved for alice only")
+    app.quit()
+    return [room]
