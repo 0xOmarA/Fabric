@@ -133,6 +133,7 @@ def previews(t: Row, server, alice, bob, base: str, tag: str, log: Path, first: 
     t.note("Hide Preview removed the card")
     app.quit()
     app = t.launch(agent=False)
+    steps.wait_shows(t, app, plain_name)
     app.select(f"role=AXCell;label={plain_name}")
     app.wait_for(f"the composer of “{plain_name}”", 15, role="AXTextArea", label=f"Message {plain_name}")
     bob.send_text(t.room, f"and {base}/second.html {tag}")
