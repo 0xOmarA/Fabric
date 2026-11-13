@@ -528,20 +528,31 @@ func fail(_ status: Int32, _ message: String) -> Never {
     exit(status)
 }
 
+/// How long one call into the app may take before it fails (AXDRIVE_TIMEOUT, seconds, default 5). A look at a process
+/// that may be ending (the runner's check for a question at Quit) sets 1 and asks once: an ending process answers no
+/// call, and every call to it would otherwise wait the whole timeout, three times over.
+let messagingTimeout = max(0.1, Float(ProcessInfo.processInfo.environment["AXDRIVE_TIMEOUT"] ?? "") ?? 5)
+let patient = messagingTimeout >= 5
+
 func windows(of pid: pid_t) -> (AXUIElement, [AXUIElement]) {
     let application = AXUIElementCreateApplication(pid)
-    AXUIElementSetMessagingTimeout(application, 5)
+    AXUIElementSetMessagingTimeout(application, messagingTimeout)
+    if !patient {
+        // Every element made from now on takes the short timeout, not only the application's.
+        AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), messagingTimeout)
+    }
     // A busy app can miss the messaging timeout (kAXErrorCannotComplete): ask again before calling it windowless, and
     // name the error rather than "no windows" when it never answers.
     var listed: CFTypeRef?
     var answer = AXError.cannotComplete
-    for attempt in 0..<3 {
+    let attempts = patient ? 3 : 1
+    for attempt in 0..<attempts {
         answer = AXUIElementCopyAttributeValue(application, kAXWindowsAttribute as CFString, &listed)
-        guard answer == .cannotComplete || answer == .notImplemented, attempt < 2 else { break }
+        guard answer == .cannotComplete || answer == .notImplemented, attempt < attempts - 1 else { break }
         usleep(500_000)
     }
     if answer == .cannotComplete {
-        fail(5, "the app did not answer Accessibility within the timeout three times (AXError \(answer.rawValue)); not a missing window")
+        fail(5, "the app did not answer Accessibility within \(messagingTimeout) s, \(attempts) times (AXError \(answer.rawValue)); not a missing window")
     }
     var found = ((listed as? [AXUIElement]) ?? []).filter { !leftOut($0) }
     // A process that draws a system alert or a remote sheet may list it among its children and not its windows.
