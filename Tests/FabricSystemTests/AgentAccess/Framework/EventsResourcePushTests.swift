@@ -45,7 +45,7 @@ struct EventsResourcePushTests {
                 try await Self.runOutTheUpdateWindow(kit)
             }
             let read = try await client.readResource(uris.events(after: start))
-            let everything = try await client.serverLines(from: first).compactMap { line -> String? in
+            let everything = try await client.serverLines(from: first).lines.compactMap { line -> String? in
                 guard (try? line.decode(String.self, at: "method")) == "notifications/resources/updated" else {
                     return nil
                 }
@@ -116,7 +116,7 @@ struct EventsResourcePushTests {
             _ = try await bob.sendText(kit.rig.tenant.name("After approval"), to: kit.world.plainRoom)
             try await kit.settle()
             let laterSeen = try await later.notices(from: laterMark, until: plain)
-            let laterLines = try await later.serverLines(from: laterMark)
+            let laterLines = try await later.serverLines(from: laterMark).lines
             for client in [approved, later] {
                 try await client.disconnect()
                 await client.stop()

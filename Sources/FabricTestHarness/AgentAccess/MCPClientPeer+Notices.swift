@@ -39,12 +39,6 @@ extension MCPClientPeer {
         let answer = try await peer.send("notices", .object(arguments))
         return MCPNotices(notices: (try? answer.member("notices").elements()) ?? [], next: (try? answer.decode(Int.self, at: "next")) ?? mark)
     }
-
-    /// Every line the server wrote to this client from `mark` on, as `{method, message}` (the peer's `server_lines`).
-    package func serverLines(from mark: Int) async throws(HarnessFailure) -> [JSONView] {
-        let answer = try await peer.send("server_lines", ["from": .number(JSONNumber(mark))])
-        return (try? answer.member("lines").elements()) ?? []
-    }
 }
 
 /// Notifications a client read, oldest first (agent access 17.2).
