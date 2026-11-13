@@ -59,7 +59,7 @@ struct LocalEngine: Sendable {
 
     /// A fresh store and script, with `probes` registered after DC's projections and `room` as EI's in-room transport.
     static func make(probes: [any Projection] = [], room: any VerificationRoomTransport = UnavailableRoomTransport()) async throws -> LocalEngine {
-        let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [E2EEModule.self, BindingStandInModule.self])
+        let modules = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [BindingStandInModule.self, E2EEModule.self])
         let fixture = try SchemaFixture(rootURL: try TestScratch.newFolder(named: "engine"), modules: modules, creation: .useExisting)
         _ = try await StoreTemplates.createAccountStore(fixture.store, modules: modules, creator: .app)
         let lease = try await FileLeaseAcquirer(modules: modules).acquire(fixture.store, as: .app, wait: .immediate)

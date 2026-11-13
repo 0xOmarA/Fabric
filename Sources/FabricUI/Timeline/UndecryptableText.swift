@@ -21,6 +21,7 @@ nonisolated package enum UndecryptableText {
         case .sentBeforeJoin: L10n.timelineUndecryptableBeforeJoin()
         case .withheld(let code): withheld(code)
         case .awaitingBackup: L10n.timelineUndecryptableRestoring()
+        case .askingOtherDevices: L10n.timelineUndecryptableAsking()
         case .backupCopyUnusable: L10n.timelineUndecryptableBackupUnusable()
         case .ratchetedPastIndex: L10n.timelineUndecryptableLaterKeyOnly()
         case .olmChannelBroken: L10n.timelineUndecryptableRepairing()
@@ -38,7 +39,8 @@ nonisolated package enum UndecryptableText {
         // Another verified device of the account, or the key backup the recovery key opens, may hold the key.
         case .sentBeforeThisDevice, .backupCopyUnusable, .ratchetedPastIndex, .withheld(.unverified):
             .openEncryptionSettings
-        case .keyNotYetReceived, .sentBeforeJoin, .withheld, .awaitingBackup, .olmChannelBroken, .duplicateIndex, .invalid, .unsupportedAlgorithm, .unknown:
+        case .keyNotYetReceived, .sentBeforeJoin, .withheld, .awaitingBackup, .askingOtherDevices, .olmChannelBroken, .duplicateIndex, .invalid,
+            .unsupportedAlgorithm, .unknown:
             nil
         }
     }

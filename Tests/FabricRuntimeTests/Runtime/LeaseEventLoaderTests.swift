@@ -56,7 +56,7 @@ struct LeaseEventLoaderTests {
         #expect(again == load)
         #expect(kept === loader)
         #expect(fetches == 1)
-        #expect(reason == .keyNotYetReceived)
+        #expect(reason == .askingOtherDevices(.keyNotYetReceived))
         #expect(ledger == KeyRequestLedgerReading(rows: 1, session: .openedAndNotSent))
     }
 }

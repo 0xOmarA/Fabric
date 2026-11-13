@@ -543,6 +543,13 @@ TOOLS_HOME = kit.REPO / ".tools"
 ALLOWED_PYTHON = {"matrix-synapse": "Synapse (second test server, allowed by the owner 2026-11-13)",
                   "matrix-nio": "matrix-nio", "vodozemac": "vodozemac", "aiortc": "aiortc", "mcp": "the MCP Python SDK"}
 ALLOWED_BINARIES = {"tuwunel": "tuwunel"}
+# The parts of the Synapse test server that Synapse itself does not require: PostgreSQL, not made by Element, allowed as
+# part of the Synapse test server by the lead on 2026-11-13, and its driver (Synapse's postgres extra names it psycopg2;
+# this is the same driver built as a wheel). Allowed only in the environment that holds Synapse.
+SYNAPSE_PARTS = {"pixeltable-pgserver": "PostgreSQL for the Synapse test server",
+                 "psycopg2-binary": "Synapse's PostgreSQL driver"}
+# The lock in the repository that pins each Python environment of the tools folder, by its folder under `.tools`.
+ENVIRONMENT_LOCKS = {"venv": "Tests/Peers/requirements.lock", "synapse/venv": "scripts/synapse/requirements.lock"}
 # A publisher mark of Element (New Vector Ltd, Element Creations Ltd): in a distribution's author, maintainer, e-mail and
 # project addresses.
 ELEMENT_MARK = re.compile(r"element[-.](?:hq|io)|new[ -]?vector|vector[-.]im|\bElement (?:Creations|HQ)\b|riot[-.]im", re.I)
@@ -557,6 +564,8 @@ NORMAL = re.compile(r"[-_.]+")
 LOOPBACK_OR_RESERVED = re.compile(r"^(127\.\d+\.\d+\.\d+|localhost|\[?::1\]?|0\.0\.0\.0|"
                                   r"(?:[A-Za-z0-9-]+\.)*(?:test|invalid|example|localhost)|"
                                   r"(?:[A-Za-z0-9-]+\.)*example\.(?:org|com|net))$", re.I)
+# The identifier that opens a JPEG's XMP segment (XMP specification part 3, 1.1.3), a namespace name, never fetched.
+XMP_IDENTIFIER = "http://ns.adobe.com/xap/1.0/"
 # Hosts the harness writes as link text into messages, never as an address it opens: the spec's permalink host.
 LINK_TEXT_HOSTS = {"matrix.to": "the spec's permalink host, written into message text"}
 HARNESS = re.compile(r"^(Sources/(FabricTest\w*|FabricHostKit|FabricMCPTesting)/|Tests/Peers/|scripts/acceptance/|"
@@ -650,25 +659,58 @@ def closure(dists: Dict[str, Distribution], roots: Iterable[str]) -> Dict[str, s
     return reached
 
 
-def inspect_environment(env: Path) -> Tuple[List[str], List[str]]:
-    """Every installed distribution of `env` must be an allowed counterpart or what one requires; Element's only as
-    Synapse or a part of it."""
+def allowed_roots(dists: Dict[str, Distribution]) -> List[str]:
+    """The allowed counterparts installed in an environment, and in Synapse's the parts of its test server."""
+    roots = [r for r in ALLOWED_PYTHON if r in dists]
+    if "matrix-synapse" in dists:
+        roots += [p for p in SYNAPSE_PARTS if p in dists]
+    return roots
+
+
+def environment_name(env: Path) -> str:
+    return str(env).replace(str(TOOLS_HOME.resolve()), ".tools").replace(str(TOOLS_HOME), ".tools")
+
+
+def inspect_environment(env: Path, lock: Optional[Path]) -> Tuple[List[str], List[str]]:
+    """Every installed distribution of `env` must be an allowed counterpart or what one requires, Element's only as
+    Synapse or a part of it; and the environment must be exactly what its lock in the repository pins, name and
+    version, so the row reads a pinned list."""
     problems, facts = [], []
     dists = distributions(env)
-    roots = [r for r in ALLOWED_PYTHON if r in dists]
+    roots = allowed_roots(dists)
     reached = closure(dists, roots)
-    synapse = closure(dists, ["matrix-synapse"]) if "matrix-synapse" in dists else {}
-    rel = str(env).replace(str(TOOLS_HOME.resolve()), ".tools").replace(str(TOOLS_HOME), ".tools")
+    synapse = closure(dists, ["matrix-synapse"] + [p for p in SYNAPSE_PARTS if p in dists]) if "matrix-synapse" in dists else {}
+    rel = environment_name(env)
     stray = sorted(d.name + " " + d.version for k, d in dists.items() if k not in reached)
     if stray:
         problems.append(f"{rel} holds what no allowed counterpart requires: {', '.join(stray)}")
     element = sorted(d.name for k, d in dists.items() if d.element and k != "matrix-synapse" and k not in synapse)
     if element:
         problems.append(f"{rel} holds Element's packages outside Synapse: {element}")
+    if lock is None or not lock.exists():
+        problems.append(f"{rel} has no lock file in the repository: nothing pins its {len(dists)} distributions")
+    else:
+        pins = lock_pins(lock)
+        installed = {k: d.version for k, d in dists.items()}
+        unpinned = sorted(f"{dists[k].name} {v}" for k, v in installed.items() if k not in pins)
+        drifted = sorted(f"{dists[k].name} {v} (pinned {pins[k]})" for k, v in installed.items() if k in pins and pins[k] != v)
+        absent = sorted(f"{k} {v}" for k, v in pins.items() if k not in installed)
+        lock_rel = next((v for v in ENVIRONMENT_LOCKS.values() if str(lock).endswith(v)), str(lock))
+        if unpinned:
+            problems.append(f"{rel} holds what {lock_rel} does not pin: {', '.join(unpinned)}")
+        if drifted:
+            problems.append(f"{rel} holds other versions than {lock_rel} pins: {', '.join(drifted)}")
+        if absent:
+            problems.append(f"{rel} lacks what {lock_rel} pins: {', '.join(absent)}")
+        if not (unpinned or drifted or absent):
+            facts.append(f"{rel} is exactly what {lock_rel} pins: {len(pins)} distributions, name and version")
     by_extra = sorted(f"{k} ({reached[k]})" for k in reached if "[" in reached[k])
     facts.append(f"{rel}: {len(dists)} distributions; allowed roots {roots}; every other one is required by them"
                  + ("" if not stray else f" except {len(stray)}")
                  + (f"; reached only through an extra: {', '.join(by_extra)}" if by_extra else ""))
+    parts = sorted(f"{dists[k].name} {dists[k].version} ({SYNAPSE_PARTS[k]})" for k in SYNAPSE_PARTS if k in dists and synapse)
+    if parts:
+        facts.append(f"{rel}: part of the Synapse test server by the lead's ruling of 2026-11-13: {', '.join(parts)}")
     part_of_synapse = sorted(f"{d.name} {d.version} ({'Element' if d.element else 'matrix.org'})"
                              for k, d in dists.items() if k in synapse and (d.element or d.matrix_org))
     if part_of_synapse:
@@ -679,6 +721,16 @@ def inspect_environment(env: Path) -> Tuple[List[str], List[str]]:
         facts.append(f"{rel}: from the Matrix.org Foundation's own libraries, outside Synapse: {', '.join(other_org)}")
     facts.append(f"{rel}: " + ", ".join(f"{d.name} {d.version}" for _, d in sorted(dists.items())))
     return problems, facts
+
+
+def lock_pins(path: Path) -> Dict[str, str]:
+    """The pinned name and version of each entry of a lock file."""
+    pins = {}
+    for line in path.read_text().splitlines():
+        match = re.match(r"^([A-Za-z0-9][A-Za-z0-9._-]*)\s*(?:\[[^\]]*\])?\s*==\s*([^\s;\\]+)", line)
+        if match:
+            pins[normal(match.group(1))] = match.group(2)
+    return pins
 
 
 def lock_names(path: Path) -> List[str]:
@@ -702,24 +754,23 @@ def requirement_files(root: Path) -> List[Path]:
     return found
 
 
-def inspect_locks(root: Path, synapse_env: Optional[Path]) -> Tuple[List[str], List[str]]:
+def inspect_locks(root: Path) -> Tuple[List[str], List[str]]:
+    """Every Python requirement or lock file under Tests/ and scripts/: none pins Element's packages but Synapse, and
+    each is the lock of a tool environment or its input (each environment is compared with its lock in
+    `inspect_environment`)."""
     problems, facts = [], []
-    dists = distributions(synapse_env) if synapse_env else {}
-    allowed = set(closure(dists, ["matrix-synapse"])) if dists else set()
-    for path in requirement_files(root):
+    known = set(ENVIRONMENT_LOCKS.values()) | {v.replace(".lock", ".in") for v in ENVIRONMENT_LOCKS.values()}
+    files = requirement_files(root)
+    for path in files:
         rel = str(path.relative_to(root))
         names = lock_names(path)
         element = [n for n in names if ELEMENT_NAMES.match(n) and n != "matrix-synapse"]
-        outside = [n for n in names if n not in allowed and n not in ALLOWED_PYTHON]
         if element:
             problems.append(f"{rel} pins Element's packages {element}")
-        if outside:
-            problems.append(f"{rel} pins what neither an allowed counterpart nor Synapse requires: {outside}")
-        missing = sorted(set(names) - set(dists)) if dists else []
-        facts.append(f"{rel}: {len(names)} pins, each Synapse or what it requires"
-                     + (f"; pinned but not installed in the Synapse environment: {missing}" if missing else "")
-                     if not outside and not element else f"{rel}: {len(names)} pins")
-    if not requirement_files(root):
+        if rel not in known:
+            problems.append(f"{rel} pins packages for no tool environment of the tools folder")
+        facts.append(f"{rel}: {len(names)} pins" + (", none Element's but Synapse" if not element else ""))
+    if not files:
         facts.append("no Python requirement or lock file under Tests/ or scripts/")
     return problems, facts
 
@@ -858,9 +909,15 @@ def inspect_network(root: Path) -> Tuple[List[str], List[str]]:
             for n, line in enumerate(path.read_text(errors="replace").splitlines(), 1):
                 if line.strip().startswith(("//", "#")):
                     continue
-                for _, host in url.findall(line):
+                for found in url.finditer(line):
+                    host = found.group(2)
                     # A single label is a placeholder no resolver answers (`http://upstream` builds a URL from a path).
                     if LOOPBACK_OR_RESERVED.match(host) or "." not in host and ":" not in host:
+                        continue
+                    # An XML namespace name, and the identifier that opens a JPEG's XMP segment, name a vocabulary;
+                    # nothing fetches them.
+                    if re.search(r"xmlns(?::[\w-]+)?=[\"']$", line[:found.start()]) or \
+                            line[found.start():].startswith(XMP_IDENTIFIER):
                         continue
                     (harness_hosts if harness else test_hosts).setdefault(host.lower(), set()).add(f"{rel}:{n}")
     for host, where in sorted(harness_hosts.items()):
@@ -924,10 +981,12 @@ def inspect_k4(t: Row, root: Path, home: Path) -> Tuple[List[str], List[str]]:
     problems: List[str] = []
     facts: List[str] = []
     envs = environments(home)
-    synapse_env = next((e for e in envs if "matrix-synapse" in distributions(e)), None)
     venv = home / "venv" if (home / "venv" / "pyvenv.cfg").exists() else None
-    steps = [lambda: inspect_swift(root), lambda: inspect_locks(root, synapse_env), lambda: tool_binaries(home)]
-    steps += [lambda e=e: inspect_environment(e) for e in envs]
+    steps = [lambda: inspect_swift(root), lambda: inspect_locks(root), lambda: tool_binaries(home)]
+    for env in envs:
+        folder = str(env).replace(str(home.resolve()) + "/", "").replace(str(home) + "/", "")
+        lock = root / ENVIRONMENT_LOCKS[folder] if folder in ENVIRONMENT_LOCKS else None
+        steps.append(lambda e=env, lock=lock: inspect_environment(e, lock))
     steps += [lambda lock=lock: inspect_cargo(lock, "matrix-synapse" in str(lock)) for lock in cargo_locks(home)]
     steps += [lambda: python_imports(root, venv), lambda: inspect_launches(root), lambda: inspect_network(root)]
     for step in steps:
@@ -952,18 +1011,26 @@ def k4(t: Row) -> None:
 
 def planted_k4(t: Row) -> None:
     """The same inspection must fail on a copy of the Synapse lock with Element's crypto SDK pinned in it, on a copy of
-    the peers' environment holding a package of Element's, and on a harness that starts another program."""
+    the peers' lock that no longer pins a package the environment holds, on a copy of the peers' environment holding a
+    package of Element's, and on a harness that starts another program."""
     def lock(root: Path) -> None:
         path = root / "scripts" / "synapse" / "requirements.lock"
         path.write_text(path.read_text() + "matrix-sdk-crypto==0.10.0 \\\n    --hash=sha256:" + "0" * 64 + "\n")
 
     root = scratch_tree(t, "planted-lock", kit.REPO, ["scripts/synapse"])
     lock(root)
-    problems, _ = inspect_locks(root, next((e for e in environments(TOOLS_HOME)
-                                            if "matrix-synapse" in distributions(e)), None))
+    problems, _ = inspect_locks(root)
     t.check(any("matrix-sdk-crypto" in p for p in problems),
             "planted matrix-sdk-crypto in a copy of scripts/synapse/requirements.lock: the same inspection fails with: "
             + "; ".join(problems))
+
+    peers = scratch_tree(t, "planted-peers-lock", kit.REPO, ["Tests/Peers/requirements.lock"])
+    copy = peers / ENVIRONMENT_LOCKS["venv"]
+    copy.write_text(re.sub(r"(?ms)^peewee==.*?(?=^[a-z])", "", copy.read_text()))
+    problems, _ = inspect_environment(TOOLS_HOME / "venv", copy)
+    t.check(any("does not pin: peewee" in p for p in problems),
+            "removed peewee from a copy of Tests/Peers/requirements.lock: the same inspection fails with: "
+            + "; ".join(p for p in problems if "pin" in p))
 
     env = t.folder / "planted-env" / "venv"
     env.parent.mkdir(parents=True)
@@ -973,7 +1040,7 @@ def planted_k4(t: Row) -> None:
     planted.mkdir()
     (planted / "METADATA").write_text("Metadata-Version: 2.1\nName: element-call-sdk\nVersion: 1.0\n"
                                       "Author-email: New Vector Ltd <support@element.io>\n")
-    problems, _ = inspect_environment(env)
+    problems, _ = inspect_environment(env, kit.REPO / ENVIRONMENT_LOCKS["venv"])
     t.check(any("element-call-sdk" in p for p in problems),
             "planted a distribution published by New Vector in a copy of .tools/venv: the same inspection fails with: "
             + "; ".join(problems))

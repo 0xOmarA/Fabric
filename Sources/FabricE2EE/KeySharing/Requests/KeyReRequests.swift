@@ -53,7 +53,9 @@ package enum KeyReRequests {
     /// Clears the sent and cancelled requests of sessions still unreadable, so each is asked once more, and marks the
     /// pass.
     static func schedule(in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(ReRequestStatement.clearAnswered, NoBindings(), effect: .bookkeeping)
+        // The rows that still say their key is being asked for say so no longer once their request is cleared.
+        let asking = try txn.query(ReRequestAskingQuery.clearedWhileAsking, NoBindings())
+        try txn.execute(ReRequestStatement.clearAnswered, NoBindings(), effect: try KeyRequestStore.waitingRows(of: asking, in: txn))
         try JobMarks.add(job: KeyReRequestJob.name, item: pass, priority: MarkPriority(0), in: &txn)
         Log.crypto.info("key requests to be asked again: this device or the devices that can answer it changed")
     }
@@ -65,8 +67,10 @@ package enum KeyReRequests {
 /// every request's intent waits 10 s for the key to arrive by itself and then sends one to-device message to the own
 /// devices that can answer, so at most `inFlight` such messages go out per wait, and a long history is asked for at a
 /// pace the server and the answering devices take, never in one burst. The drain wakes at every commit, so the next
-/// chunk follows as requests go out. A chunk that finds no session left, or nobody to ask, ends the pass. One line per
-/// chunk, never per session.
+/// chunk follows as requests go out. Sessions with a waiting event in a room the window shows come first, then the
+/// rest, newest first in both, so on a long history what the person is looking at and their latest conversations are
+/// asked for within the first minutes. A chunk that finds no session left, or nobody to ask, ends the pass. One line
+/// per chunk, never per session.
 ///
 /// ```swift
 /// try jobs.register(KeyReRequestJob(device: own, creator: creator, policy: access.keyRequests))
@@ -107,14 +111,30 @@ package struct KeyReRequestJob: DeferredJob {
         plan
     }
 
-    /// Opens a request for each of the next `budget` unreadable sessions that have none; ends the pass when none is
-    /// left or nobody could answer.
+    /// Opens a request for each of the next `budget` unreadable sessions that have none, those of the rooms the window
+    /// shows first, then the rest, each newest first; ends the pass when none is left or nobody could answer.
     package func commit(_ budget: Int, in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
-        let sessions = try txn.query(ReRequestQuery.unasked, Int64(budget))
-        guard !sessions.isEmpty, case .ownDevices = requests.policy, try !OwnTrustedDevices.others(of: device, in: txn).isEmpty else {
+        guard case .ownDevices = requests.policy, try !OwnTrustedDevices.others(of: device, in: txn).isEmpty else {
             try JobMarks.remove(job: Self.name, item: KeyReRequests.pass, in: &txn)
             return .drained
         }
+        var opened = 0
+        for room in try shownRooms(in: txn) where opened < budget {
+            opened += try open(try txn.query(ReRequestRoomQuery.unaskedIn, Parameters(room, Int64(budget - opened))), in: &txn)
+        }
+        if opened < budget {
+            opened += try open(try txn.query(ReRequestQuery.unasked, Int64(budget - opened)), in: &txn)
+        }
+        guard opened > 0 else {
+            try JobMarks.remove(job: Self.name, item: KeyReRequests.pass, in: &txn)
+            return .drained
+        }
+        Log.crypto.info("key requests opened again: \(opened, privacy: .public) sessions in this chunk")
+        return .progressed(processed: opened)
+    }
+
+    /// Opens a request for each of `sessions`; returns how many it opened.
+    private func open(_ sessions: [UnaskedSession], in txn: inout WriteTransaction) throws(StoreFailure) -> Int {
         var opened = 0
         for unasked in sessions {
             guard let session = try? MegolmSessionId(unasked.session), case .interned(let room) = try txn.identifier(of: unasked.room) else {
@@ -123,12 +143,22 @@ package struct KeyReRequestJob: DeferredJob {
             try requests.ensure(session, room: room, roomNid: unasked.room, in: &txn)
             opened += 1
         }
-        Log.crypto.info("key requests opened again: \(opened, privacy: .public) sessions in this chunk")
-        guard opened > 0 else {
-            try JobMarks.remove(job: Self.name, item: KeyReRequests.pass, in: &txn)
-            return .drained
+        return opened
+    }
+
+    /// The rooms of every timeline the window shows, in the window's order (`CommitContext.attention`, as
+    /// `RedecryptJob` reads it); none outside the app.
+    private func shownRooms(in txn: borrowing WriteTransaction) throws(StoreFailure) -> [RoomNid] {
+        guard case .app(let app) = txn.context.attention else {
+            return []
         }
-        return .progressed(processed: opened)
+        var rooms: [RoomNid] = []
+        for timeline in app.shownTimelines {
+            if case .interned(let nid) = try txn.lookup(timeline.room), !rooms.contains(nid) {
+                rooms.append(nid)
+            }
+        }
+        return rooms
     }
 }
 
@@ -165,9 +195,10 @@ struct UnaskedSession: SQLRowDecodable, Sendable {
     }
 }
 
-/// The pass's reads.
+/// The pass's reads: unreadable sessions with a reason another device's answer can cure and no request row, newest
+/// first (by the latest `origin_ts` of their waiting events), at most the bound.
 private enum ReRequestQuery: StoreQuery {
-    /// Unreadable sessions with a reason another device's answer can cure and no request row, at most the bound.
+    /// Of every room.
     case unasked
 
     /// The limit.
@@ -178,10 +209,34 @@ private enum ReRequestQuery: StoreQuery {
     /// The SQL: reasons 1 (key not yet received), 2 (sent before this device), 7 (ratcheted past the index).
     var sql: StaticString {
         """
-        SELECT u.session_id, min(u.room_nid) FROM undecryptable AS u
+        SELECT u.session_id, min(u.room_nid) FROM undecryptable AS u LEFT JOIN event AS e ON e.event_nid = u.event_nid
         WHERE u.session_id IS NOT NULL AND u.reason IN (1, 2, 7)
           AND NOT EXISTS (SELECT 1 FROM key_request AS k WHERE k.session_id = u.session_id)
-        GROUP BY u.session_id ORDER BY u.session_id LIMIT ?
+        GROUP BY u.session_id ORDER BY max(e.origin_ts) DESC, u.session_id LIMIT ?
+        """
+    }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// The pass's read of one room: `ReRequestQuery.unasked` limited to the sessions with a waiting event in the room.
+private enum ReRequestRoomQuery: StoreQuery {
+    /// Of one room.
+    case unaskedIn
+
+    /// The room and the limit.
+    typealias Bindings = Parameters<RoomNid, Int64>
+    /// The session and a room.
+    typealias Row = UnaskedSession
+
+    /// The SQL, as `ReRequestQuery.unasked`'s.
+    var sql: StaticString {
+        """
+        SELECT u.session_id, min(u.room_nid) FROM undecryptable AS u LEFT JOIN event AS e ON e.event_nid = u.event_nid
+        WHERE u.session_id IS NOT NULL AND u.reason IN (1, 2, 7) AND u.room_nid = ?1
+          AND NOT EXISTS (SELECT 1 FROM key_request AS k WHERE k.session_id = u.session_id)
+        GROUP BY u.session_id ORDER BY max(e.origin_ts) DESC, u.session_id LIMIT ?2
         """
     }
 
@@ -201,6 +256,29 @@ private enum UnsentCount: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM key_request WHERE state = 1" }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// The sessions whose sent request the pass clears while its intent still awaits the answer.
+private enum ReRequestAskingQuery: StoreQuery {
+    /// Sent, with an intent, and still unreadable.
+    case clearedWhileAsking
+
+    /// None.
+    typealias Bindings = NoBindings
+    /// The session ID.
+    typealias Row = String
+
+    /// The SQL: state 2 (sent); an intent that let go of its request cleared `intent_id`.
+    var sql: StaticString {
+        """
+        SELECT session_id FROM key_request
+        WHERE state = 2 AND intent_id IS NOT NULL
+          AND session_id IN (SELECT session_id FROM undecryptable WHERE session_id IS NOT NULL)
+        """
+    }
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }
