@@ -1456,6 +1456,12 @@
 /* Button beside that line that joins the new conversation where needed and opens it. */
 "standingGoToNewRoom" = "Go to New Room";
 
+/* Line in a conversation's details when it replaced an earlier conversation (a room upgrade). */
+"detailsContinuesEarlier" = "This conversation continues an earlier one, which still holds the messages from before.";
+
+/* Action in a conversation's details that opens the earlier conversation it replaced, joining it if needed. */
+"detailsGoToEarlierConversation" = "Go to Earlier Conversation";
+
 /* Line in place of the message box in a replaced conversation whose new conversation needs an invitation. */
 "standingReplacedInviteOnly" = "This conversation was replaced by a new one, which you need an invitation to join.";
 

@@ -680,7 +680,8 @@ extension MainWindowController {
                     notifications: try NotificationRulesReading.room(room, of: user, in: snapshot), avatar: try? MxcUri(avatar), peer: peer, name: name,
                     directness: directness, accountSendsReceipts: try LedgerPreferences.read(in: snapshot).receipts == .publicReceipt,
                     keySharing: DetailsKeySharingState(try SharingPolicyStore.settings(of: room, in: snapshot)),
-                    ignored: Set(try IgnoredUsersReading.list(in: snapshot)))
+                    ignored: Set(try IgnoredUsersReading.list(in: snapshot)),
+                    earlier: try RoomUpgradeLinks.read(room, account: user, in: snapshot).predecessor?.room)
             }.value
         } catch {
             Log.ui.error("a conversation's details could not be read: \(cases: error)")
@@ -761,6 +762,9 @@ nonisolated package struct DetailsRoomFacts: Sendable, Equatable {
     package let keySharing: DetailsKeySharingState
     /// The people the account blocks (`m.ignored_user_list`), whose overflow item reads Unblock.
     package let ignored: Set<UserId>
+    /// The conversation this one replaced (its `m.room.create` names it as `predecessor`), when it continues an earlier
+    /// one: the About tab says so and offers Go to Earlier Conversation.
+    package let earlier: RoomId?
 
     /// Facts as read.
     package init(
@@ -768,8 +772,9 @@ nonisolated package struct DetailsRoomFacts: Sendable, Equatable {
         isSpace: Bool, membership: DetailsMembership,
         joinedCount: Int, favourite: Bool = false, notifications: RoomNotificationState? = nil, avatar: MxcUri? = nil, peer: DetailsPeer? = nil,
         name: RoomDisplayName? = nil, directness: Directness? = nil, accountSendsReceipts: Bool = true, keySharing: DetailsKeySharingState = .standard,
-        ignored: Set<UserId> = []
+        ignored: Set<UserId> = [], earlier: RoomId? = nil
     ) {
+        self.earlier = earlier
         self.topic = topic
         self.topicEmphasis = topicEmphasis
         self.alias = alias
@@ -1130,6 +1135,13 @@ package enum DetailsPlan {
         }
         if !about.isEmpty {
             cards.append(DetailsCard(rows: about))
+        }
+        if facts.earlier != nil {
+            cards.append(
+                DetailsCard(rows: [
+                    .note(L10n.detailsContinuesEarlier()),
+                    .action(title: L10n.detailsGoToEarlierConversation(), symbol: nil, isDestructive: false, command: .goToEarlierConversation),
+                ]))
         }
         if let encryption = encryptionRow(facts.encryption) {
             cards.append(DetailsCard(rows: [encryption]))
