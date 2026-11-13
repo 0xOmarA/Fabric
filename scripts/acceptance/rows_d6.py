@@ -11,8 +11,9 @@ warning is checked in its bad case and in its matching good case, so the row fai
   cross-signing identity, the next send is held with a warning, nothing reaches the server, and alice's signature does
   not move to bob's new master key.
 
-The nio peer helper below (`NioHost`, `NioPeer`, `events_of`) is copied unchanged from the D1/D2 rows
-(scripts/acceptance/rows_d1_d2.py on the D1 helper's branch). The SAS steps follow the unrun D3 draft in
+The nio peer helper below (`NioHost`, `NioPeer`, `events_of`) is copied from the D1/D2 rows
+(scripts/acceptance/rows_d1_d2.py on the D1 helper's branch), with one change: every peer also loads nio_d6/, whose
+command switches off nio's own SAS, which crashes nio's sync on the Mac's verification messages. The SAS steps follow the unrun D3 draft in
 .build/acceptance-scout/encryption-drafts, corrected where running it showed otherwise.
 """
 
@@ -35,7 +36,7 @@ from kit import Fail, Row, row
 
 
 PEERS = kit.REPO / "Tests" / "Peers"
-NIO_EXTENSIONS = [PEERS / "EI", PEERS / "sync"]
+NIO_EXTENSIONS = [PEERS / "EI", PEERS / "sync", Path(__file__).resolve().parent / "nio_d6"]
 NIO_PYTHON = kit.TOOLS / "venv" / "bin" / "python3"
 
 
@@ -103,6 +104,7 @@ class NioHost:
                       "args": {"extensions": [str(e) for e in NIO_EXTENSIONS]}}, 60)
         peer.device_id = peer.call("login", homeserver=user.base, user_id=user.user_id, password=user.password,
                                    device_name=device_name)["device_id"]
+        peer.call("ext_d6_ignore_nio_sas")  # D6: nio's own SAS crashes on the Mac's verification messages
         peer.sync()
         peer.call("ext_ei_verify_drain")  # the EI driver captures to-device events from its first call on
         return peer
@@ -221,7 +223,11 @@ def conversation_texts(app: kit.App) -> List[str]:
 
 
 def message_rows(app: kit.App, text: str) -> List[str]:
-    return [label(n) for n in app.tree() if n["role"] == "AXRow" and text in label(n)]
+    """What Accessibility reads for the elements that carry the message `text`: the timeline row and anything inside
+    it, as "role: label"."""
+    tree = app.tree()
+    base = (room_list_path(tree) or "\0") + "/"
+    return [f"{n['role']}: {label(n).strip()}" for n in tree if text in label(n) and not n["path"].startswith(base)]
 
 
 def open_room_by_name(t: Row, app: kit.App, name: str) -> None:
@@ -400,7 +406,8 @@ def d6(t: Row) -> None:
     good = f"from bob's signed laptop {secrets.token_hex(3)}"
     signed.call("send_text", room=room, body=good)
     steps.wait_shows(t, app, good, timeout=90)
-    preview = t.wait("the room list preview to show bob's message", lambda: good in room_row(app, name) and room_row(app, name), 60)
+    preview = t.wait("the room list preview of bob's message",
+                     lambda: any(w in room_row(app, name) for w in (good, UNVERIFIED_PREVIEW)) and room_row(app, name), 60)
     e.expect(UNVERIFIED_PREVIEW not in preview, f"good case: the room list reads “{preview}” for a message from bob's "
                                                 f"signed device, with no unverified-device warning")
     rows = message_rows(app, good)
