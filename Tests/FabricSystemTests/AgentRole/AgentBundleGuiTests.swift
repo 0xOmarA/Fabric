@@ -21,24 +21,25 @@ import Testing
 /// bundled agent runs on the system clocks, so the waits are `BundledAgentScenario`'s, on the process launchd started.
 @Suite(.scratchDirectory, .serialized, .enabled(if: GuiSuite.isOptedIn), .skippedUnderTheScreenRequest)
 struct AgentBundleGuiTests {
-    /// ES-S6 and PN-P7's window and policy facts (it replaces `headlessRoleFootprintStaysSmall`, whose footprint figures
-    /// are `AgentBundleGuiReportTests/headlessRoleFootprintReport`'s): owning the account and caught up, the bundled agent
-    /// owns no window and its activation policy is `.prohibited`. PN-P7's censuses are
-    /// `headlessRoleHoldsNoAppOnlyStateIdleAndAfterACatchUp`.
-    @Test func headlessRoleOwnsNoWindowAndRunsProhibited() async throws {
-        // Arrange
-        let expectedPolicy = NSApplication.ActivationPolicy.prohibited
-
+    /// ES-S6 and PN-P7's window facts (it replaces `headlessRoleFootprintStaysSmall`, whose footprint figures are
+    /// `AgentBundleGuiReportTests/headlessRoleFootprintReport`'s): owning the account and caught up, the bundled agent
+    /// owns no window and is no application LaunchServices knows (it never creates `NSApplication`), so it keeps no Dock
+    /// tile running and receives no Finder, Dock or quit request; the production probe still confirms it as the headless
+    /// role from the kernel. PN-P7's censuses are `headlessRoleHoldsNoAppOnlyStateIdleAndAfterACatchUp`.
+    @Test func headlessRoleOwnsNoWindowAndIsNoApplication() async throws {
         // Act
         let observed = try await BundledAgentScenario.with { context in
             try await context.waitUntilCaughtUp()
             let pid = try await context.root.waitForPhase(.running, build: context.bundle.build)
-            return HeadlessFacts(policy: NSRunningApplication(processIdentifier: pid)?.activationPolicy, windows: AgentWindows.count(of: pid))
+            return HeadlessFacts(
+                application: NSRunningApplication(processIdentifier: pid) != nil, windows: AgentWindows.count(of: pid),
+                probed: await BundleProbe(app: context.bundle.app).identify(pid: pid))
         }
 
         // Assert
-        #expect(observed.policy == expectedPolicy)
+        #expect(!observed.application)
         #expect(observed.windows == 0)
+        #expect(observed.probed == .headlessRole)
     }
 
     /// PN-P7's censuses, with ES-S6's additions: idle, and again after a 10,000-event catch-up, the headless role's heap
@@ -255,10 +256,12 @@ struct DataJobRun: Sendable {
 
 /// What `headlessRoleOwnsNoWindowAndRunsProhibited` observed.
 struct HeadlessFacts: Sendable {
-    /// The agent's activation policy.
-    let policy: NSApplication.ActivationPolicy?
+    /// Whether LaunchServices knows the agent as an application (`NSRunningApplication` resolves its pid).
+    let application: Bool
     /// Windows the agent owns.
     let windows: Int
+    /// What the production probe makes of the agent's pid.
+    let probed: ProbedProcess
 }
 
 /// The app-only state found in an agent: heap objects and threads of UI, media and WebRTC (BB-A28's censuses).
