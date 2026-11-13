@@ -128,8 +128,8 @@ runs the rows that are not marked as one batch.
 | I1 | Nothing is requested before the first frame; launch time on a large account. | not automated yet; needs an unlocked screen (launch time to a drawn first frame) |
 | I2 | Smooth scroll through ten thousand messages. | not automated yet; needs an unlocked screen (frames drawn while scrolling) |
 | I3 | First sync of a large account. | not automated yet |
-| I4 | Send echo. | not automated yet |
-| I5 | Idle wakeups of app and agent. | not automated yet |
+| I4 | Send echo. | `scripts/acceptance.sh --only I4`; needs an unlocked screen; a proxy holds the send (before the server, then only its answer while the sync delivers the event first): the echo must stand while held and stay one row through the answer; the press-to-echo time is an outside upper bound against 16 ms, not proof of it; quiet machine only |
+| I5 | Idle wakeups of app and agent. | `scripts/acceptance.sh --only I5` (`FABRIC_I5_WINDOW=600` for the 10 minutes of the budget); needs an unlocked screen; kernel wakeups and CPU (`proc_pid_rusage`), `top -l`, `ps` and the proxy's request count, app open then agent alone, against backbone 9.1 and ES-B11/B12; quiet machine only |
 
 ## J. Logging
 
