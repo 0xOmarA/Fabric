@@ -5,8 +5,9 @@ internal import Synchronization
 /// Read-only connections with their own serial executors (backbone 2.3, 6.1).
 ///
 /// Built with the account's `SealingKeyProvider`, so a `ReadTransaction` unseals sealed columns through the
-/// same codec as the writer (DC 22, row 22.8). Any process may build one; readers are `query_only` and never
-/// checkpoint the WAL into the file when they close.
+/// same codec as the writer (DC 22, row 22.8). Any process may build one, owner of the account or not: its connections
+/// are opened read-only (`SQLITE_OPEN_READONLY`), so nothing done through them, a statement, a checkpoint or their close,
+/// can write the store.
 ///
 /// ```swift
 /// let pool = try ReaderPool(store: store, connections: .forRole(.app), profile: .app, sealing: keys)
@@ -27,7 +28,7 @@ package struct ReaderPool: Sendable {
         let work = StoreReadWork.of(store.paths.store)
         var readers: [StoreReader] = []
         for _ in 0..<connections.value {
-            let connection = try opener.open(store.paths.store, as: .reader, mode: .existingOnly)
+            let connection = try opener.open(store.paths.store, as: .reader)
             readers.append(StoreReader(connection: connection, sealing: sealing, work: work))
         }
         self.readers = readers
@@ -87,7 +88,7 @@ private final class ReaderRotation: Sendable {
 actor StoreReader {
     /// The reader's queue (see `StoreExecutors.swift`).
     nonisolated let queue = StoreQueue(label: "app.fabric.store.reader")
-    /// The `query_only` connection.
+    /// The read-only connection.
     private let connection: SQLiteConnection
     /// The sealing key source.
     private let sealing: any SealingKeyProvider

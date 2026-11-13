@@ -25,6 +25,9 @@ package struct HarnessEnvironment: Sendable, Equatable {
     package let tuwunel: URL
     /// The Python interpreter of the test environment (nio, aiohttp, aiortc, jsonschema).
     package let python: URL
+    /// The Python interpreter of Synapse's own environment (`scripts/install-synapse.sh`), which runs
+    /// `synapse.app.homeserver` for `SynapseInstance`; `FABRIC_SYNAPSE_PYTHON` names another.
+    package let synapsePython: URL
     /// The Matrix specification checkout (`data/api/client-server/*.yaml` inside).
     package let specDirectory: URL
     /// Where the folder of this run lives; instance folders live below it (`runDirectory()`).
@@ -56,6 +59,7 @@ package struct HarnessEnvironment: Sendable, Equatable {
         toolsDirectory = tools
         tuwunel = variables["FABRIC_TUWUNEL"].map { URL(filePath: $0) } ?? tools.appending(path: "bin/tuwunel")
         python = variables["FABRIC_PYTHON"].map { URL(filePath: $0) } ?? tools.appending(path: "venv/bin/python")
+        synapsePython = variables["FABRIC_SYNAPSE_PYTHON"].map { URL(filePath: $0) } ?? tools.appending(path: "synapse/venv/bin/python")
         specDirectory = tools.appending(path: "matrix-spec/data", directoryHint: .isDirectory)
         runFolder = variables["FABRIC_RUN_DIR"].map { .runner(URL(filePath: $0, directoryHint: .isDirectory)) } ?? .processScratch
         cacheDirectory =

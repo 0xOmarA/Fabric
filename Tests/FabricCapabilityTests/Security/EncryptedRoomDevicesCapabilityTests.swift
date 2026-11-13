@@ -18,8 +18,8 @@ struct EncryptedRoomDevicesCapabilityTests {
     /// Bob cross-signs his laptop and adds a phone he has not signed: Alice's message reaches the laptop, and the phone
     /// gets tuwunel's copy it cannot decrypt with Fabric's `m.unverified` withheld notice for the room; once Bob signs
     /// the phone, Alice's next message reaches it too.
-    @Test func verificationOfANewDeviceInAnEncryptedRoomGivesItKeysOnlyOnceItsOwnerSignsIt() async throws {
-        try await SecurityPeers.run { scenario, peers in
+    @Test(arguments: HomeserverKind.allCases) func verificationOfANewDeviceInAnEncryptedRoomGivesItKeysOnlyOnceItsOwnerSignsIt(on server: HomeserverKind) async throws {
+        try await SecurityPeers.run(on: server) { scenario, peers in
             // Arrange
             let laptop = try await peers.person(prefix: "bob")
             try await laptop.publishIdentity()

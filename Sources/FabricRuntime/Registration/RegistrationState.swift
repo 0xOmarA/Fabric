@@ -121,10 +121,15 @@ extension AccountRegistry: RegistrarAccounts {
     }
 }
 
-/// Why the registrar could not reconcile: a store it reads failed (the app shows its storage banner).
+/// Why the registrar could not reconcile: a store it reads failed (the app shows its storage banner), or the pass was
+/// cancelled.
 package enum RegistrarFailure: Error, Sendable, Equatable {
     /// `registry.sqlite` (preference, stamp) or `agent.sqlite` failed.
     case store(StoreFailure)
     /// The account rows could not be read.
     case registry(RegistryFailure)
+    /// The calling task was cancelled (the app quits) before the pass reached a finding: nothing more was registered or
+    /// removed, no state was published for it, and the item stays as the pass left it. A cancelled pass is never read as
+    /// "no live agent".
+    case cancelled
 }

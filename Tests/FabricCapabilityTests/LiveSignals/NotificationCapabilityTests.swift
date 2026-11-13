@@ -47,8 +47,8 @@ struct NotificationCapabilityTests {
     /// The same notification and badge, then Alice opens the room in the window she brought forward, and the message
     /// stays on screen for the receipt gate's dwell (`AttentionFacts.seenDwell`, the test's to advance): her receipt clears
     /// tuwunel's count, the badge goes and the notification is taken off the notification center.
-    @Test func readingTheRoomClearsTheNotificationAndTheDockBadge() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func readingTheRoomClearsTheNotificationAndTheDockBadge(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")

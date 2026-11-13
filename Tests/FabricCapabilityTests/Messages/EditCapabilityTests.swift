@@ -59,8 +59,8 @@ struct EditCapabilityTests {
 
     /// Bob edits his message from nio: Alice's open room shows the new text in the original's row, marked edited, and no
     /// row of its own for the edit.
-    @Test func editFromNioReplacesTheTextInTheOpenTimeline() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func editFromNioReplacesTheTextInTheOpenTimeline(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")

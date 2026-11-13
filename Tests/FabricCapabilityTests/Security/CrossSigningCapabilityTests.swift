@@ -15,8 +15,8 @@ struct CrossSigningCapabilityTests {
     /// Alice signs in on a server where her account has no identity: tuwunel then lists her master, self-signing and
     /// user-signing keys, the self-signing key signed by the master and her Mac's device keys signed by the self-signing
     /// key, as Bob's query reads them too; Settings › Privacy & Security says This Mac is verified.
-    @Test func crossSigningIdentityIsPublishedAndSignsThisMac() async throws {
-        try await SecurityPeers.run { scenario, peers in
+    @Test(arguments: HomeserverKind.allCases) func crossSigningIdentityIsPublishedAndSignsThisMac(on server: HomeserverKind) async throws {
+        try await SecurityPeers.run(on: server) { scenario, peers in
             // Arrange
             let bob = try await peers.person(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")

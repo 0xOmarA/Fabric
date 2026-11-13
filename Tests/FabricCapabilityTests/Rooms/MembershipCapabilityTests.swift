@@ -27,8 +27,8 @@ struct MembershipCapabilityTests {
     /// Alice types a room's address into Join Room's address band and presses Open, which shows the room's preview with
     /// no question, then presses its Join: tuwunel holds her join, Bob's nio reads it in the room's history, and the
     /// window shows the room.
-    @Test func joinByAddressFromJoinRoomReachesNioAndTuwunel() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func joinByAddressFromJoinRoomReachesNioAndTuwunel(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -89,8 +89,8 @@ struct MembershipCapabilityTests {
 
     /// Alice adds Carol to the shown room through its details' Invite People: tuwunel holds Carol's invite from Alice,
     /// Carol's nio is invited, Bob's nio reads the invite in the room's history, and the sheet says Carol was invited.
-    @Test func inviteFromAddPeopleReachesNioAndTuwunel() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func inviteFromAddPeopleReachesNioAndTuwunel(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let carol = try await scenario.server.counterpart(prefix: "carol")
@@ -123,8 +123,8 @@ struct MembershipCapabilityTests {
 
     /// Bob invites Alice from nio: the window lists the invite and, opened, shows Accept and Decline in the composer's
     /// place; Accept joins her at tuwunel, Bob's nio reads her join after his invite, and the composer comes back.
-    @Test func inviteFromNioAcceptedFromTheStandingBarJoinsAtTuwunel() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func inviteFromNioAcceptedFromTheStandingBarJoinsAtTuwunel(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")

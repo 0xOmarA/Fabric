@@ -59,8 +59,8 @@ struct ThreadCapabilityTests {
 
     /// Bob starts a thread on his message from nio: Alice's conversation shows the message as the root of one reply and
     /// no row of the reply, and opening the thread from the root shows the reply in the card.
-    @Test func threadFromNioShowsItsRootsRepliesAndTheCard() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func threadFromNioShowsItsRootsRepliesAndTheCard(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")

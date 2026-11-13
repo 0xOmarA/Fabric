@@ -55,8 +55,8 @@ struct RedactCapabilityTests {
     }
 
     /// Bob redacts his message from nio: Alice's open room shows it removed, its text gone.
-    @Test func redactFromNioRemovesTheMessageFromTheOpenTimeline() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func redactFromNioRemovesTheMessageFromTheOpenTimeline(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")

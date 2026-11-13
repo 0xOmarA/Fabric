@@ -83,8 +83,8 @@ struct SpacesCapabilityTests {
 
     /// Bob's space, with one of the rooms Alice is in as its child, shows in the window's spaces rail under its name, and
     /// choosing it scopes the room list to that room.
-    @Test func spaceFromNioShowsInTheRailAndScopesTheList() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func spaceFromNioShowsInTheRailAndScopesTheList(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -116,8 +116,8 @@ struct SpacesCapabilityTests {
     /// Alice, a member of Bob's space only, browses it from Space Details › Browse Conversations and joins its room from
     /// the room's row: tuwunel holds her join of the room, Bob's nio reads it in the room's history, and the window
     /// lists the room.
-    @Test func browseSpaceJoinsItsRoomAtTuwunel() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func browseSpaceJoinsItsRoomAtTuwunel(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")

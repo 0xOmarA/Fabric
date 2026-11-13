@@ -90,8 +90,8 @@ struct AccountSettingsCapabilityTests {
 
     /// Alice checks Share my time zone: tuwunel's profile holds her `m.tz` as the Mac's zone (GMT in the composition's
     /// test column); unchecking it removes the field.
-    @Test func shareMyTimeZoneSetsAndRemovesTz() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func shareMyTimeZoneSetsAndRemovesTz(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
@@ -120,8 +120,8 @@ struct AccountSettingsCapabilityTests {
 
     /// Alice changes her password through Change Password…, giving her current one: the sheet says it was changed, and
     /// tuwunel then signs her in with the new password and no longer with the old.
-    @Test func changePasswordChangesWhatTuwunelSignsInWith() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func changePasswordChangesWhatTuwunelSignsInWith(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()

@@ -114,8 +114,8 @@ struct RecoveryKeyKeptCapabilityTests {
     /// stage), which shows a new recovery key; she then resets the key backup without typing a key, as the Reset Key
     /// Backup sheet lets her, the old backup restored first: the new backup version's key is stored under the reset's new
     /// key, which the checker opens with the key the reset showed, and the version is signed by the new master key.
-    @Test func backupResetAfterResettingTheIdentityIsStoredUnderTheResetsRecoveryKey() async throws {
-        try await SecurityPeers.run { scenario, peers in
+    @Test(arguments: HomeserverKind.allCases) func backupResetAfterResettingTheIdentityIsStoredUnderTheResetsRecoveryKey(on server: HomeserverKind) async throws {
+        try await SecurityPeers.run(on: server) { scenario, peers in
             // Arrange
             let bob = try await peers.person(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")

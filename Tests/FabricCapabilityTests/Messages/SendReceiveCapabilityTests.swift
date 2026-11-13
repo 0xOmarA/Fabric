@@ -18,8 +18,8 @@ import Testing
 struct SendReceiveCapabilityTests {
     /// Alice types a message into the room's composer and presses Return: tuwunel holds it as her `m.room.message` with
     /// that body, nio delivers it to Bob, and her own timeline shows it as the placed event, not an echo.
-    @Test func sendFromTheComposerReachesNioAndTuwunel() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func sendFromTheComposerReachesNioAndTuwunel(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")

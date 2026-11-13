@@ -1,6 +1,7 @@
 package import FabricAccount
 package import FabricCore
 package import FabricPlatform
+package import FabricUI
 package import Foundation
 
 /// The test-suite settings the app role honours after dispatch (backbone 1.4.1 "Test-suite arguments"), read only in a
@@ -20,8 +21,11 @@ package import Foundation
 /// | `--self-test webrtc` (argument, ES-S2) | create a WebRTC peer connection, report and exit |
 /// | `--self-test media` (argument, CR-W12-88) | decode the bundled ring sound and render it offline with sound, report and exit |
 /// | `FABRIC_SIGN_IN_SERVER=<server>` (environment, ES-S1) | with no account, the sign-in form looks up `<server>` and starts its OAuth sign-in in the system browser sheet, where the owner continues |
+/// | `FABRIC_SUITE_BROWSER=loopback`, `FABRIC_SUITE_BROWSER_ACCOUNT=<sub>` (environment) | sign-in opens the loopback browser (`AppBrowser.loopback`) instead of the system browser session: loopback addresses only, continuing as the stand-in provider's account `<sub>` |
 /// | `FABRIC_SUITE_CALL=<room ID>` (environment, ES-S5) | once the runtime runs, the shown account places a voice call in that room as soon as it is a one-to-one room |
 /// | `FABRIC_SUITE_FRAMES=timer` (environment) | the window's frames come from a 60 Hz timer (`TimerFrameSource`) instead of its display link, so it updates whether or not a display shows it; any other value keeps the display link |
+/// | `FABRIC_SUITE_DRIVER=<socket>` (environment, with `FABRIC_DATA_ROOT`) | the acceptance driver's in-app backend listens on that Unix socket, a path inside the data root (`SuiteDriverChoice`) |
+/// | `FABRIC_SUITE_CHOOSE=<folder>` (environment) | no open or save panel: an open request answers the folder's files sorted by name, a save request the folder with the suggested name (`FilePanels.folder`) |
 ///
 /// None is role-like, so `LaunchRole.parse` ignores them. The activation argument (`--activation <seq>`, PN 1.8.7) is
 /// not a suite setting: every bundle reads it (`ActivationArgument`). A suite bundle also plays and captures through
@@ -59,21 +63,29 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package let devices: AppDevices
     /// Whether the owner is at the Mac for a scenario that takes the focus (`app.idleCPU`).
     package let attendance: PerfAttendance
+    /// The browser session that sign-in and re-authentication open: the system's, or a suite's loopback browser.
+    package let browser: AppBrowser
     /// Where the window's frames come from.
     package let frames: SuiteFramesChoice
+    /// Whether the acceptance driver's in-app backend listens, and where.
+    package let driver: SuiteDriverChoice
+    /// Where requests for a file are answered: AppKit's panels, or a suite's folder.
+    package let files: FileChoiceSource
 
     /// The production options: the channel's root and namespace, registration on, no report, no scenario, no self-test,
     /// no sign-in started by itself, the Mac's devices.
     package static let production = AppLaunchOptions(
         root: .channel, keychain: .channel, registration: .reconcile, report: .none, scenario: .none, selfTest: .none, signIn: .none, call: .none,
-        devices: .system)
+        devices: .system, browser: .system)
 
     /// Options from their parts.
     package init(
         root: AppDataRoot, keychain: AppKeychainChoice, registration: AgentRegistrationChoice, report: SuiteReportChoice, scenario: PerfScenarioChoice,
         selfTest: SelfTestChoice, signIn: SuiteSignInChoice, call: SuiteCallChoice, devices: AppDevices,
-        attendance: PerfAttendance = .unattended, agentJob: AgentJobChoice = .bundleItem, frames: SuiteFramesChoice = .display
+        attendance: PerfAttendance = .unattended, agentJob: AgentJobChoice = .bundleItem, browser: AppBrowser = .system,
+        frames: SuiteFramesChoice = .display, driver: SuiteDriverChoice = .none, files: FileChoiceSource = .panels
     ) {
+        self.files = files
         self.root = root
         self.keychain = keychain
         self.registration = registration
@@ -85,7 +97,9 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         self.call = call
         self.devices = devices
         self.attendance = attendance
+        self.browser = browser
         self.frames = frames
+        self.driver = driver
     }
 
     /// The options of a process of `bundle` started with `arguments` and `environment`: production unless the bundle
@@ -135,6 +149,11 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
             case .scenario where arguments.dropFirst().contains(PerfAttendance.ownerPresentArgument): .ownerPresent
             case .scenario, .none: .unattended
             }
+        let browser: AppBrowser =
+            switch environment["FABRIC_SUITE_BROWSER"] {
+            case "loopback": .loopback(account: environment["FABRIC_SUITE_BROWSER_ACCOUNT"] ?? "")
+            default: .system
+            }
         let agentJob: AgentJobChoice =
             switch root {
             case .folder(let folder): .suite(environment: environment, root: folder)
@@ -143,7 +162,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         let frames: SuiteFramesChoice = environment[SuiteFramesChoice.variable] == SuiteFramesChoice.timerValue ? .timer : .display
         return AppLaunchOptions(
             root: root, keychain: keychain, registration: registration, report: report, scenario: scenario, selfTest: selfTest(in: arguments),
-            signIn: signIn, call: call, devices: .silent, attendance: attendance, agentJob: agentJob, frames: frames)
+            signIn: signIn, call: call, devices: .silent, attendance: attendance, agentJob: agentJob, browser: browser, frames: frames,
+            driver: SuiteDriverChoice(environment[SuiteDriverChoice.variable], root: root), files: files(in: environment))
     }
 
     /// The data root's paths.
@@ -181,6 +201,15 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
             return .none
         }
         return .scenario(name: name, root: URL(filePath: root, directoryHint: .isDirectory))
+    }
+
+    /// Where a suite bundle's requests for a file are answered: the absolute folder `FABRIC_SUITE_CHOOSE` names, else the
+    /// panels.
+    private static func files(in environment: [String: String]) -> FileChoiceSource {
+        switch environment[FileChoiceSource.variable] {
+        case .some(let path) where path.hasPrefix("/"): .folder(URL(filePath: path, directoryHint: .isDirectory))
+        case .some, .none: .panels
+        }
     }
 
     /// The self-test `--self-test <case>` names.
@@ -264,6 +293,18 @@ nonisolated package enum SuiteSignInChoice: Sendable, Equatable {
     case oauth(server: String)
 }
 
+/// The browser session sign-in and re-authentication open (OAuth, single sign-on, fallback pages).
+nonisolated package enum AppBrowser: Sendable, Equatable {
+    /// The system browser session (`ASWebAuthenticationSession`, which opens the default browser): every production
+    /// bundle, and a suite bundle that names no other.
+    case system
+    /// A suite bundle's loopback browser (`FABRIC_SUITE_BROWSER=loopback`): it loads only loopback addresses, follows the
+    /// homeserver's redirects, continues as the stand-in identity provider's account `account`
+    /// (`FABRIC_SUITE_BROWSER_ACCOUNT`, its `sub`) and approves, so the acceptance runner signs in through the browser
+    /// methods without a browser (`LoopbackBrowser`).
+    case loopback(account: String)
+}
+
 /// The call a suite bundle places by itself (ES-S5), so the `gui` check needs no click.
 nonisolated package enum SuiteCallChoice: Sendable, Equatable {
     /// None.
@@ -286,6 +327,40 @@ nonisolated package enum SuiteFramesChoice: Sendable, Equatable {
     package static let timerValue = "timer"
 }
 
+/// Whether a suite bundle answers the acceptance driver's requests itself (`scripts/acceptance/axdrive.swift --in-app`):
+/// while the login session is locked, macOS hands an outside process none of the app's windows through Accessibility,
+/// so the runner asks the app to walk its own accessibility tree instead (`SuiteDriverListener`). The socket can press
+/// any control, so only a suite bundle reads the setting (`AppLaunchOptions.read`), only on a data root of its own, and
+/// only for a path strictly inside that root; the listener checks the bundle's suite mark again before it binds.
+nonisolated package enum SuiteDriverChoice: Sendable, Equatable {
+    /// No socket: every production bundle, and a suite bundle without the setting or with one outside its data root.
+    case none
+    /// Listen on the Unix socket at `socket`, inside the data root `root`.
+    case socket(URL, root: URL)
+
+    /// The environment variable that names the socket.
+    package static let variable = "FABRIC_SUITE_DRIVER"
+
+    /// The choice `value` names for a run on `root`: a socket only for an absolute path without `.` or `..` parts
+    /// strictly inside a data root of the suite's own and outside its account directories.
+    package init(_ value: String?, root: AppDataRoot) {
+        guard case .folder(let folder) = root, let value, value.hasPrefix("/") else {
+            self = .none
+            return
+        }
+        let parts = value.split(separator: "/", omittingEmptySubsequences: false).dropFirst()
+        let base = folder.path(percentEncoded: false)
+        let prefix = base.hasSuffix("/") ? base : base + "/"
+        guard !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }), value.hasPrefix(prefix), value.count > prefix.count,
+            !value.dropFirst(prefix.count).hasPrefix("accounts/")
+        else {
+            self = .none
+            return
+        }
+        self = .socket(URL(filePath: value, directoryHint: .notDirectory), root: folder)
+    }
+}
+
 /// The self-test a suite bundle runs instead of the UI (ES-S2; CR-W12-88).
 nonisolated package enum SelfTestChoice: Sendable, Equatable {
     /// None.
@@ -295,4 +370,10 @@ nonisolated package enum SelfTestChoice: Sendable, Equatable {
     /// Decode the bundled ring sound and render it through an offline `AVAudioEngine`, report, exit: media playback in
     /// the hardened bundle, with no device opened.
     case media
+}
+
+/// The suite setting that picks the source.
+nonisolated extension FileChoiceSource {
+    /// The environment variable that names a suite bundle's folder.
+    package static let variable = "FABRIC_SUITE_CHOOSE"
 }

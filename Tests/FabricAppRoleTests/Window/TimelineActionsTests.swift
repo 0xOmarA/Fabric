@@ -8,6 +8,7 @@ import FabricRichText
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import FabricWork
 import Foundation
@@ -270,6 +271,34 @@ struct TimelineActionsTests {
         #expect(edit.room == bench.open.rooms[0])
         #expect(edit.content["m.relates_to"] == ["rel_type": "m.replace", "event_id": "$own:fabric.test"])
         #expect(QueuedContents.member("body", of: edit.content["m.new_content"]) == "see you at nine sharp")
+    }
+
+    /// An edit in place opened from the test's own task, as a menu, a click or a key opens one outside any task of the
+    /// window, sends as work of the window's clock: with the scene at rest, Send makes the scene's activity busy at once,
+    /// so a rest waits for the send. Counted in the activity of whichever task built the editor, the send ran outside
+    /// it, and the scene could declare rest while the send was still on its way (the edit tests' rest before the sent
+    /// edit's outcome).
+    @Test func anEditInPlacesSendIsWorkOfTheWindowsClockWhoeverOpenedTheEdit() async throws {
+        // Arrange
+        let bench = try await WindowBench.launch(rooms: 1, extra: [Self.ownMentioningAlice("$own:fabric.test", body: "see you at nine")])
+        try await bench.open.showRoomWithRows(bench.open.rooms[0])
+        let row = try #require(bench.window.timeline.displayed.first { Self.isOwnMessage($0) })
+        bench.window.pane.perform(.edit, on: row, in: bench.open.timelineKey)
+        let composer = try #require(bench.window.pane.inlineEditor?.composer)
+        composer.textView.insertText(" sharp", replacementRange: NSRange(location: composer.textView.string.utf16.count, length: 0))
+        let rest = await bench.scene.rest()
+        let busyAtRest = bench.scene.time.activity.snapshot?.busy
+
+        // Act
+        composer.send()
+        let busyAtSend = bench.scene.time.activity.snapshot?.busy
+        await bench.scene.settled { await composer.sendsSettled() }
+        await bench.close()
+
+        // Assert
+        #expect(rest == .resting)
+        #expect(busyAtRest == 0)
+        #expect((busyAtSend ?? 0) > 0)
     }
 
     /// The edit chain through the production composition, owner included: an own message mentions Alice, the user edits

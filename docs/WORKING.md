@@ -10,6 +10,12 @@ Use `scripts/test.sh` for a suite, `scripts/test-targets.py` for selected target
 
 ## Adding a row
 
+**Before anything else: never run a row on a runner older than develop c6efc7e74.** On 2026-11-13 the runner of one row sent SIGTERM to every process of the owner's login session: macOS refused to start the app, the driver reported its process id as -1, and the clean-up called `kill(-1, SIGTERM)`. The runner now refuses that in several places, and these rules keep it so:
+
+- Start rows only through `scripts/acceptance.sh`. Never build the runner's `Row`, `Instance` or `App` objects by hand, never call its clean-up yourself, never copy an older `kit.py` or `axdrive.swift` over develop's.
+- In a rows file, never call `os.kill`, `pkill` or `killall`, and never signal a process id you computed. End only processes you started, through the `Popen` object you hold.
+- Merge develop before each batch of runs.
+
 A row of `docs/ACCEPTANCE.md` is automated by one function in `scripts/acceptance/rows_<group>.py`:
 
 ```python
@@ -26,7 +32,10 @@ def b9(t):
 - Run it: `scripts/acceptance.sh --only B9 --instance <n>`; take the instance number the lead gave you, so parallel runs never meet. `--no-build` reuses the last bundle; `--keep` keeps the folder for a failed row; `--list` lists rows.
 - Start the app only with `t.launch()`, never `open` or a bundle of your own: it runs a `--suite gui` copy under the instance's own identifier, data folder, keychain file and launchd job, and refuses anything that could run as the real app (its login item, `~/Library/Application Support/Fabric Dev`, the real keychain); only `notifications=True` rows use the authorised identity `app.fabric.mac.dev`, one at a time, announced and cleaned up.
 - Drive the app only through `app.set/press/select/menu` (Accessibility by process id). `app.tree()` prints what the window exposes; never post keystrokes or clicks.
+- The driver has two backends with the same commands and output: outside (Accessibility, what VoiceOver gets; the only one a `--record` run writes) and in-app (the test copy walks its own accessibility tree over a socket in its data root). `--driver auto`, the default, uses the outside one on a lit screen and the in-app one while the screen is locked, so a row marked `unlocked=True` also runs locked; mark `pixels=True` only if it needs something a locked screen cannot give whichever driver runs it. Each row prints the backend it used.
+- A pop-up or context menu never shows its items to the outside driver (a test copy is never frontmost): read and pick it with `app.in_app_menu_items(query, "Space menu")` and `app.in_app_menu(query, "Browse Conversations", "Space menu")`, the one allowed in-app step in a recorded run, named in the evidence and the result line. It reaches a menu the control carries (a view's menu, a pop-up button, a context menu); a menu the control's action builds and pops up cannot be reached yet.
 - Check the outcome from outside the app, put the evidence in `t.check`/`t.note`, and wait with `t.wait`, never a bare sleep.
+- Files without a panel: `t.launch(extra_env=t.choose_files(photo, ...))` sets `FABRIC_SUITE_CHOOSE`. Every open request (Photos…, Files…, Choose Photo…, key import) answers the files of `t.folder / "choose"` sorted by name, and every save (key export, Export Logs) writes its suggested name there; call `t.choose_files` again to change the next answer.
 - When the row passes, change its "how it is checked" cell to the command and run it once with `--record`.
 
 ## What the code must keep
