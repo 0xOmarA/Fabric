@@ -1365,6 +1365,7 @@ class Row:
         self.background: Optional[BackgroundWatch] = None
         # The launchd runner's refusals before this row, so the clean-up fails on the row's own (`LaunchdRunner`).
         self.launchd_refused = len(instance.launchd.refused) if instance.launchd else 0
+        self.launchd_answered = len(instance.launchd.history) if instance.launchd else 0
         if self.app_folder.exists():
             stop_processes(self.app_folder)
             shutil.rmtree(guarded_folder(self.app_folder))
@@ -1614,6 +1615,11 @@ class Row:
             shutil.rmtree(guarded_folder(self.folder), ignore_errors=True)
             shutil.rmtree(guarded_folder(self.app_folder), ignore_errors=True)
         refused = self.instance.launchd.refused[self.launchd_refused:] if self.instance.launchd else []
+        answered = self.instance.launchd.history[self.launchd_answered:] if self.instance.launchd else []
+        if answered:
+            counts = {name: sum(1 for _, command, _ in answered if command == name) for name in ("bootstrap", "bootout", "print")}
+            print("  - the runner ran the copy's agent job commands: " + ", ".join(f"{n} {c}" for n, c in counts.items() if c)
+                  + f" ({len(refused)} refused)", flush=True)
         if refused:
             raise SetupError(f"the launchd runner refused {len(refused)} request(s) of the row's copy: {refused[0]}")
         self.check_background()
