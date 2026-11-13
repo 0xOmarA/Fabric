@@ -47,6 +47,9 @@ import steps
 from kit import Fail, Row, row
 
 COMPOSER = "role=AXTextArea;label=Message"
+# Whether the suite bundle can be handed a file without the real open panel (branch suite-seams); until it can, the
+# attachment case is written but not run, and the row cannot pass.
+ATTACHMENT_STAND_IN = False
 
 # MARK: The proxy between the app and its server
 
@@ -119,6 +122,22 @@ class Proxy:
 
     def release_sync(self) -> None:
         self.sync_open.set()
+
+    def dump(self, path: Path) -> None:
+        """What passed, without bodies: when, method, path, status, held, and the event or to-device type."""
+        with self.lock, open(path, "w") as out:
+            for r in self.requests:
+                line = {"at": round(r["at"] - self.t.started, 2), "method": r["method"], "path": r["path"],
+                        "status": r.get("status"), "held": r.get("held", False), "error": r.get("error")}
+                for key in ("send", "state", "redact"):
+                    if key in r:
+                        line[key] = {"room": r[key]["room"], "type": r[key].get("type", "")}
+                if "to_device" in r:
+                    line["to_device"] = r["to_device"]
+                if "upload" in r:
+                    line["upload"] = {"content_type": r["upload"]["content_type"], "size": r["upload"]["size"],
+                                      "query": r["upload"]["query"]}
+                out.write(json.dumps(line) + "\n")
 
     def sends(self, room: Optional[str] = None, since: float = 0.0) -> List[Dict[str, Any]]:
         """Room event sends the app made (PUT .../send/...), with their status, since `since`."""
@@ -218,10 +237,17 @@ class Proxy:
             elif kind == "redact" and h.command == "PUT":
                 entry["redact"] = {"room": room, "event": parts[at + 3] if len(parts) > at + 3 else "",
                                    "body": payload(), "raw": body}
-        if "/upload" in bare and h.command in ("POST", "PUT"):
+        if "/media/" in bare and "/upload" in bare and h.command in ("POST", "PUT"):
             query = urllib.parse.parse_qs(urllib.parse.urlsplit(h.path).query)
             entry["upload"] = {"query": {k: v for k, v in query.items() if k != "access_token"},
                                "content_type": h.headers.get("Content-Type", ""), "size": len(body), "body": body}
+        if "/sendToDevice/" in bare and h.command == "PUT":
+            try:
+                messages = json.loads(body or b"{}").get("messages", {})
+            except ValueError:
+                messages = {}
+            entry["to_device"] = {"type": bare.split("/sendToDevice/")[1].split("/")[0],
+                                  "to": sorted(f"{u}/{d}" for u, ds in messages.items() for d in ds)}
         if h.command in ("POST", "PUT") and "upload" not in entry and "send" not in entry and "redact" not in entry:
             entry["raw"] = body[:20000]
 
@@ -474,6 +500,14 @@ class Parts:
     def __init__(self, t: Row):
         self.t = t
         self.failed: List[str] = []
+        self.pending: List[str] = []
+
+    def wait_for(self, name: str, reason: str) -> None:
+        """A case the row cannot run yet: noted, and the row does not pass while one is left."""
+        self.pending.append(f"{name}: {reason}")
+        self.t.note(f"{name} NOT RUN: {reason}")
+
+    app: Optional[kit.App] = None
 
     def run(self, name: str, body: Callable[[], str]) -> bool:
         try:
@@ -481,7 +515,12 @@ class Parts:
             return True
         except Fail as failure:
             self.failed.append(f"{name}: {failure}")
-            self.t.note(f"{name} FAILED: {failure}")
+            dumped = ""
+            if self.app and self.app.alive():
+                path = self.t.folder / f"tree-{len(self.failed):02d}-{name.split()[0]}.jsonl"
+                path.write_text("\n".join(json.dumps(n, ensure_ascii=False) for n in self.app.tree()))
+                dumped = f" (window tree in {path.name})"
+            self.t.note(f"{name} FAILED: {failure}{dumped}")
             return False
 
 
@@ -489,9 +528,22 @@ def tag() -> str:
     return secrets.token_hex(3)
 
 
+def main_composer(app: kit.App) -> Optional[Dict[str, Any]]:
+    """The conversation's composer (identifier `composer`; its placeholder reads “Reply…” while replying, so not
+    found by “Message”), not the thread card's."""
+    card = thread_card(app)
+    return next((n for n in app.tree() if n["role"] == "AXTextArea" and n.get("identifier") == "composer"
+                 and not (card and n["path"].startswith(card["path"] + "/"))), None)
+
+
 def send(app: kit.App, text: str) -> None:
-    app.set(COMPOSER, text)
-    app.press("role=AXButton;exact=Send")
+    composer = app.row.wait("the conversation's composer", lambda: main_composer(app), 30)
+    app.set(f"path={composer['path']}", text)
+    card = thread_card(app)
+    button = app.row.wait("the composer's Send button", lambda: next(
+        (n for n in app.tree() if n["role"] == "AXButton" and (n.get("title") == "Send" or n.get("description") == "Send")
+         and not (card and n["path"].startswith(card["path"] + "/"))), None), 15)
+    app.press(f"path={button['path']}")
 
 
 def custom_action(node: Dict[str, Any], name: str) -> Optional[str]:
@@ -510,8 +562,18 @@ def perform(t: Row, app: kit.App, text: str, title: str) -> None:
             if text in (node.get("description", "") + node.get("title", "")) and custom_action(node, title):
                 return node
         return None
-    node = t.wait(f"a timeline row showing “{text}” offering {title}", target, 30)
-    app.ax("action", f"path={node['path']}", custom_action(node, title) or title)
+    t.wait(f"a timeline row showing “{text}” offering {title}", target, 30)
+    tried = []
+    for node in app.tree():
+        if text not in (node.get("description", "") + node.get("title", "")):
+            continue
+        for action in node.get("actions", []):
+            if action == title or action.startswith(f"Name:{title}\n") or action == f"Name:{title}":
+                done = app.ax("action", f"path={node['path']}", action, check=False)
+                if done.returncode == 0:
+                    return
+                tried.append(f"{node['role']} {node['path']}: {done.stderr.strip().splitlines()[-1][-60:]}")
+    raise Fail(f"no copy of the custom action {title} on the row showing “{text}” could be performed: {tried}")
 
 
 def thread_card(app: kit.App) -> Optional[Dict[str, Any]]:
@@ -708,6 +770,11 @@ def d8(t: Row) -> None:
     proxy = Proxy(t, server.port, t.instance.port_base + 7)
     host = NioHost(t)
     bob1 = host.open(bob, device_name="bob's laptop")
+    # Fabric's default policy shares room keys only with devices their owner signed (row D6), so bob's laptop publishes
+    # his cross-signing identity and signs itself, and signs each later device of his that should get keys.
+    identity = bob1.call("ext_ei_verify_identity", password=bob.password)
+    t.note(f"bob's laptop ({bob1.device_id}) published his cross-signing identity (master {identity['master'][:8]}…) "
+           f"and signed itself")
     parts = Parts(t)
     typed: List[str] = []  # every text the row makes alice send; none may appear in clear
     folder = t.folder / "files"
@@ -727,6 +794,7 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
               bob: matrix.User, carol: matrix.User, parts: Parts, typed: List[str], attachment: Path,
               marker: str) -> None:
     app = t.launch(agent=False)
+    parts.app = app
     device = steps.sign_in(t, app, SimpleNamespace(url=proxy.url), alice)
     t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
     t.note(f"the app signed in to {proxy.url}, the row's proxy in front of tuwunel on {server.url}; its device is "
@@ -778,8 +846,8 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
 
     def do_edit() -> None:
         perform(t, app, first, "Edit")
-        editor = t.wait("the inline editor", lambda: next(
-            (n for n in app.tree() if n["role"] == "AXTextArea" and n.get("value") == first), None), 15)
+        editor = t.wait("the inline editor (“Edit message”)", lambda: next(
+            (n for n in app.tree() if n["role"] == "AXTextArea" and n.get("description") == "Edit message"), None), 20)
         app.set(f"path={editor['path']}", edited)
         app.press("role=AXButton;exact=Save")
     parts.run("edit", text_part("the edit", edited, do_edit))
@@ -787,17 +855,24 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
     def react() -> str:
         perform(t, app, theirs, "React")
         t.wait("the emoji picker", lambda: app.find(label="Search all emoji"), 15)
-        app.set("role=AXTextField;label=Search all emoji", "thumbs up")
-        choice = t.wait("a thumbs-up in the picker", lambda: next(
-            (n for n in app.tree() if n["role"] == "AXButton" and ("👍" in (n.get("description", "") + n.get("title", ""))
-                                                                    or "thumbs up" in n.get("description", "").lower())),
-            None), 15)
-        app.press(f"path={choice['path']}")
-        event = wait_new(t, bob, room, alice.user_id, known, "the reaction")
+        app.set("role=AXTextField;label=Search all emoji", "👍")
+        choice = next((n for n in app.tree() if n["role"] in ("AXButton", "AXCell", "AXImage", "AXStaticText")
+                       and ("👍" in (n.get("description", "") + n.get("title", ""))
+                            or "thumbs up" in n.get("description", "").lower())), None)
+        if choice:
+            app.press(f"path={choice['path']}")
+            how = f"the picker's {choice['role']} “{choice.get('description') or choice.get('title')}”"
+        else:
+            # The picker's grid exposes no element to Accessibility (its 1,584 cells: no role, name or action;
+            # b16-b17.md entry D6), so the row types the emoji in its search field and confirms it (AXConfirm, what
+            # Return does there). Pressing the grid's cell waits for that fix.
+            app.ax("action", "role=AXTextField;label=Search all emoji", "AXConfirm", check=False)
+            how = "AXConfirm in the picker's search field (its grid has no Accessibility elements)"
+        event = wait_new(t, bob, room, alice.user_id, known, f"the reaction after {how}")
         relation = event.get("content", {}).get("m.relates_to", {})
         opened = bob1.wait_decrypt(t, room, event, "the reaction: nio decrypts it") \
             if event["type"] == "m.room.encrypted" else {}
-        return f"{event['event_id']} is {event['type']}, clear m.relates_to {json.dumps(relation, ensure_ascii=False)}" \
+        return f"{how}: {event['event_id']} is {event['type']}, clear m.relates_to {json.dumps(relation, ensure_ascii=False)}" \
                f", decrypting to {opened.get('type')}"
     parts.run("reaction", react)
 
@@ -851,10 +926,15 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
         return f"{how}: {event['event_id']} is {event['type']} decrypting to {inner.get('msgtype')} “{inner.get('body')}”;" \
                f" the upload ({len(media)} bytes, Content-Type {headers.get('content-type')}, Content-Disposition " \
                f"“{disposition}”) holds neither name nor text and nio's AES-CTR with the event's key gives the file back"
-    parts.run("attachment", attach)
+    if ATTACHMENT_STAND_IN:
+        parts.run("attachment", attach)
+    else:
+        parts.wait_for("attachment", "a file is never chosen through the real open panel; the stand-in that hands the "
+                                     "composer a file is being built on branch suite-seams")
 
     def new_member() -> str:
         carol_peer = host.open(carol, device_name="carol's laptop")
+        carol_peer.call("ext_ei_verify_identity", password=carol.password)
         bob1.call("invite", room=room, user_id=carol.user_id)
         carol_peer.call("join", room=room)
         t.wait("carol's join on the server", lambda: bob.membership(room, carol.user_id) == "join", 30)
@@ -865,6 +945,7 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
 
     def new_device() -> str:
         bob2 = host.open(bob, device_name="bob's phone")
+        bob1.call("ext_ei_verify_sign_device", device_id=bob2.device_id)
         words = f"hello new phone {tag()}"
         typed.append(words)
         send(app, words)
@@ -885,6 +966,7 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
 
     def failed_share() -> str:
         bob3 = host.open(bob, device_name="bob's tablet")
+        bob1.call("ext_ei_verify_sign_device", device_id=bob3.device_id)
         proxy.refuse_claims.add((bob.user_id, bob3.device_id))
         words = f"tablet has no keys {tag()}"
         typed.append(words)
@@ -902,6 +984,33 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
         return f"the proxy left bob's tablet ({bob3.device_id}) out of {proxy.refused} /keys/claim answer(s); " \
                f"{event['event_id']} is {event['type']}, bob's laptop decrypts “{words}”; {tablet}"
     parts.run("key sharing to one device fails", failed_share)
+
+    def unsigned_device() -> str:
+        old = host.open(bob, device_name="bob's unsigned old phone")
+        words = f"not for the unsigned phone {tag()}"
+        typed.append(words)
+        since = time.monotonic()
+        send(app, words)
+        event = wait_new(t, bob, room, alice.user_id, known, "the message after bob's unsigned device", timeout=90)
+        expect[event["event_id"]] = words
+        opened = bob1.wait_decrypt(t, room, event, "bob's laptop decrypts it")
+        if words not in json.dumps(opened.get("content"), ensure_ascii=False):
+            raise Fail(f"{event['event_id']} decrypts without “{words}”")
+        shares = [r["to_device"] for r in proxy.requests if "to_device" in r and r["at"] >= since]
+        to_old = [s["type"] for s in shares if f"{bob.user_id}/{old.device_id}" in s["to"]]
+        try:
+            old.wait_decrypt(t, room, event, "the unsigned phone", timeout=15)
+            raise Fail(f"bob's unsigned phone ({old.device_id}) decrypts {event['event_id']}: the key went to a device "
+                       f"its owner never signed")
+        except Fail as failure:
+            if "decrypts " in str(failure) and "unsigned phone (" in str(failure):
+                raise
+        row_label = next((n.get("description", "") for n in app.tree()
+                          if n["role"] == "AXCell" and words in n.get("description", "")), "")
+        return f"bob's unsigned phone ({old.device_id}) cannot decrypt {event['event_id']} (to-device sends naming it: " \
+               f"{to_old or 'none'}), bob's laptop can; the sender's row reads “{row_label}”, saying nothing about " \
+               f"the device left out (the gap d6.md gave the encryption fixer)"
+    parts.run("a device its owner never signed gets no key", unsigned_device)
 
     def offline() -> str:
         words = f"written offline {tag()}"
@@ -969,6 +1078,7 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
         words = f"before the first sync {tag()}"
         typed.append(words)
         again = t.launch(agent=True)
+        parts.app = again
         open_room(t, again, name)
         since = time.monotonic()
         send(again, words)
@@ -1022,6 +1132,9 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
                f"{result_text(sent)[:160]}; {event['event_id']} is {event['type']} and decrypts to “{words}”"
     parts.run("through the agent access server", agent_path)
 
+    proxy.dump(t.folder / "proxy.jsonl")
+    shares = [r["to_device"] for r in proxy.requests if "to_device" in r]
+    t.note(f"the app's to-device sends through the proxy: {[(s['type'], len(s['to'])) for s in shares]}")
     # The verdict: every event alice sent, classified.
     lines, bad = [], []
     for target, label in rooms.items():
@@ -1062,12 +1175,19 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
               if any(w in e.get("eventMessage", "") for w in typed + [marker, alice.password])]
     if logged:
         bad.append(f"the unified log holds typed text or the password: {logged[:3]}")
+    worth = [e for e in entries if e.get("category") in ("crypto", "send", "sync") or e.get("messageType") in ("Error", "Fault")]
+    with open(t.folder / "app-log.txt", "w") as out:
+        for e in worth:
+            if not any(w in e.get("eventMessage", "") for w in typed + [marker, alice.password]):
+                out.write(f"{e.get('timestamp')} {e.get('processID')} [{e.get('category')}] {e.get('messageType')} "
+                          f"{e.get('eventMessage', '')[:400]}\n")
     t.note(f"the unified log of the app and agent ({len(entries)} entries since the row began) holds no typed text, "
            f"file name, file text or password" if not logged else "the unified log LEAKS (see the failure)")
     if bad:
         parts.failed.insert(0, "CLEAR TEXT: " + " | ".join(bad))
-    if parts.failed:
-        raise Fail(f"{len(parts.failed)} problem(s): " + " || ".join(parts.failed))
+    if parts.failed or parts.pending:
+        raise Fail(f"{len(parts.failed)} problem(s): " + " || ".join(parts.failed)
+                   + (f"; {len(parts.pending)} case(s) not run: " + " || ".join(parts.pending) if parts.pending else ""))
     t.note("no event alice sent to an encrypted room is in clear, and bob's nio decrypts every encrypted one")
 
 
