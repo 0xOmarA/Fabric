@@ -67,6 +67,13 @@ nonisolated package enum AgentsCopy {
     package static let askNewPeople = "Ask before messaging someone new"
     /// The confirmation before a join (AA 4.2), shown under Read and Send.
     package static let askJoining = "Ask before joining conversations"
+    /// The Claude Code channel's option (AA 4.2, 8.7), off by default and shown only for Claude Code.
+    package static let pushEvents = "Push events into Claude Code sessions"
+    /// What the channel option needs and when it takes effect (AA 3.9, 16).
+    package static let pushEventsHelp =
+        "Claude Code shows them only when it was started with the live-events entry and its channel flag; a change takes effect at once in such a session."
+    /// The channel's names-and-text option (AA 4.2, 8.7), off by default; it needs the previous one.
+    package static let pushNames = "Include names and message text in pushes"
     /// The confirmation before a file from this Mac is sent (AA 4.2, 7.7), on by default and shown only while the
     /// running agent's catalog offers a tool that takes files at the chosen scope.
     package static let askFiles = "Ask before sending files from this Mac"
@@ -170,7 +177,18 @@ nonisolated package enum AgentsCopy {
 
     /// What VoiceOver reads for an app's row in the card: its name, then its status.
     package static func rowLabel(_ app: AgentAppRow) -> String {
-        "\(app.name), \(app.status)"
+        guard let origin = app.origin else {
+            return "\(app.name), \(app.status)"
+        }
+        return "\(app.name), \(origin), \(app.status)"
+    }
+
+    /// An unsigned app's origin line: the name it calls itself, when it gave one, and where it lives.
+    package static func origin(declared: String?, path: String) -> String {
+        guard let declared else {
+            return path
+        }
+        return "Calls itself \u{201C}\(declared)\u{201D} \u{00B7} \(path)"
     }
 
     /// The help line naming the helper.
@@ -199,6 +217,9 @@ nonisolated package struct AgentAppRow: Sendable, Hashable {
     package let status: String
     /// A pending request's code ("K7Q-42F").
     package let request: String?
+    /// What tells this app from another of the same name, for unsigned code, which has no name of its own: the name it
+    /// calls itself and where it lives ("Calls itself “mcp” · ~/tools/venv/bin/python3"); `nil` for an app with a name.
+    package let origin: String?
     /// Whether the app's grants have not consented to a class the running agent's catalog offers now, so Review… on
     /// it extends its consent ("New abilities to review", AA 4.2).
     package let newAbilities: Bool
@@ -206,11 +227,15 @@ nonisolated package struct AgentAppRow: Sendable, Hashable {
     package let detail: AgentAppDetail?
 
     /// A row of its parts.
-    package init(id: String, name: String, status: String, request: String? = nil, newAbilities: Bool = false, detail: AgentAppDetail? = nil) {
+    package init(
+        id: String, name: String, status: String, request: String? = nil, newAbilities: Bool = false, detail: AgentAppDetail? = nil,
+        origin: String? = nil
+    ) {
         self.id = id
         self.name = name
         self.status = status
         self.request = request
+        self.origin = origin
         self.newAbilities = newAbilities
         self.detail = detail
     }
@@ -223,6 +248,17 @@ nonisolated package struct AgentAppRow: Sendable, Hashable {
         }
         return newAbilities ? .reviewAbilities(id) : nil
     }
+}
+
+/// What an approved Claude Code app is pushed on its channel (AA 4.2, 8.7), as the selected app's two push options show
+/// it.
+nonisolated package enum AgentPushes: Sendable, Hashable {
+    /// Nothing ("Push events into Claude Code sessions" off).
+    case off
+    /// Fabric's lines and identifiers only.
+    case referencesOnly
+    /// With "Include names and message text in pushes".
+    case withNamesAndText
 }
 
 /// The access an approved app holds, as the selected app's Access pop-up shows it (AA 4.2).
@@ -247,14 +283,18 @@ nonisolated package struct AgentAppDetail: Sendable, Hashable {
     package let approved: Date?
     /// When it last acted through Fabric; `nil` before its first action.
     package let lastUsed: Date?
+    /// What its channel is pushed, for Claude Code holding a verified grant; `nil` for any other app, which shows no
+    /// push option (owner decision 15).
+    package let pushes: AgentPushes?
 
     /// A detail of its parts.
-    package init(signer: String, scope: AgentScope?, accounts: [String], approved: Date?, lastUsed: Date?) {
+    package init(signer: String, scope: AgentScope?, accounts: [String], approved: Date?, lastUsed: Date?, pushes: AgentPushes? = nil) {
         self.signer = signer
         self.scope = scope
         self.accounts = accounts
         self.approved = approved
         self.lastUsed = lastUsed
+        self.pushes = pushes
     }
 }
 
@@ -387,6 +427,8 @@ nonisolated package enum AgentsAction: Sendable, Hashable {
     /// The Access pop-up of the approved app with this id: its grants rewritten at once at that scope (DESIGN.md
     /// 3.24.13: Settings has no Apply; widening needs no new approval because the person makes it here).
     case setScope(String, AgentScope)
+    /// The push options of an approved Claude Code app, by its key (AA 4.2, 8.7): every grant it holds pushes so.
+    case setPushes(String, AgentPushes)
     /// Shows the alert of a destructive change (Remove…, Clear History…, Forget All Apps…).
     case ask(AgentsConfirmation)
     /// The alert's destructive button: writes the change, only while that alert is the one shown.
@@ -715,6 +757,9 @@ struct AgentsPane: View {
         } label: {
             VStack(alignment: .leading, spacing: 0) {
                 PrefsText(app.name, role: .prefsLabel, colour: .fixed(.bodyText))
+                if let origin = app.origin {
+                    PrefsText(origin, role: .prefsHelp, colour: .fixed(.metaText)).lineLimit(1).truncationMode(.middle)
+                }
                 PrefsText(app.status, role: .prefsDescription, colour: .fixed(.prefsDescriptionText))
             }
             .padding(.vertical, 8)

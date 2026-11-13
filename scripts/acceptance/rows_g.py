@@ -1,4 +1,4 @@
-"""G. Calls, against the aiortc call peer (`callpeer.py`) over the row's own tuwunel.
+"""G. Calls, against the aiortc call peer (`callpeer.py`) over the row's own homeserver (tuwunel or Synapse).
 
 G1 to G5 need no notification and run on the instance's own identity; the call parts that need a delivered notification
 (an incoming call's ring, the missed call of one nobody answered) are G6, a notification row, which reads the test
@@ -201,13 +201,20 @@ class TurnStub:
         self.sock.close()
 
 
+def turn_settings(t: Row, uri: str, secret: str, lifetime: int) -> List[str]:
+    """The settings that make the run's homeserver hand out TURN at `uri`, signed with the shared `secret`, the
+    credentials living `lifetime` seconds, each in the server's own words: tuwunel's TOML keys, Synapse's YAML ones."""
+    if t.instance.homeserver == "synapse":
+        return [f'turn_uris: ["{uri}"]', f'turn_shared_secret: "{secret}"', f"turn_user_lifetime: {lifetime}s"]
+    return [f'turn_uris = ["{uri}"]', f'turn_secret = "{secret}"', f"turn_ttl = {lifetime}"]
+
+
 @row("G4", "TURN servers from the homeserver", unlocked=True)
 def g4(t: Row) -> None:
     port = t.instance.port_base + 9
     stub = TurnStub(port)
     t.cleanups.append(stub.stop)
-    server = t.server(extra_config=[f'turn_uris = ["turn:127.0.0.1:{port}?transport=udp"]', 'turn_secret = "acceptance-turn"',
-                             "turn_ttl = 86400"])
+    server = t.server(extra_config=turn_settings(t, f"turn:127.0.0.1:{port}?transport=udp", "acceptance-turn", 86400))
     alice, bob = server.register("alice"), server.register("bob")
     issued = alice.call("GET", "/_matrix/client/v3/voip/turnServer")
     peer = callpeer.start(t, server, bob, auto_answer=True)

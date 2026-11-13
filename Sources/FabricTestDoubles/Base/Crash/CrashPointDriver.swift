@@ -196,6 +196,7 @@ extension CrashPointRule {
             switch action {
             case .terminate: "terminate"
             case .fail: "fail"
+            case .trap: "trap"
             }
         return "\(point)=\(verb)"
     }

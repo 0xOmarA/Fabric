@@ -21,11 +21,17 @@ Phases, each with its own evidence lines:
      them by reading (`read_messages`);
   6. another account: carol is signed in after the approval, so the grant does not cover her; her room's events never
      reach the client.
+In phases 1 and 4 a live-events connection of the same client (the helper with `--claude-channel`) declares the
+`claude/channel` capability and is pushed nothing: design 8.7 and 4.2 push only once the person turns "Push events into
+Claude Code sessions" on, an option Settings offers only for Claude Code (this client is the Python SDK), and never push
+a message in a group room, which both of bob's messages here are.
 
 To see the row fail on purpose, run it with F4_BREAK set (scripts/acceptance.sh passes the environment through):
   F4_BREAK=duplicate  the row's record of what the client was given counts one delivery twice: "once" must fail;
   F4_BREAK=lost       the reconnecting client starts from now instead of its cursor: "nothing lost" must fail;
-  F4_BREAK=scope      the row treats bob's plain room as outside the client's scope: "never another room" must fail.
+  F4_BREAK=scope      the row treats bob's plain room as outside the client's scope: "never another room" must fail;
+  F4_BREAK=channel    the row counts the live-events connection's other notices as channel pushes: "pushed nothing"
+                      must fail.
 """
 
 from __future__ import annotations
@@ -637,19 +643,26 @@ def pushed(t: Row, feed: Feed, push: RawPush, sent: Sent, bob: matrix.User, alic
 
 
 def check_channel(t: Row, channel: RawPush, sent: Sent, how: str, problems: List[str]) -> None:
-    """The live-events connection (`--claude-channel`) is pushed a `notifications/claude/channel` for bob's message,
-    mention and invitation."""
-    lines = [n for n in channel.probe() if n.get("method") == "notifications/claude/channel"]
-    blob = json.dumps(lines)
-    wanted = [eid or room for kind, room, eid, _ in sent.items]
-    found = [w for w in wanted if w in blob]
-    if len(found) < len(wanted):
-        problems.append(f"{how}, live-events connection: {len(lines)} notifications/claude/channel in all, naming "
-                        f"{len(found)} of bob's {len(wanted)} events")
-        t.note(f"{how}: LIVE-EVENTS ROUTE: {len(lines)} channel notifications, {len(found)} of {len(wanted)} events; "
-               f"other notifications: {sorted({n.get('method') for n in channel.notes})}")
+    """The live-events connection (`--claude-channel`) declared the `claude/channel` capability and is pushed nothing
+    for bob's round (design 8.7, 4.2): this client never turned "Push events into Claude Code sessions" on, an option
+    Settings offers only for Claude Code, and bob's two messages are in group rooms (one of them encrypted), which are
+    never pushed. Read after the long-poll and the pushed connection have the whole round, when a push of it would
+    already have been written (the agent writes a channel push before the same event's resource updates); a ping on the
+    connection collects what it was sent."""
+    declared = channel.handshake.get("capabilities", {}).get("experimental", {})
+    t.check("claude/channel" in declared, f"{how}: the live-events connection declared claude/channel ({json.dumps(declared)})")
+    notes = channel.probe()
+    method = (lambda n: n.get("method") != "notifications/claude/channel") if BREAK == "channel" else \
+        (lambda n: n.get("method") == "notifications/claude/channel")
+    lines = [n for n in notes if method(n)]
+    events = [eid or room for kind, room, eid, _ in sent.items]
+    if lines:
+        problems.append(f"{how}, live-events connection: pushed {len(lines)} notifications/claude/channel for a client "
+                        f"that never turned pushes on: {json.dumps(lines)[:300]}")
+        t.note(f"{how}: LIVE-EVENTS ROUTE pushed {len(lines)} line(s) although pushes are off")
     else:
-        t.note(f"{how}: the live-events connection was pushed a channel line for each of bob's events")
+        t.note(f"{how}: the live-events connection was pushed nothing for bob's {len(events)} events (pushes off, "
+               f"group rooms); its notices meanwhile: {sorted({n.get('method') for n in notes}) or 'none'}")
 
 
 def reconnect(t: Row, mcp_client: Any, app: Optional[kit.App], feed: Feed, peer: NioPeer, room: str, how: str) -> None:

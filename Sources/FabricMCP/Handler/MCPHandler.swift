@@ -25,6 +25,17 @@ package protocol MCPHandler: Sendable {
     /// Changes a listen stream or a legacy session asked for, filtered by the handler at send time; a tracked stream, so
     /// the connection's feed parks at a tracked wait between changes (backbone 3.7).
     func changes(for peer: PeerContext, interest: ChangeInterest) async -> TrackedStream<ServerChange>
+    /// `uri` in the handler's canonical form (agent access 9: decoded and re-encoded as RFC 6570 simple expansion
+    /// encodes it), so a subscription spelt with lower-case hex or an unencoded character matches the canonical URI of
+    /// a `resources/updated`; a URI the handler has no form for, as given.
+    func canonicalURI(_ uri: String) -> String
+}
+
+extension MCPHandler {
+    /// No canonical form: URIs match as given.
+    package func canonicalURI(_ uri: String) -> String {
+        uri
+    }
 }
 
 /// Who is on a connection, as the transport measured it (agent access 3.5). The protocol layer carries it without
@@ -61,6 +72,12 @@ package struct PeerContext: Sendable {
         self.mode = mode
         self.relay = relay
         self.connection = connection
+    }
+
+    /// Whether the connection is a Claude Code channel connection (`--claude-channel`, agent access 8.7), whose legacy
+    /// session carries `notifications/claude/channel`.
+    package var takesChannelPushes: Bool {
+        mode == .claudeChannel
     }
 }
 
@@ -603,4 +620,21 @@ package enum ServerChange: Sendable, Hashable {
     case resourceUpdated(uri: String)
     /// A legacy URL elicitation finished (2025-11-25 only).
     case elicitationCompleted(elicitationId: String)
+    /// A Claude Code channel push (`notifications/claude/channel`), written only on a `--claude-channel` connection.
+    case channel(ChannelNotice)
+}
+
+/// One `notifications/claude/channel` (agent access 8.7): Fabric's own `content` and the labelled `meta` attributes,
+/// each value already checked by the handler, so the protocol layer writes them as given.
+package struct ChannelNotice: Sendable, Hashable {
+    /// The text Claude Code shows the model.
+    package let content: String
+    /// The attributes, by their fixed keys.
+    package let meta: [String: String]
+
+    /// A notice.
+    package init(content: String, meta: [String: String]) {
+        self.content = content
+        self.meta = meta
+    }
 }
