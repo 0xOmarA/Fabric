@@ -8,10 +8,22 @@ internal import Synchronization
 /// between its stdio and the agent's Mach service `<bundle id>.mcp`. Its one optional argument, `--claude-channel`,
 /// only sets the mode it reports; any other argument prints the usage line and exits 64. It exits within 100 ms of
 /// stdin's end, `SIGINT` or `SIGTERM`, and when its parent exits.
+///
+/// Before anything else it refuses to run in a test copy (`FabricTestSuite` in the enclosing `Info.plist`) that carries
+/// a channel's identifier: its service would be the real agent's, so it logs why and exits `EX_CONFIG` without looking
+/// the service up (`SuiteIsolation.checkIdentity`).
 @main
 enum BridgeMain {
     /// Runs the pump until it ends or the bridge is asked to stop.
     static func main() async {
+        let enclosing = Self.enclosingBundle()
+        if let enclosing {
+            do {
+                try SuiteIsolation.checkIdentity(mark: enclosing.mark, bundleIdentifier: enclosing.identifier)
+            } catch {
+                SuiteIsolation.refuse(error)
+            }
+        }
         let terminal = StandardStreams()
         let arguments = Array(CommandLine.arguments.dropFirst())
         let mode: RelayMode
@@ -27,7 +39,7 @@ enum BridgeMain {
             exit(RelayExit.finished.status)
         }
         Log.agentAccess.info("bridge started")
-        let bundleIdentifier = Self.enclosingBundleIdentifier() ?? BuildIdentity.bundleIdentifier
+        let bundleIdentifier = enclosing?.identifier ?? BuildIdentity.bundleIdentifier
         let service = bundleIdentifier + ".mcp"
         let upstream = XPCRelayUpstream(service: service, requirement: Self.requirement(on: bundleIdentifier))
         let pump = RelayPump(
@@ -48,10 +60,10 @@ enum BridgeMain {
         exit(status)
     }
 
-    /// The identifier of the app bundle the bridge is installed in (`<App>.app/Contents/Helpers/fabric-mcp`), read
-    /// from that bundle's sealed `Info.plist`, so a development or scratch bundle's bridge reaches its own agent; `nil`
-    /// outside a bundle, where the generated constant applies.
-    static func enclosingBundleIdentifier() -> String? {
+    /// The identifier and suite mark of the app bundle the bridge is installed in (`<App>.app/Contents/Helpers/fabric-mcp`),
+    /// read from that bundle's sealed `Info.plist`, so a development or scratch bundle's bridge reaches its own agent;
+    /// `nil` outside a bundle, where the generated constant applies.
+    static func enclosingBundle() -> (identifier: String, mark: SuiteMark)? {
         guard let executable = Bundle.main.executableURL?.resolvingSymlinksInPath() else {
             return nil
         }
@@ -63,7 +75,7 @@ enum BridgeMain {
         else {
             return nil
         }
-        return info.CFBundleIdentifier
+        return (info.CFBundleIdentifier, SuiteMark(value: info.FabricTestSuite))
     }
 
     /// The bridge's requirement on the agent: Fabric's identifier under Apple's anchor, signed by the bridge's own
@@ -80,6 +92,8 @@ enum BridgeMain {
 private struct EnclosingInfo: Decodable {
     /// The app's bundle identifier.
     let CFBundleIdentifier: String
+    /// The suite a test copy was assembled for; absent in the real app.
+    let FabricTestSuite: String?
 }
 
 /// `SIGINT`, `SIGTERM` and the parent's exit, as one stream; the sources' handlers only yield (BB 6.4).

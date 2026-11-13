@@ -5,6 +5,7 @@ import FabricRuntime
 import Foundation
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 import UserNotifications
 
@@ -227,9 +228,10 @@ struct NotificationMappingTests {
     @Test func presenterRefusesAProcessOutsideAnApplicationBundle() {
         // Arrange
         let bundle = Bundle.main
+        let time = ManualTimeSource().timeSource
 
         // Act
-        let error = #expect(throws: PresenterSetupError.self) { try UserNotificationPresenter(bundle: bundle) }
+        let error = #expect(throws: PresenterSetupError.self) { try UserNotificationPresenter(bundle: bundle, time: time) }
 
         // Assert
         #expect(error == .notInAnApplicationBundle)

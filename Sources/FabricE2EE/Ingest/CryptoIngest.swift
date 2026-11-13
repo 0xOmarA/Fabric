@@ -98,6 +98,13 @@ package struct CryptoIngest: Sendable {
             }
         case .initial(previous: .none):
             try tracker.markAllDirty(in: &txn)
+            // The store's first batch: this device starts receiving now, by the server's clock. Its `Date` header
+            // names the whole second, so the batch is taken to start at that second's end: an event sent earlier in it
+            // predates the device. A store that synced before keeps no instant it never recorded, so its older
+            // messages are never said to predate it.
+            if case .known(let date) = context.serverTime {
+                try IdentityBindingStore.recordDeviceSince(ServerInstant(milliseconds: date.milliseconds + 999), in: &txn)
+            }
         case .initial(previous: .some(let previous)):
             try tracker.changes(since: previous, until: context.nextBatch, in: &txn)
         }

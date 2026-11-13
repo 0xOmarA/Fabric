@@ -98,6 +98,16 @@ package final class ComposerModel: Observable {
         storedMode.placement ?? restingMode.placement ?? .main
     }
 
+    /// Whether the room's rules refuse sending an event of `kind`, read for the type on the wire (`RoomCapabilities.send`):
+    /// only a known denial refuses; rules not read yet, or an unknown answer, refuse nothing, and the server decides
+    /// (DC 9.7).
+    package func roomRefuses(_ kind: ComposedEventKind) -> Bool {
+        guard case .read(let capabilities) = rules.current, let type = try? EventType(kind.plaintextType), case .denied = capabilities.send(type) else {
+            return false
+        }
+        return true
+    }
+
     /// Switches to replying, editing or a thread.
     package func setMode(_ mode: ComposerMode) {
         registrar.withMutation(of: self, keyPath: \.mode) {
@@ -261,6 +271,22 @@ package enum ComposerOutcome: Equatable {
     case confirmSendAsText(String)
     /// A send is still being recorded; the view keeps the text.
     case busy
+}
+
+/// The kinds of event a composer's surfaces send, by the plaintext type the room's rules are asked about.
+nonisolated package enum ComposedEventKind: Sendable, Equatable {
+    /// `m.room.message`: text, files, photos and locations.
+    case message
+    /// `m.sticker`.
+    case sticker
+
+    /// The event's plaintext type.
+    var plaintextType: String {
+        switch self {
+        case .message: "m.room.message"
+        case .sticker: "m.sticker"
+        }
+    }
 }
 
 /// Where a composer reads its room's rules (DC 9.7).

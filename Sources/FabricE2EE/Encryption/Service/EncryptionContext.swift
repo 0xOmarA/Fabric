@@ -27,6 +27,8 @@ package struct EncryptionContext: Sendable {
     let bounds: ShareBounds
     /// The waits, claims and deferred notices of this process.
     let waits: ShareWaitRegistry
+    /// The outbound sessions created while the Mac's clock stood in for the homeserver's (`SessionAging`).
+    let standIns: StandInSessions
 
     /// A context for `device` reading `facts` and applying `policy` (every composition names its policy source, so no
     /// production path can leave out the stored setting), with bounds measured on `time`'s continuous clock.
@@ -40,6 +42,7 @@ package struct EncryptionContext: Sendable {
         self.homeserverClock = homeserverClock
         self.bounds = bounds
         waits = ShareWaitRegistry(clock: .continuous(of: time))
+        standIns = StandInSessions(clock: .continuous(of: time))
     }
 }
 

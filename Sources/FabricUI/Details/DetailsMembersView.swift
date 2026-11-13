@@ -137,6 +137,7 @@ package final class DetailsMembersView: NSView {
                 case (.member(let before), .member(let after)): before.id == after.id
                 case (.header(let before, _), .header(let after, _)): before == after
                 case (.addPeople, .addPeople), (.loadingAll, .loadingAll): true
+                case (.pendingInvite(let before), .pendingInvite(let after)): before == after
                 default: false
                 }
             }
@@ -205,7 +206,7 @@ package final class DetailsMembersView: NSView {
         }
         switch rows[row] {
         case .member, .addPeople: showHover(atRow: row)
-        case .header, .loadingAll: showHover(atRow: nil)
+        case .header, .loadingAll, .pendingInvite: showHover(atRow: nil)
         }
     }
 
@@ -258,7 +259,7 @@ package final class DetailsMembersView: NSView {
         switch rows[row] {
         case .addPeople: command(.invitePeople)
         case .member(let member): command(.member(member.id))
-        case .header, .loadingAll: break
+        case .header, .loadingAll, .pendingInvite: break
         }
     }
 }
@@ -293,7 +294,7 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
         }
         switch rows[row] {
         case .addPeople, .member: return true
-        case .header, .loadingAll: return false
+        case .header, .loadingAll, .pendingInvite: return false
         }
     }
 
@@ -322,6 +323,10 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
         case .addPeople: return DetailsAddPeopleCell()
         case .loadingAll: return DetailsLineCell(text: L10n.detailsLoadingAllMembers(), font: DetailsType.meta, top: 2)
         case .header(let kind, let count): return DetailsLineCell(text: "\(kind.title) · \(count.formatted())", font: DetailsType.groupHeader, top: 8)
+        case .pendingInvite(let invite):
+            return DetailsPendingInviteCell(invite: invite) { [weak self] in
+                self?.command(.revokeInvite(invite.id))
+            }
         case .member(let member):
             let cell = DetailsMemberCell(member: member) { [weak self] in
                 self?.command(.member(member.id))
@@ -560,7 +565,8 @@ final class DetailsMemberCell: NSView {
         more.setVoiceOverLabel(L10n.detailsMemberMore(name: UserText(member.name)))
         more.toolTip = more.accessibilityLabel()
         setAccessibilityLabel(
-            ([member.name] + (member.isYou ? [L10n.detailsYou()] : []) + member.spokenDetail + [member.role].compactMap { $0 }).joined(separator: ", "))
+            ([member.name] + (member.isYou ? [L10n.detailsYou()] : []) + (member.isVerified ? [L10n.detailsVerified()] : []) + member.spokenDetail
+                + [member.role].compactMap { $0 }).joined(separator: ", "))
     }
 
     /// Rows are built in code only.

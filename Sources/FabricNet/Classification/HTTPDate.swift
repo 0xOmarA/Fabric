@@ -1,3 +1,4 @@
+package import FabricAPI
 package import FabricCore
 
 /// Parses HTTP dates (RFC 9110 section 5.6.7) into homeserver instants without a locale or a formatter.
@@ -11,31 +12,45 @@ package import FabricCore
 /// HTTPDate.parse("Sun, 06 Nov 1994 08:49:37 GMT")   // IMF-fixdate
 /// HTTPDate.parse("Sunday, 06-Nov-94 08:49:37 GMT")  // obsolete RFC 850
 /// HTTPDate.parse("Sun Nov  6 08:49:37 1994")        // obsolete asctime
-/// HTTPDate.field("Sun, 06 Nov 1994 08:49:37 GMT, Sun, 06 Nov 1994 08:49:38 GMT")   // a repeated `Date`: the newer
 /// ```
 package enum HTTPDate {
-    /// The instant a `Date` field value names: one HTTP date, or several joined by commas.
+    /// The homeserver's clock as a response's `Date` header tells it: the latest HTTP date among every `Date` field and
+    /// every date of a field's comma-separated list, or `nil` when there is none.
     ///
-    /// A `Date` is a single value, but an intermediary that stamps its own before the server's leaves an answer with
-    /// two field lines, and the transport hands them over as one comma-joined value (RFC 9110 section 5.3; URLSession
-    /// does exactly that). Read as one date, such a value is no date at all, and every answer through that intermediary
-    /// would look undated: the homeserver clock estimate never forms and no token is ever scheduled for a proactive
-    /// refresh. Each of the dates is a reading of a clock in front of the client, so the newest is taken, as
-    /// `ServerClockEstimate` keeps the newest of the answers it sees. `nil` when any part is not an HTTP date.
-    package static func field(_ value: String) -> ServerInstant? {
-        var newest: ServerInstant?
-        var pending = ""
-        for piece in value.split(separator: ",", omittingEmptySubsequences: false) {
-            pending = pending.isEmpty ? String(piece) : pending + "," + piece
-            if let instant = parse(pending.trimmingASCIIBlanks) {
-                newest = max(newest ?? instant, instant)
-                pending = ""
+    /// A proxy in front of the server may add its own `Date` to the server's; Foundation hands a repeated field over as
+    /// one value with the values joined by ", " (`Fri, 13 Nov 2026 03:37:56 GMT, Fri, 13 Nov 2026 03:37:57 GMT`), which
+    /// is no single date. Each date found counts, and the latest wins: the clocks built on it never move back
+    /// (`ObservedHomeserverClock`), and a later clock only makes a session rotate or a deadline end earlier.
+    ///
+    /// ```swift
+    /// HTTPDate.serverDate(in: headers)   // the later of a proxy's and the server's `Date`
+    /// ```
+    package static func serverDate(in headers: ResponseHeaders) -> ServerInstant? {
+        headers.fields.filter { $0.name.lowercased() == "date" }.flatMap { dates(inField: $0.value) }.max()
+    }
+
+    /// The HTTP dates of one field value: the value itself when it is one, otherwise each date of its comma-separated
+    /// list. An IMF-fixdate or RFC 850 date holds one comma, so a date spans one or two of the list's parts; a part
+    /// that starts no date is skipped.
+    static func dates(inField value: String) -> [ServerInstant] {
+        if let single = parse(value) {
+            return [single]
+        }
+        let parts = value.split(separator: ",", omittingEmptySubsequences: false).map(String.init)
+        var found: [ServerInstant] = []
+        var index = parts.startIndex
+        while index < parts.endIndex {
+            if let date = parse(parts[index]) {
+                found.append(date)
+                index += 1
+            } else if index + 1 < parts.endIndex, let date = parse(parts[index] + "," + parts[index + 1]) {
+                found.append(date)
+                index += 2
+            } else {
+                index += 1
             }
         }
-        guard pending.isEmpty else {
-            return nil
-        }
-        return newest
+        return found
     }
 
     /// The instant a header value names, or `nil` when it is not an HTTP date.

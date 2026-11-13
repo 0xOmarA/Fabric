@@ -14,7 +14,7 @@ struct SignInModelTests {
     private static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
 
     /// A model over `script`, creating `account` for every session, with the methods screen already shown for `profile`;
-    /// its reset probe's 5 s run on a manual clock no test moves, so the scripted probe's answer always decides.
+    /// its registration probe's 5 s run on a manual clock no test moves, so the scripted probe's answer always decides.
     private static func harness(
         _ script: ScriptedSignInBackend.Script, profile: HomeserverProfile, completion: ScriptedAccountCompletion? = nil
     ) async -> SignInHarness {
@@ -34,11 +34,10 @@ struct SignInModelTests {
         LoginFlow(type: .sso, identityProviders: [IdentityProvider(id: "github", name: UserText("GitHub"))]),
     ])
 
-    /// The methods page of `profile` as the sheet shows it once the scripted reset probe found no reset and the
-    /// scripted registration probe found registration open (a page that is not probed keeps neither).
+    /// The methods page of `profile` as the sheet shows it once the scripted registration probe found registration
+    /// open (a page that is not probed keeps `.notOffered`).
     nonisolated private static func shown(_ profile: HomeserverProfile) -> SignInOptions {
-        SignInOptions(profile).applying(.notOffered, gaveUp: false)
-            .applying(registration: .offered(ScriptedSignInBackend.openRegistration), gaveUp: false)
+        SignInOptions(profile).applying(registration: .offered(ScriptedSignInBackend.openRegistration), gaveUp: false)
     }
 
     /// A server name leads through discovery to the methods the server offers.
@@ -59,7 +58,8 @@ struct SignInModelTests {
         #expect(state == .choosing(expected, nil))
         #expect(expected.password)
         #expect(expected.singleSignOn == [.provider(id: "github", name: UserText("GitHub"))])
-        #expect(backend.calls == [.discover(.serverName(try ServerName("example.org"))), .resetProbe(.failImmediately)])
+        #expect(expected.passwordReset == .offered(PasswordResetOffer(hosts: expected.validationHosts, media: .emailAndPhone)))
+        #expect(backend.calls == [.discover(.serverName(try ServerName("example.org")))])
     }
 
     /// An empty field is reported without any request.
@@ -565,7 +565,7 @@ struct SignInModelTests {
         // Assert
         #expect(signUpAfter == signUpMethods)
         #expect(legacyAfter == legacyMethods)
-        #expect(legacyForm.backend.calls == [.discover(.serverName(try ServerName("example.org"))), .resetProbe(.failImmediately)])
+        #expect(legacyForm.backend.calls == [.discover(.serverName(try ServerName("example.org")))])
         #expect(legacyForm.model.state == .registrationRequested(try #require(Self.options(of: legacyMethods))))
     }
 
@@ -687,8 +687,8 @@ struct SignInModelTests {
         #expect(harness.accounts.sessions.isEmpty)
     }
 
-    /// A blank code sends nothing, even where codes are taken: the backend saw only the look-up and the page's reset
-    /// probe.
+    /// A blank code sends nothing, even where codes are taken: the backend saw only the look-up (and the page's
+    /// registration probe, which it counts apart).
     @Test func blankSignInCodeSendsNothing() async throws {
         // Arrange
         let profile = AuthFixtures.legacyProfile([LoginFlow(type: .password), LoginFlow(type: .token, getLoginToken: true)])
@@ -699,7 +699,7 @@ struct SignInModelTests {
 
         // Assert
         #expect(harness.model.state == .choosing(Self.shown(profile), nil))
-        #expect(harness.backend.calls == [.discover(.serverName(try ServerName("example.org"))), .resetProbe(.failImmediately)])
+        #expect(harness.backend.calls == [.discover(.serverName(try ServerName("example.org")))])
     }
 
     /// A legacy profile listing `flows` and advertising `versions`.

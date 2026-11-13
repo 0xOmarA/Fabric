@@ -35,6 +35,7 @@ extension MainWindowController {
             case .started: break
             case .failed(let failure): Log.ui.error("a verification request could not be recorded: \(String(describing: failure), privacy: .public)")
             case .stoppedWaiting: Log.ui.notice("a verification request was recorded, but its flow was not waited for")
+            case .refused(let failure): Log.ui.notice("a verification request was refused: \(String(describing: failure), privacy: .public)")
             }
         }
     }

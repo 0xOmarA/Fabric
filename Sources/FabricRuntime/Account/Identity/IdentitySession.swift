@@ -41,6 +41,8 @@ package actor IdentitySession: IdentityAccess {
     private let languages: [String]
     /// The servers whose stored token answered `GET /account` in this session (or that this session registered at).
     private var confirmed: Set<IdentityServerURL> = []
+    /// The terms each server offered when `termsState` last read them in this session.
+    private var offeredTerms: [IdentityServerURL: IdentityGetTermsResponse] = [:]
 
     /// A session of `account` (user `user`) over `sender` and `storage`, showing terms in `languages`.
     package init(account: AccountKey, user: UserId, sender: any RequestSender, storage: IdentitySessionStorage, languages: [String]) {
@@ -101,9 +103,11 @@ package actor IdentitySession: IdentityAccess {
 
     /// Checks a server the user typed (the question's Choose Another… and Settings' Other…), in the order the design
     /// fixes: an `https` URL, the status check `GET /_matrix/identity/v2`, a registration with an OpenID token (whose
-    /// token is kept), then `/hash_details` with that token, which must offer an algorithm Fabric supports. Each step's
-    /// failure is its own case; nothing is written to account data.
-    package func check(_ text: String, trace: TraceID) async -> IdentityServerCheck {
+    /// token is kept), then `/hash_details` with that token, which must offer an algorithm Fabric supports. A server
+    /// that answers `/hash_details` with `M_TERMS_NOT_SIGNED` has its missing terms put to the user as `interaction`
+    /// allows (identity-service-api.md "Terms of service"), and `/hash_details` is asked once more after they accepted.
+    /// Each step's failure is its own case; nothing is written to `m.identity_server`.
+    package func check(_ text: String, interaction: IdentityInteraction = .none, trace: TraceID) async -> IdentityServerCheck {
         let server: IdentityServerURL
         do {
             server = try IdentityServerURL(validating: text)
@@ -123,17 +127,78 @@ package actor IdentitySession: IdentityAccess {
             return .refused(.registration(error))
         }
         let details: IdentityGetHashDetailsResponse
-        do {
-            details = try await sender.send(IdentityGetHashDetails(), scope: scope(at: server, credential: .token(token)), options: Self.options(trace))
-                .value
+        do throws(CheckStepFailure) {
+            details = try await hashDetails(at: server, token: token, interaction: interaction, trace: trace)
         } catch {
-            return .refused(.hashDetails(error))
+            switch error {
+            case .terms(let failure): return .refused(.terms(failure))
+            case .request(let failure): return .refused(.hashDetails(failure))
+            }
         }
         switch IdentityLookupAlgorithm.choice(offered: details.algorithms) {
         case .hashed: return .usable(server, lookups: .hashed)
         case .unhashedOnly: return .usable(server, lookups: .unhashedOnly)
         case .unsupported: return .refused(.noSupportedAlgorithm(details.algorithms))
         }
+    }
+
+    /// `/hash_details` at `server` with `token`, after the terms step when the server asks for it first.
+    private func hashDetails(at server: IdentityServerURL, token: IdentityAccessToken, interaction: IdentityInteraction, trace: TraceID)
+        async throws(CheckStepFailure) -> IdentityGetHashDetailsResponse
+    {
+        let scope = scope(at: server, credential: .token(token))
+        do {
+            return try await sender.send(IdentityGetHashDetails(), scope: scope, options: Self.options(trace)).value
+        } catch .rejected(.termsNotSigned, status: 403) {
+            do {
+                try await acceptTerms(at: server, token: token, interaction: interaction, trace: trace)
+            } catch {
+                throw .terms(error)
+            }
+        } catch {
+            throw .request(error)
+        }
+        do {
+            return try await sender.send(IdentityGetHashDetails(), scope: scope, options: Self.options(trace)).value
+        } catch {
+            throw .request(error)
+        }
+    }
+
+    // MARK: Terms
+
+    /// Whether the account's identity server's terms are all accepted (identity-service-api.md "Terms of service"):
+    /// its `GET /terms`, which needs no token, compared with `m.accepted_terms`. The server's terms are read once per
+    /// session (a server that adds a policy later answers `M_TERMS_NOT_SIGNED`, which the terms step handles). Never
+    /// registers, never asks the user and sends nothing at all while no server is chosen.
+    package func termsState(trace: TraceID) async -> IdentityTermsState {
+        guard case .server(let server)? = try? await storage.selection() else {
+            return .noServer
+        }
+        let offered: IdentityGetTermsResponse
+        if let known = offeredTerms[server] {
+            offered = known
+        } else {
+            do {
+                offered = try await sender.send(IdentityGetTerms(), scope: scope(at: server, credential: .anonymous), options: Self.options(trace)).value
+            } catch {
+                return .unknown
+            }
+            offeredTerms[server] = offered
+        }
+        guard let accepted = try? await storage.acceptedTerms() else {
+            return .unknown
+        }
+        let missing = IdentityTerms(offered, languages: languages).missing(accepted: accepted)
+        return missing.isEmpty ? .accepted : .missing(IdentityTermsRequest(server: server, policies: missing))
+    }
+
+    /// Puts the account's identity server's missing terms to the user as `interaction` allows, then posts what they
+    /// accepted to the server and appends it to `m.accepted_terms`.
+    package func acceptTerms(interaction: IdentityInteraction, trace: TraceID) async throws(IdentityAccessFailure) {
+        let server = try await selectedServer(trace: trace)
+        let token = try await usableToken(at: server, registering: Registration(interaction), trace: trace)
+        try await acceptTerms(at: server, token: token, interaction: interaction, trace: trace)
     }
 
     // MARK: Lookups
@@ -359,6 +424,18 @@ package actor IdentitySession: IdentityAccess {
     private static let termsRounds = 2
 }
 
+/// Whether the account's identity server's terms are accepted.
+package enum IdentityTermsState: Sendable, Equatable {
+    /// No identity server is chosen: nothing was asked.
+    case noServer
+    /// Every policy it offers is in `m.accepted_terms` (or it offers none).
+    case accepted
+    /// These policies are not accepted yet.
+    case missing(IdentityTermsRequest)
+    /// Its terms could not be read now.
+    case unknown
+}
+
 /// Whether a call may register with the identity server.
 private enum Registration {
     /// It may: a missing or rejected token is replaced by a new registration.
@@ -442,4 +519,14 @@ package enum IdentityServerCheckFailure: Sendable, Equatable {
     case hashDetails(NetworkFailure)
     /// `/hash_details` offers no algorithm Fabric supports (neither `sha256` nor `none`).
     case noSupportedAlgorithm([String])
+    /// The server asks for terms the user did not accept (declined, or nobody was asked).
+    case terms(IdentityAccessFailure)
+}
+
+/// Why the `/hash_details` step of a check failed.
+private enum CheckStepFailure: Error {
+    /// The terms step refused.
+    case terms(IdentityAccessFailure)
+    /// The request failed.
+    case request(NetworkFailure)
 }

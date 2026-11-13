@@ -49,7 +49,8 @@ struct AgentRolePartsTests {
         #expect(after.authorization == PresenterAuthorization.alertsOff.rawValue)
     }
 
-    /// A production bundle ignores every test-suite value; a bundle assembled for a suite honours them.
+    /// A production bundle ignores every test-suite value; a bundle assembled for a suite honours them, and is refused
+    /// rather than put on the channel's root without a root of its own (`AgentLaunchRefusalTests`).
     @Test func onlyATestSuiteBundleHonoursTheSuiteEnvironment() throws {
         // Arrange
         let production = try Self.bundle(named: "Production", suite: .none)
@@ -60,9 +61,11 @@ struct AgentRolePartsTests {
         let time = ManualTimeSource().timeSource
 
         // Act
-        let productionOptions = AgentLaunchOptions.read(bundle: production, environment: environment, time: time)
-        let suiteOptions = AgentLaunchOptions.read(bundle: suite, environment: environment, time: time)
-        let suiteDefaults = AgentLaunchOptions.read(bundle: suite, environment: ["FABRIC_DATA_ROOT": "relative/root"], time: time)
+        let productionOptions = try AgentLaunchOptions.read(bundle: production, environment: environment, time: time)
+        let suiteOptions = try AgentLaunchOptions.read(bundle: suite, environment: environment, time: time)
+        let relative = Result { () throws(SuiteRefusal) in
+            try AgentLaunchOptions.read(bundle: suite, environment: ["FABRIC_DATA_ROOT": "relative/root", "FABRIC_KEYCHAIN_RUN": "run7"], time: time)
+        }
 
         // Assert
         #expect(productionOptions.root == .channel)
@@ -72,14 +75,11 @@ struct AgentRolePartsTests {
         #expect(suiteOptions.root == .folder(URL(filePath: "/Volumes/Scratch/root", directoryHint: .isDirectory)))
         #expect(suiteOptions.namespace.prefix == "app.fabric.test.run7")
         #expect(try suiteOptions.paths().root.path(percentEncoded: false) == "/Volumes/Scratch/root/")
-        #expect(suiteDefaults.root == .channel)
-        #expect(suiteDefaults.keychain == .channel)
-        #expect(suiteDefaults.dataJob == .released)
+        #expect(throws: SuiteRefusal.relativeDataRoot) { try relative.get() }
         #expect(productionOptions.agentJob == .bundleItem)
         #expect(productionOptions.signalNamespace == BuildIdentity.bundleIdentifier)
         #expect(suiteOptions.agentJob == .launchdJob(label: "app.fabric.run7", root: URL(filePath: "/Volumes/Scratch/root", directoryHint: .isDirectory)))
         #expect(suiteOptions.signalNamespace == DistributedProcessSignals.namespace(root: URL(filePath: "/Volumes/Scratch/root", directoryHint: .isDirectory)))
-        #expect(suiteDefaults.agentJob == .bundleItem)
     }
 
     /// Each phase maps to its own `agent_status.phase` code, the dormant reason and the serving mode folded in.
@@ -146,13 +146,14 @@ struct AgentRolePartsTests {
         // Arrange
         let production = try Self.bundle(named: "ProductionJob", suite: .none)
         let suite = try Self.bundle(named: "SuiteJob", suite: "gui")
-        let environment = ["FABRIC_DATA_JOB": "footprint"]
+        let own = ["FABRIC_DATA_ROOT": "/Volumes/Scratch/root", "FABRIC_KEYCHAIN_RUN": "run7"]
+        let environment = own.merging(["FABRIC_DATA_JOB": "footprint"]) { $1 }
         let time = ManualTimeSource().timeSource
 
         // Act
-        let productionJob = AgentLaunchOptions.read(bundle: production, environment: environment, time: time).dataJob
-        let suiteJob = AgentLaunchOptions.read(bundle: suite, environment: environment, time: time).dataJob
-        let suiteDefault = AgentLaunchOptions.read(bundle: suite, environment: [:], time: time).dataJob
+        let productionJob = try AgentLaunchOptions.read(bundle: production, environment: environment, time: time).dataJob
+        let suiteJob = try AgentLaunchOptions.read(bundle: suite, environment: environment, time: time).dataJob
+        let suiteDefault = try AgentLaunchOptions.read(bundle: suite, environment: own, time: time).dataJob
 
         // Assert
         #expect(productionJob == .released)
@@ -183,7 +184,7 @@ struct AgentRolePartsTests {
     }
 
     /// A bundle folder with an `Info.plist` that carries `FabricTestSuite` when `suite` is given.
-    private static func bundle(named name: String, suite: String?) throws -> Bundle {
+    static func bundle(named name: String, suite: String?) throws -> Bundle {
         let folder = try TestScratch.newFolder(named: name).appending(path: "\(name).app", directoryHint: .isDirectory)
         let contents = folder.appending(path: "Contents", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)

@@ -133,8 +133,7 @@ extension GuestSignInCompositionTests {
 }
 
 /// The in-process server of the guest sign-in test: a `ServerModel` named `example.org` that registers guests, with
-/// discovery answered as tuwunel without OAuth answers it, and the sign-in form's password-reset probe answered as a
-/// server temporarily unable to (`503`), as the scene's held wire answers it.
+/// discovery answered as tuwunel without OAuth answers it.
 enum GuestSignInServer {
     /// What the user types.
     static let name = "example.org"
@@ -150,9 +149,6 @@ enum GuestSignInServer {
         server.answerAlways(RequestPattern(.get, "/_matrix/client/v1/auth_metadata"), with: unrecognized)
         server.answerAlways(RequestPattern(.get, "/_matrix/client/versions"), with: .response(.ok(["versions": .array(versions.map { .string($0) })])))
         server.answerAlways(RequestPattern(.get, "/_matrix/client/v3/login"), with: .response(.ok(["flows": [["type": "m.login.password"]]])))
-        server.answerAlways(
-            RequestPattern(.post, "/_matrix/client/v3/account/password"),
-            with: .response(.matrixError(status: 503, errcode: "M_UNKNOWN", message: "Temporarily unavailable")))
         return model
     }
 

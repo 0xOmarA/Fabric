@@ -66,12 +66,14 @@ nonisolated package struct GalleryDefinition: LiveQueryDefinition {
             older = window.older
             for item in window.items.reversed() {
                 switch item.content {
-                case .media(let media) where parameters.filter.admits(media.kind):
+                // Media from a device its sender has not cross-signed stays out, as its row stays collapsed
+                // (`UnverifiedDeviceHold`).
+                case .media(let media) where parameters.filter.admits(media.kind) && media.header.disclosure == .shown:
                     entries.append(GalleryEntry(media))
                 case .redacted(let header):
                     redacted.insert(header.event)
                 case .media, .message, .location, .call, .verificationRequest, .poll, .stateChange, .collapsedRun, .awaitingDecryption,
-                    .undecryptable, .unsupported, .gap, .boundary, .daySeparator, .readMarker, .outgoing:
+                    .undecryptable, .unsupported, .gap, .boundary, .daySeparator, .readMarker, .outgoing, .fromUnverifiedDevice:
                     continue
                 }
             }

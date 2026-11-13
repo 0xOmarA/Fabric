@@ -71,6 +71,8 @@ extension MainWindowController {
             }
         case .member(let user):
             pushPersonPage(of: user, in: session)
+        case .revokeInvite(let token):
+            revokeInvitation(token, in: room, of: session)
         case .editName, .editTopic:
             details.sheet?.select(.settings)
         case .sharedConversations:
@@ -246,7 +248,7 @@ extension MainWindowController {
         let presence = Self.profilePresence(of: user, in: session)
         let profile = DetailsPlan.personPage(
             of: user, name: name, own: session.surface.account.userId, account: session.capabilities.current, photo: photo, presence: presence.line,
-            status: presence.status, localTime: localTime(of: user))
+            status: presence.status, localTime: localTime(of: user), trust: trust(of: user))
         let page = DetailsPage.person(profile) { [weak self] command in self?.handleDetails(command, room: room, person: user) }
         page.profile?.overflowMenu = { [weak self] in
             self?.personMenu(of: user, in: room)

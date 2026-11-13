@@ -77,7 +77,8 @@ nonisolated package enum SecurityAction: Sendable, Equatable {
         case .resetBackupLosingKeys(.none, let count): [.oldBackupUnusable, .keysOnlyInOldBackupLost(count), .newBackupOnlyOnThisMac]
         case .withdrawVerification(let user): [.userBecomesUnverified(user)]
         case .removeOtherCopies: [.otherKeysLoseAccess]
-        case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .bootstrapCrossSigning, .enableBackup, .disableBackup, .exportKeys, .importKeys,
+        case .disableBackup: [.newKeysNotBackedUp]
+        case .setUpRecovery, .changeRecoveryKey, .enterRecovery, .bootstrapCrossSigning, .enableBackup, .exportKeys, .importKeys,
             .startVerification, .acknowledgeIdentityChange, .storeHeldSecrets, .reencryptUnderDefault:
             []
         }
@@ -120,6 +121,8 @@ nonisolated package enum SecurityConsequence: Sendable, Equatable {
     case userBecomesUnverified(UserId)
     /// Whoever holds one of the other keys can no longer read the secret.
     case otherKeysLoseAccess
+    /// New message keys are no longer backed up: a device signed in later cannot read the messages they unlock.
+    case newKeysNotBackedUp
 }
 
 extension SecurityAction {

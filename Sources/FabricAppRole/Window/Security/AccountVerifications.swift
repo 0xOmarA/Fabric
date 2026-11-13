@@ -124,10 +124,18 @@ package final class AccountVerifications {
         }
         var wakeups = subscription.wakeups.makeAsyncIterator()
         while !Task.isCancelled {
-            if let read = await source.flows(),
-                let new = read.first(where: { !before.contains($0.id) && $0.role == .initiator && $0.phase.isOpen })
-            {
-                return .started(new.id)
+            if let read = await source.flows() {
+                let new = read.filter { !before.contains($0.id) && $0.role == .initiator }
+                if let open = new.first(where: { $0.phase.isOpen }) {
+                    return .started(open.id)
+                }
+                // A start the service could not begin is recorded as a flow that already failed, with its reason
+                // (`VerificationCommandHandler`): say it now rather than wait for a flow that never opens.
+                if let refused = new.lazy.compactMap({ flow -> VerificationFailure? in
+                    if case .done(.failed(let failure)) = flow.phase { failure } else { nil }
+                }).first {
+                    return .refused(refused)
+                }
             }
             guard await wakeups.next() != nil else {
                 break
@@ -229,6 +237,8 @@ nonisolated package enum VerificationRequestOutcome: Sendable, Equatable {
     case failed(VerificationSubmissionFailure)
     /// The request is recorded, but nobody waits for its flow any more.
     case stoppedWaiting
+    /// The service refused the start, for this reason (no device can verify this one, the device is unknown, …).
+    case refused(VerificationFailure)
 }
 
 /// The verification actions of one account as `e2ee.verification` commands in its inbox (EI 1.34): recorded from any

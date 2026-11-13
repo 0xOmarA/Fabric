@@ -4,7 +4,7 @@ internal import FabricAPI
 internal import FabricE2EE
 package import FabricCore
 internal import FabricNotify
-internal import FabricPresentation
+package import FabricPresentation
 package import FabricProtocol
 internal import FabricRuntime
 package import FabricStore
@@ -215,9 +215,11 @@ extension MainWindowController: MenuBarFacts {
         }
         guard let session, let room = session.shownRoom else {
             shownFacts = nil
+            peopleTrust = nil
             refreshShell()
             return
         }
+        followPeopleTrust(of: room, in: session)
         conversationWatch = ConversationWatch(session: session, room: room) { [weak self, weak session] facts in
             guard let self, let session, self.session === session, session.shownRoom == room else {
                 return
@@ -228,6 +230,33 @@ extension MainWindowController: MenuBarFacts {
             self.refreshShell()
         }
         refreshShell()
+    }
+
+    /// Follows the trust of `room`'s people in `session`, unless it is followed already: the header's seal, the profile
+    /// and the member rows show it, and each change draws them again (3.14.5).
+    private func followPeopleTrust(of room: RoomId, in session: AccountSession) {
+        if let watch = peopleTrust, watch.room == room, watch.account == session.surface.key {
+            return
+        }
+        peopleTrust = PeopleTrustWatch(session: session, room: room) { [weak self, weak session] in
+            guard let self, let session, self.session === session else {
+                return
+            }
+            self.peopleTrustChanged(in: session)
+        }
+    }
+
+    /// Someone's trust changed: the header, the open details and their member rows show it.
+    private func peopleTrustChanged(in session: AccountSession) {
+        refreshShell()
+        redrawDetails(in: session)
+        details.feed?.trustChanged()
+        if let page = details.personPage, let user = try? UserId(page.content.userID) {
+            let shown = trust(of: user)
+            if page.content.isVerified != shown.isVerified {
+                pushedPersonPageTrustChanged(page, of: user, in: session)
+            }
+        }
     }
 
     /// The window's title, the conversation header and the toolbar for what the window shows now (3.3.1, 3.3.2, C35).
@@ -258,7 +287,7 @@ extension MainWindowController: MenuBarFacts {
         headerImages.want(Self.headerPictures(of: facts, me: me), from: session.avatars)
         let content = Self.headerContent(
             name: name, room: room, me: me, facts: facts, capabilities: session.capabilities.current, call: menuRules.callItem, peer: presence,
-            images: headerImages.images)
+            images: headerImages.images, peerTrust: direct.map { trust(of: $0.user) } ?? .unverified)
         header.show(content)
         // The direct intro marks the person's presence after their name, as the header marks it on their avatar (C29).
         timeline.introPresence = direct == nil ? nil : content.kindPresence
@@ -304,7 +333,7 @@ extension MainWindowController: MenuBarFacts {
     ///   invite, `placeCall`), not the room's directness.
     package static func headerContent(
         name: String, room: RoomId, me: UserId, facts: ShownConversationFacts, capabilities: AccountCapabilities, call: CallToolbarItem,
-        peer presence: PeerPresence? = nil, images: [MxcUri: CGImage] = [:]
+        peer presence: PeerPresence? = nil, images: [MxcUri: CGImage] = [:], peerTrust: PersonTrust = .unverified
     ) -> ConversationHeaderContent {
         let stored = facts.header
         let joinedMembers = stored?.joinedMembers ?? []
@@ -364,7 +393,8 @@ extension MainWindowController: MenuBarFacts {
         return ConversationHeaderContent(
             name: name, kind: kind, star: star, notEncrypted: stored?.encryption == .notEncrypted, topic: topic, members: members,
             alerts: alerts, tabs: present ? .all : .messagesOnly, conversation: room.rawValue, details: present ? .offered : .none, find: present,
-            call: call, callPeer: direct != nil ? name : peer?.rawValue, callPeerFace: peerFace, kindPresence: kindPresence)
+            call: call, callPeer: direct != nil ? name : peer?.rawValue, callPeerFace: peerFace, kindPresence: kindPresence,
+            verifiedPerson: peerTrust.isVerified ? direct.map { $0.name ?? $0.user.rawValue } : nil)
     }
 
     /// The facepile's members: the first three joined, the user left out while three others are joined.
@@ -583,12 +613,13 @@ extension MainWindowController: MenuBarFacts {
         return menu
     }
 
-    /// An account item's badge for its Dock badge value: the count, "99+" past 99, none at 0.
+    /// An account item's badge for its Dock badge value: the count, "99+" past 99, the dot for unread activity, none
+    /// when all is read.
     static func accountBadge(_ value: BadgeValue) -> NSMenuItemBadge? {
         switch value {
         case .hidden: nil
         case .count(let count): NSMenuItemBadge(count: count)
-        case .overflow: NSMenuItemBadge(string: value.label)
+        case .overflow, .activity: NSMenuItemBadge(string: value.label)
         }
     }
 

@@ -273,19 +273,17 @@ enum RetryAfterHeader {
         if value.utf8.allSatisfy({ (UInt8(ascii: "0")...UInt8(ascii: "9")).contains($0) }) {
             return Int64(value).map { .seconds($0) }
         }
-        guard let target = HTTPDate.parse(value),
-            let now = headers.value(of: "Date").flatMap(HTTPDate.field)
-        else {
+        guard let target = HTTPDate.parse(value), let now = HTTPDate.serverDate(in: headers) else {
             return nil
         }
         return max(.zero, now.duration(to: target))
     }
 }
 
-/// Trimming header values without a locale (`RetryAfterHeader`, `HTTPDate.field(_:)`).
+/// Trimming header values without a locale.
 extension String {
     /// The text without leading and trailing spaces and tabs.
-    var trimmingASCIIBlanks: String {
+    fileprivate var trimmingASCIIBlanks: String {
         let scalars = unicodeScalars
         let start = scalars.firstIndex { $0 != " " && $0 != "\t" } ?? scalars.endIndex
         let end = scalars.lastIndex { $0 != " " && $0 != "\t" }.map { scalars.index(after: $0) } ?? start

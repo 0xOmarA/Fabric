@@ -27,7 +27,7 @@ struct ServerDateTests {
         ]
 
         // Act
-        let read = values.map(HTTPDate.field)
+        let read = values.map { HTTPDate.serverDate(in: ResponseHeaders(fields: [ResponseHeaders.Field(name: "Date", value: $0)])) }
 
         // Assert
         #expect(read == [Self.first, Self.second, Self.second, Self.second, nil, nil])

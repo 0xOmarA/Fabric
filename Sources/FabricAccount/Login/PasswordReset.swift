@@ -1,6 +1,5 @@
 package import FabricAPI
 internal import FabricCore
-internal import os
 
 /// "Forgot Password?" for a user who cannot sign in (EI 1.34, ES 1.4.3; `password_management.yaml`): the
 /// homeserver mails a link or texts a code to an email address or phone number on the account, and once the user
@@ -28,24 +27,6 @@ package struct PasswordReset: Sendable {
     package init(sender: any RequestSender) {
         self.sender = sender
         tokens = ValidationTokens(sender: sender, whenOffline: .failImmediately)
-    }
-
-    /// The reset probe of the sign-in page (DESIGN 3.22): whether `homeserver` lets a signed-out user reset a
-    /// password, and by which media. `POST /account/password` with only a fresh random `new_password`
-    /// (`ResetProbePlaceholder`), no `auth` and no access token, which a UIA endpoint answers with a 401 and its
-    /// flows and never carries out. Sent only for a page that shows the password method, after discovery; the sheet
-    /// bounds it to 5 s and retries a temporary answer.
-    package func probe(on homeserver: HomeserverURL, whenOffline: OfflineBehavior) async -> ResetProbeAnswer {
-        let request = ChangePasswordRequest(newPassword: Passphrase(ResetProbePlaceholder.random()))
-        do throws(NetworkFailure) {
-            _ = try await sender.send(
-                ChangePassword(request: request), scope: .anonymous(homeserver),
-                options: SendOptions(priority: .userInitiated, whenOffline: whenOffline, trace: .random()))
-        } catch {
-            return ResetProbeAnswer(error)
-        }
-        Log.identity.error("reset probe answered 2xx without auth; no reset link is drawn")
-        return .notOffered
     }
 
     /// Asks the homeserver of `hosts` to send a reset link or code to `contact`
@@ -255,4 +236,33 @@ package enum PasswordResetOutcome: Sendable, Equatable {
     /// The server does not let a signed-out user reset this way: no flow of the medium's stage alone, or it wants
     /// an access token (`M_MISSING_TOKEN`, `M_FORBIDDEN`, no route).
     case notOffered
+}
+
+/// The media the reset page asks for a contact by. Nothing a signed-out client may read says which media a server
+/// resets by (the spec's only answer is the 401 of a password change, which Fabric never sends to find out), so the
+/// sign-in page offers `.emailAndPhone` and the token request of the medium typed reports a server that does not
+/// reset by it (`PasswordResetRequest.notOffered`).
+package enum ResetMedia: Sendable, Equatable {
+    /// Only an email address (`m.login.email.identity`).
+    case email
+    /// Only a phone number (`m.login.msisdn`).
+    case phone
+    /// Either.
+    case emailAndPhone
+
+    /// Whether the reset takes an email address.
+    package var acceptsEmail: Bool {
+        switch self {
+        case .email, .emailAndPhone: true
+        case .phone: false
+        }
+    }
+
+    /// Whether the reset takes a phone number.
+    package var acceptsPhone: Bool {
+        switch self {
+        case .phone, .emailAndPhone: true
+        case .email: false
+        }
+    }
 }

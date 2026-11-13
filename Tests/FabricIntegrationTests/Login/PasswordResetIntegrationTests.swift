@@ -17,9 +17,9 @@ import Testing
 /// fails and the new one really signs in. The last two tests run against plain tuwunel.
 ///
 /// Every step waits on an event that is sure to come (docs/TESTING.md 2, "Waiting"): the sheets' own state changes,
-/// which the answers to their requests bring, and the proxy's finished requests. The sign-in sheet measures its reset
-/// probe's 5 s on a manual clock that never moves, so the page waits for the probe's real answer however slowly tuwunel
-/// gives it; no step polls or keeps a deadline, and the runner's watchdog is the only hang guard.
+/// which the answers to their requests bring, and the proxy's finished requests. The sign-in sheet measures its
+/// registration probe's 5 s on a manual clock that never moves, so the page waits for the probe's real answer however
+/// slowly tuwunel gives it; no step polls or keeps a deadline, and the runner's watchdog is the only hang guard.
 @Suite
 struct PasswordResetIntegrationTests {
     /// The address the emulation knows alice by.
@@ -27,9 +27,9 @@ struct PasswordResetIntegrationTests {
     /// The number the emulation knows alice by.
     private static let number = "07700900000"
 
-    /// The reset by email, from the methods screen of the server the user typed: the page's reset probe (a
-    /// `new_password` alone) finds the email stage, the link counts as followed, the reset changes the password
-    /// without an access token and without signing in, then the old password is wrong and the new one signs alice in.
+    /// The reset by email, from the methods screen of the server the user typed: the page offers it because the server
+    /// takes passwords, the link counts as followed, the reset changes the password without an access token and
+    /// without signing in, then the old password is wrong and the new one signs alice in.
     @Test func passwordResetByEmailChangesThePasswordWithoutSigningIn() async throws {
         try await LoginEnvironment.with { env in
             // Arrange
@@ -48,10 +48,10 @@ struct PasswordResetIntegrationTests {
             let changes = afterReset.filter { $0.method == "POST" && $0.path == "/_matrix/client/v3/account/password" }
             let observed = try await env.proxy.threepidObservations()
             #expect(finished == .changed)
-            #expect(await sheet.resetMedia == .email)
-            #expect(changes.count == 3)
+            #expect(await sheet.resetMedia == .emailAndPhone)
+            #expect(changes.count == 2)
             #expect(changes.allSatisfy { $0.accessToken == nil })
-            #expect(observed.withoutAuth == [["new_password"], ["logout_devices", "new_password"]])
+            #expect(observed.withoutAuth == [["logout_devices", "new_password"]])
             #expect(observed.changes == [200])
             #expect(!afterReset.contains { $0.path == "/_matrix/client/v3/login" && $0.method == "POST" })
             #expect(await sheet.completedSessions == 0)
@@ -78,7 +78,7 @@ struct PasswordResetIntegrationTests {
             // Assert
             let observed = try await env.proxy.threepidObservations()
             let submissions = try await env.proxy.log().filter { $0.path == "/_fabric/threepid/submit_token" }
-            #expect(await sheet.resetMedia == .phone)
+            #expect(await sheet.resetMedia == .emailAndPhone)
             #expect(steps == [.wrongCode, .validated, .changed])
             #expect(observed.submissions.map(\.token) == ["24 68 11", "24 68 10"])
             #expect(observed.submissions.allSatisfy { !$0.authorized && $0.keys == ["client_secret", "sid", "token"] })
@@ -145,29 +145,33 @@ struct PasswordResetIntegrationTests {
         }
     }
 
-    /// Against plain tuwunel, the methods page's reset probe reaches the server without a token, and tuwunel, which
-    /// serves the password change only to a signed-in user, answers it with a 401 `M_MISSING_TOKEN` without flows:
-    /// the page draws no "Forgot Password?" and no reset can be started.
-    @Test func resetProbeOnTuwunelDrawsNoForgotPasswordLink() async throws {
+    /// Typing tuwunel's address and signing in with the password sends no password change at all, and nothing before
+    /// `POST /login` that could change anything: every earlier request is a read, apart from the registration probe,
+    /// an anonymous `POST /register` with `{}`, which the UIA API must answer with a 401 (`_index.md`, "User-interactive
+    /// authentication API": servers "must still give a 401 response to requests with no auth data"). "Forgot
+    /// Password?" is still offered, for an email address or a phone number, because the server takes passwords.
+    @Test func typingTheAddressAndSigningInSendsNoPasswordChangeAndNoWriteBeforeLogin() async throws {
         try await LoginEnvironment.with { env in
             // Arrange
-            try await env.proxy.addRule(.exactPath("/_matrix/client/v3/account/password", method: .post), .record)
             let mark = try await env.proxy.logMark()
+            let sheet = await ResetSheet.open(on: env)
 
             // Act
-            let sheet = await ResetSheet.open(on: env)
-            let probes = try await env.proxy.log(since: mark).filter { $0.path == "/_matrix/client/v3/account/password" }
-            let answers = try await env.proxy.recordedResponses()
+            let sessions = await sheet.signIn(user: Self.localpart(of: env.alice), password: env.alice.password)
+            let log = try await env.proxy.finishedLog(since: mark)
 
             // Assert
-            let answer = try JSONDocument.parse(Array(try #require(answers.first).body.utf8)).root
-            #expect(await sheet.passwordReset == .notOffered)
-            #expect(await sheet.resetMedia == nil)
-            #expect(probes.count == 1)
-            #expect(probes.allSatisfy { $0.accessToken == nil && $0.method == "POST" })
-            #expect(answers.map(\.status) == [401])
-            #expect(try answer.decode(String.self, at: "errcode") == "M_MISSING_TOKEN")
-            #expect(answer["flows"] == nil)
+            let logins = log.filter { $0.method == "POST" && $0.path == "/_matrix/client/v3/login" }
+            let login = try #require(logins.first)
+            let writesBeforeLogin = log.filter { $0.index < login.index && $0.method != "GET" }
+            let registrations = env.sent.bodies(.post, path: "/_matrix/client/v3/register").map { String(decoding: $0, as: UTF8.self) }
+            #expect(!log.contains { $0.path.hasPrefix("/_matrix/client/v3/account/password") })
+            #expect(writesBeforeLogin.map { "\($0.method) \($0.path)" } == ["POST /_matrix/client/v3/register"])
+            #expect(writesBeforeLogin.allSatisfy { $0.accessToken == nil && $0.query.isEmpty && $0.status == 401 })
+            #expect(registrations == ["{}"])
+            #expect(login.status == 200)
+            #expect(sessions == 1)
+            #expect(await sheet.resetMedia == .emailAndPhone)
         }
     }
 
@@ -205,22 +209,14 @@ private final class ResetSheet {
         self.reset = reset
     }
 
-    /// Types the proxy's address into a new sign-in sheet, waits until the look-up and its reset probe have ended and
-    /// takes the reset the methods page offers.
+    /// Types the proxy's address into a new sign-in sheet, waits until the look-up and its registration probe have
+    /// ended and takes the reset the methods page offers.
     static func open(on env: LoginEnvironment) async -> ResetSheet {
         let completion = RecordingCompletion()
         let signIn = SignInModel(backend: env.flows, accounts: completion, deviceName: nil, time: ManualTimeSource().timeSource)
         signIn.submitServer(env.homeserver.baseText)
         _ = await untilState(of: signIn) { if case .discovering = $0 { false } else { true } }
         return ResetSheet(signIn: signIn, completion: completion, reset: signIn.makePasswordReset())
-    }
-
-    /// What the methods page shows for "Forgot Password?".
-    var passwordReset: PasswordResetAvailability? {
-        if case .choosing(let options, _) = signIn.state {
-            return options.passwordReset
-        }
-        return nil
     }
 
     /// The media the reset sheet accepts, `nil` when the page offers no reset.
@@ -231,6 +227,14 @@ private final class ResetSheet {
     /// How many sessions reached account creation.
     var completedSessions: Int {
         completion.count
+    }
+
+    /// Signs in on the methods page with `user` and `password`; returns how many sessions reached account creation
+    /// once the attempt ended.
+    func signIn(user: String, password: String) async -> Int {
+        signIn.signIn(user: user, password: password)
+        _ = await untilState(of: signIn) { if case .working = $0 { false } else { true } }
+        return completion.count
     }
 
     /// Asks for a link to `address` and sets `newPassword`; returns where the sheet ended.
