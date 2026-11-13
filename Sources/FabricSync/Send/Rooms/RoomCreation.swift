@@ -57,10 +57,15 @@ struct RoomCreationSteps: Sendable {
         }
         switch payload.purpose {
         case .room:
-            break
+            if let message = payload.firstMessage {
+                try FirstMessageSends(creator: sends).queue(message, in: room, in: &txn)
+            }
         case .roomInSpace(let space):
             guard try placeChild(room, in: space, in: &txn) else {
                 return .failed(.localFault)
+            }
+            if let message = payload.firstMessage {
+                try FirstMessageSends(creator: sends).queue(message, in: room, in: &txn)
             }
         case .direct(let user):
             guard try listDirect(user, room: room, in: &txn) else {
@@ -283,7 +288,8 @@ package enum RoomCreationStage: Sendable, Hashable {
 ///
 /// JSON form `{"request", "key", "thirdParty"?, "purpose", "message"?, "room": null | id}`. The stored request never holds
 /// an `invite_3pid`: its objects carry an identity token, so they are built from `thirdParty` when the request is made.
-/// `message` is a direct chat's first message (`OpenDMCommand` version 2), which `settle` queues.
+/// `message` is the room's first message (a direct chat's, `OpenDMCommand` version 2, or a group's from New Message,
+/// `CreateRoomCommand` version 3), which `settle` queues.
 package struct RoomCreationPayload: IntentPayload {
     /// The request, its `creation_content` carrying the key, without `invite_3pid`.
     package let request: CreateRoomRequest
@@ -295,7 +301,7 @@ package struct RoomCreationPayload: IntentPayload {
     package let purpose: RoomCreationPurpose
     /// Whether the room exists yet.
     package let stage: RoomCreationStage
-    /// A direct chat's first message, queued once the room exists.
+    /// The room's first message, queued once the room exists.
     package let firstMessage: FirstMessage?
 
     /// A new creation of `request` for `purpose` with a fresh key in its `creation_content`, inviting `thirdParty` by

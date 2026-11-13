@@ -4096,8 +4096,9 @@ room's `M_CANNOT_LEAVE_SERVER_NOTICE_ROOM`, leaves the room shown and listed
 with a sheet saying why, as does a refused Decline of an invite
 (`server_notices.md`, CR-W12-68); React an `m.annotation` send with the reaction chosen from the
 picker, whose Frequently Used is the window's `RecentReactions` (the shown account's `m.recent_emoji`, followed by
-`AccountRecentEmoji`, then Slack's ✅ 👀 🙌, the hover bar's emoji the first three); New Message `sync.openDM` for the Matrix ID typed, whose chat
-opens once created unless the user moved on; New Room `sync.createRoom`; Join
+`AccountRecentEmoji`, then Slack's ✅ 👀 🙌, the hover bar's emoji the first three); New Message the conversation with the people chosen in its To field: the existing one shown under its pane, or created
+only by the first send, `sync.openDM` (one person) or `sync.createRoom` version 3 (several) carrying the message, and shown once
+created unless the user moved on; New Room `sync.createRoom`; Join
 Room the directory through the account's device and a `sync.membership` join;
 Room Info `sync.setState` per changed setting, a chosen photo staged as an attachment is and queued as
 `sync.setRoomPhoto`, Remove and Use Monogram `m.room.avatar` with content `{}`; a photo change the room's power levels
@@ -5194,7 +5195,13 @@ token another tenant claimed is answered 500 without being forwarded and
 counted in `foreign_token` (`ProxyCounters.foreignToken`), so a test that leaks
 another test's credentials fails itself. `freeze()` parks every request of the
 listener before it is forwarded and before its answer is written until
-`thaw()`, the listener's stand-in for a stopped server.
+`thaw()`, the listener's stand-in for a stopped server. A connection the server
+refuses or resets at its connect (a live shared server whose queue of
+connections not yet accepted filled on a loaded Mac) is never answered 500: the
+request never left the listener, so it sends it again once another exchange with
+that server ends, and lets the refusal stand only when no other exchange with it
+is underway (a server that is down); a virtual long poll's long ask does not
+count as underway (`upstream.py`).
 
 The server's timers run on the listener's clock too (CR-W13-66), so no test
 waits for one of tuwunel's. **Long polls**: a listener's `LongPollMode` is

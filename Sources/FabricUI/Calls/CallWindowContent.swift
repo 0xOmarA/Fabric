@@ -345,14 +345,7 @@ nonisolated package struct HoldItem: Sendable, Equatable {
 nonisolated package enum CallDurationText {
     /// The text of `duration`, rounded down to the second.
     package static func text(_ duration: Duration) -> String {
-        let total = max(0, Int(duration.components.seconds))
-        let hours = total / 3600
-        let minutes = (total % 3600) / 60
-        let seconds = total % 60
-        guard hours > 0 else {
-            return "\(minutes):\(twoDigits(seconds))"
-        }
-        return "\(hours):\(twoDigits(minutes)):\(twoDigits(seconds))"
+        ClockText.text(wholeSeconds: duration.components.seconds)
     }
 
     /// `duration` in words for VoiceOver, rounded down to the second: "12 minutes, 4 seconds", "1 hour, 2 minutes, 9
@@ -361,11 +354,6 @@ nonisolated package enum CallDurationText {
         let total = max(0, duration.components.seconds)
         let whole = Duration.seconds(total)
         return whole.formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide, zeroValueUnits: .hide).locale(locale))
-    }
-
-    /// `value` with a leading zero under ten.
-    private static func twoDigits(_ value: Int) -> String {
-        value < 10 ? "0\(value)" : "\(value)"
     }
 }
 
