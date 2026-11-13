@@ -117,7 +117,7 @@ nonisolated package enum HoverBarCells {
             return true
         case .outgoing(let echo):
             switch echo.phase {
-            case .failed, .blocked: return false
+            case .failed, .blocked, .withdrawn: return false
             case .queued, .waiting, .uploading, .sending, .sent: return true
             }
         case .call, .verificationRequest, .stateChange, .collapsedRun, .redacted, .unsupported, .gap, .boundary, .daySeparator, .readMarker:

@@ -33,9 +33,16 @@ package struct TimelineRowDescription {
 
     /// The failure line of an unsent message as VoiceOver hears it, one element (DESIGN 3.12.5): "Not delivered" or "Not
     /// sent", then the reason sentence, as in "Not delivered, Your server didn't respond, so this message wasn't sent.";
-    /// nil for a row without a failure line.
+    /// nil for a row without a failure line. A cancelled upload's notice is heard the same way: its title, then its
+    /// explanation.
     package static func failureLineLabel(of item: TimelineItem) -> String? {
-        guard case .outgoing(let echo) = item.content, case .failure(let words) = SendingState(echo) else {
+        guard case .outgoing(let echo) = item.content else {
+            return nil
+        }
+        if case .notice(let title, let text) = SendingState(echo) {
+            return title + " " + text
+        }
+        guard case .failure(let words) = SendingState(echo) else {
             return nil
         }
         let head = words.hasPrefix(L10n.timelineNotSent()) ? L10n.timelineNotSent() : L10n.timelineNotDelivered()
@@ -102,6 +109,8 @@ package struct TimelineRowDescription {
         switch SendingState(echo) {
         case .quiet:
             return nil
+        case .notice(let title, let text):
+            return title + " " + text
         case .failure(let words):
             let reason = fixes?.reasons.joined(separator: " ") ?? words
             return words.hasPrefix(L10n.timelineNotSent()) ? L10n.a11yNotSent(reason: reason) : L10n.a11yNotDelivered(reason: reason)
@@ -112,7 +121,7 @@ package struct TimelineRowDescription {
             switch echo.phase {
             case .queued, .sending, .uploading, .waiting(.targetSent): return L10n.a11ySending()
             case .waiting: return words
-            case .sent, .blocked, .failed: return nil
+            case .sent, .blocked, .failed, .withdrawn: return nil
             }
         }
     }
@@ -269,6 +278,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     /// Stop a picture's, video's, audio's or file's upload before its message is sent, and remove the message (Cancel
     /// Upload, DESIGN 3.11.8).
     case cancelUpload
+    /// Remove the notice of an upload cancelled after its file reached the server, for good (DESIGN 3.11.8).
+    case dismissNotice
 
     /// The action's name as menus and VoiceOver show it.
     package var title: String {
@@ -294,6 +305,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .deleteUnsent: L10n.timelineFixDeleteMessage()
         case .saveToFile: L10n.actionSaveToFile()
         case .cancelUpload: L10n.actionCancelUpload()
+        case .dismissNotice: L10n.timelineFixDismiss()
         }
     }
 
@@ -350,7 +362,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .edit: .account(.edit)
         case .delete: .account(.redact)
         case .copy, .copyLink, .viewSource, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway,
-            .deleteUnsent, .saveToFile, .cancelUpload:
+            .deleteUnsent, .saveToFile, .cancelUpload, .dismissNotice:
             .local
         // Forward… sends nothing to this room, and its sends go through each destination's own gates; Pin and Unpin
         // send a state event, which guests may send on every server Fabric offers them (DESIGN.md 3.8.5).
@@ -398,7 +410,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         }
         switch echo.phase {
         case .queued, .waiting, .uploading: return true
-        case .sending, .sent, .blocked, .failed: return false
+        case .sending, .sent, .blocked, .failed, .withdrawn: return false
         }
     }
 
@@ -459,7 +471,7 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
         case (.react, .read(let capabilities)): !Self.refuses(capabilities, "m.reaction")
         case (.reply, .notRead), (.react, .notRead), (.replyInThread, .notRead), (.edit, .notRead), (.copy, _), (.copyLink, _), (.forward, _),
             (.viewSource, _), (.loadMissing, _), (.tryAgain, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
-            (.sendAnyway, _), (.deleteUnsent, _), (.saveToFile, _), (.cancelUpload, _):
+            (.sendAnyway, _), (.deleteUnsent, _), (.saveToFile, _), (.cancelUpload, _), (.dismissNotice, _):
             true
         }
     }

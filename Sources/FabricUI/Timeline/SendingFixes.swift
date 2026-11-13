@@ -74,6 +74,11 @@ nonisolated package struct SendingFixes: Equatable {
                 return nil
             }
             self.init(reasons: [L10n.timelineReasonSuspended(server: server)], fixes: [], then: [.deleteUnsent] + copy)
+        case .withdrawn:
+            guard case .notice(let title, let text) = SendingState(echo) else {
+                return nil
+            }
+            self.init(reasons: [title, text], fixes: [.dismissNotice], then: [])
         case .sent:
             return nil
         }

@@ -318,7 +318,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .copy:
             copyText(of: item)
             return
-        case .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent:
+        case .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .dismissNotice:
             fix(action, on: item, in: timeline)
             return
         case .saveToFile:
@@ -368,7 +368,8 @@ extension RoomPaneController: TimelineActionHandling {
             delete(event, timeline)
         case .viewSource:
             showSource(event, timeline)
-        case .copy, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .saveToFile, .cancelUpload:
+        case .copy, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .saveToFile, .cancelUpload,
+            .dismissNotice:
             break
         }
     }
@@ -384,7 +385,8 @@ extension RoomPaneController: TimelineActionHandling {
         switch action {
         case .tryAgain:
             retryOutgoing(echo.transaction, timeline)
-        case .deleteUnsent:
+        case .deleteUnsent, .dismissNotice:
+            // Dismissing a cancelled upload's notice is the same cancel of its row, which has no intent left: it goes.
             discardOutgoing(echo.transaction, timeline)
         case .sendAsFile:
             guard let bytes = SendingFixes.fileBytes(of: echo) else {

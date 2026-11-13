@@ -3410,6 +3410,27 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The message menu's item on a picture, video, audio or file still uploading: stops the upload and removes the message.
     case actionCancelUpload
 
+    /// The quiet notice where a message was whose upload the user cancelled after the server had answered it; the argument is the file's name.
+    case timelineCancelledUploaded
+
+    /// The quiet notice where a message was whose upload the user cancelled after every byte had gone but before the server answered, so the app cannot know whether the server kept it; the argument is the file's name.
+    case timelineCancelledMayBeUploaded
+
+    /// The quiet notice where a picture or video message was whose upload the user cancelled in time, after its smaller preview copy had already reached the server; the argument is the file's name.
+    case timelineCancelledPreviewUploaded
+
+    /// The explanation under a cancelled-upload notice in a room that is not encrypted: what happened, what it means, and who can remove the file.
+    case timelineCancelledReadable
+
+    /// The explanation under a cancelled-upload notice in an encrypted room: what reached the server cannot be opened by anyone.
+    case timelineCancelledEncrypted
+
+    /// The control on a cancelled-upload notice that removes the notice for good.
+    case timelineFixDismiss
+
+    /// The composer's upload pill once every byte of the files has gone and the server has not answered yet, in place of the percentage.
+    case composerUploadFinishing
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -8369,6 +8390,40 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .actionCancelUpload:
             L10nTemplate(segments: [
                 .literal("Cancel Upload"),
+            ])
+        case .timelineCancelledUploaded:
+            L10nTemplate(segments: [
+                .literal("“"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("” was already uploaded when you cancelled."),
+            ])
+        case .timelineCancelledMayBeUploaded:
+            L10nTemplate(segments: [
+                .literal("“"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("” may already have been uploaded when you cancelled."),
+            ])
+        case .timelineCancelledPreviewUploaded:
+            L10nTemplate(segments: [
+                .literal("A preview of “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("” was already uploaded when you cancelled."),
+            ])
+        case .timelineCancelledReadable:
+            L10nTemplate(segments: [
+                .literal("It wasn't sent to anyone, and nobody has a link to it. Your server keeps uploaded files and doesn't let Fabric delete them. Its administrator can."),
+            ])
+        case .timelineCancelledEncrypted:
+            L10nTemplate(segments: [
+                .literal("It wasn't sent to anyone. What reached your server is encrypted and its key was never sent, so nobody can open it."),
+            ])
+        case .timelineFixDismiss:
+            L10nTemplate(segments: [
+                .literal("Dismiss"),
+            ])
+        case .composerUploadFinishing:
+            L10nTemplate(segments: [
+                .literal("Finishing…"),
             ])
         }
     }
@@ -18080,5 +18135,64 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionCancelUpload(resolver: L10nResolver = .main) -> String {
         resolver.render(.actionCancelUpload, arguments: [])
+    }
+
+    /// The quiet notice where a message was whose upload the user cancelled after the server had answered it; the argument is the file's name.
+    ///
+    /// - Parameters:
+    ///   - name: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineCancelledUploaded(name: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineCancelledUploaded, arguments: [.plain(name)])
+    }
+
+    /// The quiet notice where a message was whose upload the user cancelled after every byte had gone but before the server answered, so the app cannot know whether the server kept it; the argument is the file's name.
+    ///
+    /// - Parameters:
+    ///   - name: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineCancelledMayBeUploaded(name: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineCancelledMayBeUploaded, arguments: [.plain(name)])
+    }
+
+    /// The quiet notice where a picture or video message was whose upload the user cancelled in time, after its smaller preview copy had already reached the server; the argument is the file's name.
+    ///
+    /// - Parameters:
+    ///   - name: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineCancelledPreviewUploaded(name: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineCancelledPreviewUploaded, arguments: [.plain(name)])
+    }
+
+    /// The explanation under a cancelled-upload notice in a room that is not encrypted: what happened, what it means, and who can remove the file.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineCancelledReadable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineCancelledReadable, arguments: [])
+    }
+
+    /// The explanation under a cancelled-upload notice in an encrypted room: what reached the server cannot be opened by anyone.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineCancelledEncrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineCancelledEncrypted, arguments: [])
+    }
+
+    /// The control on a cancelled-upload notice that removes the notice for good.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineFixDismiss(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineFixDismiss, arguments: [])
+    }
+
+    /// The composer's upload pill once every byte of the files has gone and the server has not answered yet, in place of the percentage.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerUploadFinishing(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerUploadFinishing, arguments: [])
     }
 }

@@ -179,6 +179,9 @@ nonisolated package enum TimelineRowMetrics {
         case .message:
             return eventHeight(of: item, body: CGFloat(textHeight), textWidth: textWidth)
         case .echo:
+            if case .outgoing(let echo) = item.content, case .notice(let title, let text) = SendingState(echo) {
+                return eventHeight(of: item, body: TimelineRowLines.noticeHeight(title: title, text: text, textWidth: textWidth), textWidth: textWidth)
+            }
             guard case .outgoing(let echo) = item.content, let media = echo.media else {
                 return eventHeight(of: item, body: CGFloat(textHeight), textWidth: textWidth)
             }

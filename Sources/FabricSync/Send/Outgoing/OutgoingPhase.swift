@@ -33,6 +33,62 @@ package enum OutgoingPhase: Sendable, Equatable {
     case blocked(SendBlock)
     /// Definitive failure with the reason; retry offered when meaningful.
     case failed(SendFailure)
+    /// The user cancelled the item after a file of it had reached the server, or may have: the message was never sent,
+    /// and the row stays as the window's notice of what the server kept until the user dismisses it
+    /// (`QueueEditing.cancel`). It has no intent: nothing of it runs any more.
+    case withdrawn(LeftUpload)
+}
+
+/// What the server kept of an item the user cancelled too late to stop its upload (`OutgoingPhase.withdrawn`). The
+/// content repository has no endpoint a client may delete media with, so the app says so rather than pretending the
+/// cancel undid it.
+package struct LeftUpload: Sendable, Hashable, JSONCodable {
+    /// Which part reached the server, and how sure the app is.
+    package let reach: UploadReach
+    /// Whether what reached it is ciphertext whose key was never sent.
+    package let protection: LeftProtection
+
+    /// A record from its parts.
+    package init(reach: UploadReach, protection: LeftProtection) {
+        self.reach = reach
+        self.protection = protection
+    }
+
+    /// Decodes `{"reach", "protection"}`.
+    package init(json: JSONView) throws(JSONDecodingError) {
+        guard let reach = UploadReach(rawValue: try json.decode(String.self, at: "reach")),
+            let protection = LeftProtection(rawValue: try json.decode(String.self, at: "protection"))
+        else {
+            throw SendText.violation("sync.send.leftUpload")
+        }
+        self.reach = reach
+        self.protection = protection
+    }
+
+    /// Encodes `{"reach", "protection"}`.
+    package func jsonValue() -> JSONValue {
+        ["reach": .string(reach.rawValue), "protection": .string(protection.rawValue)]
+    }
+}
+
+/// Which part of a cancelled item the server holds.
+package enum UploadReach: String, Sendable, Hashable {
+    /// The server answered the file's upload: it holds the file.
+    case file
+    /// Every byte of the file was handed to the connection and the server had not answered when the request was
+    /// closed: it may hold the file, and nothing the client can ask tells.
+    case possiblyFile
+    /// The server holds the thumbnail (a smaller copy of the picture or the video's first frame); the file's upload was
+    /// stopped in time.
+    case previewOnly
+}
+
+/// What the server can do with a part it kept.
+package enum LeftProtection: String, Sendable, Hashable {
+    /// Ciphertext of an encrypted room: its key lives only in the event, which was never sent.
+    case encrypted
+    /// The file as it is (a room confirmed unencrypted): readable by whoever learns its address, which no event gave.
+    case readable
 }
 
 /// What a waiting send needs (DC 12.3).
@@ -238,6 +294,8 @@ struct PhaseColumns: Sendable, Equatable {
             self.init(code: .blocked, progress: nil, detail: SendText.compact(block.jsonValue()), event: nil)
         case .failed(let failure):
             self.init(code: .failed, progress: nil, detail: SendText.compact(failure.jsonValue()), event: nil)
+        case .withdrawn(let left):
+            self.init(code: .withdrawn, progress: nil, detail: SendText.compact(left.jsonValue()), event: nil)
         }
     }
 
@@ -265,6 +323,7 @@ struct PhaseColumns: Sendable, Equatable {
                 return .sent(event)
             case .blocked: return .blocked(try SendBlock(json: try Self.detailView(detail)))
             case .failed: return .failed(try SendFailure(json: try Self.detailView(detail)))
+            case .withdrawn: return .withdrawn(try LeftUpload(json: try Self.detailView(detail)))
             }
         } catch {
             throw .corruptRow(RowLocation(module: .sync, column: "outgoing.failure", defect: .undecodableJSON))

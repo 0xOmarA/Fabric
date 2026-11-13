@@ -35,6 +35,11 @@ extension RequestCoordinator: TransferSender {
         }
     }
 
+    /// How far the body of the upload running under `transfer` has gone, from the counts URL loading reported.
+    nonisolated package func bodyStanding(of transfer: TransferID) -> UploadBodyStanding {
+        progress.bodyStanding(of: transfer)
+    }
+
     /// Downloads into a partial file beside the destination, then renames it into place in one atomic step,
     /// so the destination always holds either its earlier content (or nothing) or the complete new body.
     ///

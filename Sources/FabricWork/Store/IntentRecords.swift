@@ -53,6 +53,27 @@ package enum IntentRecords {
         }
     }
 
+    /// The decoded payload of an intent of `Kind` inside a write transaction (a command handler deciding from it).
+    package static func payload<Kind: IntentKind>(
+        of id: IntentID, as kind: Kind.Type, in txn: borrowing WriteTransaction
+    ) throws(StoreFailure) -> IntentPayloadLookup<Kind.Payload> {
+        guard let loaded = try load(id, in: txn) else {
+            return .noRow
+        }
+        guard loaded.header.kind == Kind.id else {
+            return .otherKind(loaded.header.kind)
+        }
+        let readable = (try? PayloadVersionRange(Kind.payloadVersions))?.reads(loaded.header.payloadVersion) ?? false
+        guard readable else {
+            return .unreadableVersion(loaded.header.payloadVersion)
+        }
+        do {
+            return .found(try Kind.decodePayload(loaded.state, version: loaded.header.payloadVersion))
+        } catch {
+            throw .corruptRow(RowLocation(module: WorkModule.id, column: "intent.payload", defect: .undecodableJSON))
+        }
+    }
+
     /// Where the intent of `header` stands in its lane in a snapshot. A serial lane runs only its head, the live row with
     /// the lowest position whatever its state (a parked or failed head blocks it, C54), and a row written later never
     /// moves ahead of one written before it, so a row that is `queued` now was never started (EI 1.34 "Account

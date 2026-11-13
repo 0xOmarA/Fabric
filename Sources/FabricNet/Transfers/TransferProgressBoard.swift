@@ -91,6 +91,20 @@ package final class TransferProgressBoard: Sendable {
         }
     }
 
+    /// How far the body of the upload running under `transfer` has gone: `wholeBodySent` once its count reached its
+    /// known size, `partlySent` before, `notRunning` when no transfer runs under the name.
+    package func bodyStanding(of transfer: TransferID) -> UploadBodyStanding {
+        state.withLock { state in
+            guard let latest = state.latestTransfer[transfer] else {
+                return .notRunning
+            }
+            guard case .known(let total) = latest.totalBytes, latest.completedBytes >= total else {
+                return .partlySent
+            }
+            return .wholeBodySent
+        }
+    }
+
     /// Forgets the running progress of a finished transfer.
     func endTransfer(_ transfer: TransferID) {
         state.withLock { state in

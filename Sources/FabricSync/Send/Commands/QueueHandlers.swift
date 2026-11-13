@@ -1,3 +1,4 @@
+internal import FabricAPI
 internal import FabricCore
 internal import FabricJSON
 internal import FabricStore
@@ -16,6 +17,8 @@ struct QueueEditing {
     let control: IntentControl
     /// The share watches of the pipeline's sends, which an edit or a cancel ends (`ShareWaitWatches`, CR-W13-138).
     let shareWatches: ShareWaitWatches
+    /// The process's uploads, asked how far a cancelled item's running upload got (`LeftUploads`).
+    let transfers: any TransferSender
 
     /// Whether an item's request bytes are frozen: from a send's `transmit` or a redaction's `redact` step on, read
     /// from the intent row inside this transaction.
@@ -72,6 +75,11 @@ struct QueueEditing {
     /// Cancels `item` while it is editable, and dismisses it once it failed for good (a definitive rejection
     /// delivered nothing); a frozen item that may have been delivered is left for "delete" (a redaction). The item's
     /// share watch ends first, and a share wait on it with it: a frozen item has none.
+    ///
+    /// Deleting the intent is what stops an upload on the wire: the engine cancels a running step whose row left the
+    /// store, which closes its request. A cancel that came after a file of the item reached the server, or may have,
+    /// keeps the item's row as `withdrawn` with what the server kept (`LeftUploads`), the window's notice until the user
+    /// dismisses it, which is a cancel of the row alone; a cancel in time deletes the row.
     func cancel(_ item: TransactionId, in txn: inout WriteTransaction) throws(StoreFailure) {
         shareWatches.release(for: item)
         guard case .found(let record) = try OutgoingRows.record(of: item, in: txn) else {
@@ -82,8 +90,15 @@ struct QueueEditing {
             _ = try control.cancel(header.id, in: &txn)
             try OutgoingRows.delete(record, in: &txn)
         case .editable(let header):
+            let left = try LeftUploads(transfers: transfers).left(by: header, item: item, in: txn)
             switch try control.cancel(header.id, in: &txn) {
-            case .cancelled, .noRow: try OutgoingRows.delete(record, in: &txn)
+            case .cancelled, .noRow:
+                guard let left else {
+                    try OutgoingRows.delete(record, in: &txn)
+                    return
+                }
+                Log.sync.notice("cancelled after an upload reached the server: the item stays as a notice")
+                try OutgoingRows.setPhase(.withdrawn(left), of: record, in: &txn)
             case .bytesFrozen, .alreadySettled, .notThisBuild: Log.sync.notice("cancel ignored: the item's bytes are frozen")
             }
         case .settled:

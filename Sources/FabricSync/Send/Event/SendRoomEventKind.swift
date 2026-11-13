@@ -130,7 +130,7 @@ package struct SendRoomEventKind: IntentKind {
         case .room, .call:
             if case .found(let record) = try OutgoingRows.record(of: payload.transaction, in: txn) {
                 switch record.phase {
-                case .blocked, .failed: break
+                case .blocked, .failed, .withdrawn: break
                 case .queued, .waiting, .uploading, .sending, .sent: try OutgoingRows.setPhase(.failed(.of(reason)), of: record, in: &txn)
                 }
             }

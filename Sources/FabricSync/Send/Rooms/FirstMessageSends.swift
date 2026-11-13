@@ -102,7 +102,7 @@ package struct FirstMessageSends: Sendable {
             case .uploading(let done, let total): return .running(.measured(done: done, total: total))
             case .queued, .waiting: return .waiting(.forOwner)
             case .sending: return .running(.unmeasured)
-            case .blocked, .failed: return .notSent
+            case .blocked, .failed, .withdrawn: return .notSent
             }
         }
         if let nid = try snapshot.query(EventTransactionQuery.byTransaction, message.transaction.rawValue).first,

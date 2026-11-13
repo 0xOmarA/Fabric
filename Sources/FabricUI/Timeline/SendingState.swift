@@ -17,6 +17,9 @@ nonisolated package enum SendingState: Equatable {
     case status(String)
     /// The failure line's words.
     case failure(String)
+    /// A quiet notice where an own message was: an upload the user cancelled after its file reached the server, or
+    /// may have; `title` says what happened, `text` what it means and who can act.
+    case notice(title: String, text: String)
 
     /// The state of `echo` as its row and label show it: quiet for its first 2 s on its way, otherwise as `asked(_:)`.
     package init(_ echo: OutgoingEchoItem) {
@@ -34,6 +37,7 @@ nonisolated package enum SendingState: Equatable {
     /// phase, where its queue stands and, while the trust policy holds it, who for.
     package static func asked(_ echo: OutgoingEchoItem) -> SendingState {
         switch (echo.phase, echo.queue) {
+        case (.withdrawn(let left), _): notice(left, name: echo.body?.revealForDisplay() ?? "")
         case (.blocked(.trustPolicy), _): .failure(held(by: echo.heldBy))
         case (.blocked, _), (.failed, _): SendingState(phase: echo.phase)
         case (_, .parked(.accountRestricted)): .status(L10n.timelineWaitingSuspended())
@@ -54,7 +58,26 @@ nonisolated package enum SendingState: Equatable {
         case .failed(.notJoined), .failed(.targetGone): self = .failure(L10n.timelineNotSentLeft())
         case .failed(.rejected), .failed(.resourceLimited), .failed(.noAnswer), .failed(.attachmentUnreadable), .failed(.localFault):
             self = .failure(L10n.timelineNotDelivered())
+        case .withdrawn(let left):
+            self = Self.notice(left, name: "")
         }
+    }
+
+    /// The notice of an upload cancelled after `left` reached the server, of the file named `name` (owner's words,
+    /// 2026-11-13): what reached it and how sure the app is, then what it means in the room's kind.
+    private static func notice(_ left: LeftUpload, name: String) -> SendingState {
+        let title =
+            switch left.reach {
+            case .file: L10n.timelineCancelledUploaded(name: name)
+            case .possiblyFile: L10n.timelineCancelledMayBeUploaded(name: name)
+            case .previewOnly: L10n.timelineCancelledPreviewUploaded(name: name)
+            }
+        let text =
+            switch left.protection {
+            case .readable: L10n.timelineCancelledReadable()
+            case .encrypted: L10n.timelineCancelledEncrypted()
+            }
+        return .notice(title: title, text: text)
     }
 
     /// Whether the message shows the failure line, the one line a message can have under it.

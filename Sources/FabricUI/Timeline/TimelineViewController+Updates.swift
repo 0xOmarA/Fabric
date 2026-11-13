@@ -14,6 +14,7 @@ extension TimelineViewController {
         let diff = ListDiffer.diff(from: displayed, to: target)
         let plan = TableUpdatePlan(from: displayed.map(\.id), to: target.map(\.id), diff: diff, replacing: kindChanges(diff.updates, in: target))
         let arrivals = shownReachLiveEnd ? newArrivals(in: target) : []
+        let notices = Self.newNotices(from: displayed, to: target)
         shownReachLiveEnd = model.reachesLiveEnd
         var nextHeights: [TimelineRowID: CGFloat] = [:]
         nextHeights.reserveCapacity(target.count)
@@ -66,10 +67,31 @@ extension TimelineViewController {
             showJumpPill(adding: arrivals.count)
         }
         announce(arrivals)
+        for notice in notices {
+            environment.poster.announce(notice, priority: .high, from: table)
+        }
         if let pendingOriginal {
             seekOriginal(pendingOriginal, asked: .again)
         }
         viewportChanged()
+    }
+
+    /// The words of every cancelled upload's notice that `target` shows where `shown` showed the same message on its way:
+    /// the moment the user cancelled too late to stop the upload, which VoiceOver reads at once (owner 2026-11-13). A
+    /// notice already shown, or one found when the room opens, is not read again.
+    static func newNotices(from shown: [TimelineItem], to target: [TimelineItem]) -> [String] {
+        let before = Dictionary(shown.map { ($0.id, $0) }) { first, _ in first }
+        return target.compactMap { item in
+            guard case .outgoing(let echo) = item.content, case .notice = SendingState(echo),
+                let earlier = before[item.id], case .outgoing(let was) = earlier.content
+            else {
+                return nil
+            }
+            if case .notice = SendingState(was) {
+                return nil
+            }
+            return TimelineRowDescription.failureLineLabel(of: item)
+        }
     }
 
     /// The positions among `updated` (new positions of kept rows whose content changed) whose cell kind changed: an

@@ -245,7 +245,7 @@ extension SendRoomEventCommand: RegisteredCommandPayload {
         case .uploading(let done, let total): return .running(.measured(done: done, total: total))
         case .sent(let event): return .succeeded(RoomEventSuccess(room: payload.room, event: event))
         case .queued, .waiting: return .waiting(.forOwner)
-        case .sending, .blocked, .failed: return .followIntent
+        case .sending, .blocked, .failed, .withdrawn: return .followIntent
         }
     }
 
