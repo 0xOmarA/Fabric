@@ -307,6 +307,25 @@ func windows(of pid: pid_t) -> (AXUIElement, [AXUIElement]) {
 
 func find(_ pid: pid_t, _ source: String) -> AXUIElement {
     let query = Query(source)
+    // A query of a path alone follows the path's indexes (the walk's order) instead of walking the whole window.
+    if let path = query.path, query.role == nil, query.subrole == nil, query.label == nil, query.exact == nil,
+        query.identifier == nil, query.nth == 1 {
+        var steps = path.split(separator: "/").map(String.init)
+        let all = windows(of: pid).1
+        guard let first = steps.first, first.hasPrefix("w"), let window = Int(first.dropFirst()), all.indices.contains(window) else {
+            fail(3, "no element matches \(source)")
+        }
+        steps.removeFirst()
+        var element = all[window]
+        for step in steps {
+            let kids = children(element)
+            guard let index = Int(step), kids.indices.contains(index) else {
+                fail(3, "no element matches \(source)")
+            }
+            element = kids[index]
+        }
+        return element
+    }
     var seen = 0
     var hit: AXUIElement?
     walk(windows(of: pid).1, depth: 60) { node in
