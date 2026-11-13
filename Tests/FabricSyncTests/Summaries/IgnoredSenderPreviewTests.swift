@@ -4,6 +4,7 @@ import FabricProtocol
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricWork
 import Testing
 
@@ -184,13 +185,18 @@ struct IgnoredSenderPreviewTests {
     }
 
     /// Writes the account's `m.ignored_user_list` with `content` as a sync head segment does (`GlobalAccountData.write`),
-    /// with `sync.refreshRoomState` registered, which an unignore queues for the joined rooms the user is joined to.
+    /// with `sync.refreshRoomState` and `sync.unignoreRefetch` registered, which an unignore queues for the joined rooms the
+    /// user is joined to.
     static func setIgnoreList(in fixture: SummaryFixture, content: String) async throws {
         let steps = StateSnapshotSteps(
             sender: MemoryDocumentServer(), account: fixture.schema.store.account, readers: fixture.readers, paths: fixture.schema.store.paths,
             ingest: RoomStateIngest(account: SummaryFixture.me))
         var kinds = IntentKindRegistry()
         try kinds.register(RefreshRoomStateKind(steps: steps))
+        try kinds.register(
+            UnignoreRefetchKind(
+                sender: MemoryDocumentServer(), account: fixture.schema.store.account, writer: fixture.writer,
+                settlement: FetchedEventSettlement(account: SummaryFixture.me, payloads: NoStoredPayloads()), time: ManualTimeSource().timeSource))
         let creator = IntentCreator(kinds: kinds)
         let event = Decoded<AccountDataEvent>.decode(
             from: try JSONDocument.parse(Array(#"{"type":"m.ignored_user_list","content":\#(content)}"#.utf8)).root)

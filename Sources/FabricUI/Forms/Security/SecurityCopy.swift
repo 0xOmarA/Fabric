@@ -71,7 +71,8 @@ nonisolated package enum SecurityCopy {
             "\(count == 1 ? "1 message key is" : "\(count) message keys are") only in the old backup. The messages they unlock can no longer be read."
         case .userBecomesUnverified: "This person is no longer marked as verified."
         case .otherKeysLoseAccess: "Anyone who has one of your other recovery keys can no longer read this secret."
-        case .newKeysNotBackedUp: "New message keys stay only on your devices, so a device you sign in on later can't read those messages."
+        case .newKeysNotBackedUp:
+            "Keys for new messages won't be saved to your server. Keys already backed up stay there, and you can turn backup on again at any time. Your other devices may also stop backing up."
         }
     }
 

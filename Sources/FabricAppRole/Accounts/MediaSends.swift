@@ -175,11 +175,11 @@ package typealias MediaCaption = AttachmentCaption
 /// outcome type stays one (`MediaSendOutcome.notPrepared`).
 nonisolated extension MediaPreparationFailure {
     /// The interface's failure of a core preparation failure: the composer shows the same reasons whichever half refused
-    /// the file. The interface budget re-encodes any image, so `locationNotRemovable` reaches it only if that changed, and
-    /// it reads as an unreadable file.
+    /// the file, and a picture no way of writing could rid of its location says so.
     package init(_ failure: AttachmentPreparationFailure) {
         switch failure {
-        case .unreadable, .locationNotRemovable: self = .unreadable
+        case .unreadable: self = .unreadable
+        case .locationNotRemovable: self = .locationNotRemovable
         case .tooLarge(let limit): self = .tooLarge(limit: limit)
         case .full: self = .storage(.full)
         case .io: self = .storage(.io)

@@ -80,7 +80,7 @@ struct KeySharingTests {
     /// end it) no longer stands: the next undecryptable event of the session opens a new request and intent.
     @Test func pendingRequestWhoseIntentEndedIsReplacedByTheNextUndecryptableEvent() async throws {
         // Arrange
-        let unit = try await DecryptionUnit.make()
+        let unit = try await Self.ownDevices()
         let request = try await Self.openRequest(in: unit)
         var kinds = unit.unit.kinds
         try kinds.register(RequestKeyKind(device: unit.unit.own, sender: RecordingToDeviceServer(), custody: OpenCustody()))
@@ -109,6 +109,30 @@ struct KeySharingTests {
         #expect(replacement.state == .pending)
         #expect(replacement.requestID != request.requestID)
         #expect(try await unit.unit.intents(of: RequestKeyKind.id) == 1)
+    }
+
+    /// A device with no other own cross-signed device (the account's first, or its only one) opens no key request for
+    /// undecryptable events: nobody could answer it. Three events of one unknown session leave no request and no intent,
+    /// where each used to open one that was cancelled unsent at once, an intent and a log line per event.
+    @Test func aLoneDeviceOpensNoKeyRequestNobodyCouldAnswer() async throws {
+        // Arrange
+        let unit = try await DecryptionUnit.make()
+        let bob = try UserId("@bob:fabric.test")
+        let initial = try Megolm.newOutbound()
+        var outbound = initial
+        let refs = try await unit.events(["$one:fabric.test", "$two:fabric.test", "$three:fabric.test"], from: bob, session: &outbound)
+        let session = try MegolmSessionIdText.of(initial)
+
+        // Act
+        let summary = try await unit.decrypt(refs)
+        let request = try await unit.read { txn throws(StoreFailure) in try KeyRequestStore.request(for: session, in: txn) }
+
+        // Assert
+        #expect(summary.undecryptable == [.keyNotYetReceived: 3])
+        if case .found = request {
+            Issue.record("a request was opened for a session no own device could share")
+        }
+        #expect(try await unit.unit.intents(of: RequestKeyKind.id) == 0)
     }
 
     /// `e2ee.answerRequests`: a cross-signed own device gets the session forwarded over Olm (after a key claim,

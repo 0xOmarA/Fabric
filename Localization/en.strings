@@ -2014,6 +2014,9 @@
 /* Status line under the account's newest message while the keychain can't be written (DESIGN 3.12). */
 "timelineWaitingKeychain" = "Waiting for the keychain";
 
+/* Delivery words of an own message the server is holding back for its rate limit: it is still on its way and goes by itself once the server's wait has passed (DESIGN 3.12.2). */
+"timelineSendingSlowed" = "Sending · The server asked Fabric to slow down";
+
 /* The failed message's inline fix and the fix menu's item that sends an unsent message again (DESIGN 3.12.2). */
 "timelineFixTryAgain" = "Try Again";
 
@@ -2128,6 +2131,9 @@
 
 /* The ending of a pending message's VoiceOver label after 2 s (DESIGN 3.12.5). */
 "a11ySending" = "sending";
+
+/* The ending of a pending message's VoiceOver label after 2 s while the server holds it back for its rate limit (DESIGN 3.12.5). */
+"a11ySendingSlowed" = "sending, the server asked Fabric to slow down";
 
 /* The ending of a failed message's VoiceOver label: the reason sentence after it (DESIGN 3.12.5). */
 /* @args reason:text */

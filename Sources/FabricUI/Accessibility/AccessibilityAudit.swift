@@ -41,11 +41,6 @@ package enum AccessibilityAudit {
         SymbolName.allCases.filter { !$0.isCustom }.compactMap { NSImage(systemSymbolName: $0.rawValue, accessibilityDescription: nil)?.accessibilityDescription }
             .filter { !$0.isEmpty })
 
-    /// The row view types not yet read through a `RowPressTarget`, by name, which `elementIsTableCell` passes over while
-    /// they move: the conversation's and the thread's message rows (`TimelineRowView`), whose reading belongs to their
-    /// own change. An entry leaves this list with the change that moves its rows; nothing else is ever added.
-    package static let cellsBeingMoved: Set<String> = ["TimelineRowView"]
-
     /// The audit of the tree below `root`.
     package static func audit(_ root: NSView?) -> AccessibilityAuditReport {
         guard let root else {
@@ -192,7 +187,7 @@ private struct AuditWalk {
             // AppKit serves the row view (or the row's cell view) as the row's cell, whether or not it is an element.
             visited.insert(ObjectIdentifier(cell))
             let named = cell.accessibilityLabel() ?? ""
-            if node.isAccessibilityElement() || !named.isEmpty, !AccessibilityAudit.cellsBeingMoved.contains(String(describing: type(of: cell))) {
+            if node.isAccessibilityElement() || !named.isEmpty {
                 findings.append(.elementIsTableCell(path: path, label: named))
             }
         }
@@ -224,11 +219,15 @@ private struct AuditWalk {
             rows[row] = view
         }
         for (row, view) in rows {
-            tableCells.insert(ObjectIdentifier(view))
-            for column in 0..<table.numberOfColumns {
-                if let cell = table.view(atColumn: column, row: row, makeIfNecessary: false) {
-                    tableCells.insert(ObjectIdentifier(cell))
-                }
+            let cells = (0..<table.numberOfColumns).compactMap { table.view(atColumn: $0, row: row, makeIfNecessary: false) }
+            // The row's cells are its cell views; a row without any is served with the row view as its one cell. A row
+            // view whose row holds cell views is served to no assistive application at all.
+            visited.insert(ObjectIdentifier(view))
+            if cells.isEmpty {
+                tableCells.insert(ObjectIdentifier(view))
+            }
+            for cell in cells {
+                tableCells.insert(ObjectIdentifier(cell))
             }
         }
         let served = rows.keys.sorted().compactMap { rows[$0] } as [Any]
@@ -236,8 +235,8 @@ private struct AuditWalk {
         return served + others
     }
 
-    /// Whether `view` is what AppKit serves as a table row's cell: a table's row view, or a view the table placed in a
-    /// row as its cell view, as the walk noted them while listing the table's rows.
+    /// Whether `view` is what AppKit serves as a table row's cell: a view the table placed in a row as its cell view, or
+    /// the row view of a row that has none, as the walk noted them while listing the table's rows.
     func isTableCell(_ view: NSView) -> Bool {
         tableCells.contains(ObjectIdentifier(view))
     }

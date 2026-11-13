@@ -117,6 +117,12 @@ package struct TimelineRowDescription {
             if case .parked(.accountRestricted) = echo.queue, let reason = fixes?.reasons.first {
                 return reason
             }
+            if case .slowedByServer = echo.queue {
+                switch echo.phase {
+                case .queued, .sending, .uploading, .waiting: return L10n.a11ySendingSlowed()
+                case .sent, .blocked, .failed: return nil
+                }
+            }
             switch echo.phase {
             case .queued, .sending, .uploading, .waiting(.targetSent): return L10n.a11ySending()
             case .waiting: return words

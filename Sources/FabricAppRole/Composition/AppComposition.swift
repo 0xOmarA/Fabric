@@ -13,6 +13,7 @@ internal import FabricTextLayout
 internal import FabricUI
 internal import FabricVoIP
 internal import Foundation
+internal import Synchronization
 internal import os
 
 /// The app role's composition root (backbone 10.3; ES 1.9; PN 1.8.7, 1.13): the runtime in role `.app` plus the UI.
@@ -762,6 +763,7 @@ package final class AppComposition {
         let signals = process.signals.incoming()
         let registrar = Self.registrar(of: process)
         let activity = process.environment.time.activity
+        let registrations = registrar.map { RegistrationRuns(registrar: $0, activity: activity) }
         await withTrackedTaskGroup(in: activity, of: RuntimeChild.self) { group in
             group.addTask("app.runtime") {
                 await process.runtime.run()
@@ -789,10 +791,10 @@ package final class AppComposition {
                     case .activationRequested:
                         await queue.checkRequests()
                     case .accountsChanged:
-                        await registrar?.reconcileLogging()
+                        registrations?.request()
                         await self.accountsChanged(process)
                     case .agentStatusChanged:
-                        await registrar?.reconcileLogging()
+                        registrations?.request()
                         await self.agentStatusChanged()
                     case .quitRequested:
                         await self.quitPassedOn()
@@ -811,16 +813,14 @@ package final class AppComposition {
                     }
                     return .helper
                 }
-                group.addTask("app.agentReconcile") {
-                    await registrar.reconcileLogging()
-                    return .helper
-                }
+                registrations?.request()
             }
             while let child = await group.next() {
                 if case .runtime = child {
                     break
                 }
             }
+            registrations?.stopAll()
             helperStarts.finish()
             group.cancelAll()
         }
@@ -1161,6 +1161,75 @@ nonisolated private enum RuntimeChild: Sendable {
     case runtime
     /// Anything else.
     case helper
+}
+
+/// The agent registrar's passes the app asks for (PN 1.2.3): at the runtime's start and at each `accountsChanged` and
+/// `agentStatusChanged`. Each is a tracked task of the process's activity of its own, outside the runtime's task group,
+/// so the quit never waits on one: `stopAll()` cancels them and asks for no more, and a launchd or Service Management
+/// call in flight at that moment (a removal launchd answers only once the agent exited, up to 20 s) goes on in launchd's
+/// hands while the app ends. The registrar runs them one at a time and answers each request with a pass that started
+/// after it, so requests made together cost one more pass. The next launch's first pass reconciles whatever a cut call
+/// left: an item still registered that is not wanted is removed, one that is wanted and missing is registered.
+nonisolated final class RegistrationRuns: Sendable {
+    /// The registrar.
+    private let registrar: AgentRegistrar
+    /// Where the passes run.
+    private let activity: Activity
+    /// The passes not yet ended, and whether the app stopped asking.
+    private let state = Mutex(RegistrationRunsState())
+
+    /// Passes of `registrar` as tasks of `activity`.
+    init(registrar: AgentRegistrar, activity: Activity) {
+        self.registrar = registrar
+        self.activity = activity
+    }
+
+    /// Asks for one more pass, unless the app is quitting.
+    func request() {
+        let registrar = registrar
+        let activity = activity
+        state.withLock { runs in
+            guard !runs.stopped else {
+                return
+            }
+            runs.last &+= 1
+            let number = runs.last
+            runs.tasks[number] = activity.root("app.agentReconcile") { [self] in
+                await registrar.reconcileLogging()
+                ended(number)
+            }
+        }
+    }
+
+    /// The pass `number` ended.
+    private func ended(_ number: UInt64) {
+        state.withLock { _ = $0.tasks.removeValue(forKey: number) }
+    }
+
+    /// The app quits: every pass is cancelled and none is waited for; no pass starts after this.
+    func stopAll() {
+        let running = state.withLock { runs -> [Task<Void, Never>] in
+            runs.stopped = true
+            defer { runs.tasks = [:] }
+            return Array(runs.tasks.values)
+        }
+        running.forEach { $0.cancel() }
+    }
+
+    /// The passes not yet ended (tests and diagnostics).
+    var running: Int {
+        state.withLock { $0.tasks.count }
+    }
+}
+
+/// What `RegistrationRuns` keeps.
+nonisolated private struct RegistrationRunsState {
+    /// The passes not yet ended, by number.
+    var tasks: [UInt64: Task<Void, Never>] = [:]
+    /// The last number given.
+    var last: UInt64 = 0
+    /// Whether the app stopped asking.
+    var stopped = false
 }
 
 /// The app's use of the registrar: reconciliation whose outcome is logged, never thrown into the run.

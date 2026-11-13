@@ -264,7 +264,7 @@ nonisolated private struct CommandRoomCreator: RoomCreating {
             }
             return receipt
         } catch {
-            Log.ui.notice("a room creation's email invitees could not be looked up: \(String(describing: error), privacy: .public)")
+            Log.ui.notice("a room creation's email invitees could not be looked up: \(cases: error)")
             return nil
         }
     }
