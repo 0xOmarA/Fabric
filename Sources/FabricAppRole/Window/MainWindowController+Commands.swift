@@ -249,9 +249,11 @@ extension MainWindowController: MenuCommandHandling {
     /// annotation, qualified for emoji presentation (`ReactionKey.outgoing`), never twice.
     func react(to event: EventId, in timeline: TimelineKey, anchor: NSView? = nil) {
         guard let session, session.surface.key == timeline.account else {
+            Log.ui.notice("React on a message of an account the window does not show; nothing asked")
             return
         }
         let actions = session.actions
+        let ui = session.ui
         let from = anchor ?? [messageTimeline, self.timeline, threadCard.timeline].lazy.compactMap { $0.shownRowView(of: .item(.event(event))) }.first
         session.ui.chooseReaction(from: recentReactions.list, anchor: from, on: window) { [weak self] choice in
             guard case .chosen(let chosen) = choice else {
@@ -259,10 +261,10 @@ extension MainWindowController: MenuCommandHandling {
             }
             let key = ReactionKey.outgoing(chosen)
             self?.tasks.spawn {
-                do {
+                await ChosenReaction.record {
                     try await actions.toggleReaction(on: event, in: timeline.room, key: key)
-                } catch {
-                    Log.ui.error("a reaction could not be recorded: \(cases: error)")
+                } otherwiseTell: { message in
+                    ui.inform(message, on: self?.window)
                 }
             }
         }

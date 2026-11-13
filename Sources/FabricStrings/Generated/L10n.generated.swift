@@ -2681,6 +2681,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The VoiceOver name of a hover bar emoji that reacts with it (DESIGN.md C51).
     case actionsReactWith
 
+    /// Said when an emoji the person chose for a message could not be saved to be sent.
+    case reactionNotRecorded
+
     /// A tooltip line under a hover bar action: the action with its key equivalent (DESIGN.md C51).
     case actionsTooltipWithKeys
 
@@ -7961,6 +7964,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("React with "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .reactionNotRecorded:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't add your reaction. Try again."),
             ])
         case .actionsTooltipWithKeys:
             L10nTemplate(segments: [
@@ -17676,6 +17683,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionsReactWith(key: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.actionsReactWith, arguments: [.plain(key)])
+    }
+
+    /// Said when an emoji the person chose for a message could not be saved to be sent.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func reactionNotRecorded(resolver: L10nResolver = .main) -> String {
+        resolver.render(.reactionNotRecorded, arguments: [])
     }
 
     /// A tooltip line under a hover bar action: the action with its key equivalent (DESIGN.md C51).

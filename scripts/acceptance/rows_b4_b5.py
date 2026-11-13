@@ -104,10 +104,16 @@ def perform(t: Row, app: App, text: str, title: str) -> None:
     app.ax("action", f"path={node['path']}", action_name(node, title) or title)
 
 
+def bare(key: str) -> str:
+    """A reaction key without variation selectors: m.reaction's schema asks for U+FE0F after a code point that allows it
+    ("👍" goes out as "👍\ufe0f"), and clients group keys that differ only in it as one reaction."""
+    return key.replace("\ufe0f", "").replace("\ufe0e", "")
+
+
 def own_reaction(reader: matrix.User, room: str, sender: str, target: str, key: str) -> List[Dict[str, Any]]:
     return sent_by(reader, room, sender, "m.reaction",
                    lambda e: e.get("content", {}).get("m.relates_to", {}).get("event_id") == target
-                   and e.get("content", {}).get("m.relates_to", {}).get("key") == key)
+                   and bare(e.get("content", {}).get("m.relates_to", {}).get("key", "")) == bare(key))
 
 
 def redacted(reader: matrix.User, room: str, event_id: str) -> bool:
@@ -384,7 +390,10 @@ def b5(t: Row) -> None:
     parts.run("react from the picker", react)
 
     def pill(key: str) -> Optional[Dict[str, Any]]:
-        return next((n for n in app.tree() if n["role"] == "AXButton" and n.get("description", "").startswith(key)
+        # A pill reads "<emoji> <count>" with the emoji in Unicode isolation marks (U+2068, U+2069), which VoiceOver
+        # does not speak, and with or without U+FE0F as its key was sent.
+        return next((n for n in app.tree() if n["role"] == "AXButton"
+                     and bare(n.get("description", "").replace("\u2068", "").replace("\u2069", "")).startswith(bare(key))
                      and "AXPress" in n.get("actions", [])), None)
 
     def react_by_pill() -> str:
