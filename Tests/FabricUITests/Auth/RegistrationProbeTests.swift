@@ -8,10 +8,10 @@ import Testing
 @testable import FabricUI
 
 /// The registration probe of the sign-in sheet's methods page (DESIGN 3.22.5, route 3 of Create Account…): sent only
-/// where the legacy form is the page's way to create an account, beside the reset probe and under the same probe rule
-/// (waited for in step 1, bounded to 5 s, retried after 5, 15 and 45 s or the server's delay, given up after three,
-/// kept for the server once definitive), and the one "Checking with example.org…" line when both probes wait. Time is
-/// the test's `ManualTimeSource`, whose sleepers each test reads and advances past, as `ResetProbeTests` does.
+/// where the legacy form is the page's way to create an account, under the probe rule (waited for in step 1, bounded
+/// to 5 s, retried after 5, 15 and 45 s or the server's delay, given up after three, kept for the server once
+/// definitive), with its "Checking with example.org…" line under Create Account…. Time is the test's
+/// `ManualTimeSource`, whose sleepers each test reads and advances past.
 @MainActor
 struct RegistrationProbeTests {
     /// The account the scripted completion would create.
@@ -21,25 +21,23 @@ struct RegistrationProbeTests {
     /// The flows an open registration lists.
     nonisolated private static let openFlows = RegistrationOffer(flows: [UIAFlow(stages: [.registrationToken]), UIAFlow(stages: [.dummy])])
 
-    /// A sheet over a backend whose discovery finds `profile` and whose probes answer through `reset` and
+    /// A sheet over a backend whose discovery finds `profile` and whose registration probe answers through
     /// `registration`, timed on `time`.
     private static func sheet(
         profile: HomeserverProfile, time: ManualTimeSource,
-        reset: @escaping @Sendable (OfflineBehavior) async -> ResetProbeAnswer = { _ in .notOffered },
         registration: @escaping @Sendable (OfflineBehavior) async -> RegistrationProbeAnswer
     ) -> RegistrationProbeHarness {
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .ready(profile) }
-        script.resetProbe = reset
         script.registrationProbe = registration
         let backend = ScriptedSignInBackend(script)
         let model = SignInModel(backend: backend, accounts: ScriptedAccountCompletion(.success(account)), deviceName: nil, time: time.timeSource)
         return RegistrationProbeHarness(model: model, backend: backend)
     }
 
-    /// The methods page of the password server with no reset and the registration as `answer` left it.
+    /// The methods page of the password server with the registration as `answer` left it.
     nonisolated private static func page(_ answer: RegistrationProbeAnswer, gaveUp: Bool = false) -> SignInOptions {
-        SignInOptions(passwordServer).applying(.notOffered, gaveUp: false).applying(registration: answer, gaveUp: gaveUp)
+        SignInOptions(passwordServer).applying(registration: answer, gaveUp: gaveUp)
     }
 
     /// How far each sleep parked on `time`'s continuous clock lies ahead, shortest first.
@@ -115,9 +113,9 @@ struct RegistrationProbeTests {
         #expect(Self.page(.offered(Self.openFlows)).controls == [.passwordFields, .legacyRegistration])
     }
 
-    /// Step 1 keeps "Looking up…" until both probes answered, so the page is drawn once and complete: with the reset
-    /// probe answered and the registration probe still out, the sheet is still discovering.
-    @Test func stepOneWaitsForTheRegistrationProbeBesideTheResetProbe() async throws {
+    /// Step 1 keeps "Looking up…" until the registration probe answered, so the page is drawn once and complete; the
+    /// look-up and that probe are all the page sends, never a password change.
+    @Test func stepOneWaitsForTheRegistrationProbeAndSendsNothingElse() async throws {
         // Arrange
         let time = ManualTimeSource()
         let answer = EventLatch()
@@ -132,7 +130,6 @@ struct RegistrationProbeTests {
         // Act
         model.submitServer("example.org")
         _ = await arrived.wait()
-        await model.awaitArrival({ await harness.backend.untilCalls(2) }, "the reset probe")
         await time.settle()
         let waiting = model.state
         answer.open()
@@ -140,7 +137,8 @@ struct RegistrationProbeTests {
 
         // Assert
         #expect(waiting == .discovering)
-        #expect(harness.backend.calls == [.discover(.serverName(try ServerName("example.org"))), .resetProbe(.failImmediately)])
+        #expect(harness.backend.calls == [.discover(.serverName(try ServerName("example.org")))])
+        #expect(harness.backend.registrationProbes == [.failImmediately])
         #expect(model.state == .choosing(Self.page(.offered(Self.openFlows)), nil))
     }
 
@@ -173,6 +171,7 @@ struct RegistrationProbeTests {
         // Arrange
         let time = ManualTimeSource()
         let never = EventLatch()
+        let arrived = EventLatch()
         let answers = Mutex(0)
         let harness = Self.sheet(profile: Self.passwordServer, time: time) { _ in
             let number = answers.withLock { count in
@@ -180,6 +179,7 @@ struct RegistrationProbeTests {
                 return count
             }
             guard number > 1 else {
+                arrived.open()
                 _ = await never.wait()
                 return .offered(Self.openFlows)
             }
@@ -187,7 +187,7 @@ struct RegistrationProbeTests {
         }
         let model = harness.model
         model.submitServer("example.org")
-        await model.awaitArrival({ await harness.backend.untilCalls(2) }, "the reset probe beside it")
+        _ = await arrived.wait()
         await time.settle()
         let limit = Self.pending(on: time)
 
@@ -246,33 +246,24 @@ struct RegistrationProbeTests {
         #expect(harness.backend.registrationProbes.count == 2)
     }
 
-    /// When both probes wait, checking or given up, the page has one line, under Create Account…: "Checking with
-    /// example.org…" while either still checks, the weather line once both gave up; otherwise the waiting or given-up
-    /// probe has its own line under its own link, and an answered probe has none.
-    @Test func bothProbesWaitingShareOneCheckingLineUnderCreateAccount() {
+    /// Only a registration probe that waits or gave up has a line under Create Account…, and Forgot Password? never
+    /// waits: it is offered from the start wherever the password method is.
+    @Test func onlyAWaitingRegistrationProbeDrawsALine() {
         // Arrange
         let base = SignInOptions(Self.passwordServer)
-        let temporaryReset = ResetProbeAnswer.temporary(.unavailable)
-        let temporaryRegistration = RegistrationProbeAnswer.temporary(.unavailable)
+        let temporary = RegistrationProbeAnswer.temporary(.unavailable)
 
         // Act
-        let bothWaiting = base.applying(temporaryReset, gaveUp: false).applying(registration: temporaryRegistration, gaveUp: false)
-        let resetWaiting = base.applying(temporaryReset, gaveUp: false).applying(registration: .offered(Self.openFlows), gaveUp: false)
-        let registrationWaiting = base.applying(.offered(.email), gaveUp: false).applying(registration: temporaryRegistration, gaveUp: false)
-        let resetGaveUp = base.applying(temporaryReset, gaveUp: true).applying(registration: temporaryRegistration, gaveUp: false)
-        let bothGaveUp = base.applying(temporaryReset, gaveUp: true).applying(registration: temporaryRegistration, gaveUp: true)
-        let onlyResetGaveUp = base.applying(temporaryReset, gaveUp: true).applying(registration: .notOffered, gaveUp: false)
-        let bothAnswered = base.applying(.notOffered, gaveUp: false).applying(registration: .notOffered, gaveUp: false)
+        let waiting = base.applying(registration: temporary, gaveUp: false)
+        let gaveUp = base.applying(registration: temporary, gaveUp: true)
+        let answered = [base.applying(registration: .offered(Self.openFlows), gaveUp: false), base.applying(registration: .notOffered, gaveUp: false)]
 
         // Assert
-        #expect(base.probeLines == ProbeLines(underForgotPassword: nil, underCreateAccount: .checking))
-        #expect(bothWaiting.probeLines == ProbeLines(underForgotPassword: nil, underCreateAccount: .checking))
-        #expect(resetWaiting.probeLines == ProbeLines(underForgotPassword: .checking, underCreateAccount: nil))
-        #expect(registrationWaiting.probeLines == ProbeLines(underForgotPassword: nil, underCreateAccount: .checking))
-        #expect(resetGaveUp.probeLines == ProbeLines(underForgotPassword: nil, underCreateAccount: .checking))
-        #expect(bothGaveUp.probeLines == ProbeLines(underForgotPassword: nil, underCreateAccount: .didNotAnswer))
-        #expect(onlyResetGaveUp.probeLines == ProbeLines(underForgotPassword: .didNotAnswer, underCreateAccount: nil))
-        #expect(bothAnswered.probeLines == ProbeLines(underForgotPassword: nil, underCreateAccount: nil))
+        #expect(base.registrationProbeLine == .checking)
+        #expect(waiting.registrationProbeLine == .checking)
+        #expect(gaveUp.registrationProbeLine == .didNotAnswer)
+        #expect(answered.map(\.registrationProbeLine) == [nil, nil])
+        #expect(([base, waiting, gaveUp] + answered).allSatisfy { $0.passwordReset.offer?.media == .emailAndPhone })
     }
 }
 

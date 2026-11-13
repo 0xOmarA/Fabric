@@ -251,6 +251,14 @@ package protocol DestinationNavigating: AnyObject {
 package protocol ApplicationActivating: AnyObject {
     /// Activates the app; when macOS refuses, asks for the user's attention instead.
     func activateForDestination()
+    /// Asks AppKit to quit the app as its Quit menu item does (a request to quit Fabric the headless role passed on,
+    /// `quitRequested`).
+    func requestQuit()
+}
+
+extension ApplicationActivating {
+    /// Ignores the request: a double that never quits.
+    package func requestQuit() {}
 }
 
 /// The `activation_request` rows as the UI reads them.

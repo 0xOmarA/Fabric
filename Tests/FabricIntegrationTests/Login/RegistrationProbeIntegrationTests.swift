@@ -14,8 +14,8 @@ import Testing
 /// stage: registration is open. The proxy plays the closed and the unavailable server.
 ///
 /// Every wait is on the sheet's own state changes or the proxy's parked requests (docs/TESTING.md 2, "Waiting"); the
-/// sheet measures the probes' 5 s on a manual clock that never moves, so the page waits for the probes' real answers
-/// however slowly tuwunel gives them.
+/// sheet measures the probe's 5 s on a manual clock that never moves, so the page waits for the probe's real answer
+/// however slowly tuwunel gives it.
 @Suite
 @MainActor
 struct RegistrationProbeIntegrationTests {
@@ -98,19 +98,19 @@ struct RegistrationProbeIntegrationTests {
             let page = try #require(Self.options(of: model))
             #expect(page.registration == .notOffered)
             #expect(!page.controls.contains(.legacyRegistration))
-            #expect(page.probeLines == ProbeLines(underForgotPassword: nil, underCreateAccount: nil))
+            #expect(page.registrationProbeLine == nil)
             #expect(model.state == methods)
         }
     }
 
-    /// When the server answers both probes with a 503, the page is drawn with both links waiting and one "Checking with
-    /// example.org…" line under Create Account…, and the form cannot be handed over yet.
-    @Test func unavailableServerShowsOneCheckingLineForBothProbes() async throws {
+    /// When the server answers the registration probe with a 503, the page is drawn with Create Account… waiting and
+    /// "Checking with example.org…" under it, the form cannot be handed over yet, and Forgot Password? is offered all
+    /// the same, since it waits for no answer.
+    @Test func unavailableServerShowsACheckingLineUnderCreateAccount() async throws {
         try await LoginEnvironment.with { @MainActor env in
             // Arrange
             let unavailable = ReplacementResponse(status: 503, body: .json(["errcode": "M_UNKNOWN", "error": "Try later"]))
             try await env.proxy.addRule(.exactPath(Self.register, method: .post), .replace(unavailable, forward: .never))
-            try await env.proxy.addRule(.exactPath("/_matrix/client/v3/account/password", method: .post), .replace(unavailable, forward: .never))
             let model = await Self.open(env)
             let methods = model.state
 
@@ -121,8 +121,8 @@ struct RegistrationProbeIntegrationTests {
             let page = try #require(Self.options(of: model))
             let probes = try await env.proxy.finishedLog { $0.method == "POST" && $0.path == Self.register }
             #expect(page.registration == .checking)
-            #expect(page.passwordReset == .checking)
-            #expect(page.probeLines == ProbeLines(underForgotPassword: nil, underCreateAccount: .checking))
+            #expect(page.passwordReset.offer?.media == .emailAndPhone)
+            #expect(page.registrationProbeLine == .checking)
             #expect(page.controls.contains(.legacyRegistration))
             #expect(model.state == methods)
             #expect(probes.map(\.status) == [503])

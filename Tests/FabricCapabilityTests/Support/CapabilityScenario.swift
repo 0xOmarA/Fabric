@@ -101,6 +101,14 @@ final class CapabilityScenario {
         return app
     }
 
+    /// Launches the app as it ships on `mac` (a Mac of its own by default) whose system browser sheet is `sheet`, which the
+    /// test ends as the person in it would (`TestSheet`).
+    func launchApp(on mac: CapabilityMac? = nil, sheet: TestSheet) async throws -> CapabilityApp {
+        let app = try await CapabilityApp.launch(on: server, mac: mac, browser: sheet)
+        apps.append(app)
+        return app
+    }
+
     /// Launches the app as it ships on a Mac of its own whose launchd starts the agent as it ships when the app
     /// registers it (`CapabilityMac(withAgent:)`, `CapabilityAgent`), and settles until the agent runs and its
     /// composition has started agent access's listener, which production does once agent access is composed (a

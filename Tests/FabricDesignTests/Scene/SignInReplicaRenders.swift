@@ -81,7 +81,7 @@ struct SignInReplicaRenders {
                 identityProviders: [
                     IdentityProvider(id: "google", name: UserText("Google"), icon: google), IdentityProvider(id: "apple", name: UserText("Apple"), icon: apple),
                 ]),
-        ]).applying(.offered(.email), gaveUp: false).applying(registration: .notOffered, gaveUp: false)
+        ]).applying(registration: .notOffered, gaveUp: false)
             .applying(picture: ProviderPictures.picture(.google), of: google).applying(picture: ProviderPictures.picture(.apple), of: apple)
         var context = SetupContext(serverName: "example.org", values: [.server: "@noor:example.org"])
         context.enteredUser = "@noor:example.org"

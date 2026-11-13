@@ -99,8 +99,7 @@ package final class PasswordResetModel: StateModel<PasswordResetState> {
         tasks.count
     }
 
-    /// The media the server resets by (the probe's answer, decision 15's gating fact): the page asks only for
-    /// these, and a request by another medium is never sent.
+    /// The media the page asks for (`ResetMedia`): a request by another medium is never sent.
     package var media: ResetMedia {
         offer.media
     }

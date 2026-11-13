@@ -470,21 +470,52 @@ def parallel_identity(instance: "Instance") -> str:
     return f"{PARALLEL_PREFIX}{instance.number}"
 
 
-def build_bundles(skip_build: bool, instance: "Instance") -> Dict[str, Path]:
-    """The gui-suite bundle of this folder (authorised identity) and its copy under the instance's own identity."""
-    output = WORK / "bundle"
-    notifying = output / "Fabric.app"
-    if not skip_build or not notifying.exists():
-        queue([str(REPO / "scripts" / "bundle.sh"), "assemble", "--suite", "gui", "--configuration", "debug",
-               "--scratch-path", str(REPO / ".build" / "b"), "--output", str(output)], "acceptance-bundle")
-    if plist_value(notifying, "FabricTestSuite") != SUITE:
-        raise SetupError(f"{notifying} was not assembled with --suite {SUITE}; refusing it")
-    build_id = plist_value(notifying, "FabricBuildID")
-    identity = parallel_identity(instance)
-    parallel = WORK / f"bundle-{identity}" / "Fabric.app"
-    if not parallel.exists() or plist_value(parallel, "FabricBuildID") != build_id:
-        derive_identity(notifying, parallel, identity)
-    return {NOTIFYING: notifying, identity: parallel}
+CONFIGURATIONS = ("debug", "release")
+# The identifier the shared gui-suite bundle is assembled under: never the authorised one, so the bundle every copy is
+# made from can never register the owner's login item, data folder or notification settings if something starts it.
+SHARED = f"{PARALLEL_PREFIX}shared"
+
+
+def shared_identity_plist() -> Path:
+    """Packaging/Identity.plist with the development bundle identifier replaced by `SHARED`, for `bundle.sh
+    --identity-plist`: the build still compiles the development channel, signs with the same identity and keeps the
+    display name, but the assembled bundle and its agent plist name `SHARED`."""
+    with open(REPO / "Packaging" / "Identity.plist", "rb") as handle:
+        values = plistlib.load(handle)
+    values["Bundles"]["development"]["BundleIdentifier"] = SHARED
+    WORK.mkdir(parents=True, exist_ok=True)
+    path = WORK / "shared-identity.plist"
+    with open(path, "wb") as handle:
+        plistlib.dump(values, handle, fmt=plistlib.FMT_XML)
+    return path
+
+
+def build_bundles(skip_build: bool, instance: "Instance", configuration: str = "debug",
+                  notifying: bool = True) -> Dict[str, Path]:
+    """The gui-suite bundle of this folder, assembled under `SHARED`, its copy under the instance's own identity and,
+    when `notifying`, its copy under the authorised identity (made only for a run that has a notification row).
+    `configuration` is the SwiftPM configuration; a release build keeps its own folders beside the debug one's."""
+    if configuration not in CONFIGURATIONS:
+        raise SetupError(f"configuration must be one of {', '.join(CONFIGURATIONS)}, not {configuration!r}")
+    suffix = "" if configuration == "debug" else f"-{configuration}"
+    output = WORK / f"bundle{suffix}"
+    shared = output / "Fabric.app"
+    if not skip_build or not shared.exists():
+        queue([str(REPO / "scripts" / "bundle.sh"), "assemble", "--suite", "gui", "--configuration", configuration,
+               "--identity-plist", str(shared_identity_plist()), "--scratch-path", str(REPO / ".build" / "b"),
+               "--output", str(output)], f"acceptance-bundle{suffix}")
+    if plist_value(shared, "FabricTestSuite") != SUITE:
+        raise SetupError(f"{shared} was not assembled with --suite {SUITE}; refusing it")
+    if plist_value(shared, "CFBundleIdentifier") != SHARED:
+        raise SetupError(f"{shared} is not under {SHARED}; assemble it again without --no-build")
+    build_id = plist_value(shared, "FabricBuildID")
+    bundles: Dict[str, Path] = {}
+    for identity in [parallel_identity(instance)] + ([NOTIFYING] if notifying else []):
+        copy = WORK / f"bundle{suffix}-{identity}" / "Fabric.app"
+        if not copy.exists() or plist_value(copy, "FabricBuildID") != build_id:
+            derive_identity(shared, copy, identity)
+        bundles[identity] = copy
+    return bundles
 
 
 def plist_value(app: Path, key: str) -> Any:
@@ -608,6 +639,7 @@ class App:
         # The in-app backend's socket of a process the row launched (`FABRIC_SUITE_DRIVER`); None for a process another
         # program started, such as a browser sheet, which only the outside backend drives.
         self.socket = socket
+        self.asked: Optional[str] = None
 
     def in_app(self, command: str) -> bool:
         """Whether `command` goes to the in-app backend: the row runs on it, this process has its socket, and the
@@ -749,8 +781,8 @@ class App:
 
     def quit(self, timeout: float = 20) -> float:
         """Quits through the app's own Quit menu item; returns the seconds until the process ended. When the app first
-        asks whether to quit although it cannot notify while closed (always on the identity without notification
-        permission), the step answers Quit Anyway and quotes the app's reason in the evidence."""
+        asks whether to quit (it may when quitting would stop notifications that arrive while it is open), the step
+        answers Quit Anyway, keeps the app's words in `asked` and quotes them in the evidence."""
         started = time.monotonic()
         name = plist_value(self.row.bundle, "CFBundleName")
         self.menu(f"{name}/Quit {name}")
@@ -763,7 +795,8 @@ class App:
                 words = [n["value"] for n in tree if n["path"].startswith(sheet + "/") and n["role"] == "AXStaticText"
                          and n.get("value")]
                 self.press("role=AXButton;exact=Quit Anyway")
-                self.row.note(f"Quit first asked: \u201c{' '.join(words)}\u201d; answered Quit Anyway")
+                self.asked = ' '.join(words)
+                self.row.note(f"Quit first asked: \u201c{self.asked}\u201d; answered Quit Anyway")
                 answered = True
             if time.monotonic() > deadline:
                 raise Fail(f"the app process to end after Quit did not happen within {timeout:g} s")
@@ -923,6 +956,19 @@ class Row:
             problems.append("the keychain run or the agent's launchd label is not the instance's")
         if problems:
             raise SetupError("refusing to launch: " + "; ".join(problems))
+
+    def quit_event(self, pid: int, logout: bool = False) -> None:
+        """Sends `pid` the quit Apple event, with loginwindow's log-out reason when `logout`, as the system does at log
+        out and a script's `tell application id … to quit` does; refuses to set up when macOS would ask the person at the
+        Mac for consent first (`axdrive quit-event` sends nothing then)."""
+        if not valid_pid(pid):
+            raise SignalRefused(f"refusing to send a quit event to pid {pid!r}")
+        result = run([str(AXDRIVE), "quit-event", str(pid)] + (["logout"] if logout else []), check=False)
+        if result.returncode == 5:
+            raise SetupError(f"sending a quit event to Fabric would ask for Automation consent ({result.stdout.strip()}); "
+                             "nothing was sent or prompted")
+        if result.returncode != 0:
+            raise Fail(f"axdrive quit-event {pid}: {result.stderr.strip()}")
 
     def onscreen_windows(self, pid: int) -> int:
         """How many of `pid`'s windows show at the normal level: from the window server, or on the in-app backend from
