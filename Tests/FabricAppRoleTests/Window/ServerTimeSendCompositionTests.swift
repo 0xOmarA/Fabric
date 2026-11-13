@@ -34,6 +34,8 @@ struct ServerTimeSendCompositionTests {
     nonisolated static let plaintextSend = "/_matrix/client/v3/rooms/%21room0%3Afabric.test/send/m.room.message/"
     /// Where the identity gate's rollback marker is read and written, as the request path carries it.
     nonisolated static let markerPrefix = "/_matrix/client/v3/user/%40me%3Afabric.test/account_data/app.fabric.rollback_marker."
+    /// The owner's key upload, the first answer of a launch.
+    nonisolated static let keyUpload = "/_matrix/client/v3/keys/upload"
     /// One day.
     nonisolated static let day = Duration.seconds(86_400)
 
@@ -90,53 +92,119 @@ struct ServerTimeSendCompositionTests {
         // Assert
         #expect(left, "no encrypted send left; the item is \(String(describing: phase)), parked: \(parked), seen: \(seen), waits: \(open.scene.time.report)")
         #expect(plaintext.isEmpty)
-        #expect(phase == .sent(try EventId("$sent:fabric.test")))
+        #expect(phase == .sent(try EventId(Self.eventId(of: Self.encryptedSend + send.transaction.rawValue))))
     }
 
+    /// While the Mac's clock stands in, a session's age is counted from its creation in this run: a second send within
+    /// the room's one-hour period (the shortest a room may set) reuses the first one's session, and a send after the period has passed on the Mac's
+    /// continuous clock gets a new one (spec `rotation_period_ms`; EI 1.19, E9).
+    @Test(arguments: [Header.missing, .dayBehind])
+    func sessionRotatesAfterTheRoomsPeriodWhicheverClockTellsTheTime(_ header: Header) async throws {
+        // Arrange
+        let open = try await Self.launch(header, rotationMilliseconds: 3_600_000)
+        _ = try await Self.send("first", in: open, expecting: 1)
+        _ = try await Self.send("second", in: open, expecting: 2)
+
+        // Act
+        await open.scene.time.advance(by: .seconds(3_601))
+        let third = try await Self.send("third", in: open, expecting: 3)
+        let sessions = Self.sessions(in: open)
+        await open.close()
+
+        // Assert
+        #expect(third)
+        #expect(sessions.count == 3)
+        #expect(sessions.count == 3 && sessions[0] == sessions[1])
+        #expect(sessions.count == 3 && sessions[2] != sessions[1], "sessions \(sessions)")
+    }
+
+    /// The requests the scene's server answers and their `Date` is shaped on.
+    nonisolated static let patterns: [RequestPattern] = [
+        RequestPattern(.get, pathPrefix: markerPrefix), RequestPattern(.put, pathPrefix: markerPrefix),
+        RequestPattern(.post, keyUpload), RequestPattern(.put, pathPrefix: "/_matrix/client/v3/sendToDevice/"),
+        RequestPattern(.post, "/_matrix/client/v3/keys/query"), RequestPattern(.post, "/_matrix/client/v3/keys/claim"),
+        RequestPattern(.put, pathPrefix: encryptedSend), RequestPattern(.get, "/_matrix/client/v3/room_keys/version"),
+        RequestPattern(.get, "/_matrix/client/v1/auth_metadata"),
+    ]
+
     /// The window over an encrypted room the account shares with Alice, whose device its store knows, every answer's
-    /// `Date` shaped as `header` says, launched and owned, the key upload answered.
-    static func launch(_ header: Header) async throws -> OpenWindow {
+    /// `Date` shaped as `header` says, launched and owned, the key upload answered. The room rotates its session after
+    /// `rotationMilliseconds` when given, after the spec's week otherwise.
+    static func launch(_ header: Header, rotationMilliseconds: Int? = nil) async throws -> OpenWindow {
         let alice = try await AliceDevice.make()
         let scene = try AppScene(wire: .homeserver)
         let account = try await scene.signIn()
-        try await scene.join([SceneRoom(room: room, name: "Room 0", state: [ServerSearchListingCompositionTests.encryption])], in: account.key)
+        let encryption = rotationMilliseconds.map {
+            SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2","rotation_period_ms":\#($0)}"#)
+        } ?? ServerSearchListingCompositionTests.encryption
+        try await scene.join([SceneRoom(room: room, name: "Room 0", state: [encryption])], in: account.key)
         try await alice.know(in: scene, account: account.key)
         let server = scene.server
         let markers = MarkerRoute()
-        for method in [HTTPMethod.get, .put] {
-            let pattern = RequestPattern(method, pathPrefix: Self.markerPrefix)
-            header.shapings.later.forEach { server.shape(pattern, $0) }
+        for pattern in patterns.prefix(2) {
             server.addRoute(MemoryRoute("test.rollbackMarker", serving: pattern) { request, _ in markers.respond(to: request) })
         }
-        let upload = RequestPattern(.post, WindowGuestScene.keyUpload)
-        let later: [(RequestPattern, ServerOutcome)] = [
-            (RequestPattern(.put, pathPrefix: "/_matrix/client/v3/sendToDevice/"), .response(.ok([:]))),
-            (RequestPattern(.post, "/_matrix/client/v3/keys/query"), .response(.ok(alice.queryAnswer))),
-            (RequestPattern(.post, "/_matrix/client/v3/keys/claim"), .response(.ok(["one_time_keys": [:], "failures": [:]]))),
-            (RequestPattern(.put, pathPrefix: encryptedSend), .response(.ok(["event_id": "$sent:fabric.test"]))),
-            (
-                RequestPattern(.get, "/_matrix/client/v3/room_keys/version"),
-                .response(.matrixError(status: 404, errcode: "M_NOT_FOUND", message: "No current backup version"))
-            ),
-            (
-                RequestPattern(.get, "/_matrix/client/v1/auth_metadata"),
-                .response(.matrixError(status: 404, errcode: "M_UNRECOGNIZED", message: "Unrecognized request"))
-            ),
+        server.addRoute(
+            MemoryRoute("test.send", serving: RequestPattern(.put, pathPrefix: encryptedSend)) { request, _ in
+                .answer(.response(.ok(["event_id": .string(Self.eventId(of: request.path))])))
+            })
+        let outcomes: [ServerOutcome] = [
+            .response(.ok(["one_time_key_counts": ["signed_curve25519": 50]])), .response(.ok([:])), .response(.ok(alice.queryAnswer)),
+            .response(.ok(["one_time_keys": [:], "failures": [:]])),
+            .response(.matrixError(status: 404, errcode: "M_NOT_FOUND", message: "No current backup version")),
+            .response(.matrixError(status: 404, errcode: "M_UNRECOGNIZED", message: "Unrecognized request")),
         ]
-        header.shapings.first.forEach { server.shape(upload, $0) }
-        server.answerAlways(upload, with: .response(.ok(["one_time_key_counts": ["signed_curve25519": 50]])))
-        for (pattern, outcome) in later {
-            header.shapings.later.forEach { server.shape(pattern, $0) }
+        for (pattern, outcome) in zip(patterns.dropFirst(2).filter({ $0 != RequestPattern(.put, pathPrefix: encryptedSend) }), outcomes) {
             server.answerAlways(pattern, with: outcome)
         }
+        for pattern in patterns {
+            let shapings = pattern == RequestPattern(.post, keyUpload) ? header.shapings.first : header.shapings.later
+            shapings.forEach { server.shape(pattern, $0) }
+        }
+        let open = await start(scene, account: account)
+        let upload = RequestPattern(.post, keyUpload)
+        await scene.settle { !server.exchanges(matching: upload).contains { $0.disposition == .parked } && !server.exchanges(matching: upload).isEmpty }
+        return open
+    }
+
+    /// The window of `account` launched on `scene` and owned.
+    static func start(_ scene: AppScene, account: RegisteredAccount) async -> OpenWindow {
         let composition = scene.composition()
         let run = scene.launch(composition)
         await scene.runUntilFirstFrame()
         await scene.milestones.waitFor("runtimeStarted")
         let open = OpenWindow(scene: scene, composition: composition, run: run, account: account, rooms: [room])
         await open.waitUntilOwned()
-        await scene.settle { !server.exchanges(matching: upload).contains { $0.disposition == .parked } && !server.exchanges(matching: upload).isEmpty }
         return open
+    }
+
+    /// Submits a text message as the composer does and reports whether the server then received `count` messages
+    /// encrypted.
+    static func send(_ body: String, in open: OpenWindow, expecting count: Int) async throws -> Bool {
+        let send = SendRoomEventCommand(
+            room: room, transaction: .generate(), eventType: try EventType("m.room.message"),
+            content: JSONObject(members: [JSONObject.Member(key: "msgtype", value: "m.text"), JSONObject.Member(key: "body", value: .string(body))]))
+        _ = try await open.session.surface.sends.submit(send, origin: .ui)
+        return await advanceUntil(open) { sessions(in: open).count >= count }
+    }
+
+    /// The event ID the server gives the send at `path`: one per transaction, as a server gives it.
+    nonisolated static func eventId(of path: String) -> String {
+        "$" + (path.split(separator: "/").last.map(String.init) ?? "none") + ":fabric.test"
+    }
+
+    /// The `session_id` of each message the server received encrypted, one per transaction (a retry of a send is the
+    /// same message), in arrival order.
+    static func sessions(in open: OpenWindow) -> [String] {
+        var seen: Set<String> = []
+        return open.scene.server.exchanges(matching: RequestPattern(.put, pathPrefix: encryptedSend)).compactMap { exchange in
+            guard seen.insert(exchange.request.path).inserted, case .bytes(let bytes) = exchange.request.body,
+                let root = try? JSONDocument.parse(bytes).root
+            else {
+                return nil
+            }
+            return try? root.decode(String.self, at: "session_id")
+        }
     }
 
     /// Whether `done` holds once the window is at rest, moving the clock a second at a time (the waits' rechecks) for at
