@@ -4,14 +4,18 @@ import Testing
 
 /// The settings scan of the owner's build check (`scripts/preview/test_settings.py`, over `scripts/preview/settings.py`):
 /// every environment variable and argument named in the modules the app is built from is found in the code, not in a
-/// list, and classified as read only behind the suite gates, passed on to a child, or read in every build for a stated
-/// reason; a new setting read anywhere else fails the scan by name, a reader that stops returning the production options
+/// list, and classified as read only behind the suite gates (a function every caller of which, or a switch branch every
+/// case of which is built, on the suite path), passed on to a child (a list of them over several lines included), or
+/// read in every build for a stated reason; a new setting read anywhere else fails the scan by name, a reader that stops returning the production options
 /// first fails it, and the real sources hold no unclassified setting. Every check named here must run and pass.
 @Suite(.scratchDirectory)
 struct PreviewSettingsScanTests {
     /// The checks that must run and pass, by name.
     static let checks = [
+        "test_a_branch_of_a_case_built_only_on_the_suite_path_is_on_it",
+        "test_a_case_also_built_outside_the_suite_path_does_not_gate_its_branch",
         "test_a_helper_also_called_outside_the_suite_path_is_not_gated",
+        "test_a_list_of_passed_on_settings_over_several_lines_is_no_read",
         "test_a_message_naming_a_setting_and_a_comment_are_not_reads",
         "test_a_new_setting_read_outside_the_suite_path_fails_by_name",
         "test_a_reader_that_no_longer_returns_the_production_options_first_is_refused",
