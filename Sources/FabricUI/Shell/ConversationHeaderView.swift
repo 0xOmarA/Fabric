@@ -357,7 +357,8 @@ package final class ConversationHeaderView: NSView {
     package var onMembers: () -> Void = {}
     /// The call segment's press: places a voice call, answers, or shows the call window, by the button's state.
     package var onCall: () -> Void = {}
-    /// A tab was chosen.
+    /// A tab was chosen, or the selection went back to Messages because another conversation is shown: the window shows
+    /// the tab's content in place of the message list (3.7.3).
     package var onTab: (HeaderTab) -> Void = { _ in }
 
     /// Gives each tab its selection for VoiceOver as soon as the selection changes, before the next layout draws it.
@@ -579,8 +580,9 @@ package final class ConversationHeaderView: NSView {
     package func show(_ content: ConversationHeaderContent) {
         let previous = self.content
         self.content = content
-        if previous?.conversation != content.conversation || content.tabs == .messagesOnly {
+        if (previous?.conversation != content.conversation || content.tabs == .messagesOnly), selectedTab != .messages {
             selectedTab = .messages
+            onTab(.messages)
         }
         name.stringValue = content.name
         topic.stringValue = content.topic.map(Self.oneLine) ?? ""
@@ -1111,7 +1113,7 @@ package final class ConversationHeaderView: NSView {
         onMembers()
     }
 
-    /// A tab was clicked: it becomes the selected tab (its content is W14.6's and W14.8's).
+    /// A tab was clicked: it becomes the selected tab, and the window shows its content (`onTab`).
     @objc private func tabClicked(_ sender: NSButton) {
         guard let index = tabs.firstIndex(of: sender) else {
             return

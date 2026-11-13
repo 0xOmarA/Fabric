@@ -1,0 +1,157 @@
+import AppKit
+import FabricAppRole
+import FabricCore
+import FabricPresentation
+import FabricStrings
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Testing
+
+/// The conversation header's tabs in the production window (DESIGN.md 3.7.3, C35, C54's Threads list): the header's
+/// Threads tab, pressed through Accessibility as VoiceOver and the acceptance driver press it, and View › Threads, found
+/// in the window's own menu bar and sent along the responder chain, both replace the message list with the room's
+/// threads; Messages brings the transcript back with its rows and the composer's draft; another conversation shows its
+/// Messages tab; a row of the list opens the thread card beside it. Nothing is built by hand: the list is the one the
+/// window builds over the account's store and its server thread list.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct HeaderTabsCompositionTests {
+    /// Pressing the header's Threads tab through Accessibility shows the room's threads in the conversation card in place
+    /// of the transcript and the composer, the right card staying closed; the covered transcript reports no row to the
+    /// attention publisher. Pressing Messages brings back the same transcript, its rows and the draft typed before.
+    @Test func threadsTabReplacesTheMessagesAndMessagesBringsThemBack() async throws {
+        // Arrange
+        let open = try await ThreadCardCompositionTests.launch()
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
+        let composer = try #require(window.pane.composer)
+        composer.textView.string = "half a thought"
+        let rowsBefore = window.timeline.displayed.map(\.id)
+        let threadsTab = try #require(window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabThreads() })
+        let messagesTab = try #require(window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabMessages() })
+
+        // Act
+        _ = threadsTab.accessibilityPerformPress()
+        await open.scene.settle { window.threadsTab?.displayed.contains { $0.id == ThreadCardCompositionTests.root } == true }
+        let list = window.threadsTab
+        let listInCard = list.map { $0.view.isDescendant(of: window.conversationCard.view) && !$0.view.isHiddenOrHasHiddenAncestor } ?? false
+        let transcriptHidden = window.timeline.view.isHiddenOrHasHiddenAncestor
+        let composerHidden = window.pane.composerSurface.isHiddenOrHasHiddenAncestor
+        let rightCard = window.split.isRightCardShown
+        await open.scene.settle { Self.conversationTimeline(of: window) == TimelineView.none }
+        let reportedUnderThreads = Self.conversationTimeline(of: window)
+        _ = messagesTab.accessibilityPerformPress()
+        await open.scene.settle { window.pane.tabContent == nil }
+        let transcriptBack = !window.timeline.view.isHiddenOrHasHiddenAncestor && !window.pane.composerSurface.isHiddenOrHasHiddenAncestor
+        let rowsAfter = window.timeline.displayed.map(\.id)
+        let draft = window.pane.composer?.textView.string
+        let tabAfter = window.shownTab
+        await open.close()
+
+        // Assert
+        #expect(listInCard)
+        #expect(list?.model?.room == open.rooms[0])
+        #expect(transcriptHidden)
+        #expect(composerHidden)
+        #expect(!rightCard)
+        #expect(reportedUnderThreads == TimelineView.none)
+        #expect(transcriptBack)
+        #expect(rowsAfter == rowsBefore)
+        #expect(draft == "half a thought")
+        #expect(tabAfter == .messages)
+    }
+
+    /// View › Threads is in the window's View menu, enabled with a joined room shown, reaches the window's menu router
+    /// from the transcript, and chooses the header's Threads tab: the header selects it and the list shows.
+    @Test func viewThreadsMenuItemChoosesTheThreadsTab() async throws {
+        // Arrange
+        let open = try await ThreadCardCompositionTests.launch()
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
+        let nswindow = try #require(window.window)
+        nswindow.makeFirstResponder(window.timeline.table)
+        let sweep = MenuSweep(window: window)
+        let entry = sweep.entries(from: nswindow.firstResponder).first { $0.path == "\(L10n.menuView()) › \(L10n.menuThreads())" }
+
+        // Act
+        var sent = false
+        if let entry, let action = entry.item.action {
+            sent = NSApplication.shared.sendAction(action, to: entry.target, from: entry.item)
+            await open.scene.settle { window.threadsTab?.displayed.contains { $0.id == ThreadCardCompositionTests.root } == true }
+        }
+        let selected = window.header.selectedTab
+        await open.close()
+
+        // Assert
+        #expect(entry?.hidden == false)
+        #expect(entry?.enabled == true)
+        #expect(sent)
+        #expect(selected == .threads)
+    }
+
+    /// With the Threads tab of the first room chosen, opening the second room shows its Messages tab: the list goes with
+    /// the room it listed, and the header selects Messages.
+    @Test func anotherConversationShowsItsMessagesTab() async throws {
+        // Arrange
+        let open = try await ThreadCardCompositionTests.launch()
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
+        window.perform(.threads)
+        await open.scene.settle { window.threadsTab != nil }
+        let listed = window.threadsTab != nil
+
+        // Act
+        await open.openRoom(open.rooms[1])
+        await open.scene.settle { window.header.content?.conversation == open.rooms[1].rawValue }
+        let tab = window.shownTab
+        let content = window.pane.tabContent
+        let transcriptShown = !window.timeline.view.isHiddenOrHasHiddenAncestor
+        await open.close()
+
+        // Assert
+        #expect(listed)
+        #expect(tab == .messages)
+        #expect(content == nil)
+        #expect(transcriptShown)
+    }
+
+    /// Choosing a row of the Threads tab opens its thread in the thread card beside the list, which stays in the
+    /// conversation card (Slack's channel threads with a thread open).
+    @Test func threadsTabRowOpensTheThreadCardBesideTheList() async throws {
+        // Arrange
+        let open = try await ThreadCardCompositionTests.launch()
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
+        window.perform(.threads)
+        await open.scene.settle { window.threadsTab?.displayed.contains { $0.id == ThreadCardCompositionTests.root } == true }
+        let list = window.threadsTab
+        let index = list?.displayed.firstIndex { $0.id == ThreadCardCompositionTests.root }
+
+        // Act
+        if let list, let index {
+            await open.scene.settled { list.table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false) }
+            await open.scene.settle { window.threadCard.timeline.displayed.count >= 2 }
+        }
+        let opened = ThreadCardCompositionTests.cardIsOpen(open)
+        let listStays = list != nil && window.threadsTab === list && window.shownTab == .threads
+        await open.close()
+
+        // Assert
+        #expect(index != nil)
+        #expect(opened)
+        #expect(listStays)
+    }
+
+    /// The conversation card's timeline in the window's attention facts.
+    static func conversationTimeline(of window: MainWindowController) -> TimelineView? {
+        guard case .app(let app) = window.publisher.facts else {
+            return nil
+        }
+        return app.timeline
+    }
+}

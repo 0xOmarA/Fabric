@@ -555,12 +555,14 @@ struct WindowCommandsTests {
         #expect(collapsed == false)
     }
 
-    /// View › Members and Threads fill the inspector with the shown room's members and threads and show it. (⌥⌘I is
-    /// View › Show Details since revision 3, DESIGN.md 3.13.1: `DetailsCompositionTests` covers it.)
-    @Test func membersAndThreadsDriveTheInspector() async throws {
+    /// The members command fills the inspector with the shown room's members and shows it; Threads leaves it as it is
+    /// and chooses the header's Threads tab in the conversation card (DESIGN.md 3.7.3). (⌥⌘I is View › Show Details
+    /// since revision 3, DESIGN.md 3.13.1: `DetailsCompositionTests` covers it.)
+    @Test func membersDriveTheInspectorAndThreadsTheTab() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         open.session.open(open.rooms[0], origin: .keyboard)
+        await open.scene.settle { open.window.header.content?.conversation == open.rooms[0].rawValue }
 
         // Act
         open.window.perform(.members)
@@ -571,14 +573,18 @@ struct WindowCommandsTests {
         open.window.perform(.threads)
         let threadsContent = open.window.inspector.content
         let collapsedAfterThreads = open.window.inspectorItem.isCollapsed
+        let tab = open.window.shownTab
+        let list = open.window.threadsTab?.model?.room
         await open.close()
 
         // Assert
         #expect(collapsedAfterMembers == false)
         #expect(membersContent == .members(open.rooms[0]))
         #expect(Set(members?.displayed.map(\.id) ?? []) == [AppScene.me, AppScene.alice])
-        #expect(threadsContent == .threads(open.rooms[0]))
+        #expect(threadsContent == .members(open.rooms[0]))
         #expect(collapsedAfterThreads == false)
+        #expect(tab == .threads)
+        #expect(list == open.rooms[0])
     }
 
     /// View › Bigger, Smaller and Actual Size step the timeline's text size, keep it in the window's preferences, and

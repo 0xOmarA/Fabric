@@ -17,14 +17,14 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct WindowFocusOrderTests {
-    /// With a conversation shown and the right card open on its threads, F6 from the composer visits the rail's account
+    /// With a conversation shown and the right card open on its members, F6 from the composer visits the rail's account
     /// tile, the list, the transcript, the right card and the composer again, and ⇧F6 the same regions backwards; with
     /// the right card closed F6 passes over it. Each F6 is a key-down sent to the window, which no view sees.
     @Test func f6CyclesTheFiveRegions() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 2)
         try await open.showRoomWithRows(open.rooms[0])
-        open.window.perform(.threads)
+        open.window.perform(.members)
         let window = try #require(open.window.window)
         let composer = try #require(open.window.pane.composer?.textView)
         let rightCardOpen = open.window.split.isRightCardShown
@@ -192,7 +192,7 @@ struct WindowFocusOrderTests {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 2)
         try await open.showRoomWithRows(open.rooms[0])
-        open.window.perform(.threads)
+        open.window.perform(.members)
         let window = try #require(open.window.window as? ShellWindow)
         window.keyboardNavigation = { true }
         let composer = try #require(open.window.pane.composer?.textView)

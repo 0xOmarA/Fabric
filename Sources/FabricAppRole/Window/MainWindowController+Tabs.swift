@@ -1,0 +1,89 @@
+internal import AppKit
+internal import FabricCore
+internal import FabricE2EE
+internal import FabricPresentation
+internal import FabricSync
+package import FabricUI
+
+/// The conversation header's tabs (DESIGN.md 3.7.3, C35): Messages shows the transcript and the composer, Threads the
+/// room's threads list in their place (C54's Threads list), Pins its pinned messages (3.13.7), and Files its photos,
+/// videos and documents (3.13.8). Choosing another conversation, or opening one from a link, a search result or a
+/// notification, shows its Messages tab. View › Threads chooses the Threads tab as a click on it does.
+extension MainWindowController {
+    /// Gives the header's tabs their action.
+    func configureTabs() {
+        header.onTab = { [weak self] tab in
+            self?.showTab(tab)
+        }
+    }
+
+    /// The tab the conversation card shows.
+    package var shownTab: HeaderTab {
+        header.selectedTab
+    }
+
+    /// The Threads tab's list while it shows (tests and the acceptance checks read it).
+    package var threadsTab: ThreadListViewController? {
+        pane.tabContent as? ThreadListViewController
+    }
+
+    /// Whether the header offers its tabs beyond Messages for the shown conversation: a joined or held conversation
+    /// whose header is up (3.7.4), with the account not locked.
+    var offersConversationTabs: Bool {
+        guard let room = session?.shownRoom, lockedSlots.state == .active, let content = header.content else {
+            return false
+        }
+        return content.conversation == room.rawValue && content.tabs == .all
+    }
+
+    /// Chooses `tab` in the header, which shows its content (View › Threads).
+    func chooseTab(_ tab: HeaderTab) {
+        header.select(tab)
+    }
+
+    /// Shows the content of `tab`, which the header has just selected. Each tab is its own case, so a tab's content is
+    /// connected without touching another's.
+    private func showTab(_ tab: HeaderTab) {
+        switch tab {
+        case .messages:
+            pane.showTabContent(nil)
+        case .threads:
+            showThreadsTab()
+        case .pins:
+            pane.showTabContent(nil)
+        case .files:
+            pane.showTabContent(nil)
+        }
+    }
+
+    /// Shows the Messages tab again: another conversation, or a destination in the same one, is shown (3.7.3).
+    func showMessagesTab() {
+        guard header.selectedTab != .messages || pane.tabContent != nil else {
+            return
+        }
+        header.select(.messages)
+    }
+
+    /// The Threads tab: the shown room's threads, most recently active first, the server's thread list fetched through
+    /// the lease for what the store does not hold; choosing one opens it in the thread card beside the list (C54).
+    private func showThreadsTab() {
+        guard let session, let room = session.shownRoom else {
+            return
+        }
+        if let shown = threadsTab, shown.model?.room == room {
+            return
+        }
+        let conversation = TimelineKey(account: session.surface.key, room: room, thread: .main)
+        let threads = ThreadListViewController(scheduler: scheduler, locale: parts.locale) { [weak self] root in
+            self?.openThread(root, in: conversation)
+        }
+        threads.show(
+            ThreadListModel(
+                room: room,
+                own: OwnDevice(user: session.surface.account.userId, device: session.surface.account.deviceId, account: session.surface.key),
+                reader: session.surface.readers, feed: session.surface.feed,
+                scheduler: scheduler, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale), history: session.surface.threads,
+                events: session.surface.events))
+        pane.showTabContent(threads)
+    }
+}

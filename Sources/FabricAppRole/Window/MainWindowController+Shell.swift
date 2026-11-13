@@ -207,6 +207,7 @@ extension MainWindowController: MenuBarFacts {
     /// conversation search started in); another account's search starts afresh (`configureSearch(for:)`).
     func followShownConversation() {
         conversationWatch = nil
+        showMessagesTab()
         closeDetailsOfAnotherConversation()
         closeThreadOutsideShownRoom()
         conversation = .none

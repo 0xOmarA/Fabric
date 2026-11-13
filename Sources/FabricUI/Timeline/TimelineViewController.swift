@@ -123,6 +123,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     let tasks: ModelTasks
     /// The timeline shown.
     package private(set) var model: TimelineModel?
+    /// Whether the rows are reported to the attention publisher: not while another tab of the conversation card covers
+    /// them (Threads, Pins or Files, DESIGN.md 3.7.3), when nothing of the timeline is on screen to be seen.
+    package private(set) var attention = TimelineAttention.reported
     /// The rows the table shows.
     package internal(set) var displayed: [TimelineItem] = [] {
         didSet { displayedChanged() }
@@ -362,6 +365,18 @@ package final class TimelineViewController: NSViewController, FrameClient {
         requestFrame()
     }
 
+    /// Reports the rows again, or stops reporting them while another tab covers the timeline: set aside, the publisher
+    /// is told no row is visible and every row's dwell starts again once the timeline is back, so a row left on screen
+    /// under the Threads tab never counts as seen (PN 1.11.3). The model, the rows and the scroll position stay.
+    package func setAttention(_ attention: TimelineAttention) {
+        guard attention != self.attention else {
+            return
+        }
+        self.attention = attention
+        visibility.reset()
+        reportVisibility()
+    }
+
     /// Stops showing a timeline: every image interest and decoded image goes, inline images included (ES 1.8.5, C78; no
     /// viewport change would release them, since a hidden timeline never scrolls), focus is dropped and the attention publisher is told none
     /// is visible.
@@ -376,7 +391,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         environment.inlineImages?.releaseAll()
         environment.people?.releaseAll()
         table.reloadData()
-        environment.publisher.timelineChanged(.none)
+        environment.publisher.timelineChanged(.none, in: environment.slot)
     }
 
     /// The number of the timeline's own gap requests in flight (tests and diagnostics).
@@ -955,6 +970,9 @@ package struct TimelineEnvironment {
     package let textLayout: TimelineTextLayout
     /// The attention publisher of the window.
     package let publisher: AttentionPublisher
+    /// Which of the window's timelines this one is for the publisher: the conversation card's history, or the thread
+    /// card's thread, whose seen rows the receipt gate receipts in that thread (PN 1.11.3, `threading.md`).
+    package let slot: TimelineSlot
     /// The continuous clock visibility instants are read from.
     package let clock: any InstantClock
     /// New-message announcements.
@@ -994,8 +1012,9 @@ package struct TimelineEnvironment {
         inlineImages: TimelineInlineImages? = nil, locale: Locale, typing: @escaping (NSEvent) -> TypingDisposition,
         census: ResourceCensus = .standalone(), today: any TranscriptDayReading = UnknownTranscriptDay(), people: TimelinePeoplePhotos? = nil,
         reactions: RecentReactions = RecentReactions(),
-        options: DisplayOptionsSource = .shared
+        options: DisplayOptionsSource = .shared, slot: TimelineSlot = .conversation
     ) {
+        self.slot = slot
         self.census = census
         self.today = today
         self.people = people
@@ -1013,6 +1032,14 @@ package struct TimelineEnvironment {
         self.locale = locale
         self.typing = typing
     }
+}
+
+/// Whether a timeline's rows are reported to the attention publisher.
+nonisolated package enum TimelineAttention: Sendable, Equatable {
+    /// Its visible rows are reported, as on screen.
+    case reported
+    /// Another tab covers it: it reports no row.
+    case setAside
 }
 
 /// Why Show Original's event could not be brought into view (DESIGN 3.8.6 keeps not found and not loaded apart).

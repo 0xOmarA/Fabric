@@ -441,6 +441,7 @@ package final class MainWindowController: NSWindowController {
             self?.openThread(root, in: timeline)
         }
         configureThreadCard()
+        configureTabs()
         pane.delete = { [weak self] event, timeline in
             self?.deleteEvent(event, in: timeline)
         }
