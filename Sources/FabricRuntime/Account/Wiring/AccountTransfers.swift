@@ -70,6 +70,11 @@ package struct AccountTransfers: TransferSender {
         return receipt
     }
 
+    /// The engine's standing of the upload under `transfer`.
+    package func bodyStanding(of transfer: TransferID) -> UploadBodyStanding {
+        base.bodyStanding(of: transfer)
+    }
+
     /// The kind of the endpoint an upload instantiates; both upload endpoints carry the access token.
     private static func kind(of operation: UploadOperation) -> AccountRequestKind {
         switch operation {
