@@ -27,6 +27,12 @@ import steps
 from kit import Row, row
 
 
+def sign_in(t: Row, app: kit.App, server: kit.Server, alice: matrix.User) -> None:
+    """Signs Alice in and skips the first-run pages when the build shows them (a build without them shows none)."""
+    steps.sign_in(t, app, server, alice, keep_first_run=True)
+    steps.skip_first_run(t, app, required=False)
+
+
 def call_room(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User) -> str:
     """Bob's one-to-one room with Alice, opened in the window."""
     return steps.open_room(t, app, alice, bob, f"Call room {secrets.token_hex(2)}")
@@ -44,7 +50,7 @@ def g1(t: Row) -> None:
     alice, bob = server.register("alice"), server.register("bob")
     peer = callpeer.start(t, server, bob, auto_answer=True)
     app = t.launch()
-    steps.sign_in(t, app, server, alice)
+    sign_in(t, app, server, alice)
     room = call_room(t, app, alice, bob)
 
     # Placed from the header's call button, answered by aiortc, heard both ways, ended with Leave Call.
@@ -92,7 +98,7 @@ def g3(t: Row) -> None:
     alice, bob = server.register("alice"), server.register("bob")
     peer = callpeer.start(t, server, bob, auto_answer=False)
     app = t.launch()
-    steps.sign_in(t, app, server, alice)
+    sign_in(t, app, server, alice)
     room = call_room(t, app, alice, bob)
 
     # Answered on another device: Alice's own registration device answers; the ring here (the header's Join) stops and
@@ -206,7 +212,7 @@ def g4(t: Row) -> None:
     issued = alice.call("GET", "/_matrix/client/v3/voip/turnServer")
     peer = callpeer.start(t, server, bob, auto_answer=True)
     app = t.launch(agent=False)
-    steps.sign_in(t, app, server, alice)
+    sign_in(t, app, server, alice)
     call_room(t, app, alice, bob)
     place_from_header(t, app)
     names = t.wait("WebRTC's authenticated TURN Allocate at the homeserver's TURN address",
@@ -227,7 +233,7 @@ def g5(t: Row) -> None:
     alice, bob = server.register("alice"), server.register("bob")
     peer = callpeer.start(t, server, bob, auto_answer=True, accept_tones=True)
     app = t.launch(agent=False)
-    steps.sign_in(t, app, server, alice)
+    sign_in(t, app, server, alice)
     call_room(t, app, alice, bob)
     place_from_header(t, app)
     call = callpeer.wait_phase(t, peer, "connected", 30)
@@ -253,7 +259,7 @@ def g6(t: Row) -> None:
     peer = callpeer.start(t, server, bob, auto_answer=False)
     log = notify.SystemLog(t)
     app = t.launch()
-    steps.sign_in(t, app, server, alice)
+    sign_in(t, app, server, alice)
     log.account = notify.account_key(t)
     room = call_room(t, app, alice, bob)
     sent = time.time()
