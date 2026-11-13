@@ -2136,6 +2136,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Timeline row of an encrypted message sent before this Mac signed in, with no copy of its key here.
     case timelineUndecryptableBeforeThisDevice
 
+    /// Timeline row of an encrypted message sent before this Mac signed in, on a Mac not verified yet, in an account without key storage: verifying this Mac is what can bring its key.
+    case timelineUndecryptableBeforeThisDeviceVerify
+
+    /// Timeline row of an encrypted message sent before this Mac signed in, on a verified Mac of an account with key storage: the recovery key opens the key backup.
+    case timelineUndecryptableBeforeThisDeviceRecovery
+
+    /// Timeline row of an encrypted message sent before this Mac signed in, where nothing the user can do now would bring its key (or what would is not known yet).
+    case timelineUndecryptableBeforeThisDeviceOnly
+
     /// Timeline row of an encrypted message sent before the user joined.
     case timelineUndecryptableBeforeJoin
 
@@ -2166,11 +2175,17 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Timeline row of an encrypted message whose key Fabric is asking the user's other signed-in devices for.
     case timelineUndecryptableAsking
 
+    /// Timeline row of an encrypted message whose key Fabric is asking the user's other devices for, in an account with key storage, whose recovery key restores it at once.
+    case timelineUndecryptableAskingOrRecovery
+
     /// Timeline row of an encrypted message whose key backup copy cannot be used.
     case timelineUndecryptableBackupUnusable
 
     /// Timeline row of an encrypted message whose key this Mac holds only from a later message on.
     case timelineUndecryptableLaterKeyOnly
+
+    /// Timeline row of an encrypted message whose key this Mac holds only from a later message on, in an account without key storage.
+    case timelineUndecryptableLaterKeyOnlyBare
 
     /// Timeline row of an encrypted message while Fabric repairs the encrypted channel with the sender's device.
     case timelineUndecryptableRepairing
@@ -2202,7 +2217,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// VoiceOver's warning on a message whose sender's identity has changed since.
     case a11yAuthenticityIdentityChanged
 
-    /// The link on a message this Mac cannot decrypt that opens Settings › Privacy & Security, where the user verifies this Mac or enters the recovery key; also its VoiceOver action.
+    /// The link on a message this Mac cannot decrypt that opens Settings › Privacy & security, where the user verifies this Mac or enters the recovery key; also its VoiceOver action.
     case timelineEncryptionSettings
 
     /// Help of Encryption Settings… on a message this Mac cannot decrypt.
@@ -7158,11 +7173,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .firstRunRecoveryBody:
             L10nTemplate(segments: [
-                .literal("Your recovery key is 48 characters in groups of four, shown when recovery was set up on another device (in Element: Recovery or Security Key). You can type the passphrase chosen for it instead. An exported keys file is something else: import it in Settings › Privacy & Security › Import Keys."),
+                .literal("Your recovery key is 48 characters in groups of four, shown when recovery was set up on another device (in Element: Recovery or Security Key). You can type the passphrase chosen for it instead. An exported keys file is something else: import it in Settings › Privacy & security › Import Keys."),
             ])
         case .recoveryEntryExportedKeys:
             L10nTemplate(segments: [
-                .literal("This is an exported keys file, not a recovery key. To read your older messages, import it in Settings › Privacy & Security › Import Keys with the passphrase you chose when you exported it."),
+                .literal("This is an exported keys file, not a recovery key. To read your older messages, import it in Settings › Privacy & security › Import Keys with the passphrase you chose when you exported it."),
             ])
         case .recoveryEntryTooLong:
             L10nTemplate(segments: [
@@ -7188,7 +7203,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .firstRunKeyFailed:
             L10nTemplate(segments: [
-                .literal("Fabric couldn't set up recovery. You can set it up later in Settings › Privacy & Security."),
+                .literal("Fabric couldn't set up recovery. You can set it up later in Settings › Privacy & security."),
             ])
         case .firstRunBack:
             L10nTemplate(segments: [
@@ -7225,6 +7240,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineUndecryptableBeforeThisDevice:
             L10nTemplate(segments: [
                 .literal("Sent before you signed in on this Mac. Verify this Mac or enter your recovery key to read it."),
+            ])
+        case .timelineUndecryptableBeforeThisDeviceVerify:
+            L10nTemplate(segments: [
+                .literal("Sent before you signed in on this Mac. Verify this Mac to read it."),
+            ])
+        case .timelineUndecryptableBeforeThisDeviceRecovery:
+            L10nTemplate(segments: [
+                .literal("Sent before you signed in on this Mac. Enter your recovery key in Settings › Privacy & security to read it."),
+            ])
+        case .timelineUndecryptableBeforeThisDeviceOnly:
+            L10nTemplate(segments: [
+                .literal("Sent before you signed in on this Mac."),
             ])
         case .timelineUndecryptableBeforeJoin:
             L10nTemplate(segments: [
@@ -7266,13 +7293,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Asking your other devices for this message's key…"),
             ])
+        case .timelineUndecryptableAskingOrRecovery:
+            L10nTemplate(segments: [
+                .literal("Asking your other devices for this message's key… You can also enter your recovery key in Settings › Privacy & security."),
+            ])
         case .timelineUndecryptableBackupUnusable:
             L10nTemplate(segments: [
                 .literal("Your key backup's copy of this key can't be used. Enter your recovery key to try again."),
             ])
         case .timelineUndecryptableLaterKeyOnly:
             L10nTemplate(segments: [
-                .literal("This Mac has the key only for later messages. Your key backup may have this one."),
+                .literal("This Mac has the key only for later messages. Enter your recovery key in Settings › Privacy & security to restore it from your key backup."),
+            ])
+        case .timelineUndecryptableLaterKeyOnlyBare:
+            L10nTemplate(segments: [
+                .literal("This Mac has the key only for later messages."),
             ])
         case .timelineUndecryptableRepairing:
             L10nTemplate(segments: [
@@ -7326,7 +7361,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .timelineEncryptionSettingsHelp:
             L10nTemplate(segments: [
-                .literal("Open Privacy & Security to verify this Mac or enter your recovery key."),
+                .literal("Open Privacy & security to verify this Mac or enter your recovery key."),
             ])
         case .timelineUnsupported:
             L10nTemplate(segments: [
@@ -16471,6 +16506,30 @@ package enum L10n {
         resolver.render(.timelineUndecryptableBeforeThisDevice, arguments: [])
     }
 
+    /// Timeline row of an encrypted message sent before this Mac signed in, on a Mac not verified yet, in an account without key storage: verifying this Mac is what can bring its key.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableBeforeThisDeviceVerify(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableBeforeThisDeviceVerify, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message sent before this Mac signed in, on a verified Mac of an account with key storage: the recovery key opens the key backup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableBeforeThisDeviceRecovery(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableBeforeThisDeviceRecovery, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message sent before this Mac signed in, where nothing the user can do now would bring its key (or what would is not known yet).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableBeforeThisDeviceOnly(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableBeforeThisDeviceOnly, arguments: [])
+    }
+
     /// Timeline row of an encrypted message sent before the user joined.
     ///
     /// - Parameters:
@@ -16551,6 +16610,14 @@ package enum L10n {
         resolver.render(.timelineUndecryptableAsking, arguments: [])
     }
 
+    /// Timeline row of an encrypted message whose key Fabric is asking the user's other devices for, in an account with key storage, whose recovery key restores it at once.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableAskingOrRecovery(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableAskingOrRecovery, arguments: [])
+    }
+
     /// Timeline row of an encrypted message whose key backup copy cannot be used.
     ///
     /// - Parameters:
@@ -16565,6 +16632,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineUndecryptableLaterKeyOnly(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineUndecryptableLaterKeyOnly, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message whose key this Mac holds only from a later message on, in an account without key storage.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableLaterKeyOnlyBare(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableLaterKeyOnlyBare, arguments: [])
     }
 
     /// Timeline row of an encrypted message while Fabric repairs the encrypted channel with the sender's device.
@@ -16651,7 +16726,7 @@ package enum L10n {
         resolver.render(.a11yAuthenticityIdentityChanged, arguments: [.user(name)])
     }
 
-    /// The link on a message this Mac cannot decrypt that opens Settings › Privacy & Security, where the user verifies this Mac or enters the recovery key; also its VoiceOver action.
+    /// The link on a message this Mac cannot decrypt that opens Settings › Privacy & security, where the user verifies this Mac or enters the recovery key; also its VoiceOver action.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
