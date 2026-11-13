@@ -154,18 +154,17 @@ struct KeyCancellationReportTests {
     /// fulfilled. Read by the sessions' text from the store's own rows, so the test builds no session ID.
     static func storeReading(_ sessions: [String], app: CapabilityApp) async throws -> [String: Any] {
         let readers = try app.session.surface.readers
-        let rows = try await readers.read { snapshot throws(StoreFailure) -> (states: [SessionValue], waiting: [SessionValue]) in
-            (try snapshot.query(SessionValuesQuery.requestStates, NoBindings()), try snapshot.query(SessionValuesQuery.undecryptable, NoBindings()))
+        let reading = try await readers.read { snapshot throws(StoreFailure) -> StoreReading in
+            var reading = StoreReading()
+            for (index, text) in sessions.enumerated() {
+                let state = try snapshot.query(SessionRequestQuery.state, text).first ?? "none"
+                reading.states[state, default: 0] += 1
+                if state != "fulfilled" { reading.open.append("\(index) \(text) \(state)") }
+                let waiting = try snapshot.query(SessionWaitingQuery.count, text).first ?? 0
+                if waiting > 0 { reading.unreadable.append("\(index) \(text) \(waiting)") }
+            }
+            return reading
         }.value
-        let states = Dictionary(rows.states.map { ($0.session, $0.value) }, uniquingKeysWith: { first, _ in first })
-        let waiting = Dictionary(rows.waiting.map { ($0.session, $0.value) }, uniquingKeysWith: { first, _ in first })
-        var reading = StoreReading()
-        for (index, text) in sessions.enumerated() {
-            let state = states[text].map { code in RequestState(rawValue: code).map { "\($0)" } ?? "code \(code)" } ?? "none"
-            reading.states[state, default: 0] += 1
-            if state != "fulfilled" { reading.open.append("\(index) \(text) \(state)") }
-            if let count = waiting[text], count > 0 { reading.unreadable.append("\(index) \(text) \(count)") }
-        }
         return ["request_states": reading.states, "undecryptable_sessions": reading.unreadable, "requests_not_fulfilled": reading.open]
     }
 
@@ -228,39 +227,41 @@ extension CapabilityApp {
     }
 }
 
-/// One session's value in the app's store, keyed by the session's text.
-nonisolated private struct SessionValue: SQLRowDecodable, Sendable {
-    /// The session ID as the store holds it.
-    let session: String
-    /// The value.
-    let value: Int64
+/// The state of a session's key request in the app's store, by the session's text (EI 1.22; `key_request`).
+nonisolated private enum SessionRequestQuery: StoreQuery {
+    /// Its state's name, as `RequestState` names it.
+    case state
 
-    /// Decodes `session_id, value`.
-    init(row: borrowing RowCursor) throws(StoreFailure) {
-        session = try row.text(0)
-        value = try row.int64(1)
-    }
-}
-
-/// The app's key request states and undecryptable events by session (EI 1.22; `key_request`, `undecryptable`).
-nonisolated private enum SessionValuesQuery: StoreQuery {
-    /// Each session's request state code.
-    case requestStates
-    /// Each session's undecryptable events, counted.
-    case undecryptable
-
-    /// None.
-    typealias Bindings = NoBindings
-    /// One session's value.
-    typealias Row = SessionValue
+    /// The session ID.
+    typealias Bindings = String
+    /// The state's name.
+    typealias Row = String
 
     /// The SQL.
     var sql: StaticString {
-        switch self {
-        case .requestStates: "SELECT session_id, state FROM key_request"
-        case .undecryptable: "SELECT session_id, count(*) FROM undecryptable GROUP BY session_id"
-        }
+        """
+        SELECT CASE state WHEN 1 THEN 'pending' WHEN 2 THEN 'sent' WHEN 3 THEN 'fulfilled' WHEN 4 THEN 'cancelled'
+                          WHEN 5 THEN 'cancelling' ELSE 'code ' || state END
+        FROM key_request WHERE session_id = ?
+        """
     }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// A session's undecryptable events in the app's store, counted, by the session's text (`undecryptable`).
+nonisolated private enum SessionWaitingQuery: StoreQuery {
+    /// The count.
+    case count
+
+    /// The session ID.
+    typealias Bindings = String
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT count(*) FROM undecryptable WHERE session_id = ?" }
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }
