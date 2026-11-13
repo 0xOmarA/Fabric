@@ -39,6 +39,7 @@ def what_the_click_met(app: kit.App, query: str, control: bool = False) -> str:
     if result.returncode != 0 or not lines:
         return f"what the click met could not be read in the app ({(result.stderr.strip() or 'no answer')[:160]})"
     summary, chain = lines[0], lines[1:]
+    app.row.note(f"first-click {query}: " + " ".join(json.dumps(line, sort_keys=True) for line in lines))
     views = " in ".join(f"{c['class']}{' (takes a first click)' if c.get('acceptsFirstMouse') else ''}" for c in chain)
     if control and not any("Button" in c["class"] or "Control" in c["class"] for c in chain):
         return (f"the click at the middle of what Accessibility calls that control lands on {summary.get('hit')} ({views}), "

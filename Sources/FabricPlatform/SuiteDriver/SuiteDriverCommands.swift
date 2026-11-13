@@ -588,9 +588,12 @@ package enum SuiteDriverCommands {
         }
         let event = NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
                                        windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
-        // `hitTest(_:)` takes a point in the view's superview's coordinates: the content view's frame, from the window's.
+        // `hitTest(_:)` takes a point in the view's superview's coordinates. The content view's own coordinates (flipped
+        // or not) are its subviews' superview coordinates, so each subview, front to back, is asked with the point in
+        // them; the content view itself takes a point inside it that none of them does.
         let local = content.convert(point, from: nil)
-        let hit = content.hitTest(NSPoint(x: content.frame.minX + local.x - content.bounds.minX, y: content.frame.minY + local.y - content.bounds.minY))
+        let hit = content.subviews.reversed().lazy.compactMap { $0.hitTest(local) }.first
+            ?? (content.bounds.contains(local) ? content : nil)
         // The views from the content view down to the hit, found from the top (a view's superview is unowned(unsafe)).
         var path: [NSView] = []
         var current: NSView? = hit.map { _ in content }

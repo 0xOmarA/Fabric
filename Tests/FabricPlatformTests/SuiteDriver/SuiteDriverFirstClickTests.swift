@@ -47,6 +47,31 @@ struct SuiteDriverFirstClickTests {
         #expect(lines.dropFirst().map { $0["class"] as? String } == ["Plain", "NSView"])
     }
 
+    /// A content view that draws from the top (flipped), as the app's is: the point is found where it is in the window,
+    /// not at the mirrored height (2026-11-13: a click on Save was read as landing on a message's text far below it).
+    @Test func aFlippedContentViewIsHitWhereThePointIs() throws {
+        // Arrange
+        final class Flipped: NSView {
+            override var isFlipped: Bool { true }
+        }
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 100), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let content = Flipped(frame: NSRect(x: 0, y: 0, width: 300, height: 100))
+        let top = Taker(frame: NSRect(x: 10, y: 10, width: 120, height: 20))
+        let bottom = Plain(frame: NSRect(x: 10, y: 70, width: 120, height: 20))
+        content.addSubview(top)
+        content.addSubview(bottom)
+        window.contentView = content
+
+        // Act: window coordinates run from the bottom, so y 80 is 20 pt from the top, inside `top`.
+        let lines = SuiteDriverCommands.firstClick(at: NSPoint(x: 20, y: 80), in: window, appActive: false)
+
+        // Assert
+        let summary = try #require(lines.first)
+        #expect(summary["hit"] as? String == "Taker")
+        #expect(summary["delivered"] as? Bool == true)
+    }
+
     /// A click on a view that takes the first click is delivered; its chain runs up to the content view.
     @Test func aClickOnAViewThatTakesTheFirstClickIsDelivered() throws {
         // Arrange
