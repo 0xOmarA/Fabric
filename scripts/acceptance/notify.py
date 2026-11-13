@@ -1,6 +1,6 @@
 """What the notification rows check with, all of it outside the app:
 
-- `SystemLog`: the system's own record of every notification of the authorised identity, read from usernoted's lines
+- `SystemLog`: the system's own record of every notification of the notification test identity, read from usernoted's lines
   in the unified log as they happen: each post (`Delivering`, with whether macOS presents it), each banner it showed
   (`Presenting`), Focus's verdict on it (`Resolved event behavior`, with `interruptionSuppression`) and each removal
   (`_removeDelivered: Removed`).
@@ -75,7 +75,7 @@ class Removal:
 
 
 class SystemLog:
-    """usernoted's lines about the authorised identity from now on, parsed into posts, banners, Focus verdicts and
+    """usernoted's lines about the notification test identity from now on, parsed into posts, banners, Focus verdicts and
     removals. Only identifiers of `account` (its key, the store folder's name) count once it is set."""
 
     def __init__(self, t: kit.Row):
