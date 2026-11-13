@@ -97,10 +97,10 @@ struct NotificationMappingTests {
     @Test func onlyTheShippingAppsNotificationsPlaySounds() throws {
         // Arrange
         let root = try TestScratch.newFolder(named: "bundles")
-        let shipping = try NotificationFixture.bundle(in: root, named: "Fabric.app", info: ["CFBundleIdentifier": "app.fabric.mac"])
+        let shipping = try NotificationFixture.bundle(in: root, named: "Fabric.app", info: ["CFBundleIdentifier": Channel.tests.bundleIdentifier])
         let suite = try NotificationFixture.bundle(
-            in: root, named: "Suite.app", info: ["CFBundleIdentifier": "app.fabric.mac", NotificationSounds.suiteKey: "gui"])
-        let plain = try NotificationFixture.bundle(in: root, named: "Fabric.bundle", info: ["CFBundleIdentifier": "app.fabric.mac"])
+            in: root, named: "Suite.app", info: ["CFBundleIdentifier": Channel.tests.bundleIdentifier, NotificationSounds.suiteKey: "gui"])
+        let plain = try NotificationFixture.bundle(in: root, named: "Fabric.bundle", info: ["CFBundleIdentifier": Channel.tests.bundleIdentifier])
 
         // Act
         let sounds = [shipping, suite, plain, Bundle.main].map(NotificationSounds.init(of:))
@@ -118,8 +118,8 @@ struct NotificationMappingTests {
         // Arrange
         let root = try TestScratch.newFolder(named: "bundles")
         let suite = try NotificationFixture.bundle(
-            in: root, named: "Suite.app", info: ["CFBundleIdentifier": "app.fabric.mac", NotificationSounds.suiteKey: "gui"])
-        let shipping = try NotificationFixture.bundle(in: root, named: "Fabric.app", info: ["CFBundleIdentifier": "app.fabric.mac"])
+            in: root, named: "Suite.app", info: ["CFBundleIdentifier": Channel.tests.bundleIdentifier, NotificationSounds.suiteKey: "gui"])
+        let shipping = try NotificationFixture.bundle(in: root, named: "Fabric.app", info: ["CFBundleIdentifier": Channel.tests.bundleIdentifier])
         let suiteCenters = PresenterAuthorization.allCases.map { PermissionCenter(standing: $0, answer: .granted) }
         let shippingCenter = PermissionCenter(standing: .notDetermined, answer: .notGranted)
 

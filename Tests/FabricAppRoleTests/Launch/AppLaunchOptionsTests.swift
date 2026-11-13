@@ -62,7 +62,7 @@ struct AppLaunchOptionsTests {
     /// production bundle ignores the label.
     @Test func suiteBundleOnItsOwnRootNamesItsAgentJobAndSignalNamespace() {
         // Arrange
-        let environment = ["FABRIC_DATA_ROOT": "/Volumes/Scratch/acceptance/2/root", AgentJobChoice.variable: "app.fabric.mac.dev.acceptance.2"]
+        let environment = ["FABRIC_DATA_ROOT": "/Volumes/Scratch/acceptance/2/root", AgentJobChoice.variable: "app.fabric.acceptance.2.agent"]
         let root = URL(filePath: "/Volumes/Scratch/acceptance/2/root", directoryHint: .isDirectory)
 
         // Act
@@ -71,7 +71,7 @@ struct AppLaunchOptionsTests {
         let production = AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
 
         // Assert
-        #expect(suite.agentJob == .launchdJob(label: "app.fabric.mac.dev.acceptance.2", root: root))
+        #expect(suite.agentJob == .launchdJob(label: "app.fabric.acceptance.2.agent", root: root))
         #expect(suite.registration == .reconcile)
         #expect(suite.signalNamespace == DistributedProcessSignals.namespace(root: root))
         #expect(suite.signalNamespace != BuildIdentity.bundleIdentifier)

@@ -200,7 +200,7 @@ struct ReauthenticationEndingTests {
 
     /// The executor over the fixture's sender and clock, presenting `browser`.
     private static func flows(_ fixture: RefresherFixture, browser: ScriptedBrowser) async -> SignInFlows {
-        SignInFlows(sender: fixture.sender, authenticator: browser, channel: .release, estimate: fixture.estimate, time: fixture.time.timeSource)
+        SignInFlows(sender: fixture.sender, authenticator: browser, channel: .tests, estimate: fixture.estimate, time: fixture.time.timeSource)
     }
 
     /// A browser no session can use: the password tests never present one.
@@ -212,7 +212,7 @@ struct ReauthenticationEndingTests {
     private static func oauthBrowser() async -> ScriptedBrowser {
         await ScriptedBrowser { request, _ in
             let state = ScriptedBrowser.query("state", of: request.url) ?? ""
-            return .success(.callback(URL(string: "app.fabric.mac:/oauth/callback?state=\(state)&code=code-1")!))
+            return .success(.callback(URL(string: "\(Channel.tests.bundleIdentifier):/oauth/callback?state=\(state)&code=code-1")!))
         }
     }
 

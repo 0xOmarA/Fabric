@@ -1,4 +1,5 @@
 import AppKit
+import FabricCore
 import FabricPlatform
 import FabricRuntime
 import FabricTestTime
@@ -153,11 +154,11 @@ struct LaunchAndRegistrationTests {
 
         // Act
         let mapped = statuses.map(RegistrationStatusMapping.status)
-        let registration = ServiceManagementRegistration(bundleIdentifier: "app.fabric.mac.dev")
+        let registration = ServiceManagementRegistration()
 
         // Assert
         #expect(mapped == [.notRegistered, .enabled, .requiresApproval, .notFound])
-        #expect(registration.plistName == "app.fabric.mac.dev.agent.plist")
+        #expect(registration.plistName == BuildIdentity.channel.agentLabel + ".plist")
     }
 
     /// The status of an item the running bundle does not contain reads `notFound` (a read, which registers nothing

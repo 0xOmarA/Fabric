@@ -36,7 +36,7 @@ struct OAuthTests {
         var generator = SequenceGenerator(values: Array(0..<200).map { UInt64($0) &* 0x9E37_79B9_7F4A_7C15 })
         let metadata = try Self.metadata(prompts: ["create"])
         let deviceId = try DeviceId("ABCDEFGHIJ")
-        let redirect = OAuthRedirect.oauthCallback(channel: .release)
+        let redirect = OAuthRedirect.oauthCallback(channel: .tests)
 
         // Act
         let attempt = try AuthorizationAttempt.begin(
@@ -54,7 +54,7 @@ struct OAuthTests {
         #expect(components.path == "/oauth2/auth")
         #expect(items["response_type"] == "code")
         #expect(items["client_id"] == "client-1")
-        #expect(items["redirect_uri"] == "app.fabric.mac:/oauth/callback")
+        #expect(items["redirect_uri"] == "\(Channel.tests.bundleIdentifier):/oauth/callback")
         #expect(items["scope"] == "urn:matrix:client:api:* urn:matrix:client:device:ABCDEFGHIJ")
         #expect(items["code_challenge_method"] == "S256")
         #expect(items["code_challenge"] == attempt.verifier.challenge)
@@ -72,7 +72,8 @@ struct OAuthTests {
     @Test func callbackParsingDistinguishesCodeDenialMismatchAndGarbage() throws {
         // Arrange
         var generator = SequenceGenerator(values: Array(0..<200).map { UInt64($0) &* 0x2545_F491_4F6C_DD1D })
-        let redirect = OAuthRedirect.oauthCallback(channel: .development)
+        let scheme = Channel.tests.bundleIdentifier
+        let redirect = OAuthRedirect.oauthCallback(channel: .tests)
         let attempt = try AuthorizationAttempt.begin(
             metadata: try Self.metadata(prompts: []), clientId: "c", redirectURI: redirect, deviceId: try DeviceId("ABCDEFGHIJ"),
             intent: .signIn, using: &generator)
@@ -80,12 +81,13 @@ struct OAuthTests {
         func url(_ text: String) throws -> URL { try #require(URL(string: text)) }
 
         // Act
-        let code = attempt.interpret(callback: try url("app.fabric.mac.dev:/oauth/callback?code=abc123&state=\(state)"))
-        let mismatch = attempt.interpret(callback: try url("app.fabric.mac.dev:/oauth/callback?code=abc123&state=other"))
-        let denied = attempt.interpret(callback: try url("app.fabric.mac.dev:/oauth/callback?error=access_denied&state=\(state)"))
+        let code = attempt.interpret(callback: try url("\(scheme):/oauth/callback?code=abc123&state=\(state)"))
+        let mismatch = attempt.interpret(callback: try url("\(scheme):/oauth/callback?code=abc123&state=other"))
+        let denied = attempt.interpret(callback: try url("\(scheme):/oauth/callback?error=access_denied&state=\(state)"))
+        // Another channel's redirect, the release identity's on purpose.
         let wrongRedirect = attempt.interpret(callback: try url("app.fabric.mac:/oauth/callback?code=abc123&state=\(state)"))
-        let noState = attempt.interpret(callback: try url("app.fabric.mac.dev:/oauth/callback?code=abc123"))
-        let noCode = attempt.interpret(callback: try url("app.fabric.mac.dev:/oauth/callback?state=\(state)"))
+        let noState = attempt.interpret(callback: try url("\(scheme):/oauth/callback?code=abc123"))
+        let noCode = attempt.interpret(callback: try url("\(scheme):/oauth/callback?state=\(state)"))
 
         // Assert
         #expect(code == .code(AuthorizationCode("abc123")))
@@ -101,8 +103,9 @@ struct OAuthTests {
     @Test func codeExchangeFormCarriesVerifierAndRedirect() throws {
         // Arrange
         var generator = SequenceGenerator(values: Array(0..<200).map { UInt64($0) &* 0xBF58_476D_1CE4_E5B9 })
+        let scheme = Channel.tests.bundleIdentifier
         let attempt = try AuthorizationAttempt.begin(
-            metadata: try Self.metadata(prompts: []), clientId: "client-1", redirectURI: "app.fabric.mac:/oauth/callback",
+            metadata: try Self.metadata(prompts: []), clientId: "client-1", redirectURI: "\(scheme):/oauth/callback",
             deviceId: try DeviceId("ABCDEFGHIJ"), intent: .signIn, using: &generator)
         let verifier = attempt.verifier
 
@@ -113,10 +116,10 @@ struct OAuthTests {
         // Assert
         #expect(
             form == [
-                "grant_type=authorization_code", "code=the-code", "redirect_uri=app.fabric.mac:/oauth/callback", "client_id=client-1",
+                "grant_type=authorization_code", "code=the-code", "redirect_uri=\(scheme):/oauth/callback", "client_id=client-1",
                 "code_verifier=\(verifier.revealForTokenRequest())",
             ])
-        #expect(String(decoding: request.form.bytes, as: UTF8.self).hasPrefix("grant_type=authorization_code&code=the-code&redirect_uri=app.fabric.mac%3A%2Foauth%2Fcallback"))
+        #expect(String(decoding: request.form.bytes, as: UTF8.self).hasPrefix("grant_type=authorization_code&code=the-code&redirect_uri=\(scheme)%3A%2Foauth%2Fcallback"))
     }
 
     /// The refresh, device and revocation requests are forms with the fields their RFCs name, and none of
@@ -144,11 +147,13 @@ struct OAuthTests {
 
     /// Fabric's registration metadata is what the design fixes: native client, Fabric's name and URI, the
     /// channel's bundle identifier as the one redirect scheme, the code, refresh and device grants, and no
-    /// client authentication.
+    /// client authentication. The real channels' names are written out on purpose: they are what the owner's builds
+    /// register with his server.
     @Test func clientMetadataIsConstantPerChannel() throws {
         // Arrange
         let release = OAuthClientMetadata.fabric(channel: .release)
         let development = OAuthClientMetadata.fabric(channel: .development)
+        let tests = OAuthClientMetadata.fabric(channel: .tests)
 
         // Act
         let json = String(decoding: release.jsonValue().encoded(), as: UTF8.self)
@@ -159,6 +164,9 @@ struct OAuthTests {
                 == "{\"application_type\":\"native\",\"client_name\":\"Fabric\",\"client_uri\":\"https://mac.fabric.app\",\"redirect_uris\":[\"app.fabric.mac:/oauth/callback\"],\"response_types\":[\"code\"],\"grant_types\":[\"authorization_code\",\"refresh_token\",\"urn:ietf:params:oauth:grant-type:device_code\"],\"token_endpoint_auth_method\":\"none\"}")
         #expect(development.redirectURIs == ["app.fabric.mac.dev:/oauth/callback"])
         #expect(OAuthRedirect.ssoCallback(channel: .release) == "app.fabric.mac:/sso/callback")
+        #expect(tests.redirectURIs == ["app.fabric.mac.tests:/oauth/callback"])
+        // Every scheme starts with the reverse DNS of `client_uri`'s host, as the specification and tuwunel require (E13).
+        #expect(Channel.allCases.allSatisfy { OAuthRedirect.oauthCallback(channel: $0).hasPrefix("app.fabric.mac") })
     }
 
     /// Token, registration and device answers decode; an error body names its OAuth code, with unknown

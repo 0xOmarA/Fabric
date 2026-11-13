@@ -96,22 +96,44 @@ struct CoreValueTests {
         #expect(account.partialSpillFile(.intent(idBytes: [0xAB, 0x01])).lastPathComponent == "intent-ab01.json.partial")
         #expect(account.mediaCache.path(percentEncoded: false) == "/fabric-root/Caches/0123456789abcdef0123456789abcdef/media/")
         #expect(paths.appLock.lastPathComponent == "app.lock")
-        #expect(Channel.allCases.map(\.dataRootName) == ["Fabric", "Fabric Dev"])
+        // The channels' names are written out on purpose: they are the identities this file pins.
+        #expect(Channel.allCases.map(\.dataRootName) == ["Fabric", "Fabric Dev", "Fabric Tests"])
+        #expect(Channel.allCases.map(\.bundleIdentifier) == ["app.fabric.mac", "app.fabric.mac.dev", "app.fabric.mac.tests"])
         #expect(Channel.development.agentLabel == "app.fabric.mac.dev.agent")
     }
 
-    /// The standard root of a channel lives under its own Application Support and Caches folders, so the
-    /// development channel never touches the release channel's data.
+    /// The tests channel shares no name with a real one: its identifier (the bundle identifier, log and signpost
+    /// subsystem, sign-in scheme and signal prefix), agent label, Keychain prefix and data root differ from both real
+    /// channels', its identifier is not under `app.fabric.test.`, which marks one test run's Keychain namespace, and it
+    /// still starts with `app.fabric.mac`, which the sign-in redirect scheme must (E13).
+    @Test func theTestsChannelSharesNoNameWithARealOne() {
+        // Arrange
+        let tests = Channel.tests
+
+        // Act
+        let real = Channel.real
+
+        // Assert
+        #expect(real == [.release, .development])
+        #expect(Channel.allCases.filter { !$0.isReal } == [.tests])
+        #expect(real.allSatisfy { $0.bundleIdentifier != tests.bundleIdentifier && $0.dataRootName != tests.dataRootName })
+        #expect(real.allSatisfy { $0.agentLabel != tests.agentLabel && $0.keychainServicePrefix != tests.keychainServicePrefix })
+        #expect(Channel.allCases.allSatisfy { !$0.bundleIdentifier.hasPrefix("app.fabric.test.") })
+        #expect(tests.bundleIdentifier.hasPrefix("app.fabric.mac."))
+    }
+
+    /// The standard root of a channel lives under its own Application Support and Caches folders, so the tests
+    /// channel never touches a real channel's data.
     @Test func standardPathsUseTheChannelsDataRoot() throws {
         // Arrange
-        let channel = Channel.development
+        let channel = Channel.tests
 
         // Act
         let paths = try FabricPaths.standard(for: channel)
 
         // Assert
-        #expect(paths.root.path(percentEncoded: false).hasSuffix("/Library/Application Support/Fabric Dev/"))
-        #expect(paths.cachesRoot.path(percentEncoded: false).hasSuffix("/Library/Caches/Fabric Dev/"))
+        #expect(paths.root.path(percentEncoded: false).hasSuffix("/Library/Application Support/Fabric Tests/"))
+        #expect(paths.cachesRoot.path(percentEncoded: false).hasSuffix("/Library/Caches/Fabric Tests/"))
     }
 
     /// Crash tests depend on rules matching exactly the occurrence they name (BB-A4, PN-S4): an indexed
