@@ -51,6 +51,22 @@ def under(app: App, parent: Dict[str, Any], role: str, exact: str) -> Optional[D
     return None
 
 
+def preview_sheet(app: App, name: str) -> Optional[Dict[str, Any]]:
+    """The room preview in front: a sheet holding the room's name and its "Recent messages" list. The app titles the
+    preview's window "Conversation Preview", but its form sheets hide their title bar and Accessibility then reports the
+    sheet with no name, so the sheet is known by what it shows (as the design draws it: the room's name, topic, member
+    count, recent messages, Join or Ask to Join)."""
+    tree = app.tree()
+    sheet = next((n for n in tree if n["role"] == "AXSheet"), None)
+    if sheet is None:
+        return None
+    inside = [n for n in tree if n["path"].startswith(sheet["path"] + "/")]
+    named = any(name in plain(n.get(key)) for n in inside for key in ("title", "description", "value"))
+    recent = any(n["role"] == "AXList" and "Recent messages" in (plain(n.get("title")), plain(n.get("description")))
+                 for n in inside)
+    return sheet if named and recent else None
+
+
 def row_named(app: App, name: str) -> Optional[Dict[str, Any]]:
     """The AXRow whose label starts with `name` (the directory's and the space browser's rows read "name, ...")."""
     for node in app.tree():
@@ -175,7 +191,8 @@ def b15(t: Row) -> None:
 
     def preview(join: Dict[str, Any]) -> None:
         """The preview sheet in front: bob's message shows while alice is not in the room; Join joins her."""
-        app.wait_for("the preview sheet", 60, label="Conversation Preview")
+        t.wait(f"the preview of “{alpha_name}” (a sheet with its name and its recent messages)",
+               lambda: preview_sheet(app, alpha_name), 60)
         message = t.wait(f"bob's message “{said}” in the preview", lambda: find_label(app, said), 60)
         t.check(bob.membership(alpha, alice.user_id) is None,
                 f"the preview of “{alpha_name}” shows bob's message ({message['role']} “{label_of(message)}”) while "
@@ -207,7 +224,20 @@ def b15(t: Row) -> None:
             raise Fail(f"defect: {failure}; bob's message is drawn (its cell reads “{label_of(cell or {})}”, "
                        f"{(cell or {}).get('children')} children: {inside}), but no link in it reaches "
                        f"Accessibility") from None
-        app.press(f"path={anchor['path']}")
+        t.note(f"bob's message carries the link “{label_of(anchor)}”")
+
+        def press_link() -> bool:
+            # The timeline may lay out again between reading the link and pressing it, so the link is found afresh for
+            # each try.
+            node = find_label(app, alpha_name, "AXLink")
+            if node is None:
+                return False
+            try:
+                app.press(f"path={node['path']}")
+            except Fail:
+                return False
+            return True
+        t.wait(f"a press on the link “{alpha_name}”", press_link, 60)
         preview({})
         sheet = app.find(role="AXSheet")
         close = sheet and under(app, sheet, "AXButton", "Close")
