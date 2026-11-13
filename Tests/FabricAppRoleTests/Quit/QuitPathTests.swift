@@ -1,3 +1,5 @@
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -10,14 +12,22 @@ import Testing
 /// child never activates. Where AppKit refuses because a sheet is attached, the delegate is never asked and AppKit beeps:
 /// the test bundles' beep guard (FabricTestBeeps) silences that beep and counts it, so the refusal is heard without a
 /// sound on the Mac.
-struct QuitPathTests {
+///
+/// AppKit attaches a sheet only through the window server, so the suite is part of the opt-in `gui` suite (its name holds
+/// "Gui"; `scripts/test.sh gui --opt-in`, or `FABRIC_OPT_IN_SUITE=gui`), never of the gating ones: its windows lie off
+/// every display and its children never activate, so it takes neither the screen nor the focus.
+@Suite(.scratchDirectory)
+struct QuitPathGuiTests {
+    /// Whether the run opted into the `gui` suite.
+    static var optedIn: Bool {
+        ProcessInfo.processInfo.environment["FABRIC_OPT_IN_SUITE"] == "gui"
+    }
+
     /// What each case must show.
-    @Test(arguments: QuitScenario.allCases)
+    @Test(.enabled(if: QuitPathGuiTests.optedIn), arguments: QuitScenario.allCases)
     func quitAlwaysAnswers(scenario: QuitScenario) async throws {
         // Arrange
-        let folder = FileManager.default.temporaryDirectory.appending(path: "quit-path-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: folder) }
+        let folder = try TestScratch.newFolder(named: "quit-path-\(scenario.rawValue)")
 
         // Act
         let result = try await QuitChild.run(scenario, folder: folder)
