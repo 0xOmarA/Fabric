@@ -210,8 +210,8 @@ extension MainWindowController {
     }
 
     /// Opens the direct chat with `user` a `matrix:` URI asked for with `action=chat` (spec appendices, "Matrix URI
-    /// scheme"): the existing one with them at once; with none, the user is asked first and New Message's direct chat is
-    /// started only when they agree.
+    /// scheme"): the existing one with them at once; with none, New Message with them in "To:", whose first message
+    /// creates the chat (the confirmation the spec asks for: nothing is sent before it).
     func openChat(with user: UserId, of account: AccountKey) {
         tasks.spawn { [weak self] in
             guard let self, let session = await self.session(of: account) else {
@@ -227,13 +227,9 @@ extension MainWindowController {
                 guard self.offered(.startDirectChat, in: session) else {
                     return
                 }
-                let question = Confirmation(message: AppCopy.chatQuestion(user), detail: AppCopy.chatDetail, confirmTitle: AppCopy.newMessageConfirm)
-                session.ui.confirm(question, on: self.window) { [weak self, weak session] answer in
-                    guard case .confirmed = answer, let session else {
-                        return
-                    }
-                    self?.openDirectMessage(with: user, in: session)
-                }
+                // The draft is the step before anything is sent (DESIGN 3.17.6): New Message with them in "To:", the
+                // chat created by the first message and never before.
+                self.showNewMessage(to: [user], in: session)
             }
         }
     }
