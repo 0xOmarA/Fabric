@@ -27,6 +27,11 @@ class ChoiceChecks(unittest.TestCase):
         with self.assertRaises(ValueError):
             backends.choose("inside", locked=False)
 
+    def test_the_backend_line_says_why_it_was_chosen(self) -> None:
+        self.assertIn("--driver auto, the screen is locked", backends.describe(backends.IN_APP, locked=True))
+        self.assertIn("--driver auto, the screen is lit", backends.describe(backends.OUTSIDE, locked=False))
+        self.assertIn("--driver in-app", backends.describe(backends.IN_APP, locked=False, requested="in-app"))
+
     def test_only_an_outside_run_says_it_can_be_the_record(self) -> None:
         self.assertIn("can be the record", backends.describe(backends.OUTSIDE, locked=False))
         self.assertIn("not the record", backends.describe(backends.IN_APP, locked=True))

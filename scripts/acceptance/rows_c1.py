@@ -15,6 +15,7 @@ while the server is stopped) and stops before anything opens a panel.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import mmap
 import os
@@ -33,6 +34,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
+import kit
 import matrix
 import steps
 from kit import AXDRIVE, Fail, Row, Server, row
@@ -62,10 +64,14 @@ class Upload:
         self.last_byte = self.started
         self.end: Optional[str] = None
         self.status: Optional[int] = None
+        # When and how the app's side of the connection ended while this upload was its request: "closed" (FIN) or
+        # "reset" (RST); None while the app keeps it open.
+        self.app_end: Optional[Tuple[str, float]] = None
 
     def __repr__(self) -> str:
+        app = f", the app's side {self.app_end[0]}" if self.app_end else ""
         return f"{self.path.split('?')[0]} {self.forwarded} bytes {self.end or 'open'}" + (
-            f" {self.status}" if self.status else "")
+            f" {self.status}" if self.status else "") + app
 
 
 class UploadProxy:
@@ -81,6 +87,10 @@ class UploadProxy:
         self.lock = threading.Lock()
         self.listener = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         self.listener.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        # A small receive buffer (inherited by every accepted connection, so the window it advertises stays small):
+        # the app cannot hand megabytes to the kernel ahead of what the proxy forwards, so its progress and a cancel
+        # are judged by what reaches the server, not by what sits in a buffer.
+        self.listener.setsockopt(socket.SOL_SOCKET, socket.SO_RCVBUF, 64 * 1024)
         self.listener.bind(("127.0.0.1", port))
         self.listener.listen(64)
         self.running = True
@@ -109,8 +119,15 @@ class UploadProxy:
         tail = b""
         try:
             while True:
-                chunk = source.recv(16 * 1024)
+                try:
+                    chunk = source.recv(16 * 1024)
+                except ConnectionResetError:
+                    if current[0] is not None:
+                        current[0].app_end = ("reset", time.monotonic())
+                    raise
                 if not chunk:
+                    if current[0] is not None:
+                        current[0].app_end = ("closed", time.monotonic())
                     break
                 window = tail + chunk
                 for match in REQUEST.finditer(window):
@@ -323,6 +340,123 @@ def named(user: matrix.User, room: str, sender: str, body: str) -> List[Dict[str
     return [e for e in media_events(user, room, sender) if e.get("content", {}).get("body") == body]
 
 
+# MARK: The matrix-nio peer (the host protocol of Tests/Peers/nio, as rows_c3.py drives it)
+
+PEERS = kit.REPO / "Tests" / "Peers"
+NIO_EXTENSIONS = [Path(__file__).resolve().parent / "nio_c1"]
+NIO_PYTHON = kit.TOOLS / "venv" / "bin" / "python3"
+NIO_CLASSES = {"m.image": "RoomMessageImage", "m.file": "RoomMessageFile", "m.video": "RoomMessageVideo",
+               "m.audio": "RoomMessageAudio"}
+
+
+class NioPeer:
+    """One matrix-nio device of `user` on its own peer host process, which stops with the row (it adds itself to
+    the row's watches). Its sync is driven by the row; every request is bounded."""
+
+    def __init__(self, t: Row, user: matrix.User):
+        if not NIO_PYTHON.exists():
+            raise kit.SetupError(f"the tools' Python environment is missing ({NIO_PYTHON}); link .tools first")
+        self.log_path = t.folder / "nio-host.stderr.log"
+        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", TMPDIR=str(t.folder) + "/")
+        self.process = subprocess.Popen([str(NIO_PYTHON), str(PEERS / "nio" / "peer_host.py")], stdin=subprocess.PIPE,
+                                        stdout=subprocess.PIPE, stderr=open(self.log_path, "w"), text=True, env=env,
+                                        cwd=str(t.folder), start_new_session=True)
+        self.answers: Dict[int, Dict[str, Any]] = {}
+        self.events: List[Dict[str, Any]] = []
+        self.lock = threading.Condition()
+        self.next_id = 0
+        threading.Thread(target=self._read, daemon=True).start()
+        t.watches.append(self)
+        self.request({"peer": "p1", "cmd": "open_peer", "args": {"extensions": [str(e) for e in NIO_EXTENSIONS]}}, 60)
+        self.device_id = self.call("login", homeserver=user.base, user_id=user.user_id, password=user.password,
+                                   device_name="nio peer")["device_id"]
+        self.sync()
+
+    def _read(self) -> None:
+        assert self.process.stdout is not None
+        for line in self.process.stdout:
+            try:
+                message = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            with self.lock:
+                if "event" in message:
+                    self.events.append(message)
+                else:
+                    self.answers[message.get("id")] = message
+                self.lock.notify_all()
+
+    def request(self, message: Dict[str, Any], timeout: float) -> Dict[str, Any]:
+        with self.lock:
+            self.next_id += 1
+            identifier = self.next_id
+        message["id"] = identifier
+        assert self.process.stdin is not None
+        self.process.stdin.write(json.dumps(message) + "\n")
+        self.process.stdin.flush()
+        deadline = time.monotonic() + timeout
+        with self.lock:
+            while identifier not in self.answers:
+                left = deadline - time.monotonic()
+                if left <= 0 or self.process.poll() is not None:
+                    tail = self.log_path.read_text()[-600:] if self.log_path.exists() else ""
+                    raise Fail(f"nio {message.get('cmd')} did not answer within {timeout:g} s: {tail}")
+                self.lock.wait(min(left, 0.5))
+            answer = self.answers.pop(identifier)
+        if not answer.get("ok"):
+            raise Fail(f"nio {message.get('cmd')} failed: {answer.get('error')}")
+        return answer.get("result") or {}
+
+    def call(self, command: str, timeout: float = 60, **args: Any) -> Dict[str, Any]:
+        return self.request({"peer": "p1", "cmd": command, "args": args}, timeout)
+
+    def sync(self) -> None:
+        self.call("sync_once", timeout_ms=0)
+
+    def message(self, t: Row, room: str, event_id: str) -> Dict[str, Any]:
+        """The room message `event_id` as nio's sync delivered it (syncing while it waits)."""
+        def found() -> Optional[Dict[str, Any]]:
+            with self.lock:
+                hit = next((e["data"] for e in self.events if e["event"] == "room_message"
+                            and e["data"].get("room_id") == room and e["data"].get("event_id") == event_id), None)
+            if hit is None:
+                self.sync()
+            return hit
+        return t.wait(f"nio's sync to deliver {event_id}", found, 90, interval=0.5)
+
+    def messages_named(self, room: str, body: str) -> List[Dict[str, Any]]:
+        with self.lock:
+            return [e["data"] for e in self.events if e["event"] == "room_message" and e["data"].get("room_id") == room
+                    and e["data"].get("body") == body]
+
+    def stop(self) -> None:
+        if self.process.poll() is None:
+            try:
+                assert self.process.stdin is not None
+                self.process.stdin.close()
+                self.process.wait(5)
+            except (OSError, subprocess.TimeoutExpired):
+                self.process.kill()
+
+
+def nio_sees(t: Row, nio: NioPeer, room: str, event: Dict[str, Any], sha: str) -> str:
+    """What the nio peer makes of `event`: delivered by its sync, parsed as the class of its msgtype, and its
+    download through nio equal to `sha`. Returns the evidence; raises when nio disagrees."""
+    content = event["content"]
+    delivered = nio.message(t, room, event["event_id"])
+    parsed = nio.call("ext_c1_parse", source=delivered["source"])
+    wanted = NIO_CLASSES.get(content.get("msgtype", ""), "?")
+    fetched = nio.call("ext_c1_download", timeout=120, mxc=content.get("url", ""))
+    problems = []
+    if parsed["class"] != wanted:
+        problems.append(f"nio parses it as {parsed['class']}, not {wanted}")
+    if fetched["sha256"] != sha:
+        problems.append(f"nio downloads {fetched['length']} bytes whose SHA-256 differs from the server's copy")
+    if problems:
+        raise Fail(f"{content.get('body')}: " + "; ".join(problems))
+    return f"nio: {parsed['class']}, downloads {fetched['length']} bytes of {fetched['content_type']} with the same SHA-256"
+
+
 # MARK: The window's side
 
 
@@ -384,24 +518,34 @@ def chooser(t: Row, files: List[Path]) -> Dict[str, str]:
 
 def choose(t: Row, app: Any, item: str, files: List[Path]) -> None:
     """Makes `files` the next answer, picks `item` (Photos… or Files…) from the Add menu and waits for a chip of each
-    file in the composer (each chip has a Remove button). The previous answer's files are gone from the folder by
-    then, so the caller sends what it chose before choosing again."""
+    file in the composer (a group described "<name>, <kind>, <size>"). The previous answer's files are gone from the
+    folder by then, so the caller sends what it chose before choosing again."""
     chooser(t, files)
-    chips_before = len(chips(app))
     open_add_menu(t, app, item)
-    t.wait(f"{len(files)} more attachment chips in the composer after {item}",
-           lambda: len(chips(app)) >= chips_before + len(files), 30)
-    t.note(f"{item} answered by the stand-in: {', '.join(f.name for f in files)} became chips")
+    shown = t.wait(f"a chip of each of {', '.join(f.name for f in files)} in the composer after {item}",
+                   lambda: (lambda c: c if all(any(d.startswith(f.name + ", ") for d in c) for f in files) else None)(
+                       chips(app)), 30)
+    t.note(f"{item} answered by the stand-in; the composer shows the chips {shown}")
 
 
-def chips(app: Any) -> List[Dict[str, Any]]:
-    return [n for n in app.tree() if n["role"] == "AXButton" and "Remove" in (n.get("title"), n.get("description"))]
+def chips(app: Any) -> List[str]:
+    """The composer's attachment chips by their descriptions ("notes.txt, Plain Text, 17 KB")."""
+    return [n["description"] for n in app.tree() if n["role"] == "AXGroup"
+            and re.match(r"^[^,]+\.[A-Za-z0-9]+, ", n.get("description", ""))]
+
+
+ISOLATES = re.compile("[\u2066-\u2069]")
+
+
+def plain(text: Optional[str]) -> str:
+    """`text` without the invisible direction marks the app wraps names and numbers in (U+2066 to U+2069)."""
+    return ISOLATES.sub("", text or "")
 
 
 def pill(app: Any, name: str) -> Optional[Dict[str, Any]]:
     """The composer's upload pill while `name` uploads: a progress indicator labelled "Uploading <name>"."""
     return next((n for n in app.tree() if n["role"] == "AXProgressIndicator"
-                 and f"Uploading {name}" in (n.get("description", "") + n.get("title", ""))), None)
+                 and f"Uploading {name}" in plain(n.get("description", "") + n.get("title", ""))), None)
 
 
 def percent(node: Dict[str, Any]) -> Optional[int]:
@@ -416,7 +560,7 @@ def send(app: Any) -> None:
 def failure_rows(app: Any) -> List[str]:
     """The timeline cells whose description says a message was not delivered or not sent (the failure line)."""
     return [n.get("description", "") for n in app.tree() if n["role"] in ("AXCell", "AXRow")
-            and re.search(r"not delivered|not sent", n.get("description", ""), re.I)]
+            and re.search(r"not delivered|not sent", plain(n.get("description")), re.I)]
 
 
 def unreachable(app: Any) -> List[str]:
@@ -431,7 +575,7 @@ def told(app: Any) -> List[str]:
 
 def cell(app: Any, text: str) -> Optional[Dict[str, Any]]:
     """The timeline cell of the message whose description contains `text` (sender, time, then its text)."""
-    return next((n for n in app.tree() if n["role"] == "AXCell" and text in n.get("description", "")
+    return next((n for n in app.tree() if n["role"] == "AXCell" and text in plain(n.get("description"))
                  and n.get("actions") and n["actions"][0].startswith("Name:")), None)
 
 
@@ -469,6 +613,8 @@ def run_c1(t: Row, server: Server, alice: matrix.User, bob: matrix.User, proxy: 
     app = t.launch(agent=False, extra_env=chooser(t, []) if present else {})
     steps.sign_in(t, app, SimpleNamespace(url=proxy.url), alice)
     room = steps.open_room(t, app, alice, bob, f"Media room {secrets.token_hex(2)}")
+    nio = NioPeer(t, bob)
+    t.note(f"a matrix-nio peer is signed in as {bob.user_id} (device {nio.device_id}) in the room")
     failures: List[str] = []
 
     def part(name: str, body: Callable[[], None]) -> None:
@@ -487,10 +633,10 @@ def run_c1(t: Row, server: Server, alice: matrix.User, bob: matrix.User, proxy: 
                    f"clipboard and the window takes no drop), so the four kinds, progress, retry and cancel of an upload "
                    f"did not run. Needed: the file-panel stand-in (suite-seams); see "
                    f"{kit.REPO}/.build/acceptance-defects/c1.md")
-    part("four kinds", lambda: kinds(t, app, server, alice, bob, room, files))
-    part("progress", lambda: progress(t, app, server, alice, bob, room, files, proxy))
-    part("retry", lambda: retry(t, app, server, alice, bob, room, files, proxy))
-    part("cancel", lambda: cancel(t, app, server, alice, bob, room, files, proxy))
+    part("four kinds", lambda: kinds(t, app, server, alice, bob, room, nio, files))
+    part("progress", lambda: progress(t, app, server, alice, bob, room, nio, files, proxy))
+    part("retry", lambda: retry(t, app, server, alice, bob, room, nio, files, proxy))
+    part("cancel", lambda: cancel(t, app, server, alice, bob, room, nio, files, proxy))
     if failures:
         raise Fail(f"{len(failures)} of 4 parts failed: " + " | ".join(failures))
 
@@ -555,7 +701,7 @@ def text_retry(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix
     try_again(t, app, alice, bob, room, body)
 
 
-def kinds(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User, room: str,
+def kinds(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User, room: str, nio: NioPeer,
           files: Dict[str, Path]) -> None:
     """Photos… takes the image and the video and Files… the text file and the audio, each pair sent with one Send;
     each file is its own event with the right message type and details, and the server holds its bytes."""
@@ -572,7 +718,7 @@ def kinds(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User
 
         events.update(t.wait(f"the events of {', '.join(sorted(wanted))} from alice on the server", arrived, 180))
     for kind in ("image", "video", "file", "audio"):
-        check_event(t, server, bob, kind, files[kind], events[files[kind].name])
+        check_event(t, server, bob, nio, room, kind, files[kind], events[files[kind].name])
     copies = {files[k].name: len(named(bob, room, alice.user_id, files[k].name)) for k in ("image", "video", "file", "audio")}
     t.check(all(c == 1 for c in copies.values()), f"each of the four is in the room exactly once: {copies}")
 
@@ -585,7 +731,8 @@ EXPECTED = {
 }
 
 
-def check_event(t: Row, server: Server, viewer: matrix.User, kind: str, source: Path, event: Dict[str, Any]) -> None:
+def check_event(t: Row, server: Server, viewer: matrix.User, nio: NioPeer, room: str, kind: str, source: Path,
+                event: Dict[str, Any]) -> None:
     content = event["content"]
     info = content.get("info", {})
     msgtype, types = EXPECTED[kind]
@@ -637,11 +784,12 @@ def check_event(t: Row, server: Server, viewer: matrix.User, kind: str, source: 
         raise Fail(f"{source.name} ({kind}), event {event['event_id']}: " + "; ".join(problems)
                    + f"; content {json.dumps(content, sort_keys=True)[:600]}")
     details = ", ".join(f"{k} {info[k]}" for k in ("w", "h", "duration") if k in info)
+    seen = nio_sees(t, nio, room, event, hashlib.sha256(data).hexdigest())
     t.note(f"{source.name}: {msgtype}, {info['mimetype']}, {len(data)} bytes, the server's copy equals what was sent "
-           f"{same}" + (f", {details}" if details else "") + thumbnail)
+           f"{same}" + (f", {details}" if details else "") + thumbnail + f"; {seen}")
 
 
-def progress(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User, room: str,
+def progress(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User, room: str, nio: NioPeer,
              files: Dict[str, Path], proxy: UploadProxy) -> None:
     """A large file through the slowed proxy: the composer's pill names it and its percentage rises while it uploads;
     the server then holds it byte for byte."""
@@ -670,12 +818,14 @@ def progress(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.U
     data, _ = download(server, bob, event["content"].get("url", ""))
     t.check(data == source.read_bytes() and event["content"].get("msgtype") == "m.file",
             f"{source.name}: m.file of {len(data)} bytes on the server, equal to what was sent")
+    t.note(nio_sees(t, nio, room, event, hashlib.sha256(data).hexdigest()))
 
 
-def retry(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User, room: str,
+def retry(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User, room: str, nio: NioPeer,
           files: Dict[str, Path], proxy: UploadProxy) -> None:
-    """The server stops while a large upload is in the middle; the window says the message was not delivered; with
-    the server back, Try Again sends it, and the room holds it exactly once, byte for byte."""
+    """The server stops while a large upload is in the middle (the proxy sees the upload cut); the window says so;
+    with the server back the file arrives (by Try Again where the window offers it, else by the app's own resend)
+    exactly once on the server and at nio, byte for byte."""
     source = files["retry.bin"]
     first_upload = proxy.count()
     proxy.rate = SLOW
@@ -698,11 +848,14 @@ def retry(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User
     event = try_again(t, app, alice, bob, room, source.name)
     t.wait("the proxy to carry no open upload", lambda: all(u.end for u in proxy.since(first_upload)), 60)
     data, _ = download(server, bob, event["content"].get("url", ""))
+    t.note(nio_sees(t, nio, room, event, hashlib.sha256(source.read_bytes()).hexdigest()))
+    nio.sync()
+    t.check(len(nio.messages_named(room, source.name)) == 1, f"nio's sync delivered {source.name} exactly once")
     t.check(data == source.read_bytes(), f"{source.name} on the server equals what was sent; upload requests through "
                                          f"the proxy: {proxy.since(first_upload)}")
 
 
-def cancel(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User, room: str,
+def cancel(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User, room: str, nio: NioPeer,
            files: Dict[str, Path], proxy: UploadProxy) -> None:
     """While a large upload runs, the window offers a way to cancel it; cancelling stops the upload and nothing of it
     reaches the room. Required by the owner's decision of 2026-11-13, over the design's C.6.1 (which said the upload row
@@ -748,9 +901,21 @@ def cancel(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.Use
             time.sleep(1)
         uploads = proxy.since(first_upload)
         flowing = [u for u in uploads if u.last_byte > pressed + 2]
+        stored = [u for u in uploads if u.end == "answered" and u.status == 200]
         landed = named(bob, room, alice.user_id, source.name)
-        t.check(not landed and not flowing,
-                f"after the cancel, {len(landed)} events of {source.name} reached the room and "
-                f"{len(flowing)} upload requests kept sending more than 2 s after it; uploads through the proxy: {uploads}")
+        nio.sync()
+        seen = nio.messages_named(room, source.name)
+        in_window = cell(app, source.name)
+        for upload in stored:
+            found = re.match(r"/_matrix/media/v\d+/upload/([^/?]+)/([^/?]+)", upload.path)
+            if found:
+                data, _ = download(server, bob, f"mxc://{found.group(1)}/{found.group(2)}")
+                t.note(f"the server serves mxc://{found.group(1)}/{found.group(2)} after the cancel: {len(data)} bytes, "
+                       f"{'equal to' if data == source.read_bytes() else 'not'} {source.name}")
+        t.check(not landed and not seen and not stored and not flowing and in_window is None,
+                f"after the cancel: {len(landed)} events of {source.name} in the room on the server, {len(seen)} "
+                f"delivered to nio, {len(stored)} uploads the server stored, {len(flowing)} uploads still sending more "
+                f"than 2 s after it, its message {'still' if in_window else 'no longer'} in the window; uploads through "
+                f"the proxy: {uploads}")
     finally:
         proxy.rate = None
