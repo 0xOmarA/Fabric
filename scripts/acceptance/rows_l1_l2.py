@@ -527,7 +527,7 @@ POINTS = (
 )
 
 
-@row("L1", "kill -9 during a send: the message is sent once after relaunch", unlocked=True)
+@row("L1", "kill -9 during a send: the message is sent once after relaunch", unlocked=True, debug_only=kit.FAULT_INJECTION)
 def l1(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
