@@ -147,7 +147,10 @@ nonisolated package enum ProcessIsolation: Sendable, Equatable {
 /// The data root is compared after following every symbolic link it holds, and by file identity (device and inode) of
 /// the deepest folder of each that exists, so a link, a firmlink (`/System/Volumes/Data/Users/...`) or another case
 /// cannot reach the real folder; a root inside a real folder or holding one is refused too. Names below the deepest
-/// existing folder are compared without case, as APFS does.
+/// existing folder are compared without case, as APFS does. The user's Library is where Foundation says, and
+/// `CFFIXED_USER_HOME` moves Foundation's answer (the user database's home included), so a root that passes through a
+/// channel's folder name under any `Library` (`Library/Application Support/Fabric Dev`, `Library/Caches/Fabric`) is
+/// refused wherever that Library is.
 ///
 /// ```swift
 /// SuiteIsolation.refuseUnlessIsolated()                                   // main.swift, before the role
@@ -187,6 +190,9 @@ nonisolated package struct SuiteIsolation: Sendable, Equatable {
             throw .relativeDataRoot
         }
         let root = try ResolvedPath(path)
+        if let (channel, kind) = root.namedChannelFolder() {
+            throw .channelFolder(channel, kind)
+        }
         for (channel, kind, folder) in try locations.folders() {
             let real = try ResolvedPath(folder.path(percentEncoded: false))
             if root.isWithin(real) || real.isWithin(root) {
@@ -282,6 +288,24 @@ nonisolated struct ResolvedPath: Sendable, Equatable {
             }
         }
         return false
+    }
+
+    /// The channel folder this path passes through by name under any `Library` folder, compared without case:
+    /// `Library/Application Support/<channel root>` or `Library/Caches/<channel root>`.
+    func namedChannelFolder() -> (Channel, ChannelFolderKind)? {
+        let folded = components.map { $0.lowercased() }
+        for start in folded.indices.dropLast(2) where folded[start] == "library" {
+            let kind: ChannelFolderKind
+            switch folded[start + 1] {
+            case "application support": kind = .data
+            case "caches": kind = .caches
+            default: continue
+            }
+            if let channel = Channel.allCases.first(where: { $0.dataRootName.lowercased() == folded[start + 2] }) {
+                return (channel, kind)
+            }
+        }
+        return nil
     }
 
     /// The device and inode of the existing item at `components`, or none.

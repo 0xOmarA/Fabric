@@ -212,6 +212,29 @@ struct SuiteIsolationTests {
         #expect(FileManager.default.fileExists(atPath: data) == existedBefore)
     }
 
+    /// A root through a channel's folder name under any `Library` is refused even when the locations compared with
+    /// are elsewhere, as they are for a process started with `CFFIXED_USER_HOME`, which moves Foundation's home and the
+    /// user database's answer alike; the owner's real folder path is refused that way without being touched. A folder
+    /// of the same name outside a Library, or under another Library folder, passes.
+    @Test func channelFolderNamesUnderAnyLibraryAreRefused() throws {
+        // Arrange
+        let library = try Library.make()
+        let elsewhere = Self.path(library.own)
+        let roots = [
+            "/Users/someone/Library/Application Support/Fabric Dev", "/Users/someone/library/application support/FABRIC/accounts",
+            "/Volumes/Other/Users/x/Library/Caches/Fabric Dev",
+        ]
+        let passing = [elsewhere + "/Fabric Dev", elsewhere + "/Library/Fabric Dev", elsewhere + "/Library/Application Support/Fabric Devs"]
+
+        // Act
+        let refused = roots.map { Self.refusal(Self.environment(root: $0), in: library) }
+        let passed = passing.map { Self.refusal(Self.environment(root: $0), in: library) }
+
+        // Assert
+        #expect(refused == [.channelFolder(.development, .data), .channelFolder(.release, .data), .channelFolder(.development, .caches)])
+        #expect(passed == [nil, nil, nil])
+    }
+
     /// The refusal of `root` under the user's real Library.
     static func realRefusal(_ root: String) -> SuiteRefusal? {
         do {
