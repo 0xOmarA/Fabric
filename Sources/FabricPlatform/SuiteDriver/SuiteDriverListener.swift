@@ -13,7 +13,7 @@ internal import Synchronization
 /// 1. the app read the setting at all, which only a bundle carrying the suite mark (`FabricTestSuite` in its
 ///    `Info.plist`) does, on a data root of its own (`AppLaunchOptions.read`, `SuiteDriverChoice`);
 /// 2. the bundle it runs from carries the suite mark;
-/// 3. the socket's path lies strictly inside that data root, its folder is created with mode 700 when missing, and a
+/// 3. the socket's path lies strictly inside that data root and outside its account directories (`accounts/`), its folder is created with mode 700 when missing, and a
 ///    file already at the path is removed only when it is a socket;
 /// 4. the socket is set to mode 600 when the listener is ready, and every connection before that is closed unanswered.
 ///
@@ -68,7 +68,9 @@ package final class SuiteDriverListener: Sendable {
         let base = root.path(percentEncoded: false)
         let prefix = base.hasSuffix("/") ? base : base + "/"
         let parts = path.split(separator: "/", omittingEmptySubsequences: false).dropFirst()
-        guard path.hasPrefix(prefix), path.count > prefix.count, !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }) else {
+        guard path.hasPrefix(prefix), path.count > prefix.count, !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }),
+            !path.dropFirst(prefix.count).hasPrefix("accounts/")
+        else {
             throw .outsideDataRoot
         }
         let files = FileManager.default

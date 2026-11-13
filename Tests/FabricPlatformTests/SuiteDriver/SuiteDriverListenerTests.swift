@@ -26,7 +26,8 @@ struct SuiteDriverListenerTests {
         #expect(!FileManager.default.fileExists(atPath: root.appending(path: "driver").path(percentEncoded: false)))
     }
 
-    /// A test copy is refused a socket outside its data root, the data root itself, and a path that climbs out of it.
+    /// A test copy is refused a socket outside its data root, the data root itself, a path that climbs out of it, and
+    /// one inside an account directory, whose folders only the store and the account's own code create.
     @Test func aTestCopyGetsNoSocketOutsideItsDataRoot() throws {
         // Arrange
         let bundle = try Self.bundle(suite: true)
@@ -36,13 +37,15 @@ struct SuiteDriverListenerTests {
             elsewhere.appending(path: "socket", directoryHint: .notDirectory),
             URL(filePath: root.path(percentEncoded: false) + "/../elsewhere/socket", directoryHint: .notDirectory),
             root,
+            root.appending(path: "accounts/AK1/socket", directoryHint: .notDirectory),
         ]
 
         // Act
         let refusals = paths.map { Self.refusal(socket: $0, root: root, bundle: bundle) }
 
         // Assert
-        #expect(refusals == [.outsideDataRoot, .outsideDataRoot, .outsideDataRoot])
+        #expect(refusals == [.outsideDataRoot, .outsideDataRoot, .outsideDataRoot, .outsideDataRoot])
+        #expect(!FileManager.default.fileExists(atPath: root.appending(path: "accounts").path(percentEncoded: false)))
         #expect(!FileManager.default.fileExists(atPath: elsewhere.appending(path: "socket").path(percentEncoded: false)))
     }
 

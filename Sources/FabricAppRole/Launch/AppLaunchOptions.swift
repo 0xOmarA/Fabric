@@ -307,7 +307,7 @@ nonisolated package enum SuiteDriverChoice: Sendable, Equatable {
     package static let variable = "FABRIC_SUITE_DRIVER"
 
     /// The choice `value` names for a run on `root`: a socket only for an absolute path without `.` or `..` parts
-    /// strictly inside a data root of the suite's own.
+    /// strictly inside a data root of the suite's own and outside its account directories.
     package init(_ value: String?, root: AppDataRoot) {
         guard case .folder(let folder) = root, let value, value.hasPrefix("/") else {
             self = .none
@@ -316,7 +316,9 @@ nonisolated package enum SuiteDriverChoice: Sendable, Equatable {
         let parts = value.split(separator: "/", omittingEmptySubsequences: false).dropFirst()
         let base = folder.path(percentEncoded: false)
         let prefix = base.hasSuffix("/") ? base : base + "/"
-        guard !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }), value.hasPrefix(prefix), value.count > prefix.count else {
+        guard !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }), value.hasPrefix(prefix), value.count > prefix.count,
+            !value.dropFirst(prefix.count).hasPrefix("accounts/")
+        else {
             self = .none
             return
         }

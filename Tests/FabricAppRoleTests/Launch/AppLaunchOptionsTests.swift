@@ -215,7 +215,8 @@ struct AppLaunchOptionsTests {
     }
 
     /// A suite bundle takes the driver's socket only strictly inside a data root of its own: not on the channel's
-    /// root, not outside its root, not the root itself, not a relative path and not one with `.` or `..` parts.
+    /// root, not outside its root, not the root itself, not a relative path, not one with `.` or `..` parts and not
+    /// one inside an account directory.
     @Test func suiteBundleTakesTheDriverSocketOnlyInsideItsDataRoot() {
         // Arrange
         let root = "/Volumes/Scratch/acceptance/3/A2/root"
@@ -229,6 +230,7 @@ struct AppLaunchOptionsTests {
             ["FABRIC_DATA_ROOT": root, SuiteDriverChoice.variable: root + "/./socket"],
             ["FABRIC_DATA_ROOT": root, SuiteDriverChoice.variable: root + "//socket"],
             ["FABRIC_DATA_ROOT": root + "2", SuiteDriverChoice.variable: root + "/socket"],
+            ["FABRIC_DATA_ROOT": root, SuiteDriverChoice.variable: root + "/accounts/AK1/socket"],
         ]
 
         // Act
