@@ -231,19 +231,51 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
         rows.indices.contains(row) && rows[row].selectable != nil
     }
 
-    /// Fabric's own row view, which draws the rounded selection and hover and is the row's accessibility element.
+    /// Fabric's own row view, which draws the rounded selection and hover.
     package func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
         let rowView = SettingsPaneRowView()
         rowView.keyState = keyState
         rowView.table = table
         if rows.indices.contains(row) {
-            rowView.read(as: rows[row], label: accessibilityLabel(of: rows[row]))
+            rowView.read(as: rows[row])
         }
         return rowView
     }
 
-    /// The row's content.
+    /// The row's content, which VoiceOver reads and presses through the cell's target: an account or pane row is chosen
+    /// by a press as by a click, Add Account… runs its command, a note only reads.
     package func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
+        let cell = makeCell(row)
+        if let readable = cell as? SettingsRowCell, rows.indices.contains(row) {
+            let item = rows[row]
+            let label = accessibilityLabel(of: item)
+            switch item {
+            case .addAccount:
+                readable.reads(as: .button, label) { [weak self] in
+                    self?.table.pressAddAccount()
+                    return self != nil
+                }
+            case .accountsUnreadable, .separator:
+                readable.reads(as: .staticText, label) { false }
+            case .account, .pane:
+                readable.reads(as: .button, label) { [weak self, weak readable] in
+                    guard let self, let readable else {
+                        return false
+                    }
+                    let current = table.row(for: readable)
+                    guard current >= 0 else {
+                        return false
+                    }
+                    table.selectRowIndexes(IndexSet(integer: current), byExtendingSelection: false)
+                    return true
+                }
+            }
+        }
+        return cell
+    }
+
+    /// The cell of the row at `row`.
+    private func makeCell(_ row: Int) -> NSView? {
         guard rows.indices.contains(row) else {
             return nil
         }
@@ -405,21 +437,9 @@ package final class SettingsPaneTable: NSTableView {
         return accepted
     }
 
-    /// The loaded row views but the hairline's, in row order: one element per account, Add Account… and each pane.
-    override package func accessibilityChildren() -> [Any]? {
-        readRows()
-    }
-
-    /// The row views AppKit has loaded that VoiceOver reads, in row order.
-    private func readRows() -> [Any] {
-        var views: [Int: NSTableRowView] = [:]
-        enumerateAvailableRowViews { view, row in
-            if view.isAccessibilityElement() {
-                views[row] = view
-            }
-        }
-        return views.keys.sorted().compactMap { views[$0] }
-    }
+    // No `accessibilityChildren` override: AppKit serves the list's rows to VoiceOver as rows of its own, each holding
+    // the row's cell, which reads and presses through its `RowPressTarget`. Answering the row views here read as eleven
+    // blank rows out of process.
 }
 
 /// A row view that draws the chosen row as a rounded `prefsNavSelected` fill from 16 pt in to the list's trailing
@@ -496,35 +516,14 @@ final class SettingsPaneRowView: NSTableRowView {
         (subview as? SettingsRowCell)?.chosen = rowState
     }
 
-    /// Reads as `label`: an account or pane row, or Add Account…, which VoiceOver presses; the hairline is not read.
-    func read(as row: SettingsListRow, label: String) {
+    /// Draws `row`; VoiceOver reads and presses it through its cell's target (`SettingsRowCell.pressTarget`), and the
+    /// hairline is not read.
+    func read(as row: SettingsListRow) {
         self.row = row
+        setAccessibilityElement(false)
         if row == .separator {
             hideFromVoiceOver(because: .separator)
-        } else {
-            setAccessibilityElement(true)
         }
-        setAccessibilityRole(.row)
-        setAccessibilityLabel(label)
-    }
-
-    /// Whether VoiceOver reads the row as chosen.
-    override func isAccessibilitySelected() -> Bool {
-        isSelected
-    }
-
-    /// The row is read whole: its label says everything its cell shows.
-    override func accessibilityChildren() -> [Any]? {
-        []
-    }
-
-    /// VoiceOver's press on Add Account… opens sign-in, as a click does.
-    override func accessibilityPerformPress() -> Bool {
-        guard row == .addAccount, let table else {
-            return false
-        }
-        table.pressAddAccount()
-        return true
     }
 
     /// The row draws flat colours: nothing it holds blends with what is behind it.
@@ -627,6 +626,9 @@ class SettingsRowCell: NSTableCellView {
     }
     /// The label.
     let title = NSTextField(labelWithString: "")
+    /// The element VoiceOver reads and presses for the row (`RowPressTarget`): out of process AppKit serves this cell
+    /// as the row's cell, and a press on the cell itself answers failure although it acts.
+    let pressTarget = RowPressTarget()
 
     /// An empty cell holding the label.
     override init(frame frameRect: NSRect) {
@@ -634,7 +636,14 @@ class SettingsRowCell: NSTableCellView {
         title.lineBreakMode = .byTruncatingTail
         title.maximumNumberOfLines = 1
         addSubview(title)
-        setAccessibilityElement(false)
+        pressTarget.install(in: self)
+    }
+
+    /// Makes the row read as `role` named `label`, its press doing `press`.
+    func reads(as role: NSAccessibility.Role, _ label: String, press: @escaping () -> Bool) {
+        pressTarget.role = role
+        pressTarget.read = { label }
+        pressTarget.press = press
     }
 
     /// The row view reads the row whole, so none of the cell's parts is read on its own.
@@ -913,9 +922,6 @@ final class SettingsNoteCell: SettingsRowCell {
         line.maximumNumberOfLines = 2
         line.hideFromVoiceOver()
         addSubview(line)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.staticText)
-        setAccessibilityLabel(text)
     }
 
     /// Cells are never decoded from archives.

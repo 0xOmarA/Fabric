@@ -319,12 +319,22 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
             onNearEnd?()
         }
         switch rows[row] {
-        case .addPeople: return DetailsAddPeopleCell()
+        case .addPeople:
+            let cell = DetailsAddPeopleCell()
+            cell.pressTarget.press = { [weak self] in
+                self?.command(.invitePeople)
+                return self != nil
+            }
+            return cell
         case .loadingAll: return DetailsLineCell(text: L10n.detailsLoadingAllMembers(), font: DetailsType.meta, top: 2)
         case .header(let kind, let count): return DetailsLineCell(text: "\(kind.title) · \(count.formatted())", font: DetailsType.groupHeader, top: 8)
         case .member(let member):
             let cell = DetailsMemberCell(member: member) { [weak self] in
                 self?.command(.member(member.id))
+            }
+            cell.pressTarget.press = { [weak self] in
+                self?.command(.member(member.id))
+                return self != nil
             }
             cell.isHovered = row == hoveredRow
             showPhoto(of: member, in: cell)
@@ -419,6 +429,9 @@ final class DetailsAddPeopleCell: NSView {
     private let glyph = NSImageView()
     /// The words.
     private let words = detailsLabel(L10n.detailsAddPeople(), font: DetailsType.addPeople)
+    /// The element VoiceOver reads and presses (`RowPressTarget`): a press on the cell itself answers failure out of
+    /// process although it acts.
+    let pressTarget = RowPressTarget()
 
     /// The row.
     init() {
@@ -430,10 +443,9 @@ final class DetailsAddPeopleCell: NSView {
         addSubview(tile)
         tile.addSubview(glyph)
         addSubview(words)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.button)
-        setAccessibilityLabel(L10n.detailsAddPeople())
         words.hideFromVoiceOver()
+        pressTarget.install(in: self)
+        pressTarget.read = { L10n.detailsAddPeople() }
     }
 
     /// Rows are built in code only.
@@ -475,10 +487,11 @@ final class DetailsLineCell: NSView {
         self.top = top
         super.init(frame: CGRect(x: 0, y: 0, width: DetailsMetrics.sheetWidth, height: DetailsMetrics.groupHeader))
         addSubview(words)
-        setAccessibilityElement(true)
-        setAccessibilityRole(.staticText)
-        setAccessibilityLabel(text)
         words.hideFromVoiceOver()
+        let target = RowPressTarget()
+        target.install(in: self)
+        target.role = .staticText
+        target.read = { text }
     }
 
     /// Lines are built in code only.
@@ -524,6 +537,11 @@ final class DetailsMemberCell: NSView {
     }
     /// What the ⋯ does.
     private let openMenu: @MainActor () -> Void
+    /// The element VoiceOver reads and presses for the member (`RowPressTarget`): its press opens the member, as a click
+    /// does; the ⋯ beside it is a button of its own.
+    let pressTarget = RowPressTarget()
+    /// What VoiceOver reads for the member ("Ava Chen, you, Away, Admin").
+    private(set) var spoken = ""
 
     /// A row of `member` whose ⋯ calls `menu`.
     init(member: DetailsMember, menu: @escaping @MainActor () -> Void) {
@@ -536,8 +554,8 @@ final class DetailsMemberCell: NSView {
         for view in [avatar, name, role, more] as [NSView] {
             addSubview(view)
         }
-        setAccessibilityElement(true)
-        setAccessibilityRole(.row)
+        pressTarget.install(in: self)
+        pressTarget.read = { [weak self] in self?.spoken }
         describe()
     }
 
@@ -559,8 +577,7 @@ final class DetailsMemberCell: NSView {
         role.stringValue = member.role ?? ""
         more.setVoiceOverLabel(L10n.detailsMemberMore(name: UserText(member.name)))
         more.toolTip = more.accessibilityLabel()
-        setAccessibilityLabel(
-            ([member.name] + (member.isYou ? [L10n.detailsYou()] : []) + member.spokenDetail + [member.role].compactMap { $0 }).joined(separator: ", "))
+        spoken = ([member.name] + (member.isYou ? [L10n.detailsYou()] : []) + member.spokenDetail + [member.role].compactMap { $0 }).joined(separator: ", ")
     }
 
     /// Rows are built in code only.

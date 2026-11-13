@@ -76,7 +76,8 @@ struct AutocompleteTests {
     }
 
     /// A VoiceOver user (or Voice Control, Switch Control, any Accessibility client) presses the second suggestion: it
-    /// is accepted as a pill as Tab accepts the selected one, and the popup closes. The row reads as a button.
+    /// is accepted as a pill as Tab accepts the selected one, and the popup closes. The row reads as a button inside the
+    /// cell, which reads nothing itself (a press on the cell would answer failure out of process).
     @Test func pressingASuggestionThroughAccessibilityAcceptsIt() async throws {
         // Arrange
         let alfred = try UserId("@alfred:example.org")
@@ -86,11 +87,12 @@ struct AutocompleteTests {
         let row = try Self.suggestion(1, of: fixture)
 
         // Act
-        let pressed = row.accessibilityPerformPress()
+        let pressed = row.pressTarget.accessibilityPerformPress()
 
         // Assert
         #expect(pressed)
-        #expect(row.accessibilityRole() == .button && row.accessibilityLabel()?.hasPrefix("Alfred") == true)
+        #expect(row.pressTarget.accessibilityRole() == .button && row.pressTarget.accessibilityLabel()?.hasPrefix("Alfred") == true)
+        #expect(!row.isAccessibilityElement() && row.accessibilityLabel() == nil)
         #expect(fixture.controller.textView.document == RichDocument(blocks: [.paragraph([.text("hi "), .mention(.user(alfred), [.text("Alfred")]), .text(" ")])]))
         #expect(fixture.controller.popupVisibility == .hidden)
         #expect(fixture.sender.sent.isEmpty)

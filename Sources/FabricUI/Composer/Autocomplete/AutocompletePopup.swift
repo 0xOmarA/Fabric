@@ -205,6 +205,9 @@ package final class SuggestionCell: NSView {
     }
     /// Told when the row is clicked or pressed through Accessibility: the popup accepts its suggestion.
     package var onPress: () -> Void = {}
+    /// The element VoiceOver reads and presses for the suggestion (`RowPressTarget`): out of process AppKit serves this
+    /// cell as the row's cell, and a press on the cell itself answers failure although it acts.
+    package let pressTarget = RowPressTarget()
 
     /// A row showing `suggestion` with `typed` marked.
     package init(suggestion: AutocompleteSuggestion, typed: String) {
@@ -234,13 +237,17 @@ package final class SuggestionCell: NSView {
         }
         emoji.isHidden = emoji.stringValue.isEmpty
         detail.isHidden = suggestion.detail == nil
-        setAccessibilityElement(true)
-        setAccessibilityRole(.button)
-        setAccessibilityLabel([suggestion.title, suggestion.detail].compactMap(\.self).joined(separator: ", "))
         for part in [emoji, label, detail] as [NSView] {
             part.hideFromVoiceOver()
         }
         avatar?.setAccessibilityElement(false)
+        let spoken = [suggestion.title, suggestion.detail].compactMap(\.self).joined(separator: ", ")
+        pressTarget.install(in: self)
+        pressTarget.read = { spoken }
+        pressTarget.press = { [weak self] in
+            self?.onPress()
+            return self != nil
+        }
         refresh()
     }
 
@@ -259,11 +266,7 @@ package final class SuggestionCell: NSView {
         super.hitTest(point) == nil ? nil : self
     }
 
-    /// VoiceOver's press (and Voice Control's and Switch Control's) accepts the suggestion, as a click does.
-    override package func accessibilityPerformPress() -> Bool {
-        onPress()
-        return true
-    }
+
 
     /// Views are built in code only.
     package required init?(coder: NSCoder) {

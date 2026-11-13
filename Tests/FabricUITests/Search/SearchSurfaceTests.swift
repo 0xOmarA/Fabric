@@ -605,8 +605,9 @@ struct SearchSurfaceTests {
         // Assert
         #expect(!serverView.chip.isHidden)
         #expect(localView.chip.isHidden)
-        #expect(serverView.accessibilityLabel() == "design-review, Ben Ortiz, 9:52 AM, Q3 plans, on server")
-        #expect(localView.accessibilityLabel() == "design-review, Ben Ortiz, 9:52 AM, Q3 plans")
+        #expect(serverView.pressTarget.accessibilityLabel() == "design-review, Ben Ortiz, 9:52 AM, Q3 plans, on server")
+        #expect(localView.pressTarget.accessibilityLabel() == "design-review, Ben Ortiz, 9:52 AM, Q3 plans")
+        #expect(serverView.accessibilityLabel() == nil && !serverView.isAccessibilityElement())
     }
 
     /// A message card is a 10 pt card inset 14 pt from the list's sides; its body stops at four lines; its matched words

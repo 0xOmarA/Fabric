@@ -119,8 +119,10 @@ struct SidebarListControllerTests {
         #expect(opened == [both])
     }
 
-    /// VoiceOver's press on a conversation row, reached through the table's accessibility children, opens that
-    /// conversation as a click does; pressing the open conversation's row again opens nothing more.
+    /// VoiceOver's press on a conversation row opens that conversation as a click does; pressing the open
+    /// conversation's row again opens nothing more. The row is reached as the audit walks a table, the way AppKit serves
+    /// it out of process: the row, its cell (the row view, which reads nothing itself) and the cell's one element, a
+    /// button named for the conversation, whose press reports success.
     @Test func pressingARowFromVoiceOverOpensItsConversation() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -129,8 +131,10 @@ struct SidebarListControllerTests {
         let window = RoomListWindow(store: store)
         let list = window.list
         await window.run { list.row(of: second) != nil && window.scheduler.state == .paused }
-        let rows = (list.table.accessibilityChildren() ?? []).compactMap { $0 as? RoomListRowView }
-        let row = try #require(rows.first { $0.accessibilityLabel()?.hasPrefix("Second") == true })
+        let report = AccessibilityAudit.audit(window.window.contentView)
+        let found = try #require(report.elements.first { $0.label.hasPrefix("Second") }, "\(report.elements.map(\.label))")
+        let row = found.element
+        let rowView = try #require(list.row(of: second).flatMap { list.table.rowView(atRow: $0, makeIfNecessary: false) })
 
         // Act
         let pressed = row.accessibilityPerformPress()
@@ -142,6 +146,8 @@ struct SidebarListControllerTests {
 
         // Assert
         #expect(pressed && pressedAgain)
+        #expect(found.role == .button)
+        #expect(!rowView.isAccessibilityElement() && rowView.accessibilityLabel() == nil)
         #expect(opened == [second])
         #expect(selected == second)
     }
@@ -646,15 +652,16 @@ struct SidebarListControllerTests {
         // Act
         list.table.keyDown(with: Self.arrow(NSUpArrowFunctionKey, 126))
         let posted = window.poster.posts.dropFirst(before).filter { $0.notification == .focusedUIElementChanged }
-        let headers = posted.compactMap { ($0.element as? SidebarSectionHeaderView)?.header?.section }
-        let header = posted.compactMap { $0.element as? SidebarSectionHeaderView }.first
+        let views = (0..<list.table.numberOfRows).compactMap { list.table.rowView(atRow: $0, makeIfNecessary: false) as? SidebarSectionHeaderView }
+        let headers = posted.compactMap { post in views.first { $0.pressTarget === (post.element as AnyObject) }?.header?.section }
+        let header = posted.compactMap { post in views.first { $0.pressTarget === (post.element as AnyObject) } }.first
         window.close()
         await store.release()
 
         // Assert
         #expect(list.focusedHeader == .rooms)
         #expect(headers == [.rooms], "\(headers)")
-        #expect(header?.isAccessibilityFocused() == true)
+        #expect(header?.pressTarget.isAccessibilityFocused() == true)
     }
 
     /// Down from a row that the Unread filter lists only while it is selected scrolls the newly selected row into view,

@@ -41,6 +41,11 @@ package enum AccessibilityAudit {
         SymbolName.allCases.filter { !$0.isCustom }.compactMap { NSImage(systemSymbolName: $0.rawValue, accessibilityDescription: nil)?.accessibilityDescription }
             .filter { !$0.isEmpty })
 
+    /// The row view types not yet read through a `RowPressTarget`, by name, which `elementIsTableCell` passes over while
+    /// they move: the conversation's and the thread's message rows (`TimelineRowView`), whose reading belongs to their
+    /// own change. An entry leaves this list with the change that moves its rows; nothing else is ever added.
+    package static let cellsBeingMoved: Set<String> = ["TimelineRowView"]
+
     /// The audit of the tree below `root`.
     package static func audit(_ root: NSView?) -> AccessibilityAuditReport {
         guard let root else {
@@ -139,6 +144,10 @@ nonisolated package enum AuditFinding: Equatable {
     case unreachable(path: [String])
     /// A control's label ends in a key equivalent ("Bold ⌘B"), which belongs in its tooltip.
     case keyInLabel(path: [String], label: String)
+    /// A table's row view or cell view is an element itself, or names itself: out of process AppKit serves it as the
+    /// row's cell, whose press answers failure although it acts, and which reads its name again over what it holds. The
+    /// row is read and pressed through a `RowPressTarget` inside it instead.
+    case elementIsTableCell(path: [String], label: String)
 
     /// Where the problem is.
     package var path: [String] {
@@ -146,7 +155,8 @@ nonisolated package enum AuditFinding: Equatable {
         case .noRoot: []
         case .missingRole(let path), .missingLabel(let path, _), .unnamedAction(let path), .labelNotOnCell(let path, _), .roleNotOnCell(let path, _),
             .labelIsNotTitle(let path, _, _), .tooltipDoesNotStartWithLabel(let path, _, _), .unknownRole(let path), .unnamedImage(let path),
-            .symbolName(let path, _), .looseRadioButton(let path, _), .unnamedList(let path, _), .unreachable(let path), .keyInLabel(let path, _):
+            .symbolName(let path, _), .looseRadioButton(let path, _), .unnamedList(let path, _), .unreachable(let path), .keyInLabel(let path, _),
+            .elementIsTableCell(let path, _):
             path
         }
     }
@@ -160,6 +170,8 @@ private struct AuditWalk {
     var findings: [AuditFinding] = []
     /// Every object visited as an element.
     var visited: Set<ObjectIdentifier> = []
+    /// The views the walk met as tables' cells: row views and the cell views in them.
+    var tableCells: Set<ObjectIdentifier> = []
     /// The controls under the root by their cells, since a cell's way back to its control is an unowned reference.
     let controls: [ObjectIdentifier: NSControl]
 
@@ -176,6 +188,14 @@ private struct AuditWalk {
             return
         }
         var group = group
+        if let cell = object as? NSView, isTableCell(cell) {
+            // AppKit serves the row view (or the row's cell view) as the row's cell, whether or not it is an element.
+            visited.insert(ObjectIdentifier(cell))
+            let named = cell.accessibilityLabel() ?? ""
+            if node.isAccessibilityElement() || !named.isEmpty, !AccessibilityAudit.cellsBeingMoved.contains(String(describing: type(of: cell))) {
+                findings.append(.elementIsTableCell(path: path, label: named))
+            }
+        }
         if node.isAccessibilityElement() {
             visited.insert(ObjectIdentifier(node as AnyObject))
             inspect(node, path: path, group: group)
@@ -186,9 +206,40 @@ private struct AuditWalk {
                 group = nil
             }
         }
-        for (index, child) in (node.accessibilityChildren() ?? []).enumerated() {
+        for (index, child) in children(of: object, node).enumerated() {
             visit(child, path: path + ["\(type(of: child))[\(index)]"], depth: depth + 1, group: group)
         }
+    }
+
+    /// The children VoiceOver reaches under `node`. A table's are its rows, as AppKit serves them out of process: the
+    /// row views it has loaded, in row order, each the row's cell or holding the row's cell views, which the walk notes
+    /// as the table's cells. In process AppKit's table answers no children, and a table answering its row views itself
+    /// read as empty out of process, so the walk reads tables the way an assistive application is served them.
+    mutating func children(of object: Any, _ node: any NSAccessibilityProtocol) -> [Any] {
+        guard let table = object as? NSTableView else {
+            return node.accessibilityChildren() ?? []
+        }
+        var rows: [Int: NSTableRowView] = [:]
+        table.enumerateAvailableRowViews { view, row in
+            rows[row] = view
+        }
+        for (row, view) in rows {
+            tableCells.insert(ObjectIdentifier(view))
+            for column in 0..<table.numberOfColumns {
+                if let cell = table.view(atColumn: column, row: row, makeIfNecessary: false) {
+                    tableCells.insert(ObjectIdentifier(cell))
+                }
+            }
+        }
+        let served = rows.keys.sorted().compactMap { rows[$0] } as [Any]
+        let others = (node.accessibilityChildren() ?? []).filter { !($0 is NSTableRowView) }
+        return served + others
+    }
+
+    /// Whether `view` is what AppKit serves as a table row's cell: a table's row view, or a view the table placed in a
+    /// row as its cell view, as the walk noted them while listing the table's rows.
+    func isTableCell(_ view: NSView) -> Bool {
+        tableCells.contains(ObjectIdentifier(view))
     }
 
     /// The walk over `controls`.

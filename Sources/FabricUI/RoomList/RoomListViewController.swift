@@ -484,7 +484,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         guard let view = table.rowView(atRow: index, makeIfNecessary: true) as? SidebarSectionHeaderView else {
             return
         }
-        environment.poster.post(.focusedUIElementChanged, for: view)
+        environment.poster.post(.focusedUIElementChanged, for: view.pressTarget)
     }
 
     /// The row the keyboard cursor is on: the focused header, otherwise the selected row (-1 for none).
