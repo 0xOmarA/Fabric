@@ -88,6 +88,88 @@ import AppKit
 import ApplicationServices
 import Foundation
 
+/// One command's run: its settings, what it prints, its error text, its status, and the Accessibility answers that
+/// refused this process (kAXErrorAPIDisabled). A process started for one command (`axdrive <command> ...`) has one for
+/// its whole life. The long-lived driver (`axdrive serve`) runs each request on a thread of its own with its own `Call`,
+/// so what a command prints and how it ends go back to the runner, and its end ends only that thread: macOS checks a
+/// process's Accessibility trust when it starts, and a freshly started process is now and then refused for a moment.
+final class Call: @unchecked Sendable {
+    /// The environment the command reads its settings from (AXDRIVE_TIMEOUT, ...).
+    let environment: [String: String]
+    /// Whether the command runs inside `axdrive serve`.
+    let serving: Bool
+    var out = Data()
+    var err = Data()
+    var status: Int32 = 0
+    var refusals = 0
+    /// Signalled when a served command has ended.
+    let done = DispatchSemaphore(value: 0)
+
+    init(environment: [String: String], serving: Bool) {
+        self.environment = environment
+        self.serving = serving
+    }
+}
+
+/// The process's own call, for a process started for one command.
+let processCall = Call(environment: ProcessInfo.processInfo.environment, serving: false)
+
+/// The call this thread runs.
+func currentCall() -> Call {
+    (Thread.current.threadDictionary["axdrive.call"] as? Call) ?? processCall
+}
+
+/// A setting of the running call (its environment).
+func setting(_ name: String) -> String? {
+    currentCall().environment[name]
+}
+
+/// Prints `item` as the command's output: to standard output for a process started for one command, into the answer
+/// for a served one.
+func print(_ item: Any) {
+    let call = currentCall()
+    guard call.serving else {
+        Swift.print(item)
+        return
+    }
+    call.out.append(Data("\(item)\n".utf8))
+}
+
+/// Ends the command with `status`: the process for a process started for one command, the command's thread for a
+/// served one (after handing its answer to `serve`).
+func exit(_ status: Int32) -> Never {
+    let call = currentCall()
+    guard call.serving else {
+        noteRefusals(of: call, command: CommandLine.arguments.dropFirst().first ?? "")
+        Darwin.exit(status)
+    }
+    call.status = status
+    call.done.signal()
+    Thread.exit()
+    fatalError("a served command's thread went on after it ended")
+}
+
+/// Counts an Accessibility answer that refused this process (kAXErrorAPIDisabled) for the running call.
+func noteRefusal(_ answer: AXError) {
+    if answer == .apiDisabled {
+        currentCall().refusals += 1
+    }
+}
+
+/// With AXDRIVE_REFUSALS=<file>, appends one line per command: its name and how many of its Accessibility answers
+/// refused this process. What the runner's measurement of a process per call against one per run reads.
+func noteRefusals(of call: Call, command: String) {
+    guard let path = call.environment["AXDRIVE_REFUSALS"], let handle = FileHandle(forWritingAtPath: path) ?? {
+        FileManager.default.createFile(atPath: path, contents: nil)
+        return FileHandle(forWritingAtPath: path)
+    }() else {
+        return
+    }
+    handle.seekToEndOfFile()
+    handle.write(Data("\(command)\t\(call.serving ? "served" : "process")\t\(call.refusals)\n".utf8))
+    handle.closeFile()
+}
+
 /// With AXDRIVE_STATS set, how many calls of each kind the driver made into the app and how long they took, printed to
 /// standard error when it exits: what a command costs across the process boundary.
 nonisolated(unsafe) var callStats: [String: (count: Int, nanoseconds: UInt64)] = [:]
@@ -119,7 +201,9 @@ if statsWanted {
 
 func attribute(_ element: AXUIElement, _ name: String) -> AnyObject? {
     var value: CFTypeRef?
-    return counted("copy") { AXUIElementCopyAttributeValue(element, name as CFString, &value) } == .success ? value : nil
+    let answer = counted("copy") { AXUIElementCopyAttributeValue(element, name as CFString, &value) }
+    noteRefusal(answer)
+    return answer == .success ? value : nil
 }
 
 func text(_ element: AXUIElement, _ name: String) -> String {
@@ -539,15 +623,20 @@ func fullEntry(of node: Node) -> [String: Any] {
 }
 
 func fail(_ status: Int32, _ message: String) -> Never {
-    FileHandle.standardError.write(Data((message + "\n").utf8))
+    let call = currentCall()
+    if call.serving {
+        call.err.append(Data((message + "\n").utf8))
+    } else {
+        FileHandle.standardError.write(Data((message + "\n").utf8))
+    }
     exit(status)
 }
 
 /// How long one call into the app may take before it fails (AXDRIVE_TIMEOUT, seconds, default 5). A look at a process
 /// that may be ending (the runner's check for a question at Quit) sets 1 and asks once: an ending process answers no
 /// call, and every call to it would otherwise wait the whole timeout, three times over.
-let messagingTimeout = max(0.1, Float(ProcessInfo.processInfo.environment["AXDRIVE_TIMEOUT"] ?? "") ?? 5)
-let patient = messagingTimeout >= 5
+var messagingTimeout: Float { max(0.1, Float(setting("AXDRIVE_TIMEOUT") ?? "") ?? 5) }
+var patient: Bool { messagingTimeout >= 5 }
 
 func windows(of pid: pid_t) -> (AXUIElement, [AXUIElement]) {
     let application = AXUIElementCreateApplication(pid)
@@ -566,6 +655,7 @@ func windows(of pid: pid_t) -> (AXUIElement, [AXUIElement]) {
     let passing: Set<AXError> = [.cannotComplete, .notImplemented, .apiDisabled]
     for attempt in 0..<attempts {
         answer = AXUIElementCopyAttributeValue(application, kAXWindowsAttribute as CFString, &listed)
+        noteRefusal(answer)
         guard passing.contains(answer), attempt < attempts - 1 else { break }
         usleep(500_000)
     }
@@ -666,12 +756,19 @@ func inApp(socket path: String, _ argv: [String]) -> Never {
     guard let answer = (try? JSONSerialization.jsonObject(with: received)) as? [String: Any], let status = answer["status"] as? Int else {
         fail(4, "the app's answer on \(path) is not JSON: \(String(decoding: received, as: UTF8.self).prefix(200))")
     }
-    FileHandle.standardOutput.write(Data((answer["out"] as? String ?? "").utf8))
-    FileHandle.standardError.write(Data((answer["err"] as? String ?? "").utf8))
+    let call = currentCall()
+    if call.serving {
+        call.out.append(Data((answer["out"] as? String ?? "").utf8))
+        call.err.append(Data((answer["err"] as? String ?? "").utf8))
+    } else {
+        FileHandle.standardOutput.write(Data((answer["out"] as? String ?? "").utf8))
+        FileHandle.standardError.write(Data((answer["err"] as? String ?? "").utf8))
+    }
     exit(Int32(status))
 }
 
-let given = Array(CommandLine.arguments.dropFirst())
+/// Runs the command `given` (its name and arguments) and ends it.
+func perform(_ given: [String]) -> Never {
 if given.first == "--in-app" {
     guard given.count >= 3 else {
         fail(64, "usage: axdrive --in-app <socket> <command> ...")
@@ -680,7 +777,7 @@ if given.first == "--in-app" {
 }
 let arguments = given
 guard let command = arguments.first else {
-    fail(64, "usage: axdrive trusted|launch|tree|press|action|set|focus|select|menu ...")
+    fail(64, "usage: axdrive trusted|launch|tree|press|action|set|focus|select|menu|serve ...")
 }
 
 switch command {
@@ -919,6 +1016,7 @@ case "menu":
     var answer = AXError.cannotComplete
     for attempt in 0..<10 {
         answer = AXUIElementCopyAttributeValue(application, kAXMenuBarAttribute as CFString, &bar)
+        noteRefusal(answer)
         guard transient.contains(answer), attempt < 9 else { break }
         usleep(500_000)
     }
@@ -1070,6 +1168,49 @@ case "quit-event":
 default:
     fail(64, "unknown command \(command)")
 }
+exit(0)
+}
+
+/// `axdrive serve`: the long-lived driver of one runner. Reads one request per line on standard input,
+/// `{"argv": ["tree", "<pid>", "60"], "env": {"AXDRIVE_TIMEOUT": "1"}}`, runs it on a thread of its own as a process
+/// started for that command would run, and answers one line, `{"status": 0, "out": "...", "err": ""}`, in order. It
+/// ends when its standard input closes (the runner released its instance, or ended). Requests run one at a time.
+func serve() -> Never {
+    while let line = readLine(strippingNewline: true) {
+        let request = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any]
+        guard let argv = request?["argv"] as? [String], !argv.isEmpty, argv.first != "serve" else {
+            answer(status: 64, out: Data(), err: Data("not a request: \(line.prefix(120))\n".utf8))
+            continue
+        }
+        let added = request?["env"] as? [String: String] ?? [:]
+        let call = Call(environment: ProcessInfo.processInfo.environment.merging(added) { _, given in given }, serving: true)
+        let thread = Thread {
+            Thread.current.threadDictionary["axdrive.call"] = call
+            // A short timeout is the call's own: every element made from here takes the call's, or the default.
+            AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), patient ? 0 : messagingTimeout)
+            perform(argv)
+        }
+        thread.stackSize = 16 << 20
+        thread.start()
+        call.done.wait()
+        noteRefusals(of: call, command: argv.first == "--in-app" ? "in-app" : argv[0])
+        answer(status: call.status, out: call.out, err: call.err)
+    }
+    Darwin.exit(0)
+}
+
+/// Writes one answer line of `serve`.
+func answer(status: Int32, out: Data, err: Data) {
+    let object: [String: Any] = ["status": Int(status), "out": String(decoding: out, as: UTF8.self), "err": String(decoding: err, as: UTF8.self)]
+    var line = (try? JSONSerialization.data(withJSONObject: object)) ?? Data("{\"status\": 4, \"out\": \"\", \"err\": \"unencodable answer\\n\"}".utf8)
+    line.append(UInt8(ascii: "\n"))
+    FileHandle.standardOutput.write(line)
+}
+
+if CommandLine.arguments.count == 2, CommandLine.arguments[1] == "serve" {
+    serve()
+}
+perform(Array(CommandLine.arguments.dropFirst()))
 
 /// The banners Notification Center draws, read through the Accessibility tree of its process
 /// (`com.apple.notificationcenterui`): an element whose subrole starts with `AXNotificationCenter`, or a group that offers

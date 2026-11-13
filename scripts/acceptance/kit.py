@@ -25,6 +25,7 @@ anything else before launching.
 
 from __future__ import annotations
 
+import atexit
 import ctypes
 import fcntl
 import json
@@ -33,6 +34,7 @@ import os
 import plistlib
 import re
 import secrets
+import select
 import shutil
 import signal
 import socket as unix_sockets
@@ -297,6 +299,8 @@ class Instance:
             shutil.rmtree(guarded_folder(self.folder), ignore_errors=True)
 
     def release(self, keep: bool) -> None:
+        # The runner's one driver process ends with the instance (`DriverServer`); a later call starts another.
+        DRIVER.stop()
         if self.guard is not None:
             self.guard.stop()
             self.guard = None
@@ -1123,20 +1127,97 @@ def build_driver() -> None:
         os.close(fd)
 
 
+# MARK: The driver process
+
+
+class DriverServer:
+    """The runner's one outside driver process (`axdrive serve`), started at the first driver call and ended when the
+    instance is released: calls go to it as lines on its standard input, answers come back in order. macOS checks a
+    process's Accessibility trust when it starts, and a freshly started driver process was now and then refused for a
+    moment (kAXErrorAPIDisabled, which read as "no windows" or "no menu bar"); one process per run is checked once,
+    and saves a process start per call. FABRIC_DRIVER_SPAWN=1 starts a process per call as before.
+
+    The runner ends the server only through the Popen it holds: by closing its standard input, or with `kill()` when a
+    call outlasts its timeout (a call that hangs, as a process per call was killed before). A server that ended is
+    started again at the next call."""
+
+    def __init__(self) -> None:
+        self.process: Optional[subprocess.Popen] = None
+        self.lock = threading.Lock()
+
+    def call(self, argv: List[str], overrides: Dict[str, str], timeout: float) -> subprocess.CompletedProcess:
+        with self.lock:
+            if self.process is None or self.process.poll() is not None:
+                self.process = subprocess.Popen([str(AXDRIVE), "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                                stderr=subprocess.DEVNULL, text=True, bufsize=1)
+            process = self.process
+            assert process.stdin is not None and process.stdout is not None
+            try:
+                process.stdin.write(json.dumps({"argv": argv, "env": overrides}) + "\n")
+                process.stdin.flush()
+            except (BrokenPipeError, OSError):
+                self.process = None
+                return subprocess.CompletedProcess(argv, 70, "", f"the driver process ended before {argv[0]}")
+            ready, _, _ = select.select([process.stdout], [], [], timeout)
+            if not ready:
+                process.kill()
+                process.wait(10)
+                self.process = None
+                raise subprocess.TimeoutExpired(["axdrive", *argv], timeout)
+            line = process.stdout.readline()
+            if not line:
+                self.process = None
+                return subprocess.CompletedProcess(argv, 70, "", f"the driver process ended during {argv[0]}")
+            answer = json.loads(line)
+            return subprocess.CompletedProcess(argv, int(answer["status"]), answer.get("out", ""), answer.get("err", ""))
+
+    def stop(self) -> None:
+        with self.lock:
+            process, self.process = self.process, None
+        if process is None:
+            return
+        try:
+            if process.stdin is not None:
+                process.stdin.close()
+            process.wait(10)
+        except (OSError, subprocess.TimeoutExpired):
+            process.kill()
+            process.wait(10)
+
+
+DRIVER = DriverServer()
+atexit.register(DRIVER.stop)
+
+
+def drive(argv: List[str], overrides: Optional[Dict[str, str]] = None, timeout: float = 60,
+          check: bool = False) -> subprocess.CompletedProcess:
+    """Runs the outside driver's command `argv` (`axdrive <argv>`) with the settings `overrides` added to its
+    environment: on the runner's driver process (`DriverServer`), or on a process of its own with FABRIC_DRIVER_SPAWN=1.
+    `check`: a status other than 0 raises SetupError, as `run` does."""
+    if os.environ.get("FABRIC_DRIVER_SPAWN") == "1":
+        result = run([str(AXDRIVE), *argv], check=False, timeout=timeout,
+                     env=dict(os.environ, **overrides) if overrides else None)
+    else:
+        result = DRIVER.call(argv, dict(overrides or {}), timeout)
+    if check and result.returncode != 0:
+        raise SetupError(f"axdrive {' '.join(argv)} exited {result.returncode}: {result.stderr.strip()[-800:]}")
+    return result
+
+
 def windows() -> List[Dict[str, Any]]:
     """Every on-screen window with its owner's pid and name, layer, bounds and the owner's window titles. A browser
     window or sheet another process draws for the app: diff this list around the action that opens it, then drive the
     owner with `App(row, pid)` like the app itself."""
-    return [json.loads(line) for line in run([str(AXDRIVE), "windows"]).stdout.splitlines() if line.startswith("{")]
+    return [json.loads(line) for line in drive(["windows"], check=True).stdout.splitlines() if line.startswith("{")]
 
 
 def screen_locked() -> bool:
     """Whether the login session's screen is locked (CGSSessionScreenIsLocked)."""
-    return run([str(AXDRIVE), "locked"]).stdout.strip() == "yes"
+    return drive(["locked"], check=True).stdout.strip() == "yes"
 
 
 def check_accessibility() -> None:
-    if run([str(AXDRIVE), "trusted"]).stdout.strip() != "yes":
+    if drive(["trusted"], check=True).stdout.strip() != "yes":
         raise SetupError("this shell may not use Accessibility; run the runner from a terminal the owner granted "
                          "Accessibility (System Settings > Privacy & Security > Accessibility); nothing was prompted")
 
@@ -1453,10 +1534,19 @@ class App:
                              f"AXEnhancedUserInterface, as VoiceOver does, and change what the row measures "
                              f"(axdrive {arguments[0]} {' '.join(arguments[1:])[:80]})")
         prefix = ["--in-app", str(self.socket)] if inside else []
-        command = [str(AXDRIVE), *prefix, arguments[0], str(self.pid), *arguments[1:]]
+        argv = [*prefix, arguments[0], str(self.pid), *arguments[1:]]
+        overrides = {"AXDRIVE_TIMEOUT": "1"} if quick else {}
+
+        def call() -> subprocess.CompletedProcess:
+            # The in-app backend talks to the copy's own socket, where Accessibility trust plays no part: a process of
+            # its own, as before. Outside calls go to the runner's driver process (`drive`).
+            if inside:
+                return run([str(AXDRIVE), *argv], check=False, timeout=60,
+                           env=dict(os.environ, **overrides) if overrides else None)
+            return drive(argv, overrides, timeout=60)
+
         started = time.monotonic()
-        env = dict(os.environ, AXDRIVE_TIMEOUT="1") if quick else None
-        result = run(command, check=False, timeout=60, env=env)
+        result = call()
         if os.environ.get("AXDRIVE_TIMING"):
             # One line per driver call (command, seconds, status), to see what share of a row the driver takes.
             with open(os.environ["AXDRIVE_TIMING"], "a") as log:
@@ -1466,7 +1556,7 @@ class App:
             if result.returncode != 5:
                 break
             time.sleep(1)
-            result = run(command, check=False, timeout=60)
+            result = call()
         # Status 2 to an action: the app listed no window at that moment, as it does for seconds while a page of the
         # window gives way to the next (Continue on the server page, the password page, Done on the last first-run
         # page). A person waits for the next page; so does the action, for up to ACTION_WINDOW_WAIT, while the screen is
@@ -1476,7 +1566,7 @@ class App:
             deadline = time.monotonic() + ACTION_WINDOW_WAIT
             while result.returncode == 2 and time.monotonic() < deadline and not windows_unreachable():
                 time.sleep(0.5)
-                result = run(command, check=False, timeout=60)
+                result = call()
         if check and result.returncode != 0:
             state = "still running" if alive(self.pid) else "no longer running"
             raise Fail(f"axdrive {' '.join(arguments)}{' (in-app)' if inside else ''}: {result.stderr.strip()} "
@@ -2075,7 +2165,7 @@ class Row:
         mine = next((app for app in self.apps if app.pid == pid), None)
         if mine is not None and mine.in_app("onscreen"):
             return int(mine.ax("onscreen").stdout.strip() or "0")
-        return int(run([str(AXDRIVE), "onscreen", str(pid)]).stdout.strip() or "0")
+        return int(drive(["onscreen", str(pid)], check=True).stdout.strip() or "0")
 
     def stores(self) -> List[Path]:
         """The account stores of the row's data root (`store.sqlite`; the inbox beside it is where a process that does
