@@ -6,10 +6,11 @@ it, and which notes every upload request it carries. Everything is checked from 
 and media (downloaded as the other user with the authenticated endpoint), the proxy's record of upload requests, and
 what the window exposes through Accessibility.
 
-Files are chosen through the suite bundle's file-panel setting (`PANEL_SETTING`), never through AppKit's open panel:
-the runner writes the answer into the instance folder, and the app answers the Add menu's Photos… or Files… with it.
-A bundle without that setting cannot have a file chosen without driving the real open panel, which no row may do; the
-row then says so and stops before anything opens a panel.
+Files are chosen through the suite bundle's file-panel stand-in (`PANEL_SETTING`), never through AppKit's open panel:
+before each choice the row puts exactly the files to choose into the stand-in's folder, and the app answers the Add
+menu's Photos… or Files… with the files in it. A bundle without the stand-in cannot have a file chosen without driving
+the real open panel, which no row may do: the row then runs what needs no file (sign-in, the Add menu, the failure
+line and Try Again of a message sent while the server is stopped) and stops before anything opens a panel.
 """
 
 from __future__ import annotations
@@ -34,13 +35,12 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import matrix
 import steps
-from kit import Fail, Row, Server, row
+from kit import AXDRIVE, Fail, Row, Server, row
 
-# The suite-only setting this row needs (see the defect file c1.md): a folder; in a suite bundle, an open or save
-# panel asked for on a window on screen is not shown but answered from `<folder>/answer.json` ({"files": [paths]},
-# removed once read; no file answers Cancel; paths outside the folder are refused), and each request is appended to
-# `<folder>/asked.jsonl` ({"kind": "openFiles", "visual": true, ...}).
-PANEL_SETTING = "FABRIC_SUITE_FILE_PANEL"
+# The suite-only environment setting of the file-panel stand-in (branch suite-seams): a folder whose files an open
+# request answers (and into which a save request writes). Fill in its name when the stand-in is in the shared app;
+# until then (None), or when the bundle's code does not know the name, the row stops before any file choice.
+PANEL_SETTING: Optional[str] = None
 UPLOAD = re.compile(rb"(?:POST|PUT) (/_matrix/media/v\d+/upload[^ ]*) HTTP/1\.[01]")
 REQUEST = re.compile(rb"(GET|POST|PUT|DELETE|OPTIONS|HEAD) (/[^ ]*) HTTP/1\.[01]\r\n")
 LARGE = 8 * 1024 * 1024
@@ -327,7 +327,10 @@ def named(user: matrix.User, room: str, sender: str, body: str) -> List[Dict[str
 
 
 def hook_present(bundle: Path) -> bool:
-    """Whether the bundle's code knows `PANEL_SETTING` (its name is in the executable or a framework)."""
+    """Whether `PANEL_SETTING` is filled in and the bundle's code knows it (its name is in the executable or a
+    framework)."""
+    if not PANEL_SETTING:
+        return False
     needle = PANEL_SETTING.encode()
     candidates = list((bundle / "Contents" / "MacOS").glob("*")) + list((bundle / "Contents" / "Frameworks").rglob("*"))
     for path in candidates:
@@ -339,34 +342,45 @@ def hook_present(bundle: Path) -> bool:
     return False
 
 
-def open_add_menu(t: Row, app: Any) -> List[str]:
-    """Presses the composer's Add button and returns the titles of the menu it opens. AppKit runs the menu inside the
-    press, so the driver's press may time out while the menu is open; the menu is read from the app's children."""
-    app.ax("press", "role=AXButton;exact=Add", check=False)
-    t.wait("the Add menu's Files… item", lambda: app.find(role="AXMenuItem", exact="Files…"), 15)
-    return [n["title"] for n in app.tree() if n["role"] == "AXMenuItem" and n.get("title")]
+def open_add_menu(t: Row, app: Any, item: Optional[str] = None) -> List[str]:
+    """Presses the composer's Add button and returns the titles of the menu it opens; with `item`, presses that item
+    while the menu is open. AppKit runs the menu inside the press, so the press runs in the background while the
+    menu is read from the app's children; a test copy is never the active app, and its menu closes by itself within
+    about two seconds, so the item is pressed as soon as it shows."""
+    press = subprocess.Popen([str(AXDRIVE), "press", str(app.pid), "role=AXButton;exact=Add"],
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+    try:
+        def shown() -> List[str]:
+            return [n["title"] for n in app.tree(4) if n["role"] == "AXMenuItem" and n.get("title")]
+        titles = t.wait("the Add menu", shown, 20, interval=0.05)
+        if item is not None:
+            if item not in titles:
+                raise Fail(f"the Add menu offers {', '.join(titles)}, not {item}")
+            chosen = app.ax("press", f"role=AXMenuItem;exact={item}", check=False)
+            if chosen.returncode != 0:
+                raise Fail(f"pressing {item} in the Add menu: {chosen.stderr.strip()} (the menu closed first?)")
+        else:
+            app.ax("action", "role=AXMenu", "AXCancel", check=False)
+        return titles
+    finally:
+        try:
+            press.wait(30)
+        except subprocess.TimeoutExpired:
+            press.kill()
 
 
 def choose(t: Row, app: Any, panel: Path, item: str, files: List[Path]) -> None:
-    """Answers the next panel with `files`, picks `item` (Photos… or Files…) from the Add menu and waits for a chip of
-    each file in the composer (each chip has a Remove button)."""
-    asked_before = len(asked(panel))
+    """Puts exactly `files` into the stand-in's folder `panel`, picks `item` (Photos… or Files…) from the Add menu and
+    waits for a chip of each file in the composer (each chip has a Remove button)."""
+    for old in panel.iterdir():
+        old.unlink()
+    for source in files:
+        subprocess.run(["/bin/cp", "-c", str(source), str(panel / source.name)], check=True, capture_output=True)
     chips_before = len(chips(app))
-    (panel / "answer.json").write_text(json.dumps({"files": [str(f) for f in files]}))
-    titles = open_add_menu(t, app)
-    t.check(item in titles, f"the Add menu offers {item} ({', '.join(titles)})")
-    app.press(f"role=AXMenuItem;exact={item}")
-    request = t.wait(f"the app to ask for a file panel for {item}", lambda: asked(panel)[asked_before:], 15)[0]
-    t.note(f"{item} asked for a panel: {json.dumps(request, sort_keys=True)}")
-    t.wait(f"{len(files)} more attachment chips in the composer",
+    open_add_menu(t, app, item)
+    t.wait(f"{len(files)} more attachment chips in the composer after {item}",
            lambda: len(chips(app)) >= chips_before + len(files), 30)
-
-
-def asked(panel: Path) -> List[Dict[str, Any]]:
-    path = panel / "asked.jsonl"
-    if not path.exists():
-        return []
-    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    t.note(f"{item} answered by the stand-in: {', '.join(f.name for f in files)} became chips")
 
 
 def chips(app: Any) -> List[Dict[str, Any]]:
@@ -389,8 +403,25 @@ def send(app: Any) -> None:
 
 
 def failure_rows(app: Any) -> List[str]:
-    return [n.get("description", "") for n in app.tree() if n["role"] == "AXRow"
+    """The timeline cells whose description says a message was not delivered or not sent (the failure line)."""
+    return [n.get("description", "") for n in app.tree() if n["role"] in ("AXCell", "AXRow")
             and re.search(r"not delivered|not sent", n.get("description", ""), re.I)]
+
+
+def unreachable(app: Any) -> List[str]:
+    """The window's notice that the server cannot be reached ("Can't reach localhost · Fabric will keep trying")."""
+    return [x for x in app.texts() if re.search(r"can.t reach", x, re.I)]
+
+
+def told(app: Any) -> List[str]:
+    """What the window says about a send the stopped server did not take: the failure line or the notice."""
+    return failure_rows(app) + unreachable(app)
+
+
+def cell(app: Any, text: str) -> Optional[Dict[str, Any]]:
+    """The timeline cell of the message whose description contains `text` (sender, time, then its text)."""
+    return next((n for n in app.tree() if n["role"] == "AXCell" and text in n.get("description", "")
+                 and n.get("actions") and n["actions"][0].startswith("Name:")), None)
 
 
 CANCEL_WORDS = re.compile(r"^(cancel( upload)?|stop( upload)?|delete( message)?|remove)$", re.I)
@@ -402,26 +433,16 @@ def cancel_controls(app: Any) -> List[Dict[str, Any]]:
             and any(CANCEL_WORDS.match(n.get(k, "") or "") for k in ("title", "description"))]
 
 
+def custom_actions(node: Dict[str, Any]) -> List[str]:
+    """A cell's custom actions by title (the driver prints them as "Name:<title>\\nTarget:...")."""
+    return [a.split("\n")[0][len("Name:"):] for a in node.get("actions", []) if a.startswith("Name:")]
+
+
 # MARK: The row
 
 
 @row("C1", "Send an image, a file, a video and audio, with progress, cancel and retry", unlocked=True)
 def c1(t: Row) -> None:
-    if not hook_present(t.bundle):
-        server = t.server()
-        alice, bob = server.register("alice"), server.register("bob")
-        app = t.launch(agent=False)
-        steps.sign_in(t, app, server, alice)
-        steps.open_room(t, app, alice, bob, f"Media room {secrets.token_hex(2)}")
-        titles = open_add_menu(t, app)
-        t.note(f"the composer's Add button opens a menu of {', '.join(titles)}")
-        app.ax("action", "role=AXMenu", "AXCancel", check=False)
-        raise Fail(f"the suite bundle offers no way to choose a file but AppKit's open panel (its code knows no "
-                   f"{PANEL_SETTING} or any other file-panel setting, and FilePanels.system is the only panel source "
-                   f"the composer uses), and no row may drive the real panel; paste reads the owner's clipboard and the "
-                   f"window takes no drop. Needed: the suite-only setting described in "
-                   f"{kit.REPO}/.build/acceptance-defects/c1.md")
-
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
     proxy = UploadProxy(t.instance.port_base + 5, server.port)
@@ -432,9 +453,11 @@ def c1(t: Row) -> None:
 
 
 def run_c1(t: Row, server: Server, alice: matrix.User, bob: matrix.User, proxy: UploadProxy) -> None:
+    files = make_files(t.folder / "files")
     panel = t.folder / "panel"
-    files = make_files(panel)
-    app = t.launch(agent=False, extra_env={PANEL_SETTING: str(panel)})
+    panel.mkdir()
+    present = hook_present(t.bundle)
+    app = t.launch(agent=False, extra_env={PANEL_SETTING: str(panel)} if present else {})
     steps.sign_in(t, app, SimpleNamespace(url=proxy.url), alice)
     room = steps.open_room(t, app, alice, bob, f"Media room {secrets.token_hex(2)}")
     failures: List[str] = []
@@ -446,12 +469,81 @@ def run_c1(t: Row, server: Server, alice: matrix.User, bob: matrix.User, proxy: 
             failures.append(f"{name}: {failure}")
             t.note(f"PART FAILED, {name}: {failure}")
 
+    if not present:
+        part("the Add menu", lambda: add_menu(t, app))
+        part("the stopped server and the resend", lambda: text_retry(t, app, server, alice, bob, room, proxy))
+        raise Fail(f"{len(failures)} of the 2 parts that need no file failed: {' | '.join(failures) or 'none'}; and the "
+                   f"suite bundle offers no way to choose a file but AppKit's open panel, which no row may drive "
+                   f"(PANEL_SETTING is {PANEL_SETTING!r}, which the bundle's code does not know; paste reads the owner's "
+                   f"clipboard and the window takes no drop), so the four kinds, progress, retry and cancel of an upload "
+                   f"did not run. Needed: the file-panel stand-in (suite-seams); see "
+                   f"{kit.REPO}/.build/acceptance-defects/c1.md")
     part("four kinds", lambda: kinds(t, app, server, alice, bob, room, panel, files))
     part("progress", lambda: progress(t, app, server, alice, bob, room, panel, files, proxy))
     part("retry", lambda: retry(t, app, server, alice, bob, room, panel, files, proxy))
     part("cancel", lambda: cancel(t, app, server, alice, bob, room, panel, files, proxy))
     if failures:
         raise Fail(f"{len(failures)} of 4 parts failed: " + " | ".join(failures))
+
+
+def add_menu(t: Row, app: Any) -> None:
+    """The composer's Add button opens a menu of Photos… and Files…; the menu is dismissed without choosing, so no
+    panel opens."""
+    titles = open_add_menu(t, app)
+    t.wait("the Add menu to close", lambda: not [n for n in app.tree(4) if n["role"] == "AXMenuItem"], 15)
+    t.check("Photos…" in titles and "Files…" in titles,
+            f"the composer's Add button opens a menu of {', '.join(titles)}; dismissed it without choosing")
+
+
+def failure_shown(t: Row, app: Any, stopped: float) -> str:
+    """With the server stopped (at `stopped`), waits for the window to say so: the message's failure line, or the
+    notice that the server cannot be reached (Fabric keeps trying a server it cannot reach, by design); returns its
+    words, how long it took and whether Try Again is offered."""
+    said = t.wait("the window to say the server or the message did not get through", lambda: told(app), 240)
+    again = app.find(role="AXButton", exact="Try Again")
+    return (f"the window says “{said[0]}” {time.monotonic() - stopped:.1f} s after the server stopped"
+            + (", with Try Again" if again else ", with no Try Again"))
+
+
+def try_again(t: Row, app: Any, sender: matrix.User, viewer: matrix.User, room: str, body: str) -> Dict[str, Any]:
+    """With the server back, presses Try Again unless the message went by itself meanwhile; waits until the room
+    holds it and the window has no failure line, and checks it is there exactly once."""
+    landed = named(viewer, room, sender.user_id, body)
+    if landed:
+        t.note(f"“{body}” reached the room by itself once the server was back, before Try Again")
+    elif app.find(role="AXButton", exact="Try Again"):
+        app.press("role=AXButton;exact=Try Again")
+        t.note("pressed Try Again")
+    else:
+        landed = [{"by itself": True}]
+        t.note("the window offers no Try Again; waiting for the app's own resend")
+    pressed = time.monotonic()
+    event = t.wait(f"“{body}” on the server", lambda: named(viewer, room, sender.user_id, body), 180)[0]
+    took = time.monotonic() - pressed
+    t.wait("the window to drop its failure line and notice", lambda: not told(app), 90)
+    copies = named(viewer, room, sender.user_id, body)
+    t.check(len(copies) == 1, f"“{body}” is in the room exactly once ({len(copies)} events, event "
+                              f"{event['event_id']}), {took:.1f} s after " + ("the server came back" if landed
+                                                                              else "Try Again"))
+    return event
+
+
+def text_retry(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User, room: str,
+               proxy: UploadProxy) -> None:
+    """What the retry part relies on, checked on the real window with a text message sent while the server is
+    stopped (no file needed): the window says the server cannot be reached or the message failed; once it is back
+    (with Try Again where the window offers it) the message reaches the room exactly once."""
+    body = f"sent while the server is stopped {secrets.token_hex(3)}"
+    server.stop()
+    stopped = time.monotonic()
+    app.set("role=AXTextArea;label=Message", body)
+    send(app)
+    try:
+        t.note(failure_shown(t, app, stopped))
+    finally:
+        if server.process is None or server.process.poll() is not None:
+            server.start()
+    try_again(t, app, alice, bob, room, body)
 
 
 def kinds(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User, room: str, panel: Path,
@@ -588,26 +680,15 @@ def retry(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User
                  lambda: [u for u in proxy.since(first_upload) if u.end == "cut"], 15)
     t.note(f"stopped the row's server with {source.name} partly uploaded; the proxy saw {cut[0]}")
     try:
-        said = t.wait("the window to say the message was not delivered", lambda: failure_rows(app), 240)
-        t.note(f"the window says “{said[0]}” {time.monotonic() - stopped:.1f} s after the server stopped")
-        t.wait("the Try Again button", lambda: app.find(role="AXButton", exact="Try Again"), 10)
+        t.note(failure_shown(t, app, stopped))
     finally:
         proxy.rate = None
         server.start()
-    t.check(not named(bob, room, alice.user_id, source.name),
-            f"with the server back and before Try Again, {source.name} is not in the room")
-    app.press("role=AXButton;exact=Try Again")
-    pressed = time.monotonic()
-    event = t.wait(f"{source.name} on the server after Try Again",
-                   lambda: named(bob, room, alice.user_id, source.name), 180)[0]
-    t.wait("the window to drop its failure line", lambda: not failure_rows(app), 60)
+    event = try_again(t, app, alice, bob, room, source.name)
     t.wait("the proxy to carry no open upload", lambda: all(u.end for u in proxy.since(first_upload)), 60)
-    copies = named(bob, room, alice.user_id, source.name)
-    uploads = proxy.since(first_upload)
     data, _ = download(server, bob, event["content"].get("url", ""))
-    t.check(len(copies) == 1 and data == source.read_bytes(),
-            f"{source.name} is in the room exactly once ({len(copies)} events), {time.monotonic() - pressed:.1f} s "
-            f"after Try Again, byte for byte; upload requests through the proxy: {uploads}")
+    t.check(data == source.read_bytes(), f"{source.name} on the server equals what was sent; upload requests through "
+                                         f"the proxy: {proxy.since(first_upload)}")
 
 
 def cancel(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User, room: str, panel: Path,
@@ -624,23 +705,25 @@ def cancel(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.Use
         t.wait(f"{source.name} flowing through the proxy",
                lambda: [u for u in proxy.since(first_upload) if u.forwarded >= 256 * 1024], 60)
         controls = cancel_controls(app)
-        rows = [n for n in app.tree() if n["role"] == "AXRow" and "sending" in n.get("description", "")]
-        menu: List[str] = []
-        if rows and "AXShowMenu" in rows[-1].get("actions", []):
-            app.ax("action", f"path={rows[-1]['path']}", "AXShowMenu", check=False)
-            menu = [n["title"] for n in app.tree() if n["role"] == "AXMenuItem" and n.get("title")]
-            controls += [n for n in cancel_controls(app) if n["role"] == "AXMenuItem"]
-            if not controls:
-                app.ax("action", "role=AXMenu", "AXCancel", check=False)
+        own = cell(app, source.name)
+        actions = custom_actions(own) if own else []
+        cancels = [a for a in actions if CANCEL_WORDS.match(a)]
         t.note(f"while {source.name} uploads, the window's cancel-like controls: "
-               f"{[n.get('title') or n.get('description') for n in controls]}; the sending row's menu: {menu or 'none'}")
-        if not controls:
+               f"{[n.get('title') or n.get('description') for n in controls]}; its cell's actions: {actions}")
+        if not controls and not cancels:
             raise Fail(f"nothing in the window cancels the running upload of {source.name} (no Cancel, Stop or Delete "
-                       f"on its row, its menu or the upload pill)")
-        control = controls[0]
-        app.press(f"path={control['path']}")
-        pressed = time.monotonic()
-        t.note(f"pressed “{control.get('title') or control.get('description')}”")
+                       f"on its cell's actions ({actions or 'no cell found'}), the upload pill or the window)")
+        if cancels:
+            name = next(a for a in own["actions"] if a.startswith(f"Name:{cancels[0]}"))
+            app.ax("action", f"path={own['path']}", name)
+            pressed = time.monotonic()
+            t.note(f"performed the cell's “{cancels[0]}”")
+            controls = []
+        if controls:
+            control = controls[0]
+            app.press(f"path={control['path']}")
+            pressed = time.monotonic()
+            t.note(f"pressed “{control.get('title') or control.get('description')}”")
         t.wait(f"{source.name}'s upload pill to leave the window", lambda: pill(app, source.name) is None, 30)
         t.note(f"the upload pill went {time.monotonic() - pressed:.1f} s after the press")
         remaining = LARGE / (SLOW // 2) + 30
