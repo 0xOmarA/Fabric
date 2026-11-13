@@ -127,7 +127,7 @@ package final class EmojiPickerView: NSView, NSTextFieldDelegate {
     static let footerHeight: CGFloat = 40
 
     /// The search field.
-    package let searchField = NSTextField()
+    package let searchField = AccessibleTextField()
     /// The grid.
     package let grid = EmojiGridView()
     /// The grid's scroll view.
