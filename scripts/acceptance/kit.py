@@ -31,7 +31,7 @@ import threading
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import backends
 import matrix
@@ -40,6 +40,13 @@ REPO = Path(__file__).resolve().parents[2]
 SCRATCH = Path("/private/tmp/fabric-acceptance")
 TOOLS = REPO / ".tools"
 TUWUNEL = TOOLS / "bin" / "tuwunel"
+# Synapse for runs with `--server synapse` (scripts/install-synapse.sh). Its interpreter is the tools' uv Python, which
+# the nio peers run on too, so the clean-up accepts it only as a Synapse homeserver whose configuration lies inside the
+# instance's folder (`instance_synapse`).
+SYNAPSE_PYTHON = TOOLS / "synapse" / "venv" / "bin" / "python"
+SYNAPSE_MODULE = "synapse.app.homeserver"
+# The homeservers a run may use (`run.py --server`); a row asks for `t.server()` and gets the run's.
+HOMESERVERS = ("tuwunel", "synapse")
 QUEUE = TOOLS / "testq" / "q"
 WORK = REPO / ".build" / "acceptance"
 AXDRIVE = WORK / "bin" / "axdrive"
@@ -133,6 +140,8 @@ class Instance:
         self.folder = SCRATCH / str(number)
         self.label = f"app.fabric.acceptance.{number}.agent"
         self.port_base = 18600 + 10 * number
+        # The homeserver `Row.server()` starts for every row of the run (`run.py --server`, one of HOMESERVERS).
+        self.homeserver = "tuwunel"
         self._lock: Optional[int] = None
 
     def acquire(self) -> None:
@@ -278,9 +287,25 @@ def processes_under(folder: Path) -> List[int]:
         if not pid.isdigit() or not valid_pid(int(pid)):
             continue
         path = executable(int(pid))
-        if path.startswith(prefix) or (path == server and f" {prefix}" in f" {command}"):
+        if path.startswith(prefix) or (path == server and f" {prefix}" in f" {command}") or instance_synapse(int(pid), prefix):
             pids.append(int(pid))
     return pids
+
+
+def command_of(pid: int) -> str:
+    """The command line of `pid` as ps shows it, or "" when it is gone or `valid_pid` refuses it."""
+    if not valid_pid(pid):
+        return ""
+    return run(["/bin/ps", "-o", "command=", "-p", str(pid)], check=False).stdout.strip()
+
+
+def instance_synapse(pid: int, prefix: str) -> bool:
+    """Whether `pid` is a Synapse the runner started for the folder `prefix` names: it runs Synapse's interpreter (the
+    tools' uv Python, resolved) as `-m synapse.app.homeserver -c <a file inside the folder>`. The same interpreter
+    running anything else (a nio peer, another instance's Synapse) is not."""
+    if not valid_pid(pid) or executable(pid) != os.path.realpath(SYNAPSE_PYTHON):
+        return False
+    return f" -m {SYNAPSE_MODULE} -c {prefix}" in f" {command_of(pid)}"
 
 
 class SignalRefused(SetupError):
@@ -389,7 +414,8 @@ def stop_processes(folder: Any, recorded: Any = ()) -> List[int]:
     own += [p for p in children_of(own) if p not in own]
     strays = [p for p in processes_under(Path(resolved)) if p not in own]
     targets = own + strays
-    outside = [(p, executable(p)) for p in targets if not (executable(p).startswith(prefix) or executable(p) == server)]
+    outside = [(p, executable(p)) for p in targets
+               if not (executable(p).startswith(prefix) or executable(p) == server or instance_synapse(p, prefix))]
     gone = [p for p, path in outside if not alive(p)]
     outside = [(p, path) for p, path in outside if p not in gone]
     targets = [p for p in targets if p not in gone]
@@ -406,7 +432,7 @@ def stop_processes(folder: Any, recorded: Any = ()) -> List[int]:
     while time.monotonic() < deadline and any(running(p) for p in targets):
         time.sleep(0.1)
     for pid in own:
-        if running(pid) and (executable(pid).startswith(prefix) or executable(pid) == server):
+        if running(pid) and (executable(pid).startswith(prefix) or executable(pid) == server or instance_synapse(pid, prefix)):
             try:
                 _send(pid, signal.SIGKILL)
             except ProcessLookupError:
@@ -452,8 +478,10 @@ def queue(arguments: List[str], label: str) -> None:
     """Runs a build through the machine limiter and waits for it."""
     q = ["/usr/bin/python3", str(QUEUE)]
     group = str(REPO / ".build" / "b")
-    submitted = run(q + ["submit", "--class", "build", "--label", label, "--cwd", str(REPO), "--group", group, "--"]
-                    + arguments, timeout=60)
+    # The lead's build of the shared app sets FABRIC_ACCEPTANCE_PRIORITY, so it does not wait behind every helper's.
+    priority = os.environ.get("FABRIC_ACCEPTANCE_PRIORITY", "1")
+    submitted = run(q + ["submit", "--class", "build", "--label", label, "--priority", priority, "--cwd", str(REPO),
+                         "--group", group, "--"] + arguments, timeout=60)
     job_id = submitted.stdout.strip().splitlines()[-1].split()[0]
     print(f"  queued build {job_id}", flush=True)
     while True:
@@ -548,11 +576,30 @@ def derive_identity(source: Path, target: Path, identifier: str) -> None:
     run([str(REPO / "scripts" / "bundle.sh"), "sign", str(target)], timeout=300)
 
 
+def driver_fresh() -> bool:
+    return AXDRIVE.exists() and AXDRIVE.stat().st_mtime >= AXDRIVE_SOURCE.stat().st_mtime
+
+
 def build_driver() -> None:
-    if AXDRIVE.exists() and AXDRIVE.stat().st_mtime >= AXDRIVE_SOURCE.stat().st_mtime:
+    """Compiles the driver when its source is newer than the binary. Runs of one checkout start at the same moment: one
+    compiles under a lock file beside the binary while the others wait for it, and the binary appears only whole, by a
+    rename of the compiler's output, so no run ever executes a half-written file."""
+    if driver_fresh():
         return
     AXDRIVE.parent.mkdir(parents=True, exist_ok=True)
-    run(["/usr/bin/xcrun", "swiftc", "-O", "-swift-version", "5", "-o", str(AXDRIVE), str(AXDRIVE_SOURCE)], timeout=300)
+    fd = os.open(AXDRIVE.parent / "axdrive.build.lock", os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        if driver_fresh():
+            return
+        partial = AXDRIVE.parent / f".axdrive.{os.getpid()}.partial"
+        try:
+            run(["/usr/bin/xcrun", "swiftc", "-O", "-swift-version", "5", "-o", str(partial), str(AXDRIVE_SOURCE)], timeout=300)
+            os.replace(partial, AXDRIVE)
+        finally:
+            partial.unlink(missing_ok=True)
+    finally:
+        os.close(fd)
 
 
 def windows() -> List[Dict[str, Any]]:
@@ -624,7 +671,213 @@ class Server:
                 self.process.wait(5)
 
 
+class SynapseServer(Server):
+    """A Synapse of the row's own (`run.py --server synapse`), on the instance's port, with a fresh database cloned from
+    the machine's template (`synapse_template`). Like the tuwunel server: server name `localhost`, the runner's
+    registration token accepted (`/register` asks for it, then for `m.login.dummy`, which `matrix.register` answers),
+    federation off. Unlike it: the runner's own users come through the shared secret, rate limits are raised so rows
+    are not throttled, and the directory lets anyone publish, as the tests' Synapse does (the default forbids it)."""
+
+    def start(self) -> "SynapseServer":
+        if not os.access(SYNAPSE_PYTHON, os.X_OK):
+            raise SetupError(f"no Synapse at {SYNAPSE_PYTHON}: run scripts/install-synapse.sh")
+        self.folder.mkdir(parents=True, exist_ok=True)
+        template = synapse_template()
+        shutil.copytree(template / "db", self.folder / "db")
+        self.secret = secrets.token_hex(16)
+        config = write_synapse_config(self.folder, self.port, self.secret)
+        log = open(self.folder / "synapse.log", "w")
+        self.process = subprocess.Popen([str(SYNAPSE_PYTHON), "-I", "-m", SYNAPSE_MODULE, "-c", str(config)], stdout=log,
+                                        stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+        try:
+            matrix.wait_until_up(self.url, 60)
+            admin = matrix.register_shared_secret(self.url, "acceptance-admin", "pw-" + secrets.token_hex(8), self.secret,
+                                                  admin=True)
+            matrix.request(self.url, "POST", "/_synapse/admin/v1/registration_tokens/new", admin.token,
+                           {"token": REGISTRATION_TOKEN})
+        except (TimeoutError, matrix.MatrixError) as error:
+            self.stop()
+            raise SetupError(f"Synapse did not start on port {self.port} ({error}); see {self.folder / 'synapse.log'}") from None
+        return self
+
+    def register(self, localpart: str) -> matrix.User:
+        user = matrix.register_shared_secret(self.url, localpart, "pw-" + secrets.token_hex(8), self.secret)
+        self.users[localpart] = user
+        return user
+
+
+def write_synapse_config(folder: Path, port: int, secret: str) -> Path:
+    """Writes Synapse's configuration and logging files into `folder` (whose `db/` holds the database and signing key)
+    and returns the configuration file. JSON is YAML, so nothing needs quoting."""
+    raised = {"per_second": 100000, "burst_count": 100000}
+    limits = {name: raised for name in ("rc_message", "rc_registration", "rc_registration_token_validity", "rc_admin_redaction",
+                                        "rc_joins_per_room", "rc_3pid_validation", "rc_third_party_invite", "rc_media_create",
+                                        "rc_delayed_event_mgmt", "rc_reports", "rc_room_creation", "rc_send_knock")}
+    limits.update({"rc_login": {"address": raised, "account": raised, "failed_attempts": raised},
+                   "rc_joins": {"local": raised, "remote": raised},
+                   "rc_invites": {"per_room": raised, "per_user": raised, "per_issuer": raised},
+                   "rc_presence": {"per_user": raised}})
+    logging_config = {"version": 1, "formatters": {"p": {"format": "%(asctime)s - %(name)s - %(levelname)s - %(message)s"}},
+                      "handlers": {"c": {"class": "logging.StreamHandler", "formatter": "p", "stream": "ext://sys.stderr"}},
+                      "loggers": {"synapse.storage.SQL": {"level": "WARNING"}, "twisted": {"level": "WARNING"}},
+                      "root": {"level": "INFO", "handlers": ["c"]}, "disable_existing_loggers": False}
+    (folder / "log.json").write_text(json.dumps(logging_config))
+    (folder / "media").mkdir(exist_ok=True)
+    settings = {
+        "server_name": "localhost", "public_baseurl": f"http://127.0.0.1:{port}/", "pid_file": str(folder / "homeserver.pid"),
+        "listeners": [{"port": port, "bind_addresses": ["127.0.0.1"], "type": "http", "tls": False, "x_forwarded": False,
+                       "resources": [{"names": ["client"], "compress": False}]}],
+        "database": {"name": "sqlite3", "args": {"database": str(folder / "db" / "homeserver.db")}},
+        "log_config": str(folder / "log.json"), "media_store_path": str(folder / "media"),
+        "signing_key_path": str(folder / "db" / "signing.key"), "registration_shared_secret": secret,
+        "macaroon_secret_key": secrets.token_hex(16), "form_secret": secrets.token_hex(16), "report_stats": False,
+        "enable_metrics": False, "trusted_key_servers": [], "suppress_key_server_warning": True,
+        "federation_domain_whitelist": [], "url_preview_enabled": False, "enable_registration": True,
+        "registration_requires_token": True, "enable_registration_without_verification": True,
+        "allow_guest_access": True, "room_list_publication_rules": [{"action": "allow"}], **limits,
+        # Synapse answers a /sync the same way for two minutes when the request is the same (user, device, since,
+        # filter, timeout) and the answer moved the token; rows that read the account from outside ask the same
+        # initial /sync more than once and must see what changed in between. The app never repeats a request.
+        "caches": {"sync_response_cache_duration": "0"},
+    }
+    config = folder / "homeserver.json"
+    config.write_text(json.dumps(settings, indent=1))
+    return config
+
+
+def synapse_template() -> Path:
+    """The machine's Synapse template for server name `localhost`: a database with Synapse's schema and a signing key,
+    in `.tools/cache/synapse-templates/acceptance-localhost-<digest of the Synapse build>/`. Built once (under a lock,
+    by starting Synapse on an empty database, which creates the schema in about three seconds, and stopping it through
+    its own Popen) and copied by every start."""
+    packages = sorted((SYNAPSE_PYTHON.parent.parent / "lib").glob("python3*/site-packages/synapse/__init__.py"))
+    identity = "|".join(f"{p}:{p.stat().st_size}:{p.stat().st_mtime_ns}" for p in packages) + "|recipe-1"
+    digest = __import__("hashlib").sha256(identity.encode()).hexdigest()[:16]
+    cache = TOOLS / "cache" / "synapse-templates"
+    folder = cache / f"acceptance-localhost-{digest}"
+    cache.mkdir(parents=True, exist_ok=True)
+    with open(cache / f"{folder.name}.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if (folder / "ready").exists():
+            return folder
+        partial = cache / f".{folder.name}-{os.getpid()}"
+        shutil.rmtree(partial, ignore_errors=True)
+        (partial / "db").mkdir(parents=True)
+        seed = __import__("base64").b64encode(os.urandom(32)).decode().rstrip("=")
+        (partial / "db" / "signing.key").write_text(f"ed25519 a_tmpl {seed}\n")
+        with socket_port() as port:
+            pass
+        config = write_synapse_config(partial, port, secrets.token_hex(16))
+        log = open(partial / "synapse.log", "w")
+        process = subprocess.Popen([str(SYNAPSE_PYTHON), "-I", "-m", SYNAPSE_MODULE, "-c", str(config)], stdout=log,
+                                   stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+        try:
+            matrix.wait_until_up(f"http://127.0.0.1:{port}", 120)
+        finally:
+            process.terminate()
+            try:
+                process.wait(30)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(10)
+        shutil.rmtree(folder, ignore_errors=True)
+        partial.rename(folder)
+        (folder / "ready").write_text(identity + "\n")
+        return folder
+
+
+class socket_port:
+    """A free loopback port for the template build: bound, read and released on exit (the template's Synapse binds it
+    right after)."""
+
+    def __enter__(self) -> int:
+        import socket
+        self.socket = socket.socket()
+        self.socket.bind(("127.0.0.1", 0))
+        return self.socket.getsockname()[1]
+
+    def __exit__(self, *_: Any) -> None:
+        self.socket.close()
+
+
 # MARK: The app
+
+
+def first_match(nodes: List[Dict[str, Any]], role: Optional[str] = None, label: Optional[str] = None,
+                subrole: Optional[str] = None, exact: Optional[str] = None,
+                within: Optional[str] = None) -> Optional[Dict[str, Any]]:
+    """`App.find` over tree lines already read."""
+    for node in nodes:
+        if within is not None and not node["path"].startswith(within + "/") and node["path"] != within:
+            continue
+        if role and node["role"] != role:
+            continue
+        if subrole and node["subrole"] != subrole:
+            continue
+        fields = [node.get(k, "") for k in ("title", "description", "value", "placeholder", "identifier")]
+        if exact is not None and exact not in (node.get("title"), node.get("description")):
+            continue
+        if label is not None and not any(label.lower() in f.lower() for f in fields if f):
+            continue
+        return node
+    return None
+
+
+def tree_texts(nodes: List[Dict[str, Any]]) -> List[str]:
+    """`App.texts` over tree lines already read."""
+    return [node[key] for node in nodes for key in ("title", "description", "value") if node.get(key)]
+
+
+class DriverCheck:
+    """With AXDRIVE_REFERENCE=<an older axdrive>, every outside read a row makes is checked against that driver on the
+    same window: its tree before and after the read, and when the two agree (the window did not change), what the
+    read returned must be what the older driver's tree gives (the same tree, the same first match, the same texts).
+    For proving a change to the driver; the differences go into the row's evidence."""
+
+    def __init__(self, reference: str):
+        self.reference_driver = reference
+        self.reads = 0
+        self.settled = 0
+        self.differences: List[str] = []
+
+    def reference(self, app: "App") -> List[Dict[str, Any]]:
+        out = run([self.reference_driver, "tree", str(app.pid)], check=False, timeout=120).stdout
+        return [json.loads(line) for line in out.splitlines() if line.startswith("{")]
+
+    def bracket(self, app: "App", read: Callable[[], Any]) -> Tuple[Any, Optional[List[Dict[str, Any]]]]:
+        """Runs `read` between two reads of the reference driver's tree; returns what `read` gave and the reference
+        tree when the two agree (the window did not change across the read), else None."""
+        self.reads += 1
+        before = self.reference(app)
+        value = read()
+        after = self.reference(app)
+        if before != after:
+            return value, None
+        self.settled += 1
+        return value, before
+
+    def differ(self, what: str, got: Any, wanted: Any) -> None:
+        line = f"driver check: {what}: the new driver gave {str(got)[:200]}, the reference {str(wanted)[:200]}"
+        if line not in self.differences:
+            self.differences.append(line)
+
+    def tree(self, lines: List[Dict[str, Any]], wanted: Optional[List[Dict[str, Any]]]) -> None:
+        if wanted is not None and wanted != lines:
+            self.differ("tree", f"{len(lines)} lines", f"{len(wanted)} lines")
+
+    def find(self, query: Dict[str, Any], node: Optional[Dict[str, Any]], wanted: Optional[List[Dict[str, Any]]]) -> None:
+        if wanted is not None:
+            match = first_match(wanted, **query)
+            if node != match:
+                self.differ(f"find {query}", node and node.get("path"), match and match.get("path"))
+
+    def texts(self, shown: List[str], wanted: Optional[List[Dict[str, Any]]]) -> None:
+        if wanted is not None and tree_texts(wanted) != shown:
+            self.differ("texts", f"{len(shown)} strings", f"{len(tree_texts(wanted))} strings")
+
+    def summary(self) -> str:
+        return (f"driver check against {self.reference_driver}: {self.reads} reads, {self.settled} with the window settled, "
+                f"{len(self.differences)} differences")
 
 
 class App:
@@ -639,6 +892,7 @@ class App:
         # The in-app backend's socket of a process the row launched (`FABRIC_SUITE_DRIVER`); None for a process another
         # program started, such as a browser sheet, which only the outside backend drives.
         self.socket = socket
+        self.asked: Optional[str] = None
 
     def in_app(self, command: str) -> bool:
         """Whether `command` goes to the in-app backend: the row runs on it, this process has its socket, and the
@@ -650,7 +904,12 @@ class App:
         inside = self.in_app(arguments[0]) if backend is None else (backend == backends.IN_APP and self.socket is not None)
         prefix = ["--in-app", str(self.socket)] if inside else []
         command = [str(AXDRIVE), *prefix, arguments[0], str(self.pid), *arguments[1:]]
+        started = time.monotonic()
         result = run(command, check=False, timeout=60)
+        if os.environ.get("AXDRIVE_TIMING"):
+            # One line per driver call (command, seconds, status), to see what share of a row the driver takes.
+            with open(os.environ["AXDRIVE_TIMING"], "a") as log:
+                log.write(f"{self.row.id}\t{arguments[0]}\t{time.monotonic() - started:.3f}\t{result.returncode}\n")
         # Status 5: the app was too busy to answer Accessibility in time; ask again rather than fail the row on load.
         for _ in range(3):
             if result.returncode != 5:
@@ -664,14 +923,33 @@ class App:
         return result
 
     def walk(self, depth: int, backend: Optional[str] = None) -> List[Dict[str, Any]]:
-        result = self.ax("tree", str(depth), check=False, backend=backend)
+        outside = backend == backends.OUTSIDE or (backend is None and not self.in_app("tree"))
+        check = self.row.driver_check if outside and depth == 60 else None
+        read = lambda: self.ax("tree", str(depth), check=False, backend=backend)  # noqa: E731
+        result, wanted = check.bracket(self, read) if check else (read(), None)
         if result.returncode != 0:
-            # A locked session hands the outside driver no window (it then answers "no windows", status 2).
-            outside = backend == backends.OUTSIDE or (backend is None and not self.in_app("tree"))
-            if result.returncode == 2 and outside and windows_unreachable():
-                self.row.blind = True
+            self.unreachable(result, outside)
             return []
-        return [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
+        lines = [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
+        if check:
+            check.tree(lines, wanted)
+        return lines
+
+    def unreachable(self, result: subprocess.CompletedProcess, outside: bool) -> None:
+        """A locked session hands the outside driver no window (it then answers "no windows", status 2)."""
+        if result.returncode == 2 and outside and windows_unreachable():
+            self.row.blind = True
+
+    def searches(self) -> bool:
+        """Whether a search runs in the outside driver itself (`axdrive find` and `texts`, which read only what they test
+        and stop at the match) rather than over a whole tree here: on the outside backend, outside a comparison run."""
+        return not self.in_app("tree") and self.row.comparison is None
+
+    def before_read(self) -> None:
+        """What every read of a window the row launched on the outside backend does first: puts and raises the window
+        at its place, at most once a second (`place`)."""
+        if self.launched and self.row.driver == backends.OUTSIDE and time.monotonic() - self.placed > 1.0:
+            self.place()
 
     def found(self, query: str, backend: str) -> Optional[Dict[str, Any]]:
         result = self.ax("find", query, check=False, backend=backend)
@@ -727,14 +1005,25 @@ class App:
         return seen[0]
 
     def tree(self, depth: int = 60) -> List[Dict[str, Any]]:
-        if self.launched and self.row.driver == backends.OUTSIDE and time.monotonic() - self.placed > 1.0:
-            self.place()
+        self.before_read()
         if self.row.comparison is not None and self.socket is not None:
             self.row.comparison.trees(lambda: self.walk(depth, backends.OUTSIDE), lambda: self.walk(depth, backends.IN_APP))
         return self.walk(depth)
 
     def texts(self) -> List[str]:
         """Every non-empty title, description and value the windows show."""
+        if self.searches():
+            self.before_read()
+            check = self.row.driver_check
+            read = lambda: self.ax("texts", check=False)  # noqa: E731
+            result, wanted = check.bracket(self, read) if check else (read(), None)
+            if result.returncode != 0:
+                self.unreachable(result, True)
+                return []
+            shown = [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
+            if check:
+                check.texts(shown, wanted)
+            return shown
         found = []
         for node in self.tree():
             for key in ("title", "description", "value"):
@@ -743,21 +1032,29 @@ class App:
         return found
 
     def find(self, role: Optional[str] = None, label: Optional[str] = None, subrole: Optional[str] = None,
-             exact: Optional[str] = None) -> Optional[Dict[str, Any]]:
-        for node in self.tree():
-            if role and node["role"] != role:
-                continue
-            if subrole and node["subrole"] != subrole:
-                continue
-            fields = [node.get(k, "") for k in ("title", "description", "value", "placeholder", "identifier")]
-            if exact is not None and exact not in (node.get("title"), node.get("description")):
-                continue
-            if label is not None and not any(label.lower() in f.lower() for f in fields if f):
-                continue
+             exact: Optional[str] = None, within: Optional[str] = None) -> Optional[Dict[str, Any]]:
+        """The first element of the windows, in the tree's order, with that role and subrole, whose title or description
+        is `exact`, and with `label` in its title, description, value, placeholder or identifier (ignoring case); only
+        below the path `within` when given. The outside driver searches itself and stops at the match."""
+        given = [(key, value) for key, value in (("role", role), ("subrole", subrole), ("exact", exact), ("text", label),
+                                                 ("within", within)) if value is not None]
+        if self.searches() and all(value and ";" not in value for _, value in given):
+            self.before_read()
+            query = ";".join(f"{key}={value}" for key, value in given)
+            check = self.row.driver_check
+            read = lambda: self.ax("find", query, check=False)  # noqa: E731
+            result, wanted = check.bracket(self, read) if check else (read(), None)
+            lines = [line for line in result.stdout.splitlines() if line.startswith("{")]
+            node = json.loads(lines[0]) if result.returncode == 0 and lines else None
+            if result.returncode not in (0, 3):
+                self.unreachable(result, True)
+            if check:
+                check.find(dict(role=role, label=label, subrole=subrole, exact=exact, within=within), node, wanted)
             return node
-        return None
+        return first_match(self.tree(), role=role, label=label, subrole=subrole, exact=exact, within=within)
 
     def wait_for(self, what: str, timeout: float = 20, **query: Any) -> Dict[str, Any]:
+        """Waits for `find(**query)`; `within=<path>` re-reads only that part of the window."""
         return self.row.wait(what, lambda: self.find(**query), timeout)
 
     def press(self, query: str) -> None:
@@ -780,8 +1077,8 @@ class App:
 
     def quit(self, timeout: float = 20) -> float:
         """Quits through the app's own Quit menu item; returns the seconds until the process ended. When the app first
-        asks whether to quit although it cannot notify while closed (always on the identity without notification
-        permission), the step answers Quit Anyway and quotes the app's reason in the evidence."""
+        asks whether to quit (it may when quitting would stop notifications that arrive while it is open), the step
+        answers Quit Anyway, keeps the app's words in `asked` and quotes them in the evidence."""
         started = time.monotonic()
         name = plist_value(self.row.bundle, "CFBundleName")
         self.menu(f"{name}/Quit {name}")
@@ -794,7 +1091,8 @@ class App:
                 words = [n["value"] for n in tree if n["path"].startswith(sheet + "/") and n["role"] == "AXStaticText"
                          and n.get("value")]
                 self.press("role=AXButton;exact=Quit Anyway")
-                self.row.note(f"Quit first asked: \u201c{' '.join(words)}\u201d; answered Quit Anyway")
+                self.asked = ' '.join(words)
+                self.row.note(f"Quit first asked: \u201c{self.asked}\u201d; answered Quit Anyway")
                 answered = True
             if time.monotonic() > deadline:
                 raise Fail(f"the app process to end after Quit did not happen within {timeout:g} s")
@@ -816,6 +1114,9 @@ class Row:
         self.comparison = comparison
         # The steps done through the in-app backend on purpose (`App.in_app_menu`), named on the result line.
         self.in_app_steps: List[str] = []
+        # With AXDRIVE_REFERENCE set, every outside read is checked against that older driver (`DriverCheck`).
+        self.driver_check: Optional[DriverCheck] = (DriverCheck(os.environ["AXDRIVE_REFERENCE"])
+                                                    if os.environ.get("AXDRIVE_REFERENCE") else None)
         self.instance = instance
         self.id = row_id
         self.identity = identity
@@ -869,7 +1170,9 @@ class Row:
     # Parts
 
     def server(self) -> Server:
-        server = Server(self.folder / f"server{len(self.servers)}", self.instance.port_base + len(self.servers))
+        """A new homeserver of the run's kind (`Instance.homeserver`) on the instance's next port."""
+        kind = SynapseServer if self.instance.homeserver == "synapse" else Server
+        server = kind(self.folder / f"server{len(self.servers)}", self.instance.port_base + len(self.servers))
         self.servers.append(server.start())
         return server
 
@@ -887,7 +1190,8 @@ class Row:
         "timer" refreshes the window whether or not a display shows it (`FABRIC_SUITE_FRAMES=timer`), "display" keeps
         the window's display link, whose window is then placed and raised on the built-in display before each read.
         `arguments` go to that process alone; AppKit reads `-Key value` pairs among them as the process's own defaults
-        (`-AppleInterfaceStyle Dark`)."""
+        (`-AppleInterfaceStyle Dark`). No row registers anything through Service Management, which would change the
+        owner's own background-item record: the agent is always the instance's launchd job (`refuse_unless_contained`)."""
         if self.driver == backends.OUTSIDE and windows_unreachable():
             raise WindowsUnreachable()
         if self.place is None:
@@ -935,6 +1239,18 @@ class Row:
                 raise
         return app
 
+    def choose_files(self, *files: Path) -> Dict[str, str]:
+        """Empties the row's chooser folder and copies `files` into it; returns the launch setting
+        (`FABRIC_SUITE_CHOOSE`) under which the app shows no open or save panel: an open request answers the folder's
+        files sorted by name, a save request writes the suggested name into the folder. Calling it again while the app
+        runs changes what the next request answers."""
+        folder = self.folder / "choose"
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir()
+        for file in files:
+            shutil.copy2(file, folder / file.name)
+        return {"FABRIC_SUITE_CHOOSE": str(folder)}
+
     def refuse_unless_contained(self, env: Dict[str, str]) -> None:
         """Refuses a launch that could run as the real app: a bundle other than the row's copy, one assembled without
         `--suite gui` (it would ignore the data root and use the channel's folder, keychain and login item), an
@@ -952,8 +1268,23 @@ class Row:
             problems.append("the in-app driver's socket is not inside the data root")
         if not env.get("FABRIC_KEYCHAIN_RUN") or env.get("FABRIC_AGENT_LABEL") != self.instance.label:
             problems.append("the keychain run or the agent's launchd label is not the instance's")
+        if "FABRIC_SUITE_CHOOSE" in env and not env["FABRIC_SUITE_CHOOSE"].startswith(str(self.instance.folder) + "/"):
+            problems.append("the file chooser's folder is not inside the instance folder")
         if problems:
             raise SetupError("refusing to launch: " + "; ".join(problems))
+
+    def quit_event(self, pid: int, logout: bool = False) -> None:
+        """Sends `pid` the quit Apple event, with loginwindow's log-out reason when `logout`, as the system does at log
+        out and a script's `tell application id … to quit` does; refuses to set up when macOS would ask the person at the
+        Mac for consent first (`axdrive quit-event` sends nothing then)."""
+        if not valid_pid(pid):
+            raise SignalRefused(f"refusing to send a quit event to pid {pid!r}")
+        result = run([str(AXDRIVE), "quit-event", str(pid)] + (["logout"] if logout else []), check=False)
+        if result.returncode == 5:
+            raise SetupError(f"sending a quit event to Fabric would ask for Automation consent ({result.stdout.strip()}); "
+                             "nothing was sent or prompted")
+        if result.returncode != 0:
+            raise Fail(f"axdrive quit-event {pid}: {result.stderr.strip()}")
 
     def onscreen_windows(self, pid: int) -> int:
         """How many of `pid`'s windows show at the normal level: from the window server, or on the in-app backend from

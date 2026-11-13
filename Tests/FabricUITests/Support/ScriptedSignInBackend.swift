@@ -25,8 +25,6 @@ enum BackendCall: Equatable {
     case availability(String)
     /// A validity check of this registration token.
     case tokenValidity(String)
-    /// A reset probe, failing at once offline or waiting for the network.
-    case resetProbe(OfflineBehavior)
     /// A reset link or code request for this contact.
     case resetRequest(ResetContact)
     /// A reset code submission of this code text.
@@ -59,8 +57,6 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
         var availability: @Sendable () async throws(NetworkFailure) -> Bool = { true }
         /// The registration-token validity check, given the token.
         var tokenValidity: @Sendable (String) async throws(NetworkFailure) -> Bool = { _ in true }
-        /// The reset probe's answer, given how it behaves offline; no link by default.
-        var resetProbe: @Sendable (OfflineBehavior) async -> ResetProbeAnswer = { _ in .notOffered }
         /// The reset link or code request, given the contact and the hosts.
         var resetRequest: @Sendable (ResetContact, ValidationHosts) async throws(NetworkFailure) -> PasswordResetRequest = { _, _ in
             .notOffered
@@ -87,7 +83,7 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     /// The scripted answers.
     private let script: Script
     /// The registration probes so far, by how each behaves offline; kept apart from `calls`, whose order the sign-in
-    /// tests read, because the registration probe goes out beside the reset probe in no fixed order.
+    /// tests read, because the probe runs beside the identity provider pictures in no fixed order.
     private let registrationProbeLog = Mutex<[OfflineBehavior]>([])
     /// The icons whose pictures were fetched, in call order.
     private let iconLog = Mutex<[MxcUri]>([])
@@ -199,12 +195,6 @@ final class ScriptedSignInBackend: SignInBackend, Sendable {
     func registrationTokenIsValid(_ token: String, on homeserver: HomeserverURL) async throws(NetworkFailure) -> Bool {
         record(.tokenValidity(token))
         return try await script.tokenValidity(token)
-    }
-
-    /// Records and answers a reset probe.
-    func probePasswordReset(on homeserver: HomeserverURL, whenOffline: OfflineBehavior) async -> ResetProbeAnswer {
-        record(.resetProbe(whenOffline))
-        return await script.resetProbe(whenOffline)
     }
 
     /// Records and answers a registration probe.

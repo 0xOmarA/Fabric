@@ -95,6 +95,12 @@ package final class TimelineViewController: NSViewController, FrameClient {
     }
     /// The row the hover bar shows over, which survives a reload of the rows.
     var hoveredItem: TimelineRowID?
+    /// What the pointer is over as the last enter or exit reported it (`pointerPlace(at:crossing:)`); nil until the
+    /// pointer first crossed into the transcript.
+    var pointerOver: PointerPlace?
+    /// Where the pointer is, in window coordinates, in place of the window's pointer: tests set it, as no test moves the
+    /// real pointer.
+    package var pointerSource: (() -> CGPoint?)?
     /// The row whose message menu card shows (C65): it keeps its hover look and the bar, ⋮ pressed, until the card goes.
     package internal(set) var menuItem: TimelineRowID?
     /// The message menu card showing, if one is.
@@ -799,6 +805,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             hideJumpPill()
         }
         placeHoverBar()
+        pointerRested()
         placeStickyDate()
         viewportChanged()
     }

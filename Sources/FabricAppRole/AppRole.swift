@@ -121,9 +121,15 @@ package enum AppRole {
             case .drive(_, _, let meter, _, _, _): meter
             case .none: options.frames.sources(time: time)
             }
+        if case .loopback = options.browser {
+            recording.record(.suiteBrowser("loopback"))
+        }
         Log.launch.notice("the window's frames come from \(options.frames.name, privacy: .public)")
         let composition = AppComposition(
-            parts: .production(recording: recording, frames: frames, time: time, devices: options.devices, paths: paths), interval: interval,
+            parts: .production(
+                recording: recording, frames: frames, time: time, devices: options.devices, paths: paths, browser: options.browser,
+                files: options.files),
+            interval: interval,
             signIn: options.signIn,
             call: options.call,
             scenario: scenario)
@@ -310,14 +316,23 @@ enum AppMain {
             await composition.activated()
             await composition.queue.checkRequests()
         case .terminate:
-            guard case .quit = await composition.confirmQuit() else {
-                application.reply(toApplicationShouldTerminate: false)
-                return
-            }
-            switch await composition.quit() {
-            case .nothingToStop: application.reply(toApplicationShouldTerminate: true)
-            case .stopping: break
-            }
+            await terminate(.quitFabric, composition: composition, application: application)
+        case .sessionEnds:
+            await terminate(.sessionEnds, composition: composition, application: application)
+        }
+    }
+
+    /// Asks before quitting when `request` lets it (`confirmQuit(_:)`), then stops the composition, replying at once when
+    /// nothing runs; otherwise `runComposition` replies when it ended.
+    @MainActor
+    private static func terminate(_ request: TerminationRequest, composition: AppComposition, application: any TerminationReplying) async {
+        guard case .quit = await composition.confirmQuit(request) else {
+            application.reply(toApplicationShouldTerminate: false)
+            return
+        }
+        switch await composition.quit() {
+        case .nothingToStop: application.reply(toApplicationShouldTerminate: true)
+        case .stopping: break
         }
     }
 }

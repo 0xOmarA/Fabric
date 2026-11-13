@@ -16,8 +16,8 @@ import Testing
 /// 3PID is its own answer while the weak-password refusal is the proxy's (weaker oracle, ES 4.2).
 ///
 /// Every wait is on the forms' own state changes, which the server's answers bring, and the sign-in sheet measures its
-/// reset probe's 5 s on a manual clock that never moves, so no step depends on how fast tuwunel answers; the runner's
-/// watchdog is the only hang guard (docs/TESTING.md 2).
+/// registration probe's 5 s on a manual clock that never moves, so no step depends on how fast tuwunel answers; the
+/// runner's watchdog is the only hang guard (docs/TESTING.md 2).
 @Suite
 @MainActor
 struct PasswordFormIntegrationTests {

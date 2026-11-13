@@ -36,7 +36,7 @@ package enum AccountStoreFile {
         let paths = store.paths
         try prepareCreation(paths)
         let connection = try ConnectionOpener(kind: .accountStore, profile: ConnectionProfile(creator), census: census)
-            .open(paths.creatingStore, as: .writer, mode: .createIfMissing)
+            .open(paths.creatingStore, as: .writer(.creation(paths), creation: .createIfMissing))
         defer { connection.close() }
         try StatementRunner.script("PRAGMA auto_vacuum = INCREMENTAL; VACUUM", on: connection)
         try inTransaction(connection) { () throws(StoreFailure) in
@@ -78,7 +78,7 @@ package enum AccountStoreFile {
             throw StoreFailure(FileSystemFailure(.copy, error: error))
         }
         let connection = try ConnectionOpener(kind: .accountStore, profile: ConnectionProfile(creator))
-            .open(paths.creatingStore, as: .writer, mode: .existingOnly)
+            .open(paths.creatingStore, as: .writer(.creation(paths)))
         defer { connection.close() }
         try inTransaction(connection) { () throws(StoreFailure) in
             try requireNewlyCreated(connection)

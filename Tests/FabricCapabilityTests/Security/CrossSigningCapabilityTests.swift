@@ -47,8 +47,8 @@ struct CrossSigningCapabilityTests {
     /// Alice's identity was published by the app; then her other device (nio) resets it, publishing new keys at
     /// tuwunel: the app reads the change at its next sync and This Mac's row says the identity changed, naming the key
     /// it had and the one tuwunel now publishes.
-    @Test(arguments: HomeserverKind.allCases) func crossSigningResetOnAnotherDeviceShowsTheIdentityChanged(on server: HomeserverKind) async throws {
-        try await SecurityPeers.run(on: server) { scenario, peers in
+    @Test func crossSigningResetOnAnotherDeviceShowsTheIdentityChanged() async throws {
+        try await SecurityPeers.run { scenario, peers in
             // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()

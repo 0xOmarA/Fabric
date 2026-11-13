@@ -2,8 +2,8 @@ internal import FabricPresentation
 package import FabricCore
 package import FabricRuntime
 
-/// An account whose notifications would stop or worsen if Fabric quit now (PN 1.10.4): the account, how the
-/// sheet names it, and its `EffectiveNotificationState` before quitting.
+/// An account whose notifications would stop if Fabric quit now (PN 1.10.4): the account, how the sheet names it, its
+/// `EffectiveNotificationState` before quitting, and whether the agent registration has a finding yet.
 nonisolated package struct QuitConcern: Sendable, Equatable {
     /// The account.
     package let account: AccountKey
@@ -11,21 +11,36 @@ nonisolated package struct QuitConcern: Sendable, Equatable {
     package let name: String
     /// What its notifications are like now.
     package let state: EffectiveNotificationState
+    /// Whether the registrar has finished starting or checking the background item.
+    package let registration: RegistrationProgress
 
     /// A concern about `account`.
-    package init(account: AccountKey, name: String, state: EffectiveNotificationState) {
+    package init(account: AccountKey, name: String, state: EffectiveNotificationState, registration: RegistrationProgress = .settled) {
         self.account = account
         self.name = name
         self.state = state
+        self.registration = registration
     }
 
-    /// The problem that makes quitting worse, absent when the account is fine or turned off by the user.
+    /// The problem quitting makes worse, which the sheet names: only one that leaves notifications arriving while Fabric
+    /// is open and not while it is closed (`onlyWhileOpen`), and only once the registrar has a finding. An account whose
+    /// notifications are fine, switched off by the user, or not arriving even while Fabric is open (`degraded`: no
+    /// permission to notify, a session that ended, a stalled sync) loses nothing by quitting, so it is not named; nor is
+    /// an agent the registrar is still starting or checking, which may well be running.
     package var problem: DeliveryProblem? {
-        switch state {
-        case .onlyWhileOpen(let problem), .degraded(let problem): problem
-        case .on, .off: nil
+        switch (state, registration) {
+        case (.onlyWhileOpen(let problem), .settled): problem
+        case (.onlyWhileOpen, .inProgress), (.degraded, _), (.on, _), (.off, _): nil
         }
     }
+}
+
+/// Whether the registrar has finished with the background item (the notification pane's "waiting for the helper").
+nonisolated package enum RegistrationProgress: Sendable, Equatable {
+    /// It reached a state: running, serving, not wanted, needs approval, or not running.
+    case settled
+    /// It is registering or verifying the item.
+    case inProgress
 }
 
 /// Remembers which reasons the user chose not to be asked about again (PN 1.10.4 "Don't ask again" per reason).
@@ -81,10 +96,10 @@ nonisolated package enum QuitSheetState: Sendable, Equatable {
     case decided(QuitDecision)
 }
 
-/// The sheet `applicationShouldTerminate` shows when quitting would leave background delivery unavailable or worse
-/// (ES 1.8.11, PN 1.10.4): "Fabric won't show notifications while it's closed: <reason>." with Fix and Quit
-/// Anyway, and a "Don't ask again" per reason, so a message missed after quitting is always a consequence the user
-/// saw. The sheet is only built when some concern has a reason the user has not silenced.
+/// The sheet `applicationShouldTerminate` shows when quitting would stop notifications that arrive while Fabric is open
+/// (ES 1.8.11, PN 1.10.4): "Fabric won't show notifications while it's closed: <reason>." with Fix and Quit Anyway,
+/// and a "Don't ask again" per reason, so a message missed after quitting is always a consequence the user saw. The
+/// sheet is only built when some concern has a reason (`QuitConcern.problem`) the user has not silenced.
 ///
 /// ```swift
 /// if let sheet = await QuitSheetModel.prepare(concerns: concerns, suppression: store) { show(sheet) }
