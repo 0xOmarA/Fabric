@@ -88,6 +88,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// The account menu, which the list header's name and chevron open in the whole account, as Slack's workspace name
     /// opens its workspace menu; the window sets it.
     package var accountMenu: () -> NSMenu? = { nil }
+    /// The context menu of a room row or a section header (3.4.5); the window sets it.
+    package var rowMenu: (SidebarRow) -> NSMenu? = { _ in nil }
     /// The name the list header gives the whole account, as Slack's header names its workspace: the account's server;
     /// "Home" until the session sets it.
     package var workspaceName: String? {
@@ -178,6 +180,12 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         table.onOpenKey = { [weak self] in
             self?.openUnderCursor() ?? false
+        }
+        table.rowMenu = { [weak self] index in
+            guard let self, self.rows.indices.contains(index) else {
+                return nil
+            }
+            return self.rowMenu(self.rows[index])
         }
         header.filter.target = self
         header.filter.action = #selector(showFilterMenu(_:))
@@ -1039,8 +1047,39 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
             view.onPress = { [weak self] in
                 self?.press(room) ?? false
             }
+            // VoiceOver's actions on the row are its context menu's items, read as the actions are asked for (3.4.5).
+            view.pressTarget.actions = { [weak self] in
+                guard let self, let index = self.rows.firstIndex(where: { $0.item?.id == room }) else {
+                    return nil
+                }
+                return Self.customActions(of: self.rowMenu(self.rows[index]))
+            }
             return view
         }
+    }
+
+    /// The VoiceOver actions of a row's context menu: each item that acts, by its title; a submenu's items by
+    /// "Submenu: Item".
+    package static func customActions(of menu: NSMenu?) -> [NSAccessibilityCustomAction]? {
+        guard let menu else {
+            return nil
+        }
+        var actions: [NSAccessibilityCustomAction] = []
+        func add(_ menu: NSMenu, prefix: String) {
+            for (index, item) in menu.items.enumerated() where !item.isSeparatorItem && !item.isHidden {
+                if let submenu = item.submenu {
+                    add(submenu, prefix: prefix + item.title + ": ")
+                    continue
+                }
+                actions.append(
+                    NSAccessibilityCustomAction(name: prefix + item.title) {
+                        menu.performActionForItem(at: index)
+                        return true
+                    })
+            }
+        }
+        add(menu, prefix: "")
+        return actions.isEmpty ? nil : actions
     }
 
     /// Rows have no cell views.

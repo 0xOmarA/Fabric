@@ -411,6 +411,9 @@ package final class MainWindowController: NSWindowController {
             self?.actionsOfTheAttachedSheet ?? []
         }
         menuBar.facts = self
+        menuBar.fillTags = { [weak self] menu in
+            self?.fillShownTags(menu)
+        }
         focus.register(toolbar.searchField, as: .searchField, in: window)
         searchField.attach(to: window, host: shell.field)
         shell.contentLeadingChanged = { [weak self] leading, width in
@@ -648,6 +651,9 @@ package final class MainWindowController: NSWindowController {
         }
         session.list.accountMenu = { [weak self] in
             self?.accountMenu()
+        }
+        session.list.rowMenu = { [weak self] row in
+            self?.sidebarMenu(for: row)
         }
         showRail(of: session)
         configureSearch(for: session)

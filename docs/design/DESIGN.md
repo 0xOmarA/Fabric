@@ -8430,11 +8430,28 @@ preview variant in light and dark.
 
 #### 3.4.5 Context menu and swipes
 
-- Context menu, Slack's channel-menu order mapped to Fabric's items: Add to
+- Context menu (a secondary click, a Control-click or a two-finger click on
+  the row; the same items are the row's VoiceOver actions, Tags' as "Tags:
+  …"), Slack's channel-menu order mapped to Fabric's items: Add to
   Favourites or Remove from Favourites, Mark as Unread or Mark as Read, Hide
   Alerts or Show Alerts; separator; Move to Low Priority (Remove from Low
   Priority on a row in that section), Tags ›; separator; Copy Link to
-  Conversation; separator; Leave Conversation…. On a held row (below: left
+  Conversation, View Details (the conversation shown with its details open,
+  Slack's View channel details); separator; Leave Conversation…. A direct
+  message's row has the same menu; Slack's Close Conversation is not offered,
+  since Fabric has no way to hide a direct message, and Invite People is not
+  in the row's menu, since whether the user may invite is read with the
+  room's rules, which the menu does not wait for. Mark as Read puts the
+  unthreaded receipt, which covers every thread, and the read marker
+  (`m.fully_read`) on the newest event another member sent. Tags › lists the
+  account's user tags (the `u.` tags of the listed rooms) by name, each
+  checked where the room has it and toggling it, then New Tag…, which asks for
+  a name and tags the room with it; the row's Tags ›, Conversation › Tags ›
+  and the header's ⋯ copy are filled from the same list.
+- A section header's context menu holds Mark All as Read while one of its
+  conversations is unread, and nothing otherwise (no menu opens). Slack's
+  header items for sorting and creating are not offered: Fabric has nothing
+  they could do. On a held row (below: left
   from this Mac, removed or banned) the menu is Copy Link to Conversation;
   separator; Forget Conversation…. On a knocked row it is Cancel Request;
   separator; Copy Link to Conversation, and it has no swipe. Where Forget is not offered (the server

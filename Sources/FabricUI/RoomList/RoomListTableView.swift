@@ -17,6 +17,9 @@ package final class RoomListTableView: NSTableView {
     /// Told of Return (3.4.10): opens the conversation under the cursor, keeping focus in the list, or collapses or
     /// expands the section whose header has it; answers whether the key did something.
     package var onOpenKey: () -> Bool = { false }
+    /// The context menu of the row at an index (DESIGN.md 3.4.5): a secondary click, a Control-click or a two-finger
+    /// click on a row opens it; nil where the row has none.
+    package var rowMenu: (Int) -> NSMenu? = { _ in nil }
     /// Whether the table holds keyboard focus, tracked from its own responder calls.
     package private(set) var keyboardFocus = RowFocus.unfocused
 
@@ -50,6 +53,16 @@ package final class RoomListTableView: NSTableView {
         case .leftMouseDown?, .rightMouseDown?, .otherMouseDown?: false
         default: true
         }
+    }
+
+    /// The menu of the row under `event`, which AppKit opens at the pointer for a secondary click (and a Control-click);
+    /// nothing outside the rows.
+    package override func menu(for event: NSEvent) -> NSMenu? {
+        let row = row(at: convert(event.locationInWindow, from: nil))
+        guard row >= 0 else {
+            return nil
+        }
+        return rowMenu(row)
     }
 
     // No `accessibilityChildren` override: AppKit serves a table's rows to VoiceOver as rows of its own, each holding
