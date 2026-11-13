@@ -27,8 +27,8 @@ package final class LinkPreviewCardView: NSView {
     package private(set) var card: LinkPreviewCard?
     /// Its geometry.
     private var layoutShown: LinkPreviewCardLayout?
-    /// Whether the pointer is over the card.
-    private var hovering = false
+    /// Whether the card shows its hover: the pointer is over it where a click would reach it.
+    package private(set) var hovering = false
     /// The hover tracking area.
     private var tracking: NSTrackingArea?
     /// Opens the card's link.
@@ -172,9 +172,9 @@ package final class LinkPreviewCardView: NSView {
         tracking = area
     }
 
-    /// The pointer came over the card: the hide button shows.
+    /// The pointer came over the card: the hover look and the pointer's shape follow where it is.
     package override func mouseEntered(with event: NSEvent) {
-        setHovering(true)
+        pointerIsAt(event.locationInWindow)
     }
 
     /// The pointer left the card: the hide button goes, and a hand the card set goes back to the arrow.
@@ -189,11 +189,27 @@ package final class LinkPreviewCardView: NSView {
     /// The shape for the pointer at `point` (window coordinates): the pointing hand over the card where a click would
     /// reach it and open the link (not over Hide Preview, nor under something lying over the card), the arrow elsewhere.
     package func cursor(at point: CGPoint) -> PointerShape {
-        let local = convert(point, from: nil)
-        guard bounds.contains(local), !hideButton.frame.contains(local), receivesClick(at: point) else {
-            return .arrow
-        }
-        return .pointingHand
+        shape(at: point, reached: reaches(point))
+    }
+
+    /// Whether a click at `point` (window coordinates) would reach the card (`receivesClick(at:)`): the one answer per
+    /// point that both the hover look and the pointer's shape follow, so the hand never shows where the look says no
+    /// click lands, under the next message's hover bar, a jump pill or anything else lying over the card.
+    private func reaches(_ point: CGPoint) -> Bool {
+        bounds.contains(convert(point, from: nil)) && receivesClick(at: point)
+    }
+
+    /// The pointer's shape at `point` given whether a click there `reached` the card: the hand, except over Hide Preview.
+    private func shape(at point: CGPoint, reached: Bool) -> PointerShape {
+        reached && !hideButton.frame.contains(convert(point, from: nil)) ? .pointingHand : .arrow
+    }
+
+    /// The pointer is at `point` (window coordinates): the card shows its hover (Hide Preview's symbol) and the hand
+    /// only where a click would reach it, from one hit test.
+    private func pointerIsAt(_ point: CGPoint) {
+        let reached = reaches(point)
+        setHovering(reached)
+        pointerCursor.follow(shape(at: point, reached: reached))
     }
 
     /// The pointer came over the card: its shape follows.
@@ -201,14 +217,17 @@ package final class LinkPreviewCardView: NSView {
         pointerCursor.follow(cursor(at: event.locationInWindow))
     }
 
-    /// The pointer moved over the card, onto or off Hide Preview.
+    /// The pointer moved over the card, onto or off Hide Preview or a part something else covers.
     package override func mouseMoved(with event: NSEvent) {
-        pointerCursor.follow(cursor(at: event.locationInWindow))
+        pointerIsAt(event.locationInWindow)
     }
 
     /// Shows the hide button's symbol while the pointer is over the card; the button itself stays in place, so an
     /// assistive application can press it at any time (a control drawn at zero opacity reads as absent to it).
     package func setHovering(_ hovering: Bool) {
+        guard hovering != self.hovering else {
+            return
+        }
         self.hovering = hovering
         hideButton.image = hovering ? FabricSymbol.image(SymbolUse(.xmarkCircleFill, 15)) : nil
     }
