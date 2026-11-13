@@ -101,10 +101,18 @@ enum CarolJoins: String, Sendable, CaseIterable, CustomTestStringConvertible {
 
 /// A nio peer on the rig's tenant, talking to the server directly.
 enum DirectPeer {
-    /// Runs `body` with a nio peer registered under `prefix` and logged in, and closes it whether `body` returned or threw.
-    static func with<Result: Sendable>(in rig: ProcessRig, prefix: String, _ body: (NioPeer) async throws -> Result) async throws -> Result {
+    /// The folder of the EI extensions, whose trust commands publish a cross-signing identity (`ext_ei_xsign_*`).
+    static var trustExtensions: URL {
+        HarnessEnvironment.current.peersDirectory.appending(path: "EI", directoryHint: .isDirectory)
+    }
+
+    /// Runs `body` with a nio peer registered under `prefix`, logged in with `extensions` loaded, and closes it whether
+    /// `body` returned or threw.
+    static func with<Result: Sendable>(
+        in rig: ProcessRig, prefix: String, extensions: [URL] = [], _ body: (NioPeer) async throws -> Result
+    ) async throws -> Result {
         let user = try await rig.tenant.registerUser(prefix: prefix)
-        let peer = try await NioPeer.start(account: user, homeserver: rig.tenant.serverURL)
+        let peer = try await NioPeer.start(account: user, homeserver: rig.tenant.serverURL, extensions: extensions)
         let outcome: Swift.Result<Result, any Error>
         do {
             outcome = .success(try await body(peer))
@@ -113,6 +121,14 @@ enum DirectPeer {
         }
         await peer.stop()
         return try outcome.get()
+    }
+
+    /// Publishes `peer`'s device keys and a cross-signing identity of its user, and signs its device with that
+    /// identity's self-signing key, as a client with cross-signing does once signed in; `peer` needs `trustExtensions`.
+    static func crossSign(_ peer: NioPeer) async throws {
+        try await peer.syncOnce()
+        _ = try await peer.peer.send("ext_ei_xsign_bootstrap", ["password": .string(peer.account.password)])
+        _ = try await peer.peer.send("ext_ei_xsign_sign_device", ["device_id": .string(peer.account.deviceID.rawValue)])
     }
 }
 
