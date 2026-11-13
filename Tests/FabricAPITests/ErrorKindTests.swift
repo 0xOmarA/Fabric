@@ -88,6 +88,19 @@ struct ErrorKindTests {
         #expect(RetryDelay.notGiven.duration == nil)
     }
 
+    /// A body that asks for longer than the header is the delay: a retry goes no sooner than either told, so a server
+    /// whose `retry_after_ms` (12.5 s) outlasts its whole-second `Retry-After` (10 s) is never asked again early.
+    @Test func limitExceededBodyLongerThanHeaderIsTheDelay() throws {
+        // Arrange
+        let longer = "{\"errcode\":\"M_LIMIT_EXCEEDED\",\"retry_after_ms\":12500}"
+
+        // Act
+        let kind = try Self.body(longer, retryAfterHeader: .seconds(10)).kind
+
+        // Assert
+        #expect(kind == .limitExceeded(retryAfter: .body(.milliseconds(12_500))))
+    }
+
     /// The payloads of the other coded errors come out typed: the room version the server does not
     /// support, the backup version a key upload must use, the contact and message of a resource limit (a missing
     /// contact is absent), and a user limit's page and upgrade (v1.18): an `https` page with `can_upgrade` true, an
