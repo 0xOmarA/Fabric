@@ -288,6 +288,64 @@ def plaintext_area(pid: int) -> Path:
     return Path(temporary) / f"Fabric-{pid}"
 
 
+def png_pixels(data: bytes) -> tuple:
+    """(width, height, RGBA bytes) of an 8-bit, non-interlaced PNG, decoded here (zlib and the five PNG filters), so
+    two PNGs are compared as pictures without the ImageIO the app writes them with. Fail for anything else."""
+    if not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise Fail(f"not a PNG (starts {data[:8]!r})")
+    position, header, compressed = 8, None, bytearray()
+    while position < len(data):
+        length, kind = struct.unpack(">I4s", data[position:position + 8])
+        body = data[position + 8:position + 8 + length]
+        if kind == b"IHDR":
+            header = struct.unpack(">IIBBBBB", body)
+        elif kind == b"IDAT":
+            compressed += body
+        position += 12 + length
+    if header is None:
+        raise Fail("a PNG without IHDR")
+    width, height, depth, colour, _, _, interlace = header
+    channels = {0: 1, 2: 3, 4: 2, 6: 4}.get(colour)
+    if depth != 8 or interlace != 0 or channels is None:
+        raise Fail(f"a PNG this check does not decode (depth {depth}, colour type {colour}, interlace {interlace})")
+    raw, stride, previous, out = zlib.decompress(bytes(compressed)), width * channels, bytearray(width * channels), bytearray()
+    for y in range(height):
+        start = y * (stride + 1)
+        kind, line = raw[start], bytearray(raw[start + 1:start + 1 + stride])
+        for i in range(stride):
+            left = line[i - channels] if i >= channels else 0
+            up, corner = previous[i], previous[i - channels] if i >= channels else 0
+            if kind == 1:
+                line[i] = (line[i] + left) & 255
+            elif kind == 2:
+                line[i] = (line[i] + up) & 255
+            elif kind == 3:
+                line[i] = (line[i] + (left + up) // 2) & 255
+            elif kind == 4:
+                guess = left + up - corner
+                pa, pb, pc = abs(guess - left), abs(guess - up), abs(guess - corner)
+                line[i] = (line[i] + (left if pa <= pb and pa <= pc else up if pb <= pc else corner)) & 255
+        previous = line
+        for x in range(width):
+            px = line[x * channels:(x + 1) * channels]
+            out += {1: lambda v: bytes((v[0], v[0], v[0], 255)), 2: lambda v: bytes((v[0], v[0], v[0], v[1])),
+                    3: lambda v: bytes((*v, 255)), 4: bytes}[channels](px)
+    return width, height, bytes(out)
+
+
+def same_picture(sent: bytes, original: bytes) -> str:
+    """Empty when `sent` shows the same picture as `original` (same size, every pixel equal); otherwise how not."""
+    try:
+        w1, h1, a = png_pixels(original)
+        w2, h2, b = png_pixels(sent)
+    except Fail as failure:
+        return str(failure)
+    if (w1, h1) != (w2, h2):
+        return f"{w2}x{h2}, not {w1}x{h1}"
+    differing = sum(1 for i in range(0, len(a), 4) if a[i:i + 4] != b[i:i + 4])
+    return f"{differing} of {w1 * h1} pixels differ" if differing else ""
+
+
 # MARK: Window
 
 
@@ -321,10 +379,14 @@ def open_action(node: Dict[str, Any]) -> Optional[str]:
     return None
 
 
-def press_named_action(t: Row, app: kit.App, name: str, what: str, timeout: float = 60) -> str:
-    """Performs the first element's action called `name` (a button titled so, or a custom action of that name)."""
+def press_named_action(t: Row, app: kit.App, name: str, what: str, timeout: float = 60,
+                       within: Optional[str] = None) -> str:
+    """Performs the first element's action called `name` (a button titled so, or a custom action of that name), only
+    among the element at path `within` and its children when given."""
     def target() -> Optional[tuple]:
         for node in app.tree():
+            if within and node["path"] != within and not node["path"].startswith(within + "/"):
+                continue
             if node["role"] == "AXButton" and name in (node.get("title"), node.get("description")):
                 return node["path"], "AXPress"
             for raw in node.get("actions", []) or []:
@@ -360,6 +422,92 @@ def after_send_as_file(t: Row, app: kit.App, nio: NioPeer, bob: matrix.User, ali
             f"{own[-3:]}; the app's error and fault log entries {errors[-6:]}")
 
 
+MediaSends_pasted = "Pasted Text.txt"  # the name the app gives text it sends as a file (MediaSends.pastedTextName)
+
+
+def attach(t: Row, app: kit.App, item: str, name: str) -> None:
+    """Opens the composer's Add menu and picks `item` (Photos… or Files…); the suite's chooser answers with the file
+    the row put there, which must then show as an attachment chip. Add's press returns AXError -25204 while its menu
+    tracks, so that answer is not a failure; the menu's item is pressed by its own path."""
+    app.ax("press", "role=AXButton;exact=Add", check=False)
+    menu_item = t.wait(f"the Add menu's {item} item", lambda: app.find(role="AXMenuItem", exact=item), 20)
+    pressed = app.ax("press", f"path={menu_item['path']}", check=False)
+    try:
+        t.wait(f"the attachment chip of “{name}” (an element naming it, or its Remove button)",
+               lambda: app.find(label=name) or app.find(role="AXButton", label="Remove"), 60)
+    except Fail as failure:
+        tree = keep_tree(t, app, f"after-add-{item.rstrip('…').lower()}")
+        menus = [f"{n['role']} {n.get('title') or n.get('description')}" for n in tree
+                 if n["role"] in ("AXMenu", "AXMenuItem", "AXSheet")]
+        raise Fail(f"{failure}; pressing {menu_item['path']} {item} answered “{(pressed.stdout + pressed.stderr).strip()[:120]}” "
+                   f"(exit {pressed.returncode}); the window now holds {menus or 'no menu or sheet'}") from None
+
+
+def check_sent(t: Row, app: kit.App, nio: NioPeer, bob: matrix.User, alice: matrix.User, room: str, msgtype: str,
+               body: str, original: bytes, problems: List[str]) -> Optional[str]:
+    """Judges the Mac's `msgtype` message named `body` from outside: nio decrypts the event, the server holds only
+    m.room.encrypted, its `file` is an EncryptedFile whose served bytes differ from `original` and decrypt (nio) to it,
+    and a thumbnail, if any, is encrypted too. Adds what is wrong to `problems`; returns the file key, so the log
+    check can look for it."""
+    try:
+        got = nio.wait_message(t, room, lambda m: m.get("sender") == alice.user_id and m.get("decrypted")
+                               and m.get("source", {}).get("content", {}).get("msgtype") == msgtype
+                               and m.get("body") == body, f"bob's nio to decrypt the Mac's {msgtype} “{body}”", 180)
+    except Fail as failure:
+        problems.append(f"Mac -> nio: {failure}; {after_send_as_file(t, app, nio, bob, alice, room)}")
+        return None
+    content = got.get("source", {}).get("content", {})
+    event = next((e for e in events_of(bob, room, alice.user_id) if e.get("event_id") == got.get("event_id")), {})
+    found = [f"{msgtype} {got.get('event_id')} “{body}”"]
+    if event.get("type") != "m.room.encrypted" or body in json.dumps(event):
+        problems.append(f"Mac -> nio: the server holds “{body}” as {event.get('type')}, not only ciphertext")
+    else:
+        found.append("the server holds m.room.encrypted with no trace of its name")
+    problems.extend(f"Mac -> nio: “{body}”: {p}" for p in encrypted_file_problems("file", content.get("file")))
+    if "url" in content:
+        problems.append(f"Mac -> nio: “{body}” also carries a plain url {content['url']}")
+    encrypted = content.get("file") if isinstance(content.get("file"), dict) else {}
+    if encrypted.get("url"):
+        served = download(bob, encrypted["url"])
+        if served == original or original[:64] in served:
+            problems.append(f"Mac -> nio: the server serves “{body}” in clear")
+        else:
+            plain = nio_decrypt(served, encrypted)
+            if plain == original:
+                found.append(f"the server serves {len(served)} B of ciphertext that nio decrypts to the original")
+            elif msgtype == "m.image":
+                # Fabric rewrites every still picture without its GPS metadata (ImageRewriter, ES 1.5.7), so the
+                # bytes differ by design; the picture itself must not.
+                (t.folder / f"received-{body}").write_bytes(plain)
+                differs = same_picture(plain, original)
+                if differs:
+                    problems.append(f"Mac -> nio: nio decrypted “{body}” to a picture that is not the original: {differs} "
+                                    f"({len(plain)} B, kept as received-{body})")
+                else:
+                    found.append(f"the server serves {len(served)} B of ciphertext; nio decrypts it to {len(plain)} B "
+                                 f"(the original is {len(original)} B: rewritten without location metadata by design) "
+                                 f"that show the original picture, every pixel equal")
+            else:
+                problems.append(f"Mac -> nio: nio decrypted “{body}” to {len(plain)} B that differ from the "
+                                f"{len(original)} B original")
+    info = content.get("info", {})
+    if "thumbnail_url" in info:
+        problems.append(f"Mac -> nio: the thumbnail of “{body}” is in clear ({info['thumbnail_url']})")
+    if "thumbnail_file" in info:
+        problems.extend(f"Mac -> nio: “{body}” thumbnail: {p}"
+                        for p in encrypted_file_problems("thumbnail_file", info["thumbnail_file"]))
+        served = download(bob, info["thumbnail_file"].get("url", ""))
+        plain = nio_decrypt(served, info["thumbnail_file"])
+        if is_picture(served) or not is_picture(plain):
+            problems.append(f"Mac -> nio: the thumbnail of “{body}” is served as a picture, or decrypts to none")
+        else:
+            found.append(f"its thumbnail is encrypted ({len(served)} B served, decrypts to a {len(plain)} B picture)")
+    elif msgtype == "m.image":
+        found.append("it carries no thumbnail")
+    t.note("Mac -> nio: " + "; ".join(found))
+    return encrypted.get("key", {}).get("k")
+
+
 # MARK: The row
 
 
@@ -385,7 +533,12 @@ def c3(t: Row) -> None:
     # Text too long for one event (tuwunel refuses a PDU over 65535 bytes), which the app sends as a file.
     long_text = "\n".join(f"line {i} of the long note {secrets.token_hex(12)}" for i in range(1500))
 
-    app = t.launch(agent=False)
+    my_picture = folder / f"mac-picture-{tag}.png"
+    my_picture.write_bytes(png(1280, 960, secrets.token_bytes(3)))
+    my_file = folder / f"mac-notes-{tag}.txt"
+    my_file.write_bytes(f"notes from the Mac {secrets.token_hex(16)}\n".encode() * 64)
+
+    app = t.launch(agent=False, extra_env=t.choose_files())
     problems: List[str] = []
     device = steps.sign_in(t, app, server, alice)
     t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
@@ -458,6 +611,22 @@ def c3(t: Row) -> None:
     else:
         t.note("nothing under the app's data root holds plaintext of nio's picture, thumbnail or file")
 
+    # nio -> Mac: Save to File… on each received attachment writes the decrypted original where the save asks
+    # (the suite's chooser folder stands in for the save panel).
+    chooser = Path(t.choose_files()["FABRIC_SUITE_CHOOSE"])
+    for path, words in ((peer_file, ("File:", peer_file.name)), (peer_picture, ("Photo",))):
+        cell = (message_cells(app, sender, *words) or [{}])[0]
+        try:
+            how = press_named_action(t, app, "Save to File…", f"the Save to File… action of “{cell.get('description')}”",
+                                     30, within=cell.get("path"))
+            saved = t.wait(f"the saved “{path.name}” in {chooser}",
+                           lambda: files_holding(chooser, {"original": sha(path.read_bytes())})["original"], 90)
+            t.note(f"nio -> Mac: {how}: the app saved {Path(saved[0]).name}, the original bytes nio sent (sha256 equal)")
+        except Fail as failure:
+            others = sorted(p.name for p in chooser.iterdir()) if chooser.exists() else []
+            problems.append(f"nio -> Mac: Save to File… on “{cell.get('description')}”: {failure} (the folder holds "
+                            f"{others})")
+
     # Mac -> nio, first a short text: the control for the file below (the room key reaching nio at all).
     control = f"before the file {secrets.token_hex(4)}"
     app.set("role=AXTextArea;label=Message", control)
@@ -474,45 +643,24 @@ def c3(t: Row) -> None:
     app.press("role=AXButton;exact=Send")
     how = press_named_action(t, app, "Send as File", "the refused message's Send as File", 90)
     t.note(f"the {len(long_text)} character text was refused as too long; {how}")
-    original = long_text.encode()
-    try:
-        got = nio.wait_message(t, room, lambda m: m.get("source", {}).get("content", {}).get("msgtype") == "m.file"
-                               and m.get("sender") == alice.user_id, "bob's nio to decrypt the Mac's file message", 120)
-    except Fail as failure:
-        raise Fail("; ".join(problems + [f"Mac -> nio: {failure}; {after_send_as_file(t, app, nio, bob, alice, room)}"])) from None
-    content = got.get("source", {}).get("content", {})
-    event = next((e for e in events_of(bob, room, alice.user_id) if e.get("event_id") == got.get("event_id")), {})
-    found = [f"event {got.get('event_id')} “{content.get('body')}”"]
-    if event.get("type") != "m.room.encrypted" or content.get("body", "?") in json.dumps(event):
-        problems.append(f"Mac -> nio: the server holds the Mac's file message as {event.get('type')}, not only ciphertext")
-    else:
-        found.append("the server holds it as m.room.encrypted with no trace of its name")
-    if not got.get("decrypted"):
-        problems.append("Mac -> nio: nio did not decrypt the Mac's file message")
-    problems += [f"Mac -> nio: {p}" for p in encrypted_file_problems("file", content.get("file"))]
-    if "url" in content:
-        problems.append(f"Mac -> nio: the file message also carries a plain url {content['url']}")
-    if isinstance(content.get("file"), dict) and content["file"].get("url"):
-        served = download(bob, content["file"]["url"])
-        if served == original or original[:64] in served:
-            problems.append("Mac -> nio: the server serves the Mac's file in clear")
-        else:
-            plain = nio_decrypt(served, content["file"])
-            if plain != original:
-                problems.append(f"Mac -> nio: nio decrypted the Mac's file to {len(plain)} B that differ from the "
-                                f"{len(original)} B text")
-            else:
-                found.append(f"the server serves {len(served)} B of ciphertext that nio decrypts to the original text")
-    info = content.get("info", {})
-    if "thumbnail_url" in info:
-        problems.append(f"Mac -> nio: the file's thumbnail is in clear ({info['thumbnail_url']})")
-    t.note("Mac -> nio: " + "; ".join(found))
-    t.note("Mac -> nio for a picture and a chosen file is not checked: the composer takes files only from the system "
-           "open panel, and the suite bundle offers no other way in yet (with branch suite-seams)")
+    sent_keys = [check_sent(t, app, nio, bob, alice, room, "m.file", MediaSends_pasted, long_text.encode(), problems)]
+
+    # Mac -> nio: a picture and a file the composer takes from Add › Photos… and Add › Files…, answered by the
+    # suite's chooser (FABRIC_SUITE_CHOOSE) instead of a panel.
+    for path, item, msgtype in ((my_picture, "Photos…", "m.image"), (my_file, "Files…", "m.file")):
+        t.choose_files(path)
+        try:
+            attach(t, app, item, path.name)
+            app.press("role=AXButton;exact=Send")
+        except Fail as failure:
+            problems.append(f"Mac -> nio: Add › {item} with “{path.name}” chosen: {failure}")
+            continue
+        sent_keys.append(check_sent(t, app, nio, bob, alice, room, msgtype, path.name, path.read_bytes(), problems))
+    sent_keys = [k for k in sent_keys if k]
 
     entries = t.log(f"processID == {app.pid}")
     secrets_seen = [alice.password, long_text[:40], peer_file.read_text()[:40],
-                    uploads[peer_file]["key"]["k"], content.get("file", {}).get("key", {}).get("k", "?" * 40)]
+                    uploads[peer_file]["key"]["k"], my_file.read_text()[:40], *sent_keys]
     leaks = [f"[{e.get('category')}] {e.get('eventMessage', '')[:160]}" for e in entries
              if any(w and w in e.get("eventMessage", "") for w in secrets_seen)]
     if leaks:
