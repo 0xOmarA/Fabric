@@ -58,19 +58,23 @@ struct ProactiveTokenRefreshCapabilityTests {
             try await listener.expireAccessToken(login, after: loginExpires - app.time.continuous.now.offset, logout: .soft)
 
             // Act
-            guard let appRefresh = try await Self.advanceUntilRefresh(scenario.server, listener, clock: app.time, before: loginExpires),
+            guard
+                let appRefresh = try await Self.advanceUntilRefresh(
+                    scenario.server, listener, clock: app.time, since: try await listener.logMark(), before: loginExpires),
                 let handed = try await Self.refreshedTokens(listener).last
             else {
                 try await Self.recordRefusals(after: loginExpires, scenario.server, listener, clock: app.time, who: "the app")
                 return
             }
             let quitAt = app.time.continuous.now.offset
-            try await app.quit()
             let quitMark = try await listener.logMark()
+            try await app.quit()
             _ = try await agent.alone(after: app)
             let handedExpires = appRefresh.issuedNoEarlierThan + Self.lifetime
             try await listener.expireAccessToken(handed, after: handedExpires - agent.time.continuous.now.offset, logout: .soft)
-            guard let agentRefresh = try await Self.advanceUntilRefresh(scenario.server, listener, clock: agent.time, before: handedExpires),
+            guard
+                let agentRefresh = try await Self.advanceUntilRefresh(
+                    scenario.server, listener, clock: agent.time, since: quitMark, from: quitAt, before: handedExpires),
                 let own = try await Self.refreshedTokens(listener).last
             else {
                 try await Self.recordRefusals(after: handedExpires, scenario.server, listener, clock: agent.time, who: "the agent")
@@ -78,7 +82,8 @@ struct ProactiveTokenRefreshCapabilityTests {
             }
             let ownExpires = agentRefresh.issuedNoEarlierThan + Self.lifetime
             try await listener.expireAccessToken(own, after: ownExpires - agent.time.continuous.now.offset, logout: .soft)
-            let agentAgain = try await Self.advanceUntilRefresh(scenario.server, listener, clock: agent.time, before: ownExpires)
+            let agentAgain = try await Self.advanceUntilRefresh(
+                scenario.server, listener, clock: agent.time, since: try await listener.logMark(), before: ownExpires)
             let refreshes = try await listener.finishedLog(where: { $0.path == Self.refreshPath })
             try await scenario.server.timeline.advance(by: max(.zero, ownExpires + .seconds(5) - agent.time.continuous.now.offset))
             let log = try await listener.log()
@@ -129,20 +134,25 @@ struct ProactiveTokenRefreshCapabilityTests {
         let issuedNoEarlierThan: Duration
     }
 
-    /// Moves the time line a second at a time until the listener has answered one more `POST /refresh` than when it
-    /// started, or until one second before `deadline` on `clock`'s continuous clock; `nil` when no refresh came by then.
+    /// The first `POST /refresh` the listener answered after log position `mark`: one already answered (the agent may take
+    /// the account over and refresh while the app's quit settles) counts from `start` (`clock`'s reading when `mark` was
+    /// taken, now when none is given); otherwise the time line moves a second at a time until one comes, or until one
+    /// second before `deadline` on `clock`'s continuous clock, and `nil` when none came by then.
     static func advanceUntilRefresh(
-        _ server: CapabilityServer, _ listener: FaultProxy, clock: ManualTimeSource, before deadline: Duration
+        _ server: CapabilityServer, _ listener: FaultProxy, clock: ManualTimeSource, since mark: Int, from start: Duration? = nil,
+        before deadline: Duration
     ) async throws -> SeenRefresh? {
-        let mark = try await listener.logMark()
-        while clock.continuous.now.offset + .seconds(1) < deadline {
-            let before = clock.continuous.now.offset
-            try await server.timeline.advance(by: .seconds(1))
+        var before = start ?? clock.continuous.now.offset
+        while true {
             if try await listener.finishedLog(since: mark, where: { $0.path == refreshPath }).contains(where: { $0.status == 200 }) {
                 return SeenRefresh(issuedNoEarlierThan: before)
             }
+            guard clock.continuous.now.offset + .seconds(1) < deadline else {
+                return nil
+            }
+            before = clock.continuous.now.offset
+            try await server.timeline.advance(by: .seconds(1))
         }
-        return nil
     }
 }
 
