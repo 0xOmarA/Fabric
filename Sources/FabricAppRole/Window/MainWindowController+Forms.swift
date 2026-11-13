@@ -34,7 +34,9 @@ extension MainWindowController {
             return
         }
         let row = session.settings.identityServer
-        let inviter = AddressInviter(identity: session.surface.identity, follower: IntentFollower(readers: session.surface.readers, feed: session.surface.feed))
+        let inviter = AddressInviter(
+            identity: session.surface.identity, follower: IntentFollower(readers: session.surface.readers, feed: session.surface.feed),
+            user: session.surface.account.userId)
         model.addresses = row.emailInvitations ? inviter : nil
         tasks.spawn { [weak model] in
             await row.refresh(readingSuggestion: false)
