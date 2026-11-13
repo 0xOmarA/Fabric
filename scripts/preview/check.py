@@ -269,13 +269,14 @@ def check_subsystem(source: Path) -> None:
     identity = (source / "Sources" / "FabricCore" / "Paths" / "BuildIdentity.swift").read_text()
     bundle = (source / "scripts" / "bundle.sh").read_text()
     named = f'case .{CHANNEL}: "{IDENTIFIER}"' in identity
-    if CHANNEL == "development":
-        compiled = "s/channel: Channel = \\.release/channel: Channel = .development/" in bundle
-        how = "which bundle.sh compiles as the development channel's identifier for this build"
-    else:
-        compiled = "channel: Channel = .release" in identity and 'if [[ "$IDENTITY_KEY" == development' in bundle
-        how = "the checked-in channel, which bundle.sh changes only for a development build"
-    ok = "OSLog(subsystem: BuildIdentity.bundleIdentifier" in log and named and compiled
+    # The checked-in channel is the tests one; bundle.sh writes the --channel of a real bundle in its place for the build
+    # (`build_channel` answers it when no --suite is given, `write_build_identity` sets it) and restores the file after.
+    checked_in = "    package static let channel: Channel = .tests\n" in identity
+    compiled = ('echo "$CHANNEL"' in bundle and 'BUILD_CHANNEL="$(build_channel)"' in bundle
+                and 'write_build_identity "$BUILD_IDENTITY" "$BUILD_CHANNEL"' in bundle)
+    how = (f"which bundle.sh compiles in for a {CHANNEL} bundle in place of the checked-in tests channel "
+           "(app.fabric.mac.tests, the one every test executable and suite bundle logs under)")
+    ok = "OSLog(subsystem: BuildIdentity.bundleIdentifier" in log and named and checked_in and compiled
     report(ok, "log subsystem", f'"{IDENTIFIER}": every log channel is OSLog(subsystem: BuildIdentity.bundleIdentifier), '
            f"{how}; filter with /usr/bin/log show --predicate 'subsystem == \"{IDENTIFIER}\"'")
 
