@@ -37,9 +37,16 @@ package enum MessageEvent: AccessEventKind {
         ConversationResource.touched(by: arrival, account: account)
     }
 
-    /// Never pushed on a channel in this version.
-    package static func channelLine(_ payload: Payload, account: UserId) -> ChannelLine? {
-        nil
+    /// Pushed on a channel only in a direct chat the user joined with the message's sender (8.7: never a stranger's
+    /// message in a group room), as one fixed sentence naming only the user's own account.
+    package static func channelLine(_ payload: Payload, arrival: JournalArrival, account: OwnIdentifier?, reads: any DerivationReads) async -> ChannelLine? {
+        guard let room = arrival.room, let sender = arrival.sender, await reads.joinedDirectChat(with: sender) == room else {
+            return nil
+        }
+        guard let account else {
+            return "Fabric: new message in a direct chat for your account. Call wait_for_events with the cursor in this push, or read_messages with the conversation in it."
+        }
+        return "Fabric: new message in a direct chat for \(account). Call wait_for_events with the cursor in this push, or read_messages with the conversation in it."
     }
 }
 

@@ -235,6 +235,11 @@ package final class RailTileButton: KeyStopButton {
         }
     }
 
+    /// What the own avatar tile's avatar shows; nil on every other tile (tests read it).
+    package var avatarContent: AvatarContent? {
+        avatar?.content
+    }
+
     /// Shows the user's avatar.
     package func show(avatar content: AvatarContent, label: String) {
         avatar?.show(content)
@@ -660,10 +665,16 @@ package final class RailView: NSView {
         true
     }
 
-    /// Shows the window's account on the account tile and the own avatar.
-    package func show(account: RailAccount) {
+    /// Shows the window's account on the account tile and the own avatar: its photo once decoded (`photo`), its
+    /// monogram while it has none or the photo has not arrived.
+    package func show(account: RailAccount, photo: CGImage? = nil) {
         accountTile.show(account: account)
-        profileTile.show(avatar: .defaultAvatar(userID: account.user), label: account.displayName ?? account.user)
+        profileTile.show(avatar: photo.map(AvatarContent.photo) ?? .defaultAvatar(userID: account.user), label: account.displayName ?? account.user)
+    }
+
+    /// What the own avatar shows (tests read it): the photo's image or the monogram.
+    package var ownAvatarContent: AvatarContent? {
+        profileTile.avatarContent
     }
 
     /// Names no account (the account the window showed left, and no other is shown yet): the account tile and the own

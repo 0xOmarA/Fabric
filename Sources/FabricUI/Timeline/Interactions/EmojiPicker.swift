@@ -607,9 +607,10 @@ package nonisolated final class EmojiCellElement: NSAccessibilityElement {
     }
 }
 
-/// The picker's search field: it takes the first click from another app, so a person arriving from another app types at
-/// once (owner, 2026-11-13).
-package final class FirstClickTextField: NSTextField {
+/// The picker's search field: a field that carries a value set through Accessibility into its editor
+/// (`AccessibleTextField`), and that takes the first click from another app, so a person arriving from another app types
+/// at once (owner, 2026-11-13).
+package final class FirstClickTextField: AccessibleTextField {
     /// The first click from another app reaches the field.
     package override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         true

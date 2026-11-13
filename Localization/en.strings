@@ -330,6 +330,13 @@
 /* Agent activity: events pushed into the app's session. */
 "agentsToolPush" = "Push events";
 
+/* Agent activity: a read of a resource that does not exist (a URI Fabric does not offer). */
+"agentsToolReadResource" = "Read a resource";
+
+/* Agent activity: events pushed into the app's session with the names and message text of the people who wrote them. */
+"agentsToolPushWithText" = "Push events with names and text";
+
+/* Agent activity: a tool this build has no words for, named by its catalog name. */
 /* Agent activity: a tool the published catalog summary does not list (an older build's tool, or no summary yet), named by its catalog name. */
 /* @args tool:text */
 "agentsToolOther" = "Use %1$@";
@@ -378,9 +385,12 @@
 /* Agent activity result: the action waits for the user. */
 "agentsResultWaiting" = "Waiting for you";
 
-/* Agent activity result: the action failed, with Fabric's error code. */
-/* @args code:text */
-"agentsResultFailed" = "Failed (%1$@)";
+/* Agent activity result: the action failed, with what happened in plain words (an agentsReason string). */
+/* @args reason:text */
+"agentsResultFailed" = "Failed: %1$@";
+
+/* Agent activity result: the action failed for a reason this build has no words for. */
+"agentsResultFailedPlain" = "Failed";
 
 /* Agent activity result: refused because the app is not approved. */
 "agentsResultNotApproved" = "Refused: not approved";
@@ -394,9 +404,114 @@
 /* Agent activity result: refused because the app asked too often. */
 "agentsResultRateLimited" = "Refused: too many requests";
 
-/* Agent activity result: refused for another reason, with Fabric's error code. */
-/* @args code:text */
-"agentsResultRefused" = "Refused (%1$@)";
+/* Agent activity result: refused for another reason, with what happened in plain words (an agentsReason string). */
+/* @args reason:text */
+"agentsResultRefused" = "Refused: %1$@";
+
+/* Agent activity result: refused for a reason this build has no words for. */
+"agentsResultRefusedPlain" = "Refused";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error invalid_argument). */
+"agentsReasonInvalidArgument" = "the request was not valid";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error account_required). */
+"agentsReasonAccountRequired" = "it did not say which account";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error account_not_found). */
+"agentsReasonAccountNotFound" = "no such account";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error account_unavailable). */
+"agentsReasonAccountUnavailable" = "the account could not be used";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error conversation_not_found). */
+"agentsReasonConversationNotFound" = "no such conversation";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error not_in_conversation). */
+"agentsReasonNotInConversation" = "not in that conversation";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error event_not_found). */
+"agentsReasonEventNotFound" = "no such message";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error person_not_found). */
+"agentsReasonPersonNotFound" = "no such person";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error person_blocked). */
+"agentsReasonPersonBlocked" = "that person is ignored";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error encrypted_conversations_excluded). */
+"agentsReasonEncryptedExcluded" = "encrypted conversations are left out";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error no_pending_invite). */
+"agentsReasonNoPendingInvite" = "no invitation to answer";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error operation_not_found). */
+"agentsReasonOperationNotFound" = "no such request";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error not_supported). */
+"agentsReasonNotSupported" = "the server does not support it";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error needs_full_account). */
+"agentsReasonNeedsFullAccount" = "it needs a full account";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error facts_unknown). */
+"agentsReasonFactsUnknown" = "what the server supports is not known yet";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error not_permitted_in_conversation). */
+"agentsReasonNotPermittedInConversation" = "not allowed in that conversation";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error client_unidentifiable). */
+"agentsReasonClientUnidentifiable" = "the app could not be identified";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error cursor_invalid). */
+"agentsReasonCursorInvalid" = "the place it gave to read from was not valid";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error cursor_expired). */
+"agentsReasonCursorExpired" = "the place it gave to read from has expired";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error waiting_for_owner). */
+"agentsReasonWaitingForOwner" = "Fabric was not ready yet";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error server_unreachable). */
+"agentsReasonServerUnreachable" = "the server could not be reached";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error server_refused). */
+"agentsReasonServerRefused" = "the server refused it";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error request_id_conflict). */
+"agentsReasonRequestIdConflict" = "it reused a request's ID";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error not_cancellable). */
+"agentsReasonNotCancellable" = "it could no longer be withdrawn";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error confirmation_required). */
+"agentsReasonConfirmationRequired" = "it needed your answer first";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error confirmation_declined). */
+"agentsReasonConfirmationDeclined" = "you declined it";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error too_large). */
+"agentsReasonTooLarge" = "it was too large";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error file_not_allowed). */
+"agentsReasonFileNotAllowed" = "the file is in a place apps may not read";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error file_unreadable). */
+"agentsReasonFileUnreadable" = "the file could not be read";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error file_not_prepared). */
+"agentsReasonFileNotPrepared" = "the file was not ready";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error result_too_large). */
+"agentsReasonResultTooLarge" = "the answer was too large";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error fabric_restarted). */
+"agentsReasonFabricRestarted" = "Fabric restarted";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error internal_fault). */
+"agentsReasonInternalFault" = "something went wrong in Fabric";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error resource_not_found). */
+"agentsReasonResourceNotFound" = "no such resource";
 
 /* Agent activity result: an action recorded as a count, with how many times it happened. */
 /* @args count:int */
@@ -1174,6 +1289,30 @@
 
 /* Conversation menu item that asks for a date and shows the conversation there. */
 "menuJumpToDate" = "Jump to Date…";
+
+/* Last item of a Tags submenu: asks for a new tag's name and tags the conversation with it. */
+"menuNewTag" = "New Tag…";
+
+/* Sidebar row menu item on a room the user asked to join: withdraws the request. */
+"sidebarCancelRequest" = "Cancel Request";
+
+/* Sidebar row menu item that opens the conversation with its details. */
+"sidebarViewDetails" = "View Details";
+
+/* Sidebar section header menu item that marks every unread conversation of the section read. */
+"sidebarMarkAllAsRead" = "Mark All as Read";
+
+/* Title of the question that asks for a new tag's name. */
+"sidebarNewTagQuestion" = "New tag";
+
+/* What adding a new tag does. */
+"sidebarNewTagDetail" = "The conversation is tagged with it, and the tag shows as a section of the sidebar.";
+
+/* The button that adds the new tag. */
+"sidebarNewTagConfirm" = "Add Tag";
+
+/* Placeholder of the new tag's name field. */
+"sidebarNewTagPlaceholder" = "Tag name";
 
 /* Title of the sheet Jump to Date… opens, over a calendar. */
 "jumpToDateTitle" = "Jump to date";
@@ -2941,6 +3080,9 @@
 
 /* The VoiceOver action of a rich reply that scrolls to the message it answers (DESIGN.md 3.9, C52). */
 "actionsShowOriginal" = "Show Original";
+
+/* The VoiceOver action of a message that opens its sender's profile, as a click on their picture or name does (DESIGN.md 3.13.3). */
+"actionsShowProfile" = "Show Profile";
 
 /* A reply quote whose original came from a device its owner has not verified (DESIGN.md C52). */
 /* @args name:user */

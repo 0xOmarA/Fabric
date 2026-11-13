@@ -185,6 +185,8 @@ nonisolated package enum AgentActivityWords {
         }
         switch tool {
         case "push": return L10n.agentsToolPush()
+        case "push_with_text": return L10n.agentsToolPushWithText()
+        case "read_resource": return L10n.agentsToolReadResource()
         case .some(let name): return titles[name] ?? L10n.agentsToolOther(tool: name)
         case .none: return L10n.agentsEventOther()
         }
@@ -197,7 +199,7 @@ nonisolated package enum AgentActivityWords {
         switch outcome {
         case .succeeded: words = L10n.agentsResultDone()
         case .pending: words = L10n.agentsResultWaiting()
-        case .failed(let code): words = L10n.agentsResultFailed(code: code)
+        case .failed(let code): words = failure(code)
         case .refused(let code): words = refusal(code)
         case .counted: return times > 1 ? L10n.agentsResultTimes(count: times) : L10n.agentsResultDone()
         case .approval, .historyCleared, .appsForgotten: return L10n.agentsResultByYou()
@@ -213,7 +215,54 @@ nonisolated package enum AgentActivityWords {
         case "client_denied": L10n.agentsResultDenied()
         case "scope_insufficient": L10n.agentsResultReadOnly()
         case "rate_limited", "busy", "too_many_waits": L10n.agentsResultRateLimited()
-        default: L10n.agentsResultRefused(code: code)
+        default: reason(code).map { L10n.agentsResultRefused(reason: $0) } ?? L10n.agentsResultRefusedPlain()
+        }
+    }
+
+    /// A failure's words: what happened, in words a person reads, never the code (agent access 11); a code this build
+    /// has no words for (a later tool's own) reads as "Failed".
+    static func failure(_ code: String) -> String {
+        reason(code).map { L10n.agentsResultFailed(reason: $0) } ?? L10n.agentsResultFailedPlain()
+    }
+
+    /// What an error code means, in plain words, `nil` for a code this build has no words for.
+    static func reason(_ code: String) -> String? {
+        switch code {
+        case "invalid_argument", "protocol": L10n.agentsReasonInvalidArgument()
+        case "account_required": L10n.agentsReasonAccountRequired()
+        case "account_not_found": L10n.agentsReasonAccountNotFound()
+        case "account_unavailable": L10n.agentsReasonAccountUnavailable()
+        case "conversation_not_found": L10n.agentsReasonConversationNotFound()
+        case "not_in_conversation": L10n.agentsReasonNotInConversation()
+        case "event_not_found": L10n.agentsReasonEventNotFound()
+        case "person_not_found": L10n.agentsReasonPersonNotFound()
+        case "person_blocked": L10n.agentsReasonPersonBlocked()
+        case "encrypted_conversations_excluded": L10n.agentsReasonEncryptedExcluded()
+        case "no_pending_invite": L10n.agentsReasonNoPendingInvite()
+        case "operation_not_found": L10n.agentsReasonOperationNotFound()
+        case "not_supported": L10n.agentsReasonNotSupported()
+        case "needs_full_account": L10n.agentsReasonNeedsFullAccount()
+        case "facts_unknown": L10n.agentsReasonFactsUnknown()
+        case "not_permitted_in_conversation": L10n.agentsReasonNotPermittedInConversation()
+        case "client_unidentifiable": L10n.agentsReasonClientUnidentifiable()
+        case "cursor_invalid": L10n.agentsReasonCursorInvalid()
+        case "cursor_expired": L10n.agentsReasonCursorExpired()
+        case "waiting_for_owner": L10n.agentsReasonWaitingForOwner()
+        case "server_unreachable": L10n.agentsReasonServerUnreachable()
+        case "server_refused": L10n.agentsReasonServerRefused()
+        case "request_id_conflict": L10n.agentsReasonRequestIdConflict()
+        case "not_cancellable": L10n.agentsReasonNotCancellable()
+        case "confirmation_required": L10n.agentsReasonConfirmationRequired()
+        case "confirmation_declined": L10n.agentsReasonConfirmationDeclined()
+        case "too_large": L10n.agentsReasonTooLarge()
+        case "file_not_allowed": L10n.agentsReasonFileNotAllowed()
+        case "file_unreadable": L10n.agentsReasonFileUnreadable()
+        case "file_not_prepared": L10n.agentsReasonFileNotPrepared()
+        case "result_too_large": L10n.agentsReasonResultTooLarge()
+        case "fabric_restarted": L10n.agentsReasonFabricRestarted()
+        case "internal_fault": L10n.agentsReasonInternalFault()
+        case "resource_not_found": L10n.agentsReasonResourceNotFound()
+        default: nil
         }
     }
 

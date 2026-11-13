@@ -377,7 +377,7 @@ enum SetupButtonFlow {
 /// still do not fit drops its image, and a title that does not fit alone wraps onto lines the button grows to hold, so
 /// no label is ever cut. On an onboarding step it is Slack's step button ("Copy Invite Link", gallery
 /// `02-desktop-onboarding/05`): as wide as its content and 16 pt on each side, radius 8, a 1 pt `controlEdge`. Never glass.
-package final class SetupMethodButton: NSButton {
+package final class SetupMethodButton: SetupPointerButton {
     /// The button's height when its title takes one line.
     static let height: CGFloat = 44
     /// The corner radius.
@@ -419,10 +419,6 @@ package final class SetupMethodButton: NSButton {
     let edgeLine: CGFloat
     /// The `controlEdge`, inside the bounds.
     private let edge = InsideEdgeLayer()
-    /// Whether the pointer is over the button.
-    private var isHovered = false {
-        didSet { applyLook() }
-    }
 
     /// A button for `method`, `width` wide, its title at `titleSize` (`titleSize(for:width:)` of the page's methods),
     /// with `cornerRadius` and an outlined edge of `edgeLine`.
@@ -449,7 +445,6 @@ package final class SetupMethodButton: NSButton {
         imagePosition = showsImage ? .imageLeading : .noImage
         imageHugsTitle = true
         setVoiceOverLabel(method.title)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self))
         applyLook()
     }
 
@@ -458,14 +453,9 @@ package final class SetupMethodButton: NSButton {
         nil
     }
 
-    /// Hover starts.
-    override package func mouseEntered(with event: NSEvent) {
-        isHovered = true
-    }
-
-    /// Hover ends.
-    override package func mouseExited(with event: NSEvent) {
-        isHovered = false
+    /// Redraws the fill for the hover or the press.
+    override package func pointerStateChanged() {
+        applyLook()
     }
 
     /// Places the edge along the new bounds.
@@ -489,11 +479,15 @@ package final class SetupMethodButton: NSButton {
     private func applyLook() {
         let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
         let prominent = method.style == .prominent
-        let fill: ColourRole = prominent ? .signInPrimary : isHovered ? .rowHover : .cardBackground
+        let pointed = isHovered || isPressed
+        let fill: ColourRole = prominent ? .signInPrimary : pointed ? .rowHover : .cardBackground
         layer?.cornerRadius = cornerRadius
         layer?.cornerCurve = .continuous
         layer?.backgroundColor = FabricColor.resolved(fill, in: appearance).color.cgColor
-        if isHovered, !prominent {
+        if prominent {
+            let aubergine = FabricColor.resolved(.signInPrimary, in: appearance)
+            layer?.backgroundColor = SetupPrimaryButton.shaded(aubergine, hovered: isHovered, pressed: isPressed).color.cgColor
+        } else if pointed {
             let base = FabricColor.resolved(.cardBackground, in: appearance).color
             layer?.backgroundColor = base.blended(withFraction: 1, of: FabricColor.resolved(.rowHover, in: appearance).color)?.cgColor
         }
@@ -794,6 +788,29 @@ package final class SetupFieldBox: NSView {
         bounds.insetBy(dx: Self.outset, dy: Self.outset)
     }
 
+    /// The text cursor over the whole box, not only over the field's line, as a click anywhere in it edits the field.
+    override package func resetCursorRects() {
+        addCursorRect(boxRect, cursor: .iBeam)
+    }
+
+    /// A click in the box around the field's line puts the focus in the field.
+    override package func mouseDown(with event: NSEvent) {
+        guard field.isEnabled, boxRect.contains(convert(event.locationInWindow, from: nil)) else {
+            super.mouseDown(with: event)
+            return
+        }
+        clickWindow?.makeFirstResponder(field)
+    }
+
+    /// The window the box is in, as AppKit hands it over (`viewWillMove(toWindow:)`), for a click's focus.
+    private weak var clickWindow: NSWindow?
+
+    /// Keeps the window the box is joining.
+    override package func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        clickWindow = newWindow
+    }
+
     /// The box's frame in the superview: the view's frame less the halo's room.
     package var boxFrame: CGRect {
         frame.insetBy(dx: Self.outset, dy: Self.outset)
@@ -973,6 +990,13 @@ package final class SetupSelectBox: NSView {
         applyLook()
     }
 
+    /// The pointing hand over the box while a click opens its menu.
+    override package func resetCursorRects() {
+        if popUp.isEnabled {
+            addCursorRect(boxRect, cursor: .pointingHand)
+        }
+    }
+
     /// A click in the box opens the pop-up's menu.
     override package func mouseDown(with event: NSEvent) {
         guard popUp.isEnabled else {
@@ -1059,7 +1083,7 @@ final class SetupSelectCell: NSPopUpButtonCell {
 /// from its state and its `attributedTitle`, so VoiceOver reads a checkbox with its title and value. Like the system's
 /// checkbox it takes the keyboard focus, and draws the focus ring round its square, only with Keyboard Navigation on, so
 /// a click toggles it without taking the focus.
-package final class SetupCheckboxButton: NSButton {
+package final class SetupCheckboxButton: SetupPointerButton {
     /// The square's side.
     static let side: CGFloat = 13
     /// The square's corner radius.
@@ -1182,7 +1206,7 @@ package final class SetupCheckboxButton: NSButton {
 /// Return presses it. On an onboarding step it is Slack's step primary ("Next", `states/012` at 1x: 200 × 44 pt; gallery
 /// `02-desktop-onboarding/05`: radius 8) at the leading edge, at least 200 pt wide and 30 pt beside a longer title.
 /// Never glass.
-package final class SetupPrimaryButton: NSButton {
+package final class SetupPrimaryButton: SetupPointerButton {
     /// What the primary does while a request of its page runs.
     package enum Activity: Sendable, Equatable {
         /// No request runs: enabled or Slack's disabled button, as `isEnabled` says.
@@ -1201,6 +1225,14 @@ package final class SetupPrimaryButton: NSButton {
     static let radius: CGFloat = 12
     /// An onboarding step's primary: its least width, the space beside a longer title and its corner radius.
     static let step = (width: CGFloat(200), padding: CGFloat(30), radius: CGFloat(8))
+    /// The black laid over the aubergine while hovered and while pressed (DESIGN 3.22.2, "Hover, press and pointer").
+    static let shade = (hovered: CGFloat(0.12), pressed: CGFloat(0.24))
+
+    /// `fill` darkened for the pointer: by `shade.pressed` while pressed, `shade.hovered` while hovered, as is at rest.
+    static func shaded(_ fill: SRGBValue, hovered: Bool, pressed: Bool) -> SRGBValue {
+        let black = pressed ? shade.pressed : hovered ? shade.hovered : 0
+        return black == 0 ? fill : SRGBValue.black(alpha: black).over(fill)
+    }
     /// The display options' contrast.
     let contrast: ContrastSetting
     /// The display options' motion, which the spinner follows.
@@ -1252,6 +1284,11 @@ package final class SetupPrimaryButton: NSButton {
         didSet { applyLook() }
     }
 
+    /// Redraws the fill for the hover or the press.
+    override package func pointerStateChanged() {
+        applyLook()
+    }
+
     /// Re-resolves the colours.
     override package func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
@@ -1271,7 +1308,9 @@ package final class SetupPrimaryButton: NSButton {
         layer?.cornerRadius = cornerRadius
         layer?.cornerCurve = .continuous
         let aubergine = isEnabled || activity != .idle
-        layer?.backgroundColor = FabricColor.resolved(aubergine ? .signInPrimary : .signInPrimaryDisabled, in: appearance).color.cgColor
+        let pointed = isEnabled && activity == .idle
+        let fill = FabricColor.resolved(aubergine ? .signInPrimary : .signInPrimaryDisabled, in: appearance)
+        layer?.backgroundColor = Self.shaded(fill, hovered: pointed && isHovered, pressed: pointed && isPressed).color.cgColor
         let role: ColourRole = aubergine ? .onPrimary : .signInSecondaryText
         let ink = FabricColor.resolved(role, in: appearance).color.withAlphaComponent(activity == .held ? 0.6 : 1)
         attributedTitle =
@@ -1395,7 +1434,7 @@ package final class SetupSpinner: NSView {
 
 /// The primary's cell: AppKit draws a disabled button's title in its own dimmed grey, where Slack's disabled button keeps
 /// its dark title, so the cell draws the title the button set.
-final class SetupPrimaryButtonCell: NSButtonCell {
+final class SetupPrimaryButtonCell: SetupPointerButtonCell {
     /// Draws the button's own title in `frame`, whatever the state.
     override func drawTitle(_ title: NSAttributedString, withFrame frame: NSRect, in controlView: NSView) -> NSRect {
         super.drawTitle(attributedTitle, withFrame: frame, in: controlView)
@@ -1479,9 +1518,21 @@ package final class SetupCalloutPlate: NSView {
 /// The page's leading button (Back, Cancel, Skip for Now, Not Now), Slack's quiet text button ("Skip this step",
 /// gallery `02-desktop-onboarding/05`): Bold `metaText` with no bezel, 15 pt centred under the primary on a sign-in page
 /// and Slack's 18 pt last on an onboarding step's button row; Escape presses it.
-package final class SetupQuietButton: NSButton {
+package final class SetupQuietButton: SetupPointerButton {
+    /// The plate's reach beyond the button on each side and above and below, and its corner radius: Slack's quiet text
+    /// button shows a light grey rounded plate round its words while hovered.
+    static let plate = (x: CGFloat(10), y: CGFloat(4), radius: CGFloat(6))
+    /// The display options' contrast.
+    let contrast: ContrastSetting
+    /// The plate, a view of its own just behind the button in the button's superview, so it reaches past the
+    /// button's edges and lies under its title.
+    package let plateView = SetupQuietPlate()
+    /// The superview the button is joining, as AppKit hands it over (`viewWillMove(toSuperview:)`).
+    private weak var host: NSView?
+
     /// A quiet button titled `title` in `font`.
-    init(title: String, font: NSFont = SetupText.quietButtonFont) {
+    init(title: String, font: NSFont = SetupText.quietButtonFont, contrast: ContrastSetting = .standard) {
+        self.contrast = contrast
         super.init(frame: .zero)
         self.title = title
         isBordered = false
@@ -1501,6 +1552,97 @@ package final class SetupQuietButton: NSButton {
     /// Dims the title while disabled.
     override package var isEnabled: Bool {
         didSet { alphaValue = isEnabled ? 1 : 0.45 }
+    }
+
+    /// The fill behind the title as it is now: `rowHover` while hovered, `rowHover` twice over while pressed, none at
+    /// rest.
+    package var plateFill: SRGBValue? {
+        guard isPressed || isHovered else {
+            return nil
+        }
+        let appearance = DesignAppearance(effectiveAppearance, contrast: contrast)
+        let fill = FabricColor.resolved(.rowHover, in: appearance)
+        return isPressed ? fill.withAlpha(1 - (1 - fill.alpha) * (1 - fill.alpha)) : fill
+    }
+
+    /// Redraws the plate.
+    override package func pointerStateChanged() {
+        plateView.fill = plateFill
+    }
+
+    /// Takes the plate out of the superview it leaves.
+    override package func viewWillMove(toSuperview newSuperview: NSView?) {
+        super.viewWillMove(toSuperview: newSuperview)
+        plateView.removeFromSuperview()
+        host = newSuperview
+    }
+
+    /// Puts the plate just behind the button in its new superview.
+    override package func viewDidMoveToSuperview() {
+        super.viewDidMoveToSuperview()
+        host?.addSubview(plateView, positioned: .below, relativeTo: self)
+        placePlate()
+    }
+
+    /// Moves the plate with the button.
+    override package func setFrameOrigin(_ newOrigin: NSPoint) {
+        super.setFrameOrigin(newOrigin)
+        placePlate()
+    }
+
+    /// Sizes the plate with the button.
+    override package func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        placePlate()
+    }
+
+    /// Re-resolves the plate's colour.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        plateView.fill = plateFill
+    }
+
+    /// The plate round the button's frame.
+    private func placePlate() {
+        plateView.frame = frame.insetBy(dx: -Self.plate.x, dy: -Self.plate.y)
+    }
+}
+
+/// The quiet button's plate: a rounded rectangle in its fill, nothing at rest. It takes no click (a click there reaches
+/// what lies under it) and is not an element for VoiceOver.
+package final class SetupQuietPlate: NSView {
+    /// The fill, none at rest.
+    package var fill: SRGBValue? {
+        didSet {
+            if fill != oldValue {
+                needsDisplay = true
+            }
+        }
+    }
+
+    /// An empty plate.
+    init() {
+        super.init(frame: .zero)
+        setAccessibilityElement(false)
+    }
+
+    /// Views are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Takes no click.
+    override package func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+
+    /// The rounded rectangle in the fill.
+    override package func draw(_ dirtyRect: NSRect) {
+        guard let fill else {
+            return
+        }
+        fill.color.setFill()
+        NSBezierPath(roundedRect: bounds, xRadius: SetupQuietButton.plate.radius, yRadius: SetupQuietButton.plate.radius).fill()
     }
 }
 
