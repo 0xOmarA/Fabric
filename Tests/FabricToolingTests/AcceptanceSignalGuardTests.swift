@@ -13,7 +13,7 @@ import Testing
 /// notification row's clean-up counts the test identity's one fixed bundle as its own while no bundle or row is ever made
 /// under the owner's identities, a notification row runs only while the test identity may post, and only the test
 /// identity asks for the permission; the owner's permission step builds nothing, refuses a copy without the permission
-/// self-tests, asks only while macOS has had no answer, and while it waits only reads Notification Center's banners.
+/// self-tests (and no such copy is ever installed), asks only while macOS has had no answer, and while it waits only reads Notification Center's banners.
 /// On 2026-11-13 a
 /// launch macOS refused reported pid -1 and `os.kill(-1, SIGTERM)` ended the owner's session. The module sends signals
 /// only to sleepers it starts. Every check named here must run and pass; more checks may be added beside them, so the
@@ -25,6 +25,7 @@ struct AcceptanceSignalGuardTests {
         "test_a_copy_without_the_permission_self_tests_is_not_prepared",
         "test_a_launch_reporting_minus_one_names_no_process",
         "test_a_notification_row_runs_only_while_the_identity_may_post",
+        "test_a_notification_rows_clean_up_ends_without_a_copy_folder_and_keeps_the_fixed_bundle",
         "test_a_recorded_minus_one_is_dropped_never_sent",
         "test_a_recorded_process_running_something_outside_signals_nothing",
         "test_a_recorded_synapse_of_the_folder_stops",
@@ -35,6 +36,7 @@ struct AcceptanceSignalGuardTests {
         "test_an_app_recorded_as_minus_one_is_refused",
         "test_an_app_running_something_outside_the_bundle_is_refused",
         "test_an_app_the_row_did_not_launch_is_refused",
+        "test_an_app_without_the_permission_self_tests_never_replaces_the_test_identity",
         "test_an_empty_or_root_folder_signals_nothing",
         "test_an_instance_folder_and_a_row_folder_pass",
         "test_an_unprepared_test_identity_is_refused_before_anything_starts",

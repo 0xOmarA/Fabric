@@ -359,7 +359,10 @@ def permission_command(args: argparse.Namespace, ask: bool) -> int:
                 print(f"The permission could not be read: {error}. Nothing was changed.", file=sys.stderr)
             finally:
                 if t is not None:
-                    t.clean(False)
+                    try:
+                        t.clean(False)
+                    except (kit.Fail, kit.SetupError, kit.SignalRefused) as error:
+                        print(f"Clean-up after the check: {error}", file=sys.stderr)
     except kit.SetupError as error:
         print(f"setup failed: {error}", file=sys.stderr)
     finally:

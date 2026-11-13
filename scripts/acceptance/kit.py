@@ -749,6 +749,11 @@ def install_notify_identity(source: Path) -> Path:
     if target.exists() and plist_value(target, "FabricBuildID") == plist_value(source, "FabricBuildID") \
             and plist_value(target, "CFBundleIdentifier") == NOTIFYING:
         return target
+    if not supports_permission_self_tests(source):
+        # A checkout that took develop's runner folder but not its app would put an app without the permission
+        # self-tests at the fixed path: every notification row and the owner's step would then fail on it.
+        raise SetupError(f"{source} has no permission self-tests (its checkout predates them): merge develop before "
+                         f"running a notification row; {target} was left as it is")
     staging = target.parent / ".staging" / target.name
     derive_identity(source, staging, NOTIFYING, display_name=NOTIFY_NAME)
     if target.exists():
@@ -1821,7 +1826,9 @@ class Row:
                 print(f"  !! {self.id}: {warning}", flush=True)
         if not keep:
             shutil.rmtree(guarded_folder(self.folder), ignore_errors=True)
-            shutil.rmtree(guarded_folder(self.app_folder), ignore_errors=True)
+            # The test identity's row has no copy folder: its app is the fixed bundle, which stays.
+            if self.app_folder.exists():
+                shutil.rmtree(guarded_folder(self.app_folder), ignore_errors=True)
 
 
 # MARK: Background-activity notices

@@ -12,6 +12,7 @@ import contextlib
 import io
 import json
 import os
+import plistlib
 import shutil
 import signal
 import subprocess
@@ -465,6 +466,21 @@ class NotifyIdentity(Guarded):
                 kit.derive_identity(self.folder, self.base / "copy" / "Fabric.app", identity)
         self.assertFalse((self.base / "copy").exists())
 
+    def test_a_notification_rows_clean_up_ends_without_a_copy_folder_and_keeps_the_fixed_bundle(self) -> None:
+        row = kit.Row.__new__(kit.Row)
+        row.identity, row.bundle, row.folder = kit.NOTIFYING, self.fixed, self.folder
+        row.app_folder = self.root / "7" / "apps" / kit.NOTIFYING
+        row.instance = types.SimpleNamespace(label="app.fabric.acceptance.7.agent")
+        row.watches, row.background, row.apps, row.servers, row.self_tests, row.cleanups = [], None, [], [], [], []
+        cleared = []
+        row.clear_notifications = lambda: cleared.append(True)
+        with mock.patch.object(kit, "bootout"), mock.patch.object(kit, "run") as ran:
+            row._clean(keep=False)
+        self.assertEqual(cleared, [True])
+        self.assertFalse(self.folder.exists())
+        self.assertTrue(self.executable.exists())
+        self.assertFalse(any(kit.LSREGISTER in str(call) for call in ran.call_args_list))
+
     def test_no_row_runs_under_the_owners_identities(self) -> None:
         instance = types.SimpleNamespace(folder=self.root / "7", number=7, label="app.fabric.acceptance.7.agent")
         for identity in kit.OWNER_IDENTITIES:
@@ -489,14 +505,14 @@ class NotifyIdentity(Guarded):
     def test_only_the_test_identity_asks_for_the_permission(self) -> None:
         row = kit.Row.__new__(kit.Row)
         asked = []
-        row.self_test = lambda name, timeout=40: asked.append(name) or []
+        row.self_test = lambda name, timeout=40, waiting=None: asked.append(name) or []
         for identity in ("app.fabric.mac.acceptance.7",) + kit.OWNER_IDENTITIES:
             row.identity = identity
             with self.assertRaises(kit.SetupError):
                 row.request_notification_permission()
         self.assertEqual(asked, [])
         row.identity = kit.NOTIFYING
-        row.self_test = lambda name, timeout=40: asked.append((name, timeout)) or [
+        row.self_test = lambda name, timeout=40, waiting=None: asked.append((name, timeout)) or [
             {"event": "notificationPermission", "status": "authorized", "alerts": "enabled"},
             {"event": "selfTest", "outcome": "passed"}]
         self.assertTrue(kit.permission_given(row.request_notification_permission()))
@@ -610,6 +626,19 @@ class OwnersPermissionStep(unittest.TestCase):
         self.assertEqual(commands, [["banners"]] * 4)
         self.assertEqual(shown, ["The request is on screen at the top right.", "Still waiting for your answer (5 minutes so far).",
                                  "Still waiting for your answer (10 minutes so far).", self.run.HIDDEN])
+
+    def test_an_app_without_the_permission_self_tests_never_replaces_the_test_identity(self) -> None:
+        source = self.base / "old" / "Fabric.app"
+        (source / "Contents" / "MacOS").mkdir(parents=True)
+        (source / "Contents" / "MacOS" / "Fabric").write_bytes(b"delivered-notifications\0")
+        with open(source / "Contents" / "Info.plist", "wb") as handle:
+            plistlib.dump({"FabricBuildID": "old", "CFBundleIdentifier": kit.SHARED}, handle)
+        target = self.base / "notify-identity" / "Fabric Notify Test.app"
+        with mock.patch.object(kit, "NOTIFY_BUNDLE", target), \
+                mock.patch.object(kit, "derive_identity", side_effect=AssertionError("derived an old app")):
+            with self.assertRaises(kit.SetupError):
+                kit.install_notify_identity(source)
+        self.assertFalse(target.exists())
 
     def test_the_owners_step_states_every_permission_reading(self) -> None:
         steps = [kit.permission_step(reading) for reading in (
