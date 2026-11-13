@@ -13,7 +13,7 @@ Protocol: JSON lines on standard input and output, unpadded standard Base64 for 
 
 Commands: configure, bootstrap_identity, new_secret_storage_key, describe_key, store_secret, set_default,
 put_account_data, get_account_data, full_reset, create_backup, upload_backup_keys, get_backup_version,
-delete_backup, shutdown.
+delete_backup, new_passphrase_key, send_backed_up_message, shutdown.
 """
 
 import json
@@ -141,6 +141,57 @@ class Driver:
         description = {"algorithm": "m.secret_storage.v1.aes-hmac-sha2", "iv": b64(bytes(iv)), "mac": check["mac"]}
         recovery = ssss_driver.Driver().cmd_recovery_encode({"key": b64(key)})["text"]
         return {"key_id": key_id, "key": b64(key), "recovery_key": recovery, "description": description}
+
+    def cmd_new_passphrase_key(self, args):
+        """A secret-storage key derived from a passphrase, as the spec's "Deriving keys from passphrases" and Element's
+        setup make it: PBKDF2-SHA512 over the passphrase with a random salt, its description carrying the
+        `passphrase` member (`m.pbkdf2`, salt, iterations, bits) beside the check."""
+        passphrase = args["passphrase"]
+        iterations = int(args.get("iterations", 500000))
+        salt = b64(os.urandom(24)).replace("+", "A").replace("/", "B")
+        key = unb64(ssss_driver.Driver().cmd_derive_key({"passphrase": passphrase, "salt": salt, "iterations": iterations})["key"])
+        key_id = b64(os.urandom(18)).replace("+", "A").replace("/", "B")
+        iv = bytearray(os.urandom(16))
+        iv[8] &= 0x7F
+        check = ssss_driver.Driver().cmd_key_check({"key": b64(key), "iv": b64(bytes(iv))})
+        description = {
+            "algorithm": "m.secret_storage.v1.aes-hmac-sha2", "iv": b64(bytes(iv)), "mac": check["mac"],
+            "passphrase": {"algorithm": "m.pbkdf2", "salt": salt, "iterations": iterations, "bits": 256},
+        }
+        recovery = ssss_driver.Driver().cmd_recovery_encode({"key": b64(key)})["text"]
+        return {"key_id": key_id, "key": b64(key), "recovery_key": recovery, "description": description}
+
+    def cmd_send_backed_up_message(self, args):
+        """Sends `body` into `room` encrypted under a new Megolm session (vodozemac), as this device, and uploads that
+        session's export at index 0 to the backup `version` under `public_key` (spec "Server-side key backups"): a
+        message whose key only the backup holds."""
+        room = args["room"]
+        session = vodozemac.GroupSession()
+        exported = vodozemac.InboundGroupSession(session.session_key).export_at(0).to_base64()
+        sender_key = b64(os.urandom(32))
+        plaintext = json.dumps({"type": "m.room.message", "content": {"msgtype": "m.text", "body": args["body"]}, "room_id": room})
+        message = session.encrypt(plaintext.encode("utf-8"))
+        content = {
+            "algorithm": "m.megolm.v1.aes-sha2", "sender_key": sender_key, "ciphertext": message.to_base64(),
+            "session_id": session.session_id, "device_id": args.get("device_id", "DRIVER"),
+        }
+        txn = b64(os.urandom(12)).replace("+", "A").replace("/", "B")
+        _, sent = self.request("PUT", f"/_matrix/client/v3/rooms/{urllib.parse.quote(room, safe='')}/send/m.room.encrypted/{txn}", content)
+        backed = json.dumps({
+            "algorithm": "m.megolm.v1.aes-sha2", "sender_key": sender_key, "session_key": exported,
+            "sender_claimed_keys": {"ed25519": b64(os.urandom(32))}, "forwarding_curve25519_key_chain": [],
+        }).encode("utf-8")
+        sealed = vodozemac.PkEncryption.from_key(vodozemac.Curve25519PublicKey.from_base64(args["public_key"])).encrypt(backed)
+        ephemeral = sealed.ephemeral_key
+        if not isinstance(ephemeral, bytes):
+            ephemeral = ephemeral.to_bytes()
+        entry = {
+            "first_message_index": 0, "forwarded_count": 0, "is_verified": False,
+            "session_data": {"ephemeral": b64(ephemeral), "ciphertext": b64(sealed.ciphertext), "mac": b64(sealed.mac)},
+        }
+        version = urllib.parse.quote(args["version"], safe="")
+        self.request("PUT", f"/_matrix/client/v3/room_keys/keys?version={version}", {"rooms": {room: {"sessions": {session.session_id: entry}}}})
+        return {"event_id": sent["event_id"], "session_id": session.session_id}
 
     def cmd_describe_key(self, args):
         self.request("PUT", self.account_data_path(f"m.secret_storage.key.{args['key_id']}"), args["description"])
