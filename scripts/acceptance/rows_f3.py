@@ -718,15 +718,28 @@ def f3(t: Row) -> None:
                 raise Fail(f"get_operation of the queued send answered {report.brief()}")
             cancelled = tools.ok("cancel_operation", operation=handle)
             after = tools.ok("get_operation", operation=handle)
+            problem = ""
             if cancelled.get("state") != "cancelled" or after.get("state") != "cancelled":
-                raise Fail(f"cancel_operation answered {cancelled.brief()}, then get_operation {after.brief()}")
+                # Whether the cancel only lands later: get_operation read again for a while, the server still cut off.
+                seen = [after.get("state")]
+                try:
+                    t.wait("get_operation to report the send cancelled", lambda: seen.append(
+                        tools.ok("get_operation", operation=handle).get("state")) or seen[-1] == "cancelled", 20, 1.0)
+                except Fail:
+                    pass
+                problem = (f"cancel_operation answered {cancelled.brief()}, then get_operation {after.brief()}; read "
+                           f"again over 20 s with the server cut off: {seen}")
         finally:
             proxy.up()
         later = f"F3 after the cut {secrets.token_hex(4)}"
         tools.settled("send_message", conversation=plain, markdown=later)
         t.wait("the next send on the server", lambda: later in bodies_from(bob, plain, alice.user_id), 90)
-        if text in bodies_from(bob, plain, alice.user_id):
-            raise Fail("the withdrawn send reached the server")
+        final = tools.ok("get_operation", operation=handle)
+        reached = text in bodies_from(bob, plain, alice.user_id)
+        if problem or reached:
+            raise Fail(f"{problem or 'the cancel answered cancelled'}; after the server came back and a later send "
+                       f"arrived, the withdrawn send {'REACHED' if reached else 'did not reach'} the server and "
+                       f"get_operation reads {final.brief()}")
         return f"queued ({started.get('state')}, waiting {started.get('waiting')}), reported {report.get('state')}, " \
                f"withdrawn (cancelled); after the server came back a later send arrived and the withdrawn one never did"
 

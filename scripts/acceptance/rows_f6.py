@@ -303,7 +303,7 @@ class Sampler:
             try:
                 writers = self.t.store_writers()
                 agent = self.t.agent_pid()
-                helpers = [p for p in kit.processes_under(self.t.folder) if kit.executable(p) == self.helper]
+                helpers = [p for p in kit.processes_under(self.t.bundle.parent) if kit.executable(p) == self.helper]
             except (kit.SetupError, OSError, subprocess.SubprocessError):
                 time.sleep(0.25)
                 continue
