@@ -135,9 +135,12 @@ struct TableCellAuditTests {
 
     /// The planted row view that is an element is flagged; the row read through its target passes and is reached.
     @Test func aRowViewThatIsAnElementIsFlaggedAndItsTargetPasses() {
+        // Arrange
+        let kinds = (planted: true, fixed: false)
+
         // Act
-        let planted = Self.audit(asElement: true)
-        let fixed = Self.audit(asElement: false)
+        let planted = Self.audit(asElement: kinds.planted)
+        let fixed = Self.audit(asElement: kinds.fixed)
 
         // Assert
         #expect(planted.findings.contains { if case .elementIsTableCell = $0 { true } else { false } }, "\(planted.findings)")
