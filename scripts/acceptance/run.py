@@ -2,7 +2,7 @@
 
 Usage: scripts/acceptance.sh [--only ROW...] [--instance N] [--no-build] [--keep] [--hidden] [--when-locked]
                              [--driver auto|outside|in-app] [--compare] [--when-unlocked]
-                             [--configuration debug|release] [--record] [--list]
+                             [--configuration debug|release] [--record] [--pictures] [--list]
                              [--server tuwunel|synapse]
        scripts/acceptance.sh --prepare-notification-identity [--no-build] [--configuration debug|release]
        scripts/acceptance.sh --request-notification-permission | --check-notification-permission
@@ -34,6 +34,9 @@ Usage: scripts/acceptance.sh [--only ROW...] [--instance N] [--no-build] [--keep
   --when-unlocked wait (reading only the session's lock state, every 30 s) until the screen is unlocked, then run
   --record        write each row's result and date under .build/acceptance/records; only a row run on the outside
                   backend is written, since the in-app backend can see what VoiceOver does not
+  --pictures      let a row take a picture of a window (`screencapture -l`, row K7's colours and alignment). Without it
+                  no row ever calls screencapture, whatever this Mac allows: macOS can still ask the person at the
+                  Mac to confirm Screen Recording. Refused together with --record
   --list          list the automated rows and exit
   --server S      the homeserver every row's `t.server()` starts: "tuwunel" (the default) or "synapse" (Synapse from
                   .tools/synapse, scripts/install-synapse.sh, on the instance's ports, cloned from the machine's
@@ -165,7 +168,7 @@ def not_applicable(spec: kit.RowSpec, configuration: str) -> str:
 
 
 def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path], keep: bool, hidden: bool,
-            driver: str = backends.AUTO, compare: bool = False, configuration: str = "debug") -> str:
+            driver: str = backends.AUTO, compare: bool = False, configuration: str = "debug", pictures: bool = False) -> str:
     print(f"{spec.id}  {spec.title}", flush=True)
     reason = not_applicable(spec, configuration)
     if reason:
@@ -212,7 +215,7 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
     skipped = ""
     try:
         t = kit.Row(instance, spec.id, identity, bundles, hidden=hidden, frames=spec.frames, driver=backend,
-                    comparison=comparison, measures=spec.measures)
+                    comparison=comparison, measures=spec.measures, pictures=pictures)
         if spec.notifications:
             t.require_notification_permission()
         spec.body(t)
@@ -467,7 +470,11 @@ def main(argv: List[str]) -> int:
     parser.add_argument("--request-notification-permission", action="store_true")
     parser.add_argument("--check-notification-permission", action="store_true")
     parser.add_argument("--prepare-notification-identity", action="store_true")
+    parser.add_argument("--pictures", action="store_true")
     args = parser.parse_args(argv)
+    if args.pictures and args.record:
+        print("--pictures is refused with --record: a recorded run takes no picture of a window", file=sys.stderr)
+        return 2
     # The machine limiter ends a job with SIGTERM at its time limit and on cancel: clean up as on Ctrl-C.
     kit.install_stop_signals()
     if args.plant_crash is not None:
@@ -539,10 +546,10 @@ def main(argv: List[str]) -> int:
                 if spec.notifications:
                     with kit.NotificationLock():
                         results[row_id] = run_row(instance, spec, bundles, args.keep, args.hidden, args.driver,
-                                                  args.compare, args.configuration)
+                                                  args.compare, args.configuration, args.pictures)
                 else:
                     results[row_id] = run_row(instance, spec, bundles, args.keep, args.hidden, args.driver,
-                                                  args.compare, args.configuration)
+                                                  args.compare, args.configuration, args.pictures)
                 if results[row_id] != kit.REFUSED_SKIP or attempt == 2:
                     break
                 wait_for_load()

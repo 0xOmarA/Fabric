@@ -11,8 +11,10 @@ Each launch is checked from outside the app:
   gave the process; the rail, the room list, the timeline, the conversation header, the composer and the search field
   take the mirrored frames of the left-to-right window, so the room list moves to the right of the conversation; no
   element lies outside its parent and no two siblings overlap.
-- The window's own picture, by its window number (`screencapture -l`, never the screen, and only when this Mac
-  already allows capture, so that nothing is prompted): each message's text sits by its own direction (an Arabic
+- The window's own picture, by its window number (`screencapture -l`, never the screen), only in a run started with
+  `--pictures` and only when this Mac already allows capture: macOS can still ask the person at the Mac to confirm
+  Screen Recording although the grant reads yes (03:21 on 2026-11-13), so no ordinary, rerun or recorded run takes
+  one, and without `--pictures` the row reports this part as not run: each message's text sits by its own direction (an Arabic
   message on the right, an English one on the left, in both layouts), the avatar sits on the layout's leading side,
   the timeline is light in light and dark in dark, and text meets a contrast floor against its own background. The
   pictures are kept for a person's eye. Message rows expose no children through Accessibility (no link, no avatar
@@ -214,6 +216,20 @@ def capture_allowed() -> bool:
     return kit.run([str(kit.AXDRIVE), "capturable"], check=False).stdout.strip() == "yes"
 
 
+def pictures_wanted(t: Row) -> bool:
+    """Whether this run takes the window's pictures: only when it was started with `--pictures`, and then only when this
+    Mac already allows capture. Without the option the grant is not even asked about."""
+    if not t.pictures:
+        t.note("picture part not run: needs --pictures (no run takes a picture of a window unless asked by name); "
+               "colours, message alignment and the avatar's side are not checked")
+        return False
+    if not capture_allowed():
+        t.note("this Mac does not already allow the runner to capture a window, and the row never asks: colours, "
+               "message alignment and the avatar's side are not checked")
+        return False
+    return True
+
+
 def window_number(pid: int, frame: Frame) -> Optional[Tuple[int, Frame]]:
     """The window server's number of the process's window at `frame` (the main window's Accessibility frame)."""
     for w in kit.windows():
@@ -341,6 +357,8 @@ def text_contrast(picture: Picture, frame: Frame) -> Optional[float]:
 
 
 def capture(t: Row, app: kit.App, look: "Look") -> Picture:
+    if not t.pictures:
+        raise kit.SetupError("a picture of a window was asked for in a run started without --pictures")
     mode = look.mode
     number, window = t.wait(f"{mode}: the window server to list the main window", lambda: window_number(app.pid, look.window), 30)
     raw = t.folder / f"k7-{mode}.bmp"
@@ -575,12 +593,9 @@ def k7(t: Row) -> None:
     alice.join(room)
     send_with_link(bob, room, LTR_TEXT, "https://ltr.example/docs")
     send_with_link(bob, room, RTL_TEXT, "https://rtl.example/docs")
-    pictures = capture_allowed()
+    pictures = pictures_wanted(t)
     if pictures:
         shutil.rmtree(PICTURES, ignore_errors=True)
-    else:
-        t.note("this Mac does not already allow the runner to capture a window, and the row never asks: colours, "
-               "message alignment and the avatar's side are not checked")
     looks: Dict[str, Look] = {}
     pids: Dict[str, int] = {}
     for index, (mode, arguments) in enumerate(MODES):

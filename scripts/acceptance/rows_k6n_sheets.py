@@ -8,8 +8,8 @@ name from outside, by process id, as VoiceOver does:
 - the first-run page right after signing in (the first-run sheet, titled by its page);
 - the room's Details, from the header's title (the details sheet, titled by the room);
 - a room's preview, from a link to it in a message (a form sheet, titled "Conversation Preview");
-- Room Settings' Edit on the Topic row, over the Details sheet (a form sheet presented by a view controller, in the
-  window AppKit builds for it, titled "Edit topic");
+- Room Settings' Edit on the Topic row, over the Details sheet of a room alice made (a form sheet presented by a view
+  controller, in the window AppKit builds for it, titled "Edit topic");
 - Settings > Privacy & Security > Set Up Recovery… (a SwiftUI sheet in the Settings window, titled "Set up recovery").
 
 Each part checks the sheet's role is AXSheet and its name (title or description) is the title it shows, and fails on
@@ -91,7 +91,11 @@ def k6n(t: Row) -> None:
     part("details", details)
 
     def room_setting() -> str:
-        b11.open_details(t, app, room)
+        # A room alice made, so its power levels let her change the topic: the app offers the Settings tab, and the
+        # Topic row's Edit, only where the room allows them.
+        admin_room = f"Settings {tag}"
+        steps.open_room(t, app, bob, alice, admin_room)
+        b11.open_details(t, app, admin_room)
         try:
             b11.open_settings_tab(t, app)
             before = {n["path"] for n in app.tree() if n["role"] == "AXSheet"}

@@ -284,6 +284,47 @@ struct ComposerFocusRealWindowTests {
         #expect(typed == "x")
     }
 
+    /// The message box's right-click menu in the real window (DESIGN.md C55), read by `menu(for:)` and never popped: a
+    /// palette row of Bold, Italic, Underline and Strikethrough first, each acting on the selection, and no Text Effects
+    /// anywhere; the rest is the text view's own menu (Cut, Copy, Paste and the system's submenus).
+    @Test func rightClickMenuHasTheFormatPaletteFirstAndNoTextEffects() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let composer = try #require(open.controller.pane.composer)
+        let view = composer.textView
+        open.window.makeFirstResponder(view)
+        view.insertText("word", replacementRange: NSRange(location: NSNotFound, length: 0))
+        view.setSelectedRange(NSRange(location: 0, length: 4))
+        let caret = try #require(view.caretRect())
+        let point = view.convert(CGPoint(x: caret.midX, y: caret.midY), to: nil)
+        let click = try #require(NSEvent.mouseEvent(
+            with: .rightMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: open.window.windowNumber, context: nil, eventNumber: 1,
+            clickCount: 1, pressure: 1))
+
+        // Act
+        let menu = try #require(view.menu(for: click))
+        let first = menu.items.first
+        let palette = first?.submenu
+        let titles = menu.items.map(\.title)
+        print("composer menu: \(titles)")
+        let everyTitle = titles + menu.items.compactMap(\.submenu).flatMap { $0.items.map(\.title) }
+        if let bold = palette?.items.first, let action = bold.action {
+            NSApplication.shared.sendAction(action, to: bold.target, from: bold)
+        }
+        let bolded = view.formatsCoveringSelection()
+        await open.close()
+
+        // Assert
+        #expect(first?.identifier == ComposerTextView.formatPaletteIdentifier)
+        #expect(palette?.presentationStyle == .palette)
+        #expect(palette?.items.map(\.title) == ["Bold", "Italic", "Underline", "Strikethrough"])
+        #expect(palette?.items.allSatisfy { ($0.target as AnyObject?) === view } == true)
+        #expect(menu.items.dropFirst().first?.isSeparatorItem == true)
+        #expect(!everyTitle.contains { $0.localizedCaseInsensitiveContains("Text Effects") })
+        #expect(menu.items.contains { $0.action == #selector(NSText.copy(_:)) })
+        #expect(bolded.contains(.bold))
+    }
+
     /// A key-down of `character`, as the keyboard sends it.
     static func key(_ character: String, _ window: NSWindow, modifiers: NSEvent.ModifierFlags = []) throws -> NSEvent {
         try #require(NSEvent.keyEvent(
