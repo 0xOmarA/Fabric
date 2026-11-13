@@ -12,13 +12,16 @@ nonisolated package struct PersonToken: Sendable, Equatable {
     package let name: String
     /// Whether the person is ticked as a co-creator (3.17.2).
     package var isCoCreator: Bool
+    /// The person's picture as the search found it, nil when it named none (the chip then reads the stored one).
+    package let photo: MxcUri?
 
-    /// A chip for `user` named `name`.
-    package init(user: UserId, name: String?, isCoCreator: Bool = false) {
+    /// A chip for `user` named `name`, pictured by `photo` when the search named one.
+    package init(user: UserId, name: String?, isCoCreator: Bool = false, photo: MxcUri? = nil) {
         self.user = user
         email = nil
         self.name = name ?? user.rawValue
         self.isCoCreator = isCoCreator
+        self.photo = photo
     }
 
     /// A chip for the email address `address`, which the identity server looks up or holds an invitation for.
@@ -27,6 +30,7 @@ nonisolated package struct PersonToken: Sendable, Equatable {
         email = address
         name = address
         isCoCreator = false
+        photo = nil
     }
 
     /// A grey chip for `text`, which finds no one.
@@ -35,6 +39,7 @@ nonisolated package struct PersonToken: Sendable, Equatable {
         email = nil
         name = text
         isCoCreator = false
+        photo = nil
     }
 
     /// What the chip reads, with "(Co-creator)" for a ticked person.
@@ -136,6 +141,8 @@ package final class PersonChipView: FormSurfaceView {
     package var onRemove: (() -> Void)?
     /// The chip's remove button.
     package let removeButton: NSButton
+    /// The person's avatar; none on a chip of an address or of text that finds no one.
+    package private(set) var avatar: AvatarView?
 
     /// A chip for `token`.
     package init(_ token: PersonToken) {
@@ -155,6 +162,7 @@ package final class PersonChipView: FormSurfaceView {
             avatar.translatesAutoresizingMaskIntoConstraints = false
             NSLayoutConstraint.activate([avatar.widthAnchor.constraint(equalToConstant: Self.height), avatar.heightAnchor.constraint(equalToConstant: Self.height)])
             views.append(avatar)
+            self.avatar = avatar
         } else if token.email != nil {
             views.append(FormKit.symbol(.envelope, size: 12, weight: .regular, ink: ink))
         }
@@ -181,6 +189,11 @@ package final class PersonChipView: FormSurfaceView {
     /// Chips are never decoded from archives.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    /// Shows the person's picture in place of the default avatar.
+    package func showPhoto(_ image: CGImage) {
+        avatar?.show(.photo(image))
     }
 
     /// A click opens the chip's menu.
@@ -230,6 +243,10 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
     package var offersCoCreator = false
     /// Where Copy User ID writes.
     package var pasteboard = NSPasteboard.general
+    /// Where chips get people's pictures; none: every chip shows the default avatar.
+    package weak var photos: (any SuggestionPhotos)?
+    /// The chips' picture subscriptions.
+    private var photoTokens: [SuggestionPhotoToken] = []
     /// The chip views.
     package private(set) var chips: [PersonChipView] = []
     /// Whether the last chip is selected by a first Backspace.
@@ -370,7 +387,17 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
     /// Rebuilds the chip views.
     private func rebuildChips() {
         chips.forEach { $0.removeFromSuperview() }
+        releasePhotos()
         chips = tokens.map(PersonChipView.init)
+        if let photos {
+            let pixels = Int((PersonChipView.height * (FormKit.window(of: self)?.backingScaleFactor ?? 2)).rounded(.up))
+            for (token, chip) in zip(tokens, chips) {
+                guard let user = token.user else {
+                    continue
+                }
+                photoTokens.append(photos.subscribe(user, known: token.photo, pixels: pixels) { [weak chip] image in chip?.showPhoto(image) })
+            }
+        }
         for (index, chip) in chips.enumerated() {
             chip.translatesAutoresizingMaskIntoConstraints = true
             chip.onClick = { [weak self, weak chip] in
@@ -386,6 +413,14 @@ package final class PeopleTokenField: NSView, NSTextFieldDelegate {
         applyPlaceholder()
         needsLayout = true
         invalidateIntrinsicContentSize()
+    }
+
+    /// Lets go of the chips' pictures.
+    package func releasePhotos() {
+        for token in photoTokens {
+            photos?.release(token)
+        }
+        photoTokens = []
     }
 
     /// The placeholder shows only while there are no chips.

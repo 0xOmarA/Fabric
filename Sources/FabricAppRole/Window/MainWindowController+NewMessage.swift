@@ -3,91 +3,380 @@ internal import FabricCore
 internal import FabricMedia
 internal import FabricPresentation
 internal import FabricStore
+internal import FabricSync
 package import FabricUI
 internal import FabricWork
+internal import Foundation
 
-/// The New Message pane the window shows over its conversation card (DESIGN.md 3.17.1), with what it opened over.
+/// What the New Message pane shows under its header.
+@MainActor
+enum NewMessageBody {
+    /// Nobody chosen, or a chip that finds no one: no composer.
+    case nothing
+    /// The conversation the chosen people already share: its history and its own composer.
+    case conversation(RoomId)
+    /// No conversation with exactly them exists: a composer whose first send creates it.
+    case newConversation(ComposerController, NewConversationStarter, NewConversationHost)
+}
+
+/// The New Message pane the window shows over its conversation card (DESIGN.md 3.17.1), with what it opened over and
+/// what it shows under its header.
 @MainActor
 package struct NewMessagePresence {
     /// The pane.
     package let pane: NewMessagePaneController
-    /// Its suggestions' pictures.
+    /// Its suggestions' and chips' pictures.
     let photos: SuggestionPhotoSource
     /// The account it belongs to.
     let account: AccountKey
-    /// The conversation shown when it opened.
-    let over: RoomId?
+    /// The conversation shown when it opened, shown again when it closes without a send.
+    let previous: RoomId?
+    /// The room the window shows under the pane now: any other means the person moved on.
+    var expected: RoomId?
+    /// What shows under the header.
+    var body: NewMessageBody
+    /// Counts the people lookups, so only the newest one's answer shows.
+    var ticket = 0
+
+    /// The composer under the pane's header: the shown conversation's, or the new conversation's.
+    package var composerUnder: ComposerController? {
+        if case .newConversation(let composer, _, _) = body {
+            return composer
+        }
+        return nil
+    }
 }
 
 extension MainWindowController {
-    /// File › New Message, the list header's New Message and the rail's: shows the New Message pane over the
-    /// conversation card with the cursor in its To field. Choosing one person goes to `openDirectMessage`, the one path
-    /// that reuses an existing direct chat; several create a private, encrypted group inviting them. The pane closes
-    /// on Escape, when the window shows another conversation or account, and when the account is locked.
+    /// File › New Message, the list header's New Message button and the rail's: the card's header becomes New Message's
+    /// title and To rows with the cursor in the To field, and the right card closes. As people are chosen the card shows
+    /// the conversation with exactly them under the pane: its history and composer when it exists, otherwise a composer
+    /// whose first send creates it. Nothing is created on the server before that send. The pane closes on Escape (the
+    /// conversation shown before shows again), when the window shows another conversation or account, when the
+    /// account is locked, and once a message was sent, when it becomes that conversation.
     func showNewMessage(in session: AccountSession) {
-        closeNewMessage()
+        closeNewMessage(restoring: false)
+        closeDetailsOrRightCard()
         let people = PeopleSuggestionsModel(finder: session.surface.admin.people(for: session.capabilities.current), time: parts.time)
-        let group = CreateRoomModel(creator: session.surface.forms.creator, offer: session.creationOffer, time: parts.time)
         let photos = SuggestionPhotoSource(readers: session.surface.readers, images: session.avatars)
-        let pane = NewMessagePaneController(people: people, group: group, server: session.surface.account.userId.server.rawValue, photos: photos)
-        pane.onRequest = { [weak self, weak session, weak pane] request in
-            guard let self, let session, let pane, self.newMessage?.pane === pane, self.session === session else {
+        let shown = NewMessagePaneController(people: people, server: session.surface.account.userId.server.rawValue, photos: photos)
+        shown.onRequest = { [weak self, weak session, weak shown] request in
+            guard let self, let session, let shown, self.newMessage?.pane === shown, self.session === session else {
                 return
             }
             self.answer(request, in: session)
         }
-        newMessage = NewMessagePresence(pane: pane, photos: photos, account: session.surface.key, over: session.shownRoom)
-        conversationCard.overlayCoversCard = true
-        conversationCard.slots.fill(.overlay, with: pane)
+        shown.onHeaderHeightChange = { [weak self, weak shown] in
+            guard let self, let shown, self.newMessage?.pane === shown else {
+                return
+            }
+            self.conversationCard.overlayReach = .inPlaceOfHeader(shown.headerHeight)
+        }
+        newMessage = NewMessagePresence(pane: shown, photos: photos, account: session.surface.key, previous: session.shownRoom, expected: session.shownRoom, body: .nothing)
+        pane.showStatus("")
+        conversationCard.slots.fill(.overlay, with: shown)
+        conversationCard.overlayReach = .inPlaceOfHeader(shown.headerHeight)
         conversationCard.view.layoutSubtreeIfNeeded()
-        pane.focus()
+        shown.focus()
     }
 
     /// Does what the pane asked.
     private func answer(_ request: NewMessageRequest, in session: AccountSession) {
         switch request {
         case .cancel:
-            closeNewMessage()
-        case .directChat(let user):
-            closeNewMessage()
-            openDirectMessage(with: user, in: session)
-        case .groupCreated(let room):
-            closeNewMessage()
-            guard session.drawsInWindow else {
+            closeNewMessage(restoring: true)
+        case .focusComposer:
+            guard let composer = newMessage?.composerUnder ?? pane.composer else {
                 return
             }
-            session.show(room, anchor: .liveEnd, thread: .main)
-            parts.recording.record(.navigated(.room(session.surface.key, room)))
+            window?.makeFirstResponder(composer.textView)
+        case .people(let people, let unknown):
+            showConversation(with: unknown ? [] : people, in: session)
         }
     }
 
-    /// Takes the New Message pane down, if one shows: the conversation it covered shows again, as it was.
-    func closeNewMessage() {
+    /// Shows under the pane the conversation with exactly `people`: nothing for nobody; the existing conversation; or a
+    /// composer for a new one. Only the newest lookup's answer shows.
+    private func showConversation(with people: [UserId], in session: AccountSession) {
+        guard var shown = newMessage else {
+            return
+        }
+        shown.ticket += 1
+        let ticket = shown.ticket
+        newMessage = shown
+        guard !people.isEmpty else {
+            show(.nothing, in: session)
+            return
+        }
+        let links = session.surface.links
+        session.ui.spawn { [weak self, weak session] _ in
+            let lookup = await links.conversation(with: people)
+            guard let self, let session, self.session === session, self.newMessage?.ticket == ticket else {
+                return
+            }
+            switch lookup {
+            case .existing(let room):
+                self.show(.conversation(room), in: session)
+            case .none:
+                self.showNewConversation(with: people, in: session)
+            case .unreadable:
+                self.show(.nothing, in: session)
+                session.ui.inform(RoomAdminCopy.failure(.storage), on: self.window)
+            }
+        }
+    }
+
+    /// Shows `body` under the pane.
+    private func show(_ body: NewMessageBody, in session: AccountSession) {
+        guard var shown = newMessage else {
+            return
+        }
+        if case .conversation(let room) = shown.body, case .conversation(let next) = body, room == next {
+            return
+        }
+        shown.body = body
+        switch body {
+        case .nothing:
+            newMessage = shown
+            pane.showStatus("")
+        case .conversation(let room):
+            shown.expected = room
+            newMessage = shown
+            session.show(room, anchor: .liveEnd, thread: .main)
+            pane.composer?.onSent = { [weak self] in self?.newMessageSent() }
+        case .newConversation(let composer, _, let host):
+            newMessage = shown
+            pane.showNewConversation(composer: composer, host: host)
+        }
+        conversationCard.view.needsLayout = true
+    }
+
+    /// A composer whose first send creates the conversation with `people`, its placeholder naming them.
+    private func showNewConversation(with people: [UserId], in session: AccountSession) {
+        guard let shown = newMessage else {
+            return
+        }
+        let model = ComposerModel(newConversationOf: session.surface.account.userId, capabilities: session.capabilities)
+        let composer = ComposerController(
+            configuration: ComposerConfiguration(
+                model: model, draftKey: nil, drafts: UnsavedDrafts(), suggestions: SlashCommandSuggestions(), time: session.surface.time,
+                presentation: parts.presentation))
+        let starter = NewConversationStarter(window: self, session: session, people: people)
+        let host = NewConversationHost(window: self)
+        composer.starter = starter
+        show(.newConversation(composer, starter, host), in: session)
+        let names = shown.pane.field.tokens.filter { $0.user != nil }.map(\.name)
+        pane.composerSurface.show(subject: ComposerSubject(name: ListFormatter.localizedString(byJoining: names), glyph: nil, notEncrypted: false))
+    }
+
+    /// The first send from New Message's composer: the conversation with `people` is made now (or the one that came to
+    /// exist meanwhile is used), with `message` as its first message, and the pane becomes it, `attachments` sent from its
+    /// composer. Nothing was created before; when the server does not make it, the pane stays and the composer gets the
+    /// text and the chips back with the reason.
+    func startConversation(
+        with people: [UserId], message: FirstMessage?, attachments: [ComposerAttachment], in session: AccountSession
+    ) async -> ConversationStart {
+        let room: RoomId
+        switch await session.surface.links.conversation(with: people) {
+        case .unreadable:
+            return .notStarted(RoomAdminCopy.failure(.storage))
+        case .existing(let existing):
+            if let message {
+                do throws(CommandSubmitFailure) {
+                    let send = SendRoomEventCommand(
+                        room: existing, transaction: message.transaction, eventType: try FabricSync.ComposerContent.messageType(), content: message.content)
+                    _ = try await session.surface.sends.submit(send, origin: .ui)
+                } catch {
+                    return .notRecorded(error)
+                }
+            }
+            room = existing
+        case .none:
+            switch await create(with: people, message: message, in: session) {
+            case .success(let created): room = created
+            case .failure(let failure): return failure.end
+            }
+        }
+        guard self.session === session, session.drawsInWindow else {
+            return .started
+        }
+        closeNewMessage(restoring: false)
+        session.show(room, anchor: .liveEnd, thread: .main)
+        parts.recording.record(.navigated(.room(session.surface.key, room)))
+        if !attachments.isEmpty, let composer = pane.composer {
+            composer.attach(attachments)
+            composer.send()
+        }
+        return .started
+    }
+
+    /// Creates the conversation with `people`: one person's direct chat (encrypted, marked direct), or several people's
+    /// private, encrypted group; `message` goes with the creation, so it is sent once the room exists.
+    private func create(with people: [UserId], message: FirstMessage?, in session: AccountSession) async -> Result<RoomId, NewConversationFailure> {
+        guard people.count > 1 else {
+            guard let person = people.first else {
+                return .failure(NewConversationFailure(.notStarted(RoomAdminCopy.failure(.storage))))
+            }
+            let intent: IntentID
+            do {
+                intent = try await session.actions.openDirectMessage(with: person, firstMessage: message)
+            } catch {
+                return .failure(NewConversationFailure(.notRecorded(error)))
+            }
+            switch await IntentFollower(readers: session.surface.readers, feed: session.surface.feed).createdRoom(of: intent) {
+            case .created(let room): return .success(room)
+            case .ended(let failure): return .failure(NewConversationFailure(.notStarted(RoomAdminCopy.failure(failure))))
+            }
+        }
+        let spec = CreateRoomSpec(
+            name: "", topic: nil, visibility: .privateRoom, encrypted: true, addressLocalPart: nil, invitees: people, isSpace: false, firstMessage: message)
+        switch await session.surface.forms.creator.create(spec) {
+        case .created(let room): return .success(room)
+        case .failed(let failure): return .failure(NewConversationFailure(.notStarted(RoomAdminCopy.failure(failure))))
+        case .refused(let refusal): return .failure(NewConversationFailure(.notStarted(RoomCopy.problem(.refused(refusal)))))
+        }
+    }
+
+    /// A message went out from the shown conversation's composer while the pane showed it: the pane becomes that
+    /// conversation.
+    private func newMessageSent() {
+        guard let shown = newMessage, case .conversation = shown.body else {
+            return
+        }
+        closeNewMessage(restoring: false)
+    }
+
+    /// Takes the New Message pane down, if one shows. `restoring` (Escape) shows the conversation shown before it opened
+    /// again; otherwise the card keeps what it shows now.
+    func closeNewMessage(restoring: Bool) {
         guard let shown = newMessage else {
             return
         }
         newMessage = nil
         shown.pane.picker.panel.releasePhotos()
+        shown.pane.field.releasePhotos()
         shown.photos.releaseAll()
+        pane.composer?.onSent = nil
         conversationCard.slots.clear(.overlay)
-        conversationCard.overlayCoversCard = false
+        conversationCard.overlayReach = .belowHeader
+        guard restoring, let session, session.surface.key == shown.account, session.drawsInWindow else {
+            return
+        }
+        if case .conversation(let room) = shown.body, room == shown.previous {
+            return
+        }
+        if let previous = shown.previous {
+            session.show(previous, anchor: .liveEnd, thread: .main)
+        } else {
+            session.showNoRoom()
+        }
     }
 
-    /// Closes the New Message pane when the window moved on from where it opened: another account or conversation is
+    /// Closes the New Message pane when the window moved on from where it stood: another account or conversation is
     /// shown, or the account is locked.
     func closeNewMessageIfMovedOn() {
         guard let shown = newMessage else {
             return
         }
-        guard let session, session.surface.key == shown.account, session.shownRoom == shown.over, lockedSlots.state == .active else {
-            closeNewMessage()
+        guard let session, session.surface.key == shown.account, session.shownRoom == shown.expected, lockedSlots.state == .active else {
+            closeNewMessage(restoring: false)
             return
         }
     }
 }
 
-/// The pictures of New Message's suggestions: the one the server's directory named, else the one the account's stored
-/// member events give the person (a room they share), through the account's avatar images.
+/// Why starting a new conversation stopped, as the composer hears it.
+struct NewConversationFailure: Error {
+    /// The answer to the composer.
+    let end: ConversationStart
+
+    /// A failure answering `end`.
+    init(_ end: ConversationStart) {
+        self.end = end
+    }
+}
+
+/// New Message's starter: the window starts the conversation with the chosen people when the composer first sends.
+@MainActor
+final class NewConversationStarter: ConversationStarting {
+    /// The window.
+    private weak var window: MainWindowController?
+    /// The account.
+    private weak var session: AccountSession?
+    /// The people chosen.
+    private let people: [UserId]
+
+    /// A starter of `window` for `people` of `session`'s account.
+    init(window: MainWindowController, session: AccountSession, people: [UserId]) {
+        self.window = window
+        self.session = session
+        self.people = people
+    }
+
+    /// Starts the conversation; with the window or the account gone, nothing is started.
+    func start(with message: FirstMessage?, attachments: [ComposerAttachment]) async -> ConversationStart {
+        guard let window, let session else {
+            return .notStarted(RoomAdminCopy.failure(.connection(.cancelled)))
+        }
+        return await window.startConversation(with: people, message: message, attachments: attachments, in: session)
+    }
+}
+
+/// The host of New Message's composer before its conversation exists: there is no history to edit or reply to and no
+/// room for a command, so it only moves focus, lays the card out again and explains what a guest may not do.
+@MainActor
+final class NewConversationHost: ComposerHost {
+    /// The window.
+    private weak var window: MainWindowController?
+
+    /// A host in `window`.
+    init(window: MainWindowController) {
+        self.window = window
+    }
+
+    /// No own message exists yet.
+    func composerLastOwnMessage(_ composer: ComposerController) -> EditableMessageLookup {
+        .none
+    }
+
+    /// A room command has no room yet: nothing is done.
+    func composer(_ composer: ComposerController, perform action: SlashAction) {}
+
+    /// Escape with nothing to cancel: back to the To field.
+    func composerReturnFocus(_ composer: ComposerController) {
+        window?.newMessage?.pane.focus()
+    }
+
+    /// Tab and Shift-Tab move along the window's key-view loop.
+    func composer(_ composer: ComposerController, moveFocus direction: FocusDirection) {
+        switch direction {
+        case .forward: window?.window?.selectNextKeyView(nil)
+        case .backward: window?.window?.selectPreviousKeyView(nil)
+        }
+    }
+
+    /// Long pasted text sent as a file needs a conversation; it waits as a chip would not, so nothing is sent.
+    func composer(_ composer: ComposerController, sendAsFile text: String) {}
+
+    /// The chips changed: the composer grows or shrinks.
+    func composerAttachmentsChanged(_ composer: ComposerController) {
+        window?.pane.view.needsLayout = true
+    }
+
+    /// The first send hands its chips to the starter, never here.
+    func composer(_ composer: ComposerController, sendAttachments attachments: [ComposerAttachment], placement: MessagePlacement) {}
+
+    /// A guest reached for an upload: the window explains.
+    func composer(_ composer: ComposerController, needsFullAccountFor action: AccountAction) {
+        window?.explainNeedsFullAccount(action)
+    }
+
+    /// No message to edit yet.
+    func composer(_ composer: ComposerController, editInPlace message: EditableMessage) {}
+}
+
+/// The pictures of New Message's suggestions and chips: the one the server's directory named, else the one the
+/// account's stored member events give the person (a room they share), through the account's avatar images.
 @MainActor
 final class SuggestionPhotoSource: SuggestionPhotos {
     /// The account's readers.

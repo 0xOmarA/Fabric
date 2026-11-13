@@ -194,6 +194,12 @@ package final class RoomPaneController: NSViewController {
             let listBottom = accessory + ComposerLayout.listGap
             timeline.view.frame = NSRect(x: 0, y: listBottom, width: bounds.width, height: max(top - listBottom, 0))
             status.frame = .zero
+        case .newConversation:
+            timeline.view.frame = .zero
+            composerSurface.frame.size.width = bounds.width
+            let accessory = composerSurface.accessoryHeight(cardHeight: bounds.height)
+            composerSurface.frame = NSRect(x: 0, y: 0, width: bounds.width, height: accessory)
+            status.frame = .zero
         case .status:
             timeline.view.frame = .zero
             composerSurface.frame = .zero
@@ -236,6 +242,25 @@ package final class RoomPaneController: NSViewController {
         if isViewLoaded {
             view.needsLayout = true
         }
+    }
+
+    /// Shows New Message's conversation before it exists: no history, `composer` at the foot, its attachments and
+    /// first send going to `host` and its questions shown as sheets on the window.
+    package func showNewConversation(composer: ComposerController, host: any ComposerHost) {
+        showTabContent(nil)
+        timeline.hide()
+        composer.host = host
+        composer.prompts = self
+        composer.window = hostWindow
+        apply(.newConversation(composer))
+    }
+
+    /// The composer of New Message's conversation before it exists, while it shows.
+    package var newConversationComposer: ComposerController? {
+        guard case .newConversation(let composer) = content else {
+            return nil
+        }
+        return composer
     }
 
     /// Shows `text` instead of a room.
@@ -298,6 +323,15 @@ package final class RoomPaneController: NSViewController {
             composerSurface.showReplacement(standingBar.flatMap { $0.isHidden ? nil : $0 })
             timeline.view.isHidden = tabContent != nil
             composerSurface.isHidden = tabContent != nil
+            status.isHidden = true
+        case .newConversation(let composer):
+            standingBar?.removeFromSuperview()
+            standingBar = nil
+            standing = .composer
+            composerSurface.showReplacement(nil)
+            composerSurface.bind(composer)
+            timeline.view.isHidden = true
+            composerSurface.isHidden = false
             status.isHidden = true
         case .status(let text):
             standingBar?.removeFromSuperview()
@@ -596,7 +630,10 @@ extension RoomPaneController: ComposerHost {
 
     /// A slash command that is not a message goes to the window, for the room of the composer it was typed in.
     package func composer(_ composer: ComposerController, perform action: SlashAction) {
-        slashCommand(action, composer.model.room)
+        guard let room = composer.model.room else {
+            return
+        }
+        slashCommand(action, room)
     }
 
     /// Escape with nothing to cancel gives focus back to the timeline.
@@ -698,6 +735,8 @@ package enum PaneContent {
     case room(ComposerController)
     /// A status line instead of a room.
     case status(String)
+    /// New Message's conversation before it exists (DESIGN.md 3.17.1): an empty body with this composer at its foot.
+    case newConversation(ComposerController)
 }
 
 /// Which way a row's pin action changes the room's pinned list.
