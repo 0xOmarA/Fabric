@@ -1,6 +1,7 @@
 package import AppKit
 internal import FabricCore
 internal import FabricPresentation
+package import FabricRuntime
 
 /// One container's hover (a list, the transcript, a page of buttons), decided as a pure function of where the pointer
 /// really is and what is laid out there, never from the order of AppKit's enter and exit events.
@@ -45,9 +46,10 @@ package final class HoverTracker<Element: Hashable> {
     /// The window those observations follow.
     private weak var observedWindow: NSWindow?
 
-    /// A tracker of a container of `kind`; the container sets `element`, `elementKind` and `changed` as it is built.
-    package init(container kind: HoverContainerKind) {
-        trace = HoverTrace(container: kind)
+    /// A tracker of a container of `kind`, whose trace counts its lines a second on `clock`; the container sets
+    /// `element`, `elementKind` and `changed` as it is built.
+    package init(container kind: HoverContainerKind, clock: any InstantClock) {
+        trace = HoverTrace(container: kind, clock: clock)
         area.onEvent = { [weak self] event in
             self?.recompute(event == .exited ? .exit : .move)
         }
@@ -198,14 +200,17 @@ private final class HoverArea: NSResponder {
     /// Hears each event.
     var onEvent: (Event) -> Void = { _ in }
 
+    /// The pointer entered the area.
     override func mouseEntered(with event: NSEvent) {
         onEvent(.moved)
     }
 
+    /// The pointer moved in the area.
     override func mouseMoved(with event: NSEvent) {
         onEvent(.moved)
     }
 
+    /// The pointer left the area.
     override func mouseExited(with event: NSEvent) {
         onEvent(.exited)
     }
@@ -219,22 +224,26 @@ final class HoverTrace {
     static let perSecond = 4
     /// The container traced.
     private let container: HoverContainerKind
+    /// The clock the lines a second are counted on.
+    private let clock: any InstantClock
     /// When the current second of lines began.
-    private var windowStart = ContinuousClock.now
+    private var windowStart: ContinuousClock.Instant
     /// Lines written in the current second.
     private var written = 0
     /// Changes not written since the last line.
     private var skipped = 0
 
     /// A trace of `container`.
-    init(container: HoverContainerKind) {
+    init(container: HoverContainerKind, clock: any InstantClock) {
         self.container = container
+        self.clock = clock
+        windowStart = clock.now()
     }
 
     /// The hover changed to an element of `kind` after `cause`, the window's hit test at the pointer returning a view of
     /// class `hit`, the window key or not.
     func changed(to kind: HoverElementKind, cause: HoverCause, hit: String?, key: Bool) {
-        let now = ContinuousClock.now
+        let now = clock.now()
         if now - windowStart >= .seconds(1) {
             windowStart = now
             written = 0
@@ -247,7 +256,20 @@ final class HoverTrace {
         let skippedBefore = skipped
         skipped = 0
         let container = self.container
+        let hitClass = HoverHitClass(name: hit)
         Log.hover.info(
-            "\(cases: container) hover \(cases: kind) after \(cases: cause); hit \(hit ?? "nothing", privacy: .public); key \(key, privacy: .public); \(skippedBefore, privacy: .public) changes skipped")
+            "\(cases: container) hover \(cases: kind) after \(cases: cause); hit \(hitClass, privacy: .public); key \(key, privacy: .public); \(skippedBefore, privacy: .public) changes skipped")
+    }
+}
+
+/// The class of the view the window's hit test returned at the pointer, for the trace: a class name from the code
+/// (AppKit's or Fabric's), never anything a person typed or a server sent, so it is safe to print.
+struct HoverHitClass: PublicLogValue {
+    /// The class name, nil when the hit test returned nothing.
+    let name: String?
+
+    /// The class name, or "nothing".
+    var description: String {
+        name ?? "nothing"
     }
 }

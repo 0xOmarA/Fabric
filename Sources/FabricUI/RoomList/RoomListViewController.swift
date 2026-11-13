@@ -125,7 +125,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     private var tracking: NSTrackingArea?
     /// The list's one hover: which row, if any, is under the pointer, decided from where the pointer is and the rows'
     /// layout (`HoverTracker`); exactly one row shows the hover look, or none.
-    package let hover = HoverTracker<SidebarRowID>(container: .sidebar)
+    package let hover: HoverTracker<SidebarRowID>
     /// The row heights by kind: they change only with the density or the list size (3.4.1).
     package private(set) var heights = RowHeightCache()
     /// The lines each standard row's preview lays out on at the list's width (Slack's rows are as tall as their
@@ -138,6 +138,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
     package init(environment: RoomListEnvironment) {
         self.environment = environment
         density = environment.density
+        hover = HoverTracker(container: .sidebar, clock: environment.clock)
         super.init(nibName: nil, bundle: nil)
     }
 
