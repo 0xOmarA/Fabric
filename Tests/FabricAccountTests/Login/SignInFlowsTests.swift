@@ -272,6 +272,46 @@ struct SignInFlowsTests {
         #expect(session.deviceId == (try DeviceId("SSODEVICE")))
     }
 
+    /// The server's sign-in limit refuses the exchange of the callback's `loginToken` (429 `M_LIMIT_EXCEEDED`): the
+    /// token was not used, so the same exchange goes again (after the server's wait, which the coordinator's admission
+    /// holds) and the sign-in succeeds without sending the person through the browser again.
+    @Test func ssoExchangeRefusedByTheRateLimitGoesAgainWithTheSameToken() async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        sender.script(.login, .failure(.rateLimited(retryAfter: .seconds(4))))
+        sender.script(.login, Self.ssoLogin)
+        let browser = await ScriptedBrowser { request, _ in .success(.callback(Self.ssoCallback(answering: request, token: "token-1"))) }
+        let flows = await Self.flows(sender: sender, browser: browser)
+
+        // Act
+        let session = try await flows.signInWithSSO(on: Self.homeserver, provider: .identityProvider("oidc-1"))
+
+        // Assert
+        let presented = await browser.presented
+        let tokens = try sender.requests(.login).map { try JSONDocument.parse(try #require($0.body)).root.decode(String.self, at: "token") }
+        #expect(presented.count == 1)
+        #expect(tokens == ["token-1", "token-1"])
+        #expect(session.deviceId == (try DeviceId("SSODEVICE")))
+    }
+
+    /// A password sign-in the server's limit refuses is not resent: the person sees the server's wait and decides
+    /// (a wrong password resent after the wait would only be refused again).
+    @Test func passwordSignInRefusedByTheRateLimitIsNotResent() async throws {
+        // Arrange
+        let sender = ScriptedSender()
+        sender.script(.login, .failure(.rateLimited(retryAfter: .seconds(4))))
+        let flows = await Self.flows(sender: sender, browser: ScriptedBrowser { _, _ in .failure(.presentationUnavailable) })
+
+        // Act
+        let failure = await Self.failure { () async throws(SignInFailure) in
+            _ = try await flows.signIn(user: .user("alice"), password: Passphrase("secret"), on: Self.homeserver)
+        }
+
+        // Assert
+        #expect(failure == .network(.rateLimited(retryAfter: .seconds(4))))
+        #expect(sender.requests(.login).count == 1)
+    }
+
     /// Every SSO attempt names a fresh identifier of at least 128 bits of URL-safe text in its `redirectUrl`
     /// (sso_login.md, security consideration 2), so two attempts never share one.
     @Test func ssoRedirectCarriesAFreshAttemptIdentifier() async throws {
