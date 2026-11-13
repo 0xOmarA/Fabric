@@ -56,7 +56,7 @@ struct BeforeSnapshotsCapabilityTests {
             let paths = entries.map { $0.path.removingPercentEncoding ?? $0.path }
             let history = paths.filter { $0.hasSuffix("/rooms/\(plain.rawValue)/messages") }
             let members = paths.firstIndex { $0.hasSuffix("/rooms/\(secret.rawValue)/members") }
-            let send = zip(entries, paths).firstIndex { $0.method == "PUT" && $1.contains("/rooms/\(secret.rawValue)/send/m.room.encrypted/") }
+            let send = paths.indices.first { entries[$0].method == "PUT" && paths[$0].contains("/rooms/\(secret.rawValue)/send/m.room.encrypted/") }
             let atNio = try await bob.roomEvents(in: secret).filter { $0.sender == alice.userID && $0.type == "m.room.message" }
             #expect(skeletons == 1)
             #expect(heldWhileListed == [Self.initial])
