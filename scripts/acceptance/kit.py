@@ -1095,9 +1095,10 @@ class Server:
             "db_pool_max_workers = 8", "rocksdb_parallelism_threads = 2", "trusted_servers = []", 'log = "warn"',
             "log_colors = false", "client_sync_timeout_min = 0",
         ] + self.extra_config) + "\n")
-        log = open(self.folder / "tuwunel.log", "a" if restart else "w")
-        self.process = subprocess.Popen([str(TUWUNEL), "-c", str(config)], stdout=log, stderr=subprocess.STDOUT,
-                                        stdin=subprocess.DEVNULL, start_new_session=True)
+        # The server writes its own copy of the log's descriptor; the runner's is closed once it started.
+        with open(self.folder / "tuwunel.log", "a" if restart else "w") as log:
+            self.process = subprocess.Popen([str(TUWUNEL), "-c", str(config)], stdout=log, stderr=subprocess.STDOUT,
+                                            stdin=subprocess.DEVNULL, start_new_session=True)
         try:
             matrix.wait_until_up(self.url, 30)
             self.answered_by_own_process("tuwunel")
@@ -1171,9 +1172,9 @@ class SynapseServer(Server):
                 extra = self.folder / "extra.yaml"
                 extra.write_text("\n".join(self.extra_config) + "\n")
                 self.configs += ["-c", str(extra)]
-        log = open(self.folder / "synapse.log", "a" if restart else "w")
-        self.process = subprocess.Popen([str(SYNAPSE_PYTHON), "-I", "-m", SYNAPSE_MODULE, *self.configs], stdout=log,
-                                        stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+        with open(self.folder / "synapse.log", "a" if restart else "w") as log:
+            self.process = subprocess.Popen([str(SYNAPSE_PYTHON), "-I", "-m", SYNAPSE_MODULE, *self.configs], stdout=log,
+                                            stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
         try:
             matrix.wait_until_up(self.url, 60)
             self.answered_by_own_process("Synapse")
@@ -1268,9 +1269,9 @@ def synapse_template(work: Path) -> Path:
         with socket_port() as port:
             pass
         config = write_synapse_config(partial, port, secrets.token_hex(16))
-        log = open(partial / "synapse.log", "w")
-        process = subprocess.Popen([str(SYNAPSE_PYTHON), "-I", "-m", SYNAPSE_MODULE, "-c", str(config)], stdout=log,
-                                   stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
+        with open(partial / "synapse.log", "w") as log:
+            process = subprocess.Popen([str(SYNAPSE_PYTHON), "-I", "-m", SYNAPSE_MODULE, "-c", str(config)], stdout=log,
+                                       stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
         try:
             matrix.wait_until_up(f"http://127.0.0.1:{port}", 120)
         finally:
