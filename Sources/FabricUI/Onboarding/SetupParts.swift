@@ -10,6 +10,10 @@ enum SetupText {
     static let kickerFont = FabricFont.font(size: 13, weight: .regular, design: .standard)
     /// Text fields: Slack's 18 pt field text and placeholder.
     static let fieldFont = FabricFont.font(size: 18, weight: .regular, design: .standard)
+    /// A secure field's content: the system font, whose bullets AppKit's resting cell and secure field editor draw on one
+    /// line, centred in the box with the insertion point (Lato's sit 5 pt apart between the two); its placeholder is
+    /// `fieldFont`, drawn by the field's own cell (`SetupSecureInputCell`).
+    static let secureFieldFont = FabricFont.setupSecret
     /// The server inside the user name field's trailing end, Bold, as Slack's ".slack.com" suffix (`states/004`).
     static let fieldSuffixFont = FabricFont.font(size: 18, weight: .bold, design: .standard)
     /// Link buttons: 15 pt, Slack's helper links.
@@ -684,8 +688,13 @@ final class SetupBoxLayers {
 
 /// A text field in Slack's bordered box (DESIGN 3.22.2; `states/002` at 2x, `states/030` for a refusal): 46 pt with the
 /// look of `SetupBoxLayers`. The view is the box with the halo's 4 pt around it (`outset`), so the halo is drawn inside
-/// its bounds. The field itself is the page view's borderless `NSTextField`, inset 12 pt from each side of the box and
-/// centred vertically on its glyphs, so typed text survives a page change. A suffix (Create Account's ":example.org")
+/// its bounds. The field itself is the page view's borderless `SetupTextInput` or `SetupSecureInput`, inset 12 pt from
+/// each side of the box, as tall as the field editor's line, the line its insertion point spans, and placed so the box's
+/// centre is midway between that line's centre and its capitals' centre, or on the line's centre for a secure field's
+/// bullets (`SetupFieldLine.centre(of:secure:)`): those fields draw
+/// their resting text and placeholder on the line the field editor draws while editing, so the text and the insertion
+/// point sit where Slack's do (`states/002` at 2x: the capitals' top 16.5 pt below the top edge, the baseline 16.0 pt
+/// above the bottom edge) at rest and while editing alike. Typed text survives a page change. A suffix (Create Account's ":example.org")
 /// is drawn in Bold `nameText` straight after what the field holds, or after its placeholder while it is empty, in the
 /// same line, so it moves as the user types, as Slack's ".slack.com" does (`states/004`); a text too long for the box
 /// scrolls under the field and the suffix stays at the box's trailing end. The suffix takes at most half the box's text
@@ -721,10 +730,6 @@ package final class SetupFieldBox: NSView {
     static let haloOpacity: CGFloat = 0.3
     /// The refused halo's opacity: `inputErrorEdge` at 52 percent is Slack's #E598AB on white.
     static let refusedHaloOpacity: CGFloat = 0.52
-    /// How far the text's line sits below the box's centre: Lato's line box puts its glyphs above the line's middle, and
-    /// Slack's text is centred by its glyphs (measured on `states/002` at 2x).
-    static let textDrop: CGFloat = 5
-
     /// The field inside.
     package let field: NSTextField
     /// How the box is drawn now.
@@ -756,7 +761,7 @@ package final class SetupFieldBox: NSView {
         }
     }
     /// The suffix's label, while there is a suffix.
-    package private(set) var suffixLabel: SetupLabel?
+    package private(set) var suffixLabel: SetupLineLabel?
     /// The fill, edge and halo.
     private let layers = SetupBoxLayers()
 
@@ -814,11 +819,12 @@ package final class SetupFieldBox: NSView {
     override package func layout() {
         super.layout()
         let box = boxRect
-        let height = ceil(field.fittingSize.height)
+        let font = field.font ?? SetupText.fieldFont
+        let height = SetupFieldLine.height(of: font)
         let room = max(0, box.width - 2 * Self.textInset)
         let suffixWidth = min(suffixLabel?.fittingWidth ?? 0, (room * Self.suffixShare).rounded(.down))
         field.frame = CGRect(
-            x: box.minX + Self.textInset, y: (box.minY + (box.height - height) / 2).rounded() + Self.textDrop,
+            x: box.minX + Self.textInset, y: SetupFieldLine.halfPoint(box.midY - SetupFieldLine.centre(of: font, secure: field is NSSecureTextField)),
             width: room - suffixWidth, height: height)
         if let suffixLabel {
             let ink = field.frame.minX + Self.fieldTextInset(field) + min(shownTextWidth, field.frame.width - 2 * Self.fieldTextInset(field))
@@ -842,9 +848,8 @@ package final class SetupFieldBox: NSView {
         (field.cell?.drawingRect(forBounds: NSRect(x: 0, y: 0, width: 100, height: 100)).minX ?? 0) + 2
     }
 
-    /// Makes, updates or removes the suffix's label: a single line drawn as the field draws its own (a wrapping label
-    /// sets Lato's line lower than a single-line field does), cut in its middle where the box gives it less than its
-    /// width.
+    /// Makes, updates or removes the suffix's label: a single line drawn on the field's own line (`SetupLineLabel`),
+    /// cut in its middle where the box gives it less than its width.
     private func showSuffix() {
         guard let suffix else {
             suffixLabel?.removeFromSuperview()
@@ -860,9 +865,7 @@ package final class SetupFieldBox: NSView {
         if let suffixLabel {
             suffixLabel.attributedStringValue = text
         } else {
-            let label = SetupLabel(text, lines: 1)
-            label.usesSingleLineMode = true
-            label.cell?.wraps = false
+            let label = SetupLineLabel(text)
             label.lineBreakMode = .byTruncatingMiddle
             addSubview(label)
             suffixLabel = label
