@@ -687,9 +687,15 @@ package final class TimelineRowView: NSTableRowView {
         if let tracking {
             removeTrackingArea(tracking)
         }
-        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self)
+        let area = NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self)
         addTrackingArea(area)
         tracking = area
+    }
+
+    /// The pointer moved inside the row: the timeline decides again what it hovers, which changes only when what the
+    /// pointer is over changed (an overlay over the list went away under it).
+    package override func mouseMoved(with event: NSEvent) {
+        configuration?.handler?.pointerMoved(in: self, to: event.locationInWindow)
     }
 
     /// The pointer entered: the timeline decides what it hovers (the row, or the message of the hover bar over the row's
@@ -1043,6 +1049,8 @@ package protocol TimelineRowHandling: AnyObject {
     func pointerEntered(_ row: TimelineRowView, at point: CGPoint)
     /// The pointer left `row` at `point` (window coordinates).
     func pointerLeft(_ row: TimelineRowView, at point: CGPoint)
+    /// The pointer moved to `point` (window coordinates) inside `row`.
+    func pointerMoved(in row: TimelineRowView, to point: CGPoint)
 }
 
 /// Whether a row holds focus.

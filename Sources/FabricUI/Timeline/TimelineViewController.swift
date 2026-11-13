@@ -98,6 +98,8 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// What the pointer is over as the last enter or exit reported it (`pointerPlace(at:crossing:)`); nil until the
     /// pointer first crossed into the transcript.
     var pointerOver: PointerPlace?
+    /// Where the pointer was last reported, which the hover is decided again from when the message menu card goes.
+    var pointerReport: PointerReport?
     /// Where the pointer is, in window coordinates, in place of the window's pointer: tests set it, as no test moves the
     /// real pointer.
     package var pointerSource: (() -> CGPoint?)?
