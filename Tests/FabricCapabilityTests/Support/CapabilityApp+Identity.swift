@@ -37,6 +37,13 @@ extension CapabilityScenario {
                         return nil
                     }
                     return try? root.decode(String.self, at: "sub")
+                },
+                direct: { method, path, body in
+                    let verb: FabricTestHarness.HTTPMethod = method == "PUT" ? .put : .post
+                    guard let answer = try? await tenant.request(RawAdminRequest(method: verb, path: path, body: body), as: account) else {
+                        return (0, nil)
+                    }
+                    return (answer.status, try? answer.document().root.value())
                 })
             made.standIn = standIn
             return standIn
