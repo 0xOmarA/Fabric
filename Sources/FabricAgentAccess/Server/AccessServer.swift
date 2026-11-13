@@ -390,13 +390,19 @@ package actor AccessServer: MCPHandler {
     /// A resource read (9, 10.1): the mirrored tool's dispatch with the template's parameters as its arguments, so the
     /// read takes step 2 (an unapproved client's first read records its request and answers `-31001`), the tool's
     /// gates, scope, audit, rate class and result budget; a failure answers the fixed JSON-RPC code of its `ToolError`
-    /// for the request's era. A URI of no template reads as unknown.
+    /// for the request's era. A URI of no template reads as unknown, and an approved client's read of it is listed in
+    /// the activity log as a failed read (11: asking for something that is not there is an action the person may want
+    /// to see), with the account it names.
     package func readResource(_ read: ResourceReadRequest, for peer: PeerContext) async -> ReadOutcome {
         work.catalogRead()
         guard let matched = Self.match(read.uri, in: catalog.resources) else {
-            guard case .approved = await grants.standing(of: peer.principal) else {
+            guard case .approved(let client) = await grants.standing(of: peer.principal) else {
                 return await refusedRead(read, for: peer)
             }
+            await records.activity.record(
+                CallActivity(
+                    client: client.key, tool: Self.readOfNoResource, counting: .listed, outcome: .failed(code: Self.resourceNotFound),
+                    facts: AuditFacts(account: Self.namedAccount(in: read.uri, among: client.grants))))
             return .notFound
         }
         let entry = matched.entry
@@ -441,6 +447,22 @@ package actor AccessServer: MCPHandler {
             case .notApproved(let code): return .failed(ToolError.clientNotApproved(code).readFault(era: read.peer.era))
             }
         }
+    }
+
+    /// The activity log's tool of a read of a URI no resource template matches (11).
+    static let readOfNoResource: ToolName = "read_resource"
+    /// Its failure code.
+    static let resourceNotFound = "resource_not_found"
+
+    /// The account a URI of no template names in its `fabric://account/{account}/` prefix, among the client's grants,
+    /// else the client's only account; `nil` when it names none the client holds.
+    private static func namedAccount(in uri: String, among grants: [AccessGrant]) -> AccountKey? {
+        let prefix = "fabric://account/"
+        if uri.hasPrefix(prefix), let segment = uri.dropFirst(prefix.count).split(separator: "/").first {
+            let named = String(segment).removingPercentEncoding ?? String(segment)
+            return grants.first { $0.user.rawValue == named }?.account
+        }
+        return grants.count == 1 ? grants.first?.account : nil
     }
 
     /// The resource whose template `uri` matches, with its decoded values.

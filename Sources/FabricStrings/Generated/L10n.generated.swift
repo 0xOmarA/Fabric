@@ -305,6 +305,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Agent activity: events pushed into the app's session.
     case agentsToolPush
 
+    /// Agent activity: a read of a resource that does not exist (a URI Fabric does not offer).
+    case agentsToolReadResource
+
     /// Agent activity: events pushed into the app's session with the names and message text of the people who wrote them.
     case agentsToolPushWithText
 
@@ -3847,6 +3850,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .agentsToolPush:
             L10nTemplate(segments: [
                 .literal("Push events"),
+            ])
+        case .agentsToolReadResource:
+            L10nTemplate(segments: [
+                .literal("Read a resource"),
             ])
         case .agentsToolPushWithText:
             L10nTemplate(segments: [
@@ -9210,6 +9217,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func agentsToolPush(resolver: L10nResolver = .main) -> String {
         resolver.render(.agentsToolPush, arguments: [])
+    }
+
+    /// Agent activity: a read of a resource that does not exist (a URI Fabric does not offer).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolReadResource(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolReadResource, arguments: [])
     }
 
     /// Agent activity: events pushed into the app's session with the names and message text of the people who wrote them.

@@ -183,6 +183,7 @@ nonisolated package enum AgentActivityWords {
         case "cancel_operation": return L10n.agentsToolCancelOperation()
         case "push": return L10n.agentsToolPush()
         case "push_with_text": return L10n.agentsToolPushWithText()
+        case "read_resource": return L10n.agentsToolReadResource()
         case .some(let other): return L10n.agentsToolOther(tool: other)
         case .none: return L10n.agentsEventOther()
         }
