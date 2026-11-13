@@ -41,8 +41,12 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 import backends
 import kit
 import matrix
-import mcp_client
 import steps
+
+try:  # written by the helper on F1 and F2 (branch rows-f1-f2); until it is on develop the row fails at its start
+    import mcp_client
+except ImportError:  # pragma: no cover - only while rows-f1-f2 is not merged
+    mcp_client = None  # type: ignore[assignment]
 from kit import Fail, Row, row
 
 STRINGS = kit.REPO / "Localization" / "en.strings"
@@ -306,11 +310,25 @@ def app_row(app: kit.App, status: Optional[str] = None) -> Optional[Dict[str, An
     return None
 
 
+def press(app: kit.App, path: str, patience: float = 30) -> None:
+    """Presses the element at `path`, asked again while the driver answers "no windows" (exit 2): a busy app on a
+    loaded Mac does not answer Accessibility within the driver's 5 s, which says nothing about its windows."""
+    deadline = time.monotonic() + patience
+    while True:
+        result = app.ax("press", f"path={path}", check=False)
+        if result.returncode == 0:
+            return
+        if result.returncode != 2 or time.monotonic() > deadline:
+            raise Fail(f"axdrive press path={path}: {result.stderr.strip()} (pid {app.pid} "
+                       f"{'still running' if app.alive() else 'no longer running'})")
+        time.sleep(1)
+
+
 def press_text(t: Row, app: kit.App, label: str, timeout: float = 30) -> None:
     node = t.wait(f"the button “{label}”", lambda: next(
         (n for n in app.tree() if n["role"] == "AXButton" and plain(n.get("description", "") or n.get("title", "")) == label
          and n.get("enabled", True) is not False), None), timeout)
-    app.press(f"path={node['path']}")
+    press(app, node['path'])
 
 
 def interim_approve(t: Row, app: kit.App, client: Recorded, scope: str) -> None:
@@ -321,12 +339,12 @@ def interim_approve(t: Row, app: kit.App, client: Recorded, scope: str) -> None:
     t.check(bool(code), f"the client's first call was refused as not approved with request {code}")
     open_agents(t, app)
     row_node = t.wait("the request in the Apps card", lambda: app_row(app, "Waiting for you"), 60)
-    app.press(f"path={row_node['path']}")
+    press(app, row_node['path'])
     press_text(t, app, "Review…")
     t.wait("the approval sheet's Allow", lambda: any(plain(n.get("description", "")) == "Allow" for n in app.tree()), 30)
     understand = next((n for n in app.tree() if n["role"] == "AXCheckBox" and "I understand" in n.get("description", "")), None)
     if understand and str(understand.get("value")) == "0":
-        app.press(f"path={understand['path']}")
+        press(app, understand['path'])
     if scope != "Read Only":
         app.in_app_menu("role=AXPopUpButton;exact=Access", scope, "Access menu")
     press_text(t, app, "Allow")
@@ -353,7 +371,7 @@ def ordered(journal: Journal) -> None:
 
 def choose_app(t: Row, app: kit.App) -> str:
     node = t.wait("the approved app in the Apps card", lambda: app_row(app), 30)
-    app.press(f"path={node['path']}")
+    press(app, node['path'])
     t.wait("the app's section with Show Activity…", lambda: any(
         plain(n.get("description", "")) == "Show Activity…" for n in app.tree()), 30)
     return plain(node["description"]).rsplit(", ", 1)[0]
@@ -404,7 +422,7 @@ def sheet_once(t: Row, app: kit.App) -> Tuple[List[Dict[str, str]], List[str]]:
         scrolls = [n for n in inside if n["role"] == "AXScrollArea" and "AXScrollDownByPage" in n.get("actions", [])
                    and paths and paths[0].startswith(n["path"] + "/")]
         if show_more:
-            app.press(f"path={show_more['path']}")
+            press(app, show_more['path'])
             continue
         if scrolls and start < len(found):
             app.ax("action", f"path={max(scrolls, key=lambda n: len(n['path']))['path']}", "AXScrollDownByPage", check=False)
@@ -441,7 +459,7 @@ def close_sheet(t: Row, app: kit.App) -> None:
     done = next((n for n in app.tree() if n["path"].startswith(root) and n["role"] == "AXButton"
                  and plain(n.get("description", "")) == "Done"), None)
     if done:
-        app.press(f"path={done['path']}")
+        press(app, done['path'])
         t.wait("the activity sheet to close", lambda: not sheet_path(app), 15)
 
 
@@ -650,6 +668,8 @@ def writes(t: Row, app: kit.App, client: Recorded, journal: Journal, server: kit
 def f5(t: Row) -> None:
     import rows_d1_d2  # the nio peer helper (NioHost), loaded by the runner already
 
+    if mcp_client is None:
+        raise kit.SetupError("scripts/acceptance/mcp_client.py (branch rows-f1-f2) is not here; F5 needs its SDK client")
     tag = secrets.token_hex(3)
     marks = {name: f"f5{name}{secrets.token_hex(6)}" for name in
              ("bob", "bobsecret", "plain", "secret", "queued", "agent", "readonly")}
