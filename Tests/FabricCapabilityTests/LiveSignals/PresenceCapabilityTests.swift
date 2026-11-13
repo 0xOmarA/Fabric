@@ -13,8 +13,8 @@ import Testing
 struct PresenceCapabilityTests {
     /// Signed in, Alice is online at tuwunel and the profile menu's Show When I'm Online is checked. She chooses it:
     /// tuwunel reports her offline to Bob, and nio's sync applies her offline presence.
-    @Test func presenceChoiceFromTheProfileMenuReachesNioAndTuwunel() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func presenceChoiceFromTheProfileMenuReachesNioAndTuwunel(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -41,8 +41,8 @@ struct PresenceCapabilityTests {
 
     /// Bob is away in nio (`unavailable`): tuwunel reports him so to Alice, and the header of their one-to-one
     /// conversation rings his avatar (away). He comes back online and the ring fills (online).
-    @Test func presenceFromNioShowsOnTheConversationHeader() async throws {
-        try await CapabilityScenario.run { scenario in
+    @Test(arguments: HomeserverKind.allCases) func presenceFromNioShowsOnTheConversationHeader(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")

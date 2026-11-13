@@ -34,7 +34,7 @@ struct RealKillPerStoreSystemTests {
     /// members; nothing of another room and no partial room. Once resumed, the app acquires on the lock's release with
     /// exactly the next generation and no clock advance, and holds each of the six messages exactly once.
     @Test func accountStoreKilledBetweenSegmentsHandsOverWithTheNextGeneration() async throws {
-        try await ProcessRig.with { rig in
+        try await ProcessRig.with(storeSyncs: .declared) { rig in
             // Arrange
             let bob = try await rig.tenant.registerUser(prefix: "bob")
             let alice = try await rig.tenant.registerUser(prefix: "alice")
@@ -86,6 +86,7 @@ struct RealKillPerStoreSystemTests {
             #expect(agent.ownership(of: account.key).compactMap(\.generation) == [first])
             #expect(placed.map(\.event) == messages.map(\.rawValue))
             #expect(placed.map(\.placements) == [1, 1, 1, 1, 1, 1])
+            #expect(rig.launched.map(\.storeSyncs) == rig.launched.map { _ in "declared" })
         }
     }
 }

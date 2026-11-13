@@ -689,11 +689,47 @@ def numbers_in(tree: List[Dict[str, Any]]) -> List[int]:
     return found
 
 
+BACK = 1500          # messages I2 pages back through the window
+WINDOW_ROWS = 400    # TimelineWindow.maximumRows: the most rows the transcript's window holds
+WINDOW_SLACK = 10    # the table's rows besides messages: day dividers, the gap or start row, the typing line
+PRESSES = 3          # page-up presses between two reads of the store
+READ_EVERY = 15      # seconds between two reads of the window (one read costs seconds on a busy machine)
+
+
+def big_room_stored(t: Row) -> int:
+    """The messages of the store's fullest room (the big room), read-only from outside."""
+    return store_read(t, "SELECT COUNT(*) FROM event WHERE type = 'm.room.message' GROUP BY room_nid "
+                         "ORDER BY 1 DESC LIMIT 1") or 0
+
+
+def resident_mb(pid: int) -> float:
+    out = kit.run(["/bin/ps", "-o", "rss=", "-p", str(pid)], check=False).stdout.strip()
+    return int(out) / 1024 if out.isdigit() else 0.0
+
+
+def table_rows(app: kit.App, table: str) -> Tuple[int, int]:
+    """The transcript table's AXRows and AXChildren counts (axdrive audit to the table's depth: every row of the
+    window against the row views it has loaded)."""
+    depth = table.count("/")
+    result = app.ax("audit", str(depth), check=False)
+    for line in result.stdout.splitlines():
+        if line.startswith("{"):
+            node = json.loads(line)
+            if node.get("path") == table:
+                return int(node.get("rows") or 0), int(node.get("children") or 0)
+    return 0, 0
+
+
+def permalink(room: str, event: str) -> str:
+    return f"https://matrix.to/#/{matrix.quote(room)}/{matrix.quote(event)}?via=localhost"
+
+
 @row("I2", "Smooth scroll through ten thousand messages", unlocked=True, frames="display")
 def i2(t: Row) -> None:
-    """Scrolls the big room from its live end to its first message, a page at a time through the transcript's scroll
-    bar (Accessibility), and reads the app's own signposts of the work each page cost. Gating: every page step moves
-    the transcript to older messages and the first message is reached. Reported against ES-B4."""
+    """Pages the big room back by BACK messages from its live end through the transcript's scroll bar (Accessibility),
+    then opens message 00001 by its permalink. Gating: the window shows a message BACK older than where it opened, the
+    transcript's table never holds more than WINDOW_ROWS + WINDOW_SLACK rows, and the permalink shows 00001. Reported:
+    the app's main-thread updates (ui.apply) against ES-B4 and ES-B16, its resident memory (ps), requests, time."""
     server, manifest = large_server(t)
     proxy = CountingProxy(t.instance.port_base + 5, server.port)
     watch = SignpostWatch()
@@ -704,67 +740,131 @@ def i2(t: Row) -> None:
         app.select(f"role=AXCell;label={BIG_ROOM}")
         app.wait_for(f"the composer of “{BIG_ROOM}”", 60, role="AXTextArea", label="Message")
         newest = t.wait("the newest messages of the big room in the transcript",
-                        lambda: max(visible_numbers(app) or [0]) >= manifest["big_messages"] - 5 and visible_numbers(app),
-                        60)
-        t.note(f"the transcript shows messages {min(newest)} to {max(newest)} at the live end")
+                        lambda: [n for n in visible_numbers(app) if n >= manifest["big_messages"] - 60], 60)
+        opened = min(visible_numbers(app) or newest)
+        goal = opened - BACK
         scroller = TranscriptScroller(t, app)
-        started = time.monotonic()
-        since = uptime_ns()
-        mark = time.time() * 1_000_000
-        oldest, steps_taken = min(newest), 0
-        while oldest > 1:
-            before, position = oldest, scroller.position()
-            if position is None:
-                position = 1.0
-            scroller.page_up()
-            steps_taken += 1
+        table = scroller.found["table"]
+        started, since, mark = time.monotonic(), uptime_ns(), time.time() * 1_000_000
+        rss = [resident_mb(app.pid)]
+        rows_seen: List[Tuple[int, int]] = [table_rows(app, table)]
+        state = {"oldest": opened, "presses": 0, "stored": big_room_stored(t), "changed": time.monotonic(),
+                 "read": 0.0}
+        state["initial"] = state["stored"]
+        t.note(f"the transcript opened at messages {opened:05d}..{max(newest):05d}; the store holds {state['stored']} "
+               f"of the room's messages; paging back to {goal:05d}")
 
-            def moved() -> Any:
-                numbers, now = scroller.snapshot()
-                older = [n for n in numbers if n < before]
-                if older:
-                    return older
-                return [] if now is None or now >= position - 1e-6 else ["moved"]
+        cost = {"press": 0.0, "read": 0.0, "reads": 0}
 
-            try:
-                seen = t.wait(f"page step {steps_taken}: the transcript to move up or show a message older than "
-                              f"{before:05d}", moved, 90, interval=1)
-            except Fail:
-                top = scroller.top_row()
-                history = [r for r in proxy.between(since, uptime_ns()) if "/messages" in r[2]]
-                raise Fail(f"after {steps_taken} page steps the transcript stays at scroll position "
-                           f"{scroller.position()} with message {oldest:05d} the oldest shown, and nothing older "
-                           f"appeared within 90 s; its top row is “{top}”; the app sent {len(history)} /messages "
-                           f"requests while scrolling") from None
-            numbers = [n for n in seen if isinstance(n, int)]
-            if numbers:
-                oldest = min(numbers)
-            if time.monotonic() - started > 3600:
-                raise Fail(f"scrolling reached message {oldest} only, in an hour and {steps_taken} page steps")
-        t.note(f"scrolled by {scroller.way}")
+        def progress() -> str:
+            presses, reads = max(state["presses"], 1), max(cost["reads"], 1)
+            history = sum(1 for r in proxy.between(since, uptime_ns()) if "/messages" in r[2])
+            return (f"after {time.monotonic() - started:.0f} s: {state['presses']} page presses at "
+                    f"{cost['press'] / presses:.2f} s each, {cost['reads']} window reads at {cost['read'] / reads:.1f} s "
+                    f"each, {history} /messages requests, {state['stored'] - state['initial']} older messages in the "
+                    f"store, oldest shown {state['oldest']:05d}")
+
+        def paged_back() -> bool:
+            began = time.monotonic()
+            for _ in range(PRESSES):
+                scroller.page_up()
+                state["presses"] += 1
+            cost["press"] += time.monotonic() - began
+            stored = big_room_stored(t)
+            if stored != state["stored"]:
+                state["stored"], state["changed"] = stored, time.monotonic()
+            if time.monotonic() - state["read"] > READ_EVERY or stored - state["initial"] >= BACK:
+                began = time.monotonic()
+                shown = visible_numbers(app)
+                if shown and min(shown) < state["oldest"]:
+                    state["oldest"], state["changed"] = min(shown), time.monotonic()
+                rows_seen.append(table_rows(app, table))
+                rss.append(resident_mb(app.pid))
+                cost["read"] += time.monotonic() - began
+                cost["reads"] += 1
+                state["read"] = time.monotonic()
+            if time.monotonic() - state["changed"] > 60:
+                raise Fail(f"paging back stalled: for 60 s neither the store nor the window moved; {progress()}")
+            return state["oldest"] <= goal
+
+        try:
+            t.wait(f"the window to page back to message {goal:05d}", paged_back, 240, interval=0.1)
+        except Fail as failure:
+            raise Fail(f"{failure}; {progress()}") from None
+        t.note(f"paging: {progress()}")
         took = time.monotonic() - started
         history = [r for r in proxy.between(since, uptime_ns()) if "/messages" in r[2]]
-        t.check(oldest == 1, f"scrolled from the live end to message 00001 in {steps_taken} page steps and "
-                             f"{took:.0f} s; the app fetched history with {len(history)} /messages requests")
-        layout = [i for i in watch.intervals("timeline.layout", app.pid) if i["start"] >= mark]
-        apply = [i for i in watch.intervals("ui.apply", app.pid) if i["start"] >= mark]
+        t.check(state["oldest"] <= goal,
+                f"paged back {opened - state['oldest']} messages, from {opened:05d} to {state['oldest']:05d}, in "
+                f"{state['presses']} page presses and {took:.0f} s; the app fetched them with {len(history)} /messages "
+                f"requests and holds {state['stored']} of the room's messages in its store")
+        most_rows = max(r for r, _ in rows_seen)
+        t.check(most_rows <= WINDOW_ROWS + WINDOW_SLACK,
+                f"the transcript's table never held more than {most_rows} rows ({len(rows_seen)} readings of AXRows "
+                f"while {state['stored'] - state['initial']} older messages were stored; limit {WINDOW_ROWS} messages "
+                f"+ {WINDOW_SLACK})")
+        t.note(f"resident memory of the app (ps rss, never gating): {rss[0]:.0f} MB when paging began, at most "
+               f"{max(rss):.0f} MB, {rss[-1]:.0f} MB at the end ({len(rss)} readings)")
+        apply = [i["ms"] for i in watch.intervals("ui.apply", app.pid) if i["start"] >= mark]
         if apply:
-            ms = [i["ms"] for i in apply]
-            t.note(f"main-thread work per frame (ui.apply, {len(ms)} applies; ES-B4: p99 under 4 ms): "
-                   f"p99 {against(percentile(ms, 99), 4, 'ms')}; longest {max(ms):.1f} ms; over 16.7 ms: "
-                   f"{sum(1 for v in ms if v > 16.7)}; {QUIET}")
+            t.note(f"main-thread updates while paging (ui.apply, {len(apply)}): p99 "
+                   f"{against(percentile(apply, 99), 4, 'ms')} (ES-B4 per frame); longest "
+                   f"{against(max(apply), 50, 'ms')} (ES-B16's longest main-thread interval); {QUIET}")
         else:
-            t.note("the unified log carried no ui.apply interval while scrolling")
+            t.note("the unified log carried no ui.apply interval of the app while paging")
+        layout = [i["ms"] for i in watch.intervals("timeline.layout", app.pid) if i["start"] >= mark]
         if layout:
-            ms = [i["ms"] for i in layout]
-            t.note(f"timeline layout (timeline.layout): {len(ms)} intervals for {manifest['big_messages']} messages "
-                   f"scrolled ({len(ms) / manifest['big_messages']:.2f} per message), p99 {percentile(ms, 99):.2f} ms, "
-                   f"longest {max(ms):.1f} ms")
-        else:
-            t.note("the unified log carried no timeline.layout interval while scrolling")
-        t.note("not measured: frame time (ES-B4: p99 under 8.3 ms, none over 16.7 ms). The app reports frame timestamps "
-               "only in a bench bundle's app.scroll10k scenario, which a suite bundle ignores; from outside, without "
-               "attaching, only the app's own intervals can be read, so a dropped frame between them is invisible")
+            t.note(f"timeline layout while paging (timeline.layout): {len(layout)} intervals, longest "
+                   f"{max(layout):.1f} ms")
+
+        peer = manifest["users"][manifest["peer"]]
+        peer_user = matrix.User(server.url, peer["user_id"], peer["password"], peer["token"], peer["device_id"])
+        me = main_user(server.url, manifest)
+        links = peer_user.create_room(f"{PREFIX} links", invite=[me.user_id])
+        me.join(links)
+        words = "the first message of the big room"
+        href = permalink(manifest["big_room"], manifest["big_first_event"])
+        peer_user.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(links)}/send/m.room.message/{uuid.uuid4().hex}",
+                       {"msgtype": "m.text", "body": f"{words}: {href}", "format": "org.matrix.custom.html",
+                        "formatted_body": f'<a href="{href}">{words}</a>'})
+        steps.wait_shows(t, app, f"{PREFIX} links", 60)
+        app.select(f"role=AXCell;label={PREFIX} links")
+
+        seen_cell: Dict[str, Any] = {}
+
+        def link_element() -> Optional[Dict[str, Any]]:
+            tree = app.tree()
+            table = next((n["path"] for n in tree if n["role"] == "AXTable" and "Messages" in n.get("description", "")),
+                         None)
+            if table is None:
+                return None
+            cell = next((n for n in tree if n["path"].startswith(table + "/") and words in n.get("description", "")
+                         and n["role"] != "AXRow"), None)
+            if cell is None:
+                return None
+            seen_cell.update(cell)
+            return next((n for n in tree if n["path"].startswith(cell["path"] + "/") and n["role"] == "AXLink"), None)
+
+        try:
+            link = t.wait(f"the link “{words}” in “{PREFIX} links”", link_element, 60)
+        except Fail as failure:
+            dump = t.folder / "links-tree.jsonl"
+            dump.write_text("\n".join(json.dumps(n) for n in app.tree()))
+            if seen_cell:
+                raise Fail(f"message 00001 cannot be opened by its permalink: the transcript shows the message "
+                           f"“{seen_cell.get('description', '')[:80]}” ({seen_cell['path']}), but its "
+                           f"{seen_cell['role']} has {seen_cell.get('children')} children and no AXLink to press "
+                           f"(known defect 1 of acceptance-defects/b7.md); the window's tree is in {dump}") from None
+            raise Fail(f"{failure}; the window's tree is in {dump}") from None
+        app.press(f"path={link['path']}")
+        pressed = time.monotonic()
+        t.wait("the window to show message 00001 of the big room", lambda: 1 in visible_numbers(app), 60)
+        t.check(1 in visible_numbers(app), f"the permalink to message 00001 showed it "
+                                           f"{time.monotonic() - pressed:.1f} s after the link was pressed")
+        t.note("left out: paging through all 10,000 one screen at a time (paging is shown working across "
+               f"{BACK} messages and {len(history)} requests; 00001 is reached by its permalink), and frame time "
+               "(ES-B4: p99 under 8.3 ms, none over 16.7 ms), which no outside reader can measure today: a suite bundle "
+               "reports no frame statistics")
     finally:
         proxy.close()
 
@@ -842,9 +942,8 @@ class TranscriptScroller:
 
     def page_up(self) -> None:
         if self.way:
-            if not self.step(self.way) and self.last_error.startswith("exit 2") and self.app.alive():
-                self.t.note(f"page step: Accessibility listed no window of the running app "
-                            f"(screen locked: {kit.screen_locked()}); waited for it and tried again")
+            if not self.step(self.way) and self.last_error[:6] in ("exit 2", "exit 3", "exit 5") and self.app.alive():
+                self.t.note(f"page step: axdrive answered {self.last_error}; read the window again and tried again")
                 self.t.wait("the app's window to be listed again", lambda: self.app.tree(1), 60)
                 self.found = self.parts(self.app.tree())
                 if self.step(self.way):

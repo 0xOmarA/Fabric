@@ -259,15 +259,14 @@ struct AccountUIScopeCompositionTests {
         #expect(refused.2 == 1)
     }
 
-    /// The quit alert names both accounts, whose notifications would stop; the second account leaving while it shows
+    /// The quit alert names both accounts, whose notifications would stop (the background item needs approval); the
+    /// second account leaving while it shows
     /// takes it down, and it is asked again naming only the first, whose answer decides.
     @Test func theQuitAlertIsAskedAgainWhenAnAccountItNamesLeaves() async throws {
         // Arrange
         let open = try await WindowAccountSwitchTests.launch()
         let window = open.window
-        let board = try #require(open.composition.process?.environment.board)
-        await board.report(.problem(.sessionEnded), from: .session, account: open.account.key)
-        await board.report(.problem(.sessionEnded), from: .session, account: AppScene.secondAccount)
+        try #require(open.composition.agentStatus).record(.needsApproval)
         let asking = open.scene.begin("test.confirmQuit") { await open.composition.confirmQuit() }
         await open.scene.settle { window.quitSheet != nil }
         let first = try #require(window.quitSheet)
@@ -296,9 +295,7 @@ struct AccountUIScopeCompositionTests {
         // Arrange
         let open = try await WindowAccountSwitchTests.launch()
         let window = open.window
-        let board = try #require(open.composition.process?.environment.board)
-        await board.report(.problem(.sessionEnded), from: .session, account: open.account.key)
-        await board.report(.problem(.sessionEnded), from: .session, account: AppScene.secondAccount)
+        try #require(open.composition.agentStatus).record(.needsApproval)
         let gate = HeldGate()
         open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
         open.composition.quitPrepared = {

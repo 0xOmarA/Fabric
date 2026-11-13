@@ -1,4 +1,5 @@
 import FabricCore
+import FabricSQLite
 import FabricSearch
 import FabricStore
 import Foundation
@@ -27,8 +28,12 @@ enum SearchTableSurgery {
                 rootPage: try snapshot.query(LeafRootPageQuery.of(table), NoBindings()).first ?? 0,
                 pageSize: try snapshot.query(LeafPageSizeQuery.pageSize, NoBindings()).first ?? 0)
         }.value
-        _ = try await WALCheckpointer(store: location, profile: .host).truncate()
         let file = location.paths.store
+        // No process owns the closed store, so the surgery checkpoints it on a connection of its own: the store's
+        // checkpointers write only under an owner's lease.
+        let surgeon = try SQLiteConnection(path: file.path(percentEncoded: false), mode: .existingOnly)
+        try surgeon.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        surgeon.close()
         var bytes = [UInt8](try Data(contentsOf: file))
         guard let position = layout.position(in: bytes) else {
             throw SearchTableSurgeryError.leafNotFound(table, length: layout.block.count, occurrences: bytes.ranges(of: layout.block).count, rootPage: layout.rootPage)

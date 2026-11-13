@@ -2,15 +2,19 @@ internal import AppKit
 internal import FabricAccount
 internal import FabricCore
 internal import FabricNotify
+package import FabricPlatform
 internal import FabricRuntime
 internal import FabricStore
 internal import FabricUI
 internal import os
 
-/// PN's quit sheet (PN 1.10.4, ES 1.8.11): before the app quits, every account whose notifications would stop or
-/// worsen once Fabric is closed (`EffectiveNotificationState.isWorseAfterQuit`) is named with its reason; the user
-/// fixes the most important reason instead of quitting, or quits anyway, silencing the reasons ticked "Don't ask
-/// again". Nothing is asked while the runtime does not run, or when no account has a reason the user has not silenced.
+/// PN's quit sheet (PN 1.10.4, ES 1.8.11): before the app quits, every account whose notifications arrive while Fabric
+/// is open and would stop once it is closed (`QuitConcern.problem`: `onlyWhileOpen`, with the registrar's finding) is
+/// named with its reason; the user fixes the most important reason instead of quitting, or quits anyway, silencing the
+/// reasons ticked "Don't ask again". Nothing is asked while the runtime does not run, when the system ends the session
+/// (log out, restart, shut down: `QuitRequest.sessionEnds`), or when no account has a reason the user has not silenced.
+/// An account that gets no notifications even while Fabric is open (no permission to notify, a session that ended)
+/// loses nothing by quitting and is not named; nor is the agent while the registrar is still starting or checking it.
 ///
 /// The alert names accounts and its fix acts for them, so it is registered with the UI scope of every account it names:
 /// when one of them leaves while it shows, it is taken down and asked again about the accounts that remain (or not at
@@ -18,8 +22,14 @@ internal import os
 /// is live), and an account that left while the alert was being prepared (between the registry's read and the alert)
 /// has a dead scope, which refuses the alert before it shows: it is prepared again about the accounts that remain.
 extension AppComposition {
-    /// Asks whether to quit, when quitting would leave an account's notifications worse; returns how to go on.
-    package func confirmQuit() async -> QuitConfirmation {
+    /// Asks whether to quit, when quitting would leave an account's notifications worse; returns how to go on. The end
+    /// of the session (`request` is `sessionEnds`: log out, restart, shut down) is never asked about: nobody could answer
+    /// in time, and a sheet would hold the session's end up.
+    package func confirmQuit(_ request: TerminationRequest = .quitFabric) async -> QuitConfirmation {
+        guard case .quitFabric = request else {
+            Log.platform.notice("the session ends; the app quits without asking")
+            return .quit
+        }
         guard case .running = phase, let process, let window, let agentStatus, let bannerActions else {
             return .quit
         }
@@ -63,7 +73,8 @@ extension AppComposition {
             guard case .read(let snapshot) = await facts.snapshot() else {
                 continue
             }
-            concerns.append(QuitConcern(account: account.key, name: account.userId.rawValue, state: snapshot.effective))
+            let registration: RegistrationProgress = snapshot.agent == .waitingForHelper ? .inProgress : .settled
+            concerns.append(QuitConcern(account: account.key, name: account.userId.rawValue, state: snapshot.effective, registration: registration))
         }
         return concerns
     }
