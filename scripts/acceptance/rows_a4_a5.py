@@ -216,10 +216,15 @@ REFRESH_REFUSED = {
 }
 
 
-def refresh_refused(server: kit.Server) -> Optional[str]:
-    """The server's log line refusing the app's refresh token, once there is one."""
+def refusals(server: kit.Server) -> List[str]:
+    """The server's log lines refusing the app's refresh token, oldest first."""
     pattern = REFRESH_REFUSED["synapse" if isinstance(server, kit.SynapseServer) else "tuwunel"]
-    return next((line for line in server.log_text().splitlines() if pattern.search(line)), None)
+    return [line for line in server.log_text().splitlines() if pattern.search(line)]
+
+
+def refresh_refused(server: kit.Server) -> Optional[str]:
+    """The server's first log line refusing the app's refresh token, once there is one."""
+    return next(iter(refusals(server)), None)
 
 
 # MARK: A4
@@ -326,8 +331,14 @@ def a5(t: Row) -> None:
     store = t.root / "accounts" / account / "store.sqlite"
     inode = store.stat().st_ino
     refused = t.wait("the server to refuse the app's expired refresh token", lambda: refresh_refused(server), 120)
-    t.note(f"the server refused the app's refresh token: {refused.strip()[-160:]}")
+    t.note(f"the server refused the app's refresh token: {refused.strip()[:23]} … {refused.strip()[-100:]}")
     app.wait_for("the soft logout banner", 60, label="Your session ended")
+    # Nothing loops: once the session ended, the app stops offering the refused refresh token.
+    shown, settled = len(refusals(server)), time.monotonic()
+    t.wait("30 s after the banner", lambda: time.monotonic() - settled > 30, 40, interval=5)
+    again = len(refusals(server)) - shown
+    t.check(again == 0, f"no loop: in the 30 s after “Your session ended” the server refused a refresh {again} more "
+                        f"time(s) ({shown} before the banner)")
     t.check(store.exists() and store.stat().st_ino == inode and keychain_services(t, account)
             and device in [d["device_id"] for d in bob.devices()],
             f"soft logout: the window shows “Your session ended…”; the account's store (same file) and its keychain "
