@@ -30,6 +30,8 @@ struct AcceptanceSignalGuardTests {
         "test_a_recorded_process_running_something_outside_signals_nothing",
         "test_a_recorded_synapse_of_the_folder_stops",
         "test_a_synapse_of_the_folder_left_running_is_a_stray",
+        "test_a_target_ending_without_a_path_is_waited_for_and_never_signalled",
+        "test_a_target_running_without_a_path_is_refused",
         "test_adopt_takes_only_an_app_process_of_the_rows_bundle",
         "test_alive_never_checks_a_broadcast",
         "test_an_app_record_of_minus_one_driven_in_app_signals_nothing",

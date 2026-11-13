@@ -853,9 +853,25 @@ case "menu":
     }
     let application = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(application, 5)
-    guard var current = attribute(application, kAXMenuBarAttribute).map({ $0 as! AXUIElement }) else {
-        fail(3, "no menu bar")
+    // The menu bar is out of reach for moments a person waits through: right after a sheet closes the copy answers
+    // kAXErrorAPIDisabled for up to about 2 s (measured after the first-run pages, 2026-11-13), and a busy app misses
+    // the messaging timeout (kAXErrorCannotComplete). Ask again for up to 5 s, and report a busy app (status 5, which
+    // the runner asks again) rather than "no menu bar".
+    let transient: Set<AXError> = [.cannotComplete, .notImplemented, .apiDisabled]
+    var bar: CFTypeRef?
+    var answer = AXError.cannotComplete
+    for attempt in 0..<10 {
+        answer = AXUIElementCopyAttributeValue(application, kAXMenuBarAttribute as CFString, &bar)
+        guard transient.contains(answer), attempt < 9 else { break }
+        usleep(500_000)
     }
+    if transient.contains(answer) {
+        fail(5, "the app's menu bar stayed out of reach of Accessibility for 5 s (AXError \(answer.rawValue)); not a missing menu bar")
+    }
+    guard answer == .success, let found = bar else {
+        fail(3, "no menu bar (AXError \(answer.rawValue))")
+    }
+    var current = found as! AXUIElement
     for title in arguments[2].split(separator: "/").map(String.init) {
         var level = children(current)
         if level.count == 1, text(level[0], kAXRoleAttribute) == "AXMenu" {
