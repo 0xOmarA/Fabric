@@ -37,12 +37,23 @@ def history_readable(user: matrix.User, room: str) -> bool:
         raise
 
 
-def listed(app: App, name: str) -> List[Dict[str, Any]]:
-    """The room list's cells (inside the table “Rooms”, not the transcript's) whose label holds `name`."""
+def plain(text: Optional[str]) -> str:
+    """`text` without the invisible direction marks the app wraps names and numbers in."""
+    return (text or "").replace("\u2068", "").replace("\u2069", "")
+
+
+def cells(app: App, table: str) -> List[Dict[str, Any]]:
+    """The cells of the window's table described as `table` (“Rooms” for the room list, “Messages” for the transcript),
+    each with its label as `text`, direction marks removed."""
     tree = app.tree()
-    tables = [n["path"] + "/" for n in tree if n["role"] == "AXTable" and n.get("description") == "Rooms"]
-    return [n for n in tree if n["role"] == "AXCell" and any(n["path"].startswith(t) for t in tables)
-            and name in " ".join(n.get(k) or "" for k in ("title", "description", "value"))]
+    tables = [n["path"] + "/" for n in tree if n["role"] == "AXTable" and n.get("description") == table]
+    return [dict(n, text=plain(" ".join(n.get(k) or "" for k in ("title", "description", "value")))) for n in tree
+            if n["role"] == "AXCell" and any(n["path"].startswith(t) for t in tables)]
+
+
+def listed(app: App, name: str) -> List[Dict[str, Any]]:
+    """The room list's cells whose label holds `name`."""
+    return [n for n in cells(app, "Rooms") if name in n["text"]]
 
 
 def create_public_room(owner: matrix.User, name: str) -> str:
@@ -61,7 +72,7 @@ def controls(app: App, words: List[str]) -> List[str]:
     for node in app.tree():
         if node["role"] not in ("AXButton", "AXLink", "AXMenuItem", "AXMenuButton", "AXPopUpButton"):
             continue
-        text = " ".join(node.get(k) or "" for k in ("title", "description", "value"))
+        text = plain(" ".join(node.get(k) or "" for k in ("title", "description", "value")))
         if any(word.lower() in text.lower() for word in words):
             found.append(f"{node['role']} “{text.strip()}”")
     return found
@@ -194,8 +205,11 @@ def b13(t: Row) -> None:
             f"the new room's creation event names the old room {old_room} as its predecessor (version "
             f"{create['content'].get('room_version')})")
     t.check(alice.user_id not in bob.joined_members(new_room), "alice is not yet a member of the new room")
-    took = steps.wait_shows(t, app, "replaced this room with a new one", timeout=30)
-    t.note(f"the open old room shows “… replaced this room with a new one” {took:.1f} s after the upgrade")
+    upgraded = time.monotonic()
+    line = t.wait("the old room's transcript to show the replacement",
+                  lambda: next((n["text"] for n in cells(app, "Messages") if "replaced this room with a new one" in n["text"]),
+                               None), 30)
+    t.note(f"the open old room's transcript shows “{line}” {time.monotonic() - upgraded:.1f} s after the upgrade")
 
     # The old room no longer takes a message from the app (the upgrade raised its sending level above alice's).
     late = f"after the upgrade {secrets.token_hex(3)}"
@@ -203,10 +217,9 @@ def b13(t: Row) -> None:
     if composer:
         app.set("role=AXTextArea;label=Message", late)
         app.press("role=AXButton;exact=Send")
-        marked = t.wait("the app to mark the message as not delivered",
-                        lambda: next((n["description"] for n in app.tree() if n["role"] == "AXCell"
-                                      and late in (n.get("description") or "")
-                                      and "not delivered" in n["description"]), None), 45)
+        marked = t.wait("the transcript to mark the message as not delivered",
+                        lambda: next((n["text"] for n in cells(app, "Messages")
+                                      if late in n["text"] and "not delivered" in n["text"]), None), 45)
         t.note(f"the old room still has a composer; the message sent there shows in the transcript as “{marked}”")
     else:
         t.note("the old room shows no composer after the upgrade")
