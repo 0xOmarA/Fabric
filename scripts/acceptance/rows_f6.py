@@ -40,6 +40,7 @@ import threading
 import time
 import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from datetime import datetime, timedelta
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 import kit
@@ -323,6 +324,24 @@ def agent_owns(t: Row) -> Optional[int]:
     return agent if agent and owner_is(t, agent) else None
 
 
+def wait_owner(t: Row, what: str, owner: Callable[[], Optional[int]], pids: Callable[[], List[int]],
+               timeout: float = 60) -> int:
+    """`t.wait` for a new owner; failing, the evidence: the store's writers, the agent job, and the ownership, launch and
+    agent-access log lines of the processes involved (by pid; the log names every test copy by one path)."""
+    since = datetime.now()
+    try:
+        return t.wait(what, owner, timeout)
+    except Fail as failure:
+        involved = sorted({p for p in pids() + [t.agent_pid() or 0] if p})
+        lines = []
+        if involved:
+            entries = t.log(" OR ".join(f"processID == {p}" for p in involved), since=since - timedelta(seconds=5))
+            lines = [f"{e.get('timestamp', '')[11:23]} {e.get('processID')} {e.get('category')}: {e['eventMessage'][:150]}"
+                     for e in entries if e.get("category") in ("ownership", "launch", "agentAccess")]
+        raise Fail(f"{failure}; the store's writers now {t.store_writers()}, agent job pid {t.agent_pid()}, processes "
+                   f"{involved}; their ownership and launch log: {' | '.join(lines[-30:]) or 'nothing'}") from None
+
+
 def kill_app(t: Row, app: kit.App) -> None:
     """The row's kill of its own app (kill -9): only a process the row launched that still runs the row's bundle, through
     the runner's one guarded signal call."""
@@ -446,18 +465,36 @@ class Agent:
                 arguments["after"] = self.cursor
             skip_cursor = False
             result = self.call(step, "wait_for_events", arguments)
-            if result.get("is_error"):
-                raise Fail(f"{step}: wait_for_events failed: {short(error_of(result))}")
-            data = structured(result)
-            self.cursor = data.get("cursor") or self.cursor
-            batch = data.get("events", [])
-            for event in batch:
-                event["_step"] = step
-            self.events += batch
+            data, batch = self.take(step, result)
             came += len(batch)
             if data.get("outcome") != "more_available":
                 return came
         return came
+
+    def take(self, step: str, result: Dict[str, Any]) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
+        """Keeps the events and the cursor of one `wait_for_events` answer."""
+        if result.get("is_error"):
+            raise Fail(f"{step}: wait_for_events failed: {short(error_of(result))}")
+        data = structured(result)
+        self.cursor = data.get("cursor") or self.cursor
+        batch = data.get("events", [])
+        for event in batch:
+            event["_step"] = step
+        self.events += batch
+        return data, batch
+
+    def begin_wait(self, step: str) -> str:
+        """Starts a long `wait_for_events` from the current cursor and returns once the SDK wrote it, the call open."""
+        handle = f"wait-{len(self.calls)}"
+        self.client.command("begin_call", {"handle": handle, "name": "wait_for_events", "arguments": {
+            "after": self.cursor, "timeout_seconds": 20, "max_events": 100, "conversations": [self.room]}})
+        return handle
+
+    def finish_wait(self, step: str, handle: str) -> int:
+        result = self.client.command("await_call", {"handle": handle}, timeout=120)
+        self.calls.append((step, "wait_for_events", result))
+        self.refuse_unapproved(step, "wait_for_events", result)
+        return len(self.take(step, result)[1])
 
     def start_events(self) -> None:
         """The first wait (no cursor: from now), which hands out the cursor every later wait chains."""
@@ -579,6 +616,23 @@ def access_requests(t: Row) -> Optional[int]:
     return None
 
 
+def raise_to_send(t: Row, app: kit.App, mcp_client: Any) -> None:
+    """Raises the approved app from Read Only to Read and Send in its own section of Settings › Agents: its row, then
+    the section's Access pop-up through the in-app menu step ("Access menu"), addressed by role and label (the shared
+    `set_scope` passes the outside driver's path, which the in-app tree does not know)."""
+    mcp_client.open_agents(t, app)
+    status = mcp_client.STATUS
+    found = t.wait(f"a row “…, {status['Read Only']}”", lambda: next(
+        (n for n in mcp_client.app_rows(app) if mcp_client._label(n).endswith(", " + status["Read Only"])), None), 30, 1.0)
+    app.press(f"path={found['path']}")
+    app.wait_for("the Access pop-up of the app's section", 20, role="AXPopUpButton", label="Access")
+    app.in_app_menu("role=AXPopUpButton;label=Access", "Read and Send", "Access menu")
+    name = mcp_client._label(found).rsplit(", ", 1)[0]
+    t.wait(f"the row to read “{name}, {status['Read and Send']}”", lambda: any(
+        mcp_client._label(n) == f"{name}, {status['Read and Send']}" for n in mcp_client.app_rows(app)), 30, 1.0)
+    t.note(f"Settings › Agents: “{name}” raised from Read Only to Read and Send in its own section")
+
+
 # MARK: The row
 
 
@@ -586,6 +640,8 @@ def access_requests(t: Row) -> Optional[int]:
 def f6(t: Row) -> None:
     import mcp_client  # the F1/F2 helper's shared client; imported here so the other rows load without it
 
+    # F6_SCOPE=read: approve at Read Only and check everything but the sends; such a run always ends failed.
+    sending = os.environ.get("F6_SCOPE", "send") != "read"
     breaking = os.environ.get("F6_BREAK", "")
     if breaking not in BREAKS:
         raise kit.SetupError(f"F6_BREAK must be one of {BREAKS}, not {breaking!r}")
@@ -604,9 +660,16 @@ def f6(t: Row) -> None:
     t.wait("the app to hold the account store", lambda: owner_is(t, app.pid), 60)
     apps: Dict[int, str] = {app.pid: "app 1"}
 
+    mcp_client.agent_settled(t, app)
     client = mcp_client.connect(t, app)
     client.initialize()
-    mcp_client.approve(t, app, client, "Read and Send")
+    # Approved at Read Only, then raised in the app's own section: the sheet's Access pop-up cannot be picked yet
+    # (agent-access-rows.txt, F3 3).
+    mcp_client.approve(t, app, client, "Read Only")
+    if sending:
+        raise_to_send(t, app, mcp_client)
+    else:
+        t.note("F6_SCOPE=read: approved at Read Only; no send is made, so this run is never the record")
     requests_at_approval = access_requests(t)
     sampler = Sampler(t)
     first_client = client.process.pid
@@ -622,17 +685,23 @@ def f6(t: Row) -> None:
         owners.append(role)
         latest = t.wait(f"{name}: the second user's stream to have sent", stream.latest, 30)
         t.note(f"{name}: {me.read(name, [latest])}")
-        report = me.send(name, f"F6 {name} send")
-        t.note(f"{name}: send_message ended {short(report, 200)}")
+        if sending:
+            report = me.send(name, f"F6 {name} send")
+            t.note(f"{name}: send_message ended {short(report, 200)}")
         me.poll(name)
 
     def handover(name: str, text: str, change: Callable[[], int], role: str) -> int:
         """Starts a send, changes the owner while it is in flight, waits until `role` owns; returns the new owner."""
         me.poll(f"before {name}")
-        me.begin_send(f"before {name}", text)
+        if sending:
+            me.begin_send(f"before {name}", text)
+        waiting = me.begin_wait(f"across {name}")
         pid = change()
-        report = me.finish_send(text)
-        t.note(f"{name}: the send started just before it ended {short(report, 200)}")
+        came = me.finish_wait(f"across {name}", waiting)
+        t.note(f"{name}: the wait_for_events started just before it answered {came} events")
+        if sending:
+            report = me.finish_send(text)
+            t.note(f"{name}: the send started just before it ended {short(report, 200)}")
         return pid
 
     # 1. The app owns.
@@ -644,7 +713,7 @@ def f6(t: Row) -> None:
 
     def quit_app() -> int:
         app.quit(timeout=60)
-        return t.wait("the agent to hold the store after the quit", lambda: agent_owns(t), 60)
+        return wait_owner(t, "the agent to hold the store after the quit", lambda: agent_owns(t), lambda: [app.pid])
 
     agent1 = handover("the quit", "F6 just before the quit", quit_app, "agent")
     if breaking == "gap":
@@ -660,8 +729,8 @@ def f6(t: Row) -> None:
     def open_app() -> int:
         second["app"] = t.launch()
         apps[second["app"].pid] = "app 2"
-        return t.wait("the relaunched app to hold the store", lambda: second["app"].pid if owner_is(
-            t, second["app"].pid) else None, 60)
+        return wait_owner(t, "the relaunched app to hold the store", lambda: second["app"].pid if owner_is(
+            t, second["app"].pid) else None, lambda: [second["app"].pid])
 
     handover("the launch", "F6 just before the launch", open_app, "app")
     if breaking == "reconnect":
@@ -675,7 +744,8 @@ def f6(t: Row) -> None:
     # 4. app -> agent by the row's kill of the app.
     def kill() -> int:
         kill_app(t, second["app"])
-        return t.wait("the agent to hold the store after the kill", lambda: agent_owns(t), 60)
+        return wait_owner(t, "the agent to hold the store after the kill", lambda: agent_owns(t),
+                          lambda: [second["app"].pid])
 
     agent2 = handover("the kill", "F6 just before the kill", kill, "agent")
     phase("app killed", agent2, "agent")
@@ -686,8 +756,8 @@ def f6(t: Row) -> None:
     def reopen() -> int:
         third["app"] = t.launch()
         apps[third["app"].pid] = "app 3"
-        return t.wait("the app launched after the kill to hold the store", lambda: third["app"].pid if owner_is(
-            t, third["app"].pid) else None, 60)
+        return wait_owner(t, "the app launched after the kill to hold the store", lambda: third["app"].pid if owner_is(
+            t, third["app"].pid) else None, lambda: [third["app"].pid])
 
     handover("the launch after the kill", "F6 just before the launch after the kill", reopen, "app")
     phase("app reopened after the kill", third["app"].pid, "app")
@@ -787,3 +857,6 @@ def f6(t: Row) -> None:
             f"no new approval request after the approval (access_request rows {requests_at_approval} -> {requests_now}); "
             f"{len(me.calls)} calls, none answered client_not_approved")
     t.note(f"the row took {time.monotonic() - started:.0f} s")
+    if not sending:
+        raise Fail("every check above held at Read Only (F6_SCOPE=read), but no send was made: the client could not be "
+                   "raised to Read and Send through the window (f6.md 1), so this run is not the record")
