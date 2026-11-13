@@ -3,7 +3,7 @@
 # test code (a missing `try`, a switch missing a case) in minutes instead of a whole test build.
 #
 # Usage: scripts/typecheck-tests.sh [--scratch-path DIR] [--only T1,T2] [--slots N] [--no-build]
-#                                   [--sources TARGET=FOLDER]...
+#                                   [--sources TARGET=FOLDER]... [--flags-from-library]
 #   scripts/typecheck-tests.sh --scratch-path .build/b
 #   scripts/typecheck-tests.sh --scratch-path .build/b --only FabricStoreTests,FabricSyncTests
 #
@@ -11,9 +11,16 @@
 # generators, then `swift build`, which builds every library and program of the package and none of the tests), and
 # builds one small test target that reaches every C module of the package (chosen from the package description), so
 # the folder's newest build description holds a test target's compile task planned from the current Package.swift.
+# It also builds each test target that imports a program target (FabricBenchTests, FabricTestDriverTests): a program's
+# module exists only in its testable form, which SwiftPM compiles only for a test target that imports it, so
+# `swift build`, or `swift build --target FabricBench`, leaves no FabricBench module to type-check against. Those test
+# targets are small and are compiled and linked whole. Nothing has to be built in the folder beforehand.
 # Then scripts/lib/typecheck-tests.py takes the driver arguments of that compile task from the description, drops
 # every output, and runs `swiftc -typecheck` for each test target over the sources `swift package describe` lists for
-# it, against the modules the build made. A target of 40 files or more is split into parallel batches of the
+# it, against the modules the build made. SwiftPM keeps only its last four build descriptions; when none of them holds
+# a test target's compile task (after `scripts/test.sh unit`, with --no-build), the flags are a library's compile task
+# completed with every C module map, C include folder and framework folder of its description (see the Python file);
+# --flags-from-library takes those even when a test target's task is kept. The pass prints whose flags it took. A target of 40 files or more is split into parallel batches of the
 # compiler's batch mode (3 below 150 files, 8 from 150); the targets run largest first within a budget of N compiler
 # processes (--slots, default twice FABRIC_BUILD_JOBS, the compilers the machine limiter gives one build job, else 12).
 # The whole pass is about 455 processor-seconds (2026-11-13); at a load average of 140 it took 524 s with 6 processes
@@ -47,6 +54,7 @@ JOBS="${FABRIC_BUILD_JOBS:-6}"
 [[ "$JOBS" =~ ^[1-9][0-9]*$ ]] || JOBS=6
 SLOTS=$((JOBS * 2))
 SOURCES=()
+FROM_LIBRARY=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --scratch-path) [[ $# -ge 2 ]] || fail "--scratch-path needs a folder"; SCRATCH_PATH="$2"; shift 2 ;;
@@ -55,6 +63,7 @@ while [[ $# -gt 0 ]]; do
         --slots) [[ $# -ge 2 && "$2" =~ ^[1-9][0-9]*$ ]] || fail "--slots needs a positive number"; SLOTS="$2"; shift 2 ;;
         --sources) [[ $# -ge 2 && "$2" == *=* ]] || fail "--sources needs TARGET=FOLDER"; SOURCES+=(--sources "$2"); shift 2 ;;
         --no-build) BUILD=0; shift ;;
+        --flags-from-library) FROM_LIBRARY=(--flags-from-library); shift ;;
         *) fail "unknown argument $1" ;;
     esac
 done
@@ -94,16 +103,22 @@ def reach(name, seen):
             reach(dependency, seen)
     return seen
 tests = [t for t in targets.values() if t["type"] == "test" and c_modules <= reach(t["name"], set())]
-print(min(tests, key=lambda t: len(t["sources"]))["name"] if tests else "")
+programs = {n for n, t in targets.items() if t["type"] == "executable"}
+importing = sorted(n for n, t in targets.items() if t["type"] == "test" and programs & set(t.get("target_dependencies", [])))
+print(" ".join([min(tests, key=lambda t: len(t["sources"]))["name"]] + importing) if tests else "")
 PY
 )" || fail "cannot read the package description"
     [[ -n "$probe" ]] || fail "no test target reaches every C module of the package"
     swift build "${SWIFT_FLAGS[@]}" || fail "swift build failed"
-    swift build "${SWIFT_FLAGS[@]}" --target "$probe" || fail "swift build --target $probe failed"
+    # The test targets that import a program, then the probe last, so its description is the newest.
+    read -r -a probes <<<"$probe"
+    for target in "${probes[@]:1}" "${probes[0]}"; do
+        swift build "${SWIFT_FLAGS[@]}" --target "$target" || fail "swift build --target $target failed"
+    done
     echo "typecheck-tests: generators and libraries up to date in $SECONDS s"
 fi
 
 ARGS=(--scratch-path "$SCRATCH_PATH" --slots "$SLOTS" --working-directory "$REPO_ROOT")
 [[ -n "$ONLY" ]] && ARGS+=(--only "$ONLY")
 /usr/bin/python3 -I "$SCRIPT_DIR/lib/typecheck-tests.py" "${ARGS[@]}" ${DESCRIBE[@]+"${DESCRIBE[@]}"} \
-    ${SOURCES[@]+"${SOURCES[@]}"}
+    ${SOURCES[@]+"${SOURCES[@]}"} ${FROM_LIBRARY[@]+"${FROM_LIBRARY[@]}"}
