@@ -327,6 +327,40 @@ struct HealthCompositionTests {
         #expect(decision == .stay)
     }
 
+    /// Quit over a sheet that holds work asks once, in the app's confirm dialog over that sheet: "Quit Fabric?", what is
+    /// lost in the form's own words for New Room, the general sentence naming a sheet the window does not know, and Quit
+    /// destructive, so only a click quits. Quit answers quit and Cancel answers stay.
+    @Test func quitOverASheetAsksInTheSheetsOwnWords() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let window = open.window
+        await open.scene.settled { window.perform(.newRoom) }
+        let form = try #require(window.form?.window)
+        let unknown = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 100), styleMask: [.titled], backing: .buffered, defer: true)
+        unknown.title = "Add Contact"
+        var answers: [Bool] = []
+
+        // Act
+        open.scene.prompts.confirmation = .confirmed
+        open.composition.askToQuit(over: form) { answers.append($0) }
+        open.scene.prompts.confirmation = .cancelled
+        open.composition.askToQuit(over: unknown) { answers.append($0) }
+        let asked = open.scene.prompts.confirmations
+        await open.close()
+
+        // Assert
+        #expect(
+            asked == [
+                FabricAppRole.Confirmation(
+                    message: "Quit Fabric?", detail: "The room you were setting up has not been created. If you quit, it is lost.",
+                    confirmTitle: "Quit", destructive: true),
+                FabricAppRole.Confirmation(
+                    message: "Quit Fabric?", detail: "\u{201C}Add Contact\u{201D} is still open. If you quit, what you entered there is lost.",
+                    confirmTitle: "Quit", destructive: true),
+            ])
+        #expect(answers == [true, false])
+    }
+
     /// With every account's notifications on, quitting asks nothing.
     @Test func quitWithHealthyNotificationsAsksNothing() async throws {
         // Arrange

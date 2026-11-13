@@ -18911,6 +18911,7 @@ the form that failed), `channel-management/021` (cards in a details sheet).
 | A link or a result that cannot be opened at its event | alert [S8.6] | "No Messages" |
 | A question that needs a card with several facts, a form, progress, an authentication stage or several outcomes | sheet [C67] (3.30.3) | the join-link sheets, Report Message, the departure consents, Contact Server Support, Jump to Date |
 | Quitting while it would stop an account's notifications | Slack's confirm dialog in [C67]'s anatomy, not an `NSAlert` (3.30.4) | the quit dialog |
+| Quitting while a sheet holds typed work or a choice | Slack's confirm dialog in [C67]'s anatomy, as a sheet on that sheet (3.30.4) | "Quit Fabric?" |
 | Choosing a file | the system panel | Export Logs |
 | An action whose result is visible where it happened | nothing: the result shows in place (3.30.9) | Add to Favourites, Mark as Unread, Pin to Conversation, a reaction |
 | An action whose result has no visible place | toast [C70] (3.30.9) | Copy Link, Forward… |
@@ -19054,8 +19055,8 @@ sheet, as 3.11 words them.
 Guest accounts (3.22, W14.11): the full-account sheet, one sentence naming what needs a full account ("Guest accounts
 can't change alerts.", "Guest accounts can't ask to join conversations."), Not Now and Create Account….
 
-The app (W14.13): the quit dialog, Export Logs, Report a Problem…, Contact Server Support (3.30.6) and the departure
-consents (3.30.5).
+The app (W14.13): the quit dialog, the question over an open sheet at quit (below), Export Logs, Report a Problem…,
+Contact Server Support (3.30.6) and the departure consents (3.30.5).
 
 Report Message (W14.10; `report_content.md`, `POST /rooms/{roomId}/report/{eventId}` through the production
 `ServerReporter`). Offered under 3.8.5's gate: a joined conversation, another person's message with an event ID, a
@@ -19092,6 +19093,28 @@ drawn as Slack draws its own confirm dialogs (`states/046`, [S30]), not as the s
   a silenced reason does not ask again; with every reason silenced ⌘Q quits at once); `quitDialogIsSlacksConfirmDialog`
   (no `NSAlert` view and no app icon; the confirm anatomy; Quit Anyway's fill and focus ring); renders, the one-reason
   dialog beside `states/046`.
+
+Quitting with a sheet open (owner's report, ⌘Q did nothing; `FabricApplication`, backbone 3.3). Quit always does
+something the person can see, by every route: ⌘Q, Fabric › Quit Fabric, the Dock's Quit, a script's quit.
+
+- A sheet that loses nothing (the first-run pages, including Verify this Mac waiting for another device, whose own
+  close cancels the request; Conversation Details; a profile card; a menu; an informing message; Join Room's
+  directory, Explore Space, a room preview) is taken down and the quit goes on.
+- A sheet holding typed work or a consequential choice (New Room, Invite People, a report, an action waiting for the
+  password, a Settings sheet, a leave or delete question) comes to the front, and Quit asks once, as a sheet on top of
+  it, in Slack's confirm anatomy as the quit dialog above (`PromptSheet`, no `NSAlert`): the title "Quit Fabric?"; the
+  loss in the sheet's own words where Fabric knows them ("Your report has not been sent. If you quit, it is lost.",
+  "The room you were setting up has not been created. If you quit, it is lost.", "The people you chose have not been
+  invited yet. If you quit, no invitation is sent.", "The action waiting for your password has not been carried out. If
+  you quit, it is cancelled.") and otherwise "A sheet is still open in Fabric. If you quit, what you entered there is
+  lost.";
+  Cancel outlined, then Quit, destructive, so only a deliberate click quits. Quit ends every sheet and goes on to the
+  quit dialog's checks; Cancel, Escape and the close × leave everything as it was. A second Quit while it shows brings
+  it to the front and does nothing else.
+- Log out, restart and shut down end every sheet without asking, so Fabric never holds up the Mac's log out.
+- Check: `QuitPathGuiTests` (opt-in gui; the real key-equivalent path and the quit event, for a form, a Settings
+  sheet, an alert sheet and the first-run pages; no AppKit refusal, no beep);
+  `closingForQuitEndsWhatLosesNothingFirstAndTheRestOnlyWhenQuittingOverIt`; row A15.
 
 Export Logs (W14.13; PN 1.14). An `NSSavePanel` as a sheet on the window it was chosen from (Help: the main window;
 Settings > Advanced: the Settings window), with no sheet before it. Its accessory view holds one sentence in 12.5/17

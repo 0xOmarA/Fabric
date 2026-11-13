@@ -14,7 +14,7 @@ internal import FabricPlatform
 /// | The session ends | Every sheet is ended as Cancel ends it and AppKit terminates: nothing may hold the session's end up. |
 /// | Quit, the quit question shows | The question comes to the front; nothing else happens. |
 /// | Quit, sheets that lose nothing | The interface takes them down (`QuitPreparing.takeDownForQuit(everything:)`): the first-run pages and their wait for another device, the conversation's details, informing messages, menus, cards and suggestions; then AppKit terminates. |
-/// | Quit, a sheet holding work remains | Fabric comes to the front and asks once, attached on top of that sheet, whether to quit and lose what is in it; Quit ends every sheet and terminates, Cancel leaves everything as it was. |
+/// | Quit, a sheet holding work remains | Fabric comes to the front and the interface asks once, attached on top of that sheet, in its own confirm dialog (`QuitPreparing.askToQuit(over:answer:)`), whether to quit and lose what is in it; Quit ends every sheet and terminates, Cancel leaves everything as it was. |
 ///
 /// AppKit's own `terminate:` therefore runs only once no sheet is attached, so it never refuses and never sounds. A quit
 /// Apple event (the Dock's Quit, a script, loginwindow at a log out) does not reach `terminate:` through AppKit's own
@@ -34,8 +34,8 @@ package final class FabricApplication: NSApplication {
     /// Brings Fabric to the front for its question about an open sheet (the running app activates itself; a test
     /// process never takes the focus).
     package var bringForward: @MainActor () -> Void = { NSApplication.shared.activate() }
-    /// The question about an open sheet while it shows.
-    private var asking: NSAlert?
+    /// The sheet the question about an open sheet is attached to, while it shows; nil once either is gone.
+    private weak var askingOver: NSWindow?
 
     /// Launches as AppKit does, then answers the quit Apple event itself.
     override package func finishLaunching() {
@@ -61,9 +61,9 @@ package final class FabricApplication: NSApplication {
             if quitPreparation?.bringQuitQuestionForward() == true {
                 return
             }
-            if let asking {
+            if let askingOver {
                 bringForward()
-                asking.window.makeKeyAndOrderFront(nil)
+                (askingOver.attachedSheet ?? askingOver).makeKeyAndOrderFront(nil)
                 return
             }
             quitPreparation?.takeDownForQuit(everything: false)
@@ -71,32 +71,30 @@ package final class FabricApplication: NSApplication {
                 super.terminate(sender)
                 return
             }
-            ask(over: open, sender: sender)
+            guard let quitPreparation else {
+                endEverySheet()
+                super.terminate(sender)
+                return
+            }
+            ask(over: open, of: quitPreparation, sender: sender)
         }
     }
 
-    /// Asks, attached on top of `sheet`, whether to quit and lose what it holds.
-    private func ask(over sheet: NSWindow, sender: Any?) {
-        let alert = NSAlert()
-        alert.messageText = AppCopy.quitWithSheetTitle
-        alert.informativeText = quitPreparation?.lossAtQuit(of: sheet) ?? AppCopy.quitWithSheet(named: sheet.title)
-        alert.addButton(withTitle: AppCopy.quitWithSheetQuit)
-        alert.addButton(withTitle: AppCopy.quitWithSheetCancel)
-        asking = alert
+    /// Has `preparation` ask, attached on top of `sheet`, whether to quit and lose what it holds.
+    private func ask(over sheet: NSWindow, of preparation: any QuitPreparing, sender: Any?) {
+        askingOver = sheet
         bringForward()
-        alert.beginSheetModal(for: sheet) { [weak self] response in
-            MainActor.assumeIsolated {
-                guard let self else {
-                    return
-                }
-                self.asking = nil
-                guard response == .alertFirstButtonReturn else {
-                    return
-                }
-                self.quitPreparation?.takeDownForQuit(everything: true)
-                self.endEverySheet()
-                self.terminate(sender)
+        preparation.askToQuit(over: sheet) { [weak self] quit in
+            guard let self else {
+                return
             }
+            self.askingOver = nil
+            guard quit else {
+                return
+            }
+            self.quitPreparation?.takeDownForQuit(everything: true)
+            self.endEverySheet()
+            self.terminate(sender)
         }
     }
 
@@ -115,8 +113,9 @@ package protocol QuitPreparing: AnyObject {
     func bringQuitQuestionForward() -> Bool
     /// Takes down the interface's sheets, forms and menus that lose nothing, or with `everything` all of them.
     func takeDownForQuit(everything: Bool)
-    /// What quitting loses in `sheet`, in the sheet's own words, when the interface knows; nil for the general sentence.
-    func lossAtQuit(of sheet: NSWindow) -> String?
+    /// Asks once, attached on top of `sheet`, whether to quit and lose what it holds ("Quit Fabric?", what is lost in the
+    /// sheet's own words where the interface knows them, Cancel and Quit); `answer` hears whether the person chose Quit.
+    func askToQuit(over sheet: NSWindow, answer: @escaping @MainActor (Bool) -> Void)
 }
 
 /// The windows' sheets at a quit.

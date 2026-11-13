@@ -4281,7 +4281,10 @@ PN owns the startup state machine; ES guarantees the UI side:
    (attacks R3-NOTIFICATIONS-02, R3-INTEGRITY-05). ES names neither the
    argument's spelling nor the parser's type; both are the backbone's. The
    agent role creates no `NSApplication` (PN 1.2.4) and nothing below runs. In the UI role,
-   `AppRole.run()`: `NSApplication.shared` with activation policy `.accessory`
+   `AppRole.run()`: `FabricApplication.shared`, Fabric's `NSApplication`
+   subclass, named before anything else touches the shared application so that
+   AppKit's `terminate:` and the quit Apple event are its own and Quit is
+   answered while a sheet is open (backbone 3.3, App quits), with activation policy `.accessory`
    (no Dock tile, menu bar or switcher entry, but able to be active and to
    yield activation), installs PN's `NotificationResponseRouter` as the
    `UNUserNotificationCenter` delegate before `finishLaunching`, handles the
@@ -4630,7 +4633,7 @@ App `Info.plist` keys:
 |-----|-------|-----|
 | `CFBundleIdentifier`, `CFBundleName`, `CFBundleExecutable`, `CFBundleShortVersionString`, `CFBundleVersion`, `CFBundleIconFile`, `CFBundleIconName` | from `Identity.plist` | identity, logging subsystem (backbone 7.1) |
 | `LSMinimumSystemVersion` | `26.0` | matches `platforms: [.macOS(.v26)]` (DESKTOP-11) |
-| `NSPrincipalClass` | `NSApplication` | |
+| `NSPrincipalClass` | `NSApplication` | AppKit reads it only when it starts the app itself; Fabric's `main` names `FabricApplication.shared` first, so the shared application is Fabric's subclass (`AppRole.run()` above) |
 | `LSUIElement` | absent | the UI role is a regular application; the agent role selects its role before anything else and never creates `NSApplication`, so LaunchServices does not know it and it never shows a Dock tile, menu bar or switcher entry (PN 1.2.4, row A14) |
 | `FabricBuildID` | 32 hex digits per assembly (PN 1.2.2) | the registration stamp; one value, because there is one bundle |
 | `NSHighResolutionCapable` | true | |

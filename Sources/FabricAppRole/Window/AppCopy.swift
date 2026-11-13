@@ -18,8 +18,6 @@ nonisolated package enum AppCopy {
     package static let quitWithSheetTitle = "Quit Fabric?"
     /// The button of that question that quits.
     package static let quitWithSheetQuit = "Quit"
-    /// The button of that question that keeps Fabric open.
-    package static let quitWithSheetCancel = "Cancel"
 
     /// What that question says about New Room's sheet.
     package static let quitLosesNewRoom = "The room you were setting up has not been created. If you quit, it is lost."

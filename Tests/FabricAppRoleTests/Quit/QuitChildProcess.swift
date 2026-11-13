@@ -179,10 +179,16 @@ final class StandInPreparation: QuitPreparing {
         losesNothing = []
     }
 
-    /// The general sentence for every sheet.
-    func lossAtQuit(of sheet: NSWindow) -> String? {
-        nil
+    /// Asks over `sheet` in the app's own confirm dialog, with the general sentence.
+    func askToQuit(over sheet: NSWindow, answer: @escaping @MainActor (Bool) -> Void) {
+        let question = Confirmation(
+            message: AppCopy.quitWithSheetTitle, detail: AppCopy.quitWithSheet(named: sheet.title), confirmTitle: AppCopy.quitWithSheetQuit,
+            destructive: true)
+        prompts.confirm(question, on: sheet) { answer($0 == .confirmed) }
     }
+
+    /// The app's own prompts, beginning their sheets through AppKit.
+    private let prompts = SheetPrompts(windows: PromptWindows(screen: WindowScreenPlacement(environment: [:], screens: { [] })))
 }
 
 /// A view that presents a Settings sheet (`PrefsSheet`) as SwiftUI presents it, attached to its window.
@@ -214,9 +220,9 @@ enum QuitQuestionOverSheet {
         return nil
     }
 
-    /// Whether `window` shows the question's title.
+    /// Whether `window` is the question: the app's confirm dialog takes its title as the window's (`PromptSheet`).
     private static func isQuestion(_ window: NSWindow) -> Bool {
-        texts(in: window.contentView).contains(AppCopy.quitWithSheetTitle)
+        window.title == AppCopy.quitWithSheetTitle
     }
 
     /// The button titled `title` under `view`.
@@ -233,15 +239,6 @@ enum QuitQuestionOverSheet {
             }
         }
         return nil
-    }
-
-    /// The texts of the labels under `view`.
-    private static func texts(in view: NSView?) -> [String] {
-        guard let view else {
-            return []
-        }
-        let own = (view as? NSTextField).map { [$0.stringValue] } ?? []
-        return own + view.subviews.flatMap { texts(in: $0) }
     }
 }
 

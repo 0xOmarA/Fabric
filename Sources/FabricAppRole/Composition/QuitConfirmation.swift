@@ -96,12 +96,15 @@ extension AppComposition: QuitPreparing {
         return true
     }
 
-    /// What quitting loses in `sheet`, when it is the window's form: the form's own words (`PresentedFormKind.lossAtQuit`).
-    package func lossAtQuit(of sheet: NSWindow) -> String? {
-        guard let form = window?.form, form.window === sheet else {
-            return nil
-        }
-        return form.kind.lossAtQuit
+    /// Asks over `sheet` in the app's confirm dialog (DESIGN.md 3.30.4: Slack's confirm anatomy, Quit destructive, so only
+    /// a deliberate click quits): what quitting loses there, in the form's own words when `sheet` is the window's form
+    /// (`PresentedFormKind.lossAtQuit`), else the general sentence by the sheet's title.
+    package func askToQuit(over sheet: NSWindow, answer: @escaping @MainActor (Bool) -> Void) {
+        let loss: String? = if let form = window?.form, form.window === sheet { form.kind.lossAtQuit } else { nil }
+        let question = Confirmation(
+            message: AppCopy.quitWithSheetTitle, detail: loss ?? AppCopy.quitWithSheet(named: sheet.title), confirmTitle: AppCopy.quitWithSheetQuit,
+            destructive: true)
+        parts.prompts.confirm(question, on: sheet) { answer($0 == .confirmed) }
     }
 
     /// Takes down the window's sheets, forms and menus that lose nothing, or with `everything` all of them
