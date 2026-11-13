@@ -34,6 +34,23 @@ package struct LargeAccount: Sendable {
         try await prepare(suite: suite, arguments: shape.arguments)
     }
 
+    /// The large account of acceptance rows I1 to I3 on tuwunel (`Tests/Peers/seed/seed_rows_i_account.py`, which calls
+    /// the rows' own `fill`), the same account `SynapseLargeAccount.prepareAcceptanceRows()` seeds into Synapse.
+    package static func prepareAcceptanceRows(suite: String) async throws(HarnessFailure) -> LargeAccount {
+        let environment = HarnessEnvironment.current
+        let script = environment.peersDirectory.appending(path: "seed/seed_rows_i_account.py", directoryHint: .notDirectory)
+        let cache = try await SeedCache.folder(
+            named: "rows-i-account", script: script, namedAlsoBy: [acceptanceRowsFill(environment)], environment: environment)
+        let manifest = try LargeAccountManifest.read(try SeedCache.manifest(in: cache, name: "rows-i-account"))
+        let database = cache.appending(path: "db", directoryHint: .isDirectory)
+        return LargeAccount(variant: InstanceVariant(suite: suite, database: .prebuilt(database)), manifest: manifest)
+    }
+
+    /// The rows file whose `fill` makes the acceptance rows' account: a change to it seeds a new one.
+    static func acceptanceRowsFill(_ environment: HarnessEnvironment) -> URL {
+        environment.repositoryRoot.appending(path: "scripts/acceptance/rows_i1_i3.py", directoryHint: .notDirectory)
+    }
+
     /// The template the seed script builds with `arguments`.
     private static func prepare(suite: String, arguments: [String]) async throws(HarnessFailure) -> LargeAccount {
         let environment = HarnessEnvironment.current

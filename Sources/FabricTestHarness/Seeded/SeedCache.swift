@@ -11,13 +11,16 @@ internal import Foundation
 enum SeedCache {
     /// The finished cache folder of `script` under the name `name`: the existing one, or one built now and published
     /// by renaming, so two processes that build at once both end with a complete folder (the second discards its own).
-    /// Arguments other than the script's defaults (`arguments`, such as a large account's shape) name a folder of their
-    /// own; none keep the folder name the script alone gives.
+    /// Arguments other than the script's defaults (`arguments`, such as a large account's shape) and files the script
+    /// runs (`namedAlsoBy`) name a folder of their own; none keep the folder name the script alone gives.
     static func folder(
-        named name: String, script: URL, arguments: [String] = [], environment: HarnessEnvironment
+        named name: String, script: URL, namedAlsoBy others: [URL] = [], arguments: [String] = [], environment: HarnessEnvironment
     ) async throws(HarnessFailure) -> URL {
-        let scriptDigest = try await SeedDigest.of(script)
-        let digest = arguments.isEmpty ? scriptDigest : MachineCache.digest(of: [scriptDigest] + arguments)
+        var parts = [try await SeedDigest.of(script)]
+        for other in others {
+            parts.append(try await SeedDigest.of(other))
+        }
+        let digest = parts.count == 1 && arguments.isEmpty ? parts[0] : MachineCache.digest(of: parts + arguments)
         let templates = environment.toolsDirectory.appending(path: "templates", directoryHint: .isDirectory)
         let final = templates.appending(path: "\(name)-\(digest)", directoryHint: .isDirectory)
         let manager = FileManager.default
