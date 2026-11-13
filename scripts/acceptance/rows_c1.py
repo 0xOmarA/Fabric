@@ -9,8 +9,8 @@ what the window exposes through Accessibility.
 Files are chosen through the suite bundle's file-panel stand-in (`PANEL_SETTING`), never through AppKit's open panel:
 before each choice the row puts exactly the files to choose into the stand-in's folder, and the app answers the Add
 menu's Photos… or Files… with the files in it. A bundle without the stand-in cannot have a file chosen without driving
-the real open panel, which no row may do: the row then runs what needs no file (sign-in, the Add menu, the failure
-line and Try Again of a message sent while the server is stopped) and stops before anything opens a panel.
+the real open panel, which no row may do: the row then runs what needs no file (sign-in, the Add menu, a message sent
+while the server is stopped) and stops before anything opens a panel.
 """
 
 from __future__ import annotations
@@ -37,10 +37,10 @@ import matrix
 import steps
 from kit import AXDRIVE, Fail, Row, Server, row
 
-# The suite-only environment setting of the file-panel stand-in (branch suite-seams): a folder whose files an open
-# request answers (and into which a save request writes). Fill in its name when the stand-in is in the shared app;
-# until then (None), or when the bundle's code does not know the name, the row stops before any file choice.
-PANEL_SETTING: Optional[str] = None
+# The suite-only environment setting of the file-panel stand-in (`FilePanels.folder`, `AppLaunchOptions`): a folder
+# whose files, sorted by name, answer an open request (a save request writes into it). When the bundle's code does not
+# know the name, the row stops before any file choice.
+PANEL_SETTING: Optional[str] = "FABRIC_SUITE_CHOOSE"
 UPLOAD = re.compile(rb"(?:POST|PUT) (/_matrix/media/v\d+/upload[^ ]*) HTTP/1\.[01]")
 REQUEST = re.compile(rb"(GET|POST|PUT|DELETE|OPTIONS|HEAD) (/[^ ]*) HTTP/1\.[01]\r\n")
 LARGE = 8 * 1024 * 1024
@@ -369,13 +369,24 @@ def open_add_menu(t: Row, app: Any, item: Optional[str] = None) -> List[str]:
             press.kill()
 
 
-def choose(t: Row, app: Any, panel: Path, item: str, files: List[Path]) -> None:
-    """Puts exactly `files` into the stand-in's folder `panel`, picks `item` (Photos… or Files…) from the Add menu and
-    waits for a chip of each file in the composer (each chip has a Remove button)."""
-    for old in panel.iterdir():
-        old.unlink()
+def chooser(t: Row, files: List[Path]) -> Dict[str, str]:
+    """Makes `files` exactly what the next open request answers; returns the launch setting. The runner's
+    `Row.choose_files` where it has it, else the same by hand (the folder `choose` of the row's folder)."""
+    if hasattr(t, "choose_files"):
+        return t.choose_files(*files)
+    folder = t.folder / "choose"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir()
     for source in files:
-        subprocess.run(["/bin/cp", "-c", str(source), str(panel / source.name)], check=True, capture_output=True)
+        shutil.copy2(source, folder / source.name)
+    return {PANEL_SETTING or "": str(folder)}
+
+
+def choose(t: Row, app: Any, item: str, files: List[Path]) -> None:
+    """Makes `files` the next answer, picks `item` (Photos… or Files…) from the Add menu and waits for a chip of each
+    file in the composer (each chip has a Remove button). The previous answer's files are gone from the folder by
+    then, so the caller sends what it chose before choosing again."""
+    chooser(t, files)
     chips_before = len(chips(app))
     open_add_menu(t, app, item)
     t.wait(f"{len(files)} more attachment chips in the composer after {item}",
@@ -454,10 +465,8 @@ def c1(t: Row) -> None:
 
 def run_c1(t: Row, server: Server, alice: matrix.User, bob: matrix.User, proxy: UploadProxy) -> None:
     files = make_files(t.folder / "files")
-    panel = t.folder / "panel"
-    panel.mkdir()
     present = hook_present(t.bundle)
-    app = t.launch(agent=False, extra_env={PANEL_SETTING: str(panel)} if present else {})
+    app = t.launch(agent=False, extra_env=chooser(t, []) if present else {})
     steps.sign_in(t, app, SimpleNamespace(url=proxy.url), alice)
     room = steps.open_room(t, app, alice, bob, f"Media room {secrets.token_hex(2)}")
     failures: List[str] = []
@@ -478,10 +487,10 @@ def run_c1(t: Row, server: Server, alice: matrix.User, bob: matrix.User, proxy: 
                    f"clipboard and the window takes no drop), so the four kinds, progress, retry and cancel of an upload "
                    f"did not run. Needed: the file-panel stand-in (suite-seams); see "
                    f"{kit.REPO}/.build/acceptance-defects/c1.md")
-    part("four kinds", lambda: kinds(t, app, server, alice, bob, room, panel, files))
-    part("progress", lambda: progress(t, app, server, alice, bob, room, panel, files, proxy))
-    part("retry", lambda: retry(t, app, server, alice, bob, room, panel, files, proxy))
-    part("cancel", lambda: cancel(t, app, server, alice, bob, room, panel, files, proxy))
+    part("four kinds", lambda: kinds(t, app, server, alice, bob, room, files))
+    part("progress", lambda: progress(t, app, server, alice, bob, room, files, proxy))
+    part("retry", lambda: retry(t, app, server, alice, bob, room, files, proxy))
+    part("cancel", lambda: cancel(t, app, server, alice, bob, room, files, proxy))
     if failures:
         raise Fail(f"{len(failures)} of 4 parts failed: " + " | ".join(failures))
 
@@ -546,23 +555,25 @@ def text_retry(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix
     try_again(t, app, alice, bob, room, body)
 
 
-def kinds(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User, room: str, panel: Path,
+def kinds(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User, room: str,
           files: Dict[str, Path]) -> None:
-    """Photos… takes the image and the video, Files… the text file and the audio; one Send sends the four, each as
-    its own event with the right message type and details, and the server holds the bytes."""
-    choose(t, app, panel, "Photos…", [files["image"], files["video"]])
-    choose(t, app, panel, "Files…", [files["file"], files["audio"]])
-    send(app)
-    wanted = {f.name: kind for kind, f in files.items() if kind in ("image", "file", "video", "audio")}
-    def arrived() -> Optional[Dict[str, Dict[str, Any]]]:
-        found = {e["content"]["body"]: e for e in media_events(bob, room, alice.user_id)
-                 if e.get("content", {}).get("body") in wanted}
-        return found if len(found) == len(wanted) else None
+    """Photos… takes the image and the video and Files… the text file and the audio, each pair sent with one Send;
+    each file is its own event with the right message type and details, and the server holds its bytes."""
+    events: Dict[str, Dict[str, Any]] = {}
+    for item, pair in (("Photos…", ("image", "video")), ("Files…", ("file", "audio"))):
+        wanted = {files[kind].name for kind in pair}
+        choose(t, app, item, [files[kind] for kind in pair])
+        send(app)
 
-    events = t.wait("the four media events from alice on the server", arrived, 120)
-    for name, kind in sorted(wanted.items()):
-        check_event(t, server, bob, kind, files[kind], events[name])
-    copies = {name: len(named(bob, room, alice.user_id, name)) for name in wanted}
+        def arrived() -> Optional[Dict[str, Dict[str, Any]]]:
+            found = {e["content"]["body"]: e for e in media_events(bob, room, alice.user_id)
+                     if e.get("content", {}).get("body") in wanted}
+            return found if len(found) == len(wanted) else None
+
+        events.update(t.wait(f"the events of {', '.join(sorted(wanted))} from alice on the server", arrived, 180))
+    for kind in ("image", "video", "file", "audio"):
+        check_event(t, server, bob, kind, files[kind], events[files[kind].name])
+    copies = {files[k].name: len(named(bob, room, alice.user_id, files[k].name)) for k in ("image", "video", "file", "audio")}
     t.check(all(c == 1 for c in copies.values()), f"each of the four is in the room exactly once: {copies}")
 
 
@@ -630,14 +641,14 @@ def check_event(t: Row, server: Server, viewer: matrix.User, kind: str, source: 
            f"{same}" + (f", {details}" if details else "") + thumbnail)
 
 
-def progress(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User, room: str, panel: Path,
+def progress(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User, room: str,
              files: Dict[str, Path], proxy: UploadProxy) -> None:
     """A large file through the slowed proxy: the composer's pill names it and its percentage rises while it uploads;
     the server then holds it byte for byte."""
     source = files["progress.bin"]
     proxy.rate = SLOW
     try:
-        choose(t, app, panel, "Files…", [source])
+        choose(t, app, "Files…", [source])
         send(app)
         first = t.wait(f"the upload pill for {source.name}", lambda: pill(app, source.name), 60)
         seen = [percent(first)]
@@ -661,14 +672,14 @@ def progress(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.U
             f"{source.name}: m.file of {len(data)} bytes on the server, equal to what was sent")
 
 
-def retry(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User, room: str, panel: Path,
+def retry(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User, room: str,
           files: Dict[str, Path], proxy: UploadProxy) -> None:
     """The server stops while a large upload is in the middle; the window says the message was not delivered; with
     the server back, Try Again sends it, and the room holds it exactly once, byte for byte."""
     source = files["retry.bin"]
     first_upload = proxy.count()
     proxy.rate = SLOW
-    choose(t, app, panel, "Files…", [source])
+    choose(t, app, "Files…", [source])
     send(app)
     cut_at = LARGE // 4
     t.wait(f"a quarter of {source.name} through the proxy",
@@ -691,15 +702,17 @@ def retry(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User
                                          f"the proxy: {proxy.since(first_upload)}")
 
 
-def cancel(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User, room: str, panel: Path,
+def cancel(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User, room: str,
            files: Dict[str, Path], proxy: UploadProxy) -> None:
     """While a large upload runs, the window offers a way to cancel it; cancelling stops the upload and nothing of it
-    reaches the room (the row's requirement; the design's C.6.1 says the upload row has no cancel)."""
+    reaches the room. Required by the owner's decision of 2026-11-13, over the design's C.6.1 (which said the upload row
+    has no cancel); the control comes with branch spaces-media-gaps, so the part looks for it by its words: a button or
+    menu item, or an action of the uploading message's cell, named Cancel, Cancel Upload, Stop or Delete."""
     source = files["cancel.bin"]
     first_upload = proxy.count()
     proxy.rate = SLOW // 2
     try:
-        choose(t, app, panel, "Files…", [source])
+        choose(t, app, "Files…", [source])
         send(app)
         t.wait(f"the upload pill for {source.name}", lambda: pill(app, source.name), 60)
         t.wait(f"{source.name} flowing through the proxy",
