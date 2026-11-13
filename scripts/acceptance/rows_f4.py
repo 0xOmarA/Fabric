@@ -544,7 +544,7 @@ def f4(t: Row) -> None:
             f"{mcp_client.request_code(unapproved)}")
     t.check(early_id not in json.dumps(unapproved) and early not in json.dumps(unapproved),
             "the refusal carries none of bob's message")
-    mcp_client.approve(t, app, client, "Read Only")
+    mcp_client.approve(t, app, client, "Read Only", code=mcp_client.request_code(unapproved))
     start = call(client, "wait_for_events", {"timeout_seconds": 0})
     t.check(not start.get("events") and bool(start.get("cursor")),
             f"the approved client's first wait (timeout 0, no cursor) answered a cursor and no events "
