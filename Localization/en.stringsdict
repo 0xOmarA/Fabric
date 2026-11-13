@@ -414,7 +414,7 @@
 			<string>%1$d unseen mentions</string>
 		</dict>
 	</dict>
-	<key>timelineNotSentNewDeviceMany</key>
+	<key>timelineNotSentIdentityChangedMany</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
 		<string>%1$#@count@</string>
@@ -425,12 +425,12 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>d</string>
 			<key>one</key>
-			<string>Not sent · %1$d person has a new device</string>
+			<string>Not sent · %1$d person changed identity</string>
 			<key>other</key>
-			<string>Not sent · %1$d people have new devices</string>
+			<string>Not sent · %1$d people changed identity</string>
 		</dict>
 	</dict>
-	<key>timelineReasonNewDeviceMany</key>
+	<key>timelineReasonIdentityChangedMany</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>
 		<string>%1$#@count@</string>
@@ -441,9 +441,9 @@
 			<key>NSStringFormatValueTypeKey</key>
 			<string>d</string>
 			<key>one</key>
-			<string>%1$d person has a new device, so Fabric paused this message until you review their devices.</string>
+			<string>%1$d person changed identity, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway.</string>
 			<key>other</key>
-			<string>%1$d people have new devices, so Fabric paused this message until you review their devices.</string>
+			<string>%1$d people changed identity, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway.</string>
 		</dict>
 	</dict>
 	<key>timelineRunNamesMany</key>

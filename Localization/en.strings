@@ -2004,15 +2004,15 @@
 
 /* Failure line under a message the trust policy held back because one person's identity changed (DESIGN 3.12.2). */
 /* @args person:user */
-"timelineNotSentNewDeviceOne" = "Not sent · %1$@ has a new device";
+"timelineNotSentIdentityChangedOne" = "Not sent · %1$@'s identity changed";
 
 /* Failure line under a message the trust policy held back because two people's identities changed (DESIGN 3.12.2). */
 /* @args first:user, second:user */
-"timelineNotSentNewDeviceTwo" = "Not sent · %1$@ and %2$@ have new devices";
+"timelineNotSentIdentityChangedTwo" = "Not sent · %1$@ and %2$@ changed identity";
 
 /* Failure line under a message the trust policy held back because three or more people's identities changed (DESIGN 3.12.2). */
 /* @args count:int */
-"timelineNotSentNewDeviceMany" = "Not sent · %1$d people have new devices";
+"timelineNotSentIdentityChangedMany" = "Not sent · %1$d people changed identity";
 
 /* Failure line under a message or file larger than the server accepts (DESIGN 3.12). */
 "timelineNotSentTooLarge" = "Not sent · Too large";
@@ -2097,18 +2097,18 @@
 
 /* The fix menu's first line for a message the trust policy paused for one person's new device (DESIGN 3.12.2). */
 /* @args person:user */
-"timelineReasonNewDeviceOne" = "%1$@ has a new device, so Fabric paused this message until you review their devices.";
+"timelineReasonIdentityChangedOne" = "%1$@'s identity changed, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway.";
 
 /* The fix menu's first line for a message the trust policy paused for two people's new devices (DESIGN 3.12.2). */
 /* @args first:user, second:user */
-"timelineReasonNewDeviceTwo" = "%1$@ and %2$@ have new devices, so Fabric paused this message until you review their devices.";
+"timelineReasonIdentityChangedTwo" = "%1$@ and %2$@ changed identity, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway.";
 
 /* The fix menu's first line for a message the trust policy paused for three or more people's new devices (DESIGN 3.12.2). */
 /* @args count:int */
-"timelineReasonNewDeviceMany" = "%1$d people have new devices, so Fabric paused this message until you review their devices.";
+"timelineReasonIdentityChangedMany" = "%1$d people changed identity, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway.";
 
 /* The fix menu's first line for a message the trust policy paused while who it waits for is not known (DESIGN 3.12.2). */
-"timelineReasonNewDeviceUnknown" = "Someone in this conversation has a new device, so Fabric paused this message until you review their devices.";
+"timelineReasonIdentityChangedUnknown" = "Someone in this conversation changed identity, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway.";
 
 /* The question Send Anyway asks before it accepts the changed identity of one person the user had verified (DESIGN 3.12.2). */
 /* @args person:user */
@@ -3978,6 +3978,24 @@
 /* The Settings pane list's row and pane title for advanced settings. */
 "settingsPaneAdvanced" = "Advanced";
 
+/* Settings › Messages & Media: the heading of the link previews section. */
+"settingsLinkPreviews" = "Link previews";
+
+/* Settings › Messages & Media: the checkbox that shows a preview card under a message with a link. */
+"settingsShowLinkPreviews" = "Show link previews";
+
+/* Settings › Messages & Media: the help under "Show link previews", saying what is shared and with whom. */
+"settingsShowLinkPreviewsHelp" = "Your server fetches the page of each link and sends Fabric the preview, so the site doesn't learn that you read it.";
+
+/* Settings › Messages & Media: the checkbox under "Show link previews" that also shows previews in encrypted conversations. */
+"settingsEncryptedLinkPreviews" = "Also in encrypted conversations";
+
+/* Settings › Messages & Media: the help under "Also in encrypted conversations", saying plainly what turning it on shares. */
+"settingsEncryptedLinkPreviewsHelp" = "Your server sees every link it previews, so with this on it learns the links in your encrypted messages.";
+
+/* Settings › Messages & Media: the line in place of the link preview checkboxes when the server of every signed-in account offers no link previews. */
+"settingsLinkPreviewsNotOffered" = "Your server doesn't offer link previews.";
+
 /* Settings › Messages & Media: the heading of the media section. */
 "settingsMedia" = "Media";
 
@@ -4019,6 +4037,19 @@
 /* The setup window's primary footer button on most pages. */
 "setupContinue" = "Continue";
 
+/* A link preview card under a message, as VoiceOver names it: the page's title, then its site. */
+/* @args title:text, site:text */
+"linkPreviewLabel" = "%1$@, %2$@";
+
+/* A link preview card under a message, as VoiceOver names it: the page's title, its site, then its description. */
+/* @args title:text, site:text, description:text */
+"linkPreviewLabelWithDescription" = "%1$@, %2$@, %3$@";
+
+/* A link preview card's role as VoiceOver says it. */
+"linkPreviewRole" = "link preview";
+
+/* The button on a link preview card that hides that preview; also its tooltip. */
+"linkPreviewHide" = "Hide Preview";
 /* Title row of the New Message pane over the conversation card. */
 "newMessagePaneTitle" = "New Message";
 

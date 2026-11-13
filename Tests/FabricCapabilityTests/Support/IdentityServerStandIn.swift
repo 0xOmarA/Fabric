@@ -25,7 +25,8 @@ import Synchronization
 ///   creation that tuwunel itself performs, is stored here (`/store-invite`'s work) and its `m.room.third_party_invite`
 ///   event is sent to tuwunel as the inviter with the app's own token, so the room on tuwunel holds the event; a bind
 ///   of a validated session binds the address here; an unbind removes it;
-/// - optionally the server-name host's `/.well-known/matrix/client`, naming this server as discovery would.
+/// - optionally the server-name host's `/.well-known/matrix/client`, naming this server as discovery would, and its
+///   `/.well-known/matrix/support` with a support page, or a 404 without one.
 final class IdentityServerStandIn: HTTPTransport, Sendable {
     /// The base URL the app is given: `https://<host>`.
     let base: URL
@@ -35,6 +36,8 @@ final class IdentityServerStandIn: HTTPTransport, Sendable {
     private let homeserver: URL
     /// The host whose `.well-known/matrix/client` this serves, if any.
     private let wellKnownHost: String?
+    /// The support page that host's `.well-known/matrix/support` names, when it serves one.
+    private let supportPage: String?
     /// Asks the homeserver whose OpenID token this is.
     private let verify: @Sendable (String) async -> String?
     /// The state.
@@ -47,8 +50,9 @@ final class IdentityServerStandIn: HTTPTransport, Sendable {
     /// `policies` as its terms; `verify` turns an OpenID token into its user ID.
     init(
         host: String, inner: any HTTPTransport, homeserver: URL, policies: [StandInPolicy] = [], wellKnownHost: String? = nil,
-        verify: @escaping @Sendable (String) async -> String?
+        supportPage: String? = nil, verify: @escaping @Sendable (String) async -> String?
     ) {
+        self.supportPage = supportPage
         base = URL(string: "https://\(host)")!
         self.inner = inner
         self.homeserver = homeserver
@@ -100,6 +104,11 @@ final class IdentityServerStandIn: HTTPTransport, Sendable {
                 Self.deliver(answer, to: observer)
             }
             return StandInHandle(task: task)
+        }
+        if let wellKnownHost, host == wellKnownHost, request.url.path() == "/.well-known/matrix/support" {
+            let answer = supportPage.map { StandInAnswer(200, ["support_page": .string($0)]) } ?? .error(404, "M_NOT_FOUND")
+            Self.deliver(answer, to: observer)
+            return StandInHandle(task: nil)
         }
         if let wellKnownHost, host == wellKnownHost, request.url.path() == "/.well-known/matrix/client" {
             Self.deliver(

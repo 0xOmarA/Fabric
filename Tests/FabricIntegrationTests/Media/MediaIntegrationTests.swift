@@ -60,7 +60,8 @@ struct MediaIntegrationTests {
                     target: .file, priority: .userInitiated, demand: .automatic),
             ]
             let decision = PreviewPolicy.decide(
-                room: .unencrypted, setting: .on, roomSetting: .allowed, access: .member, links: [MessageLink(text: server.url("page.html"), placement: .prose)])
+                room: .unencrypted, settings: .standard, roomSetting: .allowed, access: .member,
+                links: [MessageLink(text: server.url("page.html"), placement: .prose)])
 
             // Act
             var states: [MediaFetchState] = []
@@ -68,7 +69,8 @@ struct MediaIntegrationTests {
                 let subscription = await media.repository.subscribe(request, for: MediaConsumer())
                 states.append(await media.firstState(of: subscription) { mediaIsReady($0) || mediaFailed($0) } ?? .idle)
             }
-            guard case .request(let permit) = decision, case .preview(let preview) = await media.repository.linkPreview(permit),
+            guard case .request(let permits) = decision, let permit = permits.all.first,
+                case .preview(let preview) = await media.repository.linkPreview(permit),
                 let image = preview.image
             else {
                 Issue.record("the preview of \(server.url("page.html")) did not load")
@@ -175,8 +177,9 @@ struct MediaIntegrationTests {
         }
     }
 
-    /// MEDIA-08: messages in an encrypted room and in a room of unknown encryption make no `preview_url`
-    /// request, whatever links they hold; the same links in an unencrypted room make exactly one.
+    /// MEDIA-08: with the default settings, messages in an encrypted room and in a room of unknown encryption make no
+    /// `preview_url` request, whatever links they hold; the same links in an unencrypted room make one request per
+    /// distinct link, and asking again within the hour asks the server nothing.
     @Test
     func encryptedRoomMakesNoPreviewRequests() async throws {
         try await MediaFixture.with(configuration: ServerConfiguration(previews: .localFixtures)) { media in
@@ -189,21 +192,23 @@ struct MediaIntegrationTests {
                 MessageLink(text: server.url("a.html"), placement: .prose),
                 MessageLink(text: server.url("a.html?second"), placement: .prose),
             ]
-            let rooms: [PreviewRoomEncryption] = [.encrypted, .unknown, .encrypted, .unencrypted]
+            let rooms: [PreviewRoomEncryption] = [.encrypted, .unknown, .encrypted, .unencrypted, .unencrypted]
 
             // Act
             var outcomes: [LinkPreviewOutcome] = []
             for room in rooms {
-                if case .request(let permit) = PreviewPolicy.decide(room: room, setting: .on, roomSetting: .allowed, access: .member, links: links) {
-                    outcomes.append(await media.repository.linkPreview(permit))
+                if case .request(let permits) = PreviewPolicy.decide(room: room, settings: .standard, roomSetting: .allowed, access: .member, links: links) {
+                    for permit in permits.all {
+                        outcomes.append(await media.repository.linkPreview(permit))
+                    }
                 }
             }
             let previewRequests = try await media.net.proxy.log().filter { $0.path.hasSuffix("/preview_url") }
             await server.stop()
 
             // Assert
-            #expect(outcomes.count == 1)
-            #expect(previewRequests.count == 1)
+            #expect(outcomes.count == 4)
+            #expect(previewRequests.count == 2)
             guard case .preview(let preview) = outcomes.first else {
                 Issue.record("expected a preview, got \(String(describing: outcomes.first))")
                 return

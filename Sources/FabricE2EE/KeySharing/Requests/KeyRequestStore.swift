@@ -32,6 +32,11 @@ package enum KeyRequestStore {
         return .found(row)
     }
 
+    /// Every request row, in request ID order (the security pane's diagnostics and tests).
+    package static func all<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> [StoredKeyRequest] {
+        try source.query(EveryRequestQuery.all, NoBindings())
+    }
+
     /// Moves the request for `session` to `state`.
     static func setState(_ state: RequestState, of session: MegolmSessionId, in txn: inout WriteTransaction)
         throws(StoreFailure)
@@ -104,6 +109,23 @@ private enum RequestQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT request_id, room_nid, state, intent_id FROM key_request WHERE session_id = ?" }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Every request row.
+private enum EveryRequestQuery: StoreQuery {
+    /// All of them.
+    case all
+
+    /// None.
+    typealias Bindings = NoBindings
+    /// The request.
+    typealias Row = StoredKeyRequest
+
+    /// The SQL.
+    var sql: StaticString { "SELECT request_id, room_nid, state, intent_id FROM key_request ORDER BY request_id" }
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }

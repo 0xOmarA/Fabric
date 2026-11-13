@@ -196,9 +196,9 @@ struct HoverScene {
     let upper: TimelineItem
     let lower: TimelineItem
 
-    /// The scene in `direction` with `messages` messages, the account's `ownReaction` on the first when given, the rows
-    /// laid out.
-    static func make(direction: LayoutDirection, messages: Int = 2, ownReaction: String? = nil) async throws -> HoverScene {
+    /// The scene in `direction` with `messages` messages, the account's `ownReaction` on the first when given, a thread
+    /// reply to the first with `threadOnFirst` (so it draws its replies bar), the rows laid out.
+    static func make(direction: LayoutDirection, messages: Int = 2, ownReaction: String? = nil, threadOnFirst: Bool = false) async throws -> HoverScene {
         let store = try await ListsStore.make()
         let room = try RoomId("!reach:example.org")
         try await store.join(room, name: "Reach", members: [ListsStore.alice, ListsStore.bob])
@@ -213,7 +213,14 @@ struct HoverScene {
                             "$own", in: room, from: ListsStore.me, type: "m.reaction",
                             content: #"{"m.relates_to":{"rel_type":"m.annotation","event_id":"$m0","key":"\#(key)"}}"#, at: 1_699_950_000_000 + Int64(messages) * 400_000)
                     ]
-                } ?? []))
+                } ?? [])
+                + (threadOnFirst
+                    ? [
+                        ListsMessage(
+                            "$reply", in: room, from: ListsStore.bob, type: "m.room.message",
+                            content: #"{"msgtype":"m.text","body":"in thread","m.relates_to":{"rel_type":"m.thread","event_id":"$m0","is_falling_back":true,"m.in_reply_to":{"event_id":"$m0"}}}"#,
+                            at: 1_699_950_000_000 + Int64(messages) * 400_000 + 1000)
+                    ] : []))
         let window = TimelineWindow(store: store)
         window.timeline.view.userInterfaceLayoutDirection = direction == .rightToLeft ? .rightToLeft : .leftToRight
         _ = await window.show(room)

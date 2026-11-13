@@ -42,19 +42,52 @@ extension MediaRepository {
         await dependencies.decoded.purge(.appHidden)
     }
 
-    /// The preview of a permitted URL (ES 1.5.8): fetched once per session through the authenticated
-    /// `preview_url`, at visible priority. A failure renders nothing.
+    /// How long a preview's answer is kept before the same URL is asked for again: an hour of continuous time, the
+    /// time homeservers keep a page's preview by default (Synapse's `url_preview` cache; tuwunel keeps it longer), so
+    /// a repeat never comes while the server would answer from its own cache. An answer with nothing to show and a
+    /// failure are kept as long, so a server with previews turned off is asked once an hour per link at most.
+    static let previewLifetime = Duration.seconds(3_600)
+
+    /// The preview of a permitted URL (ES 1.5.8): fetched through the authenticated `preview_url` (the legacy one on a
+    /// server that advertises only versions before v1.11, and once more there when a server of unknown versions does not
+    /// recognise the authenticated one), at visible priority, kept for `previewLifetime`. Concurrent asks for one URL
+    /// share one request. A failure renders nothing.
     package func linkPreview(_ permit: PreviewPermit) async -> LinkPreviewOutcome {
-        if let known = previews[permit.url] {
-            return known
+        let url = permit.url
+        if let kept = previews[url], continuous.now < kept.until {
+            return kept.outcome
         }
-        let outcome = await fetchPreview(permit.url, generation: endpointGeneration)
-        previews[permit.url] = outcome
+        if previewWaiters[url] != nil {
+            return await TrackedContinuation.wait { (waiter: TrackedResumer<LinkPreviewOutcome, Never>) in
+                previewWaiters[url, default: []].append(waiter)
+            }
+        }
+        previewWaiters[url] = []
+        let outcome = await fetchPreview(url, generation: endpointGeneration)
+        for waiter in previewWaiters.removeValue(forKey: url) ?? [] {
+            waiter.resume(returning: outcome)
+        }
+        if case .unavailable(.network(.cancelled)) = outcome {
+            return outcome
+        }
+        previews[url] = KeptPreview(outcome: outcome, until: continuous.now.advanced(by: Self.previewLifetime))
         return outcome
     }
 
-    /// Downloads and parses one preview into a temporary file that is deleted afterwards.
-    private nonisolated func fetchPreview(_ url: PreviewURL, generation: MediaEndpointGeneration) async -> LinkPreviewOutcome {
+    /// Downloads and parses one preview into a temporary file that is deleted afterwards; a server of unknown versions
+    /// that does not recognise the authenticated endpoint is asked once more at the legacy one, which also records the
+    /// generation, as downloads do.
+    private func fetchPreview(_ url: PreviewURL, generation: MediaEndpointGeneration) async -> LinkPreviewOutcome {
+        let outcome = await downloadPreview(url, generation: generation)
+        guard case .unavailable(.network(.rejected(.unrecognized, _))) = outcome, generation == .unknown else {
+            return outcome
+        }
+        self.generation = .legacy
+        return await downloadPreview(url, generation: .legacy)
+    }
+
+    /// One download and parse of a preview at `generation`'s endpoint.
+    private nonisolated func downloadPreview(_ url: PreviewURL, generation: MediaEndpointGeneration) async -> LinkPreviewOutcome {
         let file: TemporaryPlaintext
         do {
             file = try dependencies.temporary.create()
@@ -81,4 +114,12 @@ extension MediaRepository {
     private func keysWithURI(in uris: Set<MxcUri>) -> [MediaResourceKey] {
         recordKeys.filter { uris.contains($0.uri) }
     }
+}
+
+/// A preview's answer and the instant its URL may be asked for again.
+struct KeptPreview: Sendable {
+    /// The answer.
+    let outcome: LinkPreviewOutcome
+    /// When it expires.
+    let until: ClockReading
 }

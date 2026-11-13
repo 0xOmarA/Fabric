@@ -2,6 +2,7 @@ package import AppKit
 package import FabricCore
 package import FabricPresentation
 internal import FabricAPI
+internal import FabricMedia
 internal import FabricRuntime
 internal import FabricRichText
 internal import FabricStore
@@ -90,6 +91,8 @@ package final class MainWindowController: NSWindowController {
     package let lockedSlots: LockedAccountSlots
     /// The shown account's card, footer lines and locked views (DESIGN.md 3.20).
     package private(set) lazy var windowHealth = WindowHealth(window: self)
+    /// The alerts of the shown account's suspension or lock (DESIGN 3.24.8).
+    private(set) lazy var restrictionAlerts = RestrictionAlerts(window: self)
     /// The shown conversation's facts, as the menu and the header read them.
     package internal(set) var conversation = MenuConversation.none
     /// The shown conversation's facts as last read (the header and the title change only once they are read).
@@ -192,6 +195,12 @@ package final class MainWindowController: NSWindowController {
     package let inlineImages = WindowInlineImages()
     /// The people's pictures the conversation and the thread card show, sent to the shown account's avatars (C28).
     package let peoplePhotos = WindowPeoplePhotos()
+    /// The link previews of the conversation and the thread card, asked of the shown account's media repository.
+    package let linkPreviewSource: WindowLinkPreviews
+    /// Settings › Messages & Media › Link previews, as the window's timelines read them.
+    package let linkPreviewSettings: LinkPreviewSettingsSource
+    /// The link previews the person hid, kept in the window preferences.
+    package let hiddenLinkPreviews: HiddenLinkPreviews
     /// The reactions the hover bars of the conversation and the thread card and the reaction picker offer first: the
     /// shown account's `m.recent_emoji`, then Slack's one-click defaults (DESIGN.md C50, C51).
     package let recentReactions = RecentReactions()
@@ -295,6 +304,10 @@ package final class MainWindowController: NSWindowController {
         scopes = AccountScopes(
             prompts: parts.prompts, presentation: parts.presentation, tasks: tasks, sheets: parts.sheets, screen: parts.screen)
         downloadLimit = AutomaticDownloadLimit(bytes: parts.preferences.automaticDownloadLimit)
+        linkPreviewSettings = LinkPreviewSettingsSource(parts.preferences.linkPreviewSettings)
+        hiddenLinkPreviews = HiddenLinkPreviews(store: parts.preferences)
+        let echoClock = parts.echoClock
+        linkPreviewSource = WindowLinkPreviews(support: LinkPreviewServerSupport(store: parts.preferences) { echoClock.now() })
         settingsModel = SettingsModel(memory: parts.preferences.settingsMemory)
         let window = ShellWindow(size: Self.initialSize)
         window.title = AppCopy.windowTitle
@@ -316,6 +329,9 @@ package final class MainWindowController: NSWindowController {
         let media = mediaInterest
         let people = peoplePhotos
         let reactions = recentReactions
+        let previewSource = linkPreviewSource
+        let previewSettings = linkPreviewSettings
+        let hiddenPreviews = hiddenLinkPreviews
         timeline = TimelineViewController(
             environment: TimelineEnvironment(
                 scheduler: scheduler, textLayout: layout, publisher: publisher, clock: parts.clock,
@@ -323,7 +339,8 @@ package final class MainWindowController: NSWindowController {
                 actions: actions, media: TimelineMediaInterest(source: media),
                 inlineImages: TimelineInlineImages(source: inlineImages, scale: window.backingScaleFactor), locale: parts.locale,
                 typing: { event in focusCoordinator.forwardTyping(event) == .forwarded ? .handled : .notHandled }, census: census,
-                today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people), reactions: reactions, options: parts.displayOptions))
+                today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people), reactions: reactions, options: parts.displayOptions,
+                previews: TimelineLinkPreviews(source: previewSource, settings: previewSettings, hidden: hiddenPreviews, census: census)))
         // One formatting bar choice for every box of the app's windows, the conversation's, the thread's and every edit's,
         // kept in the window preferences so it comes back after a relaunch.
         let formatting = parts.formatting
@@ -343,7 +360,8 @@ package final class MainWindowController: NSWindowController {
                     actions: threadActions, media: TimelineMediaInterest(source: media),
                     inlineImages: TimelineInlineImages(source: pictures, scale: window.backingScaleFactor), locale: parts.locale,
                     typing: threadTyping, census: census, today: ClockTranscriptDay(clock: parts.echoClock), people: TimelinePeoplePhotos(source: people),
-                    reactions: reactions, options: parts.displayOptions))
+                    reactions: reactions, options: parts.displayOptions,
+                    previews: TimelineLinkPreviews(source: previewSource, settings: previewSettings, hidden: hiddenPreviews, census: census)))
         }
         threadCard.composerSurface.choose = pane.composerSurface.choose
         conversationCard = ConversationCardController(pane: pane)
@@ -616,6 +634,7 @@ package final class MainWindowController: NSWindowController {
         }
         mediaInterest.use(session.mediaInterest)
         inlineImages.use(session.inlineImages)
+        linkPreviewSource.use(session.linkPreviews, for: session.surface.key)
         peoplePhotos.use(session.avatars)
         followRecentEmoji(of: session)
         sidebar.show(session.sidebar)

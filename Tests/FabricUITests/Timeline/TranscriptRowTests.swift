@@ -233,8 +233,8 @@ struct TranscriptRowTests {
         #expect(
             shown == [
                 "quiet", "status Sending…", "status Waiting for encryption keys", "status Waiting · Account suspended", "status Sending…", "status Delivered",
-                "failure Not sent", "failure Not sent · Ava Chen has a new device", "failure Not sent · Ava Chen and Ben Ortiz have new devices",
-                "failure Not sent · 3 people have new devices", "failure Not sent · Too large", "failure Not delivered",
+                "failure Not sent", "failure Not sent · Ava Chen's identity changed", "failure Not sent · Ava Chen and Ben Ortiz changed identity",
+                "failure Not sent · 3 people changed identity", "failure Not sent · Too large", "failure Not delivered",
                 "failure Not sent · You left this conversation", "failure Not sent · Encryption not supported",
             ])
     }

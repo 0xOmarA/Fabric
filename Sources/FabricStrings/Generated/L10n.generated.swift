@@ -1884,13 +1884,13 @@ package enum L10nKey: String, CaseIterable, Sendable {
     case timelineNotSent
 
     /// Failure line under a message the trust policy held back because one person's identity changed (DESIGN 3.12.2).
-    case timelineNotSentNewDeviceOne
+    case timelineNotSentIdentityChangedOne
 
     /// Failure line under a message the trust policy held back because two people's identities changed (DESIGN 3.12.2).
-    case timelineNotSentNewDeviceTwo
+    case timelineNotSentIdentityChangedTwo
 
     /// Failure line under a message the trust policy held back because three or more people's identities changed (DESIGN 3.12.2).
-    case timelineNotSentNewDeviceMany
+    case timelineNotSentIdentityChangedMany
 
     /// Failure line under a message or file larger than the server accepts (DESIGN 3.12).
     case timelineNotSentTooLarge
@@ -1971,16 +1971,16 @@ package enum L10nKey: String, CaseIterable, Sendable {
     case timelineReasonFileTooLarge
 
     /// The fix menu's first line for a message the trust policy paused for one person's new device (DESIGN 3.12.2).
-    case timelineReasonNewDeviceOne
+    case timelineReasonIdentityChangedOne
 
     /// The fix menu's first line for a message the trust policy paused for two people's new devices (DESIGN 3.12.2).
-    case timelineReasonNewDeviceTwo
+    case timelineReasonIdentityChangedTwo
 
     /// The fix menu's first line for a message the trust policy paused for three or more people's new devices (DESIGN 3.12.2).
-    case timelineReasonNewDeviceMany
+    case timelineReasonIdentityChangedMany
 
     /// The fix menu's first line for a message the trust policy paused while who it waits for is not known (DESIGN 3.12.2).
-    case timelineReasonNewDeviceUnknown
+    case timelineReasonIdentityChangedUnknown
 
     /// The question Send Anyway asks before it accepts the changed identity of one person the user had verified (DESIGN 3.12.2).
     case timelineSendAnywayVerifiedOne
@@ -3662,6 +3662,24 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The Settings pane list's row and pane title for advanced settings.
     case settingsPaneAdvanced
 
+    /// Settings › Messages & Media: the heading of the link previews section.
+    case settingsLinkPreviews
+
+    /// Settings › Messages & Media: the checkbox that shows a preview card under a message with a link.
+    case settingsShowLinkPreviews
+
+    /// Settings › Messages & Media: the help under "Show link previews", saying what is shared and with whom.
+    case settingsShowLinkPreviewsHelp
+
+    /// Settings › Messages & Media: the checkbox under "Show link previews" that also shows previews in encrypted conversations.
+    case settingsEncryptedLinkPreviews
+
+    /// Settings › Messages & Media: the help under "Also in encrypted conversations", saying plainly what turning it on shares.
+    case settingsEncryptedLinkPreviewsHelp
+
+    /// Settings › Messages & Media: the line in place of the link preview checkboxes when the server of every signed-in account offers no link previews.
+    case settingsLinkPreviewsNotOffered
+
     /// Settings › Messages & Media: the heading of the media section.
     case settingsMedia
 
@@ -3700,6 +3718,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The setup window's primary footer button on most pages.
     case setupContinue
+
+    /// A link preview card under a message, as VoiceOver names it: the page's title, then its site.
+    case linkPreviewLabel
+
+    /// A link preview card under a message, as VoiceOver names it: the page's title, its site, then its description.
+    case linkPreviewLabelWithDescription
+
+    /// A link preview card's role as VoiceOver says it.
+    case linkPreviewRole
+
+    /// The button on a link preview card that hides that preview; also its tooltip.
+    case linkPreviewHide
 
     /// Title row of the New Message pane over the conversation card.
     case newMessagePaneTitle
@@ -6429,25 +6459,25 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Not sent"),
             ])
-        case .timelineNotSentNewDeviceOne:
+        case .timelineNotSentIdentityChangedOne:
             L10nTemplate(segments: [
                 .literal("Not sent · "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" has a new device"),
+                .literal("'s identity changed"),
             ])
-        case .timelineNotSentNewDeviceTwo:
+        case .timelineNotSentIdentityChangedTwo:
             L10nTemplate(segments: [
                 .literal("Not sent · "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" and "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
-                .literal(" have new devices"),
+                .literal(" changed identity"),
             ])
-        case .timelineNotSentNewDeviceMany:
+        case .timelineNotSentIdentityChangedMany:
             L10nTemplate(segments: [
                 .literal("Not sent · "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
-                .literal(" people have new devices"),
+                .literal(" people changed identity"),
             ])
         case .timelineNotSentTooLarge:
             L10nTemplate(segments: [
@@ -6561,26 +6591,26 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" accepts."),
             ])
-        case .timelineReasonNewDeviceOne:
+        case .timelineReasonIdentityChangedOne:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" has a new device, so Fabric paused this message until you review their devices."),
+                .literal("'s identity changed, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway."),
             ])
-        case .timelineReasonNewDeviceTwo:
+        case .timelineReasonIdentityChangedTwo:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" and "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
-                .literal(" have new devices, so Fabric paused this message until you review their devices."),
+                .literal(" changed identity, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway."),
             ])
-        case .timelineReasonNewDeviceMany:
+        case .timelineReasonIdentityChangedMany:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
-                .literal(" people have new devices, so Fabric paused this message until you review their devices."),
+                .literal(" people changed identity, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway."),
             ])
-        case .timelineReasonNewDeviceUnknown:
+        case .timelineReasonIdentityChangedUnknown:
             L10nTemplate(segments: [
-                .literal("Someone in this conversation has a new device, so Fabric paused this message until you review their devices."),
+                .literal("Someone in this conversation changed identity, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway."),
             ])
         case .timelineSendAnywayVerifiedOne:
             L10nTemplate(segments: [
@@ -9107,6 +9137,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Advanced"),
             ])
+        case .settingsLinkPreviews:
+            L10nTemplate(segments: [
+                .literal("Link previews"),
+            ])
+        case .settingsShowLinkPreviews:
+            L10nTemplate(segments: [
+                .literal("Show link previews"),
+            ])
+        case .settingsShowLinkPreviewsHelp:
+            L10nTemplate(segments: [
+                .literal("Your server fetches the page of each link and sends Fabric the preview, so the site doesn't learn that you read it."),
+            ])
+        case .settingsEncryptedLinkPreviews:
+            L10nTemplate(segments: [
+                .literal("Also in encrypted conversations"),
+            ])
+        case .settingsEncryptedLinkPreviewsHelp:
+            L10nTemplate(segments: [
+                .literal("Your server sees every link it previews, so with this on it learns the links in your encrypted messages."),
+            ])
+        case .settingsLinkPreviewsNotOffered:
+            L10nTemplate(segments: [
+                .literal("Your server doesn't offer link previews."),
+            ])
         case .settingsMedia:
             L10nTemplate(segments: [
                 .literal("Media"),
@@ -9162,6 +9216,28 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .setupContinue:
             L10nTemplate(segments: [
                 .literal("Continue"),
+            ])
+        case .linkPreviewLabel:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .linkPreviewLabelWithDescription:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(", "),
+                .placeholder(L10nPlaceholder(position: .p3, kind: .text)),
+            ])
+        case .linkPreviewRole:
+            L10nTemplate(segments: [
+                .literal("link preview"),
+            ])
+        case .linkPreviewHide:
+            L10nTemplate(segments: [
+                .literal("Hide Preview"),
             ])
         case .newMessagePaneTitle:
             L10nTemplate(segments: [
@@ -9369,7 +9445,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
                         .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                         .literal(" other"),
                     ]))
-        case .timelineNotSentNewDeviceMany:
+        case .timelineNotSentIdentityChangedMany:
             L10nPluralForms(
                 selector: .p1,
                 zero: nil,
@@ -9377,16 +9453,16 @@ package enum L10nKey: String, CaseIterable, Sendable {
                     L10nTemplate(segments: [
                         .literal("Not sent · "),
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
-                        .literal(" person has a new device"),
+                        .literal(" person changed identity"),
                     ]))
-        case .timelineReasonNewDeviceMany:
+        case .timelineReasonIdentityChangedMany:
             L10nPluralForms(
                 selector: .p1,
                 zero: nil,
                 one:
                     L10nTemplate(segments: [
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
-                        .literal(" person has a new device, so Fabric paused this message until you review their devices."),
+                        .literal(" person changed identity, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway."),
                     ]))
         case .timelineSendAnywayVerifiedMany:
             L10nPluralForms(
@@ -14704,8 +14780,8 @@ package enum L10n {
     /// - Parameters:
     ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineNotSentNewDeviceOne(person: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineNotSentNewDeviceOne, arguments: [.user(person)])
+    package static func timelineNotSentIdentityChangedOne(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotSentIdentityChangedOne, arguments: [.user(person)])
     }
 
     /// Failure line under a message the trust policy held back because two people's identities changed (DESIGN 3.12.2).
@@ -14714,8 +14790,8 @@ package enum L10n {
     ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
     ///   - second: User text for `%2$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineNotSentNewDeviceTwo(first: UserText, second: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineNotSentNewDeviceTwo, arguments: [.user(first), .user(second)])
+    package static func timelineNotSentIdentityChangedTwo(first: UserText, second: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotSentIdentityChangedTwo, arguments: [.user(first), .user(second)])
     }
 
     /// Failure line under a message the trust policy held back because three or more people's identities changed (DESIGN 3.12.2).
@@ -14723,8 +14799,8 @@ package enum L10n {
     /// - Parameters:
     ///   - count: The integer for `%1$d`.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineNotSentNewDeviceMany(count: Int, resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineNotSentNewDeviceMany, arguments: [.integer(count)])
+    package static func timelineNotSentIdentityChangedMany(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotSentIdentityChangedMany, arguments: [.integer(count)])
     }
 
     /// Failure line under a message or file larger than the server accepts (DESIGN 3.12).
@@ -14944,8 +15020,8 @@ package enum L10n {
     /// - Parameters:
     ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineReasonNewDeviceOne(person: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineReasonNewDeviceOne, arguments: [.user(person)])
+    package static func timelineReasonIdentityChangedOne(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonIdentityChangedOne, arguments: [.user(person)])
     }
 
     /// The fix menu's first line for a message the trust policy paused for two people's new devices (DESIGN 3.12.2).
@@ -14954,8 +15030,8 @@ package enum L10n {
     ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
     ///   - second: User text for `%2$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineReasonNewDeviceTwo(first: UserText, second: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineReasonNewDeviceTwo, arguments: [.user(first), .user(second)])
+    package static func timelineReasonIdentityChangedTwo(first: UserText, second: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonIdentityChangedTwo, arguments: [.user(first), .user(second)])
     }
 
     /// The fix menu's first line for a message the trust policy paused for three or more people's new devices (DESIGN 3.12.2).
@@ -14963,16 +15039,16 @@ package enum L10n {
     /// - Parameters:
     ///   - count: The integer for `%1$d`.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineReasonNewDeviceMany(count: Int, resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineReasonNewDeviceMany, arguments: [.integer(count)])
+    package static func timelineReasonIdentityChangedMany(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonIdentityChangedMany, arguments: [.integer(count)])
     }
 
     /// The fix menu's first line for a message the trust policy paused while who it waits for is not known (DESIGN 3.12.2).
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineReasonNewDeviceUnknown(resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineReasonNewDeviceUnknown, arguments: [])
+    package static func timelineReasonIdentityChangedUnknown(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonIdentityChangedUnknown, arguments: [])
     }
 
     /// The question Send Anyway asks before it accepts the changed identity of one person the user had verified (DESIGN 3.12.2).
@@ -19681,6 +19757,54 @@ package enum L10n {
         resolver.render(.settingsPaneAdvanced, arguments: [])
     }
 
+    /// Settings › Messages & Media: the heading of the link previews section.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsLinkPreviews(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsLinkPreviews, arguments: [])
+    }
+
+    /// Settings › Messages & Media: the checkbox that shows a preview card under a message with a link.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsShowLinkPreviews(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsShowLinkPreviews, arguments: [])
+    }
+
+    /// Settings › Messages & Media: the help under "Show link previews", saying what is shared and with whom.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsShowLinkPreviewsHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsShowLinkPreviewsHelp, arguments: [])
+    }
+
+    /// Settings › Messages & Media: the checkbox under "Show link previews" that also shows previews in encrypted conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsEncryptedLinkPreviews(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsEncryptedLinkPreviews, arguments: [])
+    }
+
+    /// Settings › Messages & Media: the help under "Also in encrypted conversations", saying plainly what turning it on shares.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsEncryptedLinkPreviewsHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsEncryptedLinkPreviewsHelp, arguments: [])
+    }
+
+    /// Settings › Messages & Media: the line in place of the link preview checkboxes when the server of every signed-in account offers no link previews.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsLinkPreviewsNotOffered(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsLinkPreviewsNotOffered, arguments: [])
+    }
+
     /// Settings › Messages & Media: the heading of the media section.
     ///
     /// - Parameters:
@@ -19785,6 +19909,43 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func setupContinue(resolver: L10nResolver = .main) -> String {
         resolver.render(.setupContinue, arguments: [])
+    }
+
+    /// A link preview card under a message, as VoiceOver names it: the page's title, then its site.
+    ///
+    /// - Parameters:
+    ///   - title: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - site: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func linkPreviewLabel(title: String, site: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.linkPreviewLabel, arguments: [.plain(title), .plain(site)])
+    }
+
+    /// A link preview card under a message, as VoiceOver names it: the page's title, its site, then its description.
+    ///
+    /// - Parameters:
+    ///   - title: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - site: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - description: Text for `%3$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func linkPreviewLabelWithDescription(title: String, site: String, description: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.linkPreviewLabelWithDescription, arguments: [.plain(title), .plain(site), .plain(description)])
+    }
+
+    /// A link preview card's role as VoiceOver says it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func linkPreviewRole(resolver: L10nResolver = .main) -> String {
+        resolver.render(.linkPreviewRole, arguments: [])
+    }
+
+    /// The button on a link preview card that hides that preview; also its tooltip.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func linkPreviewHide(resolver: L10nResolver = .main) -> String {
+        resolver.render(.linkPreviewHide, arguments: [])
     }
 
     /// Title row of the New Message pane over the conversation card.

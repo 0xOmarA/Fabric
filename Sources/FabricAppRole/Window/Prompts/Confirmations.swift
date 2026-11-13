@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricCore
+package import FabricPresentation
 package import FabricUI
 internal import FabricRichText
 internal import FabricStrings
@@ -47,6 +48,10 @@ package protocol WindowPrompting: AnyObject {
     /// Tells the user `message` on `window` (a link that leads nowhere), with one button that closes it.
     @discardableResult
     func inform(_ message: String, on window: NSWindow?) -> ShownPrompt
+    /// Shows `alert` (DESIGN 3.24.8, an account suspended or locked) on `window` and calls `answer` once with the button
+    /// pressed; Escape and dismissal answer OK.
+    @discardableResult
+    func alert(_ alert: RestrictionAlert, on window: NSWindow?, answer: @escaping @MainActor (RestrictionAlertButton) -> Void) -> ShownPrompt
 }
 
 /// A question or message a `WindowPrompting` shows, until it is answered or dismissed.
@@ -396,6 +401,21 @@ package final class SheetPrompts: WindowPrompting {
                 return
             }
             answer(.chosen(choices[index].room))
+        }
+    }
+
+    /// The restriction alert as Slack's one-button alert: Contact Server Support… before OK when the alert offers it.
+    @discardableResult
+    package func alert(_ alert: RestrictionAlert, on window: NSWindow?, answer: @escaping @MainActor (RestrictionAlertButton) -> Void) -> ShownPrompt {
+        guard let window else {
+            answer(.ok)
+            return .gone
+        }
+        let other = alert.buttons.contains(.contactServerSupport) ? RestrictionAlertButton.contactServerSupport.title : nil
+        let sheet = PromptSheet(alert: alert.title, detail: alert.message, ok: RestrictionAlertButton.ok.title, other: other)
+        _ = sheet.view
+        return begin(sheet, on: window) { response in
+            answer(response == .alertSecondButtonReturn ? .contactServerSupport : .ok)
         }
     }
 

@@ -2,7 +2,7 @@
 
 The space menu and a space browser row's context menu are menus a control carries; the outside driver never sees
 their items (a test copy is never frontmost), so B14 reads and picks them with the in-app menu step, named in its
-evidence. C4 is not automated: the app has no link previews.
+evidence. C4 (link previews) is in rows_c4.py.
 """
 
 from __future__ import annotations

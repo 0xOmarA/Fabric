@@ -1,3 +1,5 @@
+internal import FabricCore
+package import FabricMedia
 package import FabricTextLayout
 package import FabricPresentation
 package import FabricUI
@@ -51,7 +53,7 @@ nonisolated package enum TextSizeStep: Sendable, Equatable {
 /// The window's own settings that are not UI state of an account: the text size. They live in the app's user defaults
 /// beside the window's autosaved frame, so they survive a damaged `ui.sqlite`; tests keep them in memory.
 @MainActor
-package protocol WindowPreferences: AnyObject {
+package protocol WindowPreferences: HiddenLinkPreviewStore, LinkPreviewSupportStore {
     /// The body text size of timelines.
     var textSize: TextSize { get set }
     /// The quit sheet's reasons the user chose not to be asked about again (PN 1.10.4): UI state only, it decides
@@ -72,6 +74,13 @@ package protocol WindowPreferences: AnyObject {
     var pinnedCamera: String? { get set }
     /// Where Settings keeps its chosen row and each account's last tab, so they come back after a relaunch (3.24).
     var settingsMemory: any SettingsMemory { get }
+    /// Settings › Messages & Media › Link previews (ES 1.5.8): shown by default, and in encrypted conversations only when
+    /// the person turns that on; one choice for every account, kept beside the text size.
+    var linkPreviewSettings: LinkPreviewSettings { get set }
+    /// The keys of the link previews the person hid (`HiddenLinkPreviews`), oldest first: digests, never a URL.
+    var hiddenLinkPreviewKeys: [String] { get set }
+    /// What each account's server showed of URL previews (`LinkPreviewServerSupport`), by account key.
+    var linkPreviewSupport: [String: LinkPreviewSupport] { get set }
 }
 
 /// The running app's preferences in its user defaults.
@@ -117,6 +126,67 @@ package final class DefaultsWindowPreferences: WindowPreferences {
 
     /// The key of the pinned camera's `uniqueID`.
     private static let cameraKey = "FabricPinnedCamera"
+    /// The key of "Show link previews".
+    private static let linkPreviewsKey = "FabricLinkPreviewsShown"
+    /// The key of "Also in encrypted conversations".
+    private static let encryptedLinkPreviewsKey = "FabricLinkPreviewsInEncryptedRooms"
+    /// The key of the hidden link previews' digests.
+    private static let hiddenLinkPreviewsKey = "FabricHiddenLinkPreviews"
+
+    /// The stored link preview settings: shown, and not in encrypted conversations, unless the person chose otherwise.
+    package var linkPreviewSettings: LinkPreviewSettings {
+        get {
+            let shown = defaults.object(forKey: Self.linkPreviewsKey) == nil || defaults.bool(forKey: Self.linkPreviewsKey)
+            let encrypted = defaults.bool(forKey: Self.encryptedLinkPreviewsKey)
+            return LinkPreviewSettings(shown: shown ? .on : .off, inEncryptedRooms: encrypted ? .on : .off)
+        }
+        set {
+            defaults.set(newValue.shown == .on, forKey: Self.linkPreviewsKey)
+            defaults.set(newValue.inEncryptedRooms == .on, forKey: Self.encryptedLinkPreviewsKey)
+        }
+    }
+
+    /// The hidden link previews' digests.
+    package var hiddenLinkPreviewKeys: [String] {
+        get {
+            defaults.stringArray(forKey: Self.hiddenLinkPreviewsKey) ?? []
+        }
+        set {
+            defaults.set(newValue, forKey: Self.hiddenLinkPreviewsKey)
+        }
+    }
+
+    /// The key of the accounts whose servers refused previews in a row, with the count.
+    private static let previewRefusalsKey = "FabricLinkPreviewRefusals"
+    /// The key of the accounts whose servers offer no previews, with the instant it was learnt in milliseconds.
+    private static let previewsNotOfferedKey = "FabricLinkPreviewsNotOffered"
+
+    /// What each account's server showed of previews, kept as two dictionaries by account key.
+    package var linkPreviewSupport: [String: LinkPreviewSupport] {
+        get {
+            var all: [String: LinkPreviewSupport] = [:]
+            for (account, count) in (defaults.dictionary(forKey: Self.previewRefusalsKey) as? [String: Int]) ?? [:] where count > 0 {
+                all[account] = .refused(count)
+            }
+            for (account, since) in (defaults.dictionary(forKey: Self.previewsNotOfferedKey) as? [String: Int64]) ?? [:] {
+                all[account] = .notOffered(since: ServerInstant(milliseconds: since))
+            }
+            return all
+        }
+        set {
+            var refusals: [String: Int] = [:]
+            var notOffered: [String: Int64] = [:]
+            for (account, support) in newValue {
+                switch support {
+                case .unknown: break
+                case .refused(let count): refusals[account] = count
+                case .notOffered(let since): notOffered[account] = since.milliseconds
+                }
+            }
+            defaults.set(refusals, forKey: Self.previewRefusalsKey)
+            defaults.set(notOffered, forKey: Self.previewsNotOfferedKey)
+        }
+    }
 
     /// The pinned camera, or nil for the system's default.
     package var pinnedCamera: String? {
@@ -181,6 +251,12 @@ package final class MemoryWindowPreferences: WindowPreferences {
 
     /// The pinned camera.
     package var pinnedCamera: String?
+    /// The link preview settings.
+    package var linkPreviewSettings = LinkPreviewSettings.standard
+    /// The hidden link previews' digests.
+    package var hiddenLinkPreviewKeys: [String] = []
+    /// What each account's server showed of previews.
+    package var linkPreviewSupport: [String: LinkPreviewSupport] = [:]
     /// Settings' chosen row and tabs, kept as long as these preferences, so a relaunch over the same preferences finds them.
     package let settingsMemory: any SettingsMemory = MemorySettingsMemory()
 
