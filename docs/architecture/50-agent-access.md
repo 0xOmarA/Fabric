@@ -3450,8 +3450,9 @@ definition (19.5).
   AVFoundation moves below G3, into `Sources/FabricSync/Send/Media/Prepare/` (CR-W12-60), with FabricSync-level types,
   and both callers use it (Law 18):
   - *What moves.* The ImageIO half of `MediaSniffer` (still and animated images), the size and limit checks, the
-    GPS-free lossless rewrite (`ImageRewriter.withoutLocation`), ES 1.5.7's still-image thumbnail (at most 800 × 600,
-    JPEG at 0.8, left out only when it would not be smaller than the original), animated images kept byte for byte,
+    rewrite without location (`ImageRewriter.write` and `ContainerStrip`, the ways of 40-edge-and-surface ES 1.5.7),
+    ES 1.5.7's still-image thumbnail (at most 800 × 600, JPEG at 0.8, left out only when it would not be smaller than
+    the original), animated images kept byte for byte when they carry no location,
     and the message content that `MediaSends.content(of:)` and `files(of:)` build today, which becomes
     `AttachmentContent`. The values both halves share (`AttachmentKind`, `AttachmentGeometry`,
     `AttachmentDuration`, `SafeFileName`) move to FabricProtocol's `Content/Media/`, beside `MIMEType` and `ByteCount`.
@@ -3469,8 +3470,9 @@ definition (19.5).
     closure). It stages into the `AccountFolder` it is given (FabricCore, backbone 3.1), never creating the account
     directory, so the agent's preparation after a logout's wipe cannot bring that directory back (CR-W13-71). The
     writer throws its own `StagingFailure` (`cipher`, `unreadable`, `full`, `io`), which FabricMedia
-    maps into `MediaPreparationFailure` as today and the core into its own; `StagedUpload` (FabricSync) is built from a
-    `StagedCiphertext` by one initialiser, so the interface and the agent stage through one writer (Law 18).
+    maps into `MediaPreparationFailure` as today and the core into its own; `StagedUpload` (FabricSync) is built by one
+    initialiser from a `CheckedCiphertext`, which only FabricAPI's `LocationGate` makes after checking the staged file
+    for a location (a picture or media read back whole, a plain file only to its signature), so the interface and the agent stage through one writer and one check (Law 18; ES 1.5.7).
   - *What stays in FabricMedia.* Video and audio, which need AVFoundation (sniffing, geometry, duration, the
     poster-frame thumbnail): `MediaPreparer` keeps only that branch, stages through FabricAPI's `StagingWriter` and
     returns `MediaPlan` as today.
@@ -3489,9 +3491,9 @@ definition (19.5).
   - *The agent's budget.* `PreparationBudget.agent` bounds decoding inside the agent's 40 MB: thumbnails decode with
     `kCGImageSourceSubsampleFactor` where ImageIO supports it (JPEG, HEIF, PNG, TIFF), which stays at a few megabytes at
     any size; a format without subsampling (GIF, BMP) over 4 megapixels gets no thumbnail, `PreparedThumbnail`'s
-    unavailable case, which ES 1.5.7 allows and which never changes the kind; a still image whose location can only
-    be removed by re-encoding (a format the lossless rewrite does not support) is re-encoded up to 4 megapixels and
-    refused above that with `file_not_prepared(locationNotRemovable)`, never sent with its location.
+    unavailable case, which ES 1.5.7 allows and which never changes the kind; a picture whose location neither the
+    lossless copy nor the hand rewrite of its container removes is re-encoded up to 4 megapixels and refused above
+    that with `file_not_prepared(locationNotRemovable)`, never sent with its location.
     `PreparationBudget.interface` keeps ES 1.5.7's behaviour exactly, so the interface regresses in nothing. AA-B4
     measures 12-megapixel JPEG, HEIC and PNG uploads that carry GPS metadata, and W12.11's
     `attachmentPreparerRemovesLocationFromCiphertext` checks that nio receives no GPS dictionary and that no plaintext
@@ -3512,7 +3514,10 @@ definition (19.5).
   - *Video and audio from an agent.* AVFoundation stays out of the agent, so a source the core does not read as an
     image goes as `m.file` with the MIME type from the core's byte-signature table (common video and audio containers
     included, so a video goes as `m.file`, `video/mp4`); `m.video` and `m.audio` with duration and poster frame for
-    agent uploads is later engine work (19.1).
+    agent uploads is later engine work (19.1). Its file still passes `LocationGate`, which checks a movie's or sound's
+    bytes whatever it is called; the agent cannot export one without its location, so a located video or recording,
+    and media in a container the check does not read (an MP3 with ID3 tags, Ogg, FLAC, WebM, Matroska, AVI), is
+    refused with `file_not_prepared`.
 - **Submission.** The body receives the `PreparedAttachment` and plans DC 12.5's attachment send with it through
   `drafts.prepare` (6.0), the `sync.sendRoomEvent` registration W12.11 already makes for attachment payloads (6.3);
   whichever process owns the account uploads and sends. The activity row records size and MIME and, once sent, the

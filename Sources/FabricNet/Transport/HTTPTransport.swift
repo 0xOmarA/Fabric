@@ -31,6 +31,17 @@ package protocol TransportObserver: AnyObject, Sendable {
 package protocol TransportHandle: Sendable {
     /// Cancels the exchange; harmless after completion.
     func cancel()
+    /// The request body bytes the transport has written to its connection so far, by its own count, which is current
+    /// whenever it is read (URL loading's `countOfBytesSent`), unlike its progress reports, which reach the observer
+    /// later on the transport's own queue; nil when the transport keeps no such count.
+    var bodyBytesWritten: Int64? { get }
+}
+
+extension TransportHandle {
+    /// A transport that keeps no count of its own: its progress reports are all there is.
+    package var bodyBytesWritten: Int64? {
+        nil
+    }
 }
 
 /// How an exchange ended, as the transport reports it.

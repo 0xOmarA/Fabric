@@ -114,10 +114,12 @@ never as failed, whatever its marks say.
 
 | id | what the app must do | how it is checked |
 |----|----------------------|-------------------|
-| G1 | Voice call placed, received with ring and notification, answered, ended. | not automated yet |
-| G2 | Video, camera and microphone permission, screen share. | not automated yet; needs an unlocked screen (camera and screen capture) |
-| G3 | Answered elsewhere stops the ring; both sides calling at once. | not automated yet |
-| G4 | TURN servers from the homeserver. | not automated yet |
+| G1 | Voice call placed, received with ring and notification, answered, ended. | `scripts/acceptance.sh --only G1`; needs an unlocked screen (the window shows the call only on display refreshes); the aiortc call peer places and answers; Join in the conversation header answers, since the runner never activates the app and the ring mirror shows only while Fabric is active. The ring's notification is G6 |
+| G2 | Video, camera and microphone permission, screen share. | not automated yet; needs the owner present. A `--suite gui` bundle never opens a camera, microphone or screen and never asks for access (`CaptureAccessPolicy.syntheticMicrophone`: the microphone is the silent device's tone, a camera or screen plan becomes no video, its screen picker answers unavailable at once). So a suite bundle can show only: receiving aiortc's video in a video call, a video call placed with no camera of its own (receive-only video), and Share My Screen ending without a share. The camera and microphone prompts, a real camera picture, the system screen picker, screen capture and the denied-permission alerts need the shipping app, real devices and a person at the Mac |
+| G3 | Answered elsewhere stops the ring; both sides calling at once. | `scripts/acceptance.sh --only G3`; needs an unlocked screen (the window shows the call only on display refreshes); another device of the account answers over the API and the header's Join goes; glare with the aiortc call peer, which calls with the lesser call ID while it does not sync |
+| G4 | TURN servers from the homeserver. | `scripts/acceptance.sh --only G4`; needs an unlocked screen (the window shows the call only on display refreshes); a listener on the TURN address tuwunel names records the username of WebRTC's authenticated Allocate; no relay is allocated, as no TURN server is among the test tools |
+| G5 | Keypad tones (DTMF) reach the other side. | `scripts/acceptance.sh --only G5`; needs an unlocked screen (the window shows the call only on display refreshes); the aiortc call peer decodes the RFC 4733 events itself |
+| G6 | An incoming call rings through the system's notification; one nobody answers leaves a missed call. | `scripts/acceptance.sh --only G6`; a notification row (the test identity's permission, given once by the owner); needs an unlocked screen (the window is driven through Accessibility); usernoted's own record of the ring and the missed call |
 
 ## H. Search
 

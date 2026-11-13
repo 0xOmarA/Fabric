@@ -115,11 +115,13 @@ struct VerificationSheetView: View {
         }
     }
 
-    /// The buttons of an ended flow.
+    /// The buttons of an ended flow: Done, and Try Again where this device's request to its own devices ended without
+    /// verifying (cancelled there, timed out, failed), which asks them again. A flow that ended without some secrets
+    /// offers no retry: the secrets were asked for and are kept whenever they come, and an ended flow never moves again.
     @ViewBuilder private func finishedButtons(_ result: VerificationResult) -> some View {
         Spacer()
-        if case .verifiedWithoutSecrets = result {
-            button(VerificationCopy.retry) { model.perform(.retrySecretTransfer) }
+        if let restart = model.restart, !result.verifiedThisDevice {
+            button(VerificationCopy.retry) { restart() }
         }
         button(VerificationCopy.done) { close() }
     }

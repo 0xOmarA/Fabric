@@ -37,6 +37,33 @@ package final class SheetWindow: NSWindow {
         sheetName ?? super.accessibilityLabel()
     }
 
+    /// Attaches this sheet to `parent`, `ended` hearing its response. With `WindowSheets.begin` (which takes a
+    /// `SheetWindow`) and `begin(_:on:ended:)` for alerts, the only places a window becomes a sheet: the source walk of
+    /// `SheetNamingGuardTests` refuses a raw `beginSheet` or `beginSheetModal` anywhere else, so no unnamed sheet can be
+    /// attached.
+    package func begin(on parent: NSWindow, ended: (@MainActor (NSApplication.ModalResponse) -> Void)? = nil) {
+        guard let ended else {
+            parent.beginSheet(self)
+            return
+        }
+        parent.beginSheet(self) { response in
+            MainActor.assumeIsolated {
+                ended(response)
+            }
+        }
+    }
+
+    /// Names `alert`'s window by its message (`name`) and begins it as a sheet on `window`, `ended` hearing its
+    /// response: every alert sheet the app shows.
+    package static func begin(_ alert: NSAlert, on window: NSWindow, ended: @escaping @MainActor (NSApplication.ModalResponse) -> Void) {
+        name(alert.window, alert.messageText)
+        alert.beginSheetModal(for: window) { response in
+            MainActor.assumeIsolated {
+                ended(response)
+            }
+        }
+    }
+
     /// Names `window`, a sheet the app does not build itself (an `NSAlert`'s, the window SwiftUI hosts a sheet in),
     /// `name` for Accessibility, as `SheetWindow` names itself; an empty name leaves it as it is.
     package static func name(_ window: NSWindow, _ name: String) {
@@ -112,5 +139,15 @@ package final class SheetNameView: NSView {
         if let newWindow {
             SheetWindow.name(newWindow, name)
         }
+    }
+}
+
+/// A view controller presents a form sheet so that the sheet is named.
+extension NSViewController {
+    /// Presents `sheet` as a sheet over this controller's window: AppKit builds that window, and the form sheet names it
+    /// by its title. The only way a view controller is presented as a sheet (the source walk of `SheetNamingGuardTests`
+    /// refuses a raw `presentAsSheet` anywhere else), so the type keeps every such sheet named.
+    package func presentSheet(_ sheet: FormSheetController) {
+        presentAsSheet(sheet)
     }
 }

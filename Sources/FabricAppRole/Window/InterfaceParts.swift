@@ -45,6 +45,8 @@ package struct InterfaceParts {
     package let locale: Locale
     /// Opens the system browser sheet of OAuth and single sign-on.
     package let webSessions: any WebAuthSessionStarting
+    /// Where an opened web link goes: the default browser, or a test copy's recorder.
+    package let links: any ExternalLinkOpening
     /// Asks the questions of the window's commands.
     package let prompts: any WindowPrompting
     /// Where the window's sheets begin and which window holds them: AppKit's in the running app, a stand-in queue in a
@@ -112,10 +114,12 @@ package struct InterfaceParts {
         agentHelperPath: String = InterfaceParts.bundledAgentHelper,
         echoClock: (any EchoClock)? = nil, displayOptions: DisplayOptionsSource = .shared, sounds: any AlertSounding, capture: CaptureParts,
         sheets: any WindowSheets = AppKitSheets(), screen: WindowScreenPlacement = .process, menuTracking: NotificationCenter = .default,
-        panels: FilePanels = .system, attention: AttentionReading = .observed
+        panels: FilePanels = .system, attention: AttentionReading = .observed, links: any ExternalLinkOpening = SystemLinkOpener(), callSurfaces: SurfaceDisplay = .onScreen
     ) {
+        self.links = links
         self.attention = attention
         self.panels = panels
+        self.callSurfaces = callSurfaces
         self.menuTracking = menuTracking
         self.screen = screen
         self.sounds = sounds
@@ -148,10 +152,13 @@ package struct InterfaceParts {
         self.screenReader = screenReader
     }
 
-    /// Whether call windows and ring panels go on screen.
+    /// How call windows and ring panels go on screen when the windows do (`AppDevices.callSurfaces`).
+    package var callSurfaces: SurfaceDisplay
+
+    /// Whether and how call windows and ring panels go on screen.
     package var callDisplay: SurfaceDisplay {
         switch presentation {
-        case .onScreen: .onScreen
+        case .onScreen: callSurfaces
         case .offscreen: .held
         }
     }
@@ -167,7 +174,7 @@ package struct InterfaceParts {
     package static func production(
         recording: any LaunchRecording, frames: any FrameSourceMaking, time: TimeSource, devices: AppDevices, paths: FabricPaths,
         browser: AppBrowser = .system, files: FileChoiceSource = .panels, attention: AttentionReading = .observed,
-        activation: AppActivationChoice = .activates
+        activation: AppActivationChoice = .activates, links: AppLinkOpening = .system
     ) -> InterfaceParts {
         let screen = WindowScreenPlacement.process
         let panels = files.panels
@@ -179,7 +186,7 @@ package struct InterfaceParts {
             preferences: DefaultsWindowPreferences(defaults: .standard),
             calls: WebRTCMedia(time: time, configuration: devices.callMedia), systemSettings: WorkspaceSettingsOpener(),
             timeZone: .system, conversations: .standardDefaults(), echoClock: WallEchoClock(clock: TimeSourceInstantClock(time)),
-            sounds: devices.alertSounds(), capture: devices.capture(), screen: screen, panels: panels, attention: attention)
+            sounds: devices.alertSounds(), capture: devices.capture(), screen: screen, panels: panels, attention: attention, links: links.opener(), callSurfaces: devices.callSurfaces)
     }
 }
 

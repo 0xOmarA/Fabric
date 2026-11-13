@@ -579,6 +579,12 @@ package nonisolated final class EmojiCellElement: NSAccessibilityElement {
         setAccessibilityParent(grid)
     }
 
+    /// Enabled: an element of the app's own (no view) answers false by default, which VoiceOver reads as "dimmed"
+    /// around controls that work.
+    override package func isAccessibilityEnabled() -> Bool {
+        true
+    }
+
     /// Pressing the emoji chooses it.
     package override func accessibilityPerformPress() -> Bool {
         let grid = grid
