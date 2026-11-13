@@ -498,6 +498,10 @@ def fetch_media(user: matrix.User, mxc: str) -> Tuple[bytes, Dict[str, str]]:
 # MARK: The window
 
 
+class Pending(Fail):
+    """A case the row cannot run because the app offers no way in yet (the reason says what it needs)."""
+
+
 class Parts:
     """The parts of the row: each runs and notes its evidence; a failing one is kept until `finish`, so one run shows
     every case."""
@@ -518,6 +522,9 @@ class Parts:
         try:
             self.t.note(f"{name}: {body()}")
             return True
+        except Pending as reason:
+            self.wait_for(name, str(reason))
+            return False
         except Fail as failure:
             self.failed.append(f"{name}: {failure}")
             dumped = ""
@@ -1134,6 +1141,10 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
             probe = subprocess.run([str(bridge)], input='{"jsonrpc":"2.0","id":1,"method":"initialize","params":'
                                    '{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"d8",'
                                    '"version":"1"}}}\n', capture_output=True, text=True, timeout=30)
+            if probe.returncode == 69:
+                raise Pending(f"the bundle's fabric-mcp exits 69 (“{probe.stderr.strip()[-120:]}”) with the agent job "
+                              f"running (pid {agent}): a test copy's agent job has no MachServices "
+                              f"(LaunchdJobRegistration), so nothing serves <bundle id>.mcp; d8.md entry 1") from None
             raise Fail(f"{failure}; with the agent job running (pid {agent}), the bridge alone exited "
                        f"{probe.returncode}, stdout “{probe.stdout[:200]}”, stderr “{probe.stderr.strip()[-300:]}”") \
                 from None
