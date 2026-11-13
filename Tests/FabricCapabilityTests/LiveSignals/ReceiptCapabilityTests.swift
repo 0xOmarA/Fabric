@@ -43,8 +43,8 @@ struct ReceiptCapabilityTests {
 
     /// Alice sends a message; its More actions menu says nobody has seen it yet. Bob reads it in nio (tuwunel serves
     /// his receipt), and the menu opened again lists Bob under Seen by.
-    @Test(arguments: HomeserverKind.allCases) func seenByInTheMessageMenuListsANioReader(on server: HomeserverKind) async throws {
-        try await CapabilityScenario.run(on: server) { scenario in
+    @Test func seenByInTheMessageMenuListsANioReader() async throws {
+        try await CapabilityScenario.run { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
