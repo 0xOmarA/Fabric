@@ -61,6 +61,51 @@ struct KeyCancellationJobTests {
         #expect(states.allSatisfy { $0 == .fulfilled })
     }
 
+    /// Three cancellations are owed, fewer than `inFlight`: one chunk starts all three, and while they are live the job
+    /// asks for no chunk, since none is owed (every commit wakes the drain, so an empty chunk would wake it again at
+    /// once, for as long as their pace); once they went out it asks for an empty one, whose commit ends the pass.
+    @Test func whileTheLastCancellationsWaitTheirPaceTheJobAsksForNothing() async throws {
+        // Arrange
+        let unit = try await DecryptionUnit.make()
+        let sessions = try await Self.sentRequests(3, in: unit)
+        let requests = KeyRequests(device: unit.unit.own, creator: unit.creator, policy: .ownDevices)
+        try await unit.write { txn throws(StoreFailure) in
+            for session in sessions {
+                try requests.fulfil(session, in: &txn)
+            }
+        }
+        let job = KeyCancellationJob(creator: unit.creator)
+        let first = try await unit.read { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
+        guard case .chunk(let budget) = first else {
+            Issue.record("the pass asked for no first chunk: \(first)")
+            return
+        }
+        _ = try await unit.write { txn throws(StoreFailure) in try job.commit(budget, in: &txn) }
+
+        // Act
+        let whileLive = try await unit.read { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
+        try await Self.sendLiveCancellations(sessions, in: unit)
+        let afterwards = try await unit.read { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
+        if case .chunk(let last) = afterwards {
+            _ = try await unit.write { txn throws(StoreFailure) in try job.commit(last, in: &txn) }
+        }
+        let passOpen = try await unit.read { snapshot throws(StoreFailure) in
+            !(try JobMarks.next(job: KeyCancellationJob.name, limit: 1, in: snapshot)).isEmpty
+        }
+
+        // Assert
+        #expect(budget == 5)
+        if case .chunk(let asked) = whileLive {
+            Issue.record("three live and none owed, yet the job asked for a chunk of \(asked)")
+        }
+        if case .chunk(let last) = afterwards {
+            #expect(last == 0)
+        } else {
+            Issue.record("the pass asked for no chunk to end it")
+        }
+        #expect(!passOpen, "the pass ended")
+    }
+
     /// A cancellation waits its pace before it sends; when its session is asked again meanwhile (a later undecryptable
     /// event), its wait is over and it sends nothing, and the new request is left as it is.
     @Test func aCancellationWaitsItsPaceAndStandsDownWhenTheSessionIsAskedAgain() async throws {

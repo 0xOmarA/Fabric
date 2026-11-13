@@ -69,12 +69,18 @@ package struct KeyCancellationJob: DeferredJob {
         self.limits = limits
     }
 
-    /// A chunk while a pass is marked and fewer than `inFlight` cancellations are live: how many it may start.
+    /// A chunk while a pass is marked, a cancellation is owed and fewer than `inFlight` are live: how many it may start;
+    /// once none is owed or live, an empty chunk whose commit ends the pass. While the last ones are live and none is
+    /// owed it asks for nothing: every commit wakes the drain, so a chunk that wrote nothing would wake it again at once
+    /// and spin until the last pace ended; the commit that records the last one sent wakes it to end the pass.
     package func prepareChunk(_ snapshot: borrowing ReadTransaction) throws(StoreFailure) -> JobChunkPlanning<Int> {
         guard !(try JobMarks.next(job: Self.name, limit: 1, in: snapshot)).isEmpty else {
             return .drained
         }
         let live = try snapshot.query(CancellationCount.live, NoBindings()).first ?? 0
+        guard (try snapshot.query(CancellationCount.owed, NoBindings()).first ?? 0) > 0 else {
+            return live == 0 ? .chunk(0) : .drained
+        }
         let room = limits.inFlight - Int(clamping: live)
         return room > 0 ? .chunk(room) : .drained
     }
@@ -301,10 +307,12 @@ private enum OwedCancellations: StoreQuery {
     var module: SchemaModuleID { .e2ee }
 }
 
-/// Owed cancellations whose intent is live.
+/// Owed cancellations, counted.
 private enum CancellationCount: StoreQuery {
     /// Started and not yet sent.
     case live
+    /// Not yet started.
+    case owed
 
     /// None.
     typealias Bindings = NoBindings
@@ -312,7 +320,12 @@ private enum CancellationCount: StoreQuery {
     typealias Row = Int64
 
     /// The SQL.
-    var sql: StaticString { "SELECT count(*) FROM key_request WHERE state = 5 AND intent_id IS NOT NULL" }
+    var sql: StaticString {
+        switch self {
+        case .live: "SELECT count(*) FROM key_request WHERE state = 5 AND intent_id IS NOT NULL"
+        case .owed: "SELECT count(*) FROM key_request WHERE state = 5 AND intent_id IS NULL"
+        }
+    }
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }

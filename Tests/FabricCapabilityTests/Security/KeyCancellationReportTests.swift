@@ -21,11 +21,11 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory, .reportRun)
 struct KeyCancellationReportTests {
-    /// The unreadable sessions.
-    static let count = 60
-    /// How long, on the app's clock, a count must stay unchanged for the test to take it as final: three of the
-    /// requests' 10 s waits, three of the cancellations' paces.
-    static let settled = Duration.seconds(30)
+    /// The unreadable sessions: 60, or `FABRIC_KEY_CANCEL_COUNT` (a restore of a few hundred keys).
+    static let count = ProcessInfo.processInfo.environment["FABRIC_KEY_CANCEL_COUNT"].flatMap(Int.init) ?? 60
+    /// The rooms they are spread over, in turn: one, or `FABRIC_KEY_CANCEL_ROOMS` (the app holds about 50 of a room's
+    /// latest events once it is opened, and asks only for the sessions of events it holds).
+    static let rooms = ProcessInfo.processInfo.environment["FABRIC_KEY_CANCEL_ROOMS"].flatMap(Int.init) ?? 1
 
     @Test func lateKeysForSixtySentRequestsAreCancelledAtABoundedPace() async throws {
         // Arrange
@@ -57,9 +57,9 @@ struct KeyCancellationReportTests {
         let state = folder.appending(path: "state.json", directoryHint: .notDirectory)
         try await Self.peer(
             ["setup", "--homeserver", instance.baseURL.absoluteString, "--alice", alice.userID.rawValue, "--alice-password", alice.password,
-             "--bob", bob.userID.rawValue, "--bob-password", bob.password, "--count", String(Self.count), "--state", state.path(percentEncoded: false)],
+             "--bob", bob.userID.rawValue, "--bob-password", bob.password, "--count", String(Self.count), "--rooms", String(Self.rooms), "--state", state.path(percentEncoded: false)],
             log: folder.appending(path: "setup.log"))
-        let room = try RoomId(try Self.stateRoom(state))
+        let rooms = try Self.stateRooms(state).map { try RoomId($0) }
         let observer = try InboxObserver.start(
             database: instance.databaseDirectory.appending(path: "homeserver.db", directoryHint: .notDirectory), sender: alice.userID,
             folder: try TestScratch.newFolder(named: "inbox"))
@@ -70,9 +70,13 @@ struct KeyCancellationReportTests {
                 let app = try await scenario.launchApp()
                 let clock = WallVirtual(app: app)
                 _ = try await app.signIn(alice)
-                try await app.open(room)
-                try await app.advanceUntilSteady(Self.settled, at: Self.count, clock: clock) {
-                    Set(observer.lines().filter { $0.action == "request" }.compactMap(\.request)).count
+                for room in rooms {
+                    try await app.open(room)
+                }
+                let sessions = try Self.stateSessions(state)
+                try await app.advanceInChunks(clock: clock, phase: "requests") {
+                    let states = try await Self.requestStates(sessions, app: app)
+                    return (states["pending", default: 0] == 0 && states["sent", default: 0] > 0, states)
                 }
                 let requests = Set(observer.lines().filter { $0.action == "request" }.compactMap(\.request))
                 figures["requests_sent"] = requests.count
@@ -80,8 +84,9 @@ struct KeyCancellationReportTests {
                 try await Self.peer(
                     ["deliver", "--homeserver", instance.baseURL.absoluteString, "--state", state.path(percentEncoded: false)],
                     log: folder.appending(path: "deliver.log"))
-                try await app.advanceUntilSteady(Self.settled, at: requests.count, clock: clock) {
-                    Set(observer.lines().filter { $0.action == "request_cancellation" }.compactMap(\.request)).count
+                try await app.advanceInChunks(clock: clock, phase: "cancellations") {
+                    let states = try await Self.requestStates(sessions, app: app)
+                    return (states["cancelling", default: 0] == 0 && states["fulfilled", default: 0] > 0, states)
                 }
                 var first: [String: Double] = [:]
                 for line in observer.lines() where line.action == "request_cancellation" {
@@ -95,7 +100,6 @@ struct KeyCancellationReportTests {
                 let neverCancelled = requests.subtracting(first.keys)
                 figures["requests_never_cancelled"] = neverCancelled.count
                 figures["requests_never_cancelled_ids"] = neverCancelled.sorted()
-                let sessions = try Self.stateSessions(state)
                 figures["sessions_never_asked"] = sessions.enumerated().filter { !asked.contains($0.element) }.map { "\($0.offset) \($0.element)" }
                 figures["app_store"] = try await Self.storeReading(sessions, app: app)
                 figures["cancellation_messages_stored"] = stored
@@ -142,10 +146,8 @@ struct KeyCancellationReportTests {
     /// is not fulfilled.
     static func storeReading(_ sessions: [String], app: CapabilityApp) async throws -> [String: Any] {
         let readers = try app.session.surface.readers
-        return try await readers.read { snapshot throws(StoreFailure) -> [String: Any] in
-            var states: [String: Int] = [:]
-            var unreadable: [String] = []
-            var open: [String] = []
+        let reading = try await readers.read { snapshot throws(StoreFailure) -> StoreReading in
+            var reading = StoreReading()
             for (index, text) in sessions.enumerated() {
                 guard let session = try? FabricCore.MegolmSessionId(text) else { continue }
                 let state: String
@@ -153,13 +155,29 @@ struct KeyCancellationReportTests {
                 case .found(let request): state = "\(request.state)"
                 case .confirmedAbsent: state = "none"
                 }
-                states[state, default: 0] += 1
-                if state != "fulfilled" { open.append("\(index) \(text) \(state)") }
+                reading.states[state, default: 0] += 1
+                if state != "fulfilled" { reading.open.append("\(index) \(text) \(state)") }
                 let waiting = try UndecryptableStore.count(of: session, in: snapshot)
-                if waiting > 0 { unreadable.append("\(index) \(text) \(waiting)") }
+                if waiting > 0 { reading.unreadable.append("\(index) \(text) \(waiting)") }
             }
-            return ["request_states": states, "undecryptable_sessions": unreadable, "requests_not_fulfilled": open]
+            return reading
         }.value
+        return ["request_states": reading.states, "undecryptable_sessions": reading.unreadable, "requests_not_fulfilled": reading.open]
+    }
+
+    /// The request states of `sessions` in the app's store, counted (`none` for a session without a request).
+    static func requestStates(_ sessions: [String], app: CapabilityApp) async throws -> [String: Int] {
+        (try await storeReading(sessions, app: app))["request_states"] as? [String: Int] ?? [:]
+    }
+
+    /// What the app's store says of the sessions.
+    struct StoreReading: Sendable {
+        /// Request states, counted.
+        var states: [String: Int] = [:]
+        /// Sessions with undecryptable events: index, ID and how many.
+        var unreadable: [String] = []
+        /// Sessions whose request is not fulfilled: index, ID and state.
+        var open: [String] = []
     }
 
     /// The Megolm sessions the setup used, one per message.
@@ -168,13 +186,13 @@ struct KeyCancellationReportTests {
         return ((object?["sessions"] as? [[String: Any]]) ?? []).compactMap { $0["session_id"] as? String }
     }
 
-    /// The room the setup made.
-    static func stateRoom(_ file: URL) throws -> String {
+    /// The rooms the setup made.
+    static func stateRooms(_ file: URL) throws -> [String] {
         let object = try JSONSerialization.jsonObject(with: Data(contentsOf: file)) as? [String: Any]
-        guard let room = object?["room"] as? String else {
+        guard let rooms = object?["rooms"] as? [String], !rooms.isEmpty else {
             throw CapabilityFailure.noForm("the late-keys state names no room")
         }
-        return room
+        return rooms
     }
 
     /// Runs `late_keys_peer.py` with `arguments`.
@@ -193,26 +211,23 @@ struct KeyCancellationReportTests {
 }
 
 extension CapabilityApp {
-    /// Settles and moves the clock in 5 s chunks until `count` reaches `target` or has not changed for `steady` of the
-    /// app's time: a count that stops short ends the wait within `steady` instead of holding it. At most 400 chunks.
-    func advanceUntilSteady(_ steady: Duration, at target: Int, clock: WallVirtual, count: () -> Int) async throws {
-        var last = count()
-        var unchanged = Duration.zero
-        for _ in 0..<400 {
+    /// Settles and moves the clock in 5 s chunks until `done` holds: at most `KeyCancellationReportTests.count` chunks
+    /// and never fewer than 60 (at five cancellations per 10 s, twice what that many take), and on the wall at most a
+    /// second per session and never less than four minutes (each 5 s chunk takes up to 5 s of wall time on Synapse), so
+    /// a settle that is slow on a real server ends the wait instead of holding a test slot. Every chunk prints its wall time and what `done` read.
+    func advanceInChunks(clock: WallVirtual, phase: String, until done: () async throws -> (Bool, [String: Int])) async throws {
+        let start = ContinuousClock.now
+        for chunk in 0..<max(60, KeyCancellationReportTests.count) {
+            let before = ContinuousClock.now
             try await server.timeline.settle()
             clock.checkpoint()
-            let now = count()
-            if now >= target {
-                return
-            }
-            if now != last {
-                last = now
-                unchanged = .zero
-            } else if unchanged >= steady {
+            let settled = ContinuousClock.now - before
+            let (finished, states) = try await done()
+            print("key-cancellations \(phase) chunk \(chunk): settle \(settled), wall \(ContinuousClock.now - start), \(states.sorted { $0.key < $1.key })")
+            if finished || ContinuousClock.now - start > .seconds(max(240, KeyCancellationReportTests.count)) {
                 return
             }
             try await server.timeline.advance(by: .seconds(5))
-            unchanged += .seconds(5)
             clock.checkpoint()
         }
     }

@@ -1,13 +1,14 @@
 """Alice's other device and Bob, for the key request cancellation measurement (``KeyCancellationReportTests``).
 
 ``setup``: Alice's phone (a vodozemac device of hers, cross-signed by an identity this script publishes for her) and
-Bob's device; Bob creates an encrypted room, invites Alice, her phone joins, and Bob sends ``--count`` messages, each
-in a Megolm session of its own whose key nobody gets. The Mac that signs in as Alice then sees ``--count`` unreadable
+Bob's device; Bob creates ``--rooms`` encrypted rooms (one by default), invites Alice, her phone joins, and Bob sends
+``--count`` messages, in turn into each room, each in a Megolm session of its own whose key nobody gets. The Mac that signs in as Alice then sees ``--count`` unreadable
 messages and asks her phone for their keys. ``deliver``: Bob opens an Olm session to the Mac and sends it every key at
 once, as a late share or a restore makes them arrive together, so every request the Mac sent is answered from elsewhere
 in one go and owes its cancellation.
 
-    python late_keys_peer.py setup --homeserver URL --alice @a:x --alice-password P --bob @b:x --bob-password Q --state s.json
+    python late_keys_peer.py setup --homeserver URL --alice @a:x --alice-password P --bob @b:x --bob-password Q [--count N]
+        [--rooms R] --state s.json
     python late_keys_peer.py deliver --homeserver URL --state s.json
 """
 
@@ -46,13 +47,16 @@ async def setup(arguments):
         bob = vodozemac.Account()
         await upload_device_keys_with(server, arguments.bob, bob_login["device_id"], bob_login["access_token"], bob)
         token = bob_login["access_token"]
-        _, created = await server.call("POST", "/_matrix/client/v3/createRoom", token=token, body={
-            "preset": "private_chat", "name": "Late keys", "invite": [arguments.alice],
-            "initial_state": [{"type": "m.room.encryption", "state_key": "", "content": {"algorithm": "m.megolm.v1.aes-sha2"}}]})
-        room = created["room_id"]
-        await server.call("POST", f"/_matrix/client/v3/join/{room}", token=phone_login["access_token"], body={})
+        rooms = []
+        for number in range(arguments.rooms):
+            _, created = await server.call("POST", "/_matrix/client/v3/createRoom", token=token, body={
+                "preset": "private_chat", "name": f"Late keys {number + 1}", "invite": [arguments.alice],
+                "initial_state": [{"type": "m.room.encryption", "state_key": "", "content": {"algorithm": "m.megolm.v1.aes-sha2"}}]})
+            rooms.append(created["room_id"])
+            await server.call("POST", f"/_matrix/client/v3/join/{created['room_id']}", token=phone_login["access_token"], body={})
         sessions = []
         for index in range(arguments.count):
+            room = rooms[index % len(rooms)]
             group = vodozemac.GroupSession()
             key = group.session_key.to_base64()
             payload = {"type": "m.room.message", "content": {"msgtype": "m.text", "body": f"late {index}"}, "room_id": room}
@@ -60,12 +64,12 @@ async def setup(arguments):
             await server.call("PUT", f"/_matrix/client/v3/rooms/{room}/send/m.room.encrypted/late-{index}", token=token, body={
                 "algorithm": "m.megolm.v1.aes-sha2", "sender_key": bob.curve25519_key.to_base64(), "ciphertext": ciphertext,
                 "session_id": group.session_id, "device_id": bob_login["device_id"]})
-            sessions.append({"session_id": group.session_id, "session_key": key})
-        state = {"room": room, "alice": arguments.alice, "phone": phone_login["device_id"], "bob": arguments.bob,
+            sessions.append({"session_id": group.session_id, "session_key": key, "room": room})
+        state = {"room": rooms[0], "rooms": rooms, "alice": arguments.alice, "phone": phone_login["device_id"], "bob": arguments.bob,
                  "bob_device": bob_login["device_id"], "bob_token": token, "bob_account": bob.pickle(PICKLE_KEY), "sessions": sessions}
         with open(arguments.state, "w", encoding="utf-8") as handle:
             json.dump(state, handle)
-    sys.stderr.write(f"late-keys: {arguments.count} unreadable messages from bob in {room}\n")
+    sys.stderr.write(f"late-keys: {arguments.count} unreadable messages from bob in {len(rooms)} rooms\n")
 
 
 async def deliver(arguments):
@@ -89,7 +93,7 @@ async def deliver(arguments):
         for entry in state["sessions"]:
             payload = {"type": "m.room_key", "sender": state["bob"], "sender_device": state["bob_device"],
                        "keys": {"ed25519": bob.ed25519_key.to_base64()}, "recipient": state["alice"], "recipient_keys": {"ed25519": ed},
-                       "content": {"algorithm": "m.megolm.v1.aes-sha2", "room_id": state["room"], "session_id": entry["session_id"],
+                       "content": {"algorithm": "m.megolm.v1.aes-sha2", "room_id": entry["room"], "session_id": entry["session_id"],
                                    "session_key": entry["session_key"]}}
             kind, body = olm.encrypt(json.dumps(payload).encode()).to_parts()
             content = {"algorithm": "m.olm.v1.curve25519-aes-sha2", "sender_key": bob.curve25519_key.to_base64(),
@@ -109,6 +113,7 @@ def main():
     first.add_argument("--bob", required=True)
     first.add_argument("--bob-password", required=True)
     first.add_argument("--count", type=int, default=60)
+    first.add_argument("--rooms", type=int, default=1)
     first.add_argument("--state", required=True)
     second = commands.add_parser("deliver")
     second.add_argument("--homeserver", required=True)
