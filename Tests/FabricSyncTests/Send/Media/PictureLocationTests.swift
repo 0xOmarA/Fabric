@@ -31,7 +31,7 @@ import Testing
         #expect(run.size != nil, "ImageIO must read the fixture as a picture")
         for (source, outcome) in outcomes {
             switch outcome {
-            case .failure(.failed(.locationNotRemovable)), .failure(.failed(.unreadable)):
+            case .failure(.failed(.locationNotRemovable)), .failure(.failed(.locationNotCheckable)):
                 continue
             case .failure(let failure):
                 Issue.record("\(sample.name) from the \(source) failed unexpectedly: \(failure)")
@@ -118,6 +118,30 @@ import Testing
             }
         }
         #expect(left == [run.stagedSource.file.url.lastPathComponent])
+    }
+
+    /// A refusal says which it is: a picture whose location was found and not removed (an animated GIF naming a place
+    /// in its XMP, until the multi-frame ways exist) is `locationNotRemovable`; one no way could write at all (a still
+    /// WebP, which ImageIO cannot write) is `locationNotCheckable`, and claims no location.
+    @Test(arguments: [
+        PictureRefusalCase(sample: LocationCase.others[1], refusal: .locationNotRemovable),
+        PictureRefusalCase(sample: LocationCase.others[0], refusal: .locationNotCheckable),
+    ])
+    func refusalSaysWhetherALocationWasFound(_ refusal: PictureRefusalCase) async throws {
+        // Arrange
+        let run = try LocationRun(refusal.sample)
+
+        // Act
+        let outcomes = await run.prepareBothWays()
+
+        // Assert
+        for (source, outcome) in outcomes {
+            guard case .failure(.failed(let failure)) = outcome else {
+                Issue.record("\(refusal.sample.name) from the \(source) was not refused: \(outcome)")
+                continue
+            }
+            #expect(failure == refusal.refusal, "\(refusal.sample.name) from the \(source)")
+        }
     }
 
     /// What must stay: a JPEG's compressed picture is kept byte for byte with its orientation and camera, a PNG's and a
@@ -285,6 +309,16 @@ enum PreparationOutcomeFailure: Error, CustomStringConvertible {
         case .failed(let failure): "\(failure)"
         }
     }
+}
+
+/// A picture and the refusal it must meet.
+struct PictureRefusalCase: Sendable, CustomTestStringConvertible {
+    /// The picture.
+    let sample: LocationCase
+    /// The refusal.
+    let refusal: AttachmentPreparationFailure
+
+    var testDescription: String { sample.name }
 }
 
 /// A picture whose format has a lossless path, with its location and what must stay.
