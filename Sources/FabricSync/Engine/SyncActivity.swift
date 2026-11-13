@@ -127,12 +127,31 @@ package protocol SyncObserver: Sendable {
     /// A committed unit held malformed timeline items, delivered by the request carrying `trace` (backbone 7.1, 8.2;
     /// PN-S15): reported once per committed unit, beside its log line.
     func malformedTimeline(_ items: MalformedTimelineItems, trace: TraceID)
+    /// The bootstrap job's standing changed (DC 6.5): the server left its snapshot request unanswered too long, or a
+    /// snapshot was applied after that.
+    func bootstrap(_ standing: BootstrapStanding)
+}
+
+/// How the bootstrap's room snapshots stand, as the room list tells the person (DC 6.5).
+package enum BootstrapStanding: Sendable, Equatable {
+    /// The snapshots are fetched as usual.
+    case fetching
+    /// The server left the snapshot request unanswered `BootstrapJob.slowServerLimit` times in a row: the job stopped
+    /// asking until the account's next lease or skeleton. The list works from the skeleton, an opened room reads its
+    /// own history, and the rooms' complete state and receipts wait.
+    case serverSlow
 }
 
 /// Observers that keep no record of malformed items: the log line is their only trace.
 extension SyncObserver {
     /// Ignored.
     package func malformedTimeline(_ items: MalformedTimelineItems, trace: TraceID) {}
+}
+
+/// Observers that do not show the bootstrap's standing: only the app's room list does.
+extension SyncObserver {
+    /// Ignored.
+    package func bootstrap(_ standing: BootstrapStanding) {}
 }
 
 /// An observer that discards everything.

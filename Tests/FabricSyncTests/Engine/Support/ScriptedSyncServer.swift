@@ -40,6 +40,11 @@ final class ScriptedSyncServer: RequestSender {
     private let chunkToDevice = Mutex<[String]>([])
     /// The bootstrap chunk requests received, in order.
     private let chunkRequests = Mutex<[ScriptedChunkRequest]>([])
+    /// The failures the next chunk requests meet, one each, in order, before any is answered.
+    private let chunkFailures = Mutex<[NetworkFailure]>([])
+    /// The rooms an answer to a chunk that names no rooms carries besides the chunk's: rooms of the account the job did
+    /// not plan, as a server answers every joined room.
+    private let unplannedRooms = Mutex<[String]>([])
     /// The `GET /joined_rooms` body, or none while that endpoint fails as a local fault.
     private let joinedRooms = Mutex<[UInt8]?>(nil)
     /// The `GET /joined_rooms` requests received, answered or failed.
@@ -136,6 +141,23 @@ final class ScriptedSyncServer: RequestSender {
         chunkFallback.withLock { $0 = fallback }
     }
 
+    /// Fails the next chunk requests with `failures`, one each, in order (a client deadline that passed, a gateway's
+    /// 504), before the following ones are answered.
+    func failChunks(with failures: [NetworkFailure]) {
+        chunkFailures.withLock { $0 += failures }
+    }
+
+    /// Adds `rooms` (answered by the chunk fallback) to every answer of a chunk that names no rooms, as a server
+    /// answers every joined room of the account.
+    func answerUnnamedChunks(alsoWith rooms: [String]) {
+        unplannedRooms.withLock { $0 = rooms }
+    }
+
+    /// The chunk requests received, in order.
+    var chunkLog: [ScriptedChunkRequest] {
+        chunkRequests.withLock { $0 }
+    }
+
     /// Puts `events` (to-device events, each a JSON object) into every later bootstrap chunk response, as a server
     /// that fills a chunk's to-device section would.
     func answerChunks(withToDevice events: [String]) {
@@ -197,8 +219,19 @@ final class ScriptedSyncServer: RequestSender {
                 since: sync.since, serverTimeout: sync.serverTimeout, filter: sync.filter, presence: sync.setPresence, trace: options.trace)
             answer = try await syncAnswer(to: request)
         } else if let request = endpoint as? BootstrapSyncRequest {
-            chunkRequests.withLock { $0.append(ScriptedChunkRequest(presence: request.presence, trace: options.trace)) }
-            answer = .body(chunk(request.rooms))
+            chunkRequests.withLock {
+                $0.append(
+                    ScriptedChunkRequest(
+                        presence: request.presence, trace: options.trace, query: request.query.map { "\($0.name)=\($0.value)" },
+                        rooms: request.rooms, attempt: request.attempt))
+            }
+            let failure = chunkFailures.withLock { failures in failures.isEmpty ? nil : failures.removeFirst() }
+            if let failure {
+                throw failure
+            }
+            let named = request.filter != .everyRoomSnapshot
+            let rooms = request.rooms.map(\.rawValue)
+            answer = .body(chunk(named ? rooms : rooms + unplannedRooms.withLock { $0 }))
         } else if endpoint is GetRoomStateWithKey {
             memberStateReads.withLock { $0 += 1 }
             switch memberState.withLock({ $0 }) {
@@ -299,9 +332,14 @@ final class ScriptedSyncServer: RequestSender {
 
     /// The chunk response for `rooms`.
     private func chunk(_ rooms: [RoomId]) -> [UInt8] {
+        chunk(rooms.map(\.rawValue))
+    }
+
+    /// The chunk response for the rooms named `rooms`.
+    private func chunk(_ rooms: [String]) -> [UInt8] {
         let own = chunks.withLock { $0 }
         let fallback = chunkFallback.withLock { $0 }
-        let members = rooms.compactMap { room in own[room.rawValue] ?? fallback?(room.rawValue) }
+        let members = rooms.compactMap { room in own[room] ?? fallback?(room) }
         return SyntheticSync.response(nextBatch: "chunk", joined: members, toDevice: chunkToDevice.withLock { $0 })
     }
 }
@@ -457,4 +495,10 @@ struct ScriptedChunkRequest: Sendable, Equatable {
     let presence: SyncSetPresence
     /// The request's trace, which the job's log lines for the response carry (backbone 7.4).
     let trace: TraceID
+    /// The query as the server sees it, `name=value` in order: what decides whether a repeat is the same request.
+    let query: [String]
+    /// The chunk's rooms, named in the filter or not.
+    let rooms: [RoomId]
+    /// The client's attempt, which only grows its own deadline.
+    let attempt: Int
 }
