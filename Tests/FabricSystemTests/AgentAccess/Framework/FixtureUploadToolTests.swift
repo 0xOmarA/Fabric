@@ -1,5 +1,6 @@
 import FabricCore
 import FabricJSON
+import Foundation
 import FabricTestHarness
 import FabricTestScratchTesting
 import Testing
@@ -70,6 +71,30 @@ struct FixtureUploadToolTests {
             #expect(try [sent.member("outcome").decode(String.self, at: "event_id")] == images)
         }
     }
+
+    /// A program's file goes through the same location check as the composer's (ES 1.5.7, AA 7.7): an MPEG-4 video whose
+    /// `©xyz` holds a position is refused with `file_not_prepared` (the agent cannot export it without its location),
+    /// and the same video without it is staged.
+    @Test func videoWithALocationIsRefusedAndOneWithoutIsStaged() async throws {
+        try await MCPScenario.with(catalog: .withFixtures) { kit in
+            // Arrange
+            let client = try await kit.client(.readAndSend)
+
+            // Act
+            let located = ToolCallAnswer(
+                try await client.callTool("fixture_upload", arguments: ["file": FixtureUploadFile.movie(location: true), "wait_seconds": 0]))
+            let clean = try await client.callTool("fixture_upload", arguments: ["file": FixtureUploadFile.movie(location: false), "wait_seconds": 0])
+            let operation = try clean.member("structured").decode(String.self, at: "operation")
+            try await kit.settle()
+            let staged = try await client.callTool("get_operation", arguments: ["operation": .string(operation)]).member("structured")
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(located == ToolCallAnswer(isError: true, leadingCode: "file_not_prepared"))
+            #expect(try staged.decode(String.self, at: "state") == "succeeded")
+        }
+    }
 }
 
 /// What the generic tests need to call `fixture_upload` (agent access 17.4): a one-pixel PNG as base64, staged only,
@@ -86,6 +111,17 @@ enum FixtureUploadFile {
         "base64": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==", "name": "dot.png",
         "mime_type": "image/png",
     ]
+
+    /// An MPEG-4 file named `clip.mp4`, its `udta/©xyz` holding a position when `location`, as base64 content.
+    static func movie(location: Bool) -> JSONValue {
+        func box(_ type: [UInt8], _ content: [UInt8]) -> [UInt8] {
+            [24, 16, 8, 0].map { UInt8(truncatingIfNeeded: (content.count + 8) >> $0) } + type + content
+        }
+        let position = Array("+51.4780+013.4092+432.100/".utf8)
+        let udta = location ? box([0xA9, 0x78, 0x79, 0x7A], [0, UInt8(position.count), 0x15, 0xC7] + position) : []
+        let bytes = box(Array("ftyp".utf8), Array("mp42".utf8) + [0, 0, 0, 0] + Array("mp42".utf8)) + box(Array("moov".utf8), box(Array("udta".utf8), udta))
+        return ["base64": .string(Data(bytes).base64EncodedString()), "name": "clip.mp4", "mime_type": "video/mp4"]
+    }
 
     /// The staged facts of a report's outcome, as one line.
     static func facts(of report: JSONView) throws -> String {

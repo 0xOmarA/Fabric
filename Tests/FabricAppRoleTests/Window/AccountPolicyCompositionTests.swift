@@ -166,9 +166,9 @@ struct AccountPolicyCompositionTests {
         #expect(writes.isEmpty)
     }
 
-    /// A profile that shares Berlin while the Mac is in Tokyo gets the Mac's zone at a refresh, once: a server that keeps
-    /// answering Berlin after the write gets no second write, so a refresh never turns into a loop of writes.
-    @Test func refreshWritesTheMacsTimeZoneOnceEvenWhenTheServerKeepsTheOldOne() async throws {
+    /// A profile that shares Berlin, written by another device, while this Mac is in Tokyo: neither the first showing
+    /// nor a refresh writes Tokyo, so the zone the person last changed to or shared elsewhere stays; sharing stays on.
+    @Test func neitherShowingNorRefreshingWritesTheMacsZoneOverAnotherDevicesZone() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
         await open.waitUntilOwned()
@@ -185,12 +185,16 @@ struct AccountPolicyCompositionTests {
             staging: process.environment.paths.account(surface.key).stagingFolder, zone: { tokyo }, opener: RecordedPages())
 
         // Act
+        profile.startFollowing()
+        await open.scene.settle { profile.profile != .notLoaded }
         await profile.refresh()
+        let sharing = profile.timeZoneSharing
         let puts = transport.requests(.put, Self.profilePath + "/m.tz").map { String(decoding: $0.body, as: UTF8.self) }
         await open.close()
 
         // Assert
-        #expect(puts == [#"{"m.tz":"Asia/Tokyo"}"#])
+        #expect(sharing == .on(try #require(TimeZone(identifier: "Europe/Berlin"))))
+        #expect(puts.isEmpty)
     }
 
     /// Settings' profile follows the account's own member events (R094): a commit that renames the user's member event

@@ -3,8 +3,8 @@ import Foundation
 /// The real production bundle as `scripts/bundle.sh` assembles it (backbone 1.4; PN 1.2.1, 1.2.2): the release channel's
 /// `Fabric.app` with the one `Fabric` executable, signed with the Apple Development identity of `Identity.plist`.
 ///
-/// The release channel keeps the checked-in `BuildIdentity.swift` untouched (only the development channel rewrites it
-/// for the length of its build). The SwiftPM build of the assembly uses a build folder of its own,
+/// `bundle.sh` compiles it as the release channel by writing that channel into `BuildIdentity.swift` (checked in as the
+/// tests channel) for the length of its build. The SwiftPM build of the assembly uses a build folder of its own,
 /// `build/production-swiftpm`, because the outer `swift test` holds the lock of its own build folder; that folder is
 /// kept between runs, so only the first assembly compiles everything. The bundle itself goes to a folder of the running
 /// test's scratch scope and is deleted with it, and it is never launched or registered with LaunchServices.

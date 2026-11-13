@@ -1,6 +1,7 @@
 import AppKit
 import FabricAccount
 import FabricCore
+import FabricPlatform
 import FabricPresentation
 import FabricRichText
 import FabricStore
@@ -418,7 +419,7 @@ struct ComposerControllerFixture {
     init(
         failing failure: CommandSubmitFailure? = nil, sendGate: ComposerGate = ComposerGate(), openSends: Bool = true, drafts: RecordingDrafts = RecordingDrafts(),
         suggestions: ListSuggestions = ListSuggestions(names: []), time: ManualTimeSource = ManualTimeSource(),
-        capabilities: LiveCapabilities = LiveCapabilities(.member)
+        capabilities: LiveCapabilities = LiveCapabilities(.member), attention: AttentionReading = .observed
     ) {
         if openSends {
             sendGate.open()
@@ -429,7 +430,7 @@ struct ComposerControllerFixture {
         controller = ComposerController(
             configuration: ComposerConfiguration(
                 model: model, draftKey: ComposerFixture.draftKey, drafts: drafts, suggestions: suggestions, time: time.timeSource,
-                presentation: .offscreen(surfaces)))
+                presentation: .offscreen(surfaces), attention: attention))
         self.sender = sender
         self.drafts = drafts
         self.time = time

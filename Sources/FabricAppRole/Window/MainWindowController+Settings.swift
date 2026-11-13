@@ -268,7 +268,8 @@ extension MainWindowController {
         openedSessions().map(\.surface.media.cache)
     }
 
-    /// Opens `url` in the default browser while windows are on screen; off screen the recorder notes it.
+    /// Opens `url` through the parts' link opener (the default browser, a test copy's recorder) while windows are on
+    /// screen; off screen the recorder notes it.
     func openExternal(_ url: URL) {
         guard case .onScreen = parts.presentation else {
             if case .offscreen(let recorder) = parts.presentation {
@@ -277,7 +278,7 @@ extension MainWindowController {
             statistics.externalLinksOpened += 1
             return
         }
-        NSWorkspace.shared.open(url)
+        parts.links.open(url)
         statistics.externalLinksOpened += 1
     }
 

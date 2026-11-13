@@ -69,19 +69,19 @@ package struct AttachmentPreparer: Sendable {
         let fileName = SafeFileName(untrusted: name, sniffedExtension: image.type.pathExtension)
         let content = try stage(image, of: opened, budget: budget)
         do throws(AttachmentPreparationFailure) {
-            let size = try Self.byteCount(content.file.byteCount)
+            let size = try Self.byteCount(content.byteCount)
             try checkLimit(size.value)
             let rendered = ImageRewriter.thumbnail(
                 of: opened.imageSource, image: image, budget: budget, decodes: decodes, originalBytes: size.value)
             let prepared = PreparedAttachment(
                 content: try Self.upload(content, mimeType: mimeType), kind: .image, mimeType: mimeType, size: size,
                 geometry: image.geometry, duration: .none, thumbnail: try stage(rendered), name: fileName)
-            if case .staged(let original) = source, original.file.url != content.file.url {
+            if case .staged(let original) = source, original.file.url != content.staged.file.url {
                 original.remove()
             }
             return .prepared(prepared)
         } catch {
-            if case .staged(let original) = source, original.file.url == content.file.url {
+            if case .staged(let original) = source, original.file.url == content.staged.file.url {
                 throw error
             }
             content.remove()
@@ -91,7 +91,10 @@ package struct AttachmentPreparer: Sendable {
 
     /// `source` as an `m.file`: the user's file staged as it is, typed by its name's extension (ES 1.5.7, files that are
     /// neither images nor audio-visual media), or a staged file taken as it is, typed by its byte signature (AA 7.7: an
-    /// agent's video or audio goes as `m.file` too).
+    /// agent's video or audio goes as `m.file` too). Like every staged file it is sent only through `LocationGate`: a
+    /// file whose bytes are a picture, a video or a recording is checked for a location and refused when it keeps one
+    /// (`locationNotRemovable`) or holds metadata the check cannot read (`locationNotCheckable`); an agent cannot
+    /// export a video without its location, so its located video is refused.
     @concurrent
     package func prepareFile(_ source: PreparationSource, name: String) async throws(AttachmentPreparationFailure) -> PreparedAttachment {
         try checkLimit(try source.byteCount)
@@ -108,8 +111,14 @@ package struct AttachmentPreparer: Sendable {
         }
         let mimeType = try type.mimeType
         do throws(AttachmentPreparationFailure) {
+            let checked: CheckedCiphertext
+            do {
+                checked = try LocationGate.admit(content, as: .file)
+            } catch {
+                throw AttachmentPreparationFailure(error)
+            }
             return PreparedAttachment(
-                content: try Self.upload(content, mimeType: mimeType), kind: .file, mimeType: mimeType,
+                content: try Self.upload(checked, mimeType: mimeType), kind: .file, mimeType: mimeType,
                 size: try Self.byteCount(content.file.byteCount), geometry: .none, duration: .none, thumbnail: .unavailable(.notApplicable),
                 name: SafeFileName(untrusted: name, sniffedExtension: type.pathExtension))
         } catch {
@@ -130,13 +139,13 @@ package struct AttachmentPreparer: Sendable {
     /// result decrypted and read by `LocationCheck` (not by ImageIO, which wrote it) before it is kept. A result that
     /// still carries a location is deleted and the next way tried; when none is clean the picture is refused
     /// (`locationNotRemovable`), never sent as it is. A way the budget does not allow is skipped.
-    private func stage(_ image: SniffedImage, of opened: OpenedSource, budget: PreparationBudget) throws(AttachmentPreparationFailure) -> StagedCiphertext {
+    private func stage(_ image: SniffedImage, of opened: OpenedSource, budget: PreparationBudget) throws(AttachmentPreparationFailure) -> CheckedCiphertext {
         let ways =
             switch image.frames {
             case .still: writes.still
             case .animated: writes.frames
             }
-        var refused: [String] = []
+        var refused: [PictureWrite] = []
         var anyWritten = false
         var found = false
         for way in ways where !way.reencodes || budget.allowsReencoding(pixels: image.facts.pixels) {
@@ -144,17 +153,22 @@ package struct AttachmentPreparer: Sendable {
                 continue
             }
             anyWritten = true
-            let traces = try Self.traces(of: candidate.staged)
-            if traces.isEmpty {
+            do {
+                let checked = try LocationGate.admit(candidate.staged, as: .picture)
                 if !refused.isEmpty {
                     Log.media.notice("a picture was written \(cases: way) after \(refused.count, privacy: .public) other ways kept a location")
                 }
-                return candidate.staged
-            }
-            refused.append("\(way): \(traces.map(\.description).sorted().joined(separator: ", "))")
-            found = found || traces.contains(where: \.isFound)
-            if !candidate.isSource {
-                candidate.staged.remove()
+                return checked
+            } catch {
+                if !candidate.isSource {
+                    candidate.staged.remove()
+                }
+                switch error {
+                case .found: found = true
+                case .unreadable: break
+                case .file: throw AttachmentPreparationFailure(error)
+                }
+                refused.append(way)
             }
         }
         guard anyWritten else {
@@ -182,7 +196,7 @@ package struct AttachmentPreparer: Sendable {
         if way == .strippedContainer {
             let stripped: Bool
             do throws(AttachmentPreparationFailure) {
-                stripped = try ContainerStrip.png(try opened.bytes(), orientation: image.orientation, into: &stream)
+                stripped = try ContainerStrip.strip(try opened.bytes(), orientation: image.orientation, into: &stream)
             } catch {
                 stream.discard()
                 throw error
@@ -218,28 +232,23 @@ package struct AttachmentPreparer: Sendable {
         }
     }
 
-    /// What `LocationCheck` finds in the plaintext of `staged`, read back from its file through the attachment's key.
-    private static func traces(of staged: StagedCiphertext) throws(AttachmentPreparationFailure) -> Set<LocationTrace> {
-        let reader: AttachmentRangeReader
-        do {
-            reader = try AttachmentRangeReader(source: try FileByteSource(url: staged.file.url), encryption: staged.encryption)
-        } catch let failure as AttachmentRangeFailure {
-            throw failure == .hashMismatch ? .cipher : .unreadable
-        } catch {
-            throw .unreadable
-        }
-        return LocationCheck.traces(in: StagedPlaintext(reader: reader))
-    }
-
     /// Stages a rendered thumbnail with its own key and IV.
     private func stage(_ rendered: RenderedThumbnail) throws(AttachmentPreparationFailure) -> PreparedAttachmentThumbnail {
         switch rendered {
         case .rendered(let data, let size):
             let staged = try ciphertext(of: MemoryByteSource(data: data))
-            do throws(AttachmentPreparationFailure) {
-                return .staged(try Self.upload(staged, mimeType: try FileType(uniformType: .jpeg).mimeType), size)
+            let checked: CheckedCiphertext
+            do {
+                checked = try LocationGate.admit(staged, as: .picture)
             } catch {
                 staged.remove()
+                Log.media.error("a thumbnail was left out: the location check did not admit it")
+                return .unavailable(.renderingFailed)
+            }
+            do throws(AttachmentPreparationFailure) {
+                return .staged(try Self.upload(checked, mimeType: try FileType(uniformType: .jpeg).mimeType), size)
+            } catch {
+                checked.remove()
                 throw error
             }
         case .unavailable(let reason):
@@ -265,9 +274,9 @@ package struct AttachmentPreparer: Sendable {
     }
 
     /// DC's record of a staged file; its random leaf name is always one.
-    private static func upload(_ staged: StagedCiphertext, mimeType: MIMEType) throws(AttachmentPreparationFailure) -> StagedUpload {
+    private static func upload(_ checked: CheckedCiphertext, mimeType: MIMEType) throws(AttachmentPreparationFailure) -> StagedUpload {
         do {
-            return try StagedUpload(staged, mimeType: mimeType)
+            return try StagedUpload(checked, mimeType: mimeType)
         } catch {
             throw .unreadable
         }
@@ -341,6 +350,15 @@ package enum AttachmentPreparationFailure: Error, Sendable, Equatable {
     /// ImageIO reads the picture, but no way of writing it gave a file the location check could read (a format ImageIO
     /// cannot write, metadata the check cannot read); it is not sent.
     case locationNotCheckable
+
+    /// The preparation failure of `LocationGate`'s refusal.
+    package init(_ refusal: LocationRefusal) {
+        switch refusal {
+        case .found: self = .locationNotRemovable
+        case .unreadable: self = .locationNotCheckable
+        case .file(let failure): self = failure == .hashMismatch ? .cipher : .unreadable
+        }
+    }
 
     /// The preparation failure of a staging failure.
     package init(_ failure: StagingFailure) {

@@ -33,6 +33,18 @@
 //                                           AXSelectedRows of its table to it
 //   axdrive menu <pid> <item>[/<item>...]   presses a menu bar item by its titles, such as "Fabric/Quit Fabric"; never
 //                                           the Apple menu. No walk (tree, frames, audit, a query) enters the menu bar
+//   axdrive click <pid> <query> [--at X,Y] [--modifiers command,shift,option,control] [--count N]
+//                                           a real left click: mouse-down and mouse-up posted to <pid> alone, at the
+//                                           middle of the match or X,Y points from its top-left, its window named, so
+//                                           the app's hit testing decides what is reached; the pointer does not move
+//   axdrive right-click <pid> <query> [--at X,Y] [--modifiers ...]
+//                                           the same with the right button
+//   axdrive drag <pid> <query> --from X,Y --to X,Y [--modifiers ...]
+//                                           left down at --from, dragged events, left up at --to, within the match
+//   axdrive pointer                         prints where the real pointer is (x y, top-left global coordinates)
+//   axdrive focused <pid>                   the element that has the keyboard in the app as a tree line (path "-"), with
+//                                           its selected text range; status 3 when nothing has it
+//   axdrive sounding <pid>                  prints yes or no: whether the process plays audio output now (CoreAudio)
 //   axdrive dock <app>                      the Dock's item of the application bundle <app> as a JSON line: title, badge
 //                                           (AXStatusLabel, empty when none) and whether it runs; exit 3 when the Dock
 //                                           shows no item of it
@@ -65,6 +77,10 @@
 //                                           only its own windows). It works while the screen is locked, when macOS
 //                                           gives an outside process no windows; what it sees can differ from what
 //                                           VoiceOver gets, so only the outside backend's results are the record
+//   axdrive apps <bundle identifier>        the pids LaunchServices counts as applications of the identifier, one a line
+//   axdrive open <app> [--env K=V]...       opens the bundle as the Finder and the Dock do (no new instance,
+//                                           activating it; the environment applies only to a process LaunchServices
+//                                           starts) and prints the pid LaunchServices answered
 //   axdrive quit-event <pid> [logout]       sends <pid> the quit Apple event (with loginwindow's log-out reason when
 //                                           `logout` is given), only after macOS says no consent would be asked for
 //                                           (AEDeterminePermissionToAutomateTarget without asking): prints `sent`, or
@@ -77,12 +93,105 @@
 // match, from 1). Each element's attributes come in one call, only those a command uses, and whole-tree commands keep
 // several reads in flight (AXDRIVE_LANES); AXDRIVE_STATS prints the calls a command made. AppKit answers a press or a
 // selection whose control goes away while it acts (an invitation's Accept) with kAXErrorFailure although it acted; that
-// answer is printed and is not a failure, since every row checks the outcome from an independent side. Exit status: 0
-// done, 2 no windows, 3 no match, 4 the action failed, 5 the app did not answer Accessibility in time (busy), 64 bad
-// arguments.
+// answer is printed and is not a failure, since every row checks the outcome from an independent side. A press on an
+// element that is not enabled is refused before anything is sent: AppKit would answer it with the same kAXErrorFailure
+// and do nothing, and the row would read a press that never acted as done. Exit status: 0 done, 2 no windows, 3 no
+// match, 4 the action failed, 5 the app did not answer Accessibility in time (busy), 6 the element to press is not
+// enabled, 64 bad arguments.
 import AppKit
 import ApplicationServices
+import CoreAudio
 import Foundation
+
+/// CoreGraphics' setter of an event's point within its window (not public; looked up by name once).
+let windowLocationSetter: (@convention(c) (CGEvent, CGPoint) -> Void)? = {
+    guard let symbol = dlsym(UnsafeMutableRawPointer(bitPattern: -2), "CGEventSetWindowLocation") else {
+        return nil
+    }
+    return unsafeBitCast(symbol, to: (@convention(c) (CGEvent, CGPoint) -> Void).self)
+}()
+
+/// One command's run: its settings, what it prints, its error text, its status, and the Accessibility answers that
+/// refused this process (kAXErrorAPIDisabled). A process started for one command (`axdrive <command> ...`) has one for
+/// its whole life. The long-lived driver (`axdrive serve`) runs each request on a thread of its own with its own `Call`,
+/// so what a command prints and how it ends go back to the runner, and its end ends only that thread: macOS checks a
+/// process's Accessibility trust when it starts, and a freshly started process is now and then refused for a moment.
+final class Call: @unchecked Sendable {
+    /// The environment the command reads its settings from (AXDRIVE_TIMEOUT, ...).
+    let environment: [String: String]
+    /// Whether the command runs inside `axdrive serve`.
+    let serving: Bool
+    var out = Data()
+    var err = Data()
+    var status: Int32 = 0
+    var refusals = 0
+    /// Signalled when a served command has ended.
+    let done = DispatchSemaphore(value: 0)
+
+    init(environment: [String: String], serving: Bool) {
+        self.environment = environment
+        self.serving = serving
+    }
+}
+
+/// The process's own call, for a process started for one command.
+let processCall = Call(environment: ProcessInfo.processInfo.environment, serving: false)
+
+/// The call this thread runs.
+func currentCall() -> Call {
+    (Thread.current.threadDictionary["axdrive.call"] as? Call) ?? processCall
+}
+
+/// A setting of the running call (its environment).
+func setting(_ name: String) -> String? {
+    currentCall().environment[name]
+}
+
+/// Prints `item` as the command's output: to standard output for a process started for one command, into the answer
+/// for a served one.
+func print(_ item: Any) {
+    let call = currentCall()
+    guard call.serving else {
+        Swift.print(item)
+        return
+    }
+    call.out.append(Data("\(item)\n".utf8))
+}
+
+/// Ends the command with `status`: the process for a process started for one command, the command's thread for a
+/// served one (after handing its answer to `serve`).
+func exit(_ status: Int32) -> Never {
+    let call = currentCall()
+    guard call.serving else {
+        noteRefusals(of: call, command: CommandLine.arguments.dropFirst().first ?? "")
+        Darwin.exit(status)
+    }
+    call.status = status
+    call.done.signal()
+    Thread.exit()
+    fatalError("a served command's thread went on after it ended")
+}
+
+/// Counts an Accessibility answer that refused this process (kAXErrorAPIDisabled) for the running call.
+func noteRefusal(_ answer: AXError) {
+    if answer == .apiDisabled {
+        currentCall().refusals += 1
+    }
+}
+
+/// With AXDRIVE_REFUSALS=<file>, appends one line per command: its name and how many of its Accessibility answers
+/// refused this process. What the runner's measurement of a process per call against one per run reads.
+func noteRefusals(of call: Call, command: String) {
+    guard let path = call.environment["AXDRIVE_REFUSALS"], let handle = FileHandle(forWritingAtPath: path) ?? {
+        FileManager.default.createFile(atPath: path, contents: nil)
+        return FileHandle(forWritingAtPath: path)
+    }() else {
+        return
+    }
+    handle.seekToEndOfFile()
+    handle.write(Data("\(command)\t\(call.serving ? "served" : "process")\t\(call.refusals)\n".utf8))
+    handle.closeFile()
+}
 
 /// With AXDRIVE_STATS set, how many calls of each kind the driver made into the app and how long they took, printed to
 /// standard error when it exits: what a command costs across the process boundary.
@@ -115,7 +224,9 @@ if statsWanted {
 
 func attribute(_ element: AXUIElement, _ name: String) -> AnyObject? {
     var value: CFTypeRef?
-    return counted("copy") { AXUIElementCopyAttributeValue(element, name as CFString, &value) } == .success ? value : nil
+    let answer = counted("copy") { AXUIElementCopyAttributeValue(element, name as CFString, &value) }
+    noteRefusal(answer)
+    return answer == .success ? value : nil
 }
 
 func text(_ element: AXUIElement, _ name: String) -> String {
@@ -535,15 +646,20 @@ func fullEntry(of node: Node) -> [String: Any] {
 }
 
 func fail(_ status: Int32, _ message: String) -> Never {
-    FileHandle.standardError.write(Data((message + "\n").utf8))
+    let call = currentCall()
+    if call.serving {
+        call.err.append(Data((message + "\n").utf8))
+    } else {
+        FileHandle.standardError.write(Data((message + "\n").utf8))
+    }
     exit(status)
 }
 
 /// How long one call into the app may take before it fails (AXDRIVE_TIMEOUT, seconds, default 5). A look at a process
 /// that may be ending (the runner's check for a question at Quit) sets 1 and asks once: an ending process answers no
 /// call, and every call to it would otherwise wait the whole timeout, three times over.
-let messagingTimeout = max(0.1, Float(ProcessInfo.processInfo.environment["AXDRIVE_TIMEOUT"] ?? "") ?? 5)
-let patient = messagingTimeout >= 5
+var messagingTimeout: Float { max(0.1, Float(setting("AXDRIVE_TIMEOUT") ?? "") ?? 5) }
+var patient: Bool { messagingTimeout >= 5 }
 
 func windows(of pid: pid_t) -> (AXUIElement, [AXUIElement]) {
     let application = AXUIElementCreateApplication(pid)
@@ -552,18 +668,25 @@ func windows(of pid: pid_t) -> (AXUIElement, [AXUIElement]) {
         // Every element made from now on takes the short timeout, not only the application's.
         AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), messagingTimeout)
     }
-    // A busy app can miss the messaging timeout (kAXErrorCannotComplete): ask again before calling it windowless, and
-    // name the error rather than "no windows" when it never answers.
+    // A busy app can miss the messaging timeout (kAXErrorCannotComplete), and macOS refuses Accessibility to this
+    // driver process for a moment now and then (kAXErrorAPIDisabled; `AXIsProcessTrusted()` answers false for that
+    // moment, measured on 2026-11-13): ask again before calling it windowless, and name the error rather than "no
+    // windows" when it persists.
     var listed: CFTypeRef?
     var answer = AXError.cannotComplete
     let attempts = patient ? 3 : 1
+    let passing: Set<AXError> = [.cannotComplete, .notImplemented, .apiDisabled]
     for attempt in 0..<attempts {
         answer = AXUIElementCopyAttributeValue(application, kAXWindowsAttribute as CFString, &listed)
-        guard answer == .cannotComplete || answer == .notImplemented, attempt < attempts - 1 else { break }
+        noteRefusal(answer)
+        guard passing.contains(answer), attempt < attempts - 1 else { break }
         usleep(500_000)
     }
     if answer == .cannotComplete {
         fail(5, "the app did not answer Accessibility within \(messagingTimeout) s, \(attempts) times (AXError \(answer.rawValue)); not a missing window")
+    }
+    if answer == .apiDisabled {
+        fail(5, "macOS refused this driver Accessibility, \(attempts) times (AXError \(answer.rawValue)); not a missing window")
     }
     var found = ((listed as? [AXUIElement]) ?? []).filter { !leftOut($0) }
     // A process that draws a system alert or a remote sheet may list it among its children and not its windows.
@@ -603,6 +726,16 @@ func find(_ pid: pid_t, _ source: String) -> AXUIElement {
         fail(3, "no element matches \(source)")
     }
     return hit.element
+}
+
+/// Ends with status 6 when `element`, the match of `query`, says it is not enabled: a press on it acts on nothing, and
+/// AppKit's answer to it reads like one that acted.
+func refuseUnlessEnabled(_ element: AXUIElement, _ query: String) {
+    guard text(element, kAXEnabledAttribute) == "0" else {
+        return
+    }
+    let name = [kAXTitleAttribute, kAXDescriptionAttribute].map { text(element, $0) }.first { !$0.isEmpty } ?? ""
+    fail(6, "press refused: the \(text(element, kAXRoleAttribute)) “\(name)” that \(query) matches is not enabled")
 }
 
 func report(_ result: AXError, _ what: String) -> Never {
@@ -656,12 +789,19 @@ func inApp(socket path: String, _ argv: [String]) -> Never {
     guard let answer = (try? JSONSerialization.jsonObject(with: received)) as? [String: Any], let status = answer["status"] as? Int else {
         fail(4, "the app's answer on \(path) is not JSON: \(String(decoding: received, as: UTF8.self).prefix(200))")
     }
-    FileHandle.standardOutput.write(Data((answer["out"] as? String ?? "").utf8))
-    FileHandle.standardError.write(Data((answer["err"] as? String ?? "").utf8))
+    let call = currentCall()
+    if call.serving {
+        call.out.append(Data((answer["out"] as? String ?? "").utf8))
+        call.err.append(Data((answer["err"] as? String ?? "").utf8))
+    } else {
+        FileHandle.standardOutput.write(Data((answer["out"] as? String ?? "").utf8))
+        FileHandle.standardError.write(Data((answer["err"] as? String ?? "").utf8))
+    }
     exit(Int32(status))
 }
 
-let given = Array(CommandLine.arguments.dropFirst())
+/// Runs the command `given` (its name and arguments) and ends it.
+func perform(_ given: [String]) -> Never {
 if given.first == "--in-app" {
     guard given.count >= 3 else {
         fail(64, "usage: axdrive --in-app <socket> <command> ...")
@@ -670,7 +810,7 @@ if given.first == "--in-app" {
 }
 let arguments = given
 guard let command = arguments.first else {
-    fail(64, "usage: axdrive trusted|launch|tree|press|action|set|focus|select|menu ...")
+    fail(64, "usage: axdrive trusted|launch|tree|press|action|set|focus|select|menu|serve ...")
 }
 
 switch command {
@@ -731,6 +871,52 @@ case "launch":
     case .success(let pid): print(pid)
     case .failure(let error): fail(4, "launch failed: \(error)")
     }
+case "apps":
+    // The processes LaunchServices counts as applications of a bundle identifier: what the Dock, the Finder, a quit
+    // addressed to the identifier and an open of the bundle can reach.
+    guard arguments.count == 2 else {
+        fail(64, "usage: axdrive apps <bundle identifier>")
+    }
+    for application in NSRunningApplication.runningApplications(withBundleIdentifier: arguments[1]) where !application.isTerminated {
+        print(application.processIdentifier)
+    }
+case "open":
+    // Opens the bundle as the Finder and the Dock do: no new instance and no arguments, activating it, so a running
+    // instance LaunchServices knows of the bundle receives the open. The --env pairs are the environment of a process
+    // LaunchServices starts when none does (a test copy needs the runner's data root; without it, it refuses to start).
+    guard arguments.count >= 2, arguments.count % 2 == 0 else {
+        fail(64, "usage: axdrive open <app> [--env K=V]...")
+    }
+    let configuration = NSWorkspace.OpenConfiguration()
+    configuration.createsNewApplicationInstance = false
+    configuration.activates = true
+    configuration.addsToRecentItems = false
+    var environment: [String: String] = [:]
+    for index in stride(from: 2, to: arguments.count, by: 2) {
+        guard arguments[index] == "--env" else {
+            fail(64, "unknown open option \(arguments[index])")
+        }
+        let pair = arguments[index + 1].split(separator: "=", maxSplits: 1).map(String.init)
+        if pair.count == 2 { environment[pair[0]] = pair[1] }
+    }
+    configuration.environment = environment
+    let done = DispatchSemaphore(value: 0)
+    nonisolated(unsafe) var outcome: Result<pid_t, any Error> = .failure(CocoaError(.featureUnsupported))
+    NSWorkspace.shared.openApplication(at: URL(filePath: arguments[1]), configuration: configuration) { application, error in
+        if let application {
+            outcome = .success(application.processIdentifier)
+        } else if let error {
+            outcome = .failure(error)
+        }
+        done.signal()
+    }
+    guard done.wait(timeout: .now() + 60) == .success else {
+        fail(4, "the open did not finish within 60 s")
+    }
+    switch outcome {
+    case .success(let pid): print(pid)
+    case .failure(let error): fail(4, "open failed: \(error)")
+    }
 case "tree":
     guard arguments.count >= 2, let pid = pid_t(arguments[1]) else {
         fail(64, "usage: axdrive tree <pid> [depth]")
@@ -770,6 +956,7 @@ case "press", "action", "set", "focus", "insert", "select":
     let element = find(pid, arguments[2])
     switch command {
     case "press":
+        refuseUnlessEnabled(element, arguments[2])
         report(AXUIElementPerformAction(element, kAXPressAction as CFString), "press")
     case "action":
         guard arguments.count >= 4 else { fail(64, "usage: axdrive action <pid> <query> <action>") }
@@ -797,6 +984,180 @@ case "press", "action", "set", "focus", "insert", "select":
         guard let row, let table else { fail(3, "the match is in no table row") }
         report(AXUIElementSetAttributeValue(table, kAXSelectedRowsAttribute as CFString, [row] as CFArray), "select")
     }
+case "click", "right-click", "drag":
+    // A real click: mouse-down and mouse-up posted to the app's own process (CGEventPostToPid), never to the session, at
+    // the element's middle or at --at X,Y points from its top-left, with the app's window under that point named in the
+    // events, so the app's own hit testing decides what is reached. The real pointer does not move and the frontmost
+    // application does not change. A private event source keeps keys the person at the Mac holds out of the click.
+    guard arguments.count >= 3, let pid = pid_t(arguments[1]), pid > 1 else {
+        fail(64, "usage: axdrive \(command) <pid> <query> [--at X,Y | --from X,Y --to X,Y] [--modifiers command,shift,option,control] [--count N]")
+    }
+    var offset: CGPoint?
+    var dragTo: CGPoint?
+    var flags: CGEventFlags = []
+    var count = 1
+    var options = Array(arguments.dropFirst(3))
+    while !options.isEmpty {
+        let option = options.removeFirst()
+        guard let value = options.first else { fail(64, "\(option) needs a value") }
+        options.removeFirst()
+        switch option {
+        case "--at", "--from", "--to":
+            let parts = value.split(separator: ",").compactMap { Double($0) }
+            guard parts.count == 2, parts.allSatisfy({ $0 >= 0 }) else { fail(64, "\(option) takes X,Y, points from the element's top-left") }
+            if option == "--to" {
+                dragTo = CGPoint(x: parts[0], y: parts[1])
+            } else {
+                offset = CGPoint(x: parts[0], y: parts[1])
+            }
+        case "--modifiers":
+            for name in value.split(separator: ",") {
+                switch name {
+                case "command": flags.insert(.maskCommand)
+                case "shift": flags.insert(.maskShift)
+                case "option": flags.insert(.maskAlternate)
+                case "control": flags.insert(.maskControl)
+                default: fail(64, "unknown modifier \(name); command, shift, option or control")
+                }
+            }
+        case "--count":
+            guard let number = Int(value), (1...3).contains(number) else { fail(64, "--count takes 1, 2 or 3") }
+            count = number
+        default:
+            fail(64, "unknown option \(option)")
+        }
+    }
+    guard CGPreflightPostEventAccess() else {
+        fail(6, "this driver may not post events (CGPreflightPostEventAccess); nothing was posted and nothing was asked")
+    }
+    let element = find(pid, arguments[2])
+    guard let box = frame(element), box[2] > 0, box[3] > 0 else {
+        fail(3, "the match has no frame on screen")
+    }
+    let inside = offset ?? CGPoint(x: box[2] / 2, y: box[3] / 2)
+    guard command != "drag" || (offset != nil && dragTo != nil) else {
+        fail(64, "drag takes --from X,Y and --to X,Y")
+    }
+    for given in [inside, dragTo ?? inside] where !(given.x < box[2] && given.y < box[3]) {
+        fail(64, "\(Int(given.x)),\(Int(given.y)) lies outside the element (\(Int(box[2])) by \(Int(box[3])) points)")
+    }
+    let point = CGPoint(x: box[0] + inside.x, y: box[1] + inside.y)
+    // The app's window under the point: the frontmost of its on-screen windows that contains it (a sheet before its
+    // window). Window bounds and Accessibility positions share the top-left global coordinates.
+    let listed = (CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]]) ?? []
+    let window = listed.first { entry in
+        guard (entry[kCGWindowOwnerPID as String] as? Int).map(pid_t.init) == pid,
+              let bounds = entry[kCGWindowBounds as String] as? [String: Double] else { return false }
+        return CGRect(x: bounds["X"] ?? 0, y: bounds["Y"] ?? 0, width: bounds["Width"] ?? 0, height: bounds["Height"] ?? 0).contains(point)
+    }
+    guard let window, let number = window[kCGWindowNumber as String] as? Int else {
+        fail(2, "no window of the app on screen under \(Int(point.x)),\(Int(point.y))")
+    }
+    let windowBounds = window[kCGWindowBounds as String] as? [String: Double] ?? [:]
+    let windowOrigin = CGPoint(x: windowBounds["X"] ?? 0, y: windowBounds["Y"] ?? 0)
+    // An event the window server routes carries its window and the point within it; one posted to a process has
+    // neither, and AppKit then hands it to no window. CoreGraphics' own setter for the point within the window is not
+    // public: it is looked up by name, and without it nothing is posted.
+    guard let setWindowLocation = windowLocationSetter else {
+        fail(4, "CGEventSetWindowLocation is not available; nothing was posted")
+    }
+    let source = CGEventSource(stateID: .privateState)
+    if command == "drag", let dragTo {
+        // Left down at --from, dragged events along the way, left up at --to, all within the element.
+        let end = CGPoint(x: box[0] + dragTo.x, y: box[1] + dragTo.y)
+        let steps = 4
+        var path: [(CGEventType, CGPoint)] = [(.leftMouseDown, point)]
+        for step in 1...steps {
+            let fraction = CGFloat(step) / CGFloat(steps)
+            path.append((.leftMouseDragged, CGPoint(x: point.x + (end.x - point.x) * fraction, y: point.y + (end.y - point.y) * fraction)))
+        }
+        path.append((.leftMouseUp, end))
+        for (type, at) in path {
+            guard let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: at, mouseButton: .left) else {
+                fail(4, "the event could not be made")
+            }
+            event.flags = flags
+            event.setIntegerValueField(.mouseEventClickState, value: 1)
+            event.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(number))
+            event.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(number))
+            if let windowField = CGEventField(rawValue: 51) {
+                event.setIntegerValueField(windowField, value: Int64(number))
+            }
+            setWindowLocation(event, CGPoint(x: at.x - windowOrigin.x, y: at.y - windowOrigin.y))
+            event.postToPid(pid)
+            usleep(20_000)
+        }
+        print("drag: posted from \(Int(point.x)),\(Int(point.y)) to \(Int(end.x)),\(Int(end.y)) in window \(number)")
+        exit(0)
+    }
+    let right = command == "right-click"
+    for click in 1...count {
+        for type in right ? [CGEventType.rightMouseDown, .rightMouseUp] : [CGEventType.leftMouseDown, .leftMouseUp] {
+            guard let event = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: point,
+                                      mouseButton: right ? .right : .left) else {
+                fail(4, "the event could not be made")
+            }
+            event.flags = flags
+            event.setIntegerValueField(.mouseEventClickState, value: Int64(click))
+            event.setIntegerValueField(.mouseEventWindowUnderMousePointer, value: Int64(number))
+            event.setIntegerValueField(.mouseEventWindowUnderMousePointerThatCanHandleThisEvent, value: Int64(number))
+            if let windowField = CGEventField(rawValue: 51) {
+                event.setIntegerValueField(windowField, value: Int64(number))
+            }
+            setWindowLocation(event, CGPoint(x: point.x - windowOrigin.x, y: point.y - windowOrigin.y))
+            event.postToPid(pid)
+            usleep(20_000)
+        }
+    }
+    print("\(command): posted at \(Int(point.x)),\(Int(point.y)) in window \(number)")
+case "sounding":
+    // Whether the process is playing audio output now (CoreAudio's own record of the process): a read, for checking
+    // that a real click made no sound. "no" also for a process that never opened audio.
+    guard arguments.count >= 2, let pid = pid_t(arguments[1]), pid > 0 else {
+        fail(64, "usage: axdrive sounding <pid>")
+    }
+    var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyTranslatePIDToProcessObject,
+                                             mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+    var target = pid
+    var object = AudioObjectID(kAudioObjectUnknown)
+    var size = UInt32(MemoryLayout<AudioObjectID>.size)
+    guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, UInt32(MemoryLayout<pid_t>.size), &target,
+                                     &size, &object) == noErr else {
+        fail(4, "CoreAudio did not answer for pid \(pid)")
+    }
+    guard object != AudioObjectID(kAudioObjectUnknown) else {
+        print("no")
+        exit(0)
+    }
+    address.mSelector = kAudioProcessPropertyIsRunningOutput
+    var running: UInt32 = 0
+    size = UInt32(MemoryLayout<UInt32>.size)
+    guard AudioObjectGetPropertyData(object, &address, 0, nil, &size, &running) == noErr else {
+        fail(4, "CoreAudio did not say whether pid \(pid) plays")
+    }
+    print(running != 0 ? "yes" : "no")
+case "focused":
+    // The element that has the keyboard in the app (its AXFocusedUIElement) as a tree line with its selected range, or
+    // status 3 when nothing in the app has it: a read, for checking what a click gave the keyboard to.
+    guard arguments.count >= 2, let pid = pid_t(arguments[1]), pid > 1 else {
+        fail(64, "usage: axdrive focused <pid>")
+    }
+    let application = AXUIElementCreateApplication(pid)
+    AXUIElementSetMessagingTimeout(application, messagingTimeout)
+    guard let focused = attribute(application, kAXFocusedUIElementAttribute).map({ $0 as! AXUIElement }) else {
+        fail(3, "nothing in the app has the keyboard")
+    }
+    var line = fullEntry(of: Node(element: focused, path: "-", depth: 0, values: Values(focused, treeAttributes)))
+    var range = CFRange()
+    if let selected = attribute(focused, kAXSelectedTextRangeAttribute), CFGetTypeID(selected) == AXValueGetTypeID(),
+       AXValueGetValue(selected as! AXValue, .cfRange, &range) {
+        line["selectedRange"] = [range.location, range.length]
+    }
+    print(json(line))
+case "pointer":
+    // Where the real pointer is (top-left global coordinates): a read, for checking that a real click did not move it.
+    let location = CGEvent(source: nil)?.location ?? .zero
+    print("\(Int(location.x)) \(Int(location.y))")
 case "find":
     guard arguments.count >= 3, let pid = pid_t(arguments[1]) else {
         fail(64, "usage: axdrive find <pid> <query>")
@@ -853,15 +1214,17 @@ case "menu":
     }
     let application = AXUIElementCreateApplication(pid)
     AXUIElementSetMessagingTimeout(application, 5)
-    // The menu bar is out of reach for moments a person waits through: right after a sheet closes the copy answers
-    // kAXErrorAPIDisabled for up to about 2 s (measured after the first-run pages, 2026-11-13), and a busy app misses
-    // the messaging timeout (kAXErrorCannotComplete). Ask again for up to 5 s, and report a busy app (status 5, which
+    // The menu bar is out of reach for moments a person never meets: macOS refuses Accessibility to this driver
+    // process now and then (kAXErrorAPIDisabled; `AXIsProcessTrusted()` answers false for that moment, measured on
+    // 2026-11-13; the copy sets its menus once at launch), and a busy app misses the messaging timeout
+    // (kAXErrorCannotComplete). Ask again for up to 5 s, and report a busy app (status 5, which
     // the runner asks again) rather than "no menu bar".
     let transient: Set<AXError> = [.cannotComplete, .notImplemented, .apiDisabled]
     var bar: CFTypeRef?
     var answer = AXError.cannotComplete
     for attempt in 0..<10 {
         answer = AXUIElementCopyAttributeValue(application, kAXMenuBarAttribute as CFString, &bar)
+        noteRefusal(answer)
         guard transient.contains(answer), attempt < 9 else { break }
         usleep(500_000)
     }
@@ -1013,6 +1376,49 @@ case "quit-event":
 default:
     fail(64, "unknown command \(command)")
 }
+exit(0)
+}
+
+/// `axdrive serve`: the long-lived driver of one runner. Reads one request per line on standard input,
+/// `{"argv": ["tree", "<pid>", "60"], "env": {"AXDRIVE_TIMEOUT": "1"}}`, runs it on a thread of its own as a process
+/// started for that command would run, and answers one line, `{"status": 0, "out": "...", "err": ""}`, in order. It
+/// ends when its standard input closes (the runner released its instance, or ended). Requests run one at a time.
+func serve() -> Never {
+    while let line = readLine(strippingNewline: true) {
+        let request = (try? JSONSerialization.jsonObject(with: Data(line.utf8))) as? [String: Any]
+        guard let argv = request?["argv"] as? [String], !argv.isEmpty, argv.first != "serve" else {
+            answer(status: 64, out: Data(), err: Data("not a request: \(line.prefix(120))\n".utf8))
+            continue
+        }
+        let added = request?["env"] as? [String: String] ?? [:]
+        let call = Call(environment: ProcessInfo.processInfo.environment.merging(added) { _, given in given }, serving: true)
+        let thread = Thread {
+            Thread.current.threadDictionary["axdrive.call"] = call
+            // A short timeout is the call's own: every element made from here takes the call's, or the default.
+            AXUIElementSetMessagingTimeout(AXUIElementCreateSystemWide(), patient ? 0 : messagingTimeout)
+            perform(argv)
+        }
+        thread.stackSize = 16 << 20
+        thread.start()
+        call.done.wait()
+        noteRefusals(of: call, command: argv.first == "--in-app" ? "in-app" : argv[0])
+        answer(status: call.status, out: call.out, err: call.err)
+    }
+    Darwin.exit(0)
+}
+
+/// Writes one answer line of `serve`.
+func answer(status: Int32, out: Data, err: Data) {
+    let object: [String: Any] = ["status": Int(status), "out": String(decoding: out, as: UTF8.self), "err": String(decoding: err, as: UTF8.self)]
+    var line = (try? JSONSerialization.data(withJSONObject: object)) ?? Data("{\"status\": 4, \"out\": \"\", \"err\": \"unencodable answer\\n\"}".utf8)
+    line.append(UInt8(ascii: "\n"))
+    FileHandle.standardOutput.write(line)
+}
+
+if CommandLine.arguments.count == 2, CommandLine.arguments[1] == "serve" {
+    serve()
+}
+perform(Array(CommandLine.arguments.dropFirst()))
 
 /// The banners Notification Center draws, read through the Accessibility tree of its process
 /// (`com.apple.notificationcenterui`): an element whose subrole starts with `AXNotificationCenter`, or a group that offers

@@ -5,6 +5,7 @@ internal import FabricRichText
 package import FabricSync
 package import FabricTextLayout
 package import FabricUI
+internal import os
 
 /// The content pane of the main window (ES 1.8.2): the banner area on top (one banner at a time, highest severity
 /// first), the shown room's timeline, and its composer at the bottom, or a status line when no room is shown or the
@@ -360,7 +361,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .copy:
             copyText(of: item)
             return
-        case .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent:
+        case .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .dismissNotice:
             fix(action, on: item, in: timeline)
             return
         case .saveToFile:
@@ -368,8 +369,12 @@ extension RoomPaneController: TimelineActionHandling {
                 saveMedia(media, timeline)
             }
             return
+        case .open:
+            openRow(item, in: timeline)
+            return
         case .cancelUpload:
             if case .outgoing(let echo) = item.content {
+                Log.ui.notice("Cancel Upload chosen")
                 discardOutgoing(echo.transaction, timeline)
             }
             return
@@ -413,7 +418,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .report:
             reportEvent(event, timeline)
         case .copy, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
-            .saveToFile, .cancelUpload:
+            .saveToFile, .cancelUpload, .dismissNotice, .open:
             break
         }
     }
@@ -429,7 +434,8 @@ extension RoomPaneController: TimelineActionHandling {
         switch action {
         case .tryAgain:
             retryOutgoing(echo.transaction, timeline)
-        case .deleteUnsent:
+        case .deleteUnsent, .dismissNotice:
+            // Dismissing a cancelled upload's notice is the same cancel of its row, which has no intent left: it goes.
             discardOutgoing(echo.transaction, timeline)
         case .sendAsFile:
             guard let bytes = SendingFixes.fileBytes(of: echo) else {
@@ -449,7 +455,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .sendAnyway:
             sendAnyway(echo.transaction, echo.heldPeople, timeline)
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .showMessage,
-            .openEncryptionSettings, .saveToFile, .cancelUpload:
+            .openEncryptionSettings, .saveToFile, .cancelUpload, .open:
             break
         }
     }

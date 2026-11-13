@@ -120,7 +120,7 @@ package struct OAuthClientMetadata: JSONCodable, Sendable, Equatable {
     }
 
     /// Fabric's client metadata for `channel`: the redirect scheme is the channel's bundle identifier, which
-    /// both channels prefix with `app.fabric.mac`, the reverse DNS of the `client_uri` host, as the spec
+    /// every channel prefixes with `app.fabric.mac`, the reverse DNS of the `client_uri` host, as the spec
     /// and tuwunel require (E13).
     package static func fabric(channel: Channel) -> OAuthClientMetadata {
         OAuthClientMetadata(

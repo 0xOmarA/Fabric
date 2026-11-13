@@ -130,7 +130,7 @@ package struct SendRoomEventKind: IntentKind {
         case .room, .call:
             if case .found(let record) = try OutgoingRows.record(of: payload.transaction, in: txn) {
                 switch record.phase {
-                case .blocked, .failed: break
+                case .blocked, .failed, .withdrawn: break
                 case .queued, .waiting, .uploading, .sending, .sent: try OutgoingRows.setPhase(.failed(.of(reason)), of: record, in: &txn)
                 }
             }
@@ -226,6 +226,8 @@ package enum SendResponse: Sendable {
     /// The part's reserved media ID expired (`unused_expires_at` passed, or `404 M_NOT_FOUND` on its `PUT`): the
     /// recording reserves a new one once (R181).
     case mediaExpired
+    /// The server, or a proxy in front of it, refused the file as too large (`413`): the item is blocked, never retried.
+    case fileTooLarge
     /// The server's event ID for the `PUT`.
     case sent(EventId)
     /// The server refused an annotation with `400 M_DUPLICATE_ANNOTATION` (`event_annotations.md`, "Avoiding duplicate

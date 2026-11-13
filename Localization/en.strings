@@ -327,58 +327,10 @@
 /* Settings › Agents: the activity sheet's conversation of a row that involved none. */
 "agentsNoConversation" = "None";
 
-/* Agent activity: listing the accounts. */
-"agentsToolListAccounts" = "List accounts";
-
-/* Agent activity: listing the conversations. */
-"agentsToolListConversations" = "List conversations";
-
-/* Agent activity: looking at one conversation. */
-"agentsToolGetConversation" = "Look at a conversation";
-
-/* Agent activity: reading messages. */
-"agentsToolReadMessages" = "Read messages";
-
-/* Agent activity: waiting for new events. */
-"agentsToolWaitForEvents" = "Wait for new events";
-
-/* Agent activity: sending a message. */
-"agentsToolSendMessage" = "Send a message";
-
-/* Agent activity: searching for people. */
-"agentsToolSearchPeople" = "Search people";
-
-/* Agent activity: messaging a person. */
-"agentsToolMessagePerson" = "Message a person";
-
-/* Agent activity: searching public rooms. */
-"agentsToolSearchPublicRooms" = "Search public rooms";
-
-/* Agent activity: joining a conversation. */
-"agentsToolJoinConversation" = "Join a conversation";
-
-/* Agent activity: answering an invitation. */
-"agentsToolRespondToInvite" = "Answer an invitation";
-
-/* Agent activity: reading the user's own profile. */
-"agentsToolGetMyProfile" = "Read your profile";
-
-/* Agent activity: changing the user's display name. */
-"agentsToolSetDisplayName" = "Change your display name";
-
-/* Agent activity: renaming a conversation. */
-"agentsToolRenameConversation" = "Rename a conversation";
-
-/* Agent activity: checking an earlier request. */
-"agentsToolGetOperation" = "Check a request";
-
-/* Agent activity: withdrawing an earlier request. */
-"agentsToolCancelOperation" = "Withdraw a request";
-
 /* Agent activity: events pushed into the app's session. */
 "agentsToolPush" = "Push events";
 
-/* Agent activity: a tool this build has no words for, named by its catalog name. */
+/* Agent activity: a tool the published catalog summary does not list (an older build's tool, or no summary yet), named by its catalog name. */
 /* @args tool:text */
 "agentsToolOther" = "Use %1$@";
 
@@ -1139,6 +1091,22 @@
 /* View menu item that shows only conversations with one person. */
 "menuPeopleFilter" = "People";
 
+/* The Mentions view's header in the list pane (DESIGN.md 3.5.6). */
+"mentionsHeader" = "Mentions";
+
+/* The Mentions view's empty state title (DESIGN.md 3.5.6). */
+"mentionsEmptyTitle" = "No Mentions";
+
+/* The Mentions view's empty state line (DESIGN.md 3.5.6). */
+"mentionsEmptyLine" = "Messages that mention you appear here.";
+
+/* VoiceOver's name for the Mentions view's list. */
+"mentionsListLabel" = "Mentions";
+
+/* A Mentions row's context line: the conversation's name and the message's time. */
+/* @args room:text, time:text */
+"mentionsContext" = "%1$@ · %2$@";
+
 /* View menu item that shows the list of mentions. */
 "menuMentionsFilter" = "Mentions";
 /* View menu item that shows each message's time in the transcript. */
@@ -1455,6 +1423,12 @@
 
 /* Button beside that line that joins the new conversation where needed and opens it. */
 "standingGoToNewRoom" = "Go to New Room";
+
+/* Line in a conversation's details when it replaced an earlier conversation (a room upgrade). */
+"detailsContinuesEarlier" = "This conversation continues an earlier one, which still holds the messages from before.";
+
+/* Action in a conversation's details that opens the earlier conversation it replaced, joining it if needed. */
+"detailsGoToEarlierConversation" = "Go to Earlier Conversation";
 
 /* Line in place of the message box in a replaced conversation whose new conversation needs an invitation. */
 "standingReplacedInviteOnly" = "This conversation was replaced by a new one, which you need an invitation to join.";
@@ -2095,8 +2069,15 @@
 /* First run's recovery key page: its title, after Use Recovery Key on Verify This Mac. */
 "firstRunRecoveryTitle" = "Enter your recovery key";
 
-/* First run's recovery key page: what to type. */
-"firstRunRecoveryBody" = "Type the recovery key or passphrase you saved when you set up recovery on another device.";
+/* First run's recovery key page: what to type, what a recovery key looks like and where it came from, and what an exported keys file is (the owner brought one here, 2026-11-13). Also Settings' Enter Recovery Key sheet. */
+"firstRunRecoveryBody" = "Your recovery key is 48 characters in groups of four, shown when recovery was set up on another device (in Element: Recovery or Security Key). You can type the passphrase chosen for it instead. An exported keys file is something else: import it in Settings › Privacy & Security › Import Keys.";
+
+/* Under a recovery key field, after an exported keys file was pasted or typed into it: it is not a recovery key, and where it goes. */
+"recoveryEntryExportedKeys" = "This is an exported keys file, not a recovery key. To read your older messages, import it in Settings › Privacy & Security › Import Keys with the passphrase you chose when you exported it.";
+
+/* Under a recovery key field, after something far longer than a recovery key or passphrase was pasted into it: nothing was taken. */
+/* @args count:int */
+"recoveryEntryTooLong" = "That paste was %1$d characters, much longer than a recovery key or passphrase, so Fabric didn't take it. A recovery key is 48 characters in groups of four.";
 
 /* First run's recovery key field placeholder, also its VoiceOver label. */
 "firstRunRecoveryField" = "Recovery key or passphrase";
@@ -2166,6 +2147,9 @@
 
 /* Timeline row of an encrypted message whose key is being fetched from the key backup. */
 "timelineUndecryptableRestoring" = "Restoring this message from your key backup…";
+
+/* Timeline row of an encrypted message whose key Fabric is asking the user's other signed-in devices for. */
+"timelineUndecryptableAsking" = "Asking your other devices for this message's key…";
 
 /* Timeline row of an encrypted message whose key backup copy cannot be used. */
 "timelineUndecryptableBackupUnusable" = "Your key backup's copy of this key can't be used. Enter your recovery key to try again.";
@@ -4379,8 +4363,41 @@
 /* The message menu's item on a picture, video, audio or file message: saves its original to a place the user chooses. */
 "actionSaveToFile" = "Save to File…";
 
+/* VoiceOver's action on a picture, video, audio or file message: opens it in its viewer, as a double click or Space does. */
+"actionOpen" = "Open";
+
+/* The first item of a message's context menu when it was opened on a link or a pill: opens it, as a click does. */
+"actionOpenLink" = "Open Link";
+
+/* The second item of a message's context menu when it was opened on a link: puts the link's address on the pasteboard. */
+"actionCopyLinkAddress" = "Copy Link Address";
+
 /* Said when a picture, video, audio or file could not be written where the user chose to save it. */
 "mediaNotSaved" = "Fabric couldn't save the file there. Choose another place and try again.";
 
 /* The message menu's item on a picture, video, audio or file still uploading: stops the upload and removes the message. */
 "actionCancelUpload" = "Cancel Upload";
+
+/* The quiet notice where a message was whose upload the user cancelled after the server had answered it; the argument is the file's name. */
+/* @args name:text */
+"timelineCancelledUploaded" = "“%1$@” was already uploaded when you cancelled.";
+
+/* The quiet notice where a message was whose upload the user cancelled after every byte had gone but before the server answered, so the app cannot know whether the server kept it; the argument is the file's name. */
+/* @args name:text */
+"timelineCancelledMayBeUploaded" = "“%1$@” may already have been uploaded when you cancelled.";
+
+/* The quiet notice where a picture or video message was whose upload the user cancelled in time, after its smaller preview copy had already reached the server; the argument is the file's name. */
+/* @args name:text */
+"timelineCancelledPreviewUploaded" = "A preview of “%1$@” was already uploaded when you cancelled.";
+
+/* The explanation under a cancelled-upload notice in a room that is not encrypted: what happened, what it means, and who can remove the file. */
+"timelineCancelledReadable" = "It wasn't sent to anyone, and nobody has a link to it. Your server keeps uploaded files and doesn't let Fabric delete them. Its administrator can.";
+
+/* The explanation under a cancelled-upload notice in an encrypted room: what reached the server cannot be opened by anyone. */
+"timelineCancelledEncrypted" = "It wasn't sent to anyone. What reached your server is encrypted and its key was never sent, so nobody can open it.";
+
+/* The control on a cancelled-upload notice that removes the notice for good. */
+"timelineFixDismiss" = "Dismiss";
+
+/* The composer's upload pill once every byte of the files has gone and the server has not answered yet, in place of the percentage. */
+"composerUploadFinishing" = "Finishing…";

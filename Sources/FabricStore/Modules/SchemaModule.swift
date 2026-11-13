@@ -31,6 +31,15 @@ package protocol SchemaModule: Sendable {
     static var creation: [StaticString] { get }
     /// One step per version: `steps[n]` migrates from version n + 1 to n + 2.
     static var steps: [MigrationStep] { get }
+    /// The modules whose tables this module's statements read or write, which a set must register before it
+    /// (`SchemaModuleSet` refuses it otherwise): a file without them would fail at the first such statement, long after
+    /// it was created, as `no such table`.
+    static var requires: [SchemaModuleID] { get }
+}
+
+extension SchemaModule {
+    /// None: the module's statements touch only its own tables and `core`'s.
+    package static var requires: [SchemaModuleID] { [] }
 }
 
 /// The identifier of a schema module, persisted in `schema_module.module`.

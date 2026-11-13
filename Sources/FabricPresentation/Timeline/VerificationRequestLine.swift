@@ -104,5 +104,10 @@ nonisolated package enum VerificationRequestLines {
         case notARequest
         /// A request, to this user when it names one.
         case request(to: UserId?)
+
+        /// What a clear content's `msgtype` and `to`, read by the store, say.
+        init(msgtype: String?, to: String?) {
+            self = msgtype == "m.key.verification.request" ? .request(to: to.flatMap { try? UserId($0) }) : .notARequest
+        }
     }
 }

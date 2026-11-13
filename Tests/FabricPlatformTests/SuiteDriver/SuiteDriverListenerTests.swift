@@ -51,27 +51,32 @@ struct SuiteDriverListenerTests {
     }
 
     /// A bundle that carries the suite mark but runs under the release or the development identifier, which a person
-    /// runs, gets no socket: one wrong key in a plist is not enough.
+    /// runs, gets no socket: one wrong key in a plist is not enough. The tests channel's identifier is no person's: a
+    /// test copy under it passes this check and meets the next (a socket outside its data root here, so nothing binds).
     @Test func aSuiteMarkUnderAPersonalIdentifierGetsNoSocket() throws {
         // Arrange
-        let bundles = try Channel.allCases.map { try Self.bundle(suite: true, identifier: $0.bundleIdentifier) }
+        let bundles = try Channel.real.map { try Self.bundle(suite: true, identifier: $0.bundleIdentifier) }
+        let testsCopy = try Self.bundle(suite: true, identifier: Channel.tests.bundleIdentifier)
         let root = try TestScratch.newFolder(named: "root")
         let socket = root.appending(path: "driver/socket", directoryHint: .notDirectory)
+        let outside = try TestScratch.newFolder(named: "elsewhere").appending(path: "socket", directoryHint: .notDirectory)
 
         // Act
         let refusals = bundles.map { Self.refusal(socket: socket, root: root, bundle: $0) }
+        let testsRefusal = Self.refusal(socket: outside, root: root, bundle: testsCopy)
 
         // Assert
         #expect(refusals == [.personalIdentity, .personalIdentity])
+        #expect(testsRefusal == .outsideDataRoot)
         #expect(!FileManager.default.fileExists(atPath: root.appending(path: "driver").path(percentEncoded: false)))
     }
 
-    /// A channel's default data root, where a person's data lives, gets no socket. The path is longer than a socket
+    /// A real channel's default data root, where a person's data lives, gets no socket. The path is longer than a socket
     /// address holds, so without this refusal the listener would refuse it for its length, before it creates anything.
     @Test func aChannelsDefaultDataRootGetsNoSocket() throws {
         // Arrange
         let bundle = try Self.bundle(suite: true)
-        let roots = try Channel.allCases.map { try FabricPaths.standard(for: $0).root }
+        let roots = try Channel.real.map { try FabricPaths.standard(for: $0).root }
         let name = String(repeating: "s", count: SuiteDriverListener.longestSocketPath + 1)
 
         // Act

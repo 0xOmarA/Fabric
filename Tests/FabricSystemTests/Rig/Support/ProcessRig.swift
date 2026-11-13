@@ -166,13 +166,14 @@ final class ServedProcessRig<Server: ProcessRigServer>: Sendable {
 
     /// Registers a user of the server and signs its device in as an account of `host`'s root through `host`, with
     /// `host`'s listener as the account's homeserver.
-    func signIn(_ prefix: String, through host: ProcessRigHost) async throws -> SystemAccount {
-        try await signIn(try await server.registerUser(prefix: prefix), through: host)
+    func signIn(_ prefix: String, through host: ProcessRigHost, sharingPolicy: String? = nil) async throws -> SystemAccount {
+        try await signIn(try await server.registerUser(prefix: prefix), through: host, sharingPolicy: sharingPolicy)
     }
 
-    /// Signs `user`'s device in as an account of `host`'s root through `host`.
-    func signIn(_ user: TestAccount, through host: ProcessRigHost) async throws -> SystemAccount {
-        try await host.system.provision(user, homeserver: host.listener.url)
+    /// Signs `user`'s device in as an account of `host`'s root through `host`, with the room-key sharing policy
+    /// `sharingPolicy` names (`SystemHost.provision`).
+    func signIn(_ user: TestAccount, through host: ProcessRigHost, sharingPolicy: String? = nil) async throws -> SystemAccount {
+        try await host.system.provision(user, homeserver: host.listener.url, sharingPolicy: sharingPolicy)
     }
 
     /// Returns once every running host and its listener are settled and no relayed signal waits (`Timeline.settle()`).

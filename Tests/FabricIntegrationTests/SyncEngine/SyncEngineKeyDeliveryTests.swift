@@ -100,7 +100,10 @@ struct SyncEngineKeyDeliveryTests {
             let events = sent.map(\.event)
             let candidates = events.enumerated().filter { ForwardedKeyScenario.isCandidate($0.offset) }.map(\.element)
             try await second.syncOnce()
-            try await owner.settleIntents(prefix: "e2ee.requestKey", observation: .windowOf(RequestKeyKind.arrivalWait))
+            try await owner.settleIntents(prefix: "e2ee.requestKey", observation: .windowOf(RequestKeyKind.arrivalWait)) { snapshot throws(StoreFailure) in
+                let states = try EngineProbes.keyRequestStates(snapshot)
+                return states.count == 4 && states.allSatisfy { $0 == 2 }
+            }
             let answered = try await second.answerKeyRequests(expecting: 4)
 
             // Act

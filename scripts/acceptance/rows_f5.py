@@ -57,8 +57,11 @@ LABEL = re.compile(r"^Time: (?P<time>.*), App: (?P<app>.*), Action: (?P<action>.
 # What the resources the row reads mirror (Sources/FabricAgentAccess/Resources/Production).
 RESOURCE_TOOLS = {"profile": "get_my_profile", "conversations": "list_conversations", "conversation": "get_conversation",
                   "accounts": "list_accounts"}
-READ_TOOLS = {"list_accounts", "list_conversations", "get_conversation", "read_messages", "wait_for_events",
-              "search_people", "search_public_rooms", "get_my_profile", "get_operation"}
+# The tools whose calls the activity log counts by the hour rather than listing one by one: those whose declared effect
+# is not a command (AccessServer, step 16), read from each tool's own file, so a new tool needs no edit here.
+READ_TOOLS = {re.search(r'static let name: ToolName = "([^"]+)"', text).group(1)
+              for text in (p.read_text() for p in (kit.REPO / "Sources" / "FabricAgentAccess" / "Tools").glob("*.swift"))
+              if not re.search(r"static let effect\s*(?::[^=]*)?=\s*(?:ToolEffect)?\.command\b", text)}
 
 
 # MARK: Words
@@ -76,8 +79,26 @@ def strings() -> Dict[str, str]:
 WORDS = strings()
 
 
+def tool_titles() -> Dict[str, str]:
+    """Each tool's title by its wire name, from its own definition: the activity log shows it, read from the catalog
+    summary the agent publishes."""
+    found = {}
+    for path in sorted((kit.REPO / "Sources" / "FabricAgentAccess" / "Tools").glob("*.swift")):
+        text = path.read_text()
+        name = re.search(r'static let name: ToolName = "([^"]+)"', text)
+        title = re.search(r'static let title: StaticString = "([^"]+)"', text)
+        if name and title:
+            found[name.group(1)] = title.group(1)
+    return found
+
+
+TITLES = tool_titles()
+
+
 def tool_words(tool: str) -> str:
-    return WORDS.get("agentsTool" + "".join(part.capitalize() for part in tool.split("_")), f"Use {tool}")
+    if tool == "push":
+        return WORDS["agentsToolPush"]
+    return TITLES.get(tool, f"Use {tool}")
 
 
 def plain(text: str) -> str:

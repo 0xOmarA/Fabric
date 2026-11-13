@@ -38,23 +38,22 @@ struct ExportLogsMenuTests {
         #expect(window.statistics.exportSheetsPresented == 1)
     }
 
-    /// Report a Problem opens the same export sheet; an item no responder answers yet (View › Show Times) is
-    /// disabled and does nothing when performed.
-    @Test func reportAProblemExportsAndUnansweredItemsAreDisabled() async throws {
+    /// Report a Problem opens the same export sheet; an action no responder answers (Show Times) has no menu item, as
+    /// a control that does nothing is never shown, and performing it delivers nothing.
+    @Test func reportAProblemExportsAndUnansweredActionsHaveNoItem() async throws {
         // Arrange
         let scene = try AppScene()
         let window = MainWindowController(parts: scene.parts)
         let report = try #require(window.menuBar.helpMenu?.items.first { $0.action == FabricMenuAction.reportProblem.selector })
-        let compact = try #require(Self.items(of: window.menuBar.menu).first { $0.action == FabricMenuAction.toggleShowTimes.selector })
+        let unanswered = Self.items(of: window.menuBar.menu).filter { $0.action == FabricMenuAction.toggleShowTimes.selector }
 
         // Act
-        let delivered = window.router.perform(.toggleShowTimes, sender: compact)
+        let delivered = window.router.perform(.toggleShowTimes, sender: nil)
         let presentedByUnanswered = window.statistics.exportSheetsPresented
         window.router.perform(.reportProblem, sender: report)
 
         // Assert
-        #expect(window.router.validateMenuItem(compact) == false)
-        #expect(window.router.responds(to: compact.action) == false)
+        #expect(unanswered.isEmpty)
         #expect(delivered == .noResponder)
         #expect(presentedByUnanswered == 0)
         #expect(window.exportSheet != nil)

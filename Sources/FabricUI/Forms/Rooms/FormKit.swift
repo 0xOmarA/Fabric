@@ -552,7 +552,7 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
     /// A box with `text`, `placeholder`, an optional leading `glyph`, `lines` lines of text tall (one line is `height`
     /// tall: 45.5 pt in a sheet, 28 pt for a page's search field).
     package init(text: String = "", placeholder: String, glyph: SymbolName? = nil, lines: Int = 1, height: CGFloat = FormTextBox.sheetHeight) {
-        field = lines == 1 ? NSTextField(string: text) : NSTextField(wrappingLabelWithString: text)
+        field = lines == 1 ? AccessibleTextField(string: text) : AccessibleTextField(wrappingLabelWithString: text)
         let font = height >= Self.sheetHeight || lines > 1 ? FormKit.inputFont : FormKit.bodyFont
         super.init(fill: .cardBackground, edge: .controlEdge, radius: 8)
         field.isEditable = true
@@ -568,6 +568,10 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
         // (a page's search field) has only its placeholder to say what it asks for.
         field.setVoiceOverLabel(placeholder)
         field.delegate = self
+        // An Accessibility confirm (VoiceOver, Voice Control, a password manager, any client by process id) sends the
+        // field's action: it does what Return does. Return itself is taken in `doCommandBy`, so it never sends both.
+        field.target = self
+        field.action = #selector(confirmed(_:))
         field.translatesAutoresizingMaskIntoConstraints = false
         if lines > 1 {
             field.cell?.wraps = true
@@ -641,6 +645,11 @@ package final class FormTextBox: FormSurfaceView, NSTextFieldDelegate {
     /// Reports the edit.
     package func controlTextDidChange(_ notification: Notification) {
         onChange?(field.stringValue)
+    }
+
+    /// The field's action, which an Accessibility confirm sends: what Return does.
+    @objc private func confirmed(_ sender: NSTextField) {
+        onReturn?()
     }
 
     /// Return presses the form's default action.
@@ -1013,7 +1022,8 @@ package final class FormSheetView: FormSurfaceView {
 }
 
 /// A view controller showing one `FormSheetView` at a time, sized to it: a stepped sheet swaps its view for the next
-/// step's and the window follows the new height.
+/// step's and the window follows the new height. Whatever window shows it, a `SheetWindow` or the one AppKit builds
+/// for `presentSheet(_:)`, is named by the shown sheet's title (`SheetWindow.name`), so VoiceOver reads what opened.
 package class FormSheetController: NSViewController {
     /// The sheet shown.
     package private(set) var sheet: FormSheetView?
@@ -1053,6 +1063,7 @@ package class FormSheetController: NSViewController {
         sheet.close.action = #selector(closePressed)
         view.layoutSubtreeIfNeeded()
         preferredContentSize = sheet.fittingSize
+        nameWindow()
         if let firstResponder, let window = hostWindow {
             window.makeFirstResponder(firstResponder)
             if let field = firstResponder as? NSTextField, let editor = field.currentEditor() {
@@ -1064,6 +1075,20 @@ package class FormSheetController: NSViewController {
     /// The window showing the sheet.
     package var hostWindow: NSWindow? {
         isViewLoaded ? FormKit.window(of: view) : nil
+    }
+
+    /// Names the window about to show the sheet.
+    override package func viewWillAppear() {
+        super.viewWillAppear()
+        nameWindow()
+    }
+
+    /// Names the window showing the sheet by the shown sheet's title, while both exist.
+    private func nameWindow() {
+        guard let title = sheet?.titleLabel.stringValue, !title.isEmpty, let window = hostWindow else {
+            return
+        }
+        SheetWindow.name(window, title)
     }
 
     /// The close × was pressed.

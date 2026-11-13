@@ -12,6 +12,7 @@ import uuid
 import zlib
 from typing import Any, Dict, List, Optional, Tuple
 
+import kit
 import matrix
 import steps
 from kit import Fail, Row, row
@@ -199,7 +200,7 @@ def app_log(t: Row, pid: int, words: str) -> List[str]:
     """The app's own log lines since the row started whose text matches the regular expression `words`."""
     pattern = re.compile(words, re.IGNORECASE)
     return [f"[{e.get('category')}] {e['eventMessage'][:200]}" for e in t.log(f'processID == {pid}')
-            if e.get("subsystem") == "app.fabric.mac.dev" and pattern.search(e["eventMessage"])]
+            if e.get("subsystem") == kit.SUBSYSTEM and pattern.search(e["eventMessage"])]
 
 
 def leaked(t: Row, pid: int, secrets_: List[str]) -> List[str]:

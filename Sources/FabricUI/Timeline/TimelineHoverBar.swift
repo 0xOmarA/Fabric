@@ -333,6 +333,7 @@ final class HoverCellButton: KeyStopButton {
             return
         }
         hovering = over
+        HoverWork.lookChanges += 1
         needsDisplay = true
     }
 

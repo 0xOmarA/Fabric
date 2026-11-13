@@ -160,7 +160,7 @@ struct UploadLimitCompositionTests {
                 return nil
             }
             switch record.phase {
-            case .blocked, .failed, .sent: return record.phase
+            case .blocked, .failed, .sent, .withdrawn: return record.phase
             case .queued, .waiting, .uploading, .sending: return nil
             }
         }

@@ -5,10 +5,12 @@ from __future__ import annotations
 import collections
 import secrets
 
+import kit
 import steps
 from kit import Fail, Row, row
 
-SUBSYSTEM = "app.fabric.mac.dev"
+# The tests channel every test copy is compiled as, whose identifier is its log subsystem.
+SUBSYSTEM = kit.SUBSYSTEM
 
 
 @row("J1", "Everything is in the unified log under the app's subsystem with categories", unlocked=True)

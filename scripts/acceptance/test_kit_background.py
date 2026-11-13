@@ -200,6 +200,22 @@ class Runner(Scratch):
         self.write_job(MachServices={"app.fabric.mac.mcp": True})
         self.assert_refused({"command": "bootstrap", "label": self.label, "plist": str(self.plist)})
 
+    def test_the_runner_admits_exactly_the_mach_services_the_app_gives_a_test_copy(self) -> None:
+        # LaunchdJobRegistration.machService(of:) gives a copy `<its identifier>.mcp` unless the identifier is a real
+        # channel's; the runner launches copies under the instance's identity and the notification identity only, so it
+        # admits those two services and refuses the development channel's and the tests channel's (no row's copy runs
+        # under the tests channel's own identifier).
+        request = {"command": "bootstrap", "label": self.label, "plist": str(self.plist)}
+        for identity in (kit.parallel_identity(self.instance), kit.NOTIFYING):
+            self.assertNotIn(identity, kit.OWNER_IDENTITIES)
+            self.write_job(MachServices={f"{identity}.mcp": True})
+            self.assertEqual(self.ask(request), 7)
+        for service in ("app.fabric.mac.dev.mcp", f"{kit.SUBSYSTEM}.mcp"):
+            self.write_job(MachServices={service: True})
+            self.assertEqual(self.ask(request), kit.LAUNCHD_REFUSED)
+        self.assertEqual(len(self.runner.refused), 2, self.runner.refused)
+        self.assertEqual([command[1] for command in self.commands], ["bootstrap", "bootstrap"])
+
 
 class Clean(Scratch):
     """A row's clean-up (`Row._clean`) on a stand-in row: what it removes, with the runner's process and launchd calls

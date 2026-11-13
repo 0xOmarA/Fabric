@@ -281,58 +281,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Settings › Agents: the activity sheet's conversation of a row that involved none.
     case agentsNoConversation
 
-    /// Agent activity: listing the accounts.
-    case agentsToolListAccounts
-
-    /// Agent activity: listing the conversations.
-    case agentsToolListConversations
-
-    /// Agent activity: looking at one conversation.
-    case agentsToolGetConversation
-
-    /// Agent activity: reading messages.
-    case agentsToolReadMessages
-
-    /// Agent activity: waiting for new events.
-    case agentsToolWaitForEvents
-
-    /// Agent activity: sending a message.
-    case agentsToolSendMessage
-
-    /// Agent activity: searching for people.
-    case agentsToolSearchPeople
-
-    /// Agent activity: messaging a person.
-    case agentsToolMessagePerson
-
-    /// Agent activity: searching public rooms.
-    case agentsToolSearchPublicRooms
-
-    /// Agent activity: joining a conversation.
-    case agentsToolJoinConversation
-
-    /// Agent activity: answering an invitation.
-    case agentsToolRespondToInvite
-
-    /// Agent activity: reading the user's own profile.
-    case agentsToolGetMyProfile
-
-    /// Agent activity: changing the user's display name.
-    case agentsToolSetDisplayName
-
-    /// Agent activity: renaming a conversation.
-    case agentsToolRenameConversation
-
-    /// Agent activity: checking an earlier request.
-    case agentsToolGetOperation
-
-    /// Agent activity: withdrawing an earlier request.
-    case agentsToolCancelOperation
-
     /// Agent activity: events pushed into the app's session.
     case agentsToolPush
 
-    /// Agent activity: a tool this build has no words for, named by its catalog name.
+    /// Agent activity: a tool the published catalog summary does not list (an older build's tool, or no summary yet), named by its catalog name.
     case agentsToolOther
 
     /// Agent activity: the app was approved.
@@ -1067,6 +1019,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// View menu item that shows only conversations with one person.
     case menuPeopleFilter
 
+    /// The Mentions view's header in the list pane (DESIGN.md 3.5.6).
+    case mentionsHeader
+
+    /// The Mentions view's empty state title (DESIGN.md 3.5.6).
+    case mentionsEmptyTitle
+
+    /// The Mentions view's empty state line (DESIGN.md 3.5.6).
+    case mentionsEmptyLine
+
+    /// VoiceOver's name for the Mentions view's list.
+    case mentionsListLabel
+
+    /// A Mentions row's context line: the conversation's name and the message's time.
+    case mentionsContext
+
     /// View menu item that shows the list of mentions.
     case menuMentionsFilter
 
@@ -1372,6 +1339,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Button beside that line that joins the new conversation where needed and opens it.
     case standingGoToNewRoom
+
+    /// Line in a conversation's details when it replaced an earlier conversation (a room upgrade).
+    case detailsContinuesEarlier
+
+    /// Action in a conversation's details that opens the earlier conversation it replaced, joining it if needed.
+    case detailsGoToEarlierConversation
 
     /// Line in place of the message box in a replaced conversation whose new conversation needs an invitation.
     case standingReplacedInviteOnly
@@ -1970,8 +1943,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// First run's recovery key page: its title, after Use Recovery Key on Verify This Mac.
     case firstRunRecoveryTitle
 
-    /// First run's recovery key page: what to type.
+    /// First run's recovery key page: what to type, what a recovery key looks like and where it came from, and what an exported keys file is (the owner brought one here, 2026-11-13). Also Settings' Enter Recovery Key sheet.
     case firstRunRecoveryBody
+
+    /// Under a recovery key field, after an exported keys file was pasted or typed into it: it is not a recovery key, and where it goes.
+    case recoveryEntryExportedKeys
+
+    /// Under a recovery key field, after something far longer than a recovery key or passphrase was pasted into it: nothing was taken.
+    case recoveryEntryTooLong
 
     /// First run's recovery key field placeholder, also its VoiceOver label.
     case firstRunRecoveryField
@@ -2041,6 +2020,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Timeline row of an encrypted message whose key is being fetched from the key backup.
     case timelineUndecryptableRestoring
+
+    /// Timeline row of an encrypted message whose key Fabric is asking the user's other signed-in devices for.
+    case timelineUndecryptableAsking
 
     /// Timeline row of an encrypted message whose key backup copy cannot be used.
     case timelineUndecryptableBackupUnusable
@@ -4046,11 +4028,41 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The message menu's item on a picture, video, audio or file message: saves its original to a place the user chooses.
     case actionSaveToFile
 
+    /// VoiceOver's action on a picture, video, audio or file message: opens it in its viewer, as a double click or Space does.
+    case actionOpen
+
+    /// The first item of a message's context menu when it was opened on a link or a pill: opens it, as a click does.
+    case actionOpenLink
+
+    /// The second item of a message's context menu when it was opened on a link: puts the link's address on the pasteboard.
+    case actionCopyLinkAddress
+
     /// Said when a picture, video, audio or file could not be written where the user chose to save it.
     case mediaNotSaved
 
     /// The message menu's item on a picture, video, audio or file still uploading: stops the upload and removes the message.
     case actionCancelUpload
+
+    /// The quiet notice where a message was whose upload the user cancelled after the server had answered it; the argument is the file's name.
+    case timelineCancelledUploaded
+
+    /// The quiet notice where a message was whose upload the user cancelled after every byte had gone but before the server answered, so the app cannot know whether the server kept it; the argument is the file's name.
+    case timelineCancelledMayBeUploaded
+
+    /// The quiet notice where a picture or video message was whose upload the user cancelled in time, after its smaller preview copy had already reached the server; the argument is the file's name.
+    case timelineCancelledPreviewUploaded
+
+    /// The explanation under a cancelled-upload notice in a room that is not encrypted: what happened, what it means, and who can remove the file.
+    case timelineCancelledReadable
+
+    /// The explanation under a cancelled-upload notice in an encrypted room: what reached the server cannot be opened by anyone.
+    case timelineCancelledEncrypted
+
+    /// The control on a cancelled-upload notice that removes the notice for good.
+    case timelineFixDismiss
+
+    /// The composer's upload pill once every byte of the files has gone and the server has not answered yet, in place of the percentage.
+    case composerUploadFinishing
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -4467,70 +4479,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .agentsNoConversation:
             L10nTemplate(segments: [
                 .literal("None"),
-            ])
-        case .agentsToolListAccounts:
-            L10nTemplate(segments: [
-                .literal("List accounts"),
-            ])
-        case .agentsToolListConversations:
-            L10nTemplate(segments: [
-                .literal("List conversations"),
-            ])
-        case .agentsToolGetConversation:
-            L10nTemplate(segments: [
-                .literal("Look at a conversation"),
-            ])
-        case .agentsToolReadMessages:
-            L10nTemplate(segments: [
-                .literal("Read messages"),
-            ])
-        case .agentsToolWaitForEvents:
-            L10nTemplate(segments: [
-                .literal("Wait for new events"),
-            ])
-        case .agentsToolSendMessage:
-            L10nTemplate(segments: [
-                .literal("Send a message"),
-            ])
-        case .agentsToolSearchPeople:
-            L10nTemplate(segments: [
-                .literal("Search people"),
-            ])
-        case .agentsToolMessagePerson:
-            L10nTemplate(segments: [
-                .literal("Message a person"),
-            ])
-        case .agentsToolSearchPublicRooms:
-            L10nTemplate(segments: [
-                .literal("Search public rooms"),
-            ])
-        case .agentsToolJoinConversation:
-            L10nTemplate(segments: [
-                .literal("Join a conversation"),
-            ])
-        case .agentsToolRespondToInvite:
-            L10nTemplate(segments: [
-                .literal("Answer an invitation"),
-            ])
-        case .agentsToolGetMyProfile:
-            L10nTemplate(segments: [
-                .literal("Read your profile"),
-            ])
-        case .agentsToolSetDisplayName:
-            L10nTemplate(segments: [
-                .literal("Change your display name"),
-            ])
-        case .agentsToolRenameConversation:
-            L10nTemplate(segments: [
-                .literal("Rename a conversation"),
-            ])
-        case .agentsToolGetOperation:
-            L10nTemplate(segments: [
-                .literal("Check a request"),
-            ])
-        case .agentsToolCancelOperation:
-            L10nTemplate(segments: [
-                .literal("Withdraw a request"),
             ])
         case .agentsToolPush:
             L10nTemplate(segments: [
@@ -5551,6 +5499,28 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("People"),
             ])
+        case .mentionsHeader:
+            L10nTemplate(segments: [
+                .literal("Mentions"),
+            ])
+        case .mentionsEmptyTitle:
+            L10nTemplate(segments: [
+                .literal("No Mentions"),
+            ])
+        case .mentionsEmptyLine:
+            L10nTemplate(segments: [
+                .literal("Messages that mention you appear here."),
+            ])
+        case .mentionsListLabel:
+            L10nTemplate(segments: [
+                .literal("Mentions"),
+            ])
+        case .mentionsContext:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" · "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
         case .menuMentionsFilter:
             L10nTemplate(segments: [
                 .literal("Mentions"),
@@ -5981,6 +5951,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .standingGoToNewRoom:
             L10nTemplate(segments: [
                 .literal("Go to New Room"),
+            ])
+        case .detailsContinuesEarlier:
+            L10nTemplate(segments: [
+                .literal("This conversation continues an earlier one, which still holds the messages from before."),
+            ])
+        case .detailsGoToEarlierConversation:
+            L10nTemplate(segments: [
+                .literal("Go to Earlier Conversation"),
             ])
         case .standingReplacedInviteOnly:
             L10nTemplate(segments: [
@@ -6837,7 +6815,17 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .firstRunRecoveryBody:
             L10nTemplate(segments: [
-                .literal("Type the recovery key or passphrase you saved when you set up recovery on another device."),
+                .literal("Your recovery key is 48 characters in groups of four, shown when recovery was set up on another device (in Element: Recovery or Security Key). You can type the passphrase chosen for it instead. An exported keys file is something else: import it in Settings › Privacy & Security › Import Keys."),
+            ])
+        case .recoveryEntryExportedKeys:
+            L10nTemplate(segments: [
+                .literal("This is an exported keys file, not a recovery key. To read your older messages, import it in Settings › Privacy & Security › Import Keys with the passphrase you chose when you exported it."),
+            ])
+        case .recoveryEntryTooLong:
+            L10nTemplate(segments: [
+                .literal("That paste was "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" characters, much longer than a recovery key or passphrase, so Fabric didn't take it. A recovery key is 48 characters in groups of four."),
             ])
         case .firstRunRecoveryField:
             L10nTemplate(segments: [
@@ -6930,6 +6918,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineUndecryptableRestoring:
             L10nTemplate(segments: [
                 .literal("Restoring this message from your key backup…"),
+            ])
+        case .timelineUndecryptableAsking:
+            L10nTemplate(segments: [
+                .literal("Asking your other devices for this message's key…"),
             ])
         case .timelineUndecryptableBackupUnusable:
             L10nTemplate(segments: [
@@ -9934,6 +9926,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Save to File…"),
             ])
+        case .actionOpen:
+            L10nTemplate(segments: [
+                .literal("Open"),
+            ])
+        case .actionOpenLink:
+            L10nTemplate(segments: [
+                .literal("Open Link"),
+            ])
+        case .actionCopyLinkAddress:
+            L10nTemplate(segments: [
+                .literal("Copy Link Address"),
+            ])
         case .mediaNotSaved:
             L10nTemplate(segments: [
                 .literal("Fabric couldn't save the file there. Choose another place and try again."),
@@ -9941,6 +9945,40 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .actionCancelUpload:
             L10nTemplate(segments: [
                 .literal("Cancel Upload"),
+            ])
+        case .timelineCancelledUploaded:
+            L10nTemplate(segments: [
+                .literal("“"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("” was already uploaded when you cancelled."),
+            ])
+        case .timelineCancelledMayBeUploaded:
+            L10nTemplate(segments: [
+                .literal("“"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("” may already have been uploaded when you cancelled."),
+            ])
+        case .timelineCancelledPreviewUploaded:
+            L10nTemplate(segments: [
+                .literal("A preview of “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("” was already uploaded when you cancelled."),
+            ])
+        case .timelineCancelledReadable:
+            L10nTemplate(segments: [
+                .literal("It wasn't sent to anyone, and nobody has a link to it. Your server keeps uploaded files and doesn't let Fabric delete them. Its administrator can."),
+            ])
+        case .timelineCancelledEncrypted:
+            L10nTemplate(segments: [
+                .literal("It wasn't sent to anyone. What reached your server is encrypted and its key was never sent, so nobody can open it."),
+            ])
+        case .timelineFixDismiss:
+            L10nTemplate(segments: [
+                .literal("Dismiss"),
+            ])
+        case .composerUploadFinishing:
+            L10nTemplate(segments: [
+                .literal("Finishing…"),
             ])
         }
     }
@@ -11022,134 +11060,6 @@ package enum L10n {
         resolver.render(.agentsNoConversation, arguments: [])
     }
 
-    /// Agent activity: listing the accounts.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsToolListAccounts(resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsToolListAccounts, arguments: [])
-    }
-
-    /// Agent activity: listing the conversations.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsToolListConversations(resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsToolListConversations, arguments: [])
-    }
-
-    /// Agent activity: looking at one conversation.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsToolGetConversation(resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsToolGetConversation, arguments: [])
-    }
-
-    /// Agent activity: reading messages.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsToolReadMessages(resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsToolReadMessages, arguments: [])
-    }
-
-    /// Agent activity: waiting for new events.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsToolWaitForEvents(resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsToolWaitForEvents, arguments: [])
-    }
-
-    /// Agent activity: sending a message.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsToolSendMessage(resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsToolSendMessage, arguments: [])
-    }
-
-    /// Agent activity: searching for people.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsToolSearchPeople(resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsToolSearchPeople, arguments: [])
-    }
-
-    /// Agent activity: messaging a person.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsToolMessagePerson(resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsToolMessagePerson, arguments: [])
-    }
-
-    /// Agent activity: searching public rooms.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsToolSearchPublicRooms(resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsToolSearchPublicRooms, arguments: [])
-    }
-
-    /// Agent activity: joining a conversation.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsToolJoinConversation(resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsToolJoinConversation, arguments: [])
-    }
-
-    /// Agent activity: answering an invitation.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsToolRespondToInvite(resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsToolRespondToInvite, arguments: [])
-    }
-
-    /// Agent activity: reading the user's own profile.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsToolGetMyProfile(resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsToolGetMyProfile, arguments: [])
-    }
-
-    /// Agent activity: changing the user's display name.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsToolSetDisplayName(resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsToolSetDisplayName, arguments: [])
-    }
-
-    /// Agent activity: renaming a conversation.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsToolRenameConversation(resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsToolRenameConversation, arguments: [])
-    }
-
-    /// Agent activity: checking an earlier request.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsToolGetOperation(resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsToolGetOperation, arguments: [])
-    }
-
-    /// Agent activity: withdrawing an earlier request.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func agentsToolCancelOperation(resolver: L10nResolver = .main) -> String {
-        resolver.render(.agentsToolCancelOperation, arguments: [])
-    }
-
     /// Agent activity: events pushed into the app's session.
     ///
     /// - Parameters:
@@ -11158,7 +11068,7 @@ package enum L10n {
         resolver.render(.agentsToolPush, arguments: [])
     }
 
-    /// Agent activity: a tool this build has no words for, named by its catalog name.
+    /// Agent activity: a tool the published catalog summary does not list (an older build's tool, or no summary yet), named by its catalog name.
     ///
     /// - Parameters:
     ///   - tool: Text for `%1$@`, isolated for bidirectional rendering.
@@ -13145,6 +13055,48 @@ package enum L10n {
         resolver.render(.menuPeopleFilter, arguments: [])
     }
 
+    /// The Mentions view's header in the list pane (DESIGN.md 3.5.6).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsHeader(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsHeader, arguments: [])
+    }
+
+    /// The Mentions view's empty state title (DESIGN.md 3.5.6).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsEmptyTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsEmptyTitle, arguments: [])
+    }
+
+    /// The Mentions view's empty state line (DESIGN.md 3.5.6).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsEmptyLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsEmptyLine, arguments: [])
+    }
+
+    /// VoiceOver's name for the Mentions view's list.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsListLabel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsListLabel, arguments: [])
+    }
+
+    /// A Mentions row's context line: the conversation's name and the message's time.
+    ///
+    /// - Parameters:
+    ///   - room: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - time: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsContext(room: String, time: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsContext, arguments: [.plain(room), .plain(time)])
+    }
+
     /// View menu item that shows the list of mentions.
     ///
     /// - Parameters:
@@ -13971,6 +13923,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func standingGoToNewRoom(resolver: L10nResolver = .main) -> String {
         resolver.render(.standingGoToNewRoom, arguments: [])
+    }
+
+    /// Line in a conversation's details when it replaced an earlier conversation (a room upgrade).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsContinuesEarlier(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsContinuesEarlier, arguments: [])
+    }
+
+    /// Action in a conversation's details that opens the earlier conversation it replaced, joining it if needed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsGoToEarlierConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsGoToEarlierConversation, arguments: [])
     }
 
     /// Line in place of the message box in a replaced conversation whose new conversation needs an invitation.
@@ -15610,12 +15578,29 @@ package enum L10n {
         resolver.render(.firstRunRecoveryTitle, arguments: [])
     }
 
-    /// First run's recovery key page: what to type.
+    /// First run's recovery key page: what to type, what a recovery key looks like and where it came from, and what an exported keys file is (the owner brought one here, 2026-11-13). Also Settings' Enter Recovery Key sheet.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func firstRunRecoveryBody(resolver: L10nResolver = .main) -> String {
         resolver.render(.firstRunRecoveryBody, arguments: [])
+    }
+
+    /// Under a recovery key field, after an exported keys file was pasted or typed into it: it is not a recovery key, and where it goes.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func recoveryEntryExportedKeys(resolver: L10nResolver = .main) -> String {
+        resolver.render(.recoveryEntryExportedKeys, arguments: [])
+    }
+
+    /// Under a recovery key field, after something far longer than a recovery key or passphrase was pasted into it: nothing was taken.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func recoveryEntryTooLong(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.recoveryEntryTooLong, arguments: [.integer(count)])
     }
 
     /// First run's recovery key field placeholder, also its VoiceOver label.
@@ -15800,6 +15785,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineUndecryptableRestoring(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineUndecryptableRestoring, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message whose key Fabric is asking the user's other signed-in devices for.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableAsking(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableAsking, arguments: [])
     }
 
     /// Timeline row of an encrypted message whose key backup copy cannot be used.
@@ -21401,6 +21394,30 @@ package enum L10n {
         resolver.render(.actionSaveToFile, arguments: [])
     }
 
+    /// VoiceOver's action on a picture, video, audio or file message: opens it in its viewer, as a double click or Space does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionOpen(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionOpen, arguments: [])
+    }
+
+    /// The first item of a message's context menu when it was opened on a link or a pill: opens it, as a click does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionOpenLink(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionOpenLink, arguments: [])
+    }
+
+    /// The second item of a message's context menu when it was opened on a link: puts the link's address on the pasteboard.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionCopyLinkAddress(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionCopyLinkAddress, arguments: [])
+    }
+
     /// Said when a picture, video, audio or file could not be written where the user chose to save it.
     ///
     /// - Parameters:
@@ -21415,5 +21432,64 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionCancelUpload(resolver: L10nResolver = .main) -> String {
         resolver.render(.actionCancelUpload, arguments: [])
+    }
+
+    /// The quiet notice where a message was whose upload the user cancelled after the server had answered it; the argument is the file's name.
+    ///
+    /// - Parameters:
+    ///   - name: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineCancelledUploaded(name: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineCancelledUploaded, arguments: [.plain(name)])
+    }
+
+    /// The quiet notice where a message was whose upload the user cancelled after every byte had gone but before the server answered, so the app cannot know whether the server kept it; the argument is the file's name.
+    ///
+    /// - Parameters:
+    ///   - name: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineCancelledMayBeUploaded(name: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineCancelledMayBeUploaded, arguments: [.plain(name)])
+    }
+
+    /// The quiet notice where a picture or video message was whose upload the user cancelled in time, after its smaller preview copy had already reached the server; the argument is the file's name.
+    ///
+    /// - Parameters:
+    ///   - name: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineCancelledPreviewUploaded(name: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineCancelledPreviewUploaded, arguments: [.plain(name)])
+    }
+
+    /// The explanation under a cancelled-upload notice in a room that is not encrypted: what happened, what it means, and who can remove the file.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineCancelledReadable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineCancelledReadable, arguments: [])
+    }
+
+    /// The explanation under a cancelled-upload notice in an encrypted room: what reached the server cannot be opened by anyone.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineCancelledEncrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineCancelledEncrypted, arguments: [])
+    }
+
+    /// The control on a cancelled-upload notice that removes the notice for good.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineFixDismiss(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineFixDismiss, arguments: [])
+    }
+
+    /// The composer's upload pill once every byte of the files has gone and the server has not answered yet, in place of the percentage.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerUploadFinishing(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerUploadFinishing, arguments: [])
     }
 }

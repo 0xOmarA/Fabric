@@ -22,37 +22,92 @@ enum MovieFixtures {
         case loci
     }
 
-    /// A video of four uncompressed frames in a QuickTime (`qt  `) or MPEG-4 (`mp42`) file.
-    static func movie(brand: String, location: Planting) -> Data {
+    /// A second track of a video.
+    enum ExtraTrack: Sendable {
+        /// None.
+        case none
+        /// A GoPro-style telemetry track (`meta` handler, `gpmd` samples) holding a GPS reading.
+        case telemetry
+        /// A subtitle track (`sbtl`, `tx3g`) whose one sample names the position and the place, as drones write them.
+        case subtitles
+        /// A QuickTime chapter track (`text`), referenced by the video track's `tref/chap`, its one chapter named after
+        /// the place.
+        case chapters
+    }
+
+    /// The GPS reading of the telemetry track (GoPro's `GPS5` key).
+    static let telemetryMark = Array("GPS5".utf8)
+    /// The subtitle's and the chapter's text.
+    static let trackText = Array("GPS 51.4780 N 13.4092 E \(place)".utf8)
+
+    /// A video of four uncompressed 16 × 16 frames in a QuickTime (`qt  `) or MPEG-4 (`mp42`) file, with its location
+    /// planted as `location` says and `extra` as a second track.
+    static func movie(brand: String, location: Planting, extra: ExtraTrack = .none) -> Data {
         let width = 16
         let height = 16
         let frames = 4
         let timescale = 600
         let frameDuration = 150
-        let frame = [UInt8](repeating: 0x80, count: width * height * 2)
-        let ftyp = box("ftyp", Array(brand.utf8) + be32(0) + Array(brand.utf8))
-        let mdat = box("mdat", Array((0..<frames).map { _ in frame }.joined()))
-        let matrix = [0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x4000_0000].flatMap(be32)
         let zeros = { (count: Int) in [UInt8](repeating: 0, count: count) }
+        let frame = [UInt8](repeating: 0x80, count: width * height * 2)
+        let extraSample: [UInt8]
+        switch extra {
+        case .none: extraSample = []
+        case .telemetry:
+            let reading = telemetryMark + [0x6C, 0x14, 0x00, 0x05] + [51_478_000, 13_409_200, 432_100, 0, 0].flatMap(be32)
+            extraSample = Array("DEVC".utf8) + be32(reading.count) + reading
+        case .subtitles, .chapters: extraSample = be16(trackText.count) + trackText
+        }
+        let ftyp = box("ftyp", Array(brand.utf8) + be32(0) + Array(brand.utf8))
+        let mdat = box("mdat", Array((0..<frames).map { _ in frame }.joined()) + extraSample)
+        let framesAt = ftyp.count + 8
+        let matrix = [0x10000, 0, 0, 0, 0x10000, 0, 0, 0, 0x4000_0000].flatMap(be32)
         let mvhd = full(
             "mvhd", be32(0) + be32(0) + be32(timescale) + be32(frames * frameDuration) + be32(0x10000) + be16(0x100) + zeros(10) + matrix
-                + zeros(24) + be32(2))
-        let tkhd = full(
-            "tkhd", be32(0) + be32(0) + be32(1) + be32(0) + be32(frames * frameDuration) + zeros(8) + zeros(8) + matrix + be32(width << 16)
-                + be32(height << 16))
-        let mdhd = full("mdhd", be32(0) + be32(0) + be32(timescale) + be32(frames * frameDuration) + be16(0x55C4) + be16(0))
-        let hdlr = full("hdlr", be32(0) + Array("vide".utf8) + zeros(12) + [0])
-        let vmhd = box("vmhd", [0, 0, 0, 1] + zeros(8))
-        let dinf = box("dinf", full("dref", be32(1) + box("url ", [0, 0, 0, 1])))
-        let entry = box(
+                + zeros(24) + be32(3))
+        func track(
+            id: Int, handler: String, header: [UInt8], entry: [UInt8], sampleSize: Int, samples: Int, at offset: Int, size: (Int, Int),
+            references: [UInt8] = []
+        ) -> [UInt8] {
+            let tkhd = full(
+                "tkhd", be32(0) + be32(0) + be32(id) + be32(0) + be32(frames * frameDuration) + zeros(16) + matrix + be32(size.0 << 16)
+                    + be32(size.1 << 16))
+            let mdhd = full("mdhd", be32(0) + be32(0) + be32(timescale) + be32(frames * frameDuration) + be16(0x55C4) + be16(0))
+            let hdlr = full("hdlr", be32(0) + Array(handler.utf8) + zeros(12) + [0])
+            let dinf = box("dinf", full("dref", be32(1) + box("url ", [0, 0, 0, 1])))
+            let stbl = box(
+                "stbl",
+                full("stsd", be32(1) + entry) + full("stts", be32(1) + be32(samples) + be32(frames * frameDuration / samples))
+                    + full("stsc", be32(1) + be32(1) + be32(samples) + be32(1)) + full("stsz", be32(sampleSize) + be32(samples))
+                    + full("stco", be32(1) + be32(offset)))
+            return box("trak", tkhd + references + box("mdia", mdhd + hdlr + box("minf", header + dinf + stbl)))
+        }
+        let video = box(
             "2vuy", zeros(6) + be16(1) + zeros(16) + be16(width) + be16(height) + be32(0x48_0000) + be32(0x48_0000) + be32(0) + be16(1)
                 + zeros(32) + be16(24) + be16(0xFFFF))
-        let stbl = box(
-            "stbl",
-            full("stsd", be32(1) + entry) + full("stts", be32(1) + be32(frames) + be32(frameDuration))
-                + full("stsc", be32(1) + be32(1) + be32(frames) + be32(1)) + full("stsz", be32(frame.count) + be32(frames))
-                + full("stco", be32(1) + be32(ftyp.count + 8)))
-        let trak = box("trak", tkhd + box("mdia", mdhd + hdlr + box("minf", vmhd + dinf + stbl)))
+        let extraAt = framesAt + frame.count * frames
+        let textEntry = { (format: String) in
+            box(format, zeros(6) + be16(1) + zeros(30) + box("ftab", be16(1) + be16(1) + [5] + Array("Arial".utf8)))
+        }
+        var tracks = track(
+            id: 1, handler: "vide", header: box("vmhd", [0, 0, 0, 1] + zeros(8)), entry: video, sampleSize: frame.count, samples: frames,
+            at: framesAt, size: (width, height), references: extra == .chapters ? box("tref", box("chap", be32(2))) : [])
+        switch extra {
+        case .none:
+            break
+        case .telemetry:
+            tracks += track(
+                id: 2, handler: "meta", header: box("nmhd", zeros(4)), entry: box("gpmd", zeros(6) + be16(1) + be32(0)),
+                sampleSize: extraSample.count, samples: 1, at: extraAt, size: (0, 0))
+        case .subtitles:
+            tracks += track(
+                id: 2, handler: "sbtl", header: box("nmhd", zeros(4)), entry: textEntry("tx3g"), sampleSize: extraSample.count, samples: 1,
+                at: extraAt, size: (0, 0))
+        case .chapters:
+            tracks += track(
+                id: 2, handler: "text", header: box("gmhd", box("gmin", zeros(16))), entry: textEntry("text"),
+                sampleSize: extraSample.count, samples: 1, at: extraAt, size: (0, 0))
+        }
         var located: [UInt8] = []
         let position = Array(iso6709.utf8)
         switch location {
@@ -72,7 +127,7 @@ enum MovieFixtures {
                 "udta",
                 full("loci", be16(0x15C7) + Array(place.utf8) + [0] + [0] + fixed(13.4092) + fixed(51.478) + fixed(432.1) + Array("earth".utf8) + [0, 0]))
         }
-        return Data(ftyp + mdat + box("moov", mvhd + trak + located))
+        return Data(ftyp + mdat + box("moov", mvhd + tracks + located))
     }
 
     /// A mono 16-bit PCM WAVE file of `samples` silent samples at 8 kHz, with `extra` chunks after its data.
@@ -106,6 +161,7 @@ enum MovieFixtures {
         let patterns: [(String, [UInt8])] = [
             ("©xyz", [0xA9, 0x78, 0x79, 0x7A]), ("loci", Array("loci".utf8)), ("ISO6709 key", Array("ISO6709".utf8)),
             ("location key", Array("quicktime.location".utf8)), ("position", Array("+51.4780".utf8)), ("place", Array(place.utf8)),
+            ("telemetry GPS", telemetryMark), ("track text", Array("GPS 51.4780".utf8)),
         ]
         return patterns.filter { data.range(of: Data($0.1)) != nil }.map(\.0)
     }

@@ -53,7 +53,7 @@ package struct SendPipeline: Sendable {
     /// Registers the command handlers over the finished `kinds`.
     package func register(into handlers: inout CommandHandlerRegistry, kinds: IntentKindRegistry) throws(CommandRegistrationError) {
         let creator = IntentCreator(kinds: kinds)
-        let queue = QueueEditing(creator: creator, control: IntentControl(kinds: kinds), shareWatches: context.shareWatches)
+        let queue = QueueEditing(creator: creator, control: IntentControl(kinds: kinds), shareWatches: context.shareWatches, transfers: context.transfers)
         try handlers.register(
             SendRoomEventHandler(creator: creator, documents: SharedDocumentImport(kinds: kinds), recentEmoji: profile.recentEmoji))
         try handlers.register(EditOutgoingHandler(queue: queue))
@@ -63,7 +63,8 @@ package struct SendPipeline: Sendable {
         try handlers.register(SetStateHandler(creator: creator))
         try handlers.register(SetRoomPhotoHandler(creator: creator))
         try handlers.register(
-            MembershipHandler(creator: creator, control: IntentControl(kinds: kinds), account: context.device.user, history: profile.inviteHistory))
+            MembershipHandler(
+                creator: creator, control: IntentControl(kinds: kinds), account: context.device.user, history: profile.inviteHistory, queue: queue))
         try handlers.register(CreateRoomHandler(creator: creator))
         try handlers.register(OpenDMHandler(creator: creator))
     }

@@ -66,4 +66,7 @@ package enum RequestKeyStep: String, IntentStep {
     /// Waits 10 s for the key to arrive by itself, then `PUT /sendToDevice/m.room_key_request/{txnId}` (remote,
     /// observation).
     case send
+    /// Waits `RequestKeyKind.answerWait` for the answer, then lets go of the request without sending anything (remote,
+    /// observation).
+    case answer
 }

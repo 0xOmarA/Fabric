@@ -18,7 +18,7 @@ struct SignInPageRequestTests {
     private static func flows(_ sender: ScriptedSender) -> SignInFlows {
         let time = ManualTimeSource()
         return SignInFlows(
-            sender: sender, authenticator: ScriptedBrowser { _, _ in .failure(.cancelledByUser) }, channel: .release,
+            sender: sender, authenticator: ScriptedBrowser { _, _ in .failure(.cancelledByUser) }, channel: .tests,
             estimate: ServerClockEstimate(time: time.timeSource), time: time.timeSource)
     }
 

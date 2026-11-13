@@ -1,0 +1,11 @@
+# The peers' Python environment, .tools/venv: the test counterparts the owner named and what they need, never part of
+# the app. scripts/install-peers.sh compiles this into requirements.lock with hashes and installs exactly that.
+# matrix-nio with its e2e extra (the encrypted peer), vodozemac (the crypto oracle), aiortc (the call peer) and the MCP
+# Python SDK (the agent-access client).
+matrix-nio[e2e]==0.26.0
+vodozemac==0.10.0
+aiortc==1.15.0
+mcp==2.3.0
+# The YAML reader of the spec checker (Tests/Peers/proxy/check_spec.py, spec_schema.py), which parses the Matrix
+# specification's API files; no counterpart requires it.
+pyyaml==6.0.3

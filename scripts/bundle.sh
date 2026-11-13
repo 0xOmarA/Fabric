@@ -13,7 +13,10 @@
 #
 # Options:
 #   --channel release|development  the identity of a real bundle (default development, the channel the owner
-#                                  authorised); ignored by --suite platform, which uses PN's scratch identifier
+#                                  authorised), compiled into it as BuildIdentity's channel; ignored with --suite:
+#                                  a suite bundle is compiled as the tests channel, the checked-in one, and named by
+#                                  Identity.plist's `tests` entry (app.fabric.mac.tests), or `platform` for
+#                                  --suite platform, so no test copy shares a name with a real identity
 #   --configuration debug|release  SwiftPM configuration (default release)
 #   --suite gui|platform|keychain|bench
 #                                  assemble for an opt-in test suite: Info.plist gains FabricTestSuite, which is
@@ -107,8 +110,13 @@ case "$CONFIGURATION" in debug | release) ;; *) usage "unknown configuration $CO
 case "$SUITE" in "" | gui | platform | keychain | bench) ;; *) usage "unknown suite $SUITE" ;; esac
 case "$SIGN_MODE" in identity | adhoc) ;; *) usage "unknown signing mode $SIGN_MODE" ;; esac
 [[ -f "$IDENTITY_PLIST" ]] || usage "no Identity.plist at $IDENTITY_PLIST"
-IDENTITY_KEY="$CHANNEL"
-[[ "$SUITE" == platform ]] && IDENTITY_KEY=platform
+# The entry of Identity.plist's `Bundles` the bundle is named by: the channel's for a real bundle, `tests` for a suite
+# bundle, and PN's scratch identifier for the platform suite.
+case "$SUITE" in
+    "") IDENTITY_KEY="$CHANNEL" ;;
+    platform) IDENTITY_KEY=platform ;;
+    *) IDENTITY_KEY=tests ;;
+esac
 
 # 1. Refusals that need nothing built (backbone 1.4; PN 1.2.2; EI K10).
 if [[ "$SIGN_MODE" == adhoc && $TEST_BUNDLE -eq 0 ]]; then
@@ -162,6 +170,42 @@ ACCEPT_ADHOC=0
 if [[ "$COMMAND" == assemble || ( "$COMMAND" == sign && "$SIGN_MODE" == identity ) ]]; then
     resolve_identity
 fi
+
+# build_channel: the channel BuildIdentity.swift is compiled as: the --channel of a real bundle (no --suite), and the
+# checked-in tests channel for every suite bundle, so nothing a test builds is compiled under a real identity's names.
+build_channel() {
+    if [[ -n "$SUITE" ]]; then
+        echo tests
+    else
+        echo "$CHANNEL"
+    fi
+}
+
+# check_checked_in_identity FILE: BuildIdentity.swift names the tests channel and excludes the benchmarks, as checked
+# in; a file a killed assembly left changed is refused rather than compiled into a bundle of the wrong channel.
+check_checked_in_identity() {
+    local file="$1"
+    [[ "$(grep -c '^    package static let channel: Channel = \.tests$' "$file")" == 1 ]] \
+        || fail "$file does not name the checked-in tests channel; restore it (git checkout -- $file) before assembling"
+    [[ "$(grep -c '^    package static let benchmarks: BenchmarkSupport = \.excluded$' "$file")" == 1 ]] \
+        || fail "$file does not exclude the benchmarks as checked in; restore it before assembling"
+}
+
+# write_build_identity FILE CHANNEL BENCH: sets the channel line of the checked-in FILE to CHANNEL (release, development
+# or tests) and, when BENCH is 1, includes the benchmarks.
+write_build_identity() {
+    local file="$1" channel="$2" bench="$3"
+    case "$channel" in release | development | tests) ;; *) fail "unknown build channel $channel" ;; esac
+    sed -i '' "s/^    package static let channel: Channel = \.tests\$/    package static let channel: Channel = .$channel/" "$file" \
+        || fail "cannot set the channel in $file"
+    [[ "$(grep -c "^    package static let channel: Channel = \.$channel\$" "$file")" == 1 ]] || fail "$file did not take the channel $channel"
+    if [[ "$bench" == 1 ]]; then
+        sed -i '' 's/^    package static let benchmarks: BenchmarkSupport = \.excluded$/    package static let benchmarks: BenchmarkSupport = .included/' "$file" \
+            || fail "cannot include the benchmarks in $file"
+        [[ "$(grep -c '^    package static let benchmarks: BenchmarkSupport = \.included$' "$file")" == 1 ]] \
+            || fail "$file did not take the benchmarks"
+    fi
+}
 
 # render_agent_plist FILE IDENTIFIER: the launch-agent plist from the checked-in template; only the label, the
 # bundle identifier and the agent-access Mach service name (<identifier>.mcp, AA 3.4) are rendered, and the result
@@ -346,9 +390,9 @@ case "$COMMAND" in
         exit 0 ;;
 esac
 
-# 2. Build (ES 1.12 steps 1 and 2). A development bundle is compiled with BuildIdentity's channel set to
-# `.development`, so its logging subsystem and data root are the channel's; the checked-in file is restored on
-# every exit.
+# 2. Build (ES 1.12 steps 1 and 2). A real bundle is compiled with BuildIdentity's channel set to its own (`build_channel`),
+# so its logging subsystem, signal names, Keychain prefix and data root are the channel's; a suite bundle keeps the
+# checked-in tests channel. The checked-in file is restored on every exit.
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/fabric-bundle.XXXXXX")" || fail "cannot create a scratch folder"
 STAGING=""
 # Runs on every exit: restores the checked-in BuildIdentity.swift and removes a half-built or refused bundle.
@@ -361,19 +405,11 @@ trap clean_up EXIT
 
 "$SCRIPT_DIR/fetch-webrtc.sh" >/dev/null || fail "WebRTC is not available"
 
-identity_line() { grep -c "$1" "$BUILD_IDENTITY"; }
-if [[ "$IDENTITY_KEY" == development || "$SUITE" == bench ]]; then
+BUILD_CHANNEL="$(build_channel)"
+check_checked_in_identity "$BUILD_IDENTITY"
+if [[ "$BUILD_CHANNEL" != tests || "$SUITE" == bench ]]; then
     cp "$BUILD_IDENTITY" "$WORK/BuildIdentity.swift" || fail "cannot back up BuildIdentity.swift"
-    if [[ "$IDENTITY_KEY" == development ]]; then
-        [[ "$(identity_line 'channel: Channel = .release')" == 1 ]] || fail "BuildIdentity.swift has no channel line to set"
-        sed -i '' 's/channel: Channel = \.release/channel: Channel = .development/' "$BUILD_IDENTITY" \
-            || fail "cannot set the channel in BuildIdentity.swift"
-    fi
-    if [[ "$SUITE" == bench ]]; then
-        [[ "$(identity_line 'benchmarks: BenchmarkSupport = .excluded')" == 1 ]] || fail "BuildIdentity.swift has no benchmarks line to set"
-        sed -i '' 's/benchmarks: BenchmarkSupport = \.excluded/benchmarks: BenchmarkSupport = .included/' "$BUILD_IDENTITY" \
-            || fail "cannot include the benchmarks in BuildIdentity.swift"
-    fi
+    write_build_identity "$BUILD_IDENTITY" "$BUILD_CHANNEL" "$([[ "$SUITE" == bench ]] && echo 1 || echo 0)"
 fi
 
 SWIFT_FLAGS=(-c "$CONFIGURATION" --cache-path "$SWIFTPM_CACHE")
@@ -408,6 +444,9 @@ BUILD_ID="$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')"
 plutil -replace FabricBuildID -string "$BUILD_ID" "$APP/Contents/Info.plist" || fail "cannot write FabricBuildID"
 if [[ -n "$SUITE" ]]; then
     plutil -replace FabricTestSuite -string "$SUITE" "$APP/Contents/Info.plist" || fail "cannot write FabricTestSuite"
+    # The channel the suite bundle was compiled as (always tests, `build_channel`), so a runner can refuse a copy an
+    # older checkout assembled as a real channel; a real bundle carries no such key.
+    plutil -replace FabricBuildChannel -string "$BUILD_CHANNEL" "$APP/Contents/Info.plist" || fail "cannot write FabricBuildChannel"
 fi
 app_icon "$APP" || fail "the icon step failed"
 app_localisation "$APP" || fail "the localisation step failed"

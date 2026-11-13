@@ -3,6 +3,7 @@ import FabricCallMedia
 import FabricCore
 import FabricPlatform
 import FabricTestTime
+import FabricUI
 import Foundation
 import Testing
 
@@ -68,7 +69,7 @@ struct AppLaunchOptionsTests {
     /// production bundle ignores the label.
     @Test func suiteBundleOnItsOwnRootNamesItsAgentJobAndSignalNamespace() throws {
         // Arrange
-        let environment = ["FABRIC_DATA_ROOT": "/Volumes/Scratch/acceptance/2/root", AgentJobChoice.variable: "app.fabric.mac.dev.acceptance.2"]
+        let environment = ["FABRIC_DATA_ROOT": "/Volumes/Scratch/acceptance/2/root", AgentJobChoice.variable: "app.fabric.acceptance.2.agent"]
         let root = URL(filePath: "/Volumes/Scratch/acceptance/2/root", directoryHint: .isDirectory)
 
         // Act
@@ -79,7 +80,7 @@ struct AppLaunchOptionsTests {
         let production = try AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
 
         // Assert
-        #expect(suite.agentJob == .launchdJob(label: "app.fabric.mac.dev.acceptance.2", root: root))
+        #expect(suite.agentJob == .launchdJob(label: "app.fabric.acceptance.2.agent", root: root))
         #expect(suite.registration == .reconcile)
         #expect(suite.signalNamespace == DistributedProcessSignals.namespace(root: root))
         #expect(suite.signalNamespace != BuildIdentity.bundleIdentifier)
@@ -133,6 +134,23 @@ struct AppLaunchOptionsTests {
         #expect(shippingMedia.captureAccess == .requestWhenNeeded)
         #expect(shippingMedia.audio != .silent)
         #expect(SystemDeviceGate.suiteKey == AppLaunchOptions.suiteKey)
+    }
+
+    /// A suite bundle's call windows and ring panels go on screen among its own windows, as its main window, never in
+    /// front of another application's (a test's call must not land over the work of the person at the Mac); the shipping
+    /// app brings them to the front of every application, as a ringing call should. Through the composition's parts too.
+    @Test @MainActor func suiteBundleKeepsCallSurfacesAmongItsWindowsAndTheShippingAppBringsThemToTheFront() throws {
+        // Arrange
+        let suite = try AppLaunchOptions.suite(arguments: ["Fabric"], environment: Self.isolated([:]), benchmarks: .excluded)
+        let production = try AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: [:], benchmarks: .excluded)
+
+        // Act
+        let suiteSurfaces = suite.devices.callSurfaces
+        let shippingSurfaces = production.devices.callSurfaces
+
+        // Assert
+        #expect(suiteSurfaces == .amongOwnWindows)
+        #expect(shippingSurfaces == .onScreen)
     }
 
     /// The window's frames come from its display link in a production bundle whatever `FABRIC_SUITE_FRAMES` says, so a
