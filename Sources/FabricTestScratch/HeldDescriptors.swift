@@ -69,3 +69,34 @@ package enum HeldDescriptorsFailure: Error, Equatable {
     /// `lsof` ended with this status.
     case lsof(Int32)
 }
+
+/// The files this test process holds open, as the kernel names them to `lsof`, whatever became of their paths since: a
+/// file deleted while open keeps the name it was last reached by.
+package enum OpenFiles {
+    /// The names of the files this process holds open whose name contains `fragment`, each with its access mode.
+    package static func named(containing fragment: String) throws -> [String] {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/sbin/lsof")
+        process.arguments = ["-n", "-P", "-p", String(ProcessInfo.processInfo.processIdentifier), "-F", "an"]
+        let output = Pipe()
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 || process.terminationStatus == 1 else {
+            throw HeldDescriptorsFailure.lsof(process.terminationStatus)
+        }
+        var mode = " "
+        var names: [String] = []
+        for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {
+            switch line.first {
+            case "f": mode = " "
+            case "a": mode = String(line.dropFirst())
+            case "n" where line.contains(fragment): names.append("\(mode) \(line.dropFirst())")
+            default: continue
+            }
+        }
+        return names
+    }
+}

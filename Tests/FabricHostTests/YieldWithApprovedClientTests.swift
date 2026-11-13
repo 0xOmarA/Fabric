@@ -84,6 +84,41 @@ struct YieldWithApprovedClientTests {
         #expect(!inboxOwningAgain.contains(.queued), "the owner imported the send: \(inboxOwningAgain)")
     }
 
+    /// An account logged out while agent access serves a client approved on it: once the journal wiped the account's
+    /// folder, this process holds no descriptor on any file of it (the store, its log and index, under the account's
+    /// folder or the tombstone the wipe renamed it to), so nothing of the wiped store stays readable or keeps its blocks.
+    @Test func wipedAccountLeavesNoDescriptorOnItsFilesWhileAClientIsApproved() async throws {
+        // Arrange
+        let world = try await CompositionWorld.start(named: "wipe-descriptors", arguments: Self.manualAgent)
+        let serving = try await world.serve()
+        let connection = try await world.connectionApprovedByTheApp(on: serving, scope: .read)
+        try await world.syncs.answerNext(with: CompositionWorld.joinedRoom(next: "s2"))
+        try await world.settle()
+        let listed = await connection.call(5, "list_conversations", "{}")
+        try await world.settle()
+        let folder = StoreLocation(root: world.host.environment.options.paths, account: world.account).paths.directory
+        let heldBefore = try OpenFiles.named(containing: world.account.rawValue)
+
+        // Act
+        let loggedOut = await world.send("logout", ["account": .string(world.account.rawValue)])
+        try await world.settle()
+        await world.manual.advance(by: .seconds(5))
+        try await world.settle()
+        let folderAfterTheWipe = FileManager.default.fileExists(atPath: folder.path(percentEncoded: false))
+        let heldAfterTheWipe = try OpenFiles.named(containing: world.account.rawValue)
+        let listedAfterTheWipe = await connection.call(6, "list_conversations", "{}")
+        await connection.connection.close(.clientExited)
+        await world.stop(serving)
+
+        // Assert
+        #expect(Self.conversations(listed) == ["!room:fabric.test"])
+        #expect(loggedOut[member: "ok"] == true, "the logout: \(loggedOut)")
+        #expect(!heldBefore.isEmpty)
+        #expect(!folderAfterTheWipe)
+        #expect(heldAfterTheWipe.isEmpty, "held after the wipe: \(heldAfterTheWipe)")
+        #expect(Self.conversations(listedAfterTheWipe).isEmpty, "listed after the wipe: \(listedAfterTheWipe)")
+    }
+
     /// The digests of the store's database file and of its write-ahead log.
     private static func digests(of store: URL) throws -> [String] {
         let log = URL(filePath: store.path(percentEncoded: false) + "-wal")
