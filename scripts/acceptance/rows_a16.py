@@ -581,6 +581,18 @@ def a16(t: Row) -> None:
         failures.extend(f"step 5c: {problem}" for problem in react(t, app, second, alice, last, event))
     except Fail as failure:
         failures.append(f"step 5c: {failure}")
+    # The picker keeps the click that closes it (its outside-click watcher, on purpose): one left open would take the
+    # next step's click. It must be gone before step 5.
+    if picker_showing(app):
+        app.ax("action", f"role=AXGroup;label={PICKER}", "AXCancel", check=False)
+        try:
+            t.wait("the emoji picker to close after AXCancel", lambda: not picker_showing(app), 5)
+            t.note("step 5c left the emoji picker open; it was closed with AXCancel before step 5")
+        except Fail:
+            failures.append("step 5c: the emoji picker stayed open after the reaction and after AXCancel, so the next "
+                            "click would only close it")
+    else:
+        t.note("the emoji picker is closed before step 5")
 
     # 5. Right-clicks: a conversation's row and a message each open their menu with what the app claims.
     for target, what in ((f"role=AXCell;label={FIRST}", f"the sidebar row “{FIRST}”"),
