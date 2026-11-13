@@ -4,6 +4,7 @@ package import FabricPresentation
 package import FabricRuntime
 internal import FabricStore
 internal import FabricSync
+internal import FabricWork
 package import FabricSearch
 package import FabricAccount
 package import FabricPlatform
@@ -152,6 +153,9 @@ package final class AccountSession {
     package private(set) var standing: RoomStandingModel?
     /// The request popover the standing bar's Ask Again opened last (tests and diagnostics).
     package private(set) var askAgainShown: AskToJoinPopoverController?
+    /// The rooms whose Accept still runs, so a bar built for one again (the conversation shown again before its join
+    /// ended) says "Joining…" too.
+    private var acceptsRunning: Set<RoomId> = []
     /// Shows Ask Again's request popover under its button: a transient popover, as a directory row's ([C66]); a test
     /// replaces it so no popover window opens.
     package var showAsk: (AskToJoinPopoverController, NSView) -> Void = { content, anchor in FormPopovers.show(content, from: anchor) }
@@ -757,7 +761,11 @@ package final class AccountSession {
         shown = .room(room, model, composer)
         services.timeline.show(model, history: surface.pagination)
         let pane = services.pane
-        pane.showRoom(composer: composer, bar: standingBar(for: room))
+        let bar = standingBar(for: room)
+        if acceptsRunning.contains(room) {
+            bar.showAccepting()
+        }
+        pane.showRoom(composer: composer, bar: bar)
         shownTyping = ShownTyping(room: room, surface: surface, strip: pane.composerSurface, announcer: services.typing) { [weak self, weak pane, weak composer] in
             guard let self, let pane, let composer else {
                 return false
@@ -821,9 +829,11 @@ package final class AccountSession {
         return (model, composer)
     }
 
-    /// The standing bar of `room`: Accept and Decline through the account's commands. A decline is followed to the
-    /// server's answer; one the server refused (the server notices room, `server_notices.md`) leaves the invite as it was
-    /// and a sheet says why. Ask Again opens the request popover ([C66]) under its button, and Send Request knocks
+    /// The standing bar of `room`: Accept and Decline through the account's commands. An accept is followed to its end
+    /// (`JoinWatch`), the bar saying "Joining…" meanwhile; a join the server refused shows its reason in the bar (the
+    /// standing's `acceptRefused`), and a join that could not be recorded is said, as Decline's is. A decline is followed
+    /// to the server's answer; one the server refused (the server notices room, `server_notices.md`) leaves the invite as
+    /// it was and a sheet says why. Ask Again opens the request popover ([C66]) under its button, and Send Request knocks
     /// through the refuser's server with the typed message.
     private func standingBar(for room: RoomId) -> RoomStandingBar {
         let actions = actions
@@ -831,15 +841,22 @@ package final class AccountSession {
         let ui = ui
         let pane = services.pane
         let inform: @MainActor (String) -> Void = { [weak ui, weak pane] message in ui?.inform(message, on: pane?.hostWindow) }
+        let watch = JoinWatch(readers: surface.readers, feed: surface.feed, own: surface.account.userId, access: capabilities.current.tokenAccess)
         return RoomStandingBar(
             actions: RoomStandingActions(
-                accept: {
-                    tasks.spawn {
-                        do {
-                            try await actions.accept(room)
-                        } catch {
-                            Log.ui.error("an invite's acceptance could not be recorded: \(cases: error)")
+                accept: { [weak self] ended in
+                    self?.acceptsRunning.insert(room)
+                    let finish: @MainActor () -> Void = { [weak self] in
+                        self?.acceptsRunning.remove(room)
+                        ended()
+                        if self?.shownRoom == room {
+                            self?.services.pane.standingBar?.endAccepting()
                         }
+                    }
+                    tasks.spawn {
+                        await InviteAcceptance.run(
+                            submit: { () throws(CommandSubmitFailure) in try await actions.accept(room) },
+                            follow: { intent in await watch.end(of: intent, in: room, known: .otherOrUnknown) }, inform: inform, ended: finish)
                     }
                 },
                 decline: {
