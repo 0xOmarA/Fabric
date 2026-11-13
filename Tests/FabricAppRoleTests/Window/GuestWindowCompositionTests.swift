@@ -38,7 +38,7 @@ struct GuestWindowCompositionTests {
         // Act
         let ownActions = open.rowActions { Self.isOwnMessage($0) }
         open.window.perform(.newMessage)
-        let personPrompts = open.window.newMessage == nil ? 0 : 1
+        let newMessagePanes = open.window.newMessage == nil ? 0 : 1
         open.window.newMessage?.pane.onRequest?(.cancel)
         open.window.perform(.newRoom)
         let forms = open.window.statistics.formsPresented
@@ -54,7 +54,7 @@ struct GuestWindowCompositionTests {
         // Assert
         #expect(ownActions.contains(TimelineRowAction.delete.title) == access.expectations.deletes)
         #expect(ownActions.contains(TimelineRowAction.edit.title))
-        #expect(personPrompts == access.expectations.personPrompts)
+        #expect(newMessagePanes == access.expectations.newMessagePanes)
         #expect(forms == access.expectations.forms)
         #expect(told == access.expectations.told)
         #expect(roomInfo == access.expectations.roomInfo)
@@ -339,13 +339,13 @@ struct GuestWindowCompositionTests {
         _ = try await registry.transitionAccess(open.account.key, from: row.sequence, to: .member)
         await open.scene.settle { open.session.capabilities.current.tokenAccess == .member }
         open.window.perform(.newMessage)
-        let personPrompts = open.window.newMessage == nil ? 0 : 1
+        let newMessagePanes = open.window.newMessage == nil ? 0 : 1
         let told = open.scene.prompts.informations
         await open.close()
 
         // Assert
         #expect(before == .guest)
-        #expect(personPrompts == 1)
+        #expect(newMessagePanes == 1)
         #expect(told.isEmpty)
     }
 
@@ -457,11 +457,11 @@ struct WindowAccess: Sendable, CustomTestStringConvertible {
         switch token {
         case .member:
             WindowExpectations(
-                deletes: true, personPrompts: 1, forms: 1, told: [], roomInfo: [.invite, .gallery, .report], profile: [.message, .verify],
+                deletes: true, newMessagePanes: 1, forms: 1, told: [], roomInfo: [.invite, .gallery, .report], profile: [.message, .verify],
                 attachments: 1, toldForPaste: [], ownLeaveLine: "You left this conversation.", profileName: "@alice:fabric.test", asksTurn: true)
         case .guest:
             WindowExpectations(
-                deletes: false, personPrompts: 0, forms: 0,
+                deletes: false, newMessagePanes: 0, forms: 0,
                 told: ["Guest accounts can't start new conversations.", "Guest accounts can't create rooms."], roomInfo: [.gallery],
                 profile: [.verify], attachments: 0, toldForPaste: ["Guest accounts can't send photos or files."],
                 ownLeaveLine: "This room no longer allows guests.", profileName: "Alice Liddell", asksTurn: false)
@@ -474,7 +474,7 @@ struct WindowExpectations {
     /// Whether an own message offers Delete.
     let deletes: Bool
     /// How often New Message asks for a person.
-    let personPrompts: Int
+    let newMessagePanes: Int
     /// How many forms New Room presents.
     let forms: Int
     /// What the window told the user, in order.

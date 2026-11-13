@@ -23,7 +23,7 @@ nonisolated package enum LayoutWork: Sendable, Hashable, CaseIterable {
     case typesetting
     /// A formula set by the maths typesetter (a formula shrunk to fit its column counts twice).
     case formulaTypesetting
-    /// A Core Text font created for a thread's resource table (`LayoutResources`).
+    /// A Core Text font the process's font table made for a layout (`LayoutResources`, `FontTable`).
     case fontCreation
     /// A timeline row measured for its height in an off-main batch.
     case rowMeasured

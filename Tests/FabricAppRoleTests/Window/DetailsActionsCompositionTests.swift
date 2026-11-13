@@ -624,7 +624,8 @@ struct ProfileCardCompositionTests {
         await open.scene.settle { window.details.card != nil && window.details.card?.content.presence != .online }
         let away = window.details.card
         away?.press(.message)
-        try await open.scene.waitForIntent("sync.openDM", of: open.account.key, feed: open.session.surface.feed)
+        await open.scene.settle { window.newMessage?.pane.people == [AppScene.alice] && window.pane.newConversationComposer != nil }
+        let intents = try await open.scene.intentKinds(of: open.account.key)
         let afterMessage = window.details.card
         await open.close()
 
@@ -634,6 +635,7 @@ struct ProfileCardCompositionTests {
         #expect(away?.content.presence == .away)
         #expect(away?.content.status == nil)
         #expect(afterMessage == nil)
+        #expect(!intents.contains("sync.openDM"))
     }
 
     /// A guest receives no presence (owner decision 13): Alice's online report shows no dot and no status on the

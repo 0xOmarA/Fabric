@@ -360,15 +360,6 @@ package final class AccountUIScope {
         }
     }
 
-    /// Asks on `window` for the person to write to for the account; as `confirm`.
-    package func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) {
-        ask(.question) { [prompts] answered in
-            prompts.askForPerson(on: window) { choice in
-                answered { answer(choice) }
-            }
-        }
-    }
-
     /// Asks on `window` for a link's words, starting as `text`, and its address for the account; as `confirm`.
     package func askForLink(text: String, on window: NSWindow?, answer: @escaping @MainActor (LinkAnswer) -> Void) {
         ask(.question) { [prompts] answered in

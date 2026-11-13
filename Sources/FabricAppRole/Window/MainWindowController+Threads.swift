@@ -274,7 +274,7 @@ extension MainWindowController {
     /// Saves the thread composer's draft now, its save still waiting out the 2 s dropped, before the card lets go of
     /// the composer; nothing for an account that left, whose drafts go with it.
     private func saveThreadDraft() {
-        guard let composer = threadCard.composer, scopes.admits(composer.draftKey.account) else {
+        guard let composer = threadCard.composer, let key = composer.draftKey, scopes.admits(key.account) else {
             return
         }
         tasks.spawn {

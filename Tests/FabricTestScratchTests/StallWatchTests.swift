@@ -38,8 +38,8 @@ struct StallWatchTests {
     }
 
     /// The watch follows the stream the process's `--event-stream-output-path` names, in either spelling, with the
-    /// bound `FABRIC_STALL_STACK_SECONDS` names when it is a whole number of seconds, 240 s otherwise; a process
-    /// without a stream is not watched.
+    /// bound `FABRIC_STALL_STACK_SECONDS` names when it is a whole number of seconds, 240 s otherwise, and writes its
+    /// verdict where `FABRIC_STALL_VERDICT` names, nowhere when it is empty; a process without a stream is not watched.
     @Test func theWatchReadsItsStreamAndBoundFromTheProcess() {
         // Arrange
         let helper = ["swiftpm-testing-helper", "--test-bundle-path", "B.xctest", "--event-stream-output-path", "/run/events.jsonl", "B"]
@@ -49,9 +49,13 @@ struct StallWatchTests {
         let joined = StallWatch.configured(arguments: ["helper", "--event-stream-output-path=/run/e.jsonl"], environment: [:])
         let unreadable = StallWatch.configured(arguments: helper, environment: ["FABRIC_STALL_STACK_SECONDS": "0"])
         let withoutStream = StallWatch.configured(arguments: ["helper", "--test-bundle-path", "B.xctest"], environment: [:])
+        let verdict = StallWatch.configured(arguments: helper, environment: ["FABRIC_STALL_VERDICT": "/run/stall-unit.txt"])
+        let emptyVerdict = StallWatch.configured(arguments: helper, environment: ["FABRIC_STALL_VERDICT": ""])
 
         // Assert
         #expect(named == StallWatch(stream: URL(filePath: "/run/events.jsonl"), bound: .seconds(120)))
+        #expect(verdict?.verdictFile == URL(filePath: "/run/stall-unit.txt"))
+        #expect(emptyVerdict != nil && emptyVerdict?.verdictFile == nil)
         #expect(joined == StallWatch(stream: URL(filePath: "/run/e.jsonl"), bound: .seconds(240)))
         #expect(unreadable?.bound == .seconds(240))
         #expect(withoutStream == nil)
@@ -175,6 +179,29 @@ struct StallWatchTests {
         #expect(slow == .slow(spare, runningThreads: 2))
         #expect(busy.description == "busy: the process used 236.0 s of processor in 240 s (98% of one processor); the machine's load was 312.4 on 16 processors")
         #expect(starved.description.hasPrefix("starved: 5 threads could run; the process used 0.2 s of processor in 240 s (0% of one processor)"))
+    }
+
+    /// The verdict file holds, a line each, the verdict's word, the report's verdict line, its line of tests started
+    /// and not ended, and those tests' IDs separated by tabs, for the runner to read without parsing the console.
+    @Test func theVerdictFileHoldsTheWordTheLinesAndTheTestsNotEnded() {
+        // Arrange
+        let stall = Stall(quiet: .seconds(240), running: ["M.ATests/a()/A.swift:3:5", "M.BTests/b(value:)/B.swift:9:5"])
+        let starved = StallVerdict.starved(StallUsage(processorSeconds: 32.7, seconds: 240, load: 225.1, processors: 16), runningThreads: 2)
+
+        // Act
+        let record = StallWatch.verdictRecord(stall, verdict: starved)
+        let parked = StallWatch.verdictRecord(Stall(quiet: .seconds(240), running: ["M.ATests/a()/A.swift:3:5"]), verdict: .parked(Self.quiet))
+
+        // Assert
+        #expect(record.split(separator: "\n", omittingEmptySubsequences: false) == [
+            "starved",
+            "test process stall: starved: 2 threads could run; the process used 32.7 s of processor in 240 s (14% of one processor); "
+                + "the machine's load was 225.1 on 16 processors",
+            "test process stall: 2 tests started and not ended: M.ATests/a()/A.swift:3:5, M.BTests/b(value:)/B.swift:9:5",
+            "M.ATests/a()/A.swift:3:5\tM.BTests/b(value:)/B.swift:9:5",
+            "",
+        ])
+        #expect(parked.hasPrefix("parked\ntest process stall: parked: every thread waits; "))
     }
 
     /// A stall's usage with little processor time on a machine with processors to spare.
