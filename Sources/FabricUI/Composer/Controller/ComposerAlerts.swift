@@ -97,6 +97,7 @@ package final class ComposerAlerts: ComposerPrompting {
         }
         switch presentation {
         case .onScreen:
+            SheetWindow.name(alert.window, alert.messageText)
             alert.beginSheetModal(for: window) { response in
                 MainActor.assumeIsolated {
                     ended(response)

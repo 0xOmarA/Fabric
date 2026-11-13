@@ -586,6 +586,8 @@ package struct PrefsSheet<Body: View, Footer: View>: View {
         .frame(maxHeight: .infinity, alignment: .top)
         .background(colour(.cardBackground))
         .ignoresSafeArea()
+        // SwiftUI hosts the sheet in a window AppKit leaves unnamed: the title names it for VoiceOver.
+        .sheetName(title)
     }
 
     /// `role` in the display options' contrast.

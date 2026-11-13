@@ -576,7 +576,7 @@ extension MainWindowController: MenuCommandHandling {
         if let title {
             controller.title = title
         }
-        let sheet = NSWindow(contentViewController: controller)
+        let sheet = SheetWindow(contentViewController: controller)
         let size = sheet.contentRect(forFrameRect: sheet.frame).size
         sheet.styleMask = [.titled, .fullSizeContentView]
         sheet.titleVisibility = .hidden

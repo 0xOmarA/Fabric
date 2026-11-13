@@ -1,0 +1,107 @@
+package import AppKit
+package import SwiftUI
+
+/// The window of every sheet the app builds: it tells Accessibility its title, so VoiceOver announces what opened.
+///
+/// AppKit gives an attached sheet no accessibility name at all: VoiceOver and every reader from outside see an unnamed
+/// `AXSheet`, whether the sheet's title bar is shown or hidden and whatever its title is (measured on macOS 27 from
+/// outside, by process id, 2026-11-13: a sheet titled "Probe" read title "" and description ""; overriding
+/// `accessibilityTitle()` named it, and so did the accessibility setters). This window answers its current title, or its
+/// content controller's, for both (`sheetName`), so a title that follows its controller (a sign-in page's, a first-run
+/// page's, the details sheet's page) stays the name. A sheet without either keeps AppKit's answer.
+///
+/// ```swift
+/// let sheet = SheetWindow(contentViewController: controller)   // the window's title follows controller.title
+/// ```
+@MainActor
+package final class SheetWindow: NSWindow {
+    /// The sheet's name: the window's title, else its content controller's (a window given its controller after it was
+    /// built, as the details sheet's, does not take the controller's title); nil while neither has one.
+    package var sheetName: String? {
+        if !title.isEmpty {
+            return title
+        }
+        guard let named = contentViewController?.title, !named.isEmpty else {
+            return nil
+        }
+        return named
+    }
+
+    /// The sheet's name, while it has one.
+    override package func accessibilityTitle() -> String? {
+        sheetName ?? super.accessibilityTitle()
+    }
+
+    /// The sheet's name, while it has one: what VoiceOver reads as the sheet's name.
+    override package func accessibilityLabel() -> String? {
+        sheetName ?? super.accessibilityLabel()
+    }
+
+    /// Names `window`, a sheet the app does not build itself (an `NSAlert`'s, the window SwiftUI hosts a sheet in),
+    /// `name` for Accessibility, as `SheetWindow` names itself; an empty name leaves it as it is.
+    package static func name(_ window: NSWindow, _ name: String) {
+        guard !name.isEmpty else {
+            return
+        }
+        window.setAccessibilityTitle(name)
+        window.setAccessibilityLabel(name)
+    }
+}
+
+extension View {
+    /// Names the sheet this view is the content of `name` for Accessibility (`SheetWindow.name`): SwiftUI hosts a sheet
+    /// in a window of its own, which AppKit leaves unnamed. Put it on a `.sheet`'s content.
+    package func sheetName(_ name: String) -> some View {
+        background(SheetNameMarker(name: name))
+    }
+}
+
+/// The view behind a sheet's content that names the window it lands in.
+private struct SheetNameMarker: NSViewRepresentable {
+    /// The sheet's name.
+    let name: String
+
+    func makeNSView(context: Context) -> SheetNameView {
+        SheetNameView(name: name)
+    }
+
+    func updateNSView(_ view: SheetNameView, context: Context) {
+        view.name = name
+    }
+}
+
+/// Names its window `name` when it joins one and whenever the name changes.
+package final class SheetNameView: NSView {
+    /// The name its window gets.
+    package var name: String {
+        didSet {
+            if let host, name != oldValue {
+                SheetWindow.name(host, name)
+            }
+        }
+    }
+
+    /// The window it is in, as AppKit hands it over (`viewWillMove(toWindow:)`).
+    private weak var host: NSWindow?
+
+    /// A view naming its window `name`.
+    package init(name: String) {
+        self.name = name
+        super.init(frame: .zero)
+        setAccessibilityElement(false)
+    }
+
+    /// Views are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Names the window it is joining.
+    override package func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        host = newWindow
+        if let newWindow {
+            SheetWindow.name(newWindow, name)
+        }
+    }
+}

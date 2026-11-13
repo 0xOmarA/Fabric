@@ -601,6 +601,7 @@ package final class RoomSettingsTabController: NSViewController {
         guard let window = FormKit.window(of: view), window.isVisible else {
             return
         }
+        SheetWindow.name(alert.window, alert.messageText)
         alert.beginSheetModal(for: window) { response in
             answer(response == .alertFirstButtonReturn)
         }

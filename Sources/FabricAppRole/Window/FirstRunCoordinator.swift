@@ -110,7 +110,7 @@ package final class FirstRunCoordinator: FirstRunHandling {
             user: session.surface.account.userId.rawValue, hasIdentityWithOtherDevices: unverified, hasRecovery: setup == .configured, isGuest: guest)
         let made = FirstRunController(plan: plan, appIcon: NSApplication.shared.applicationIconImage, options: window.parts.displayOptions)
         made.handler = self
-        let holder = NSWindow(contentViewController: made)
+        let holder = SheetWindow(contentViewController: made)
         // A sheet on the account's window, registered with its scope: it ends with the account (a sign-out, a removal)
         // as the account's other sheets do, and is laid out off screen where the window is.
         guard let presentation = session.ui.attach(holder, to: window.window, as: .firstRun, ended: { [weak self] in self?.close() }) else {
