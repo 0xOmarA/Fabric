@@ -238,14 +238,9 @@ struct LockedWindowTests {
     /// A lock another process stores while the window shows (the agent, which owns the account until the app's handover
     /// finishes, learned it) shows the locked views though this process's board reported nothing: the window reads the
     /// registry's stored lock as the session does, so the list and a live composer never stay up under it (3.20.6).
-    ///
-    /// The lock is stored once this process owns the account. A lease taken after the lock was stored starts its watch
-    /// from that lock, and the scene's server, which answers every request, then proves it lifted, as a real server that
-    /// unlocked the account would: the board reports the account unrestricted and the window rightly shows it active.
     @Test func lockStoredByAnotherProcessShowsTheLockedViews() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
-        await open.waitUntilOwned()
         let window = open.window
         let process = try #require(open.composition.process)
         let key = open.account.key

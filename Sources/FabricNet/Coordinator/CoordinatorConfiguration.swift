@@ -98,10 +98,6 @@ package enum HomeserverLookup: Sendable, Equatable {
     case found(HomeserverURL)
     /// No such account is registered (removed or never created): its requests fail as not signed in.
     case notRegistered
-    /// The registry cannot be read now (a moment's storage trouble, the table moved by a migration): nothing is known
-    /// about the account, so its requests wait and look again, and never fail as not signed in, which would end its
-    /// session over a read that failed.
-    case unreadable
 }
 
 /// Where `/sync` bodies above the spill threshold go (backbone 2.1, DC 6.3 step 3).

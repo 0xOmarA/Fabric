@@ -203,17 +203,12 @@ nonisolated package struct RegistryHomeservers: AccountEndpoints {
         self.registry = registry
     }
 
-    /// The homeserver of `account`; `notRegistered` only when the registry says its row is gone, and `unreadable` while
-    /// the registry cannot be read, which says nothing about the account.
+    /// The homeserver of `account`, or `notRegistered` when its row is gone or the registry cannot be read.
     package func homeserver(of account: AccountKey) async -> HomeserverLookup {
-        do {
-            switch try await registry.account(account) {
-            case .found(let row): return .found(row.homeserver)
-            case .confirmedAbsent: return .notRegistered
-            }
-        } catch {
-            return .unreadable
+        guard case .found(let row) = try? await registry.account(account) else {
+            return .notRegistered
         }
+        return .found(row.homeserver)
     }
 }
 
