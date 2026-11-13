@@ -10,12 +10,14 @@ import Testing
 /// and the benchmark scenario only in a build that compiled the benchmark arguments in.
 struct AppLaunchOptionsTests {
     /// A production bundle (no `FabricTestSuite` key) ignores every suite setting, so a stray environment value or
-    /// argument can never move a user's app onto another data root or skip agent registration.
+    /// argument can never move a user's app onto another data root, skip agent registration or replace the system browser
+    /// session of sign-in with the loopback browser.
     @Test func productionBundleIgnoresEverySuiteSetting() {
         // Arrange
         let environment = [
             "FABRIC_DATA_ROOT": "/Users/someone/elsewhere", "FABRIC_KEYCHAIN_RUN": "run", "FABRIC_APP_REPORT": "/Users/someone/report",
             "FABRIC_SIGN_IN_SERVER": "https://example.org", "FABRIC_SUITE_CALL": "!room:example.org", "FABRIC_WINDOW_SCREEN": "builtin",
+            "FABRIC_SUITE_BROWSER": "loopback", "FABRIC_SUITE_BROWSER_ACCOUNT": "sub-ada",
             "FABRIC_SUITE_FRAMES": "timer",
         ]
         let arguments = ["/Applications/Fabric.app/Contents/MacOS/Fabric", "--no-agent-registration", "--self-test", "webrtc"]
@@ -25,6 +27,7 @@ struct AppLaunchOptionsTests {
 
         // Assert
         #expect(options == .production)
+        #expect(options.browser == .system)
     }
 
     /// A suite bundle reads the data root, the Keychain run, the report file, the registration switch, the self-test,
@@ -34,6 +37,7 @@ struct AppLaunchOptionsTests {
         let environment = [
             "FABRIC_DATA_ROOT": "/Users/someone/root", "FABRIC_KEYCHAIN_RUN": "w121", "FABRIC_APP_REPORT": "/Users/someone/report.jsonl",
             "FABRIC_SIGN_IN_SERVER": "http://127.0.0.1:8448", "FABRIC_SUITE_CALL": "!call:127.0.0.1",
+            "FABRIC_SUITE_BROWSER": "loopback", "FABRIC_SUITE_BROWSER_ACCOUNT": "sub-ada",
         ]
         let arguments = ["Fabric", "--no-agent-registration", "--self-test", "webrtc"]
 
@@ -49,6 +53,8 @@ struct AppLaunchOptionsTests {
         #expect(options.scenario == .none)
         #expect(options.signIn == .oauth(server: "http://127.0.0.1:8448"))
         #expect(options.call == .voice(room: try RoomId("!call:127.0.0.1")))
+        #expect(options.browser == .loopback(account: "sub-ada"))
+        #expect(AppLaunchOptions.suite(arguments: arguments, environment: [:], benchmarks: .excluded).browser == .system)
     }
 
     /// A suite bundle on its own data root runs its agent as the launchd job `FABRIC_AGENT_LABEL` names, and its signals
@@ -191,6 +197,53 @@ struct AppLaunchOptionsTests {
         #expect(noScenario.attendance == .unattended)
         #expect(noBench.attendance == .unattended)
         #expect(production.attendance == .unattended)
+    }
+
+    /// The acceptance driver's in-app socket (`FABRIC_SUITE_DRIVER`) can press any control, so a production bundle
+    /// ignores the setting even when it names a path inside the data root the same environment gives; a suite bundle
+    /// on that data root reads it.
+    @Test func productionBundleNeverOpensTheDriverSocket() {
+        // Arrange
+        let environment = ["FABRIC_DATA_ROOT": "/Volumes/Scratch/acceptance/3/A2/root", SuiteDriverChoice.variable: "/Volumes/Scratch/acceptance/3/A2/root/driver/socket"]
+
+        // Act
+        let production = AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
+        let suite = AppLaunchOptions.suite(arguments: ["Fabric"], environment: environment, benchmarks: .excluded)
+
+        // Assert
+        #expect(production.driver == .none)
+        #expect(production == .production)
+        #expect(
+            suite.driver
+                == .socket(
+                    URL(filePath: "/Volumes/Scratch/acceptance/3/A2/root/driver/socket", directoryHint: .notDirectory),
+                    root: URL(filePath: "/Volumes/Scratch/acceptance/3/A2/root", directoryHint: .isDirectory)))
+    }
+
+    /// A suite bundle takes the driver's socket only strictly inside a data root of its own: not on the channel's
+    /// root, not outside its root, not the root itself, not a relative path, not one with `.` or `..` parts and not
+    /// one inside an account directory.
+    @Test func suiteBundleTakesTheDriverSocketOnlyInsideItsDataRoot() {
+        // Arrange
+        let root = "/Volumes/Scratch/acceptance/3/A2/root"
+        let refused = [
+            [SuiteDriverChoice.variable: root + "/driver/socket"],
+            ["FABRIC_DATA_ROOT": root, SuiteDriverChoice.variable: "/Volumes/Scratch/acceptance/3/A2/other/socket"],
+            ["FABRIC_DATA_ROOT": root, SuiteDriverChoice.variable: root],
+            ["FABRIC_DATA_ROOT": root, SuiteDriverChoice.variable: root + "/"],
+            ["FABRIC_DATA_ROOT": root, SuiteDriverChoice.variable: "driver/socket"],
+            ["FABRIC_DATA_ROOT": root, SuiteDriverChoice.variable: root + "/../other/socket"],
+            ["FABRIC_DATA_ROOT": root, SuiteDriverChoice.variable: root + "/./socket"],
+            ["FABRIC_DATA_ROOT": root, SuiteDriverChoice.variable: root + "//socket"],
+            ["FABRIC_DATA_ROOT": root + "2", SuiteDriverChoice.variable: root + "/socket"],
+            ["FABRIC_DATA_ROOT": root, SuiteDriverChoice.variable: root + "/accounts/AK1/socket"],
+        ]
+
+        // Act
+        let choices = refused.map { AppLaunchOptions.suite(arguments: ["Fabric"], environment: $0, benchmarks: .excluded).driver }
+
+        // Assert
+        #expect(choices == Array(repeating: SuiteDriverChoice.none, count: refused.count))
     }
 
     /// A relative data root, an empty Keychain run, a repeated option, an unknown self-test and a call room that is not a

@@ -17,7 +17,7 @@ Configured over the control connection (``emulate_threepid``)::
 ``link`` says whether the link counts as followed as soon as it is sent; ``code`` (msisdn) makes the answer name a
 ``submit_url`` that accepts exactly that code. ``threepid_follow_link`` validates every session the way following
 the link would, and ``threepid_state`` reports what the client sent, including the member names of every password
-change without ``auth`` (the sign-in page's reset probe and the reset's first attempt).
+change without ``auth`` (each reset's first attempt).
 """
 
 import json

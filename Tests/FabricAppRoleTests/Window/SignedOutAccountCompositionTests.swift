@@ -531,8 +531,7 @@ struct SignedOutAccountCompositionTests {
     @Test func theQuitSheetAsksAboutTheLastAccountsReadWhileTheRegistryCannotBeRead() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
-        let board = try #require(open.composition.process?.environment.board)
-        await board.report(.problem(.sessionEnded), from: .session, account: open.account.key)
+        try #require(open.composition.agentStatus).record(.needsApproval)
         try UnreadableRegistry.make(under: open.scene.paths)
 
         // Act

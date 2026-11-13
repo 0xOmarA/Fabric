@@ -2,7 +2,7 @@ package import FabricAccount
 package import Foundation
 
 /// How one system browser session ended, as the system reports it.
-package enum WebAuthSessionEnd: Equatable {
+nonisolated package enum WebAuthSessionEnd: Equatable, Sendable {
     /// The server redirected to this callback URL.
     case callback(URL)
     /// The user closed the sheet.
@@ -26,3 +26,40 @@ package protocol WebAuthSessionStarting {
     /// Closes the sheet of the session started last, without reporting an end.
     func cancel()
 }
+
+/// Which system session is current (`SystemWebAuthSessionStarter`): every start makes a new generation and a cancel ends
+/// the current one, so the completion of a session the app cancelled, or of one a newer start replaced, is recognised
+/// and dropped instead of ending the session that came after it. `ASWebAuthenticationSession` calls its completion with
+/// `canceledLogin` after `cancel()`, which `WebAuthSessionStarting` says the authenticator never hears.
+nonisolated package struct SessionGenerations: Sendable, Equatable {
+    /// The generation of the session started last.
+    private var current = 0
+    /// Whether that session is still open: started and neither ended nor cancelled.
+    private var open = false
+
+    /// No session yet.
+    package init() {}
+
+    /// A new session starts; its generation.
+    package mutating func begin() -> Int {
+        current &+= 1
+        open = true
+        return current
+    }
+
+    /// The app cancelled the session started last.
+    package mutating func cancel() {
+        open = false
+    }
+
+    /// The session of `generation` ended: whether its end is to be reported (it is the current session and was not
+    /// cancelled). Reporting closes it, so a second end of the same session is dropped too.
+    package mutating func end(_ generation: Int) -> Bool {
+        guard open, generation == current else {
+            return false
+        }
+        open = false
+        return true
+    }
+}
+

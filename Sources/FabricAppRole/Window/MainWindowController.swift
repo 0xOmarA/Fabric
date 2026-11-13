@@ -520,12 +520,12 @@ package final class MainWindowController: NSWindowController {
     /// may name (`menuBegan(_:)`), and one that ends is forgotten.
     private func followMenus() {
         menuObservations = [
-            NotificationObservation(center: .default, duringPostOf: [NSMenu.didBeginTrackingNotification]) { [weak self] menu in
+            NotificationObservation(center: parts.menuTracking, duringPostOf: [NSMenu.didBeginTrackingNotification]) { [weak self] menu in
                 if let menu = menu as? NSMenu {
                     self?.menuBegan(menu)
                 }
             },
-            NotificationObservation(center: .default, duringPostOf: [NSMenu.didEndTrackingNotification]) { [weak self] menu in
+            NotificationObservation(center: parts.menuTracking, duringPostOf: [NSMenu.didEndTrackingNotification]) { [weak self] menu in
                 if let menu = menu as? NSMenu {
                     self?.menuEnded(menu)
                 }

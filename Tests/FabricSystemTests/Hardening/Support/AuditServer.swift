@@ -6,9 +6,8 @@ import Foundation
 import Synchronization
 
 /// The password sign-in and token refresh of the secrets audit on a `HostRig`'s server (EI 1.9, 1.10; BB-A17), which
-/// `ServerModel` does not serve: no `.well-known` (404) and no password reset for a signed-out user (the sign-in page's
-/// probe of `POST /account/password`, 404), `GET /login` offers the password method, `POST /login` with the user's password signs
-/// a new device of the user in with a refresh token, and each `POST /refresh` with the newest refresh token replaces the
+/// `ServerModel` does not serve: no `.well-known` (404), `GET /login` offers the password method, `POST /login` with the
+/// user's password signs a new device of the user in with a refresh token, and each `POST /refresh` with the newest refresh token replaces the
 /// device's access token (`ServerModel.signInAgain`, which revokes the old one) and hands out a new refresh token. Every
 /// access token has `lifetime`, so the owner refreshes it proactively at half of it on the rig's clocks. Every token
 /// handed out is kept: none may ever reach a log.
@@ -32,9 +31,6 @@ final class AuditServer: Sendable {
         let ledger = ledger
         server.answerAlways(
             RequestPattern(.get, "/.well-known/matrix/client"), with: .response(.matrixError(status: 404, errcode: "M_NOT_FOUND", message: "No .well-known")))
-        server.answerAlways(
-            RequestPattern(.post, "/_matrix/client/v3/account/password"),
-            with: .response(.matrixError(status: 404, errcode: "M_UNRECOGNIZED", message: "Unrecognized request")))
         server.answerAlways(
             RequestPattern(.get, "/_matrix/client/v3/login"), with: .response(.ok(["flows": [["type": "m.login.password"]]])))
         server.addRoute(

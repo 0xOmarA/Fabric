@@ -297,7 +297,6 @@ struct SetupFlowControllerTests {
         let link = ThreePidValidation(sid: "sid-1", clientSecret: "secret", submitURL: nil)
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .ready(Self.passwordServer) }
-        script.resetProbe = { _ in .offered(.email) }
         script.resetRequest = { contact, hosts in .sent(PasswordResetSession(contact: contact, validation: link, hosts: hosts, interactiveSession: nil)) }
         let flow = SetupFlowHarness(script)
         await Self.signedInTo("example.org", flow: flow)
@@ -336,7 +335,6 @@ struct SetupFlowControllerTests {
         let texted = ThreePidValidation(sid: "sid-2", clientSecret: "secret", submitURL: try EndpointURL("https://example.org/submit"))
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .ready(Self.passwordServer) }
-        script.resetProbe = { _ in .offered(.phone) }
         script.resetRequest = { contact, hosts in .sent(PasswordResetSession(contact: contact, validation: texted, hosts: hosts, interactiveSession: nil)) }
         let flow = SetupFlowHarness(script)
         await Self.signedInTo("example.org", flow: flow)
@@ -365,7 +363,7 @@ struct SetupFlowControllerTests {
 
     /// Tab from a button of the page (3.22.5) moves to the page's next control in reading order and Shift-Tab back, in a
     /// window that never recalculates its key-view loop; with Keyboard Navigation off, Tab stops only at the fields, so
-    /// from the password it goes round to the account, past Continue and the links under it.
+    /// from the password it goes round to the account, past Forgot Password?, Continue and the links under it.
     @Test func tabFromAPageButtonMovesOnAndKeyboardNavigationDecidesTheButtons() async throws {
         // Arrange
         var script = ScriptedSignInBackend.Script()
@@ -380,7 +378,7 @@ struct SetupFlowControllerTests {
         let order = view.keyViewOrder
         let after = try #require(order.firstIndex { $0 === password }).advanced(by: 1)
         try #require(order.count > after + 1 && order[after...].allSatisfy { $0 is NSButton }, "\(order)")
-        let continues = order[after]
+        let first = order[after]
         let next = order[after + 1]
 
         // Act
@@ -398,11 +396,12 @@ struct SetupFlowControllerTests {
         let backFromButton = flow.window.firstResponder
 
         // Assert
-        #expect(continues === view.trailingButton)
+        #expect((first as? NSButton)?.title == SetupCopy.forgotPassword, "\(order)")
+        #expect(next === view.trailingButton, "\(order)")
         #expect(fieldsOnlyIsAccount, "Tab went to \(String(describing: fieldsOnly)) of \(order)")
-        #expect(toButton === continues, "Tab from the password went to \(String(describing: toButton)) of \(order)")
-        #expect(fromButton === next, "Tab from Continue went to \(String(describing: fromButton)) of \(order)")
-        #expect(backFromButton === continues, "Shift-Tab went to \(String(describing: backFromButton))")
+        #expect(toButton === first, "Tab from the password went to \(String(describing: toButton)) of \(order)")
+        #expect(fromButton === next, "Tab from Forgot Password? went to \(String(describing: fromButton)) of \(order)")
+        #expect(backFromButton === first, "Shift-Tab went to \(String(describing: backFromButton))")
     }
 
     /// With Keyboard Navigation on, Tab from an account field that reads as a number moves to the region select's
@@ -664,7 +663,6 @@ struct SetupFlowControllerTests {
             contact: .email("noor@example.org"), validation: link, hosts: ValidationHosts(Self.passwordServer), interactiveSession: try UIASessionID("uia-1"))
         var script = ScriptedSignInBackend.Script()
         script.discovery = { _ in .ready(Self.passwordServer) }
-        script.resetProbe = { _ in .offered(.email) }
         script.resetRequest = { contact, hosts in .sent(PasswordResetSession(contact: contact, validation: link, hosts: hosts, interactiveSession: nil)) }
         script.reset = { session in session.interactiveSession == nil ? .awaitingValidation(kept) : .changed }
         let flow = SetupFlowHarness(script)
