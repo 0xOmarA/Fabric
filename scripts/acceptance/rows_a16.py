@@ -20,6 +20,11 @@ from kit import Fail, Row, row
 
 BOX = "role=AXTextArea;label=Message"
 FIRST = "Basic Path One"
+FIRST_CLICKS = ("every click in this row is a first click on a window that is not in front; clicks made while Fabric is "
+                "in front are not tested here")
+FIRST_CLICK_MEANING = ("this was a first click on a window that is not in front, so a person coming from another app would "
+                       "have to click twice (the first click only brings Fabric to the front); a person already working in "
+                       "Fabric is not tested here")
 SECOND = "Basic Path Two"
 
 
@@ -68,10 +73,14 @@ def messages_table(app: kit.App) -> Optional[str]:
 def message_query(app: kit.App, text: str) -> Optional[str]:
     """The query of the message showing `text` in the transcript, never a sidebar row; None when the transcript shows
     none."""
-    table = messages_table(app)
-    if table is None or app.find(role="AXCell", label=text, within=table) is None:
-        return None
-    return f"role=AXCell;text={text};within={table}"
+    deadline = time.monotonic() + 10
+    while True:
+        table = messages_table(app)
+        if table is not None and app.find(role="AXCell", label=text, within=table) is not None:
+            return f"role=AXCell;text={text};within={table}"
+        if time.monotonic() > deadline:
+            return None
+        time.sleep(0.5)
 
 
 def message_cell(app: kit.App, text: str) -> Optional[Dict[str, Any]]:
@@ -382,6 +391,7 @@ def a16(t: Row) -> None:
     t.note(f"signed in; “{FIRST}” is open and “{SECOND}” is in the sidebar")
 
     failures: List[str] = []
+    t.note(FIRST_CLICKS)
 
     # 2. The first click on the message box gives it the keyboard. Before it, the keyboard is moved off the box, so the
     # click alone can give it back.
@@ -396,7 +406,7 @@ def a16(t: Row) -> None:
         t.note(f"a real click on the message box: {evidence}")
     except Fail:
         failures.append(f"step 2: A person who clicked the message box would have no cursor in it and their typing "
-                        f"would go elsewhere: after a real click on the box, {describe_keyboard(app)}")
+                        f"would go elsewhere: after a real click on the box, {describe_keyboard(app)}; {FIRST_CLICK_MEANING}")
 
     # 3. Text in, Send with a real click: in the timeline and at the server.
     original = f"basic path one {int(time.time())}"
@@ -425,7 +435,7 @@ def a16(t: Row) -> None:
         opened = True
     except Fail:
         failures.append(f"step 4: A person who clicked “{SECOND}” in the sidebar would still see “{FIRST}”: the click "
-                        "did not open it")
+                        f"did not open it; {FIRST_CLICK_MEANING}")
         opened = False
         # The rest of the path still runs: the conversation is opened through Accessibility, and the keyboard check of
         # this step, which needs the click to have opened it, is not made.
@@ -439,7 +449,7 @@ def a16(t: Row) -> None:
             t.note(f"a real click on “{SECOND}” in the sidebar opened it and {evidence}")
         except Fail:
             failures.append(f"step 4: A person who switched to “{SECOND}” would have to click the message box before "
-                            f"typing, unlike Slack: after the click on its row, {describe_keyboard(app)}")
+                            f"typing, unlike Slack: after the click on its row, {describe_keyboard(app)}; {FIRST_CLICK_MEANING}")
     last = f"basic path two {int(time.time())}"
     send(t, app, second, alice, last, f"“{SECOND}”")
 
