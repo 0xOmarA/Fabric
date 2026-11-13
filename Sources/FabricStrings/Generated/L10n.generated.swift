@@ -1884,13 +1884,13 @@ package enum L10nKey: String, CaseIterable, Sendable {
     case timelineNotSent
 
     /// Failure line under a message the trust policy held back because one person's identity changed (DESIGN 3.12.2).
-    case timelineNotSentNewDeviceOne
+    case timelineNotSentIdentityChangedOne
 
     /// Failure line under a message the trust policy held back because two people's identities changed (DESIGN 3.12.2).
-    case timelineNotSentNewDeviceTwo
+    case timelineNotSentIdentityChangedTwo
 
     /// Failure line under a message the trust policy held back because three or more people's identities changed (DESIGN 3.12.2).
-    case timelineNotSentNewDeviceMany
+    case timelineNotSentIdentityChangedMany
 
     /// Failure line under a message or file larger than the server accepts (DESIGN 3.12).
     case timelineNotSentTooLarge
@@ -1971,16 +1971,16 @@ package enum L10nKey: String, CaseIterable, Sendable {
     case timelineReasonFileTooLarge
 
     /// The fix menu's first line for a message the trust policy paused for one person's new device (DESIGN 3.12.2).
-    case timelineReasonNewDeviceOne
+    case timelineReasonIdentityChangedOne
 
     /// The fix menu's first line for a message the trust policy paused for two people's new devices (DESIGN 3.12.2).
-    case timelineReasonNewDeviceTwo
+    case timelineReasonIdentityChangedTwo
 
     /// The fix menu's first line for a message the trust policy paused for three or more people's new devices (DESIGN 3.12.2).
-    case timelineReasonNewDeviceMany
+    case timelineReasonIdentityChangedMany
 
     /// The fix menu's first line for a message the trust policy paused while who it waits for is not known (DESIGN 3.12.2).
-    case timelineReasonNewDeviceUnknown
+    case timelineReasonIdentityChangedUnknown
 
     /// The question Send Anyway asks before it accepts the changed identity of one person the user had verified (DESIGN 3.12.2).
     case timelineSendAnywayVerifiedOne
@@ -6429,25 +6429,25 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Not sent"),
             ])
-        case .timelineNotSentNewDeviceOne:
+        case .timelineNotSentIdentityChangedOne:
             L10nTemplate(segments: [
                 .literal("Not sent · "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" has a new device"),
+                .literal("'s identity changed"),
             ])
-        case .timelineNotSentNewDeviceTwo:
+        case .timelineNotSentIdentityChangedTwo:
             L10nTemplate(segments: [
                 .literal("Not sent · "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" and "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
-                .literal(" have new devices"),
+                .literal(" changed identity"),
             ])
-        case .timelineNotSentNewDeviceMany:
+        case .timelineNotSentIdentityChangedMany:
             L10nTemplate(segments: [
                 .literal("Not sent · "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
-                .literal(" people have new devices"),
+                .literal(" people changed identity"),
             ])
         case .timelineNotSentTooLarge:
             L10nTemplate(segments: [
@@ -6561,26 +6561,26 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" accepts."),
             ])
-        case .timelineReasonNewDeviceOne:
+        case .timelineReasonIdentityChangedOne:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" has a new device, so Fabric paused this message until you review their devices."),
+                .literal("'s identity changed, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway."),
             ])
-        case .timelineReasonNewDeviceTwo:
+        case .timelineReasonIdentityChangedTwo:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" and "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
-                .literal(" have new devices, so Fabric paused this message until you review their devices."),
+                .literal(" changed identity, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway."),
             ])
-        case .timelineReasonNewDeviceMany:
+        case .timelineReasonIdentityChangedMany:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
-                .literal(" people have new devices, so Fabric paused this message until you review their devices."),
+                .literal(" people changed identity, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway."),
             ])
-        case .timelineReasonNewDeviceUnknown:
+        case .timelineReasonIdentityChangedUnknown:
             L10nTemplate(segments: [
-                .literal("Someone in this conversation has a new device, so Fabric paused this message until you review their devices."),
+                .literal("Someone in this conversation changed identity, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway."),
             ])
         case .timelineSendAnywayVerifiedOne:
             L10nTemplate(segments: [
@@ -9369,7 +9369,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
                         .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                         .literal(" other"),
                     ]))
-        case .timelineNotSentNewDeviceMany:
+        case .timelineNotSentIdentityChangedMany:
             L10nPluralForms(
                 selector: .p1,
                 zero: nil,
@@ -9377,16 +9377,16 @@ package enum L10nKey: String, CaseIterable, Sendable {
                     L10nTemplate(segments: [
                         .literal("Not sent · "),
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
-                        .literal(" person has a new device"),
+                        .literal(" person changed identity"),
                     ]))
-        case .timelineReasonNewDeviceMany:
+        case .timelineReasonIdentityChangedMany:
             L10nPluralForms(
                 selector: .p1,
                 zero: nil,
                 one:
                     L10nTemplate(segments: [
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
-                        .literal(" person has a new device, so Fabric paused this message until you review their devices."),
+                        .literal(" person changed identity, so Fabric paused this message. Make sure it's really them, then verify them again or send it anyway."),
                     ]))
         case .timelineSendAnywayVerifiedMany:
             L10nPluralForms(
@@ -14704,8 +14704,8 @@ package enum L10n {
     /// - Parameters:
     ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineNotSentNewDeviceOne(person: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineNotSentNewDeviceOne, arguments: [.user(person)])
+    package static func timelineNotSentIdentityChangedOne(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotSentIdentityChangedOne, arguments: [.user(person)])
     }
 
     /// Failure line under a message the trust policy held back because two people's identities changed (DESIGN 3.12.2).
@@ -14714,8 +14714,8 @@ package enum L10n {
     ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
     ///   - second: User text for `%2$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineNotSentNewDeviceTwo(first: UserText, second: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineNotSentNewDeviceTwo, arguments: [.user(first), .user(second)])
+    package static func timelineNotSentIdentityChangedTwo(first: UserText, second: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotSentIdentityChangedTwo, arguments: [.user(first), .user(second)])
     }
 
     /// Failure line under a message the trust policy held back because three or more people's identities changed (DESIGN 3.12.2).
@@ -14723,8 +14723,8 @@ package enum L10n {
     /// - Parameters:
     ///   - count: The integer for `%1$d`.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineNotSentNewDeviceMany(count: Int, resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineNotSentNewDeviceMany, arguments: [.integer(count)])
+    package static func timelineNotSentIdentityChangedMany(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineNotSentIdentityChangedMany, arguments: [.integer(count)])
     }
 
     /// Failure line under a message or file larger than the server accepts (DESIGN 3.12).
@@ -14944,8 +14944,8 @@ package enum L10n {
     /// - Parameters:
     ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineReasonNewDeviceOne(person: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineReasonNewDeviceOne, arguments: [.user(person)])
+    package static func timelineReasonIdentityChangedOne(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonIdentityChangedOne, arguments: [.user(person)])
     }
 
     /// The fix menu's first line for a message the trust policy paused for two people's new devices (DESIGN 3.12.2).
@@ -14954,8 +14954,8 @@ package enum L10n {
     ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
     ///   - second: User text for `%2$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineReasonNewDeviceTwo(first: UserText, second: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineReasonNewDeviceTwo, arguments: [.user(first), .user(second)])
+    package static func timelineReasonIdentityChangedTwo(first: UserText, second: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonIdentityChangedTwo, arguments: [.user(first), .user(second)])
     }
 
     /// The fix menu's first line for a message the trust policy paused for three or more people's new devices (DESIGN 3.12.2).
@@ -14963,16 +14963,16 @@ package enum L10n {
     /// - Parameters:
     ///   - count: The integer for `%1$d`.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineReasonNewDeviceMany(count: Int, resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineReasonNewDeviceMany, arguments: [.integer(count)])
+    package static func timelineReasonIdentityChangedMany(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonIdentityChangedMany, arguments: [.integer(count)])
     }
 
     /// The fix menu's first line for a message the trust policy paused while who it waits for is not known (DESIGN 3.12.2).
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func timelineReasonNewDeviceUnknown(resolver: L10nResolver = .main) -> String {
-        resolver.render(.timelineReasonNewDeviceUnknown, arguments: [])
+    package static func timelineReasonIdentityChangedUnknown(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineReasonIdentityChangedUnknown, arguments: [])
     }
 
     /// The question Send Anyway asks before it accepts the changed identity of one person the user had verified (DESIGN 3.12.2).
