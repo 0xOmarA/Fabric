@@ -119,8 +119,19 @@ struct SidebarListControllerTests {
         #expect(opened == [both])
     }
 
+    /// Returns once the main queue has run every block enqueued before this call.
+    static func nextMainQueueTurn() async {
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async {
+                done.resume()
+            }
+        }
+    }
+
     /// VoiceOver's press on a conversation row opens that conversation as a click does; pressing the open
-    /// conversation's row again opens nothing more. The row is reached as the audit walks a table, the way AppKit serves
+    /// conversation's row again opens nothing more. The conversation opens on the main queue's next turn, once the press
+    /// has answered (opening it reloads the list, and an element released during its own press answers failure). The
+    /// row is reached as the audit walks a table, the way AppKit serves
     /// it out of process: the row, its cell (the row view, which reads nothing itself) and the cell's one element, a
     /// cell element named for the conversation, whose press reports success.
     @Test func pressingARowFromVoiceOverOpensItsConversation() async throws {
@@ -138,7 +149,10 @@ struct SidebarListControllerTests {
 
         // Act
         let pressed = row.accessibilityPerformPress()
+        let openedDuringThePress = window.opened.map(\.room)
+        await Self.nextMainQueueTurn()
         let pressedAgain = row.accessibilityPerformPress()
+        await Self.nextMainQueueTurn()
         let opened = window.opened.map(\.room)
         let selected = list.room(atRow: list.table.selectedRow)
         window.close()
@@ -146,6 +160,7 @@ struct SidebarListControllerTests {
 
         // Assert
         #expect(pressed && pressedAgain)
+        #expect(openedDuringThePress.isEmpty, "the press answers before the list reloads")
         #expect(found.role == .cell)
         #expect(!rowView.isAccessibilityElement() && rowView.accessibilityLabel() == nil)
         #expect(opened == [second])

@@ -253,10 +253,16 @@ def b4(t: Row) -> None:
             compose(t, app, "")
             app.press("role=AXButton;exact=Mention someone")
             t.wait("the composer to read “@”", lambda: composer_value(app) == "@", 10)
-            # The suggestion list is a panel of its own: any element outside the main window that names `display`.
-            suggestion = t.wait(f"the suggestion list to offer “{display}”", lambda: next(
-                (n for n in app.tree() if not n["path"].startswith("w0/") and n["path"] != "w0"
-                 and display.lower() in (n.get("description", "") + n.get("title", "")).lower()), None), 15)
+            # The suggestion list is a panel of its own, the one window with no title (the main window is titled by the
+            # room, and the panel may be listed before it while it shows): the element in it that names `display` and
+            # can be pressed.
+            def offered() -> Optional[Dict[str, Any]]:
+                nodes = app.tree()
+                panels = {n["path"] for n in nodes if "/" not in n["path"] and not n.get("title")}
+                return next((n for n in nodes if n["path"].split("/")[0] in panels and n["path"] not in panels
+                             and "AXPress" in (n.get("actions") or [])
+                             and display.lower() in (n.get("description", "") + n.get("title", "")).lower()), None)
+            suggestion = t.wait(f"the suggestion list to offer “{display}”", offered, 15)
             app.press(f"path={suggestion['path']}")
             t.wait("a pill in the composer", lambda: composer_value(app) not in ("@", None), 10)
             press_send(t, app)

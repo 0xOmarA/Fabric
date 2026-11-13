@@ -148,3 +148,32 @@ struct TableCellAuditTests {
         #expect(fixed.elements.contains { $0.label == "First" && $0.role == .button }, "\(fixed.elements.map(\.label))")
     }
 }
+
+/// The reaction picker's grid lists its emoji as kept, named buttons, and is an element itself, so the parent each
+/// emoji names is the element that lists it (out of process a grid that was no element had its emoji listed by the
+/// scroll area around it).
+@MainActor
+struct ReactionGridAccessibilityTests {
+    /// Every `EmojiGridView` under `view`.
+    static func grids(under view: NSView) -> [EmojiGridView] {
+        view.subviews.flatMap { subview in [subview as? EmojiGridView].compactMap(\.self) + grids(under: subview) }
+    }
+
+    /// The grid is a named group whose emoji are the same buttons on every listing, each naming the grid as its parent.
+    @Test func gridIsTheParentItsEmojiName() throws {
+        // Arrange
+        let picker = EmojiPickerView(frequentlyUsed: ["👍"])
+        let grid = try #require(Self.grids(under: picker).first)
+
+        // Act
+        let first = grid.accessibilityChildren() ?? []
+        let again = grid.accessibilityChildren() ?? []
+        let elements = first.compactMap { $0 as? NSAccessibilityElement }
+
+        // Assert
+        #expect(grid.isAccessibilityElement() && grid.accessibilityRole() == .group && grid.accessibilityLabel()?.isEmpty == false)
+        #expect(elements.count > 100)
+        #expect(zip(first, again).allSatisfy { ($0 as AnyObject) === ($1 as AnyObject) })
+        #expect(elements.allSatisfy { ($0.accessibilityParent() as AnyObject?) === grid && $0.accessibilityRole() == .button && $0.accessibilityLabel()?.isEmpty == false })
+    }
+}

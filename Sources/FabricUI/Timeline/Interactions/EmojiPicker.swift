@@ -540,6 +540,22 @@ package final class EmojiGridView: NSView {
     package override func accessibilityChildren() -> [Any]? {
         cellElements
     }
+
+    /// The grid is an element itself, so the emoji it lists are served under it, the parent each of them names; a grid
+    /// that was no element had its emoji listed by the scroll area around it, which they did not name.
+    package override func isAccessibilityElement() -> Bool {
+        true
+    }
+
+    /// A group of emoji.
+    package override func accessibilityRole() -> NSAccessibility.Role? {
+        .group
+    }
+
+    /// Named as the composer's grid is.
+    package override func accessibilityLabel() -> String? {
+        L10n.emojiPickerLabel()
+    }
 }
 
 /// One emoji of the grid as an accessibility element: a button named by the emoji's name, pressed to choose it.
