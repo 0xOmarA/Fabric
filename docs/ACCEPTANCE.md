@@ -103,7 +103,7 @@ never as failed, whatever its marks say.
 | F1 | The server answers while the app is closed, in each protocol revision. | `scripts/acceptance.sh --only F1` |
 | F2 | A client is approved once in Fabric with a scope; an unapproved client gets nothing. | not automated yet |
 | F3 | The first tools work: accounts, conversations, read (decrypted), send, message a new person, search, join, rename, display name. | not automated yet |
-| F4 | New messages, mentions and invitations reach a connected client; the long-poll tool. | not automated yet |
+| F4 | New messages, mentions and invitations reach a connected client; the long-poll tool. | `scripts/acceptance.sh --only F4` (MCP Python SDK on the bundled helper, matrix-nio peer, app open and quit; pushed route, live-events route, long-poll, cursor across reconnect, messages missing; the second-account check waits for a window route to add an account) |
 | F5 | Every action is in the activity log; no message text in logs. | not automated yet |
 | F6 | It works whichever process owns the account. | not automated yet |
 | F7 | Adding a tool is one definition and one test. | not automated yet |
