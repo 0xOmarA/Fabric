@@ -34,8 +34,9 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
         suggestions.map(\.title)
     }
 
-    /// A hidden popup, shown as `presentation` says.
-    package init(presentation: SurfacePresentation) {
+    /// A hidden popup, shown as `presentation` says, hidden while the app is inactive unless `hidesWhileInactive` is
+    /// false (a test copy whose stand-in attends, `AttentionReading.hidesSurfacesWhileInactive`).
+    package init(presentation: SurfacePresentation, hidesWhileInactive: Bool = true) {
         self.presentation = presentation
         panel = SuggestionPanel(
             contentRect: NSRect(x: 0, y: 0, width: SuggestionPlacement.width, height: 200), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered,
@@ -66,7 +67,7 @@ package final class AutocompletePopup: NSObject, NSTableViewDataSource, NSTableV
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = true
-        panel.hidesOnDeactivate = true
+        panel.hidesOnDeactivate = hidesWhileInactive
         panel.level = .popUpMenu
     }
 

@@ -118,7 +118,7 @@ def redacted(reader: matrix.User, room: str, event_id: str) -> bool:
 def setup(t: Row, name: str):
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
-    app = t.launch(agent=False)
+    app = t.launch(agent=False, attention="attended")
     steps.sign_in(t, app, server, alice)
     steps.open_room(t, app, alice, bob, f"{name} {tag()}")
     return server, alice, bob, app

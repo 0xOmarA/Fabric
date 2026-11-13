@@ -41,9 +41,9 @@ final class AutocompleteController {
     private var settleWaiters: [TrackedResumer<Void, Never>] = []
 
     /// A controller over `source` whose popup is shown as `presentation` says.
-    init(source: any AutocompleteSource, presentation: SurfacePresentation) {
+    init(source: any AutocompleteSource, presentation: SurfacePresentation, hidesWhileInactive: Bool = true) {
         self.source = source
-        popup = AutocompletePopup(presentation: presentation)
+        popup = AutocompletePopup(presentation: presentation, hidesWhileInactive: hidesWhileInactive)
         popup.onChoose = { [weak self] index in
             self?.choose(index)
         }

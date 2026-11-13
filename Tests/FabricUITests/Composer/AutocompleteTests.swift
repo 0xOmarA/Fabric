@@ -1,5 +1,6 @@
 import AppKit
 import FabricCore
+import FabricPlatform
 import FabricRichText
 import FabricTestTime
 import FabricUI
@@ -124,6 +125,25 @@ struct AutocompleteTests {
         #expect(first)
         #expect(fixture.controller.textView.document == RichDocument(blocks: [.paragraph([.mention(.user(alfred), [.text("Alfred")]), .text(" ")])]))
         #expect(fixture.controller.popupVisibility == .hidden)
+    }
+
+    /// The suggestion list hides while the app is inactive, as AppKit hides it, in every running app; a test copy whose
+    /// stand-in person attends reads the app as active, so its list stays: `AttentionReading` answers, and a composer
+    /// built with the stand-in's reading makes a panel that does not hide.
+    @Test func suggestionListHidesWhileInactiveUnlessTheStandInAttends() {
+        // Arrange
+        let observed = AttentionReading.observed
+        let attended = AttentionReading.standIn(SuiteAttention(.attended))
+        let idle = AttentionReading.standIn(SuiteAttention(.idle))
+
+        // Act
+        let shipping = ComposerControllerFixture().controller.autocompletePanel.hidesOnDeactivate
+        let standIn = ComposerControllerFixture(attention: attended).controller.autocompletePanel.hidesOnDeactivate
+
+        // Assert
+        #expect(observed.hidesSurfacesWhileInactive && idle.hidesSurfacesWhileInactive && !attended.hidesSurfacesWhileInactive)
+        #expect(shipping)
+        #expect(!standIn)
     }
 
     /// Down then Tab accepts the second suggestion; Escape closes the popup without changing the text; the popup's

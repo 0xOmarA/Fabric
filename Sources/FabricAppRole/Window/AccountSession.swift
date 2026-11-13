@@ -6,6 +6,7 @@ internal import FabricStore
 internal import FabricSync
 package import FabricSearch
 package import FabricAccount
+package import FabricPlatform
 internal import FabricE2EE
 internal import FabricNet
 internal import FabricAPI
@@ -694,7 +695,7 @@ package final class AccountSession {
                 model: composerModel, draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,
                 suggestions: ComposerSuggestions(
                     room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId)),
-                time: surface.time, presentation: services.presentation))
+                time: surface.time, presentation: services.presentation, attention: services.attention))
         composer.signalSink = composing
         composers.add(composer)
         if case .room(let previous, _, _) = shown {
@@ -761,7 +762,7 @@ package final class AccountSession {
                 model: composerModel, draftKey: DraftKey(account: surface.key, room: room, thread: thread), drafts: services.drafts,
                 suggestions: ComposerSuggestions(
                     room: room, loading: surface.memberLoading, candidates: MentionCandidates(readers: surface.readers, own: surface.account.userId)),
-                time: surface.time, presentation: services.presentation))
+                time: surface.time, presentation: services.presentation, attention: services.attention))
         composer.signalSink = composing
         composers.add(composer)
         tasks.spawn {
@@ -1011,6 +1012,8 @@ package struct SessionServices {
     package let downloadLimit: AutomaticDownloadLimit
     /// Whether the composer's autocomplete popup goes on screen or is recorded off screen.
     package let presentation: SurfacePresentation
+    /// Where the window's attention facts come from (a test copy's stand-in, or what AppKit observes).
+    package let attention: AttentionReading
     /// Each conversation's switches of this Mac: the timelines' churn and the composers' typing notifications follow them.
     package let conversations: ConversationPreferences
     /// Announces who types in the shown conversation (DESIGN.md 3.32.6); none in a window that announces nothing.
@@ -1024,7 +1027,7 @@ package struct SessionServices {
         drafts: any DraftStoring, selection: SelectionStore, recording: any LaunchRecording, downloadLimit: AutomaticDownloadLimit,
         presentation: SurfacePresentation, visited: @escaping (HistoryEntry) -> Void, scopes: AccountScopes,
         shownSession: @escaping @MainActor () -> AccountSession?, conversations: ConversationPreferences = .memory(), echoClock: (any EchoClock)? = nil,
-        typing: TypingAnnouncer? = nil
+        typing: TypingAnnouncer? = nil, attention: AttentionReading = .observed
     ) {
         self.scheduler = scheduler
         self.timeline = timeline
@@ -1047,6 +1050,7 @@ package struct SessionServices {
         self.shownSession = shownSession
         self.conversations = conversations
         self.typing = typing
+        self.attention = attention
     }
 
     /// How `room` of `account` shows its churn: hidden where its Show Joins and Leaves is off.
