@@ -2,12 +2,14 @@
 
 AppKit gives an attached sheet no accessibility name: a reader from outside (VoiceOver, this runner) sees an `AXSheet`
 with an empty title and description, whatever the sheet's title. The app names each sheet by its title (SheetWindow,
-and `sheetName` for SwiftUI sheets). This row opens four sheets built four different ways and reads each one's role and
+and `sheetName` for SwiftUI sheets). This row opens five sheets built five different ways and reads each one's role and
 name from outside, by process id, as VoiceOver does:
 
 - the first-run page right after signing in (the first-run sheet, titled by its page);
 - the room's Details, from the header's title (the details sheet, titled by the room);
 - a room's preview, from a link to it in a message (a form sheet, titled "Conversation Preview");
+- Room Settings' Edit on the Topic row, over the Details sheet (a form sheet presented by a view controller, in the
+  window AppKit builds for it, titled "Edit topic");
 - Settings > Privacy & Security > Set Up Recovery… (a SwiftUI sheet in the Settings window, titled "Set up recovery").
 
 Each part checks the sheet's role is AXSheet and its name (title or description) is the title it shows, and fails on
@@ -88,6 +90,29 @@ def k6n(t: Row) -> None:
 
     part("details", details)
 
+    def room_setting() -> str:
+        b11.open_details(t, app, room)
+        try:
+            b11.open_settings_tab(t, app)
+            before = {n["path"] for n in app.tree() if n["role"] == "AXSheet"}
+            edit = t.wait("Edit on the Topic row", lambda: b11.edit_of(app, "Topic"), 15)
+            app.press(f"path={edit['path']}")
+            app.wait_for("the Edit topic sheet's Save Changes", 15, role="AXButton", exact="Save Changes")
+            sheet = t.wait("the Edit topic sheet", lambda: next(
+                (n for n in app.tree() if n["role"] == "AXSheet" and n["path"] not in before), None), 30)
+            line = (f"Edit topic: role {sheet['role']}, title “{b15.plain(sheet.get('title'))}”, description "
+                    f"“{b15.plain(sheet.get('description'))}”")
+            named = name_of(sheet)
+            if named != "Edit topic":
+                raise Fail(f"{line}: VoiceOver would announce {('“' + named + '”') if named else 'no name'}, not “Edit topic”")
+            return line
+        finally:
+            b11.leave_sheet(app)
+            t.wait("the Edit topic sheet to close", lambda: not app.find(role="AXButton", exact="Save Changes"), 15)
+            b11.close_details(t, app)
+
+    part("Room Settings edit", room_setting)
+
     def preview() -> str:
         alpha_name = f"Preview {tag}"
         alpha = b15.public_room(bob, alpha_name, "a room anyone may read", world_readable=True)
@@ -130,4 +155,4 @@ def k6n(t: Row) -> None:
 
     part("Set Up Recovery", recovery)
     if failures:
-        raise Fail(f"{len(failures)} of 4 sheets: " + " | ".join(failures))
+        raise Fail(f"{len(failures)} of 5 sheets: " + " | ".join(failures))

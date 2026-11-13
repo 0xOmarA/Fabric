@@ -415,3 +415,41 @@ package protocol ComposerReplacementBar: NSView {
     /// The bar's height at `width`: 44 pt for a one-line caption, 64 pt when it wraps.
     func barHeight(forWidth width: CGFloat) -> CGFloat
 }
+
+/// The view inside the box's glass: a click that no part of the box takes (the padding round the text, the gaps of the
+/// chip band, the words of the reply or notice row, which pass their clicks up) is the box's, and puts the caret in the
+/// text (`clicked`). It takes the click that also brings Fabric to the front, as the text does.
+package final class ComposerBoxContentView: ComposerFlippedView {
+    /// Hears a click the box's parts left to it.
+    package var clicked: @MainActor () -> Void = {}
+
+    /// A click on a bare band or fill of the box (its body, a rule, the formatting bar's band, the reply or notice row's
+    /// background) is the box's own, so the box's rules for clicks apply to it; a click on a control, a chip or the text
+    /// goes to that part.
+    override package func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        guard let hit, hit is ComposerFillView, !(hit is ComposerChipView) else {
+            return hit
+        }
+        return self
+    }
+
+    /// The click is the box's.
+    override package func mouseDown(with event: NSEvent) {
+        clicked()
+    }
+
+    /// The first click into a window of an inactive Fabric reaches the box, so it writes there at once.
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
+    }
+}
+
+/// The placeholder over the empty box's first line ("Message #design-review"): drawn only, so a click on it reaches the
+/// text under it and puts the caret there, as a click on Slack's placeholder does.
+package final class ComposerPlaceholderLabel: NSTextField {
+    /// Clicks pass through to the text.
+    override package func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+}

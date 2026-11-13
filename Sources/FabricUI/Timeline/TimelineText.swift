@@ -17,6 +17,11 @@ nonisolated package enum TimelineText {
         SenderText.text(of: label)
     }
 
+    /// The sender's name as a list row draws it (the Mentions view's rows, DESIGN.md 3.5.6): `sender(_:)`'s words.
+    package static func senderName(_ label: SenderLabel) -> String {
+        SenderText.text(of: label).revealForDisplay()
+    }
+
     /// The one-line text of a row that shows no rich document: state changes, media, calls, placeholders, gaps.
     package static func summary(of content: TimelineItemContent, context: TimelineRowContext) -> String {
         switch content {

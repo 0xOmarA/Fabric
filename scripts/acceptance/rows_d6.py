@@ -290,7 +290,8 @@ SAS_EMOJI = ["Dog", "Cat", "Lion", "Horse", "Unicorn", "Pig", "Elephant", "Rabbi
 
 
 def sheet_path(app: kit.App) -> str:
-    return next((n["path"] for n in app.tree(2) if n["role"] == "AXWindow" and n.get("title") == "Verify"), "")
+    surface = steps.verification_surface(app.tree())
+    return surface["path"] if surface else ""
 
 
 def sheet_texts(app: kit.App) -> List[str]:

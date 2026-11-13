@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from typing import List, Optional
+from typing import Any, List, Optional, Tuple
 
 import kit
 import matrix
@@ -35,16 +35,63 @@ UNREADABLE_WORDS = (
 )
 
 
+# The verification surface's name (Sources/FabricUI/Forms/Security/VerificationCopy.swift `title`). Since develop
+# 9d9d0b389 the flow is a sheet on the main window's topmost sheet (first run's pages while they show), an AXSheet named
+# "Verify" inside the main window; before, it was a window of its own titled "Verify". Rows find it with
+# `verification_surface`, which accepts either.
+VERIFICATION_TITLE = "Verify"
+
+
+def verification_surface(tree):
+    """The node of the verification surface in one tree read: an AXSheet or an AXWindow titled "Verify", or None."""
+    return next((n for n in tree if n.get("role") in ("AXSheet", "AXWindow") and n.get("title") == VERIFICATION_TITLE), None)
+
+
 # The titles of the first-run pages the window shows after every sign-in (Sources/FabricUI/Onboarding/SetupCopy.swift),
-# and the controls a person who skips them presses, in the order the pages offer them.
+# and the one control on each that a person who skips it presses (Back first on the recovery key page, to Verify this
+# Mac's Skip for Now; Done on the last page). Each page has its own: every page also carries a Back that is disabled,
+# so a skip looked up from a shared list could find that one when the page's own was not drawn yet, and a press on a
+# disabled button changes nothing.
 FIRST_RUN_TITLES = ("Verify this Mac", "Enter your recovery key", "Keep your messages safe", "Get notified", "You're signed in")
-FIRST_RUN_SKIPS = ("Skip for Now", "Later", "Not Now", "Back")
+FIRST_RUN_SKIP = {"Verify this Mac": "Skip for Now", "Enter your recovery key": "Back", "Keep your messages safe": "Later",
+                  "Get notified": "Not Now", "You're signed in": "Done"}
+# How long a first-run page may take, from the moment its title can be read, to offer its skip enabled.
+FIRST_RUN_PAGE_BOUND = 20
+# How many reads in a row, a quarter of a second apart, must find the window with no sheet before the first-run pages
+# count as closed. The pages are one sheet whose page changes in place (`FirstRunCoordinator`), and between two pages it
+# shows no title for a moment, or the app lists no window at all; one read without a title is not the end (row L3's
+# runs of 2026-11-13: first run counted as skipped after one page, and the Quit that followed met the sheet).
+FIRST_RUN_CLOSED_READS = 4
 
 
 def first_run_page(app: kit.App) -> Optional[str]:
     """The title of the first-run page the window shows, or None while it shows none."""
     shown = set(app.texts())
     return next((title for title in FIRST_RUN_TITLES if title in shown), None)
+
+
+def window_shows_a_sheet(app: kit.App) -> Optional[bool]:
+    """Whether a window of the app shows a sheet, as the first-run pages are one; None while the app lists no window,
+    as it does for a moment while its window changes what it hosts."""
+    nodes = app.tree(depth=2)
+    if not nodes:
+        return None
+    return any(node["role"] == "AXSheet" for node in nodes)
+
+
+def next_first_run_page(t: kit.Row, app: kit.App, timeout: float = 20) -> Optional[str]:
+    """The title of the first-run page the window shows next, or None once the pages are closed: no page title and no
+    sheet on `FIRST_RUN_CLOSED_READS` reads in a row."""
+    closed_reads = [0]
+
+    def settled() -> Optional[Tuple[Optional[str]]]:
+        page = first_run_page(app)
+        if page is not None:
+            return (page,)
+        closed_reads[0] = closed_reads[0] + 1 if window_shows_a_sheet(app) is False else 0
+        return (None,) if closed_reads[0] >= FIRST_RUN_CLOSED_READS else None
+
+    return t.wait("the next first-run page, or the first-run sheet closed", settled, timeout)[0]
 
 
 def skip_first_run(t: kit.Row, app: kit.App, timeout: float = 60, required: bool = True) -> List[str]:
@@ -56,37 +103,48 @@ def skip_first_run(t: kit.Row, app: kit.App, timeout: float = 60, required: bool
     through Accessibility, so it is left alone. `required=False` for a sign-in that may show no pages (a guest's): it
     waits at most 20 s for them."""
     try:
-        t.wait("the first-run pages after signing in", lambda: first_run_page(app), timeout if required else min(timeout, 20))
-    except kit.Fail:
+        page: Optional[str] = t.wait("the first-run pages after signing in", lambda: first_run_page(app),
+                                     timeout if required else min(timeout, 20))
+    except kit.Fail as missing:
         if required:
-            raise
+            # What the window showed instead, so a failure says whether the app sat on another screen or showed nothing.
+            try:
+                shown = [text for text in app.texts() if text.strip()][:25]
+            except Exception as error:  # noqa: BLE001 - the evidence must not hide the failure
+                shown = [f"(the window could not be read: {error})"]
+            raise kit.Fail(f"{missing}; the window showed: {shown}") from None
         t.note("no first-run pages after this sign-in")
         return []
     passed: List[str] = []
-    for _ in range(12):
-        page = first_run_page(app)
-        if page is None:
-            break
+    while page is not None:
+        if len(passed) == 12:
+            raise kit.Fail(f"first run did not end after 12 pages: {' → '.join(passed)}")
         passed.append(page)
-        # Get Notified's two halves share their title, so a page counts as left once the window's words change.
+        skip = FIRST_RUN_SKIP[page]
+        # The title can be read before the page's buttons are drawn, and a button can be drawn before it is enabled:
+        # the page's own skip is waited for, present and enabled, within one bound from the title.
+        def offered() -> bool:
+            node = app.find(role="AXButton", exact=skip, quick=True)
+            return node is not None and node.get("enabled") is True
+        try:
+            t.wait(f"the first-run page “{page}” to offer {skip}, enabled", offered, FIRST_RUN_PAGE_BOUND)
+        except kit.Fail:
+            raise kit.Fail(f"the first-run page “{page}” did not offer {skip}, enabled, within {FIRST_RUN_PAGE_BOUND} s "
+                           f"of its title; its buttons: {buttons(app)}") from None
+        # Get Notified's two halves share their title and their skip, so a page counts as left once the window's words
+        # change; they are read after the skip is offered, so the page's own drawing does not count as leaving it.
         before = app.texts()
-        if page == "You're signed in":
-            app.press("role=AXButton;exact=Done")
-        else:
-            # The page's title can be read before its buttons are drawn (Get notified's second half shares the first's
-            # title), so the skip is waited for, not looked up once.
-            def offered() -> Optional[str]:
-                return next((s for s in FIRST_RUN_SKIPS if app.find(role="AXButton", exact=s, quick=True)), None)
-            try:
-                skip = t.wait(f"a way to skip the first-run page “{page}”", offered, 20)
-            except kit.Fail:
-                skip = None
-            t.check(skip is not None, f"the first-run page “{page}” offers a way to skip it")
-            app.press(f"role=AXButton;exact={skip}")
+        t.note(f"the first-run page “{page}” offers {skip}; pressed")
+        app.press(f"role=AXButton;exact={skip}")
         t.wait(f"first run past “{page}”", lambda: app.texts() != before, 20)
-    t.wait("the first-run pages closed", lambda: first_run_page(app) is None, 20)
+        page = next_first_run_page(t, app)
     t.note(f"first run after signing in: {' → '.join(passed) or 'no pages'}, skipped")
     return passed
+
+
+def buttons(app: kit.App) -> List[Any]:
+    """The window's buttons as (title or description, enabled), for a failure's evidence."""
+    return [(n.get("title") or n.get("description"), n.get("enabled")) for n in app.tree() if n["role"] == "AXButton"]
 
 
 def sign_in(t: kit.Row, app: kit.App, server: kit.Server, user: matrix.User, identifier: str = "",

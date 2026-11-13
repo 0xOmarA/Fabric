@@ -127,7 +127,7 @@ package final class EmojiPickerView: NSView, NSTextFieldDelegate {
     static let footerHeight: CGFloat = 40
 
     /// The search field.
-    package let searchField = NSTextField()
+    package let searchField = AccessibleTextField()
     /// The grid.
     package let grid = EmojiGridView()
     /// The grid's scroll view.
@@ -577,6 +577,12 @@ package nonisolated final class EmojiCellElement: NSAccessibilityElement {
         setAccessibilityLabel(label)
         setAccessibilityFrameInParentSpace(frame)
         setAccessibilityParent(grid)
+    }
+
+    /// Enabled: an element of the app's own (no view) answers false by default, which VoiceOver reads as "dimmed"
+    /// around controls that work.
+    override package func isAccessibilityEnabled() -> Bool {
+        true
     }
 
     /// Pressing the emoji chooses it.

@@ -24,8 +24,7 @@ package final class SheetCallAlerts: CallAlertPresenting {
             return
         }
         let alert = Self.screenAccessAlert()
-        SheetWindow.name(alert.window, alert.messageText)
-        alert.beginSheetModal(for: window) { response in
+        SheetWindow.begin(alert, on: window) { response in
             guard response == .alertFirstButtonReturn, let settings = Self.settings else {
                 return
             }

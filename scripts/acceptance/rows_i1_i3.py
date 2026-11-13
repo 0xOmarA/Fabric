@@ -663,7 +663,10 @@ def i2(t: Row) -> None:
                            f"{seen_cell['role']} has {seen_cell.get('children')} children and no AXLink to press "
                            f"(known defect 1 of acceptance-defects/b7.md); the window's tree is in {dump}") from None
             raise Fail(f"{failure}; the window's tree is in {dump}") from None
-        app.press(f"path={link['path']}")
+        # The transcript is a live table that is still laying out as history arrives, so the path read a moment ago can
+        # point nowhere by the press: the link is pressed by its own label, which survives the table shifting.
+        name = link.get("title") or link.get("description")
+        app.press(f"role=AXLink;exact={name}" if name and ";" not in name else f"path={link['path']}")
         pressed = time.monotonic()
         t.wait("the window to show message 00001 of the big room", lambda: 1 in visible_numbers(app), 60)
         t.check(1 in visible_numbers(app), f"the permalink to message 00001 showed it "
