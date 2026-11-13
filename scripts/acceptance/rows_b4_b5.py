@@ -183,18 +183,26 @@ def b4(t: Row) -> None:
     parts.run("numbered list", block("Numbered List", ["ol", "li"]))
 
     def link() -> str:
+        # Slack's Add link with nothing selected: the words go in its Text field, the address in its Link field, each
+        # found by the label VoiceOver reads; the link goes in at the caret of the empty message box.
         words = f"link words {tag()}"
         url = f"https://example.org/{tag()}"
-        compose(t, app, words)
         format_button(app, "Add Link…")
         sheet = t.wait("the Add a link form (a sheet with an Add Link button)", lambda: next(
             (n for n in app.tree() if n["role"] == "AXSheet" or (n["role"] == "AXButton" and n.get("title") == "Add Link")), None), 15)
-        field = next((n for n in app.tree() if n["path"].startswith(sheet["path"].rsplit("/", 1)[0]) and n["role"] == "AXTextField"
-                      and n.get("valueSettable")), None)
-        if field is None:
-            raise Fail(f"the Add a link form ({sheet['path']}) has no field for the address")
-        app.set(f"path={field['path']}", url)
+        inside = sheet["path"].rsplit("/", 1)[0]
+
+        def field(label: str) -> Dict[str, Any]:
+            found = next((n for n in app.tree() if n["path"].startswith(inside) and n["role"] == "AXTextField" and n.get("valueSettable")
+                          and label in (n.get("description", ""), n.get("title", ""))), None)
+            if found is None:
+                raise Fail(f"the Add a link form ({sheet['path']}) has no field labelled “{label}”")
+            return found
+
+        app.set(f"path={field('Text')['path']}", words)
+        app.set(f"path={field('Link')['path']}", url)
         app.press("role=AXButton;exact=Add Link")
+        t.wait("the Add a link form closed", lambda: not app.find(role="AXButton", exact="Add Link"), 10)
         press_send(t, app)
         found = wait_sent(t, bob, alice.user_id, "m.room.message", f"“{words}”",
                           lambda e: "link words" in e.get("content", {}).get("body", ""))
