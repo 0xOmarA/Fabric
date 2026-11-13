@@ -497,8 +497,8 @@ cost run; a slow test is never flaky and never deleted for time. No test has a t
 runs under a no-progress watchdog that fires when no test ends for 5 minutes, ends the call and writes a hang report
 naming every unfinished test with the waits the harness journals for it (`PendingWaits`); a hang is a work item,
 never an outcome (CR-W13-62). A call stopped while its test process starved (the stall watch's verdict: threads could
-run and the machine's load reached its processors) is no hang: its unfinished tests run once more when the load
-allows, and that one rerun judges them. Tests take their folders from `FabricTestScratch` (lint L16); without
+run and the machine's load reached its processors) is no hang: its unfinished tests run once more when processors
+are free (a tenth of the processor time idle, or after 180 s), and that one rerun judges them. Tests take their folders from `FabricTestScratch` (lint L16); without
 `FABRIC_RUN_DIR` the harness's run folder lies in the test process's scratch folder. No automated test registers an `SMAppService`
 item or touches the login keychain except the opt-in `scripts/test.sh
 keychain` suite, which deletes what it creates.
