@@ -59,7 +59,7 @@ extension HostController {
     /// line names none (the sheet's sentence, 4.5).
     private func approveAgentClient(_ arguments: JSONView) async throws(ControlFailure) -> JSONValue {
         let name = try arguments.required(String.self, "client", of: "approveAgentClient")
-        let scope = SeededFault.written(try Self.scope(arguments, of: "approveAgentClient"), under: environment.options.seededFault)
+        let scope = try Self.scope(arguments, of: "approveAgentClient")
         let options = try Self.options(arguments, of: "approveAgentClient")
         let consented = try Self.consented(arguments, at: scope, of: "approveAgentClient")
         let request = try await verifiedRequest(named: name)
