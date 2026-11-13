@@ -42,7 +42,7 @@ runs the rows that are not marked as one batch.
 | B10 | Create a room, a direct chat with a new person, a group chat. | not automated yet |
 | B11 | Room settings: name, topic, picture, join rule, history visibility, power levels, addresses, guest access. | not automated yet |
 | B12 | Moderation: kick, ban, unban, knock and approve, report, ignore a user. | not automated yet |
-| B13 | Leave and forget; follow a room upgrade. | not automated yet |
+| B13 | Leave and forget; follow a room upgrade. | `scripts/acceptance.sh --only B13`; needs an unlocked screen (the window is driven through Accessibility); leave and forget through the details, a removed room for forget (the app offers none after the user's own leave); upgrade over the API by another user, since the app offers none |
 | B14 | Spaces: list, hierarchy, add and remove rooms, join through a space. | not automated yet |
 | B15 | Public room directory and a preview before joining. | not automated yet |
 | B16 | Favourites, low priority, server notices. | not automated yet |
