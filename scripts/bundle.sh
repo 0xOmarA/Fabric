@@ -17,7 +17,9 @@
 #   --configuration debug|release  SwiftPM configuration (default release)
 #   --suite gui|platform|keychain|bench
 #                                  assemble for an opt-in test suite: Info.plist gains FabricTestSuite, which is
-#                                  what lets the roles honour the test-suite arguments of backbone 1.4.1;
+#                                  what lets the roles honour the test-suite arguments of backbone 1.4.1, and claims no
+#                                  URL scheme (not even the sign-in callback) and no document type, so LaunchServices
+#                                  never chooses a test copy for a link or a file (app_strip_suite_claims);
 #                                  `platform` bundles the FabricPlatformProbe executable as Contents/MacOS/Fabric
 #                                  under app.fabric.mac.platformtest (PLAN W0.7)
 #   --test-bundle                  a unit-test bundle whose secret store is EphemeralSecretStore: only these may
@@ -257,6 +259,7 @@ verify_bundle() {
     requirement="$(codesign -dr - "$app" 2>/dev/null)" || fail "codesign -dr - failed on $app"
     check_requirement "$app" "$requirement" "$identifier"
     check_app_hardening "$app"
+    app_check_suite_claims "$app" || fail "$app is a test copy that claims links or files"
     verify_helper "$app" "$identifier"
     nested="$(find "$app/Contents" -mindepth 1 \( -name '*.app' -o -name LoginItems \) -print -quit)"
     [[ -z "$nested" ]] || fail "$app holds a nested bundle at $nested; there is exactly one bundle (PN 1.2.1)"
@@ -396,9 +399,9 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Helpers" "$APP/Contents/Resources/
 cp "$BIN_PATH/$PRODUCT" "$APP/Contents/MacOS/Fabric" || fail "cannot copy the $PRODUCT executable"
 cp "$BIN_PATH/FabricMCPBridge" "$APP/Contents/Helpers/fabric-mcp" || fail "cannot copy the fabric-mcp helper"
 app_render_info_plist "$APP" || fail "rendering Info.plist failed"
-if [[ "$SUITE" == platform ]]; then
-    # The scratch bundle must never become a handler of `matrix:` links on the owner's Mac.
-    plutil -remove CFBundleURLTypes.0 "$APP/Contents/Info.plist" || fail "cannot remove the matrix URL type"
+if [[ -n "$SUITE" ]]; then
+    # A test copy must never become a handler of `matrix:` links, sign-in callbacks or files on the owner's Mac.
+    app_strip_suite_claims "$APP" || fail "cannot remove the link and file claims of a test copy"
 fi
 BUILD_ID="$(od -An -tx1 -N16 /dev/urandom | tr -d ' \n')"
 [[ "$BUILD_ID" =~ ^[0-9a-f]{32}$ ]] || fail "cannot generate a build ID"
