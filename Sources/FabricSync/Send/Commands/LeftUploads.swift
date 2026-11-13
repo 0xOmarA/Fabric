@@ -12,6 +12,7 @@ internal import FabricWork
 /// | after every byte of the file was handed over, before the answer | the file, or nothing: no request tells | `possiblyFile` |
 /// | after the file's upload was answered | the file | `file` |
 /// | with the file stopped in time but the thumbnail up | the thumbnail | `previewOnly` |
+/// | as Delete Message, after the send failed for good past its uploads | the file | `file` |
 ///
 /// The engine closes the running request once the cancel's commit removed the intent, so a body still partly to go
 /// never reaches the server whole. Its standing is read from the transfer board of this process, the one whose engine

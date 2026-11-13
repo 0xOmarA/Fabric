@@ -82,7 +82,7 @@ struct StepRunner: Sendable {
             case .settled, .ownershipLost:
                 return completion
             case .advanced, .awaitingObservation, .retry, .localRetry, .waitForPath, .waitForCredentials, .notObserved, .superseded:
-                Log.intents.notice("intent \(plan.header.id.description, privacy: .public) left the store while its step ran: the step was stopped")
+                Log.intents.notice("intent \(plan.header.id, privacy: .public) left the store while its step ran: the step was stopped")
                 return .superseded
             }
         }

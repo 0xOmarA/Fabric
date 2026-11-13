@@ -79,7 +79,8 @@ struct QueueEditing {
     /// Deleting the intent is what stops an upload on the wire: the engine cancels a running step whose row left the
     /// store, which closes its request. A cancel that came after a file of the item reached the server, or may have,
     /// keeps the item's row as `withdrawn` with what the server kept (`LeftUploads`), the window's notice until the user
-    /// dismisses it, which is a cancel of the row alone; a cancel in time deletes the row.
+    /// dismisses it, which is a cancel of the row alone; a cancel in time deletes the row. Delete Message on a send that
+    /// failed for good after its files reached the server keeps the same notice.
     func cancel(_ item: TransactionId, in txn: inout WriteTransaction) throws(StoreFailure) {
         shareWatches.release(for: item)
         guard case .found(let record) = try OutgoingRows.record(of: item, in: txn) else {
@@ -87,8 +88,15 @@ struct QueueEditing {
         }
         switch try frozenness(of: record, in: txn) {
         case .frozen(let header) where header.state == .failed:
+            // Delete Message on a send that failed after its files went up (the event was refused): the server keeps
+            // them as it keeps a late cancel's, and the row says so the same way.
+            let left = try LeftUploads(transfers: transfers).left(by: header, item: item, in: txn)
             _ = try control.cancel(header.id, in: &txn)
-            try OutgoingRows.delete(record, in: &txn)
+            if let left {
+                try OutgoingRows.setPhase(.withdrawn(left), of: record, in: &txn)
+            } else {
+                try OutgoingRows.delete(record, in: &txn)
+            }
         case .editable(let header):
             let left = try LeftUploads(transfers: transfers).left(by: header, item: item, in: txn)
             switch try control.cancel(header.id, in: &txn) {

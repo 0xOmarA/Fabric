@@ -283,3 +283,36 @@ struct UploadQuitRuntimeTests {
         #expect(phase == .uploading(done: 0, total: Int64(UploadCancelRuntimeTests.file.count)))
     }
 }
+
+/// Delete Message on a message whose file went up but whose event the server refused (owner's decision of 2026-11-13):
+/// the person is where a late cancel leaves them, so the row stays as the same notice, "was already uploaded", instead
+/// of going without a word while the server keeps the file.
+@Suite(.scratchDirectory)
+struct FailedUploadDeleteRuntimeTests {
+    /// The upload is answered, the event's `PUT` refused 403: Delete Message keeps the notice of the stored file.
+    @Test func deletingAFailedMessageWhoseFileWentUpSaysTheFileIsOnTheServer() async throws {
+        // Arrange
+        let launch = try await UploadLaunch.start(encrypted: false)
+        let send = try await launch.sendFile(UploadCancelRuntimeTests.file, name: "report.pdf")
+        await launch.settle()
+        launch.server.flowBody(.rest, of: MediaRepository.reservedUploads)
+        await launch.settle()
+        let refused = launch.server.answer(
+            UploadLaunch.roomSends, with: .matrixError(status: 403, errcode: "M_FORBIDDEN", message: "You may not send here."))
+        await launch.settle()
+        let failed = try await launch.phase(of: send.transaction)
+
+        // Act
+        try await launch.cancel(send.transaction)
+        await launch.settle()
+        let stored = launch.media.stored
+        let phase = try await launch.phase(of: send.transaction)
+        await launch.quit()
+
+        // Assert
+        #expect(refused != nil)
+        #expect(failed.map { if case .failed = $0 { true } else { false } } == true)
+        #expect(stored.values.map { Data($0) } == [UploadCancelRuntimeTests.file])
+        #expect(phase == .withdrawn(LeftUpload(reach: .file, protection: .readable)))
+    }
+}
