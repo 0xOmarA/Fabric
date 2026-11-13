@@ -80,7 +80,13 @@ nonisolated package enum ContentButtonStyle: Sendable, Hashable, CaseIterable {
 /// let retry = ContentButton(title: "Try Again", style: .smallOutlined)
 /// let send = ContentButton(title: "Send Request", style: .green)    // the sheet's default button
 /// ```
-package final class ContentButton: NSButton {
+package final class ContentButton: NSButton, PointerHoverable {
+    /// The hover: only where the pointer is over the view and a click there would reach it.
+    private let pointerHover = PointerHover(activity: .activeInActiveApp)
+    /// Shows or drops the hover look as the pointer hover changed.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        self.isHovered = hovered
+    }
     /// The style.
     package let style: ContentButtonStyle
     /// The display options' contrast, which Fabric's own colours follow.
@@ -139,7 +145,7 @@ package final class ContentButton: NSButton {
         }
         let size = intrinsicContentSize
         setFrameSize(size)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self))
+        pointerHover.install(on: self)
         applyLook()
     }
 
@@ -155,16 +161,6 @@ package final class ContentButton: NSButton {
     override package func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         applyLook()
-    }
-
-    /// Hover starts.
-    override package func mouseEntered(with event: NSEvent) {
-        isHovered = true
-    }
-
-    /// Hover ends.
-    override package func mouseExited(with event: NSEvent) {
-        isHovered = false
     }
 
     /// Re-resolves the colours.
