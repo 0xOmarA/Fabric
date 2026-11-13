@@ -99,6 +99,10 @@ enum WaitPhase: Sendable, Hashable {
     case deviceLists
     /// Waiting for Olm sessions.
     case olmSessions
+    /// Waiting for any answer of the server, which tells its time.
+    case serverTime
+    /// Waiting for the identity gate.
+    case identityGate
 }
 
 /// Whether a send issued its claims.
