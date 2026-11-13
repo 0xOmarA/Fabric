@@ -140,7 +140,7 @@ nonisolated package struct MediaSends: Sendable {
             do {
                 return .success(try await preparers.attachments.prepareFile(.file(url), name: name))
             } catch {
-                return .failure(MediaPreparationFailure(error))
+                return .failure(MediaPreparationFailure(error, of: .file))
             }
         }
     }
@@ -175,12 +175,13 @@ package typealias MediaCaption = AttachmentCaption
 /// outcome type stays one (`MediaSendOutcome.notPrepared`).
 nonisolated extension MediaPreparationFailure {
     /// The interface's failure of a core preparation failure: the composer shows the same reasons whichever half refused
-    /// the file, and a picture no way of writing could rid of its location says so.
-    package init(_ failure: AttachmentPreparationFailure) {
+    /// the file, and a refusal for a location names what was refused (`of`: a picture from the image branch, a file from
+    /// the file branch).
+    package init(_ failure: AttachmentPreparationFailure, of located: LocatedMedia = .picture) {
         switch failure {
         case .unreadable: self = .unreadable
-        case .locationNotRemovable: self = .locationNotRemovable(.picture)
-        case .locationNotCheckable: self = .locationNotCheckable(.picture)
+        case .locationNotRemovable: self = .locationNotRemovable(located)
+        case .locationNotCheckable: self = .locationNotCheckable(located)
         case .tooLarge(let limit): self = .tooLarge(limit: limit)
         case .full: self = .storage(.full)
         case .io: self = .storage(.io)

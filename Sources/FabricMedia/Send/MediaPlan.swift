@@ -10,8 +10,8 @@ package import FabricProtocol
 /// an encrypted attachment is not decided here: DC's send decides it with the event's one encryption decision
 /// (C94), uploading the ciphertext as it is for an encrypted room and decrypting it for an unencrypted one.
 package struct MediaPlan: Sendable, Equatable {
-    /// The file staged as ciphertext under `accounts/<key>/staging/` with a random name.
-    package let content: StagedCiphertext
+    /// The file staged as ciphertext under `accounts/<key>/staging/` with a random name, admitted by `LocationGate`.
+    package let content: CheckedCiphertext
     /// The message kind, from content sniffing.
     package let kind: AttachmentKind
     /// The sniffed MIME type.
@@ -29,7 +29,7 @@ package struct MediaPlan: Sendable, Equatable {
 
     /// A plan.
     package init(
-        content: StagedCiphertext, kind: AttachmentKind, mimeType: MIMEType, size: ByteCount, geometry: AttachmentGeometry,
+        content: CheckedCiphertext, kind: AttachmentKind, mimeType: MIMEType, size: ByteCount, geometry: AttachmentGeometry,
         duration: AttachmentDuration, thumbnail: PreparedThumbnail, name: SafeFileName
     ) {
         self.content = content
@@ -45,8 +45,8 @@ package struct MediaPlan: Sendable, Equatable {
 
 /// A thumbnail outcome.
 package enum PreparedThumbnail: Sendable, Equatable {
-    /// Staged JPEG ciphertext with its own key and IV, and its integer size.
-    case staged(StagedCiphertext, PixelSize)
+    /// Staged JPEG ciphertext with its own key and IV, admitted by `LocationGate`, and its integer size.
+    case staged(CheckedCiphertext, PixelSize)
     /// Not generated; the message keeps its kind.
     case unavailable(ThumbnailUnavailable)
 }

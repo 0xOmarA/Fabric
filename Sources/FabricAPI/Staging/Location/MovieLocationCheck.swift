@@ -1,5 +1,4 @@
-internal import FabricCore
-package import FabricCrypto
+internal import FabricCrypto
 package import FabricJSON
 package import Foundation
 
@@ -334,22 +333,8 @@ private struct MovieWalk {
     }
 }
 
-extension MediaLocationCheck {
-    /// What the check finds in the plaintext of `staged`, read back from its file through the attachment's key after the
-    /// file's hash matched.
-    package static func traces(ofStaged staged: StagedCiphertext) throws(AttachmentRangeFailure) -> Set<LocationTrace> {
-        let source: FileByteSource
-        do {
-            source = try FileByteSource(url: staged.file.url)
-        } catch {
-            throw .unreadable
-        }
-        return traces(in: StagedPlaintextSource(reader: try AttachmentRangeReader(source: source, encryption: staged.encryption)))
-    }
-}
-
 /// Staged ciphertext read as plaintext by range.
-private struct StagedPlaintextSource: JSONByteSource {
+struct StagedPlaintextSource: JSONByteSource {
     /// The decrypting reader.
     let reader: AttachmentRangeReader
 

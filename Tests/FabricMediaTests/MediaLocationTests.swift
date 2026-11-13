@@ -29,11 +29,11 @@ import Testing
             Issue.record("expected a plan, got \(preparation)")
             return
         }
-        let sent = try MediaRun.decrypt(plan.content)
+        let sent = try MediaRun.decrypt(plan.content.staged)
         #expect(MovieFixtures.traces(in: sent) == [], "\(sample) kept its location")
         #expect(plan.kind == sample.kind)
         #expect(plan.duration != .none)
-        #expect(try run.stagedNames() == Set([plan.content.file.url.lastPathComponent] + plan.thumbnailNames))
+        #expect(try run.stagedNames() == Set([plan.content.staged.file.url.lastPathComponent] + plan.thumbnailNames))
         #expect(try run.temporaryNames() == [], "an export was left in the temporary area")
     }
 
@@ -51,7 +51,7 @@ import Testing
             Issue.record("expected a plan, got \(preparation)")
             return
         }
-        #expect(try MediaRun.decrypt(plan.content) == (try Data(contentsOf: run.source)))
+        #expect(try MediaRun.decrypt(plan.content.staged) == (try Data(contentsOf: run.source)))
         #expect(plan.name.value == sample.fileName)
     }
 
@@ -83,7 +83,7 @@ import Testing
         #expect(!MovieFixtures.traces(in: try Data(contentsOf: run.source)).isEmpty, "the fixture must carry the planted location")
         switch (outcome, track.refusal) {
         case (.success(let plan), nil):
-            let sent = try MediaRun.decrypt(plan.content)
+            let sent = try MediaRun.decrypt(plan.content.staged)
             #expect(MovieFixtures.traces(in: sent) == [], "\(track.sample) kept its location")
             #expect(MediaLocationCheck.traces(in: sent) == [])
         case (.failure(let failure), let refusal?):
@@ -109,7 +109,7 @@ import Testing
             Issue.record("expected a plan, got \(preparation)")
             return
         }
-        let sent = try MediaRun.decrypt(plan.content)
+        let sent = try MediaRun.decrypt(plan.content.staged)
         #expect(sent.dropFirst(4).starts(with: Array("ftyp".utf8)))
         #expect(sent.range(of: Data("a memo".utf8)) == nil)
         #expect(plan.mimeType.essence == "audio/mp4")
@@ -221,7 +221,7 @@ extension MediaPlan {
         guard case .staged(let staged, _) = thumbnail else {
             return []
         }
-        return [staged.file.url.lastPathComponent]
+        return [staged.staged.file.url.lastPathComponent]
     }
 }
 
