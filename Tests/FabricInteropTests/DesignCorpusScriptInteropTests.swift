@@ -10,7 +10,7 @@ import Testing
 /// The design corpus's scripted routes (`DesignRoutes`, DESIGN.md 5.2, W14.17), checked once against tuwunel: each
 /// request a signing-in and signed-in Fabric sends that the corpus scripts beyond `ServerModel` goes to a ServerFarm
 /// tenant and to a design world, and both must answer with the same shape, so a scripted answer that drifts from the
-/// server's fails here and nowhere else. Each request is the one Fabric sends (the reset probe carries a placeholder
+/// server's fails here and nowhere else. Each request is the one Fabric sends (the signed-out reset carries a placeholder
 /// new password; the preview asks for what the corpus previews nothing of on the tenant). The directory search names one
 /// room published on both sides (public, with a name, a topic and an alias, as rows 14, 18 and 22 list theirs), so the
 /// chunk entry the corpus scripts is compared with tuwunel's `PublishedRoomsChunk`, the values Ask to Join and the
@@ -51,7 +51,7 @@ struct DesignCorpusScriptInteropTests {
         #expect(missingMarker == .noProperties(file: "definitions/sso_login_flow.yaml", marker: "title: NoSuchSchema"))
     }
 
-    /// Discovery, the login flows, a password login, the signed-out reset probe and the background reads of a
+    /// Discovery, the login flows, a password login, a signed-out password reset and the background reads of a
     /// signed-in client answer with tuwunel's shapes.
     @Test func designCorpusScriptsMatchTuwunel() async throws {
         // Arrange
@@ -162,7 +162,8 @@ struct DesignCorpusScriptInteropTests {
             ScriptedRequest(
                 "password login", .post, client + "v3/login",
                 body: ["type": "m.login.password", "identifier": ["type": "m.id.user", "user": .string(user)], "password": .string(password)]),
-            ScriptedRequest("reset probe", .post, client + "v3/account/password", body: ["new_password": "probe-placeholder"]),
+            ScriptedRequest(
+                "signed-out reset", .post, client + "v3/account/password", body: ["new_password": "reset-placeholder", "logout_devices": true]),
             ScriptedRequest("username free", .get, client + "v3/register/available", query: ["username": "free-\(directoryTerm)"]),
             ScriptedRequest("token validity", .get, client + "v1/register/m.login.registration_token/validity", query: ["token": "not-a-registration-token"]),
             ScriptedRequest("username taken", .get, client + "v3/register/available", query: ["username": String(user.dropFirst().prefix { $0 != ":" })]),

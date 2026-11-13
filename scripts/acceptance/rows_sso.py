@@ -1,0 +1,278 @@
+"""A3. Sign in through the browser: legacy single sign-on and OAuth 2.0, both through a stand-in for Google.
+
+The row never opens a browser. The bundle is started with the suite setting that replaces the system browser session
+(`ASWebAuthenticationSession`, which on this Mac opens the owner's default browser) with the app's loopback browser
+(`FABRIC_SUITE_BROWSER=loopback`): it loads the address the app hands the session, follows the homeserver's redirects
+with its own cookies, chooses the stand-in account `FABRIC_SUITE_BROWSER_ACCOUNT` on the provider's page, approves on
+tuwunel's OAuth approval page, and hands the callback back exactly as the system session does. It only loads loopback
+addresses. Before pressing any browser method the row waits for the app's report that this browser is in place, and
+stops without pressing when it is not.
+
+What is real: the bundled app on both sides of that seam (the methods page drawn from the server's answers, the
+redirect or authorisation URL it builds, the attempt identifier, state and PKCE, the callback parsing, the token
+exchange, the account it creates and syncs), and tuwunel, which brokers to the provider, mints the login token or the
+authorisation code and checks what the app sends back. What stands in: Google (`Tests/Peers/sso/identity_provider.py`,
+a local OpenID Connect provider) and the system browser session with the person in it. Unproven here: the system
+session itself (the consent alert, the default browser, the callback scheme's return, Cancel and quit closing it).
+
+Fold-in note: the runner loads every rows_*.py; this module adds A3 and needs only kit, matrix and steps.
+"""
+
+from __future__ import annotations
+
+import http.cookiejar
+import json
+import re
+import secrets
+import subprocess
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+from typing import Any, Dict, List, Optional
+
+import kit
+import matrix
+import steps
+from kit import Fail, Row, row
+
+PROVIDER = kit.REPO / "Tests" / "Peers" / "sso" / "identity_provider.py"
+# The harness's Python: the provider signs its ID tokens with the `cryptography` package, which it has.
+PYTHON = kit.TOOLS / "venv" / "bin" / "python"
+CLIENT_ID = "fabric-google"
+CLIENT_SECRET = "stand-in-google-secret"
+
+
+class StandInGoogle:
+    """The stand-in provider process, driven over its JSON lines."""
+
+    def __init__(self, folder: Path):
+        self.log_file = open(folder / "identity-provider.log", "w")
+        self.process = subprocess.Popen([str(PYTHON), "-I", str(PROVIDER)], stdin=subprocess.PIPE,
+                                        stdout=subprocess.PIPE, stderr=self.log_file, text=True, start_new_session=True)
+        ready = json.loads(self.process.stdout.readline())
+        self.base = ready["data"]["base"]
+        self.next_id = 0
+        self.issuer = self.command("add_issuer", issuer="google", title="Google")["issuer"]
+        self.command("add_client", issuer="google", client_id=CLIENT_ID, client_secret=CLIENT_SECRET)
+
+    def command(self, command_name: str, **arguments: Any) -> Dict[str, Any]:
+        self.next_id += 1
+        self.process.stdin.write(json.dumps({"id": self.next_id, "cmd": command_name, "args": arguments}) + "\n")
+        self.process.stdin.flush()
+        answer = json.loads(self.process.stdout.readline())
+        if not answer.get("ok"):
+            raise kit.SetupError(f"the stand-in provider refused {command_name}: {answer}")
+        return answer["result"]
+
+    def add_account(self, localpart: str, given: str, family: str) -> Dict[str, str]:
+        account = {"sub": f"sub-{localpart}", "email": f"{localpart}@example.test", "name": f"{given} {family}",
+                   "given_name": given, "family_name": family}
+        self.command("add_account", issuer="google", **account)
+        return account
+
+    def log(self) -> List[Dict[str, Any]]:
+        return self.command("log", since=0)["entries"]
+
+    def stop(self) -> None:
+        if self.process.poll() is None:
+            self.process.stdin.close()
+            try:
+                self.process.wait(5)
+            except subprocess.TimeoutExpired:
+                self.process.kill()
+        self.log_file.close()
+
+
+class GoogleServer(kit.Server):
+    """A tuwunel whose identity provider is the stand-in Google, with no password login; with `oauth`, its OAuth server
+    (the Matrix OAuth 2.0 API) also runs and signs people in through the same provider."""
+
+    def __init__(self, folder: Path, port: int, issuer: str, oauth: bool):
+        super().__init__(folder, port)
+        self.issuer = issuer
+        self.oauth = oauth
+
+    def start(self) -> "GoogleServer":
+        self.folder.mkdir(parents=True, exist_ok=True)
+        config = self.folder / "tuwunel.toml"
+        lines = [
+            "[global]", 'server_name = "localhost"', f'database_path = "{self.folder / "db"}"',
+            'address = ["127.0.0.1"]', f"port = {self.port}", "allow_registration = true",
+            f'registration_token = "{kit.REGISTRATION_TOKEN}"', "allow_federation = false", "allow_encryption = true",
+            "grant_admin_to_first_user = false", "create_admin_room = false", "admin_room_notices = false",
+            "startup_netburst = false", "media_startup_check = false", "rocksdb_direct_io = false", "argon2_m_cost = 8",
+            "argon2_t_cost = 1", "db_pool_workers = 4", "db_pool_max_workers = 8", "rocksdb_parallelism_threads = 2",
+            "trusted_servers = []", 'log = "warn"', "log_colors = false", "client_sync_timeout_min = 0",
+            "login_with_password = false", "oidc_rc_per_second = 0", "oidc_rc_burst_count = 0",
+        ]
+        if self.oauth:
+            lines += ["", "[global.well_known]", f'client = "{self.url}"']
+        lines += [
+            "", "[[global.identity_provider]]", 'brand = "google"', 'name = "Google"', f'client_id = "{CLIENT_ID}"',
+            f'client_secret = "{CLIENT_SECRET}"', f'issuer_url = "{self.issuer}"',
+            f'callback_url = "{self.url}/_matrix/client/unstable/login/sso/callback/{CLIENT_ID}"', "default = true",
+        ]
+        config.write_text("\n".join(lines) + "\n")
+        log = open(self.folder / "tuwunel.log", "w")
+        self.process = subprocess.Popen([str(kit.TUWUNEL), "-c", str(config)], stdout=log, stderr=subprocess.STDOUT,
+                                        stdin=subprocess.DEVNULL, start_new_session=True)
+        try:
+            matrix.wait_until_up(self.url, 30)
+        except TimeoutError:
+            self.stop()
+            raise kit.SetupError(f"tuwunel did not start on port {self.port}; see {self.folder / 'tuwunel.log'}") from None
+        return self
+
+    def login_as(self, account: Dict[str, str]) -> matrix.User:
+        """The row's own sign-in as `account`, independent of the app: the SSO redirect walked over HTTP to a login
+        token, exchanged with `m.login.token`. Only loopback addresses are loaded."""
+        jar = http.cookiejar.CookieJar(http.cookiejar.DefaultCookiePolicy(secure_protocols=("https", "http")))
+        opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar), _Redirects())
+        callback = "row.a3:/callback"
+        url = (self.url + f"/_matrix/client/v3/login/sso/redirect/{CLIENT_ID}?"
+               + urllib.parse.urlencode({"redirectUrl": callback}))
+        data: Optional[bytes] = None
+        for _ in range(12):
+            if not url.startswith("http://127.0.0.1:"):
+                break
+            try:
+                with opener.open(urllib.request.Request(url, data=data)) as answer:
+                    page = answer.read().decode()
+            except urllib.error.HTTPError as redirect:
+                if redirect.code not in (302, 303, 307):
+                    raise Fail(f"the row's own sign-in stopped at {redirect.code}: {redirect.read()[:200]!r}")
+                url, data = urllib.parse.urljoin(url, redirect.headers["Location"]), None
+                continue
+            form = re.search(r'<form method="post" action="([^"]+)">((?:(?!</form>).)*name="account" value="'
+                             + re.escape(account["sub"]) + r'".*?)</form>', page, re.S)
+            if not form:
+                raise Fail("the provider's page offers no button for the row's account")
+            fields = re.findall(r'<input type="hidden" name="([^"]+)" value="([^"]*)">', form.group(2))
+            url = urllib.parse.urljoin(url, form.group(1))
+            data = urllib.parse.urlencode(fields + [("decision", "approve")]).encode()
+        if not url.startswith(callback):
+            raise Fail(f"the row's own sign-in did not end at its callback: {url[:120]}")
+        token = urllib.parse.parse_qs(urllib.parse.urlsplit(url).query)["loginToken"][0]
+        answer = matrix.request(self.url, "POST", "/_matrix/client/v3/login",
+                                body={"type": "m.login.token", "token": token, "initial_device_display_name": "row A3"})
+        user = matrix.User(self.url, answer["user_id"], "", answer["access_token"], answer["device_id"])
+        return user
+
+
+class _Redirects(urllib.request.HTTPRedirectHandler):
+    """Hands every redirect back, so the walk follows it with its own cookies and sees the app callback."""
+
+    def redirect_request(self, *arguments: Any, **keywords: Any) -> None:
+        return None
+
+
+def report_events(t: Row, report: Path) -> List[Dict[str, Any]]:
+    if not report.exists():
+        return []
+    return [json.loads(line) for line in report.read_text().splitlines() if line.startswith("{")]
+
+
+def launch_with_loopback_browser(t: Row, account: Dict[str, str], report: Path) -> kit.App:
+    """Launches the row's bundle with the loopback browser for `account`, and returns once the app reported that
+    browser in place; a bundle that does not report it is quit before anything could open the system session."""
+    app = t.launch(agent=False, extra_env={"FABRIC_SUITE_BROWSER": "loopback",
+                                           "FABRIC_SUITE_BROWSER_ACCOUNT": account["sub"],
+                                           "FABRIC_APP_REPORT": str(report)})
+    try:
+        t.wait("the app's report that its browser is the loopback browser",
+               lambda: any(e.get("event") == "suiteBrowser" and e.get("browser") == "loopback"
+                           for e in report_events(t, report)), 20)
+    except Fail:
+        app.quit()
+        raise Fail("the bundle did not report its loopback browser, so no browser method was pressed; it may be a "
+                   "bundle without the suite browser, whose browser method would open the system session")
+    t.note("the app reported its loopback browser before any browser method was pressed")
+    return app
+
+
+def continue_to_methods(t: Row, app: kit.App, server: kit.Server) -> None:
+    app.wait_for("the sign-in page", label="Sign in to Matrix")
+    app.ax("focus", "role=AXTextField")
+    app.set("role=AXTextField", server.url)
+    app.press("role=AXButton;exact=Continue")
+    app.wait_for("the server's sign-in methods", 20, role="AXButton", exact="Google")
+
+
+def signed_in(t: Row, report: Path) -> Dict[str, Any]:
+    return t.wait("the app's report that it signed in",
+                  lambda: next((e for e in report_events(t, report) if e.get("event") == "signedIn"), None), 30)
+
+
+# Needs a lit screen: with no display (`--hidden`, as when the screen is locked) the sign-ins complete, but the window
+# does not show the invitation that proves the account syncs (as for A1).
+@row("A3", "Sign in through the browser: single sign-on and OAuth, with a stand-in for Google", unlocked=True)
+def a3(t: Row) -> None:
+    google = StandInGoogle(t.folder)
+    try:
+        sso(t, google)
+        t.new_root()
+        oauth(t, google)
+        endpoints = [(e["endpoint"], e["status"]) for e in google.log() if e["endpoint"] != "discovery"]
+        t.check(all(status in (200, 302) for _, status in endpoints),
+                f"the stand-in provider answered every request of both sign-ins without an error: {endpoints}")
+    finally:
+        google.stop()
+
+
+def sso(t: Row, google: StandInGoogle) -> None:
+    server = GoogleServer(t.folder / "server-sso", t.instance.port_base, google.issuer, oauth=False).start()
+    t.servers.append(server)
+    tag = secrets.token_hex(3)
+    ada = google.add_account(f"ada-{tag}", "Ada", "Lovelace")
+    report = t.folder / "report-sso.jsonl"
+    app = launch_with_loopback_browser(t, ada, report)
+    continue_to_methods(t, app, server)
+    methods = [n for n in app.tree() if n["role"] == "AXButton" and n.get("title") and n["title"] not in
+               ("Back", "Create Account…", "Continue")]
+    t.check(not app.find(subrole="AXSecureTextField"),
+            "the methods page of a server without passwords draws no password field")
+    t.note(f"the methods page draws the buttons {[n['title'] for n in methods]}")
+    app.press("role=AXButton;exact=Google")
+    line = signed_in(t, report)
+    user_id = f"@ada-{tag}:localhost"
+    t.check(line.get("account") is not None, f"the app reported signing in, device {line.get('deviceId')}")
+    own = server.login_as(ada)
+    t.check(own.user_id == user_id, f"the row's own sign-in as Ada reaches the same user {own.user_id}")
+    devices = {d["device_id"]: d.get("display_name") for d in own.devices()}
+    t.check(line.get("deviceId") in devices,
+            f"tuwunel lists the app's device {line.get('deviceId')} ({devices.get(line.get('deviceId'))}) for {user_id}")
+    bob = server.register(f"bob{tag}")
+    name = f"Welcome {tag}"
+    bob.create_room(name, invite=[user_id])
+    steps.wait_shows(t, app, name, 30)
+    t.note(f"the account syncs: Bob's invitation to “{name}”, sent after the sign-in, shows in the window")
+    app.quit()
+
+
+def oauth(t: Row, google: StandInGoogle) -> None:
+    server = GoogleServer(t.folder / "server-oauth", t.instance.port_base + 1, google.issuer, oauth=True).start()
+    t.servers.append(server)
+    tag = secrets.token_hex(3)
+    grace = google.add_account(f"grace-{tag}", "Grace", "Hopper")
+    report = t.folder / "report-oauth.jsonl"
+    app = launch_with_loopback_browser(t, grace, report)
+    continue_to_methods(t, app, server)
+    oauth_button = app.find(role="AXButton", label="Continue with 127.0.0.1")
+    if not oauth_button:
+        raise Fail("the methods page of a server with the OAuth API draws no “Continue with <server>” button")
+    t.note(f"the methods page offers “{oauth_button.get('title')}” (OAuth) beside “Google” (single sign-on)")
+    app.press(f"role=AXButton;exact={oauth_button['title']}")
+    line = signed_in(t, report)
+    user_id = f"@grace-{tag}:localhost"
+    own = server.login_as(grace)
+    t.check(own.user_id == user_id, f"the row's own sign-in as Grace reaches the same user {own.user_id}")
+    devices = [d["device_id"] for d in own.devices()]
+    t.check(line.get("deviceId") in devices,
+            f"tuwunel lists the app's OAuth device {line.get('deviceId')}, the device the app put in its scope")
+    bob = server.register(f"bob{tag}")
+    name = f"After OAuth {tag}"
+    bob.create_room(name, invite=[user_id])
+    steps.wait_shows(t, app, name, 30)
+    t.note(f"the OAuth account syncs: Bob's invitation to “{name}” shows in the window")
+    app.quit()
