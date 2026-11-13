@@ -799,13 +799,10 @@ def i2(t: Row) -> None:
                 f"{state['presses']} page presses and {took:.0f} s; the app fetched them with {len(history)} /messages "
                 f"requests and holds {state['stored']} of the room's messages in its store")
         most_rows = max(r for r, _ in rows_seen)
-        loaded = max(c for _, c in rows_seen)
         t.check(most_rows <= WINDOW_ROWS + WINDOW_SLACK,
-                f"the transcript's table never held more than {most_rows} rows ({len(rows_seen)} readings of AXRows; "
-                f"limit {WINDOW_ROWS} messages + {WINDOW_SLACK}), with at most {loaded} row views loaded")
-        if most_rows <= loaded + WINDOW_SLACK:
-            t.note("AXRows counted no more rows than the loaded row views, so the table may expose only loaded rows "
-                   "and the window bound above may not be the whole window")
+                f"the transcript's table never held more than {most_rows} rows ({len(rows_seen)} readings of AXRows "
+                f"while {state['stored'] - state['initial']} older messages were stored; limit {WINDOW_ROWS} messages "
+                f"+ {WINDOW_SLACK})")
         t.note(f"resident memory of the app (ps rss, never gating): {rss[0]:.0f} MB when paging began, at most "
                f"{max(rss):.0f} MB, {rss[-1]:.0f} MB at the end ({len(rss)} readings)")
         apply = [i["ms"] for i in watch.intervals("ui.apply", app.pid) if i["start"] >= mark]
@@ -835,12 +832,17 @@ def i2(t: Row) -> None:
 
         def link_element() -> Optional[Dict[str, Any]]:
             tree = app.tree()
-            cell = next((n for n in tree if words in n.get("description", "") and n["role"] == "AXCell"), None)
+            cell = next((n for n in tree if words in n.get("description", "") and n["role"] != "AXRow"), None)
             if cell is None:
                 return None
             return next((n for n in tree if n["path"].startswith(cell["path"] + "/") and n["role"] == "AXLink"), None)
 
-        link = t.wait(f"the link “{words}” in “{PREFIX} links”", link_element, 60)
+        try:
+            link = t.wait(f"the link “{words}” in “{PREFIX} links”", link_element, 60)
+        except Fail as failure:
+            dump = t.folder / "links-tree.jsonl"
+            dump.write_text("\n".join(json.dumps(n) for n in app.tree()))
+            raise Fail(f"{failure}; the window's tree is in {dump}") from None
         app.press(f"path={link['path']}")
         pressed = time.monotonic()
         t.wait("the window to show message 00001 of the big room", lambda: 1 in visible_numbers(app), 60)
