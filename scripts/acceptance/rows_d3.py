@@ -354,11 +354,9 @@ def press_verify(t: Row, app: kit.App, name: str) -> str:
 
 def profile_label(app: kit.App, user_id: str) -> Optional[str]:
     """The accessibility label of the person profile that names `user_id` (ProfileViews: "name[, Verified], id, …")."""
-    for node in app.tree():
-        for text in labels_of(node):
-            if user_id in [part.strip() for part in text.split(",")]:
-                return text
-    return None
+    found = [text for node in app.tree() for text in labels_of(node)
+             if user_id in [part.strip() for part in text.split(",")]]
+    return max(found, key=lambda text: len(text.split(",")), default=None)
 
 
 def person_shown_verified(t: Row, app: kit.App, name: str, user_id: str) -> Tuple[bool, str]:
@@ -793,6 +791,8 @@ def d3(t: Row) -> None:
             keep_evidence(t, app, f"profile {person.user.localpart}")
             continue
         t.note(f"{person.user.user_id}'s profile in the details of “{person.name}” reads “{label}”")
+        (t.folder / f"tree-details-{person.user.localpart}.jsonl").write_text(
+            "\n".join(json.dumps(n, ensure_ascii=False) for n in app.tree()))
         if says != verified:
             problems.append(f"the window shows {person.user.user_id} as {'verified' if says else 'not verified'} "
                             f"(profile “{label}”) although the server "
