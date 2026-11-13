@@ -11,8 +11,12 @@ internal import os
 /// device, never another user's) and commits the plaintext `m.room_key_request` with a fresh transaction ID;
 /// with nobody to ask the request is cancelled and the intent succeeds. `send` then awaits observation for 10 s:
 /// if the key arrives meanwhile (the request row is no longer pending) the intent succeeds without sending;
-/// otherwise the frozen request goes out and the row becomes `sent`. A key that arrives after that sends the
-/// cancellation (`KeyRequests.fulfil`). Profile `bestEffort`, lane `.independent`.
+/// otherwise the frozen request goes out and the row becomes `sent`. `answer` then awaits the key for
+/// `answerWait`, while the window says the key is being asked for (`KeyRequestStore.asking`); when nobody answered by
+/// then the intent lets go of the request, which stays sent, so a device that answers later is still heard and its
+/// rows show their own reason again. A key that arrives after the send sends the cancellation
+/// (`KeyRequests.fulfil`). Every wait is re-checked by the decryption changes of the session's room, which every write
+/// of the request row marks. Profile `bestEffort`, lane `.independent`.
 ///
 /// ```swift
 /// try kinds.register(RequestKeyKind(device: own, sender: coordinator, custody: mirror))
@@ -32,6 +36,11 @@ package struct RequestKeyKind: IntentKind {
     package static let payloadVersions = DeclaredPayloadVersions.firstOnly
     /// How long the key may take to arrive by itself before anyone is asked (EI 1.22).
     package static let arrivalWait = Duration.seconds(10)
+    /// How long the window says the key is being asked for after the request went out (EI 1.22): an own device that is
+    /// online answers within seconds of its next sync, so two minutes covers a slow sync with room to spare; a device
+    /// that is closed or asleep answers only once it is opened, which may be hours, and for that long the row's own
+    /// reason says more than "asking" would.
+    package static let answerWait = Duration.seconds(120)
 
     /// The asking device.
     private let device: OwnDevice
@@ -52,7 +61,14 @@ package struct RequestKeyKind: IntentKind {
         switch step {
         case .freeze: .local(.ordinary)
         case .send: .remote(.idempotent, .observation(deadline: Self.arrivalWait))
+        case .answer: .remote(.idempotent, .observation(deadline: Self.answerWait))
         }
+    }
+
+    /// The waits end on a change of the request row, which marks the decryption of the session's waiting events in its
+    /// room; nothing else can end them, so no other commit re-checks them.
+    package func watchedChanges(for step: RequestKeyStep, _ payload: RequestKeyPayload) -> ObservationWatch {
+        .changes([WatchedChange(kind: .decryption, scope: .room(payload.room))])
     }
 
     /// Independent of every other intent.
@@ -92,10 +108,13 @@ package struct RequestKeyKind: IntentKind {
         return .awaitObservation(.send, payload.at(.frozen(frozen)))
     }
 
-    /// Sends the frozen request.
+    /// Sends the frozen request; `answer` sends nothing (its wait ended unanswered, which `record` writes down).
     package func runRemote(_ step: RequestKeyStep, _ payload: RequestKeyPayload, trace: TraceID) async throws(RemoteFailure)
         -> ToDeviceDelivery
     {
+        if case .answer = step {
+            return ToDeviceDelivery()
+        }
         guard case .send = step, case .frozen(let frozen) = payload.stage else {
             throw .classified(.localFault)
         }
@@ -108,10 +127,19 @@ package struct RequestKeyKind: IntentKind {
     package func record(
         _ step: RequestKeyStep, _ response: ToDeviceDelivery, _ payload: RequestKeyPayload, in txn: inout WriteTransaction
     ) throws(StoreFailure) -> StepResult<RequestKeyStep, RequestKeyPayload> {
-        if try isPending(payload, in: txn) {
+        switch step {
+        case .freeze:
+            return .failed(.localFault)
+        case .send:
+            guard try isPending(payload, in: txn) else {
+                return .succeeded
+            }
             try KeyRequestStore.setState(.sent, of: payload.session, in: &txn)
+            return .awaitObservation(.answer, payload)
+        case .answer:
+            try KeyRequestStore.stopAsking(payload.session, requestID: payload.requestID, in: &txn)
+            return .succeeded
         }
-        return .succeeded
     }
 
     /// A rejected request ends the intent; the row stays pending until the next undecryptable event of the
@@ -121,18 +149,36 @@ package struct RequestKeyKind: IntentKind {
         return .failure
     }
 
-    /// The arrival wait ended without the key: the request must go out.
+    /// The arrival wait ended without the key: the request must go out; the answer wait ended without one: the intent
+    /// lets go of the request.
     package func verify(_ step: RequestKeyStep, _ payload: RequestKeyPayload, trace: TraceID) async
         -> VerificationOutcome<ToDeviceDelivery>
     {
         .absent
     }
 
-    /// The key arrived (or the request ended) while waiting: nothing needs asking.
+    /// Before the send, the key arrived (or the request ended) while waiting: nothing needs asking. After it, the key
+    /// arrived, or the request was cancelled or replaced: nothing is awaited any more.
     package func isObserved(_ step: RequestKeyStep, _ payload: RequestKeyPayload, in snapshot: borrowing ReadTransaction)
         throws(StoreFailure) -> ObservationState
     {
-        try isPending(payload, in: snapshot) ? .notYet : .observed
+        switch step {
+        case .freeze, .send: try isPending(payload, in: snapshot) ? .notYet : .observed
+        case .answer: try isSent(payload, in: snapshot) ? .notYet : .observed
+        }
+    }
+
+    /// A request that cannot go out ends unanswered, so a later undecryptable event of the session asks again and the
+    /// window stops saying it is being asked for; the failed intent stays for the record.
+    package func failing(_ payload: RequestKeyPayload, because reason: TerminalReason, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> FailureHandling
+    {
+        if try isPending(payload, in: txn) {
+            try KeyRequestStore.setState(.cancelled, of: payload.session, in: &txn)
+        } else {
+            try KeyRequestStore.stopAsking(payload.session, requestID: payload.requestID, in: &txn)
+        }
+        return .awaitsUser
     }
 
     /// The frozen bytes are resent as they are.
@@ -144,9 +190,23 @@ package struct RequestKeyKind: IntentKind {
     private func isPending<Source: CryptoStateSource & ~Copyable>(_ payload: RequestKeyPayload, in source: borrowing Source)
         throws(StoreFailure) -> Bool
     {
+        try isIn(.pending, payload, in: source)
+    }
+
+    /// Whether this intent's request went out and is still unanswered.
+    private func isSent<Source: CryptoStateSource & ~Copyable>(_ payload: RequestKeyPayload, in source: borrowing Source)
+        throws(StoreFailure) -> Bool
+    {
+        try isIn(.sent, payload, in: source)
+    }
+
+    /// Whether the session's request is still this intent's and in `state`.
+    private func isIn<Source: CryptoStateSource & ~Copyable>(
+        _ state: RequestState, _ payload: RequestKeyPayload, in source: borrowing Source
+    ) throws(StoreFailure) -> Bool {
         guard case .found(let request) = try KeyRequestStore.request(for: payload.session, in: source) else {
             return false
         }
-        return request.requestID == payload.requestID && request.state == .pending
+        return request.requestID == payload.requestID && request.state == state
     }
 }

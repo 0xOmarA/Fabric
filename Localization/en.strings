@@ -2119,6 +2119,9 @@
 /* Timeline row of an encrypted message whose key is being fetched from the key backup. */
 "timelineUndecryptableRestoring" = "Restoring this message from your key backup…";
 
+/* Timeline row of an encrypted message whose key Fabric is asking the user's other signed-in devices for. */
+"timelineUndecryptableAsking" = "Asking your other devices for this message's key…";
+
 /* Timeline row of an encrypted message whose key backup copy cannot be used. */
 "timelineUndecryptableBackupUnusable" = "Your key backup's copy of this key can't be used. Enter your recovery key to try again.";
 

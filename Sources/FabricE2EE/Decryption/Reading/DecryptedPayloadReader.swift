@@ -10,7 +10,8 @@ package import FabricStore
 /// decrypted event comes with what its authenticity is computed from at read time (EI 1.23, E4): the session's
 /// provenance and the sender recorded at decryption; the trust graph (W7.3) turns those into
 /// `MessageAuthenticity`. An event with neither a decryption nor an undecryptable row is `noRecord`: DC knows from
-/// its own row whether it is unencrypted, redacted or not processed yet.
+/// its own row whether it is unencrypted, redacted or not processed yet. An undecryptable event whose key this
+/// device is asking its other devices for reads as `askingOtherDevices` over its stored reason.
 ///
 /// ```swift
 /// switch try reader.read(event, in: snapshot) {
@@ -25,13 +26,21 @@ package struct DecryptedPayloadReader: Sendable {
 
     /// The decryption state of `event` in a reader snapshot.
     package func read(_ event: EventNid, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> DecryptedRead {
-        try read(event, from: snapshot)
+        let read = try read(event, from: snapshot)
+        guard case .undecryptable(let reason) = read, reason.askable, try KeyRequestStore.asking(for: event, in: snapshot) else {
+            return read
+        }
+        return .undecryptable(.askingOtherDevices(reason))
     }
 
     /// The decryption state of `event` inside a write transaction (projections: summary preview, counts, inline
     /// search indexing).
     package func read(_ event: EventNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> DecryptedRead {
-        try read(event, from: txn)
+        let read = try read(event, from: txn)
+        guard case .undecryptable(let reason) = read, reason.askable, try KeyRequestStore.asking(for: event, in: txn) else {
+            return read
+        }
+        return .undecryptable(.askingOtherDevices(reason))
     }
 
     /// The decryption state of `event` in `source`.

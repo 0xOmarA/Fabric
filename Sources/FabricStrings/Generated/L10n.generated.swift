@@ -1994,6 +1994,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Timeline row of an encrypted message whose key is being fetched from the key backup.
     case timelineUndecryptableRestoring
 
+    /// Timeline row of an encrypted message whose key Fabric is asking the user's other signed-in devices for.
+    case timelineUndecryptableAsking
+
     /// Timeline row of an encrypted message whose key backup copy cannot be used.
     case timelineUndecryptableBackupUnusable
 
@@ -6818,6 +6821,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineUndecryptableRestoring:
             L10nTemplate(segments: [
                 .literal("Restoring this message from your key backup…"),
+            ])
+        case .timelineUndecryptableAsking:
+            L10nTemplate(segments: [
+                .literal("Asking your other devices for this message's key…"),
             ])
         case .timelineUndecryptableBackupUnusable:
             L10nTemplate(segments: [
@@ -15560,6 +15567,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineUndecryptableRestoring(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineUndecryptableRestoring, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message whose key Fabric is asking the user's other signed-in devices for.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableAsking(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableAsking, arguments: [])
     }
 
     /// Timeline row of an encrypted message whose key backup copy cannot be used.

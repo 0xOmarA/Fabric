@@ -25,6 +25,7 @@ UNREADABLE_WORDS = (
     "Sent before you joined, and this conversation doesn't share earlier messages.",
     "The sender's device didn't share the key to this message.",
     'Restoring this message from your key backup…',
+    "Asking your other devices for this message's key…",
     "Your key backup's copy of this key can't be used. Enter your recovery key to try again.",
     'This Mac has the key only for later messages. Your key backup may have this one.',
     "Fabric is repairing the secure connection with the sender's device.",
