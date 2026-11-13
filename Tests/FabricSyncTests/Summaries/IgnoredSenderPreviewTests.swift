@@ -197,7 +197,7 @@ struct IgnoredSenderPreviewTests {
             UnignoreRefetchKind(
                 sender: MemoryDocumentServer(), account: fixture.schema.store.account, writer: fixture.writer,
                 settlement: FetchedEventSettlement(account: SummaryFixture.me, payloads: NoStoredPayloads()), time: ManualTimeSource().timeSource))
-        try kinds.register(UnignoreMembershipKind(sender: MemoryDocumentServer(), account: fixture.schema.store.account, kinds: kinds))
+        try kinds.register(UnignoreMembershipKind(sender: MemoryDocumentServer(), account: fixture.schema.store.account, kinds: kinds, time: ManualTimeSource().timeSource))
         let creator = IntentCreator(kinds: kinds)
         let event = Decoded<AccountDataEvent>.decode(
             from: try JSONDocument.parse(Array(#"{"type":"m.ignored_user_list","content":\#(content)}"#.utf8)).root)

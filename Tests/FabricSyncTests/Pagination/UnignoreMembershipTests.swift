@@ -2,6 +2,7 @@ import FabricAPI
 import FabricCore
 import FabricStore
 import FabricSync
+import FabricTestTime
 import FabricWork
 import Testing
 
@@ -70,21 +71,17 @@ struct UnignoreMembershipTests {
         #expect(server.count(of: GetRoomStateWithKey.self) == 8)
     }
 
-    /// With every member read held, a `check` has exactly `concurrentChecks` of them in flight and starts no more.
+    /// With every member read held, a `check` comes to rest with exactly `concurrentChecks` of them in flight.
     @Test func aCheckNeverHasMoreThanFourReadsInFlight() async throws {
         // Arrange
         let server = AdminServer()
         server.script(GetRoomStateWithKey.self, always: .hang)
-        let kind = Self.kind(server)
+        let time = ManualTimeSource()
+        let kind = Self.kind(server, time: time)
 
         // Act
-        let step = Task { try await kind.runRemote(.check, Self.payload, trace: .random()) }
-        for _ in 0..<10_000 where server.count(of: GetRoomStateWithKey.self) < UnignoreMembershipKind.concurrentChecks {
-            await Task.yield()
-        }
-        for _ in 0..<1_000 {
-            await Task.yield()
-        }
+        let step = time.activity.root("test.check") { try? await kind.runRemote(.check, Self.payload, trace: .random()) }
+        await time.activity.quiescent()
         let inFlight = server.count(of: GetRoomStateWithKey.self)
         step.cancel()
         _ = await step.result
@@ -97,8 +94,9 @@ struct UnignoreMembershipTests {
     /// A membership question about every candidate.
     static let payload = UnignoreMembershipPayload(intent: IntentID.random(), user: bob, candidates: candidates)
 
-    /// The kind over `server`.
-    static func kind(_ server: AdminServer) -> UnignoreMembershipKind {
-        UnignoreMembershipKind(sender: server, account: try! AccountKey("00112233445566778899aabbccddeeff"), kinds: IntentKindRegistry())
+    /// The kind over `server`, on `time`'s clocks.
+    static func kind(_ server: AdminServer, time: ManualTimeSource = ManualTimeSource()) -> UnignoreMembershipKind {
+        UnignoreMembershipKind(
+            sender: server, account: try! AccountKey("00112233445566778899aabbccddeeff"), kinds: IntentKindRegistry(), time: time.timeSource)
     }
 }

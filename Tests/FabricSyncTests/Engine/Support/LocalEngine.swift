@@ -82,7 +82,7 @@ struct LocalEngine: Sendable {
             UnignoreRefetchKind(
                 sender: server, account: fixture.store.account, writer: writer,
                 settlement: FetchedEventSettlement(account: me, payloads: NoStoredPayloads()), time: time.timeSource))
-        try kinds.register(UnignoreMembershipKind(sender: server, account: fixture.store.account, kinds: kinds))
+        try kinds.register(UnignoreMembershipKind(sender: server, account: fixture.store.account, kinds: kinds, time: time.timeSource))
         try kinds.register(ResolveSendersKind(sender: server, account: fixture.store.account))
         try kinds.register(VerifyOwnMembershipKind(sender: server, account: fixture.store.account, user: me, kinds: kinds))
         try kinds.register(QueryKeysKind(device: own, sender: server))

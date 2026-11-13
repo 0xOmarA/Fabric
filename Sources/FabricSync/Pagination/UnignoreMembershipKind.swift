@@ -25,7 +25,7 @@ package import FabricWork
 /// limit waits the server's delay at the coordinator's admission and the step is retried under `mustSucceed`.
 ///
 /// ```swift
-/// try kinds.register(UnignoreMembershipKind(sender: sender, account: key, kinds: registry))
+/// try kinds.register(UnignoreMembershipKind(sender: sender, account: key, kinds: registry, time: time))
 /// _ = try UnignoreMembershipKind.enqueue(bob, candidates: rooms, creator: creator, trace: trace, in: &txn)
 /// ```
 package struct UnignoreMembershipKind: IntentKind {
@@ -55,12 +55,15 @@ package struct UnignoreMembershipKind: IntentKind {
     private let scope: RequestScope
     /// The registry the refetches are created through.
     private let kinds: IntentKindRegistry
+    /// The process's clocks, whose activity tracks the member reads.
+    private let time: TimeSource
 
-    /// A membership kind for `account`, creating refetches through `kinds`.
-    package init(sender: any RequestSender, account: AccountKey, kinds: IntentKindRegistry) {
+    /// A membership kind for `account`, creating refetches through `kinds`, its reads tracked by `time`'s activity.
+    package init(sender: any RequestSender, account: AccountKey, kinds: IntentKindRegistry, time: TimeSource) {
         self.sender = sender
         scope = .account(account)
         self.kinds = kinds
+        self.time = time
     }
 
     /// Queues the question for `user` about `candidates`.
@@ -193,7 +196,7 @@ package struct UnignoreMembershipKind: IntentKind {
         let sender = self.sender
         let scope = self.scope
         let rooms = batch.map(\.room)
-        let outcomes = await withTaskGroup(of: (RoomId, Result<Bool, RemoteFailure>).self) { group in
+        let outcomes = await withTrackedTaskGroup(in: time.activity, of: (RoomId, Result<Bool, RemoteFailure>).self) { group in
             var results: [(RoomId, Result<Bool, RemoteFailure>)] = []
             var next = 0
             func add() {
@@ -202,7 +205,7 @@ package struct UnignoreMembershipKind: IntentKind {
                 }
                 let room = rooms[next]
                 next += 1
-                group.addTask {
+                group.addTask("sync.unignoreMembership.read") {
                     (room, await Self.isMember(user, of: room, type: type, sender: sender, scope: scope, trace: trace))
                 }
             }
