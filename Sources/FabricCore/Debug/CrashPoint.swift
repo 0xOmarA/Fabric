@@ -224,11 +224,15 @@ package enum CrashPoints {
         arming.withLock { $0.decision(for: point) }
     }
 
-    /// Stops the process with a Swift runtime trap at the point named `text` (a `trap` rule): the frame a crash report
-    /// or a test copy's crash file names, kept out of line so it is always on the stack. Debug builds only.
+    /// Stops the process at the point named `text` (a `trap` rule) with `SIGTRAP` raised on the calling thread, the
+    /// signal a Swift runtime trap delivers, so the process dies of it as of a real crash: the frame a crash report or a
+    /// test copy's crash file names, kept out of line so it is always on the stack. Like `terminate`'s `SIGKILL`, it
+    /// is a signal the process sends itself on purpose, never an error path. Debug builds only.
     @inline(never)
     static func trap(at text: String) -> Never {
-        fatalError("crash point \(text) trapped on purpose")
+        Log.launch.fault("crash point \(text, privacy: .public) traps the process on purpose")
+        raise(SIGTRAP)
+        _exit(EXIT_FAILURE)
     }
     #endif
 
@@ -314,7 +318,7 @@ package enum CrashPointDecision: Sendable, Equatable {
     case fail
     /// A matching rule kills the process with `SIGKILL`.
     case terminate
-    /// A matching rule stops the process with a Swift runtime trap.
+    /// A matching rule stops the process with `SIGTRAP`, as a Swift runtime trap does.
     case trap
     /// The environment's rules were malformed: exit with `EX_CONFIG`.
     case refuseMalformedEnvironment(CrashPointRuleError)
