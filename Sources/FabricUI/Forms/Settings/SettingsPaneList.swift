@@ -291,7 +291,9 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
 /// hairline, and stop on Add Account…, a command row the keyboard rests on without choosing it (the selection stays and
 /// the ring moves there), where Return or Space opens sign-in; its keyboard focus shows as a ring on the chosen row once
 /// the keyboard brought it there (Tab into the list, or an arrow key), never after a click; VoiceOver reads it as a list,
-/// "Settings sections", with one row per account, Add Account… and each pane.
+/// "Settings sections", with one row per account, Add Account… and each pane. Its Accessibility children are AppKit's
+/// own: an assistive application never gets the table's row views, only AppKit's element for each row, and a table
+/// that answers its row views as children lists none from outside.
 package final class SettingsPaneTable: NSTableView {
     /// The rows, so the keyboard and VoiceOver know which can be chosen. While the keyboard rests on Add Account…, it
     /// stays on Add Account… when the rows change (an account signs in or out above it), so the ring and Return never
@@ -409,13 +411,6 @@ package final class SettingsPaneTable: NSTableView {
             keyboardCommandRow = nil
         }
         return accepted
-    }
-
-    /// AppKit's own row elements, so an assistive application walking the list's children reaches every row. An
-    /// assistive application never gets the table's row views: AppKit answers it with an element of its own per row,
-    /// and a table whose children are its row views lists none from outside.
-    override package func accessibilityChildren() -> [Any]? {
-        accessibilityRows()
     }
 
     /// Chooses the account or pane row at `index`, as a click does; any other row is not chosen.
