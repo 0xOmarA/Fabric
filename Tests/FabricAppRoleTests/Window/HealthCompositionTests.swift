@@ -33,6 +33,8 @@ struct HealthCompositionTests {
         // Act
         await board.report(.problem(.sessionEnded), from: .session, account: open.account.key)
         let health = open.session.health
+        _ = await open.scene.rest()
+        await open.scene.time.advance(by: DeliveryNoticeHold.settle)
         await open.scene.settle { health.selection == .banner(.delivery(.sessionEnded)) }
         let state = health.model.state
         let window = try #require(open.composition.window)
@@ -47,6 +49,116 @@ struct HealthCompositionTests {
         #expect(slotted === window.windowHealth.card)
     }
 
+    /// The owner's flip-flop through the composed window (his release build, 2026-11-13): 40 times the board's catch-up
+    /// turns to a slow link and back a millisecond later, at intervals from 0.13 s to 30 s as his answers came. The board
+    /// flips every time; the window draws no catch-up line at any point and VoiceOver is told nothing.
+    @Test func aHealthThatFlipsAndFlipsBackDrawsNothingAndAnnouncesNothing() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let board = try #require(open.composition.process?.environment.board)
+        let key = open.account.key
+        let health = open.session.health
+        let window = try #require(open.composition.window)
+        let line = HealthLine.catchingUp(.slowLink).text
+        let intervals: [Duration] = [.milliseconds(130), .milliseconds(1_294), .seconds(30), .milliseconds(290)]
+        _ = await open.scene.rest()
+        let announcedBefore = open.scene.announcements.requests.count
+        var flipped = 0
+        var drawn: [String] = []
+        var heldCatchUps = 0
+
+        // Act
+        for index in 0..<40 {
+            await board.reportCatchUp(.catchingUp(.slowLink), account: key)
+            flipped += await board.catchUp(of: key) == .slowLink ? 1 : 0
+            _ = await open.scene.rest()
+            drawn += window.windowHealth.footer.lines.map(\.text)
+            heldCatchUps += health.tiers.catchingUp == .slowLink ? 1 : 0
+            await open.scene.time.advance(by: .milliseconds(1))
+            await board.reportCatchUp(.notCatchingUp, account: key)
+            _ = await open.scene.rest()
+            await open.scene.time.advance(by: intervals[index % intervals.count])
+            _ = await open.scene.rest()
+            drawn += window.windowHealth.footer.lines.map(\.text)
+            heldCatchUps += health.tiers.catchingUp == .slowLink ? 1 : 0
+        }
+        let announced = Array(open.scene.announcements.requests.dropFirst(announcedBefore)).map(\.text)
+        await open.close()
+
+        // Assert
+        #expect(flipped == 40)
+        #expect(!drawn.contains(line))
+        #expect(heldCatchUps == 0)
+        #expect(announced.isEmpty)
+    }
+
+    /// A delivery problem that comes and goes within a millisecond, 20 times, shows no card and tells VoiceOver nothing:
+    /// a card announces itself when it shows (DESIGN.md 3.20.7), so a card that flashed would be said each time.
+    @Test func aProblemThatFlipsAndFlipsBackShowsNoCardAndAnnouncesNothing() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let board = try #require(open.composition.process?.environment.board)
+        let key = open.account.key
+        let window = try #require(open.composition.window)
+        open.scene.screenReader.state = .running
+        _ = await open.scene.rest()
+        let announcedBefore = open.scene.announcements.requests.count
+        var cards: [HealthCard] = []
+
+        // Act
+        for _ in 0..<20 {
+            await board.report(.problem(.sessionEnded), from: .session, account: key)
+            _ = await open.scene.rest()
+            cards += [window.windowHealth.card.card].compactMap { $0 }
+            await open.scene.time.advance(by: .milliseconds(1))
+            await board.report(.clear, from: .session, account: key)
+            _ = await open.scene.rest()
+            await open.scene.time.advance(by: .seconds(3))
+            _ = await open.scene.rest()
+            cards += [window.windowHealth.card.card].compactMap { $0 }
+        }
+        let announced = Array(open.scene.announcements.requests.dropFirst(announcedBefore)).map(\.text)
+        await open.close()
+
+        // Assert
+        #expect(cards.isEmpty)
+        #expect(announced.isEmpty)
+    }
+
+    /// A catch-up that holds shows its line once it has held 2 s, and stays 5 s from then though it clears half a second
+    /// later: not at 0.5 s, shown at 2 s, still shown at 5 s, gone at 7 s.
+    @Test func aCatchUpThatHoldsShowsItsLineAfterTwoSecondsAndKeepsItFive() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let board = try #require(open.composition.process?.environment.board)
+        let key = open.account.key
+        let window = try #require(open.composition.window)
+        let line = HealthLine.catchingUp(.slowLink).text
+        let shows = { window.windowHealth.footer.lines.map(\.text).contains(line) }
+        _ = await open.scene.rest()
+
+        // Act
+        await board.reportCatchUp(.catchingUp(.slowLink), account: key)
+        await open.scene.time.advance(by: .milliseconds(500))
+        _ = await open.scene.rest()
+        let atHalf = shows()
+        await open.scene.time.advance(by: .milliseconds(1_500))
+        _ = await open.scene.rest()
+        let atTwo = shows()
+        await open.scene.time.advance(by: .milliseconds(500))
+        await board.reportCatchUp(.notCatchingUp, account: key)
+        await open.scene.time.advance(by: .milliseconds(2_500))
+        _ = await open.scene.rest()
+        let atFive = shows()
+        await open.scene.time.advance(by: .seconds(2))
+        _ = await open.scene.rest()
+        let atSeven = shows()
+        await open.close()
+
+        // Assert
+        #expect([atHalf, atTwo, atFive, atSeven] == [false, true, true, false])
+    }
+
     /// A full disk reported while the login item waits for approval (the board's shown problem, which outranks it in
     /// PN's order) puts the storage card in the status slot with the login item as the line under it (DESIGN.md 3.20.4):
     /// the window reads every problem of the account and hears of one its published health hides.
@@ -57,10 +169,14 @@ struct HealthCompositionTests {
         let key = open.account.key
         let health = open.session.health
         await board.report(.problem(.loginItemNeedsApproval), from: .poster, account: key)
+        _ = await open.scene.rest()
+        await open.scene.time.advance(by: DeliveryNoticeHold.settle)
         await open.scene.settle { health.tiers.lines.contains(.delivery(.loginItemNeedsApproval)) }
 
         // Act
         await board.report(.problem(.storageUnavailable(.full)), from: .ownership, account: key)
+        _ = await open.scene.rest()
+        await open.scene.time.advance(by: DeliveryNoticeHold.minimumShown)
         await open.scene.settle { health.tiers.card == .storage(.unavailable(.full)) }
         let tiers = health.tiers
         let window = try #require(open.composition.window)
@@ -95,8 +211,9 @@ struct HealthCompositionTests {
     /// retried): the disk fills (the test VFS's `fullUntilReleased` over the account's store folder) while the owner's
     /// sync brings Alice's messages, so the segment's commit fails, and the shown account's banner turns the storage
     /// banner; space comes back, the sync engine fetches again after its first `mustSucceed` backoff (2 s with fixed
-    /// jitter, on the scene's clock), the segment commits and the banner goes. Each wait ends at an event or fails at
-    /// rest.
+    /// jitter, on the scene's clock), the segment commits and the banner goes. The banner shows once the full disk has
+    /// held for the delivery notices' 2 s, which the backoff's 2 s cover, and goes 5 s after it showed
+    /// (`DeliveryNoticeHold`). Each wait ends at an event or fails at rest.
     @Test func fullDiskWhileSyncingSelectsTheStorageBannerUntilASegmentCommits() async throws {
         // Arrange
         let scene = try AppScene(wire: .homeserver)
@@ -113,17 +230,25 @@ struct HealthCompositionTests {
         let full = BannerSelection.banner(.storage(.unavailable(.full)))
 
         // Act
+        let board = try #require(composition.process?.environment.board)
         world.arm([SQLiteFaultRule(at: try #require(SQLiteIOOrdinal((world.ledger.lastOrdinal?.value ?? 0) + 1)), .fullUntilReleased)])
         #expect(scene.answerSync(from: "s1", with: try AppScene.syncResponse(next: "s2", room: room, messages: ["during"], joining: false)))
-        await scene.settle { health.selection == full }
-        let whileFull = health.selection
+        await scene.settle(untilAsync: { await board.accountProblem(of: account.key) == .storageUnavailable(.full) })
         let fetchesWhileFull = scene.syncRequests(from: "s1")
         world.releaseFull()
         await scene.time.advance(by: .seconds(2))
         await scene.settle { scene.syncParked(from: "s1") }
-        let stillShown = health.selection
+        await scene.time.advance(by: DeliveryNoticeHold.settle)
+        await scene.settle { health.selection == full }
+        let whileFull = health.selection
         #expect(scene.answerSync(from: "s1", with: try AppScene.syncResponse(next: "s2", room: room, messages: ["during"], joining: false)))
-        await scene.settle { health.selection != full && scene.syncParked(from: "s2") }
+        await scene.settle(untilAsync: {
+            let problem = await board.accountProblem(of: account.key)
+            return problem == nil && scene.syncParked(from: "s2")
+        })
+        let stillShown = health.selection
+        await scene.time.advance(by: DeliveryNoticeHold.minimumShown)
+        await scene.settle { health.selection != full }
         let afterCommit = health.selection
         let resumedFrom = scene.syncParked(from: "s2")
         let end = await scene.quit(composition, run: run)

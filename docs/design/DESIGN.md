@@ -3934,8 +3934,10 @@ A notifications permission problem is not a line: it is the notifications banner
   wide, its leading edge 8 pt after the row and its bottom on the row's bottom, kept 8 pt inside the window, over the
   window's content in a clear layer that closes it on any click outside it and on Escape, and whenever the lines
   change (as they do when the shown account leaves).
-- Timing on the injected clock: the offline line appears 3 s after the condition starts; every other line at once.
-  Lines arrive and leave with a `quick` fade, the same under Reduce Motion.
+- Timing on the injected clock: the offline line appears 3 s after the condition starts. A line of a delivery fact
+  (the health board's catch-up and problems, 3.20.1) appears once the fact has held 2 s and stays at least 5 s, so a
+  fact that comes and goes sooner draws nothing (`DeliveryNoticeHold`); every other line at once. Lines arrive and
+  leave with a `quick` fade, the same under Reduce Motion.
 - Icon-only pane: each line is its glyph centred in the pane with the sentence as tooltip; a click opens the
   card of all lines.
 - Accessibility: each line is a group of its text and its controls; a new tier-2 line is announced once (ES 1.8.9's
@@ -14543,6 +14545,15 @@ shell:
 - The locked account is no banner: the window's locked state (3.20.6).
 - Migration: a tier-1 line "Updating your messages… 42%" with its bar (3.20.2).
 - Quit sheet: [S30], unchanged.
+- Delivery facts are held before they are drawn: the window shows the health board's facts (the delivery health,
+  every problem beside it, the catch-up) only once they have held for 2 s, and keeps what it shows at least 5 s
+  before other facts replace it, nothing included (`DeliveryNoticeHold`). The card, the footer's lines, the
+  notifications banner along the window's foot and the card's announcement (3.20.7) all follow the held facts, so a
+  status line never appears for a frame and VoiceOver is never told of a fact that came and went: on the owner's
+  account the delivery health flipped to catching up and back within a millisecond hundreds of times an hour
+  (2026-11-13), and the window drew each flip (`aHealthThatFlipsAndFlipsBackDrawsNothingAndAnnouncesNothing`,
+  `aProblemThatFlipsAndFlipsBackShowsNoCardAndAnnouncesNothing`, `aCatchUpThatHoldsShowsItsLineAfterTwoSecondsAndKeepsItFive`).
+  The offline card and line keep their own 3 s grace, and session, identity and server facts are not held.
 
 Banners and footer lines are content. They are never glass, never toasts and never float over messages. Check:
 `GlassAudit` (no glass view descends from a footer line or a banner); `errorsAreInlineNeverToasts` (03a).
