@@ -643,7 +643,7 @@ def d5_steps(t: Row) -> None:
            lambda: node_titled(app, "fabric-room-keys.txt", "AXButton", within="sheet"), 30)
     press_titled(t, app, "Continue", 30, role="AXButton", within="sheet")
     exported = t.wait("the export's result in the status strip", lambda: next(
-        (x for x in app.texts() if x.startswith("Exported ") or "could not be read or written" in x
+        (x for x in app.texts() if re.fullmatch(r"Exported \d+ room keys?\.", x) or "could not be read or written" in x
          or "Something went wrong" in x), None), 120)
     written = t.folder / "choose" / "fabric-room-keys.txt"
     t.check(exported.startswith("Exported ") and written.exists(),
@@ -730,9 +730,9 @@ def d5_steps(t: Row) -> None:
     second_mac.set(f"path={secure['path']}", import_passphrase)
     press_titled(t, second_mac, "Continue", 30, role="AXButton", within="sheet")
     imported = t.wait("the import's result in the status strip", lambda: next(
-        (x for x in second_mac.texts() if x.startswith("Imported ") or "not a key export" in x
+        (x for x in second_mac.texts() if re.fullmatch(r"Imported \d+ room keys?\.", x) or "not a key export" in x
          or "could not be read" in x or "Something went wrong" in x), None), 120)
-    t.check(imported.startswith("Imported "), f"the strip says “{imported}” for nio's file of {len(made['sessions'])} "
+    t.check(imported.startswith("Imported ") and imported.endswith("."), f"the strip says “{imported}” for nio's file of {len(made['sessions'])} "
                                               f"session(s)")
     press_titled(t, second_mac, "Done", 30, role="AXButton", within="settings")
     close_settings(t, second_mac)
