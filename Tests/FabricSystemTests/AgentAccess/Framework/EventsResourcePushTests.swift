@@ -161,6 +161,46 @@ struct EventsResourcePushTests {
         }
     }
 
+    /// The account moves from the agent to the app while a modern client stays subscribed (the person opens the app
+    /// while an agent app works): the agent owns alice's account, and the app then takes it over
+    /// (`MCPScenario.takeOverWithApp()`), so bob's first message is the agent's as owner, his second the app's, which
+    /// the agent host serving the client observes. Each updates the events resource, and a read after the cursor taken
+    /// first gives the two messages once each, in the order bob sent them.
+    @Test func theEventsResourceKeepsUpdatingWhenTheAppTakesTheAccountOverFromTheAgent() async throws {
+        try await MCPScenario.with(owner: .agent) { kit in
+            // Arrange
+            let uris = AccountURIs(account: kit.world.alice.user.userID)
+            let plain = uris.conversation(kit.world.plainRoom)
+            let client = try await kit.client(.read, era: .modern)
+            let start = try await kit.eventCursor(through: client)
+            try await client.subscribe([uris.events, plain])
+            let bob = try await kit.nio(.bob)
+            var sent: [EventId] = []
+            var segments: [[String]] = []
+
+            // Act
+            for step in 0..<2 {
+                if step == 1 {
+                    try await kit.takeOverWithApp()
+                }
+                try await Self.runOutTheUpdateWindow(kit)
+                let mark = try await client.noticeMark()
+                sent.append(try await kit.counterpart { try await bob.sendText(kit.rig.tenant.name("Owner \(step)"), to: kit.world.plainRoom) })
+                segments.append(try await client.notices(from: mark, until: plain).uris)
+            }
+            let appOwns = try #require(kit.runningApp).ownership(of: kit.world.alice.key).last?.state == "owning"
+            let read = try await client.readResource(uris.events(after: start))
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(appOwns)
+            #expect(segments == Array(repeating: [uris.events, plain], count: 2))
+            let given = try Self.events(in: read).compactMap { try? $0.decode(EventId.self, at: "event_id") }
+            #expect(given == sent)
+        }
+    }
+
     /// A client may spell a URI otherwise than Fabric's canonical form (9): the events resource with the account's `@`
     /// and `:` left unencoded, the plain room's conversation with lower-case hex. Subscribed so in each era, alongside
     /// the canonical conversation list, it is told of bob's message by the canonical URIs, the events resource first
