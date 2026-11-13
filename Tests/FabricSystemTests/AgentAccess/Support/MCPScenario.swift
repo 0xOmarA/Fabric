@@ -533,6 +533,25 @@ final class MCPScenario: Sendable {
         try await rig.settle()
     }
 
+    /// After a counterpart acted at the server (a message, an invitation, a rename): settles, so the owner has read the
+    /// news, then moves every clock past the owner's commit-signal window (`CommitSignalPoster.window`, backbone 2.5)
+    /// and settles again, so an agent that observes the app's commits has heard of them too (on the rig's manual clocks
+    /// the signal goes only when the window ends).
+    func counterpartActed() async throws {
+        try await rig.settle()
+        try await rig.advance(by: CommitSignalPoster.window)
+        try await rig.settle()
+    }
+
+    /// Runs a counterpart's `action` at the server, then `counterpartActed()`; answers what the action answered.
+    func counterpart<Value: Sendable>(
+        isolation: isolated (any Actor)? = #isolation, _ action: () async throws -> Value
+    ) async throws -> Value {
+        let value = try await action()
+        try await counterpartActed()
+        return value
+    }
+
     /// Under `.agent`, answers `step` as the step sheet's Allow does through an app host launched for it, which takes
     /// alice's account over while it runs, and returns once a state-changing request of the app's or the agent's was
     /// accepted after the answer and the agent owns the account again (agent access 17.4's step driver under

@@ -10,7 +10,7 @@ import Testing
 /// `--claude-channel` and the official MCP Python SDK: what is pushed, in which words, with which labelled identifiers
 /// and cursor, under the grant's push options and the throttle.
 ///
-/// Each step ends with bob's message in a fence room (a group room, so never pushed) once the step's windows ran out,
+/// Each step ends with bob's message in a fence room (a group room, so never pushed) once the update window ran out,
 /// and waits, event-driven, for that room's update on the same connection: the step's pushes went before it and one
 /// connection writes its lines in order, so the step's pushes are exactly the channel lines before that update.
 @Suite(.scratchDirectory, .serialized)
@@ -43,14 +43,12 @@ struct ChannelPushTests {
                     try await kit.fire(trigger)
                 case .displayNameThenGroupMessage:
                     try await kit.fire(.displayNameChanged)
-                    try await Self.runOutTheWindows(kit)
                     try await kit.fire(.message)
                 case .directMessage:
-                    directMessage = try await bob.sendText(kit.rig.tenant.name("In our chat"), to: direct)
+                    directMessage = try await kit.counterpart { try await bob.sendText(kit.rig.tenant.name("In our chat"), to: direct) }
                 }
-                try await Self.runOutTheWindows(kit)
-                _ = try await bob.sendText(kit.rig.tenant.name("Fence \(index)"), to: fenceRoom)
-                try await Self.runOutTheWindows(kit)
+                try await Self.runOutTheUpdateWindow(kit)
+                _ = try await kit.counterpart { try await bob.sendText(kit.rig.tenant.name("Fence \(index)"), to: fenceRoom) }
                 pushed[step.name] = try await Self.pushes(on: client, from: mark, until: fence)
             }
             let directPush = try #require(pushed[Step.directMessage.name]?.first)
@@ -123,8 +121,8 @@ struct ChannelPushTests {
                     try await kit.settle()
                 }
                 let mark = try await channel.noticeMark()
-                mentions.append(try await Self.mention(alice, saying: words, by: bob, in: kit.world.plainRoom))
-                try await Self.runOutTheWindows(kit)
+                mentions.append(try await kit.counterpart { try await Self.mention(alice, saying: words, by: bob, in: kit.world.plainRoom) })
+                try await Self.runOutTheUpdateWindow(kit)
                 steps.append(try await Self.pushes(on: channel, from: mark, until: uris.conversations))
             }
             let last = try #require(steps.last?.first)
@@ -185,9 +183,9 @@ struct ChannelPushTests {
         .trigger(.membershipChanged), .directMessage,
     ]
 
-    /// Moves every clock past the one-second window of resource updates and the owner's 100 ms commit signal window, so
-    /// the agent hears of the last commit and the next event's update goes at once.
-    private static func runOutTheWindows(_ kit: MCPScenario) async throws {
+    /// Moves every clock past the one-second window in which a URI's updates fold into one (8.4), so the next event's
+    /// updates go at once.
+    private static func runOutTheUpdateWindow(_ kit: MCPScenario) async throws {
         try await kit.rig.advance(by: .seconds(1))
         try await kit.settle()
     }

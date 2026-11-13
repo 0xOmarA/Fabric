@@ -45,8 +45,7 @@ struct EventsResourcePushTests {
                 let mark = try await client.noticeMark()
                 try await kit.fire(trigger)
                 try await Self.runOutTheUpdateWindow(kit)
-                _ = try await bob.sendText(kit.rig.tenant.name("Fence \(index)"), to: fenceRoom)
-                try await Self.runOutTheUpdateWindow(kit)
+                _ = try await kit.counterpart { try await bob.sendText(kit.rig.tenant.name("Fence \(index)"), to: fenceRoom) }
                 segments[trigger] = try await client.notices(from: mark, until: fence).uris
             }
             let read = try await client.readResource(uris.events(after: start))
@@ -92,10 +91,9 @@ struct EventsResourcePushTests {
             let encrypted = try await kit.parts.room(.encryptedRoom)
 
             // Act
-            _ = try await bob.sendText(kit.rig.tenant.name("Hidden"), to: encrypted)
+            _ = try await kit.counterpart { try await bob.sendText(kit.rig.tenant.name("Hidden"), to: encrypted) }
             try await Self.runOutTheUpdateWindow(kit)
-            _ = try await bob.sendText(kit.rig.tenant.name("Shown"), to: kit.world.plainRoom)
-            try await Self.runOutTheUpdateWindow(kit)
+            _ = try await kit.counterpart { try await bob.sendText(kit.rig.tenant.name("Shown"), to: kit.world.plainRoom) }
             let seen = try await approved.notices(from: approvedMark, until: plain).uris
             let refused = try await later.callTool("get_operation", arguments: ["operation": "op_AAAAAAAAAAAAAAAAAAAAAA"])
             try await kit.settle()
@@ -107,8 +105,7 @@ struct EventsResourcePushTests {
                 "approveAgentClient", ["client": .string(identity), "scope": .string(GrantScope.read.rawValue), "options": .object(options)])
             try await kit.settle()
             try await Self.runOutTheUpdateWindow(kit)
-            _ = try await bob.sendText(kit.rig.tenant.name("After approval"), to: kit.world.plainRoom)
-            try await Self.runOutTheUpdateWindow(kit)
+            _ = try await kit.counterpart { try await bob.sendText(kit.rig.tenant.name("After approval"), to: kit.world.plainRoom) }
             let laterSeen = try await later.notices(from: laterMark, until: plain)
             let laterLines = try await later.serverLines(from: laterMark).lines
             for client in [approved, later] {
@@ -150,8 +147,7 @@ struct EventsResourcePushTests {
                 }
                 try await Self.runOutTheUpdateWindow(kit)
                 let mark = try await client.noticeMark()
-                sent.append(try await bob.sendText(kit.rig.tenant.name("Owner \(step)"), to: kit.world.plainRoom))
-                try await Self.runOutTheUpdateWindow(kit)
+                sent.append(try await kit.counterpart { try await bob.sendText(kit.rig.tenant.name("Owner \(step)"), to: kit.world.plainRoom) })
                 segments.append(try await client.notices(from: mark, until: plain).uris)
             }
             let read = try await client.readResource(uris.events(after: start))
@@ -165,9 +161,37 @@ struct EventsResourcePushTests {
         }
     }
 
+    /// A client may spell a URI otherwise than Fabric's canonical form (9): the events resource with the account's `@`
+    /// and `:` left unencoded, the plain room's conversation with lower-case hex. Subscribed so in each era, alongside
+    /// the canonical conversation list, it is told of bob's message by the canonical URIs, the events resource first
+    /// and the conversation before the list, as a client that spelt them canonically is.
+    @Test(arguments: [MCPClientEra.legacy, .modern])
+    func aSubscriptionSpeltOtherwiseIsToldInCanonicalForm(_ era: MCPClientEra) async throws {
+        try await MCPScenario.with(owner: .agent) { kit in
+            // Arrange
+            let alice = kit.world.alice.user.userID
+            let uris = AccountURIs(account: alice)
+            let plain = uris.conversation(kit.world.plainRoom)
+            let client = try await kit.client(.read, era: era)
+            let spelt = ["fabric://account/\(alice.rawValue)/events", plain.replacingOccurrences(of: "%3A", with: "%3a"), uris.conversations]
+            try await client.subscribe(spelt)
+            let mark = try await client.noticeMark()
+            let bob = try await kit.nio(.bob)
+
+            // Act
+            _ = try await kit.counterpart { try await bob.sendText(kit.rig.tenant.name("Spelt"), to: kit.world.plainRoom) }
+            let seen = try await client.notices(from: mark, until: uris.conversations).uris
+            try await client.disconnect()
+            await client.stop()
+
+            // Assert
+            #expect(spelt[0] != uris.events && spelt[1] != plain)
+            #expect(seen == [uris.events, plain, uris.conversations])
+        }
+    }
+
     /// Moves every clock past the one-second window in which a URI's updates fold into one (8.4), so the next event's
-    /// updates go at once, and past the owner's 100 ms commit signal window (backbone 2.5), so an agent that observes
-    /// the app's commits hears of them.
+    /// updates go at once.
     private static func runOutTheUpdateWindow(_ kit: MCPScenario) async throws {
         try await kit.rig.advance(by: .seconds(1))
         try await kit.settle()
