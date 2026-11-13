@@ -162,6 +162,29 @@ struct SendWaitsCompositionTests {
         #expect(putsAfterTryAgain == 1)
     }
 
+    /// The identity gate's marker edit reads the account's devices (`GET /devices`); a server that never answers that
+    /// read holds the gate only until the request's deadline, after which the edit goes on without the list (dropping no
+    /// device's marker), the gate confirms, and the message goes out once.
+    @Test func identityCheckWhoseDevicesReadGetsNoAnswerStillConfirmsAndTheMessageGoes() async throws {
+        // Arrange
+        let devices = RequestPattern(.get, ServerTimeSendCompositionTests.devicesPath)
+        let open = try await ServerTimeSendCompositionTests.launch(.dayBehind, held: [devices])
+        let transaction = try await ServerTimeSendCompositionTests.submit("devices unread", in: open)
+
+        // Act
+        let went = await ServerTimeSendCompositionTests.advanceUntil(open) { ServerTimeSendCompositionTests.puts(of: transaction, in: open) >= 1 }
+        let phase = await Self.phase(transaction, in: open)
+        let asked = open.scene.server.exchanges(matching: devices).count
+        let answered = open.scene.server.exchanges(matching: devices).filter { $0.disposition != .parked && $0.disposition != .withdrawn }.count
+        await open.close()
+
+        // Assert
+        #expect(went, "the message is \(String(describing: phase))")
+        #expect(ServerTimeSendCompositionTests.puts(of: transaction, in: open) == 1)
+        #expect(asked >= 1)
+        #expect(answered == 0)
+    }
+
     /// The phase of the outgoing item `transaction` once the window is at rest.
     static func phase(_ transaction: TransactionId, in open: OpenWindow) async -> OutgoingPhase? {
         await ServerTimeSendCompositionTests.phase(of: transaction, in: open)
