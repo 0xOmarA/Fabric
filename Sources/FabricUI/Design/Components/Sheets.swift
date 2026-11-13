@@ -123,6 +123,7 @@ package final class SheetHeaderView: NSView {
     /// A header with `title`, an optional `body`, and a close cell labelled `closeLabel` that sends `cancelOperation:`.
     package init(title: String, body: String?, closeLabel: String, appearance: DesignAppearance) {
         titleLabel = stateLabel(title, role: .sheetTitle, colour: .fixed(.bodyText), appearance: appearance, lines: 2, alignment: .natural)
+        titleLabel.setVoiceOverHeading()
         bodyLabel = body.map { stateLabel($0, role: .sheetBody, colour: .fixed(.metaText), appearance: appearance, alignment: .natural) }
         close = ContentButton(symbol: SymbolUse(.xmark, 12.5, .semibold), label: closeLabel)
         close.contrast = ContrastSetting(appearance)
@@ -338,7 +339,7 @@ package final class ContentCardView: NSView {
                 let semibold = NSMutableAttributedString(attributedString: link.attributedStringValue)
                 semibold.addAttribute(.font, value: FabricFont.font(size: 13, weight: .semibold, design: .standard), range: NSRange(location: 0, length: semibold.length))
                 link.attributedStringValue = semibold
-                link.setAccessibilityRole(.link)
+                link.setVoiceOverRole(.link)
                 container.addSubview(link)
             }
         case .staticValue(let title, let value):
@@ -352,7 +353,7 @@ package final class ContentCardView: NSView {
             container.subviews.forEach { $0.hideFromVoiceOver() }
         case .action(let title, let isDestructive):
             let label = stateLabel(title, role: .prefsBody, colour: .fixed(isDestructive ? .destructive : .link), appearance: appearance, lines: 1, alignment: .natural)
-            label.setAccessibilityRole(.button)
+            label.setVoiceOverRole(.button)
             container.addSubview(label)
         }
         return container

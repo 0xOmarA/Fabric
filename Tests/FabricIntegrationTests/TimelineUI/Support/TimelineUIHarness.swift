@@ -241,7 +241,7 @@ final class TimelineUIPoster: AccessibilityPosting {
     func post(_ notification: NSAccessibility.Notification, for element: any NSAccessibilityElementProtocol) {}
 
     /// Kept.
-    func announce(_ text: String, from element: any NSAccessibilityElementProtocol) {
+    func announce(_ text: String, priority: VoiceOverPriority, from element: any NSAccessibilityElementProtocol) {
         announcements.append(text)
     }
 }
