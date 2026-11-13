@@ -955,7 +955,7 @@ revision 3. Decisions marked [CP2] are shown to the owner at checkpoint 2.
 | D16 | ⌘E is Conversation > Edit Last Message, which starts edit in place. Use Selection for Find keeps its menu item without a key. | A messaging app's meaning wins (MAP Q4). | Stands. |
 | D17 | One checkbox, "Send read receipts", also controls typing notifications. Its help text says so. | One privacy control. | Stands. |
 | D18 | A date divider marks each day: a 30 pt band with a hairline and a 24 pt centred pill reading "Today", "Yesterday", "Monday, October 26" within the year or "October 26, 2025" before it, localised by the system's formatter. The pill opens Jump to Date's presets [D51]. While scrolling, the pill floats under the header as glass and fades 1.5 s after scrolling stops. Lull lines and date lines above system rows are gone. | Slack's dividers. With a time in every name row, lull lines add nothing. | Revised 2026-10-28 (was: date lines at days, lulls and system events). [CP2] |
-| D19 | Every name row shows its time (12 pt `metaText`, tabular figures). Continuation rows show theirs in the 10.5 pt gutter on hover and keyboard focus; View > Show Times shows every gutter time. The full date and time are in the time's tooltip and the accessibility label. | Slack always shows times, and ES 1.8.9 shows times. | Revised 2026-10-28 (was: hidden by default). [CP2] |
+| D19 | Every name row shows its time (12 pt `metaText`, tabular figures). Continuation rows show theirs in the 10.5 pt gutter on hover and keyboard focus. The full date and time are in the time's tooltip and the accessibility label. | Slack always shows times, and ES 1.8.9 shows times. | Revised 2026-10-28 (was: hidden by default). [CP2] |
 | D20 | Every message has Slack's hover bar [C51 Hover bar]: one 40 pt glass bar with 6 pt corners and a 1 pt hairline edge at the row's top trailing corner, 18 pt above the row top, holding the three most recent emoji from `m.recent_emoji` (Slack's ✅ 👀 🙌 while there are fewer), Add Reaction, Reply in Thread, Forward, Reply and More. Actions Fabric does not offer in the room are absent, not disabled (owner decision 15). The same actions are in the row's context menu, the message menu and its VoiceOver custom actions, and keyboard focus shows the bar. | Slack's hover bar; principle 8 holds through the other paths. | Revised 2026-10-28 (was: no hover bar). |
 | D21 | Retired: no Fabric-drawn tapback glyphs. A reaction shows as the emoji or pack image itself in a 24 pt pill [C49 Reaction pills]. | Slack's reactions are emoji. | Retired 2026-10-28. |
 | D22 | Display names are never coloured per person. Two people with the same name are told apart by the server part of the user ID as a grey suffix. | Colour cannot carry identity for colour-blind users; Slack's names are ink too. | Stands. |
@@ -4337,8 +4337,8 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
 - Times. The name-row time is always shown. A continuation row shows its
   time in the gutter, 10.5 pt `metaText` tabular, right-aligned to the
   avatar column's trailing edge and baseline-aligned with its first line,
-  while the row is hovered or keyboard-selected; View > Show Times shows
-  every gutter time. Every time's tooltip is the full date and time
+  while the row is hovered or keyboard-selected (no menu item shows every
+  gutter time yet, 3.29.1). Every time's tooltip is the full date and time
   ("Wednesday, October 28, 2026 at 9:44:12 AM"), and for a message
   decrypted with keys from a history bundle it adds " · Shared with you by
   Alice" (EI 1.30, [C46]'s shared-history line).
@@ -9763,7 +9763,7 @@ owner:
 
 - A run groups one sender's messages sent less than 300 s apart (`TranscriptRules.runInterval`), not 60 s (D46), and
   every run in every conversation, one-to-one included, shows its avatar and name (D30, revised).
-- Every run's name row shows its time; continuation rows show theirs in the gutter on hover or with View > Show Times
+- Every run's name row shows its time; continuation rows show theirs in the gutter on hover
   (D19, revised).
 - Day dividers sit only at day boundaries. The line after a 15-minute lull and the line above every system event are
   gone (D18, revised; `TranscriptRules.lullInterval` is retired). The pill opens Jump to Date's presets (D51).
@@ -9812,7 +9812,7 @@ Top of history:
 Rows and runs:
 
 - Every message is a [C40] row: first of its run (avatar, name row with the time, reply context and badge slot) or a
-  continuation (body only, its time in the gutter on hover, on keyboard selection and with View > Show Times). Runs
+  continuation (body only, its time in the gutter on hover and on keyboard selection). Runs
   follow [C40]: consecutive messages from one sender less than `TranscriptRules.runInterval` (300 s) apart on one
   local day, broken by another sender, a date divider, the New line, a system row, a local notice, a rich reply and a
   pinned message. This surface adds one break: a message whose authenticity draws a shield (3.8.3) starts a run, so
@@ -18472,7 +18472,7 @@ Groups are separated by "|". A key follows its item. "(system)" marks items AppK
 | File | New Message ⌘N, New Group or Room… ⇧⌘N, Create Space… \| Browse Public Rooms… ⌘J \| Close Window ⌘W |
 | Edit | Undo ⌘Z, Redo ⇧⌘Z \| Cut ⌘X, Copy ⌘C, Paste ⌘V, Paste and Match Style ⌥⇧⌘V, Paste as Formatted Markdown, Delete, Select All ⌘A \| Find › (Search ⌘F, Find in Conversation ⌥⌘F, Find Next ⌘G, Find Previous ⇧⌘G, Use Selection for Find with no key [D16]) \| Spelling and Grammar ›, Substitutions ›, Speech › \| AutoFill, Start Dictation…, Emoji & Symbols ⌃⌘Space (system) |
 | Format | Bold ⌘B, Italic ⌘I, Underline ⌘U, Strikethrough ⇧⌘X \| Add Link… ⌘K \| Bulleted List, Numbered List \| Quote \| Inline Code ⌥⌘K, Code Block |
-| View | Show Sidebar ⌃⌘S, Show Details ⌥⌘I \| Home ⌃⌘1, the first five spaces ⌃⌘2 to ⌃⌘6, Unread ⌃⌘7, Direct Messages ⌃⌘8, Mentions ⌃⌘9, Go to Space… \| Account › (with two or more accounts) \| Show Times, Show Joins and Leaves \| Bigger ⌘+, Smaller ⌘−, Actual Size \| Enter Full Screen ⌃⌘F (system) |
+| View | Show Sidebar ⌃⌘S, Show Details ⌥⌘I \| Home ⌃⌘1, the first five spaces ⌃⌘2 to ⌃⌘6, Unread ⌃⌘7, Direct Messages ⌃⌘8, Mentions ⌃⌘9, Go to Space… \| Account › (with two or more accounts) \| Threads \| Show Joins and Leaves \| Bigger ⌘+, Smaller ⌘−, Actual Size \| Enter Full Screen ⌃⌘F (system) |
 | Conversation | Reply ⌘R, Reply in Thread ⇧⌘R, Add Reaction… ⌘T, Edit Last Message ⌘E \| Add to Favourites, Mark as Read or Unread ⇧⌘U, Hide Alerts ⌥⌘M \| Move to Low Priority, Tags › \| Copy Link to Conversation \| Start Video Call, Start Voice Call, Share My Screen… \| Next Conversation ⌃Tab, Previous Conversation ⌃⇧Tab, Next Unread ⌥⇧↓, Previous Unread ⌥⇧↑, Go to Favourite › \| Jump to Latest ⌘↓, Jump to First Unread ⇧PageUp, Jump to Date… ⇧⌘T \| Back ⌘[, Forward ⌘] \| Verify Ava Chen… \| Leave Conversation…, or over a held conversation Forget Conversation… or Remove from List… |
 | Window | Minimize ⌘M, Zoom \| the window-tiling items (system) \| Fabric ⌘0, Call Window \| Bring All to Front |
 | Help | the Help search field (system) \| Fabric Help, Keyboard Shortcuts ⌘/ \| Export Logs…, Report a Problem… \| Contact Server Support… |
@@ -18558,8 +18558,10 @@ Changed from revision 2, each for the reason given:
 - View's other items: Home, the five space items (each titled with the space's name, the first five tiles in rail
   order; fewer spaces give fewer items), Unread (a checkmark item), Direct Messages, Mentions and Go to Space… are
   [S5]'s (3.5.9). They are disabled while the account is locked [S20]; Go to Space… is disabled while the account has
-  no space. There is no Use Compact Rows: the list has no density setting (D5). Show Times shows every continuation
-  time (D19, [C40]); Show
+  no space. There is no Use Compact Rows: the list has no density setting (D5). There is no Show Times until
+  something shows every continuation time (D19, [C40]): an item disabled for want of a responder is a control that does
+  nothing, which Fabric never shows (the owner's rule; `MenuReachabilityTests` keeps no list of owed items). Threads
+  chooses the shown conversation's Threads tab (3.7.3), disabled where the header shows no Threads tab. Show
   Joins and Leaves is the shown conversation's switch from its details ([S13], 3.8.2), disabled with no conversation
   shown. Bigger, Smaller and Actual Size step `TranscriptScale` (2.1), each disabled at its end. Check:
   `viewMenuKeysChooseViewsScopesAndFilters` (3.5); `largestTextStepNeverClips` (3.0).

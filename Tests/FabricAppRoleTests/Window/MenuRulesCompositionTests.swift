@@ -467,10 +467,11 @@ struct MenuRulesCompositionTests {
     }
 
     /// Why `entry` may be shown disabled in a joined conversation with its rows read: one of 3.29's temporary states, or
-    /// a responder another package owes (3.29.10); nil when no such reason holds.
+    /// one of the two controls open until their branches land (`MenuReachabilityTests.openUntilTheirBranchesLand`); nil
+    /// when no such reason holds.
     static func temporaryReason(of entry: MenuSweep.Entry) -> String? {
-        if let owed = MenuReachabilityTests.owedResponders[entry.item.title] {
-            return owed
+        if let open = MenuReachabilityTests.openUntilTheirBranchesLand[entry.item.title] {
+            return open
         }
         return temporaryReason(ofTitle: entry.item.title)
     }

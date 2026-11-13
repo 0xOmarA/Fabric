@@ -203,6 +203,8 @@ package final class MenuCommandResponder: NSObject, FabricMenuActions, NSMenuIte
     @objc package func showUnread(_ sender: Any?) { run(.showUnread, sender) }
     /// View › Threads.
     @objc package func showThreads(_ sender: Any?) { run(.showThreads, sender) }
+    /// View › Mentions, the rail's Mentions tab and the Dock menu's Mentions.
+    @objc package func showMentions(_ sender: Any?) { run(.showMentions, sender) }
     /// View › Show Joins and Leaves.
     @objc package func toggleJoinsAndLeaves(_ sender: Any?) { run(.toggleJoinsAndLeaves, sender) }
     /// Conversation › Edit Last Message.

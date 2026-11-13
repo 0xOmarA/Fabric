@@ -160,7 +160,7 @@ struct MainMenuTests {
         for (builtMenu, expected) in zip(built, Self.table) {
             #expect(builtMenu.items == expected.items, "the \(expected.menu) menu")
         }
-        #expect(Set(actions) == Set(FabricMenuAction.allCases).subtracting([.toggleUserTag, .newTag]))
+        #expect(Set(actions) == Set(FabricMenuAction.allCases).subtracting([.toggleUserTag, .newTag, .toggleShowTimes]))
         #expect(slots.count == Set(slots).count, "\(slots)")
         #expect(untraced == [])
         #expect(enabledStubs.map(\.title) == [])
