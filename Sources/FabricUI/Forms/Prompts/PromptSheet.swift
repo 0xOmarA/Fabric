@@ -38,6 +38,8 @@ package final class PromptSheet: FormSheetController {
     package private(set) var field: FormTextBox?
     /// Forward…'s conversation menu.
     package private(set) var chooser: NSPopUpButton?
+    /// The question's own control under its detail (Jump to Date…'s calendar).
+    package private(set) var control: NSView?
     /// The labelled fields of a question that asks for several values (Add Link's Text and Link), top to bottom.
     package private(set) var fields: [FormTextBox] = []
     /// The line under the fields that says why the values can't be used, hidden until it has something to say.
@@ -82,6 +84,14 @@ package final class PromptSheet: FormSheetController {
         kind = .chooser(question)
         super.init()
         self.chooser = chooser
+        onCancel = { [weak self] in self?.onEnd(.cancel) }
+    }
+
+    /// A sheet asking `question` with `control` under its detail (Jump to Date…'s calendar).
+    package init(question: PromptQuestion, control: NSView) {
+        kind = .control(question)
+        super.init()
+        self.control = control
         onCancel = { [weak self] in self?.onEnd(.cancel) }
     }
 
@@ -173,6 +183,11 @@ package final class PromptSheet: FormSheetController {
             } else {
                 buttons = [button]
             }
+        case .control(let question):
+            title = question.title
+            closeLabel = question.cancel
+            body = detail(question.detail) + [control].compactMap { $0 }
+            footer(question)
         case .message(let message, let ok):
             title = message
             closeLabel = ok
@@ -337,6 +352,8 @@ private enum PromptSheetKind {
     case fields(PromptQuestion, labels: [String], focused: Int)
     /// A question with a menu of choices under it.
     case chooser(PromptQuestion)
+    /// A question with its own control under it.
+    case control(PromptQuestion)
     /// A message with one OK.
     case message(String, String)
     /// An alert: its title, its sentence, OK and the optional button before it.

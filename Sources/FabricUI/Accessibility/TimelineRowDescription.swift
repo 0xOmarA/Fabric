@@ -277,6 +277,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     case delete
     /// Show the event's source.
     case viewSource
+    /// Report another person's event to the server's administrators (`POST /rooms/{roomId}/report/{eventId}`).
+    case report
     /// Load the history a gap row stands for.
     case loadMissing
     /// Send an unsent message again (Try Again, DESIGN 3.12.3).
@@ -318,6 +320,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .unpin: L10n.actionsMenuUnpin()
         case .delete: L10n.actionDelete()
         case .viewSource: L10n.actionViewSource()
+        case .report: L10n.messageMenuReport()
         case .loadMissing: L10n.timelineGapLoad()
         case .tryAgain: L10n.timelineFixTryAgain()
         case .sendAsFile: L10n.timelineFixSendAsFile()
@@ -363,7 +366,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
                 case .account(let taken): capabilities.availability(of: taken, in: room.encryption) != .needsFullAccount
                 case .local: true
                 }
-            return account && room.allows(action)
+            let roomAllows = action == .delete ? room.allowsDeletion(ofOwn: TimelineRowHeader.header(of: item.content)?.authorship == .own) : room.allows(action)
+            return account && roomAllows
         }
     }
 
@@ -385,6 +389,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .replyInThread: .account(.replyInThread)
         case .edit: .account(.edit)
         case .delete: .account(.redact)
+        case .report: .account(.report)
         case .copy, .copyLink, .viewSource, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway,
             .deleteUnsent, .showMessage, .openEncryptionSettings, .saveToFile, .cancelUpload:
             .local
@@ -402,14 +407,17 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         switch item.content {
         case .message(let message):
             let own: [TimelineRowAction] = message.header.authorship == .own ? [.edit] : []
-            let deletion: [TimelineRowAction] = message.header.authorship == .own ? [.delete] : []
-            return [.reply, .react, .replyInThread] + own + [.copy, .copyLink, .forward, pinning(message.header)] + deletion + [.viewSource]
+            // Delete on anyone's message, which the room's rules then decide: an own one by the account's right to redact,
+            // another person's only where the account's power reaches the room's `redact` level (a moderator's removal).
+            let deletion: [TimelineRowAction] = [.delete]
+            let report: [TimelineRowAction] = message.header.authorship == .own ? [] : [.report]
+            return [.reply, .react, .replyInThread] + own + [.copy, .copyLink, .forward, pinning(message.header)] + deletion + [.viewSource] + report
         case .media, .location, .poll:
             let header = TimelineRowHeader.header(of: item.content)
             let own = header?.authorship == .own
             let pin = header.map { [pinning($0)] } ?? []
             let save: [TimelineRowAction] = if case .media(let media) = item.content, media.kind != .sticker { [.saveToFile] } else { [] }
-            return [.reply, .react, .replyInThread, .copyLink] + save + pin + (own ? [.delete] : []) + [.viewSource]
+            return [.reply, .react, .replyInThread, .copyLink] + save + pin + [.delete] + [.viewSource] + (own ? [] : [.report])
         case .call:
             return [.copyLink, .viewSource]
         case .undecryptable(_, let reason):
@@ -499,10 +507,19 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
             !Self.refuses(capabilities, "m.room.message")
         case (.react, .read(let capabilities)): !Self.refuses(capabilities, "m.reaction")
         case (.reply, .notRead), (.react, .notRead), (.replyInThread, .notRead), (.edit, .notRead), (.copy, _), (.copyLink, _), (.forward, _),
-            (.viewSource, _), (.loadMissing, _), (.tryAgain, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
+            (.viewSource, _), (.report, _), (.loadMissing, _), (.tryAgain, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
             (.sendAnyway, _), (.deleteUnsent, _), (.showMessage, _), (.openEncryptionSettings, _), (.saveToFile, _), (.cancelUpload, _):
             true
         }
+    }
+
+    /// Whether the room's rules allow Delete on an event, the account's own (`own`) or another person's: a known answer
+    /// only, as for `allows(.delete)`; another person's needs the room's `redact` level (`redaction.yaml`).
+    package func allowsDeletion(ofOwn own: Bool) -> Bool {
+        guard case .read(let capabilities) = self else {
+            return false
+        }
+        return capabilities.redact(own ? .own : .others) == .allowed
     }
 
     /// Whether `capabilities` refuse sending an event of the plaintext type `type`: a denial, never an unknown answer.

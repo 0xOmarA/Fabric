@@ -838,7 +838,33 @@ package final class AccountSession {
                     }
                     self.askAgainShown = popover
                     self.showAsk(popover, anchor)
+                },
+                goToNewRoom: { [weak self] in
+                    self?.goToSuccessor(of: room, inform: inform)
                 }))
+    }
+
+    /// Go to New Room on the replaced `room`: the successor at once when the account is in it, otherwise joined through
+    /// the tombstone sender's server first, then shown (`RoomUpgradeNavigation.goToSuccessor`); a refused join is said.
+    private func goToSuccessor(of room: RoomId, inform: @escaping @MainActor (String) -> Void) {
+        let upgrades = surface.upgrades
+        let access = capabilities.current.tokenAccess
+        standingTasks.spawn { [weak self] in
+            let navigation = await upgrades.goToSuccessor(from: room, access: access)
+            guard let self, self.shownRoom == room else {
+                return
+            }
+            switch navigation {
+            case .open(.successor(let successor)), .joined(.successor(let successor)):
+                self.open(successor, origin: .keyboard)
+            case .refused(let refusal):
+                inform(GuestCopy.joinRefusal(refusal))
+            case .notRecorded:
+                inform(RoomAdminCopy.failure(.storage))
+            case .open, .joined, .stoppedWaiting, .noLink:
+                break
+            }
+        }
     }
 
     /// Returns once every Accept and Decline the standing bar started has ended, the ones started meanwhile included:
@@ -876,7 +902,22 @@ package final class AccountSession {
         guard case .room(let room, _, let composer) = shown, room == model.room, services.pane.composer === composer else {
             return
         }
-        services.pane.showStanding(RoomStandingBar.content(of: standing))
+        guard case .replaced = standing else {
+            services.pane.showStanding(RoomStandingBar.content(of: standing))
+            return
+        }
+        // Go to New Room only where it can work (`RoomUpgradeNavigation.offer`, its one gate): the new room is joined, or
+        // the account may join it; otherwise the line says why, with no button.
+        services.pane.showStanding(RoomStandingBar.replacedContent(offering: nil))
+        let upgrades = surface.upgrades
+        let access = capabilities.current.tokenAccess
+        standingTasks.spawn { [weak self, weak model] in
+            let offer = await upgrades.offer(for: room, access: access)
+            guard let self, let model, self.standing === model, case .replaced = model.standing, self.shownRoom == room else {
+                return
+            }
+            self.services.pane.showStanding(RoomStandingBar.replacedContent(offering: offer))
+        }
     }
 
     /// Reads who a call in `room` would go to, for the Room menu's call commands, while the room is shown.

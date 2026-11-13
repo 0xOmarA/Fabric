@@ -1,0 +1,400 @@
+internal import AppKit
+internal import FabricAccount
+internal import FabricCore
+internal import FabricProtocol
+internal import FabricStore
+internal import FabricStrings
+internal import FabricSync
+internal import FabricUI
+internal import os
+
+/// Room Settings' Permissions, Roles and Addresses cards (the spec's `m.room.power_levels` and `m.room.canonical_alias`),
+/// drawn as the tab's other cards are, under them. Matrix's numeric power levels read as Slack-style roles: a level at the
+/// room's default is Everyone or Member, 50 is Moderator, 100 is Admin, anything else Custom with its number. Permissions
+/// says who may do each action; Roles lists the people with a role; Addresses shows the published address and the
+/// alternatives. Every Edit, Change, Remove and Add is offered only where the room's rules let the account make that
+/// change (`RoomPermissions.setting(_:to:)`, the `m.room.canonical_alias` level), and the values stay readable to anyone.
+/// Each change is queued through `RoomSettingsAdmin`, and the cards are read again once the server took it.
+extension MainWindowController {
+    /// Reads the room's permissions and addresses and shows their cards under `tab`'s.
+    func loadRoomAdmin(into tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
+        let admin = session.surface.admin.roomSettings
+        let upgrader = session.surface.admin.upgrader
+        session.ui.spawn { [weak self, weak tab, weak session] _ in
+            let permissions = await admin.permissions(of: room)
+            let addresses = await admin.addresses(of: room)
+            let plan = await upgrader.plan(of: room)
+            guard let self, let tab, let session, self.session === session, self.details.room == room else {
+                return
+            }
+            let actions = RoomAdminActions()
+            var cards: [NSView] = []
+            if case .read(.known(let permissions)) = permissions {
+                cards += self.permissionCards(permissions, actions: actions, tab: tab, room: room, session: session)
+            }
+            if case .read(.known(let addresses)) = addresses {
+                cards.append(self.addressCard(addresses, actions: actions, tab: tab, room: room, session: session))
+            }
+            if let upgrade = self.upgradeCard(of: room, plan: plan, actions: actions, session: session) {
+                cards.append(upgrade)
+            }
+            tab.adminActions = actions
+            tab.appendix = cards
+        }
+    }
+
+    // MARK: Permissions and roles
+
+    /// The Permissions card and the Roles card of `permissions`.
+    private func permissionCards(
+        _ permissions: RoomPermissions, actions: RoomAdminActions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession
+    ) -> [NSView] {
+        let levels = permissions.facts.levels
+        var rows: [SettingsRow] = []
+        var handlers: [@MainActor () -> Void] = []
+        for line in RoomAdminWords.permissionLines(of: levels) {
+            let choices = RoomAdminWords.permissionChoices(levels: levels).filter { Self.allows(permissions, line.target, $0.level) }
+            let editable = !choices.isEmpty && Self.allows(permissions, line.target, line.level)
+            rows.append(
+                .label(
+                    label: line.title, value: RoomAdminWords.permission(line.level, levels: levels), placeholder: false, line: nil, glyph: nil,
+                    link: editable ? (FormsCopy.edit, #selector(RoomAdminActions.fire(_:))) : nil, monospaced: false))
+            if editable {
+                handlers.append { [weak self] in
+                    self?.askLevel(
+                        of: line.target, title: line.title, detail: L10n.roomAdminPermissionDetail(), choices: choices, current: line.level, tab: tab, room: room,
+                        session: session)
+                }
+            }
+        }
+        let permissionsCard = adminCard(L10n.roomAdminPermissionsTitle(), rows: rows, handlers: handlers, actions: actions)
+        var roleRows: [SettingsRow] = []
+        var roleHandlers: [@MainActor () -> Void] = []
+        // A version 12 room's creators stand above every level and are never in the list: they show first, as admins no
+        // one can change.
+        for user in permissions.elevatedCreators.users {
+            let name = memberName(of: user)
+            roleRows.append(
+                .label(
+                    label: name, value: L10n.roomAdminRoleAdmin(), placeholder: false, line: name == user.rawValue ? nil : user.rawValue, glyph: nil,
+                    link: nil, monospaced: false))
+        }
+        let people = permissions.explicitUsers.filter { $0.value > levels.usersDefault }.sorted { ($0.value, $1.key.rawValue) > ($1.value, $0.key.rawValue) }
+        for (user, level) in people {
+            let name = memberName(of: user)
+            let choices = RoomAdminWords.roleChoices(levels: levels).filter { Self.allows(permissions, .user(user), $0.level) }
+            let editable = user != session.surface.account.userId && !choices.isEmpty && Self.allows(permissions, .user(user), level)
+            roleRows.append(
+                .label(
+                    label: name, value: RoomAdminWords.role(level, levels: levels), placeholder: false, line: name == user.rawValue ? nil : user.rawValue,
+                    glyph: nil, link: editable ? (L10n.roomAdminChangeRole(), #selector(RoomAdminActions.fire(_:))) : nil, monospaced: false))
+            if editable {
+                roleHandlers.append { [weak self] in
+                    self?.askLevel(
+                        of: .user(user), title: L10n.roomAdminChangeRoleQuestion(name: UserText(name)), detail: L10n.roomAdminRoleDetail(), choices: choices,
+                        current: level, tab: tab, room: room, session: session)
+                }
+            }
+        }
+        // Whether the account may give a role to someone without one: judged on a person the levels do not name.
+        let newcomer = try? UserId("@someone:example.org")
+        let grantable = newcomer.map { person in
+            RoomAdminWords.roleChoices(levels: levels).contains { $0.level > levels.usersDefault && Self.allows(permissions, .user(person), $0.level) }
+        } ?? false
+        if grantable {
+            roleRows.append(.action(symbol: .personBadgePlus, title: L10n.roomAdminAddRole(), action: #selector(RoomAdminActions.fire(_:))))
+            roleHandlers.append { [weak self] in
+                self?.askNewRole(levels: levels, permissions: permissions, tab: tab, room: room, session: session)
+            }
+        }
+        guard !roleRows.isEmpty else {
+            return [permissionsCard]
+        }
+        return [permissionsCard, adminCard(L10n.roomAdminRolesTitle(), rows: roleRows, handlers: roleHandlers, actions: actions)]
+    }
+
+    /// Whether `permissions` let the account set `target` to `level`.
+    private static func allows(_ permissions: RoomPermissions, _ target: PermissionTarget, _ level: Int64) -> Bool {
+        guard let level = try? PowerLevel(level), case .edit = permissions.setting(target, to: level) else {
+            return false
+        }
+        return true
+    }
+
+    /// Asks which of `choices` `target` takes, then sets it.
+    private func askLevel(
+        of target: PermissionTarget, title: String, detail: String, choices: [RoomAdminChoice], current: Int64, tab: RoomSettingsTabController,
+        room: RoomId, session: AccountSession
+    ) {
+        let question = Confirmation(message: title, detail: detail, confirmTitle: FormsCopy.saveChanges)
+        session.ui.chooseOption(question, options: choices.map(\.title), selected: choices.firstIndex { $0.level == current }, on: window) {
+            [weak self] answer in
+            guard case .chosen(let index) = answer, choices.indices.contains(index), choices[index].level != current, let self else {
+                return
+            }
+            self.setLevel(of: target, to: choices[index].level, tab: tab, room: room, session: session)
+        }
+    }
+
+    /// Asks for the person to give a role, then for the role.
+    private func askNewRole(levels: RoomPowerLevels, permissions: RoomPermissions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
+        let question = Confirmation(message: L10n.roomAdminAddRoleQuestion(), detail: L10n.roomAdminAddRoleDetail(), confirmTitle: L10n.roomAdminNext())
+        session.ui.askForText(question, placeholder: L10n.roomAdminPersonPlaceholder(), initial: "", on: window) { [weak self] answer in
+            guard case .confirmed(let text) = answer, let self else {
+                return
+            }
+            guard let user = try? UserId(text) else {
+                session.ui.inform(L10n.roomAdminNotAPerson(), on: self.window)
+                return
+            }
+            let choices = RoomAdminWords.roleChoices(levels: levels).filter { $0.level > levels.usersDefault && Self.allows(permissions, .user(user), $0.level) }
+            self.askLevel(
+                of: .user(user), title: L10n.roomAdminChangeRoleQuestion(name: UserText(self.memberName(of: user))), detail: L10n.roomAdminRoleDetail(),
+                choices: choices, current: permissions.explicitUsers[user] ?? levels.usersDefault, tab: tab, room: room, session: session)
+        }
+    }
+
+    /// Queues the level change and reads the cards again once the server took it.
+    private func setLevel(of target: PermissionTarget, to level: Int64, tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
+        guard let level = try? PowerLevel(level) else {
+            return
+        }
+        let admin = session.surface.admin.roomSettings
+        settle(tab: tab, room: room, session: session) {
+            await admin.setLevel(target, to: level, in: room)
+        }
+    }
+
+    // MARK: Addresses
+
+    /// The Addresses card: the published address, then each alternative, then Add.
+    private func addressCard(
+        _ addresses: RoomAddresses, actions: RoomAdminActions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession
+    ) -> NSView {
+        let editable = (try? EventType("m.room.canonical_alias")).map { details.facts?.capabilities.sendState($0, stateKey: "") == .allowed } ?? false
+        var rows: [SettingsRow] = [
+            .label(
+                label: L10n.roomAdminPublishedAddress(), value: addresses.main?.rawValue ?? L10n.roomAdminNoAddress(), placeholder: addresses.main == nil,
+                line: L10n.roomAdminPublishedAddressLine(), glyph: nil, link: editable ? (FormsCopy.edit, #selector(RoomAdminActions.fire(_:))) : nil,
+                monospaced: false)
+        ]
+        var handlers: [@MainActor () -> Void] = []
+        if editable {
+            handlers.append { [weak self] in
+                self?.askAddress(main: true, current: addresses.main?.rawValue ?? "", addresses: addresses, tab: tab, room: room, session: session)
+            }
+        }
+        for alias in addresses.alternatives {
+            rows.append(
+                .label(
+                    label: L10n.roomAdminAlternativeAddress(), value: alias.rawValue, placeholder: false, line: nil, glyph: nil,
+                    link: editable ? (L10n.roomAdminRemove(), #selector(RoomAdminActions.fire(_:))) : nil, monospaced: false))
+            if editable {
+                handlers.append { [weak self] in
+                    self?.confirmRemoval(of: alias, tab: tab, room: room, session: session)
+                }
+            }
+        }
+        if editable {
+            rows.append(.action(symbol: .plus, title: L10n.roomAdminAddAlternative(), action: #selector(RoomAdminActions.fire(_:))))
+            handlers.append { [weak self] in
+                self?.askAddress(main: false, current: "", addresses: addresses, tab: tab, room: room, session: session)
+            }
+        }
+        return adminCard(L10n.roomAdminAddressesTitle(), rows: rows, handlers: handlers, actions: actions)
+    }
+
+    /// Asks for an address, then publishes it in the directory when the room does not have it yet and makes it the main
+    /// address (`main`) or an alternative.
+    private func askAddress(main: Bool, current: String, addresses: RoomAddresses, tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
+        let question = Confirmation(
+            message: main ? L10n.roomAdminPublishedAddress() : L10n.roomAdminAddAlternativeQuestion(), detail: L10n.roomAdminAddressDetail(),
+            confirmTitle: FormsCopy.saveChanges)
+        session.ui.askForText(question, placeholder: L10n.roomAdminAddressPlaceholder(), initial: current, on: window) { [weak self] answer in
+            guard case .confirmed(let text) = answer, let self, text != current else {
+                return
+            }
+            guard let alias = try? RoomAlias(text) else {
+                session.ui.inform(L10n.roomAdminNotAnAddress(), on: self.window)
+                return
+            }
+            let admin = session.surface.admin.roomSettings
+            let known = addresses.main == alias || addresses.alternatives.contains(alias)
+            self.settle(tab: tab, room: room, session: session) {
+                if !known {
+                    guard case .queued(let change) = await admin.publish(alias, in: room) else {
+                        return .failed(.storage)
+                    }
+                    guard case .accepted = await admin.follow(change) else {
+                        return .failed(.storage)
+                    }
+                }
+                return await admin.editAddresses(main ? .setMain(alias) : .addAlternative(alias), in: room)
+            }
+        }
+    }
+
+    /// Asks before removing `alias` from the room's alternatives.
+    private func confirmRemoval(of alias: RoomAlias, tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
+        let question = Confirmation(
+            message: L10n.roomAdminRemoveAddressQuestion(address: alias.rawValue), detail: L10n.roomAdminRemoveAddressDetail(),
+            confirmTitle: L10n.roomAdminRemove(), destructive: true)
+        session.ui.confirm(question, on: window) { [weak self] answer in
+            guard case .confirmed = answer, let self else {
+                return
+            }
+            let admin = session.surface.admin.roomSettings
+            self.settle(tab: tab, room: room, session: session) {
+                await admin.editAddresses(.removeAlternative(alias), in: room)
+            }
+        }
+    }
+
+    // MARK: Common
+
+    /// Runs `change`, follows it to the server's answer, says a refusal or failure, and reads the cards again.
+    private func settle(tab: RoomSettingsTabController, room: RoomId, session: AccountSession, _ change: @escaping @MainActor () async -> AdminEditOutcome) {
+        let admin = session.surface.admin.roomSettings
+        session.ui.spawn { [weak self, weak tab, weak session] ui in
+            let outcome = await change()
+            let end: CommandEnd
+            switch outcome {
+            case .queued(let queued): end = await admin.follow(queued)
+            case .refused: end = .failed(.storage)
+            case .failed(let failure): end = .failed(failure)
+            }
+            guard let self, let tab, let session else {
+                return
+            }
+            switch (outcome, end) {
+            case (.refused, _): ui.inform(L10n.roomAdminRefused(), on: self.window)
+            case (_, .failed(let failure)): ui.inform(RoomAdminCopy.failure(failure), on: self.window)
+            case (_, .accepted), (_, .withdrawn), (_, .stoppedWaiting): break
+            }
+            self.loadRoomAdmin(into: tab, room: room, session: session)
+        }
+    }
+
+    /// A card titled `title` of `rows`, each Edit, Change, Remove or Add of it running the next of `handlers` in order.
+    func adminCard(_ title: String, rows: [SettingsRow], handlers: [@MainActor () -> Void], actions: RoomAdminActions) -> NSView {
+        let card = SettingsCardView(rows: rows, target: actions, readOnly: false)
+        card.setAccessibilityLabel(title)
+        let heading = FormKit.label(title, font: FabricFont.font(size: 15, weight: .bold, design: .standard), ink: .bodyText)
+        let buttons = Self.buttons(in: card).filter { $0.action == #selector(RoomAdminActions.fire(_:)) }
+        for (button, handler) in zip(buttons, handlers) {
+            button.tag = actions.add(handler)
+        }
+        let column = FormKit.column([heading, card], spacing: 8)
+        FormKit.fillWidth(column)
+        card.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+        return column
+    }
+
+    /// Every button under `view`, depth first in subview order: the order of the card's rows.
+    private static func buttons(in view: NSView) -> [NSButton] {
+        view.subviews.flatMap { child in [child as? NSButton].compactMap(\.self) + buttons(in: child) }
+    }
+
+    /// The name the open details give `user`, else the ID.
+    private func memberName(of user: UserId) -> String {
+        details.feed?.shown?.groups.flatMap(\.members).first { $0.id == user }?.name ?? user.rawValue
+    }
+}
+
+/// The target of the admin cards' buttons: each button's tag names its handler.
+@MainActor
+final class RoomAdminActions: NSObject {
+    /// The handlers, by tag.
+    private var handlers: [@MainActor () -> Void] = []
+
+    /// Keeps `handler`; returns its tag.
+    func add(_ handler: @escaping @MainActor () -> Void) -> Int {
+        handlers.append(handler)
+        return handlers.count - 1
+    }
+
+    /// A button of the cards was pressed.
+    @objc func fire(_ sender: NSButton) {
+        guard handlers.indices.contains(sender.tag) else {
+            return
+        }
+        handlers[sender.tag]()
+    }
+}
+
+/// One choice of a level, by its words.
+struct RoomAdminChoice {
+    /// What the menu says.
+    let title: String
+    /// The level.
+    let level: Int64
+}
+
+/// One action of the Permissions card.
+struct RoomAdminPermissionLine {
+    /// What the action is.
+    let title: String
+    /// What it sets.
+    let target: PermissionTarget
+    /// Its level now.
+    let level: Int64
+}
+
+/// The words of levels, as Slack-style roles.
+enum RoomAdminWords {
+    /// The actions the Permissions card lists, with their levels in `levels`.
+    static func permissionLines(of levels: RoomPowerLevels) -> [RoomAdminPermissionLine] {
+        var lines: [RoomAdminPermissionLine] = [
+            RoomAdminPermissionLine(title: L10n.roomAdminSendMessages(), target: .action(.scalar(.eventsDefault)), level: levels.eventsDefault),
+            RoomAdminPermissionLine(title: L10n.roomAdminInvite(), target: .action(.scalar(.invite)), level: levels.invite),
+            RoomAdminPermissionLine(title: L10n.roomAdminRemovePeople(), target: .action(.scalar(.kick)), level: levels.kick),
+            RoomAdminPermissionLine(title: L10n.roomAdminBanPeople(), target: .action(.scalar(.ban)), level: levels.ban),
+            RoomAdminPermissionLine(title: L10n.roomAdminDeleteOthers(), target: .action(.scalar(.redact)), level: levels.redact),
+            RoomAdminPermissionLine(title: L10n.roomAdminChangeSettings(), target: .action(.scalar(.stateDefault)), level: levels.stateDefault),
+            RoomAdminPermissionLine(title: L10n.roomAdminNotifyEveryone(), target: .action(.roomNotification), level: levels.notifications["room"] ?? 50),
+        ]
+        if let type = try? EventType("m.room.power_levels") {
+            lines.append(
+                RoomAdminPermissionLine(title: L10n.roomAdminChangePermissions(), target: .action(.event(type)), level: levels.events[type] ?? levels.stateDefault))
+        }
+        return lines
+    }
+
+    /// Everyone, Moderators and admins, Admins only.
+    static func permissionChoices(levels: RoomPowerLevels) -> [RoomAdminChoice] {
+        [
+            RoomAdminChoice(title: L10n.roomAdminEveryone(), level: levels.usersDefault),
+            RoomAdminChoice(title: L10n.roomAdminModeratorsAndAdmins(), level: 50),
+            RoomAdminChoice(title: L10n.roomAdminAdminsOnly(), level: 100),
+        ]
+    }
+
+    /// Admin, Moderator, Member.
+    static func roleChoices(levels: RoomPowerLevels) -> [RoomAdminChoice] {
+        [
+            RoomAdminChoice(title: L10n.roomAdminRoleAdmin(), level: 100),
+            RoomAdminChoice(title: L10n.roomAdminRoleModerator(), level: 50),
+            RoomAdminChoice(title: L10n.roomAdminRoleMember(), level: levels.usersDefault),
+        ]
+    }
+
+    /// Who an action at `level` is open to.
+    static func permission(_ level: Int64, levels: RoomPowerLevels) -> String {
+        switch level {
+        case ...levels.usersDefault: L10n.roomAdminEveryone()
+        case 50: L10n.roomAdminModeratorsAndAdmins()
+        case 100: L10n.roomAdminAdminsOnly()
+        default: L10n.roomAdminCustomLevel(level: Int(clamping: level))
+        }
+    }
+
+    /// The role of a person at `level`.
+    static func role(_ level: Int64, levels: RoomPowerLevels) -> String {
+        switch level {
+        case 100: L10n.roomAdminRoleAdmin()
+        case 50: L10n.roomAdminRoleModerator()
+        case ...levels.usersDefault: L10n.roomAdminRoleMember()
+        default: L10n.roomAdminCustomLevel(level: Int(clamping: level))
+        }
+    }
+}

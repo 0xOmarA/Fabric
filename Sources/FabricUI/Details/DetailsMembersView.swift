@@ -332,6 +332,9 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
             let cell = DetailsMemberCell(member: member) { [weak self] in
                 self?.command(.member(member.id))
             }
+            cell.answer = { [weak self] approve in
+                self?.command(approve ? .approveRequest(member.id) : .declineRequest(member.id))
+            }
             cell.isHovered = row == hoveredRow
             showPhoto(of: member, in: cell)
             return cell
@@ -530,6 +533,10 @@ final class DetailsMemberCell: NSView {
     }
     /// What the ⋯ does.
     private let openMenu: @MainActor () -> Void
+    /// Approve and Decline on a person asking to join, as the member's answers allow.
+    let requestButtons = DetailsRequestButtons()
+    /// What Approve (true) and Decline (false) do.
+    var answer: @MainActor (Bool) -> Void = { _ in }
 
     /// A row of `member` whose ⋯ calls `menu`.
     init(member: DetailsMember, menu: @escaping @MainActor () -> Void) {
@@ -539,7 +546,8 @@ final class DetailsMemberCell: NSView {
         avatar.show(member.avatar)
         more.target = self
         more.action = #selector(moreClicked(_:))
-        for view in [avatar, name, role, more] as [NSView] {
+        requestButtons.onAnswer = { [weak self] approve in self?.answer(approve) }
+        for view in [avatar, name, role, more, requestButtons] as [NSView] {
             addSubview(view)
         }
         setAccessibilityElement(true)
@@ -563,6 +571,7 @@ final class DetailsMemberCell: NSView {
     private func describe() {
         toolTip = member.detail
         role.stringValue = member.role ?? ""
+        requestButtons.show(member.answers, name: member.name)
         more.setVoiceOverLabel(L10n.detailsMemberMore(name: UserText(member.name)))
         more.toolTip = more.accessibilityLabel()
         setAccessibilityLabel(
@@ -652,6 +661,7 @@ final class DetailsMemberCell: NSView {
             more.frame = CGRect(x: trailing - moreSide, y: (bounds.height - moreSide) / 2, width: moreSide, height: moreSide)
             trailing = more.frame.minX - 10
         }
+        trailing = requestButtons.place(trailing: trailing, rowHeight: bounds.height)
         role.textColor = FabricColor.resolved(.metaText, in: appearance).color
         role.sizeToFit()
         role.isHidden = role.stringValue.isEmpty
