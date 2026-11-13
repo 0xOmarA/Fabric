@@ -282,6 +282,13 @@ extension ProfileContent {
             buttons: shown, cards: cards)
     }
 
+    /// This profile with `name` in place of its name.
+    package func with(name: String) -> ProfileContent {
+        ProfileContent(
+            context: context, photo: photo, name: name, userID: userID, isVerified: isVerified, presence: presence, status: status, localTime: localTime,
+            buttons: buttons, cards: cards)
+    }
+
     /// This profile with `photo` in place of its photo.
     package func with(photo: AvatarContent) -> ProfileContent {
         ProfileContent(

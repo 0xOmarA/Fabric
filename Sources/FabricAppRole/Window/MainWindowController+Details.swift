@@ -83,6 +83,8 @@ package final class WindowDetails {
     var timeZones: [UserId: SharedTimeZone] = [:]
     /// The minute tick that keeps a shown Local Time line current, while a profile shows one (3.13.13).
     var localTimeTick: ModelTasks?
+    /// Follows the person of the open panel or pushed person page: their name, photo and time zone changed on any device.
+    package internal(set) var personWatch: PersonProfileWatch?
     /// The photos delivered so far: the room's avatar crop and the people's full photos.
     var images: [DetailsPhotoKey: CGImage] = [:]
     /// The photos asked for.
@@ -585,6 +587,8 @@ extension MainWindowController {
         details.panelPresence = nil
         details.timeZones = [:]
         details.localTimeTick = nil
+        details.personWatch = nil
+        details.owner?.personActivated = nil
         details.room = nil
         details.account = nil
         details.panelPerson = nil
