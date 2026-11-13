@@ -1495,6 +1495,11 @@ final class TemporaryListings: Sendable {
         state.withLock { $0.append(folder.standardizedFileURL) }
     }
 
+    /// Every folder listed so far, in order.
+    var folders: [URL] {
+        state.withLock { $0 }
+    }
+
     /// How many listings named `folder`.
     func count(of folder: URL) -> Int {
         let wanted = folder.standardizedFileURL
