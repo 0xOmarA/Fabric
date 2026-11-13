@@ -1105,7 +1105,6 @@
 
 /* View menu item that shows the list of mentions. */
 "menuMentionsFilter" = "Mentions";
-
 /* View menu item that shows each message's time in the transcript. */
 "menuShowTimes" = "Show Times";
 
@@ -2549,6 +2548,9 @@
 /* The thread part of a message's label: how many replies its thread has. */
 /* @args count:int */
 "a11yThreadReplies" = "%1$d replies in thread";
+
+/* The thread part of a message's label when its thread has one reply. */
+"a11yThreadRepliesOne" = "1 reply in thread";
 
 /* The reply context in a rich reply's name row: who the original is from (DESIGN.md C52). */
 /* @args name:user */

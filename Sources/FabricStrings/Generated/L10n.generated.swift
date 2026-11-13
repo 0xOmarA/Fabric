@@ -2345,6 +2345,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The thread part of a message's label: how many replies its thread has.
     case a11yThreadReplies
 
+    /// The thread part of a message's label when its thread has one reply.
+    case a11yThreadRepliesOne
+
     /// The reply context in a rich reply's name row: who the original is from (DESIGN.md C52).
     case actionsRepliedTo
 
@@ -7090,6 +7093,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" replies in thread"),
+            ])
+        case .a11yThreadRepliesOne:
+            L10nTemplate(segments: [
+                .literal("1 reply in thread"),
             ])
         case .actionsRepliedTo:
             L10nTemplate(segments: [
@@ -15820,6 +15827,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func a11yThreadReplies(count: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(.a11yThreadReplies, arguments: [.integer(count)])
+    }
+
+    /// The thread part of a message's label when its thread has one reply.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yThreadRepliesOne(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yThreadRepliesOne, arguments: [])
     }
 
     /// The reply context in a rich reply's name row: who the original is from (DESIGN.md C52).
