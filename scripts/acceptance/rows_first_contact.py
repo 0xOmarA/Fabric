@@ -196,6 +196,7 @@ class Connections:
         self.t = t
         self.allowed = {f"127.0.0.1:{p}" for p in allowed_ports} | {f"[::1]:{p}" for p in allowed_ports}
         self.found: Dict[str, str] = {}
+        self.every_pid: Dict[int, str] = {}
         self.stage = "before"
         self.polls = 0
         self.running = True
@@ -213,6 +214,8 @@ class Connections:
         while self.running:
             if time.monotonic() - listed > 5:
                 pids, listed = self.pids(), time.monotonic()
+                for pid in pids:
+                    self.every_pid.setdefault(pid, os.path.basename(kit.executable(pid)))
             if pids:
                 out = kit.run(["/usr/sbin/lsof", "-a", "-n", "-P", "-p", ",".join(map(str, pids)), "-i", "-F", "pcPn"],
                               check=False, timeout=30).stdout
@@ -774,6 +777,43 @@ class Judge:
         return re.sub(r"/\$[^/]+", "/{event}", path)
 
 
+# MARK: The unified log
+
+
+ENDPOINT = re.compile(r"(?:https?://)?\b((?:\d{1,3}\.){3}\d{1,3}|\[[0-9a-f:]+\]|[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,})[:.](\d{2,5})\b"
+                      r"|https?://([a-z0-9.-]+)", re.I)
+
+
+def log_scan(t: Row, pids: List[int], proxy_port: int, words: List[str]) -> Tuple[List[str], List[str], int]:
+    """The unified log since the row began of `pids`: the network endpoints that libnetwork and CFNetwork name in it
+    other than the proxy (weak: macOS often writes a host as <private>), and which of `words` appear anywhere (by
+    length only; the words never go into evidence)."""
+    if not pids:
+        return [], [], 0
+    entries = t.log(" OR ".join(f"processID == {pid}" for pid in pids))
+    elsewhere: List[str] = []
+    leaked: List[str] = []
+    values = [w for w in words if w]
+    for entry in entries:
+        message = entry.get("eventMessage", "")
+        hit = next((w for w in values if w in message), None)
+        if hit:
+            leaked.append(f"pid {entry.get('processID')} {entry.get('subsystem', '')}/{entry.get('category', '')}: "
+                          f"a secret or text of {len(hit)} chars")
+        if str(entry.get("subsystem", "")).startswith(("com.apple.network", "com.apple.CFNetwork", "app.fabric")):
+            for match in ENDPOINT.finditer(message):
+                host = match.group(1) or match.group(3) or ""
+                port = match.group(2) or ""
+                if host in ("127.0.0.1", "localhost", "[::1]") and port in ("", str(proxy_port)):
+                    continue
+                if re.fullmatch(r"\d+\.\d+", f"{host}.{port}") or host.lower().endswith((".swift", ".framework", ".dylib")):
+                    continue
+                label = f"{host}:{port}" if port else host
+                if label not in elsewhere:
+                    elsewhere.append(label)
+    return elsewhere, leaked, len(entries)
+
+
 # MARK: Waiting for quiet
 
 
@@ -959,8 +999,14 @@ def a12_body(t: Row, server: kit.Server, proxy: Proxy, recorder: Recorder) -> No
     judge.stage(stage, "; ".join(results) + f"; idle {waited:.0f} s")
     d7.quit_app(t, app)
 
-    # Secrets and message texts in the unified log of the app's processes.
-    leaked = d7.leaks(t, a.secrets + a.texts)
+    # The unified log of every process of the row's bundle: network endpoints other than the proxy, and secrets or
+    # message texts (matched here, never in a predicate).
+    pids = sorted(set(links.every_pid) | {app.pid for app in t.apps})
+    elsewhere, leaked, read = log_scan(t, pids, t.instance.port_base + 9, a.secrets + a.texts)
+    t.note(f"unified log: {read} entries of the bundle's processes {[(p, links.every_pid.get(p, 'Fabric')) for p in pids]}; "
+           f"network endpoints other than the proxy named there: {elsewhere or 'none'}")
+    if elsewhere:
+        judge.failures.append(f"the unified log names network endpoints other than the homeserver: {elsewhere[:5]}")
     t.note("third-party: recorder hits " + (str(recorder.hits) if recorder.hits else "none")
            + f"; lsof saw {len(links.found)} endpoints other than the proxy over {links.polls} polls")
     for line in judge.summary:
