@@ -88,6 +88,8 @@ package final class RoomListViewController: NSViewController, FrameClient {
     /// The account menu, which the list header's name and chevron open in the whole account, as Slack's workspace name
     /// opens its workspace menu; the window sets it.
     package var accountMenu: () -> NSMenu? = { nil }
+    /// The context menu of a room row or a section header (3.4.5); the window sets it.
+    package var rowMenu: (SidebarRow) -> NSMenu? = { _ in nil }
     /// The name the list header gives the whole account, as Slack's header names its workspace: the account's server;
     /// "Home" until the session sets it.
     package var workspaceName: String? {
@@ -171,6 +173,9 @@ package final class RoomListViewController: NSViewController, FrameClient {
         scrollView.contentView.postsBoundsChangedNotifications = true
         table.backgroundColor = .clear
         table.selectionHighlightStyle = .regular
+        // Letters typed while the list has the keyboard never pick a conversation by name, as Slack's sidebar never does:
+        // the window hands them to the composer (`ShellWindow.typing`).
+        table.allowsTypeSelect = false
         table.dataSource = self
         table.delegate = self
         table.target = self
@@ -194,6 +199,12 @@ package final class RoomListViewController: NSViewController, FrameClient {
         }
         table.onOpenKey = { [weak self] in
             self?.openUnderCursor() ?? false
+        }
+        table.rowMenu = { [weak self] index in
+            guard let self, self.rows.indices.contains(index) else {
+                return nil
+            }
+            return self.rowMenu(self.rows[index])
         }
         header.filter.target = self
         header.filter.action = #selector(showFilterMenu(_:))
@@ -521,17 +532,26 @@ package final class RoomListViewController: NSViewController, FrameClient {
             return
         }
         focusedHeader = section
-        showHeaderFocus()
+        showKeyboardFocus()
     }
 
-    /// Tells each loaded header view whether it holds the keyboard cursor (only while the table has keyboard focus).
-    private func showHeaderFocus() {
+    /// Tells each loaded header and room row whether it holds the keyboard cursor (only while the table has keyboard
+    /// focus), which draws its focus ring.
+    private func showKeyboardFocus() {
         let shown = table.keyboardFocus == .focused ? focusedHeader : nil
-        table.enumerateAvailableRowViews { view, _ in
+        table.enumerateAvailableRowViews { view, index in
             if let view = view as? SidebarSectionHeaderView {
                 view.keyboardFocused = view.header.map { $0.section == shown } ?? false
+            } else if let view = view as? RoomListRowView {
+                view.keyboardFocused = holdsKeyboardCursor(index)
             }
         }
+    }
+
+    /// Whether the room row at `index` holds the list's keyboard cursor: the list has keyboard focus, no header has
+    /// the cursor, and the row is the selected one (C33, C34).
+    private func holdsKeyboardCursor(_ index: Int) -> Bool {
+        table.keyboardFocus == .focused && focusedHeader == nil && index == table.selectedRow
     }
 
     /// Collapses or expands `section`.
@@ -601,10 +621,10 @@ package final class RoomListViewController: NSViewController, FrameClient {
         return menu
     }
 
-    /// Keyboard or accessibility focus moved: frozen moves may apply, and a focused header shows its ring only while the
-    /// list has keyboard focus.
+    /// Keyboard or accessibility focus moved: frozen moves may apply, and the header or row holding the keyboard cursor
+    /// shows its ring only while the list has keyboard focus.
     private func focusChanged() {
-        showHeaderFocus()
+        showKeyboardFocus()
         requestFrame()
     }
 
@@ -679,7 +699,7 @@ package final class RoomListViewController: NSViewController, FrameClient {
         statistics.heightNotes += resized.count
         restoringSelection = .idle
         restoreSelection()
-        showHeaderFocus()
+        showKeyboardFocus()
         rowsMovedUnderThePointer()
         updateMentionsCapsule()
         loadMoreIfNeeded()
@@ -1099,9 +1119,41 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
             view.onPress = { [weak self] in
                 self?.press(room) ?? false
             }
+            // VoiceOver's actions on the row are its context menu's items, read as the actions are asked for (3.4.5).
+            view.pressTarget.actions = { [weak self] in
+                guard let self, let index = self.rows.firstIndex(where: { $0.item?.id == room }) else {
+                    return nil
+                }
+                return Self.customActions(of: self.rowMenu(self.rows[index]))
+            }
             view.showHover(rows[row].id == hover.current)
+            view.keyboardFocused = holdsKeyboardCursor(row)
             return view
         }
+    }
+
+    /// The VoiceOver actions of a row's context menu: each item that acts, by its title; a submenu's items by
+    /// "Submenu: Item".
+    package static func customActions(of menu: NSMenu?) -> [NSAccessibilityCustomAction]? {
+        guard let menu else {
+            return nil
+        }
+        var actions: [NSAccessibilityCustomAction] = []
+        func add(_ menu: NSMenu, prefix: String) {
+            for (index, item) in menu.items.enumerated() where !item.isSeparatorItem && !item.isHidden {
+                if let submenu = item.submenu {
+                    add(submenu, prefix: prefix + item.title + ": ")
+                    continue
+                }
+                actions.append(
+                    NSAccessibilityCustomAction(name: prefix + item.title) {
+                        menu.performActionForItem(at: index)
+                        return true
+                    })
+            }
+        }
+        add(menu, prefix: "")
+        return actions.isEmpty ? nil : actions
     }
 
     /// Rows have no cell views.
@@ -1151,6 +1203,7 @@ extension RoomListViewController: NSTableViewDataSource, NSTableViewDelegate {
     /// A user's selection opens the room, saying whether the pointer or the keyboard chose it (which decides where
     /// keyboard focus goes, ES 1.8.7).
     package func tableViewSelectionDidChange(_ notification: Notification) {
+        showKeyboardFocus()
         let index = table.selectedRow
         guard case .idle = restoringSelection, rows.indices.contains(index), case .room(let item, let section) = rows[index] else {
             return

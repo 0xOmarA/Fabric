@@ -323,6 +323,20 @@ struct Tuning {
         stays = "\n".join(symbols.splitlines()[3:])
         self.assertEqual(check.debug_only_findings("Fabric\nFABRIC_WINDOW_SCREEN\n", stays), [])
 
+    def test_the_test_copys_crash_file_is_named_in_an_executable_and_its_empty_installer_is_not(self) -> None:
+        strings = "Fabric\nfabric test crash: \ncrashed at:\n"
+        symbols = "\n".join([
+            "0000000100002000 T _fabric_crash_file_install",
+            "0000000100002010 t _handleCrash",
+            "0000000100002020 t static FabricCore.CrashPoints.trap(at: Swift.String) -> Swift.Never",
+            "0000000100002030 T static FabricCore.TestCrashFile.installInTestsChannel() -> ()",
+        ])
+        found = check.debug_only_findings(strings, symbols)
+        self.assertEqual(found, ['the string "fabric test crash: " (1 times)', "CrashPoints.trap(at:) (1 symbol lines)",
+                                 "fabric_crash_file_install (1 symbol lines)",
+                                 "handleCrash (the crash file's signal handler) (1 symbol lines)"])
+        self.assertEqual(check.debug_only_findings("Fabric\n", symbols.splitlines()[3]), [])
+
     def test_the_compiled_channel_is_read_from_the_getter_and_a_tests_copy_fails(self) -> None:
         cases = check.channel_cases(REPO)
         self.assertEqual(cases, ["release", "development", "tests"])

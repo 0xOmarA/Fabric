@@ -4333,9 +4333,14 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   is weather, 3.21). Then, 6 pt after the name, the time in 12 pt `metaText`
   with tabular figures in the locale's short time style ("9:44 AM"). Then,
   8 pt after the time, the reply context [C52] when the message is a rich
-  reply. Then, 6 pt after, the badge slot (encryption marks, below). The
-  avatar and the name are one button that opens the person's profile card
-  [S13] in [C66]'s frame; it is not a separate VoiceOver stop.
+  reply. Then, 6 pt after, the badge slot (encryption marks, below). A
+  click on the avatar or the name opens the person's profile card [S13] in
+  [C66]'s frame where it was clicked (`SenderTargetView`, a target over each
+  that takes the click itself); over either the pointer is
+  the pointing hand and the name is underlined while hovered, by the shared
+  `PointerCursor` and `PointerHover`. Neither is a separate VoiceOver stop:
+  every message, a continuation too, offers the action Show Profile, which
+  opens the person page in the profile panel.
 - Times. The name-row time is always shown. A continuation row shows its
   time in the gutter, 10.5 pt `metaText` tabular, right-aligned to the
   avatar column's trailing edge and baseline-aligned with its first line,
@@ -5988,7 +5993,33 @@ of the message's More actions menu [C65].
   row [C56]; Up in an empty field edits the card's last own message in place
   [C61]; the Format menu's keys format; ⌃⌘Space shows the Character Viewer.
   The text context menu is `NSTextView`'s with a palette row of Bold, Italic,
-  Underline and Strikethrough at the top; no Text Effects.
+  Underline and Strikethrough at the top (an `NSMenu` of `.palette`
+  presentation, each item the formatting row's action on the selection,
+  labelled for VoiceOver by its name), then a separator; no Text Effects.
+- Clicks (owner's report, 2026-11-13): a click anywhere in the box gives the
+  text the keyboard at once: on the text, on the placeholder (drawn only; the
+  click goes through to the text under it), in the padding round the text,
+  in the empty part of the tool row, on the formatting bar's band and on the
+  reply and notice rows' backgrounds (each puts the caret at the end of the
+  text). The text and the box take the first click, the one that brings
+  Fabric's window forward from another app, as Slack's box does: that click
+  focuses the box like any other. A control in the box (a tool, Send, a
+  chip, its ✕) takes its own click.
+- Typing outside the box: a printable key typed while nothing that takes
+  text has the keyboard (the room list, the timeline, the rail, nothing) goes
+  into the shown conversation's box, which takes the keyboard, as in Slack;
+  never while a sheet is up, a menu is open, or a text input (an edit in
+  place, the search field) has the keyboard, and never for a key equivalent.
+  Space stays with the focused view (the timeline opens the selected media
+  with it). The room list never selects a conversation by typed letters.
+- Tool cells (every icon button of the box: +, Aa, Emoji, Mention, Commands,
+  the ⋯ cells, the formatting cells, the reply row's ✕ and a chip's ✕; one
+  button type): hovered, Slack's grey square (`rowHover`) at the cell's
+  radius (`composer/016`, `001`, `003`); held down, the pressed fill; the
+  pointer is the pointing hand. A disabled cell (Commands once the box holds
+  text) shows neither. + shows its pressed fill while the Add menu is open.
+  The narrow bar's "⋯" cell is named "More Formatting" (tooltip and
+  VoiceOver), never Aa's "Formatting".
 - While a message is edited in place [C61] the composer stays in place and is
   disabled: the text takes no input, the tools, + and Send are disabled, and
   the draft stays (dimmed) and returns when the edit ends.
@@ -6014,7 +6045,14 @@ of the message's More actions menu [C65].
   `typingLineWinsOverReturnHint`; `formattingRowPreferencePersists`;
   `emojiButtonInsertsFromPicker`; `mentionButtonOpensPeoplePanel`;
   `commandsButtonInsertsAtMessageStart`; `editInPlaceKeepsTheDraftAndRecordsOneReplacement`;
-  `composerFocusRingOnlyForKeyboardFocus`; ES 1.8.6 rule tests unchanged (ES
+  `composerFocusRingOnlyForKeyboardFocus`; the real-window click checks
+  (`ComposerFocusRealWindowTests`: placeholder, text, padding and tool row
+  in a fresh room, with a draft, after a room switch, after the window came
+  back, with a reply banner, in a thread's box, each as a first click; the
+  window becoming key keeps the keyboard in the box; typed letters reach the
+  box and never choose a conversation; the menu's palette row read through
+  `menu(for:)`); the tool cells' looks read off the rendered layer
+  (`ComposerButtonStateTests`); ES 1.8.6 rule tests unchanged (ES
   C103); ES-B5, ES-B6; render of every layout and mode in the four
   appearances, inactive, and in the thread card.
 
@@ -6106,9 +6144,38 @@ of the message's More actions menu [C65].
     (11 pt Semibold white on a `mediaDim` capsule).
   - Each chip's remove button is a 20 pt `xmark.circle.fill` overlapping its
     top trailing corner by 6 pt, shown on hover and keyboard focus, labelled
-    "Remove" (and always a VoiceOver action of the chip). Dropping or pasting
-    files onto the composer or the card adds chips (ES 1.8.6 rule 7,
-    DESKTOP-07).
+    "Remove" (and always a VoiceOver action of the chip). It stays in the
+    key-view loop while not shown (hidden by its alpha, never `isHidden`),
+    so Tab reaches it and the keyboard can take an attachment out again;
+    while not shown it takes no click. Dropping or pasting files onto the
+    composer or the card adds chips (ES 1.8.6 rule 7, DESKTOP-07).
+  - Drop (Slack's drag to upload): files dragged from Finder, or image data
+    dragged out of another application, onto the conversation card or the
+    box become chips exactly as Add › Files… makes them, with the same
+    limits and refusals; folders are not taken; a drag of text alone stays
+    the box's own. While such a drag is over the card, the card dims under
+    `modalScrim`, a 2 pt dashed edge 8 pt inside it (radius 12, dashes 6 and
+    4) marks the target in `accent`, and a glass card in the middle (radius
+    16, up to 360 pt wide) shows `doc.on.doc` at 28 pt, "Upload to
+    #design-review" (or the person's name) in 17 pt Bold `glassLabel` and
+    "Files are added to your message, ready to send." in 13 pt
+    `glassSecondary`. Where the account cannot send (a bar replaces the box
+    [C60], or the room's rules refuse `m.room.message`) the edge is
+    `metaText`, the symbol `nosign`, the words "You can't share files here"
+    and "You can't send messages in this conversation.", the pointer offers
+    no copy and the drop adds nothing; a guest sees the same with [S22]'s
+    sentence and the drop opens [S22]'s sheet, as Add › Files… does. The
+    highlight is one static text to VoiceOver (title as label, second line
+    as value) and never takes a click.
+- Add Link (the formatting row's cell, Format › Add Link…, ⌘K): Slack's
+  "Add a link" sheet [C67] with two labelled fields, Text (starting with the
+  selected words) and Link (`https://` placeholder), the focus in Link when
+  Text is filled and in Text otherwise; Add Link and Cancel. An address
+  Fabric can't link to keeps the sheet open with "Enter a web or email
+  address, such as https://example.org." under the fields, announced to
+  VoiceOver. The link takes the selection's place, or goes in at the caret,
+  showing the address when Text is empty; the words keep their formatting
+  when unchanged, and typing after the link is not part of it.
   - Too large: when the server's upload limit is known
     (`ServerFacts.mediaConfig`, ES 1.5.7), a file over it shows
     `exclamationmark.triangle` in `warningGlyph` over its tile and "Too large
@@ -6149,7 +6216,12 @@ of the message's More actions menu [C65].
   `tooLargeChipBlocksReturn`; the caption checks of W14.7's row (one
   attachment on v1.10, several attachments, an older server, a caption equal
   to the file name); `draftLinkPreviewOnlyWhereFetchingIsAllowed`;
-  `hidePreviewChangesNothingSent`; render of each row, and of every row at
+  `hidePreviewChangesNothingSent`; the drop checks (`ConversationDropTests`,
+  `DropCapabilityTests`: a file and an image reach tuwunel, a room refusing
+  messages refuses the drop); the Add Link checks (`ComposerAddLinkTests`,
+  the sheet in `PromptSheetTests`, `AddLinkCapabilityTests` reading the
+  formatted body at tuwunel); the chip ✕'s keyboard check
+  (`ComposerButtonStateTests`); render of each row, and of every row at
   once at the 40 percent cap.
 
 #### C57 Add menu, stickers, packs and location (owner W14.7; replaces C13's menu, sticker, pack, emote and location rules)
@@ -8038,7 +8110,7 @@ Every item is centred on x 36.
 | Space column | 64 pt wide, left of the rail, from the band down | Slack's workspace switcher; shown while the account has spaces (C31). |
 | Space tiles [C31 Rail tiles] | 36 pt, tops on a 48 pt pitch from y 294 | The account's top-level spaces [S5]. The region from y 288 to 12 pt above the + circle scrolls when the tiles overflow, with no scroller, and fades its clipped edge over 12 pt. |
 | + | 36 pt circle, top at the window bottom minus 108 (y 792) | `railCreateFill` with `plus` in `railGlyph`; hover `railTileHover`. Opens the create menu. |
-| Own avatar | 36 pt [C28 Avatar and monogram], top at the window bottom minus 60 (y 840) | Presence dot cut into the bottom trailing corner, ringed 2 pt in `ringGap`: filled `presenceOnline` when online, a ring when away, none when offline or when Show When I'm Online is off. Opens the profile menu. |
+| Own avatar | 36 pt [C28 Avatar and monogram], top at the window bottom minus 60 (y 840) | The account's own photo as its profile names it (the monogram only while the profile has none), shown as soon as the picture arrives after the window opens and replaced when a new photo is set here or on another device; the account menu's rows [S19] and the profile menu's header show the same photo. Presence dot cut into the bottom trailing corner, ringed 2 pt in `ringGap`: filled `presenceOnline` when online, a ring when away, none when offline or when Show When I'm Online is off. Opens the profile menu. |
 
 - Badges [C29 Marks: unread, counts and presence]: 17 pt high pills (at least 17 pt wide, 11 pt Bold
   digits, "99+" above 99) in `railBadge` with `railBadgeText`, ringed 2 pt in
@@ -8325,9 +8397,10 @@ Sections in this order, each shown only when it holds a row:
   Unread switch takes keyboard focus from Tab with a ring on its capsule, and
   Space flips it (`unreadSwitchTakesKeyboardFocusAndSpaceFlipsIt`). A collapsed section still lists its
   selected row and its unread rows (Bold), as Slack's do (`sidebar/046`).
-  The collapsed state is kept per account and scope in `ui.sqlite`. Section
-  headers have no menu: Slack's section menus hold Slack features (create,
-  sort, show unreads only), and Fabric's tags are edited from the rows.
+  The collapsed state is kept per account and scope in `ui.sqlite`. A section
+  header's menu holds only Mark All as Read (3.4.5): Slack's other section
+  items are Slack features (create, sort, show unreads only), and Fabric's
+  tags are edited from the rows.
 - Icon-only list: each section header becomes a 13 pt gap holding a
   centred 16 pt `hairline`.
 
@@ -8480,11 +8553,24 @@ preview variant in light and dark.
 
 #### 3.4.5 Context menu and swipes
 
-- Context menu, Slack's channel-menu order mapped to Fabric's items: Add to
+- Context menu (a secondary click, a Control-click or a two-finger click on
+  the row; the same items are the row's VoiceOver actions, Tags' as "Tags:
+  …"), Slack's channel-menu order mapped to Fabric's items: Add to
   Favourites or Remove from Favourites, Mark as Unread or Mark as Read, Hide
   Alerts or Show Alerts; separator; Move to Low Priority (Remove from Low
   Priority on a row in that section), Tags ›; separator; Copy Link to
-  Conversation; separator; Leave Conversation…. On a held row (below: left
+  Conversation, View Details (the conversation shown with its details open,
+  Slack's View channel details); separator; Leave Conversation…. A direct
+  message's row has the same menu; Slack's Close Conversation is not offered,
+  since Fabric has no way to hide a direct message, and Invite People is not
+  in the row's menu, since whether the user may invite is read with the
+  room's rules, which the menu does not wait for. Mark as Read puts the
+  unthreaded receipt, which covers every thread, and the read marker
+  (`m.fully_read`) on the newest event another member sent. Tags › lists the
+  account's user tags (the `u.` tags of the listed rooms) by name, each
+  checked where the room has it and toggling it, then New Tag…, which asks for
+  a name and tags the room with it; the row's Tags ›, Conversation › Tags ›
+  and the header's ⋯ copy are filled from the same list. On a held row (below: left
   from this Mac, removed or banned) the menu is Copy Link to Conversation;
   separator; Forget Conversation…. On a knocked row it is Cancel Request;
   separator; Copy Link to Conversation, and it has no swipe. Where Forget is not offered (the server
@@ -8495,6 +8581,10 @@ preview variant in light and dark.
   Apple's apps leave out what does not apply). Destructive items are last,
   in 3.29's destructive style. Revision 2's Pin and Unpin are renamed Add to
   Favourites and Remove from Favourites; they call the same actions.
+- A section header's context menu holds Mark All as Read while one of its
+  conversations is unread, and nothing otherwise (no menu opens). Slack's
+  header items for sorting and creating are not offered: Fabric has nothing
+  they could do.
 - Swipe actions (`outlineView(_:rowActionsForRow:edge:)`): leading edge Mark
   as Unread on a read row and Mark as Read on an unread or marked row, as the
   menu item flips, the glyph changing with the title
@@ -9870,7 +9960,9 @@ Rows and runs:
 - Own messages are ordinary rows under the account's own name and avatar. There is no own-side layout and no own
   colour in any room. Names are never coloured per person (D22 kept); the monogram tile carries the colour (2.11 part
   1, from the Matrix ID).
-- A click on a run's avatar or name opens the person's profile card [S13].
+- A click on a run's avatar or name opens the person's profile card [S13]; the card's Message opens the one-to-one
+  conversation (3.13.3), View Profile the person page. Checks: `clickOnThePictureOrTheNameOpensTheSendersProfile`,
+  `showProfileActionOpensTheSendersProfile`.
 - Checks: `runsGroupWithinTheRunInterval` [C40]; `shieldedMessageStartsARun` (a run of three where the second message
   draws `exclamationmark.shield`: the second shows its name row and the shield, the third continues it).
 
@@ -15034,7 +15126,8 @@ logos.
   Back and the primary (`states/026`). The leading button sits 20 pt from the leading edge, the trailing one 20 pt
   from the trailing edge, at least 96 pt wide. They are [C67]'s sheet buttons, drawn by Fabric on borderless
   `NSButton`s with the system font: Back is the outlined secondary button (28 pt tall, radius 6, a 1 pt `controlEdge`
-  on `cardBackground`, 13 pt Semibold `labelColor`, `rowHover` while hovered), and Escape presses it; Continue (or the
+  on `cardBackground`, 13 pt Semibold `labelColor`, `rowHover` while hovered and darker while pressed, as 3.22.2's
+  "Hover, press and pointer" gives), and Escape presses it; Continue (or the
   page's primary verb) is the green primary button (the same shape filled `primaryGreen`, its title in `onPrimary`),
   the window's default button, and Return presses it. The footer is drawn on every page, empty where a page has no
   button, so pages never jump.
@@ -15093,7 +15186,8 @@ bottom, each present only where its page says.
 - "or" divider: the word "or" in 13 pt Regular `metaText`, a 1 pt `hairline` on each side running to the column's
   edges, 12 pt between each line and the word, 16 pt above and below. One static text element reading "or". Lowercase,
   as Fabric writes no all-caps (2.2), where Slack writes "OR".
-- Link buttons: `.buttonStyle(.link)` in `link`, underlined on hover, at the sizes each page gives.
+- Link buttons: `.buttonStyle(.link)` in `link`, underlined on hover, at the sizes each page gives (see "Hover, press and
+  pointer" below).
 - Notice slot: 12 pt under the field or method it concerns, the column's width, holding at most one of: a status line
   (Slack's 12 pt spinner, `SetupSpinner`: a ring in `metaText` at 25 percent with a quarter of it at full strength
   turning once every 0.8 s, standing still under Reduce Motion, never AppKit's spoked wheel; 6 pt, then the words in
@@ -15117,8 +15211,22 @@ bottom, each present only where its page says.
   over an empty field it sends nothing and refuses that field with the sentence that asks for it ("Enter your
   password.", "Enter the sign-in code.", "Enter an email address.", "Enter a user name.", "Enter the code.", "Enter a
   new password.") under it.
+- Hover, press and pointer (the owner's first day, 2026-11-13; no capture shows Slack's buttons under the pointer, so
+  the steps are Fabric's). Every button and link of these pages answers the pointer where a click would reach it
+  (`PointerHover`), and only while it can be pressed:
+  - The quiet leading button (Back, Cancel, Skip for Now, Later, Not Now; `SetupQuietButton`) shows a `rowHover`
+    rounded plate round its words while hovered, 10 pt past the button on each side and 4 pt above and below, radius
+    6, lying under the title; while pressed the plate is `rowHover` twice over (its alpha `1 − (1 − a)²`), one step
+    darker. At rest it draws nothing.
+  - The aubergine primary and the prominent method button lay black over `signInPrimary`: 12 percent while hovered,
+    24 percent while pressed (light: #4A154B at rest, #411242 hovered, #381039 pressed). A busy primary keeps its fill.
+  - An outlined method button shows `rowHover` while hovered and keeps it while pressed.
+  - Links are underlined while hovered and act on the first click while Fabric's window is not the active one.
+  - The pointer is the pointing hand over every button, link, checkbox and the region select, the text cursor over a
+    field's whole box (a click anywhere in the box edits the field), and the arrow elsewhere.
 Check: `everySignInStateRenders` (each part in each state, light and dark, Increase Contrast for the fields and method
-buttons); `inputErrorsOnlyForWhatWasTyped` (new; `ColourAudit` over every 3.22 render: `inputError` appears exactly in
+buttons); `SetupPointerTests` (each control's hovered and pressed ink against its rest, and its pointer);
+`inputErrorsOnlyForWhatWasTyped` (new; `ColourAudit` over every 3.22 render: `inputError` appears exactly in
 the states 3.22.13 lists as refusals of input).
 
 #### 3.22.3 The app icon
@@ -17104,7 +17212,10 @@ rows out.
     the tier-2 glyph when an agent-origin operation waits for the user (AA 4.7), "New abilities to review" (AA 4.2),
     "Not allowed" or "Approval damaged". Pending requests come first (signed before unsigned, then "Damaged request"
     rows, which show the generic icon and no name and offer Don't Allow and Remove only, AA 4.3). Unsigned apps show
-    the generic executable icon and "Unsigned program" as their name, never their bundle's. Each row ends with its
+    the generic executable icon and "Unsigned program" as their name, never their bundle's; so that two of them can be
+    told apart, their row adds a line under the name in `prefsHelp` `metaText`, read with the row: the name the program
+    calls itself in its request and where it lives ("Calls itself “mcp” · ~/tools/venv/bin/python3", the home folder
+    as `~`, cut in the middle at 48 characters). Check: `twoUnsignedProgramsAreToldApartByTheirOwnNameAndWhereTheyLive`. Each row ends with its
     remove button ("Remove…"): one [C68] alert, "Remove “Claude Code”? It will need your permission again to use
     Fabric.", Remove (destructive) and Cancel (default). There is no add button: apps add themselves by connecting.
     Empty: "No apps yet. Use Set Up to connect one." in the card. The chosen row takes the system's selected-content

@@ -278,10 +278,14 @@ class Stream:
         if not self.runs.starts:
             self.problems.append(
                 f"the event stream holds no run although swift test exited {self.status}: nothing vouches for its tests")
-        if self.runs.unfinished():
+        started_open = sorted(
+            record.identity for record in self.tests.values()
+            if any(pairing.unfinished() for pairing in list(record.runs.values()) + list(record.cases.values())))
+        if self.runs.unfinished() or started_open:
             self.problems.append(
-                f"{self.runs.unfinished()} of {len(self.runs.starts)} test runs started and never ended "
-                "(fewer ended than started events)")
+                f"the test process ended before the run finished: {len(started_open)} tests started and not ended"
+                + (f" ({', '.join(started_open)})" if started_open else "")
+                + f"; {self.runs.unfinished()} of {len(self.runs.starts)} test runs started and never ended")
         for suite, pairing in sorted(self.suites.items()):
             if pairing.unfinished():
                 self.problems.append(f"the suite {suite} started and never ended")

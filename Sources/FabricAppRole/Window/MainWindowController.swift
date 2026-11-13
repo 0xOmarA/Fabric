@@ -107,6 +107,9 @@ package final class MainWindowController: NSWindowController {
     }
     /// Each signed-in account's Dock badge value as the Dock last read it, which the account tile's menu shows (3.19).
     var accountBadges: [AccountKey: BadgeValue] = [:]
+    /// Each open account's own photo as its profile names it: the subscription to its picture and the picture once
+    /// decoded, which the rail's own avatar and the account and profile menus show (3.3.4, 3.19).
+    package internal(set) var ownPhotos: [AccountKey: OwnPhotoShown] = [:]
     /// The Dock tile's badge and menu, once the composition made them: an account that leaves goes from them at once.
     package weak var dock: DockController?
     /// How many times the search field's placeholder was named, so only the latest naming's registry read names it.
@@ -321,6 +324,10 @@ package final class MainWindowController: NSWindowController {
         window.setFrameAutosaveName(Self.frameAutosaveName)
         let content = NSView(frame: NSRect(origin: .zero, size: Self.initialSize))
         window.contentView = content
+        // On the display the run asks for from the start, shown or not: a window kept off screen, or one a composition
+        // never presents, still has fields that take text, and what the system attaches to the window for them (the
+        // text input bubble beside the insertion point) opens where AppKit believes the window is (2026-11-13).
+        parts.screen.place(window)
         scheduler = FrameScheduler(source: parts.frames.makeSource(for: window))
         let forwarder = attention
         publisher = AttentionPublisher(scheduler: scheduler, clock: parts.clock, sink: forwarder, reading: parts.attention)
@@ -416,6 +423,9 @@ package final class MainWindowController: NSWindowController {
             self?.actionsOfTheAttachedSheet ?? []
         }
         menuBar.facts = self
+        menuBar.fillTags = { [weak self] menu in
+            self?.fillShownTags(menu)
+        }
         focus.register(toolbar.searchField, as: .searchField, in: window)
         searchField.attach(to: window, host: shell.field)
         shell.contentLeadingChanged = { [weak self] leading, width in
@@ -428,6 +438,10 @@ package final class MainWindowController: NSWindowController {
         split.layoutChanged = { [weak self] in
             placeCards()
             self?.search?.presenter.followLayout()
+        }
+        let typingFocus = focus
+        window.typing = { event in
+            typingFocus.forwardTyping(event) == .forwarded ? .handled : .notHandled
         }
         window.keyEquivalents = { [weak self] event in
             self?.answerHiddenKey(event) ?? .notHandled
@@ -573,7 +587,11 @@ package final class MainWindowController: NSWindowController {
     }
 
     /// Puts the window on screen (unless the composition keeps windows off screen), placed first on the display the run
-    /// asks for (`InterfaceParts.screen`), and starts tracking its attention.
+    /// asks for (`InterfaceParts.screen`), and starts tracking its attention. A window kept off screen is placed too (it
+    /// was placed when it was made, and may have been moved since): its first responder still takes text, and what the
+    /// system attaches to the window for it (the text input bubble beside the insertion point, a child window, a
+    /// popover) opens where AppKit believes the window is; unplaced, that is the main display, which the person running
+    /// the tests works on (2026-11-13).
     package func present() {
         guard let window else {
             return
@@ -582,9 +600,9 @@ package final class MainWindowController: NSWindowController {
             self?.publisher.windowChanged(state)
         }
         input.start()
+        parts.screen.place(window)
         switch parts.presentation {
         case .onScreen:
-            parts.screen.place(window)
             window.makeKeyAndOrderFront(nil)
         case .offscreen:
             window.layoutIfNeeded()
@@ -653,6 +671,9 @@ package final class MainWindowController: NSWindowController {
         }
         session.list.accountMenu = { [weak self] in
             self?.accountMenu()
+        }
+        session.list.rowMenu = { [weak self] row in
+            self?.sidebarMenu(for: row)
         }
         showRail(of: session)
         configureSearch(for: session)
@@ -1220,6 +1241,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var sessionsShown = 0
     /// Navigations handled.
     package var navigations = 0
+    /// Own photos decoded and drawn on the rail (each arrival of one, tests read it).
+    package var ownPhotosShown = 0
     /// Export Logs sheets presented.
     package var exportSheetsPresented = 0
     /// Times Settings was opened.

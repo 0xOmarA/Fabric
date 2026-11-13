@@ -1,4 +1,4 @@
-/// One armed crash-point rule, written `name[(k|*)][=terminate|fail]` in `FABRIC_CRASH_POINTS`.
+/// One armed crash-point rule, written `name[(k|*)][=terminate|fail|trap]` in `FABRIC_CRASH_POINTS`.
 package struct CrashPointRule: Sendable, Equatable {
     /// The point name to match.
     package let name: String
@@ -14,7 +14,7 @@ package struct CrashPointRule: Sendable, Equatable {
         self.action = action
     }
 
-    /// Parses one `name[(k|*)][=terminate|fail]` entry; the action defaults to `terminate`.
+    /// Parses one `name[(k|*)][=terminate|fail|trap]` entry; the action defaults to `terminate`.
     init(parsing entry: String) throws(CrashPointRuleError) {
         let sides = entry.split(separator: "=", maxSplits: 1).map(String.init)
         guard let point = sides.first, !point.isEmpty else {
@@ -24,6 +24,7 @@ package struct CrashPointRule: Sendable, Equatable {
             switch sides.dropFirst().first {
             case .none, .some("terminate"): .terminate
             case .some("fail"): .fail
+            case .some("trap"): .trap
             case .some: throw .malformed(entry)
             }
         guard let open = point.firstIndex(of: "(") else {
@@ -82,6 +83,10 @@ package enum CrashPointAction: Sendable, Equatable {
     case terminate
     /// Make `reach()` return `.fail`.
     case fail
+    /// Stop the process with the trap instruction in `CrashPoints.trap(at:)`, as a Swift runtime trap does: a real crash,
+    /// which a test copy's crash file reports by its frame (backbone 1.6.1) and which, without it, macOS reports as any
+    /// crash.
+    case trap
 }
 
 /// Which occurrences of a point a rule matches.

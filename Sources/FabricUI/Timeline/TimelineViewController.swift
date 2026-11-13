@@ -988,6 +988,7 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
         view.thread = openThreadRoot.map { configuration.item.id == .item(.event($0)) } == true ? .openBeside : .closed
         view.tableKeyboardFocus = table.keyboardFocus
         showJump(in: view, item: configuration.item)
+        view.inlineEditor = inlineEdit?.item == configuration.item.id ? inlineEdit?.cover.editor : nil
         if configuration.item.id == menuItem {
             // A row reloaded while its message menu shows keeps its hover look (C65).
             view.setHovering(true)

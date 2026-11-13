@@ -17,7 +17,7 @@ import Testing
 /// account yields, then the composition closes its accounts' viewers and deletes what their media still hold), and a
 /// process's folder that a kill left is deleted when the next launch starts its runtime. Each test opens an encrypted
 /// file from the timeline as the person does: the scene's server serves the attachment's ciphertext and the app writes
-/// the decrypted original into its temporary area (`TMPDIR/Fabric-<pid>/`), which the test reads from outside.
+/// the decrypted original into its temporary area (`TMPDIR/Fabric/<pid>/`), which the test reads from outside.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MediaPlaintextCompositionTests {
@@ -43,23 +43,29 @@ struct MediaPlaintextCompositionTests {
         #expect(after.isEmpty)
     }
 
-    /// The app quits with the viewer still open: once the run ended, the temporary area holds no decrypted copy.
+    /// The app quits with the viewer still open: once the run ended, the temporary area holds no decrypted copy. From
+    /// opening the file to the end of the Quit, nothing lists the temporary folder itself (the user's, shared with every
+    /// app and tens of thousands of entries large), only Fabric's own folders.
     @Test func quittingDeletesEveryDecryptedCopy() async throws {
         // Arrange
         let opened = try await Self.openEncryptedFile()
         let open = opened.open
         let copies = Self.copies(in: opened.area)
+        let rootListingsAtOpen = open.scene.listings.count(of: open.scene.temporary.url)
 
         // Act
         let end = await open.scene.quit(open.composition, run: open.run)
         let after = Self.copies(in: opened.area)
         let followed = open.session.surface.media.temporary.openFiles
+        let rootListingsAtEnd = open.scene.listings.count(of: open.scene.temporary.url)
 
         // Assert
         #expect(copies.count == 1)
+        #expect(opened.area.directory.deletingLastPathComponent().lastPathComponent == "Fabric")
         #expect(end == .quit)
         #expect(after.isEmpty)
         #expect(followed.isEmpty)
+        #expect(rootListingsAtEnd == rootListingsAtOpen)
     }
 
     /// The account signs out (here: its registry row retires, as a sign-out's journal leaves it) with the viewer open and

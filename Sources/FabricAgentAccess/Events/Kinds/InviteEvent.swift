@@ -52,8 +52,12 @@ package enum InviteEvent: AccessEventKind {
         ConversationResource.touched(by: arrival, account: account)
     }
 
-    /// Never pushed on a channel in this version.
-    package static func channelLine(_ payload: Payload, account: UserId) -> ChannelLine? {
-        nil
+    /// Pushed on a channel (8.7) as the fixed sentence of 8.7, carrying nothing the inviter chose: a stranger can invite
+    /// at will.
+    package static func channelLine(_ payload: Payload, arrival: JournalArrival, account: OwnIdentifier?, reads: any DerivationReads) async -> ChannelLine? {
+        guard let account else {
+            return "Fabric: an invitation for your account."
+        }
+        return "Fabric: an invitation for \(account)."
     }
 }

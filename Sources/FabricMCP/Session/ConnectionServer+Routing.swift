@@ -273,7 +273,7 @@ extension ConnectionServer {
             retained[seq] = bytes.count
             session.subscriptions[uri] = seq
             legacy = session
-            notify("notifications/resources/updated", ["uri": .string(uri)])
+            notify("notifications/resources/updated", ["uri": .string(handler.canonicalURI(uri))])
         }
     }
 
