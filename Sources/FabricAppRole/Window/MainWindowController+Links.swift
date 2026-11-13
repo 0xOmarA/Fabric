@@ -217,6 +217,8 @@ extension MainWindowController {
             switch await session.surface.links.directChat(with: user) {
             case .existing(let room):
                 self.show(room, of: account, anchor: .liveEnd, thread: .main, record: .room(account, room))
+            case .unreadable:
+                session.ui.inform(RoomAdminCopy.failure(.storage), on: self.window)
             case .none:
                 guard self.offered(.startDirectChat, in: session) else {
                     return

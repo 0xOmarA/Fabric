@@ -91,22 +91,25 @@ nonisolated package struct RoomLinks: Sendable {
         }
     }
 
-    /// The direct chat a `matrix:` URI's `action=chat` reuses (spec appendices: "Clients supporting a form of Canonical
-    /// DMs should reuse existing DMs"): the most recently active room shared with `user` alone in which the account is
-    /// joined or invited (DC 9.5's lookup), or none, when the window offers to start one.
+    /// The direct chat that starting one with `user` reuses (spec appendices: "Clients supporting a form of Canonical
+    /// DMs should reuse existing DMs"), by the one lookup every entry point shares (`DirectChatChoices`): a joined chat
+    /// `m.direct` files under `user` with `user` its only other member, the most recently active first; else a pending
+    /// direct invitation from `user`; else an invited one; else none, when a chat may be created. A store that cannot
+    /// be read answers `unreadable`, so nothing is created beside a chat the read could not see.
     package func directChat(with user: UserId) async -> DirectChatLookup {
         let account = self.user
         do {
-            let lookup = try await readers.read { snapshot throws(StoreFailure) in
-                try DirectRooms.existing(with: user, account: account, presence: .joinedOrInvited, in: snapshot)
+            let choice = try await readers.read { snapshot throws(StoreFailure) in
+                try DirectChatChoices.choice(with: user, account: account, rooms: .everyRoom, in: snapshot)
             }.value
-            switch lookup {
-            case .existing(let room): return .existing(room)
+            switch choice {
+            case .joined(let room), .invited(let room): return .existing(room)
             case .none: return .none
+            case .hidden: return .unreadable
             }
         } catch {
             Log.ui.error("a direct chat could not be looked up: \(String(describing: error), privacy: .public)")
-            return .none
+            return .unreadable
         }
     }
 
@@ -200,12 +203,14 @@ nonisolated package enum LinkedRoomState: Sendable, Equatable {
     case unresolved
 }
 
-/// The direct chat a `matrix:` URI's `action=chat` names.
+/// The direct chat with a person that starting one reuses (New Message, Message, a `chat` link).
 nonisolated package enum DirectChatLookup: Sendable, Equatable {
     /// The existing chat with the user.
     case existing(RoomId)
-    /// None exists: the window asks before starting one.
+    /// None exists: one may be created.
     case none
+    /// The store could not be read: nothing is created.
+    case unreadable
 }
 
 /// Whether the account is joined to a linked room.
