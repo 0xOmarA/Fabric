@@ -19,7 +19,7 @@ internal import Synchronization
 /// stays with the compaction job (`WALCheckpointer`).
 ///
 /// ```swift
-/// let checkpointer = BackgroundCheckpointer(file: url, kind: .accountStore, profile: .app, policy: .standard)
+/// let checkpointer = BackgroundCheckpointer(file: url, kind: .registry, grant: .sharedFile, profile: .app, policy: .standard)
 /// try connection.observeWALCommits { frames in checkpointer.committed(frames) }
 /// // ...
 /// checkpointer.stop()   // when the writer closes
@@ -31,6 +31,8 @@ package final class BackgroundCheckpointer: Sendable {
     private let file: URL
     /// Opens the checkpoint connection with the file's settings.
     private let opener: ConnectionOpener
+    /// What lets the checkpoint connection write the file.
+    private let grant: WriteGrant
     /// When a pass runs.
     private let policy: CheckpointPolicy
     /// Whether a pass is scheduled; shared with the writer's thread, which only ever holds it briefly.
@@ -40,9 +42,11 @@ package final class BackgroundCheckpointer: Sendable {
 
     /// A checkpointer of `file`, a file of `kind`, opened with `profile`'s sizes; its connection counts in `census`.
     package init(
-        file: URL, kind: StoreFileKind, profile: ConnectionProfile, policy: CheckpointPolicy, census: ResourceCensus = .standalone()
+        file: URL, kind: StoreFileKind, grant: WriteGrant, profile: ConnectionProfile, policy: CheckpointPolicy,
+        census: ResourceCensus = .standalone()
     ) {
         self.file = file
+        self.grant = grant
         opener = ConnectionOpener(kind: kind, profile: profile, census: census)
         self.policy = policy
         queue = DispatchSerialQueue(label: "app.fabric.store.checkpoint")
@@ -51,10 +55,10 @@ package final class BackgroundCheckpointer: Sendable {
     /// A checkpointer of `file` attached to `writer`'s WAL hook; the writer must already hold its pragmas,
     /// because `PRAGMA wal_autocheckpoint` would replace the hook.
     static func attached(
-        to writer: SQLiteConnection, file: URL, kind: StoreFileKind, profile: ConnectionProfile, policy: CheckpointPolicy,
-        census: ResourceCensus
+        to writer: SQLiteConnection, file: URL, kind: StoreFileKind, grant: WriteGrant, profile: ConnectionProfile,
+        policy: CheckpointPolicy, census: ResourceCensus
     ) throws(StoreFailure) -> BackgroundCheckpointer {
-        let checkpointer = BackgroundCheckpointer(file: file, kind: kind, profile: profile, policy: policy, census: census)
+        let checkpointer = BackgroundCheckpointer(file: file, kind: kind, grant: grant, profile: profile, policy: policy, census: census)
         do {
             try writer.observeWALCommits { frames in checkpointer.committed(frames) }
         } catch {
@@ -92,7 +96,7 @@ package final class BackgroundCheckpointer: Sendable {
     /// One `PASSIVE` pass, then the end of the scheduled demand; nothing runs once the writer has stopped.
     private func pass() {
         if !demand.withLock({ $0.isStopped }) {
-            link.withLock { $0.pass(file, opener: opener) }
+            link.withLock { $0.pass(file, opener: opener, grant: grant) }
         }
         demand.withLock { $0.finishPass() }
     }
@@ -108,9 +112,9 @@ private struct CheckpointLink: ~Copyable {
     private(set) var lastPass: PassiveCheckpointOutcome?
 
     /// Runs one pass on `file`, opening the connection with `opener` on first use.
-    mutating func pass(_ file: URL, opener: ConnectionOpener) {
+    mutating func pass(_ file: URL, opener: ConnectionOpener, grant: WriteGrant) {
         passes += 1
-        lastPass = runPassive(file, opener: opener)
+        lastPass = runPassive(file, opener: opener, grant: grant)
     }
 
     /// Closes the connection.
@@ -120,20 +124,22 @@ private struct CheckpointLink: ~Copyable {
     }
 
     /// The checkpoint connection, opened on first use.
-    private mutating func openedConnection(_ file: URL, opener: ConnectionOpener) throws(StoreFailure) -> SQLiteConnection {
+    private mutating func openedConnection(_ file: URL, opener: ConnectionOpener, grant: WriteGrant) throws(StoreFailure)
+        -> SQLiteConnection
+    {
         if let connection {
             return connection
         }
-        let opened = try opener.open(file, as: .checkpoint, mode: .existingOnly)
+        let opened = try opener.open(file, as: .checkpoint(grant))
         connection = opened
         return opened
     }
 
     /// Runs `PRAGMA wal_checkpoint(PASSIVE)`; another checkpoint holding the log (the compaction job's
     /// `TRUNCATE`) makes the pass `deferred`, and any other failure is logged and left to the next pass.
-    private mutating func runPassive(_ file: URL, opener: ConnectionOpener) -> PassiveCheckpointOutcome {
+    private mutating func runPassive(_ file: URL, opener: ConnectionOpener, grant: WriteGrant) -> PassiveCheckpointOutcome {
         do {
-            let opened = try openedConnection(file, opener: opener)
+            let opened = try openedConnection(file, opener: opener, grant: grant)
             guard let row = try StatementRunner.rows(PassiveCheckpointQuery.passive, NoBindings(), on: opened).first else {
                 return .deferred
             }

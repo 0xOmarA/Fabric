@@ -323,7 +323,7 @@ package actor AgentAccessService {
             case .accountsChanged:
                 await accountsChanged()
             case .storeCommitted, .ownershipReleased, .commandsSubmitted, .yieldRequested, .activationRequested, .sealingAccessRequested,
-                .logExportRequested, .logExportWritten, .agentStatusChanged:
+                .logExportRequested, .logExportWritten, .quitRequested, .agentStatusChanged:
                 break
             }
         }
