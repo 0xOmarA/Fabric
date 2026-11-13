@@ -124,9 +124,9 @@ struct SignInCompositionTests {
     }
 
     /// While a single sign-on waits, URLs of Fabric's callback that another process or page opens with a made-up
-    /// token (without the attempt's identifier, with another identifier) are taken from the activation queue but
-    /// never exchanged: no `POST /login`, no account; the sheet opens again for the user's own attempt, and closing
-    /// it returns to the methods.
+    /// token (without the attempt's identifier, with another identifier) are not the waiting attempt's: the sign-in
+    /// does not take them (they pass on to the activation queue, which opens nothing for them), the sheet the user signs
+    /// in with stays open, nothing reaches `POST /login` and no account exists; closing the sheet returns to the methods.
     @Test func unsolicitedSingleSignOnCallbackDoesNotSignIn() async throws {
         // Arrange
         let scene = try AppScene()
@@ -151,10 +151,8 @@ struct SignInCompositionTests {
         ]
 
         // Act
-        let firstTaken = composition.takeSignInCallbacks([unsolicited[0]])
-        await scene.settle { scene.browser.requests.count == 2 || !Self.isWorking(signIn.model.state) }
-        let secondTaken = composition.takeSignInCallbacks([unsolicited[1]])
-        await scene.settle { scene.browser.requests.count == 3 || !Self.isWorking(signIn.model.state) }
+        let passedOn = composition.takeSignInCallbacks(unsolicited)
+        let rested = await scene.rest()
         let waiting = signIn.model.state
         scene.browser.end(.closedByUser)
         await scene.settle { !Self.isWorking(signIn.model.state) }
@@ -164,9 +162,10 @@ struct SignInCompositionTests {
         let end = await scene.quit(composition, run: run)
 
         // Assert
-        #expect(firstTaken.isEmpty)
-        #expect(secondTaken.isEmpty)
-        #expect(scene.browser.requests.count == 3)
+        #expect(rested == .resting)
+        #expect(passedOn == unsolicited)
+        #expect(scene.browser.requests.count == 1)
+        #expect(scene.browser.cancellations == 0)
         #expect(scene.transport.count(.post, "/_matrix/client/v3/login") == 0)
         #expect(session == nil)
         #expect(accounts == 0)

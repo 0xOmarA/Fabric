@@ -20,6 +20,7 @@ package import Foundation
 /// | `--self-test webrtc` (argument, ES-S2) | create a WebRTC peer connection, report and exit |
 /// | `--self-test media` (argument, CR-W12-88) | decode the bundled ring sound and render it offline with sound, report and exit |
 /// | `FABRIC_SIGN_IN_SERVER=<server>` (environment, ES-S1) | with no account, the sign-in form looks up `<server>` and starts its OAuth sign-in in the system browser sheet, where the owner continues |
+/// | `FABRIC_SUITE_BROWSER=loopback`, `FABRIC_SUITE_BROWSER_ACCOUNT=<sub>` (environment) | sign-in opens the loopback browser (`AppBrowser.loopback`) instead of the system browser session: loopback addresses only, continuing as the stand-in provider's account `<sub>` |
 /// | `FABRIC_SUITE_CALL=<room ID>` (environment, ES-S5) | once the runtime runs, the shown account places a voice call in that room as soon as it is a one-to-one room |
 /// | `FABRIC_SUITE_FRAMES=timer` (environment) | the window's frames come from a 60 Hz timer (`TimerFrameSource`) instead of its display link, so it updates whether or not a display shows it; any other value keeps the display link |
 /// | `FABRIC_SUITE_DRIVER=<socket>` (environment, with `FABRIC_DATA_ROOT`) | the acceptance driver's in-app backend listens on that Unix socket, a path inside the data root (`SuiteDriverChoice`) |
@@ -60,6 +61,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package let devices: AppDevices
     /// Whether the owner is at the Mac for a scenario that takes the focus (`app.idleCPU`).
     package let attendance: PerfAttendance
+    /// The browser session that sign-in and re-authentication open: the system's, or a suite's loopback browser.
+    package let browser: AppBrowser
     /// Where the window's frames come from.
     package let frames: SuiteFramesChoice
     /// Whether the acceptance driver's in-app backend listens, and where.
@@ -69,14 +72,14 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     /// no sign-in started by itself, the Mac's devices.
     package static let production = AppLaunchOptions(
         root: .channel, keychain: .channel, registration: .reconcile, report: .none, scenario: .none, selfTest: .none, signIn: .none, call: .none,
-        devices: .system)
+        devices: .system, browser: .system)
 
     /// Options from their parts.
     package init(
         root: AppDataRoot, keychain: AppKeychainChoice, registration: AgentRegistrationChoice, report: SuiteReportChoice, scenario: PerfScenarioChoice,
         selfTest: SelfTestChoice, signIn: SuiteSignInChoice, call: SuiteCallChoice, devices: AppDevices,
-        attendance: PerfAttendance = .unattended, agentJob: AgentJobChoice = .bundleItem, frames: SuiteFramesChoice = .display,
-        driver: SuiteDriverChoice = .none
+        attendance: PerfAttendance = .unattended, agentJob: AgentJobChoice = .bundleItem, browser: AppBrowser = .system,
+        frames: SuiteFramesChoice = .display, driver: SuiteDriverChoice = .none
     ) {
         self.root = root
         self.keychain = keychain
@@ -89,6 +92,7 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         self.call = call
         self.devices = devices
         self.attendance = attendance
+        self.browser = browser
         self.frames = frames
         self.driver = driver
     }
@@ -140,6 +144,11 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
             case .scenario where arguments.dropFirst().contains(PerfAttendance.ownerPresentArgument): .ownerPresent
             case .scenario, .none: .unattended
             }
+        let browser: AppBrowser =
+            switch environment["FABRIC_SUITE_BROWSER"] {
+            case "loopback": .loopback(account: environment["FABRIC_SUITE_BROWSER_ACCOUNT"] ?? "")
+            default: .system
+            }
         let agentJob: AgentJobChoice =
             switch root {
             case .folder(let folder): .suite(environment: environment, root: folder)
@@ -148,7 +157,7 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         let frames: SuiteFramesChoice = environment[SuiteFramesChoice.variable] == SuiteFramesChoice.timerValue ? .timer : .display
         return AppLaunchOptions(
             root: root, keychain: keychain, registration: registration, report: report, scenario: scenario, selfTest: selfTest(in: arguments),
-            signIn: signIn, call: call, devices: .silent, attendance: attendance, agentJob: agentJob, frames: frames,
+            signIn: signIn, call: call, devices: .silent, attendance: attendance, agentJob: agentJob, browser: browser, frames: frames,
             driver: SuiteDriverChoice(environment[SuiteDriverChoice.variable], root: root))
     }
 
@@ -268,6 +277,18 @@ nonisolated package enum SuiteSignInChoice: Sendable, Equatable {
     case none
     /// Look up `server` and start its OAuth sign-in.
     case oauth(server: String)
+}
+
+/// The browser session sign-in and re-authentication open (OAuth, single sign-on, fallback pages).
+nonisolated package enum AppBrowser: Sendable, Equatable {
+    /// The system browser session (`ASWebAuthenticationSession`, which opens the default browser): every production
+    /// bundle, and a suite bundle that names no other.
+    case system
+    /// A suite bundle's loopback browser (`FABRIC_SUITE_BROWSER=loopback`): it loads only loopback addresses, follows the
+    /// homeserver's redirects, continues as the stand-in identity provider's account `account`
+    /// (`FABRIC_SUITE_BROWSER_ACCOUNT`, its `sub`) and approves, so the acceptance runner signs in through the browser
+    /// methods without a browser (`LoopbackBrowser`).
+    case loopback(account: String)
 }
 
 /// The call a suite bundle places by itself (ES-S5), so the `gui` check needs no click.
