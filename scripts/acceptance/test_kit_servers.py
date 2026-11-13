@@ -97,7 +97,7 @@ class Servers(unittest.TestCase):
             mock.patch.object(kit.subprocess, "Popen", popen),
             mock.patch.object(kit, "SYNAPSE_PYTHON", python),
             mock.patch.object(kit, "synapse_template", template),
-            mock.patch.object(kit, "port_listeners", lambda port: [self.current_listener()]),
+            mock.patch.object(kit, "listens", lambda pid, port: pid == self.current_listener()),
             mock.patch.object(kit.matrix, "wait_until_up", lambda url, timeout: None),
             mock.patch.object(kit.matrix, "register_shared_secret", register_shared_secret),
             mock.patch.object(kit.matrix, "request", request),
@@ -173,13 +173,70 @@ class SynapseRestart(Servers):
         with self.assertRaises(kit.SetupError) as refused:
             server.start()
 
-        self.assertIn("held by [4242]", str(refused.exception))
+        self.assertIn("another process holds the port", str(refused.exception))
         self.assertEqual(self.processes[-1].signals, ["TERM"])
+
+    def test_a_port_check_that_cannot_answer_in_time_leaves_the_start_to_the_process(self) -> None:
+        with mock.patch.object(kit, "listens", lambda pid, port: None):
+            server = self.synapse().start()
+
+        self.assertIsNone(server.process.poll())
+        self.assertTrue(server.started)
 
     def test_the_template_is_built_inside_the_rows_folder(self) -> None:
         self.synapse().start()
 
         self.assertEqual(self.template_work, [self.folder / "template-build"])
+
+
+class RestartWithChanges(Servers):
+    """`restart(changes)`: the server comes back on its own state with changed configuration, in each server's own
+    words, and `log_text()` reads its own log (row A5's token lifetimes on either server)."""
+
+    def test_a_synapse_restart_with_changes_writes_them_to_its_second_configuration_and_keeps_its_state(self) -> None:
+        server = self.synapse().start()
+        (self.folder / "db" / "homeserver.db").write_text("rooms and users of the row")
+        secret = server.secret
+
+        server.restart(["refreshable_access_token_lifetime: 40s", "refresh_token_lifetime: 2s"])
+        server.restart(["refresh_token_lifetime: 1d"])
+
+        extra = (self.folder / "extra.yaml").read_text().splitlines()
+        self.assertEqual(extra, ["refreshable_access_token_lifetime: 40s", "refresh_token_lifetime: 1d"])
+        self.assertIn(f"-c {self.folder / 'extra.yaml'}", " ".join(self.processes[-1].command))
+        self.assertEqual((self.folder / "db" / "homeserver.db").read_text(), "rooms and users of the row")
+        self.assertEqual(server.secret, secret)
+        self.assertEqual(self.admin_calls, ["register acceptance-admin", "POST /_synapse/admin/v1/registration_tokens/new"])
+        self.assertEqual([p.signals for p in self.processes], [["TERM"], ["TERM"], []])
+
+    def test_a_tuwunel_restart_with_changes_replaces_each_key_once_and_keeps_its_state(self) -> None:
+        with mock.patch.object(kit, "TUWUNEL", self.base / "tuwunel"):
+            server = kit.Server(self.folder, 18_998).start()
+            (self.folder / "db").mkdir()
+            (self.folder / "db" / "CURRENT").write_text("rocksdb of the row")
+
+            server.restart(['log = "info"', "access_token_ttl = 40"])
+            server.restart(["access_token_ttl = 86400"])
+
+        config = (self.folder / "tuwunel.toml").read_text().splitlines()
+        self.assertEqual([line for line in config if line.startswith("log =")], ['log = "info"'])
+        self.assertEqual([line for line in config if line.startswith("access_token_ttl")], ["access_token_ttl = 86400"])
+        self.assertEqual((self.folder / "db" / "CURRENT").read_text(), "rocksdb of the row")
+        self.assertEqual(server.log_text().count("started"), 3)
+
+    def test_log_text_reads_each_servers_own_log(self) -> None:
+        tuwunel = kit.Server(self.base / "tuwunel-server", 18_997)
+        synapse = self.synapse()
+        before = (tuwunel.log_text(), synapse.log_text())
+
+        with mock.patch.object(kit, "TUWUNEL", self.base / "tuwunel"):
+            tuwunel.start()
+        synapse.start()
+
+        self.assertEqual(before, ("", ""))
+        self.assertEqual(tuwunel.log_text(), (self.base / "tuwunel-server" / "tuwunel.log").read_text())
+        self.assertEqual(synapse.log_text(), (self.folder / "synapse.log").read_text())
+        self.assertIn("started", synapse.log_text())
 
 
 class TemplateBuild(unittest.TestCase):

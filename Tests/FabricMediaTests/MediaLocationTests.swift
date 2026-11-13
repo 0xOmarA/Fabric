@@ -6,7 +6,9 @@ import FabricProtocol
 import FabricTestScratch
 import FabricTestScratchTesting
 import Foundation
+import Synchronization
 import Testing
+import UniformTypeIdentifiers
 
 /// A video or recording is sent without where it was made (ES 1.5.7): each fixture carries a planted position (and a
 /// place) where cameras, phones and voice memos write one, goes through the preparer the composer uses, and what was
@@ -63,6 +65,7 @@ import Testing
         TrackCase(sample: .telemetryVideo, refusal: nil),
         TrackCase(sample: .subtitledVideo, refusal: .locationNotCheckable(.video)),
         TrackCase(sample: .chapteredVideo, refusal: .locationNotCheckable(.video)),
+        TrackCase(sample: .chapteredMpeg4, refusal: .locationNotCheckable(.video)),
     ])
     func videoWithAnotherKindOfTrackIsSentCleanOrRefused(_ track: TrackCase) async throws {
         // Arrange
@@ -93,6 +96,32 @@ import Testing
             Issue.record("\(track.sample): expected \(String(describing: track.refusal)), got \(outcome)")
         }
         #expect(try run.temporaryNames() == [])
+    }
+
+    /// A video holding a track of words (subtitles, chapters) is refused before any export is tried: an export would keep
+    /// the words or drop them (AVFoundation's passthrough to MPEG-4 drops a chapter track, measured with an
+    /// editing app's MP4 in row C3), and either changes what the person meant to send without telling them.
+    @Test(arguments: [MediaLocationCase.subtitledVideo, .chapteredVideo, .chapteredMpeg4])
+    func videoWithATrackOfWordsIsRefusedBeforeAnyExport(_ sample: MediaLocationCase) async throws {
+        // Arrange
+        let asked = Mutex(0)
+        let run = try await MediaRun(sample) { video, type in
+            asked.withLock { $0 += 1 }
+            return LocationExport.ways(video: video, type: type)
+        }
+
+        // Act
+        var failure: MediaPreparationFailure?
+        do {
+            _ = try await run.preparer.prepare(run.source, name: sample.fileName)
+        } catch {
+            failure = error
+        }
+
+        // Assert
+        #expect(failure == .locationNotCheckable(.video))
+        #expect(asked.withLock { $0 } == 0, "an export was tried")
+        #expect(try run.stagedNames() == [])
     }
 
     /// A recording whose container holds metadata the check cannot read (a WAVE `LIST` chunk) is re-encoded into an
@@ -141,7 +170,7 @@ import Testing
     }
 
     /// The app's check reads every planted location the test's search finds, and passes the files that carry none.
-    @Test(arguments: MediaLocationCase.allCases + [.cleanMovie, .cleanWave, .waveWithInfo, .telemetryVideo, .subtitledVideo, .chapteredVideo])
+    @Test(arguments: MediaLocationCase.allCases + [.cleanMovie, .cleanWave, .waveWithInfo, .telemetryVideo, .subtitledVideo, .chapteredVideo, .chapteredMpeg4])
     func checkFindsThePlantedLocation(_ sample: MediaLocationCase) async throws {
         // Arrange
         let run = try await MediaRun(sample)
@@ -155,7 +184,7 @@ import Testing
         case .cleanMovie, .cleanWave: #expect(traces.isEmpty)
         case .waveWithInfo: #expect(traces == [.unreadableMetadata(.mediaContainer)])
         case .telemetryVideo: #expect(traces.isSuperset(of: [.movieLocation, .unreadableMetadata(.movieTrack)]))
-        case .subtitledVideo, .chapteredVideo: #expect(traces == [.unreadableMetadata(.movieTrack)])
+        case .subtitledVideo, .chapteredVideo, .chapteredMpeg4: #expect(traces == [.unreadableMetadata(.textTrack)])
         default: #expect(traces.contains(.movieLocation))
         }
     }
@@ -172,18 +201,28 @@ struct MediaRun {
     /// The preparer.
     let preparer: MediaPreparer
 
+    /// A run of `sample` whose preparer is offered the exports `ways` returns.
+    init(_ sample: MediaLocationCase, ways: @escaping @Sendable (Bool, UTType?) -> [LocationExport]) async throws {
+        try await self.init(sample, exports: true, ways: ways)
+    }
+
     /// A run of `sample`; without `exports` the preparer has no way to remove a location.
-    init(_ sample: MediaLocationCase, exports: Bool = true) async throws {
+    init(_ sample: MediaLocationCase, exports: Bool = true, ways: (@Sendable (Bool, UTType?) -> [LocationExport])? = nil) async throws {
         let scratch = try TestScratch.newFolder(named: "media-location")
         source = scratch.appending(path: sample.fileName)
         try await sample.write(to: source, scratch: scratch)
         staging = AccountFolder(["staging"], in: scratch.appending(path: "account"))
         try FileManager.default.createDirectory(at: staging.accountDirectory, withIntermediateDirectories: true)
         temporary = TemporaryPlaintextArea(root: scratch.appending(path: "tmp"), processID: 1)
-        preparer =
-            exports
-            ? MediaPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded), temporary: temporary)
-            : MediaPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded), census: .standalone(), temporary: temporary) { _, _ in [] }
+        let offered: @Sendable (Bool, UTType?) -> [LocationExport]
+        if let ways {
+            offered = ways
+        } else if exports {
+            offered = { video, type in LocationExport.ways(video: video, type: type) }
+        } else {
+            offered = { _, _ in [] }
+        }
+        preparer = MediaPreparer(staging: staging, mediaConfig: .unknown(.notYetLoaded), census: .standalone(), temporary: temporary, exports: offered)
     }
 
     /// The files in staging.
@@ -265,6 +304,9 @@ enum MediaLocationCase: Sendable, CaseIterable, CustomTestStringConvertible {
     case subtitledVideo
     /// A QuickTime video whose chapter track names the place.
     case chapteredVideo
+    /// An MPEG-4 video whose chapter track names the place, as editing apps export one (a passthrough export to MPEG-4
+    /// drops the chapter track).
+    case chapteredMpeg4
 
     /// The cases with a planted location.
     static let allCases: [MediaLocationCase] = [.quickTimeVideo, .mpeg4Video, .voiceMemo]
@@ -273,6 +315,7 @@ enum MediaLocationCase: Sendable, CaseIterable, CustomTestStringConvertible {
     var fileName: String {
         switch self {
         case .quickTimeVideo, .cleanMovie, .telemetryVideo, .subtitledVideo, .chapteredVideo: "clip.mov"
+        case .chapteredMpeg4: "chapters.mp4"
         case .mpeg4Video: "clip.mp4"
         case .voiceMemo: "memo.m4a"
         case .cleanWave, .waveWithInfo: "memo.wav"
@@ -282,7 +325,7 @@ enum MediaLocationCase: Sendable, CaseIterable, CustomTestStringConvertible {
     /// What it is sent as.
     var kind: AttachmentKind {
         switch self {
-        case .quickTimeVideo, .mpeg4Video, .cleanMovie, .telemetryVideo, .subtitledVideo, .chapteredVideo: .video
+        case .quickTimeVideo, .mpeg4Video, .cleanMovie, .telemetryVideo, .subtitledVideo, .chapteredVideo, .chapteredMpeg4: .video
         case .voiceMemo, .cleanWave, .waveWithInfo: .audio
         }
     }
@@ -296,6 +339,7 @@ enum MediaLocationCase: Sendable, CaseIterable, CustomTestStringConvertible {
         case .telemetryVideo: try MovieFixtures.movie(brand: "qt  ", location: .quickTime, extra: .telemetry).write(to: url)
         case .subtitledVideo: try MovieFixtures.movie(brand: "qt  ", location: .none, extra: .subtitles).write(to: url)
         case .chapteredVideo: try MovieFixtures.movie(brand: "qt  ", location: .none, extra: .chapters).write(to: url)
+        case .chapteredMpeg4: try MovieFixtures.movie(brand: "mp42", location: .none, extra: .chapters).write(to: url)
         case .cleanWave: try MovieFixtures.wave().write(to: url)
         case .waveWithInfo: try MovieFixtures.wave(extra: MovieFixtures.infoChunk).write(to: url)
         case .voiceMemo:
@@ -316,6 +360,7 @@ enum MediaLocationCase: Sendable, CaseIterable, CustomTestStringConvertible {
         case .telemetryVideo: "video with a telemetry track"
         case .subtitledVideo: "video with subtitles"
         case .chapteredVideo: "video with chapters"
+        case .chapteredMpeg4: "MPEG-4 video with chapters"
         }
     }
 }

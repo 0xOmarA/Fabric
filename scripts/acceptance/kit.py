@@ -1147,43 +1147,97 @@ class DriverServer:
 
     def call(self, argv: List[str], overrides: Dict[str, str], timeout: float) -> subprocess.CompletedProcess:
         with self.lock:
-            if self.process is None or self.process.poll() is not None:
-                self.process = subprocess.Popen([str(AXDRIVE), "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                                                stderr=subprocess.DEVNULL, text=True, bufsize=1)
+            if self.process is not None and self.process.poll() is not None:
+                self.end(self.process)
+                self.process = None
+            if self.process is None:
+                self.process = self.start()
             process = self.process
-            assert process.stdin is not None and process.stdout is not None
             try:
-                process.stdin.write(json.dumps({"argv": argv, "env": overrides}) + "\n")
-                process.stdin.flush()
-            except (BrokenPipeError, OSError):
+                result = self.exchange(process, argv, overrides, timeout)
+            except subprocess.TimeoutExpired:
+                self.end(process)
                 self.process = None
-                return subprocess.CompletedProcess(argv, 70, "", f"the driver process ended before {argv[0]}")
-            ready, _, _ = select.select([process.stdout], [], [], timeout)
-            if not ready:
-                process.kill()
-                process.wait(10)
+                raise
+            if result.returncode == 70:
+                self.end(process)
                 self.process = None
-                raise subprocess.TimeoutExpired(["axdrive", *argv], timeout)
-            line = process.stdout.readline()
-            if not line:
+            elif result.returncode == 5 and f"AXError {AX_API_DISABLED}" in result.stderr:
+                # macOS refused this process Accessibility, and a refusal can stay with a process for its life: end it, so
+                # the runner's next try (it asks again on status 5) goes to a process of its own.
+                self.end(process)
                 self.process = None
-                return subprocess.CompletedProcess(argv, 70, "", f"the driver process ended during {argv[0]}")
-            answer = json.loads(line)
-            return subprocess.CompletedProcess(argv, int(answer["status"]), answer.get("out", ""), answer.get("err", ""))
+            return result
+
+    def start(self) -> subprocess.Popen:
+        """A driver process that macOS trusts for Accessibility: one that answers "trusted" with no is ended and another
+        started, up to DRIVER_STARTS times (at 8 rows at once a process was refused at its start and stayed refused).
+        The last one is kept whatever it answers, so a shell that may not use Accessibility is told so."""
+        process: Optional[subprocess.Popen] = None
+        for attempt in range(DRIVER_STARTS):
+            if process is not None:
+                self.end(process)
+                time.sleep(0.5)
+            process = subprocess.Popen([str(AXDRIVE), "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                       stderr=subprocess.DEVNULL, text=True, bufsize=1)
+            try:
+                answer = self.exchange(process, ["trusted"], {}, 30)
+            except subprocess.TimeoutExpired:
+                continue
+            if answer.returncode == 0 and answer.stdout.strip() == "yes":
+                return process
+        assert process is not None
+        if process.poll() is not None:
+            self.end(process)
+            process = subprocess.Popen([str(AXDRIVE), "serve"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                       stderr=subprocess.DEVNULL, text=True, bufsize=1)
+        return process
+
+    @staticmethod
+    def exchange(process: subprocess.Popen, argv: List[str], overrides: Dict[str, str],
+                 timeout: float) -> subprocess.CompletedProcess:
+        """Sends one request to `process` and reads its answer; status 70 when the process is gone. A call that outlasts
+        `timeout` raises subprocess.TimeoutExpired."""
+        assert process.stdin is not None and process.stdout is not None
+        try:
+            process.stdin.write(json.dumps({"argv": argv, "env": overrides}) + "\n")
+            process.stdin.flush()
+        except (BrokenPipeError, OSError):
+            return subprocess.CompletedProcess(argv, 70, "", f"the driver process ended before {argv[0]}")
+        ready, _, _ = select.select([process.stdout], [], [], timeout)
+        if not ready:
+            raise subprocess.TimeoutExpired(["axdrive", *argv], timeout)
+        line = process.stdout.readline()
+        if not line:
+            return subprocess.CompletedProcess(argv, 70, "", f"the driver process ended during {argv[0]}")
+        answer = json.loads(line)
+        return subprocess.CompletedProcess(argv, int(answer["status"]), answer.get("out", ""), answer.get("err", ""))
+
+    @staticmethod
+    def end(process: subprocess.Popen) -> None:
+        """Ends `process` through its Popen: its input closed, then kill() if it has not ended within 5 s; its pipes are
+        closed."""
+        try:
+            if process.stdin is not None:
+                process.stdin.close()
+            process.wait(5)
+        except (OSError, subprocess.TimeoutExpired):
+            process.kill()
+            process.wait(10)
+        if process.stdout is not None:
+            process.stdout.close()
 
     def stop(self) -> None:
         with self.lock:
             process, self.process = self.process, None
-        if process is None:
-            return
-        try:
-            if process.stdin is not None:
-                process.stdin.close()
-            process.wait(10)
-        except (OSError, subprocess.TimeoutExpired):
-            process.kill()
-            process.wait(10)
+        if process is not None:
+            self.end(process)
 
+
+# How many driver processes a start tries before it keeps one that macOS does not trust (`DriverServer.start`).
+DRIVER_STARTS = 5
+# kAXErrorAPIDisabled: macOS refused the process Accessibility.
+AX_API_DISABLED = -25211
 
 DRIVER = DriverServer()
 atexit.register(DRIVER.stop)
@@ -1227,8 +1281,12 @@ def check_accessibility() -> None:
 
 class Server:
     """A tuwunel of the row's own, on the instance's ports, with a fresh database. `stop()` then `start()` restarts it
-    on the same database (a row's retry part), its log continued; a `start()` while it still runs first ends the
-    process this object started, through its own Popen, so two servers never share one database."""
+    on the same database (a row's retry part), its log continued; `restart(changes)` does the same with changed
+    configuration; a `start()` while it still runs first ends the process this object started, through its own Popen,
+    so two servers never share one database. `log_text()` is the server's own log."""
+
+    # The file the server writes its log to, in its folder.
+    LOG = "tuwunel.log"
 
     def __init__(self, folder: Path, port: int, extra_config: Sequence[str] = ()):
         self.folder = folder
@@ -1246,8 +1304,8 @@ class Server:
         restart = self.started
         self.folder.mkdir(parents=True, exist_ok=True)
         config = self.folder / "tuwunel.toml"
-        config.write_text("\n".join([
-            "[global]", 'server_name = "localhost"', f'database_path = "{self.folder / "db"}"',
+        settings = [
+            'server_name = "localhost"', f'database_path = "{self.folder / "db"}"',
             'address = ["127.0.0.1"]', f"port = {self.port}", "allow_registration = true",
             f'registration_token = "{REGISTRATION_TOKEN}"', "allow_federation = false", "allow_encryption = true",
             "allow_guest_registration = true", "grant_admin_to_first_user = false", "create_admin_room = false",
@@ -1255,7 +1313,8 @@ class Server:
             "rocksdb_direct_io = false", "argon2_m_cost = 8", "argon2_t_cost = 1", "db_pool_workers = 4",
             "db_pool_max_workers = 8", "rocksdb_parallelism_threads = 2", "trusted_servers = []", 'log = "warn"',
             "log_colors = false", "client_sync_timeout_min = 0",
-        ] + self.extra_config) + "\n")
+        ]
+        config.write_text("\n".join(["[global]"] + merged_settings(settings, self.extra_config, self.SEPARATOR)) + "\n")
         # The server writes its own copy of the log's descriptor; the runner's is closed once it started.
         with open(self.folder / "tuwunel.log", "a" if restart else "w") as log:
             self.process = subprocess.Popen([str(TUWUNEL), "-c", str(config)], stdout=log, stderr=subprocess.STDOUT,
@@ -1274,12 +1333,31 @@ class Server:
         earlier run left on the port, which the row would otherwise talk to. Synapse binds its port seconds after it
         starts, so the process being alive is not enough: the port's listener must be it. The other server is left to
         the runner's guard (`stop_processes`), never ended here."""
-        holders = port_listeners(self.port)
-        if self.process is None or self.process.poll() is not None or self.process.pid not in holders:
-            state = "exited" if self.process is None or self.process.poll() is not None else f"pid {self.process.pid}"
+        alive = self.process is not None and self.process.poll() is None
+        listening = listens(self.process.pid, self.port) if alive and self.process is not None else False
+        if not alive or listening is False:
+            state = "exited" if not alive else f"pid {self.process.pid}, not listening there"
             self.stop()
-            raise SetupError(f"{name} on port {self.port} ({state}) is not what answers there: the port is held by "
-                             f"{holders or 'nothing'}; see {self.folder}")
+            raise SetupError(f"{name} on port {self.port} ({state}) is not what answers there: another process holds the "
+                             f"port; see {self.folder}")
+
+    def restart(self, changes: Sequence[str]) -> "Server":
+        """Restarts the server on its own state (database, media, secrets, log continued) with `changes` to its
+        configuration, each a line in the server's own words that replaces the line of the same key or adds one:
+        tuwunel's `key = value` of `[global]` (`access_token_ttl = 40`), Synapse's top-level `key: value` in YAML
+        (`refresh_token_lifetime: 2s`; a nested value in flow style, `presence: {"enabled": false}`). The changes stay
+        for later restarts. The app keeps running and reconnects."""
+        self.extra_config = merged_settings(self.extra_config, changes, self.SEPARATOR)
+        self.stop()
+        return self.start()
+
+    def log_text(self) -> str:
+        """The server's own log as text, all of it since its first start ("" before it wrote one)."""
+        path = self.folder / self.LOG
+        return path.read_text(errors="replace") if path.exists() else ""
+
+    # What separates a configuration line's key from its value.
+    SEPARATOR = "="
 
     def register(self, localpart: str) -> matrix.User:
         user = matrix.register(self.url, localpart, "pw-" + secrets.token_hex(8), REGISTRATION_TOKEN)
@@ -1296,10 +1374,24 @@ class Server:
                 self.process.wait(5)
 
 
-def port_listeners(port: int) -> List[int]:
-    """The pids listening on loopback TCP `port`, as lsof reads them."""
-    out = run(["/usr/sbin/lsof", "-nP", f"-iTCP:{port}", "-sTCP:LISTEN", "-t"], check=False).stdout
-    return sorted({int(p) for p in out.split() if p.isdigit()})
+def merged_settings(lines: Sequence[str], changes: Sequence[str], separator: str) -> List[str]:
+    """`lines` with each line of `changes` replacing the line of the same key (the text before `separator`) or added at
+    the end, so a server's configuration never names a key twice (tuwunel refuses a duplicate TOML key)."""
+    def key(line: str) -> str:
+        return line.split(separator, 1)[0].strip()
+    changed = {key(line) for line in changes}
+    return [line for line in lines if key(line) not in changed] + list(changes)
+
+
+def listens(pid: int, port: int) -> Optional[bool]:
+    """Whether `pid` listens on TCP `port`, as lsof reads that one process (`-a -p`, never the whole system, which took
+    over two minutes on the busy Mac; `-b` skips calls that can block); `None` when lsof cannot say in time."""
+    try:
+        out = run(["/usr/sbin/lsof", "-a", "-b", "-w", "-nP", "-p", str(pid), f"-iTCP:{port}", "-sTCP:LISTEN", "-t"],
+                  check=False, timeout=20).stdout
+    except subprocess.TimeoutExpired:
+        return None
+    return str(pid) in out.split()
 
 
 class SynapseServer(Server):
@@ -1312,6 +1404,9 @@ class SynapseServer(Server):
     `stop()` then `start()` restarts it with its state: the same database and media store, the same configuration
     and secrets (so tokens, the admin and the registration token stay valid), its log continued. Only the first start
     clones the template, and a first start on a folder that already holds a database starts from an empty one."""
+
+    LOG = "synapse.log"
+    SEPARATOR = ":"
 
     def start(self) -> "SynapseServer":
         if not os.access(SYNAPSE_PYTHON, os.X_OK):
@@ -1327,14 +1422,16 @@ class SynapseServer(Server):
             template = synapse_template(self.folder / "template-build")
             shutil.copytree(template / "db", self.folder / "db")
             self.secret = secrets.token_hex(16)
-            config = write_synapse_config(self.folder, self.port, self.secret)
-            self.configs = ["-c", str(config)]
-            if self.extra_config:
-                extra = self.folder / "extra.yaml"
-                extra.write_text("\n".join(self.extra_config) + "\n")
-                self.configs += ["-c", str(extra)]
+            self.main_config = write_synapse_config(self.folder, self.port, self.secret)
+        # The row's own settings go in a second file, whose top-level keys replace the runner's; written at every start,
+        # so a restart with changes (`restart`) takes them.
+        configs = ["-c", str(self.main_config)]
+        extra = self.folder / "extra.yaml"
+        if self.extra_config:
+            extra.write_text("\n".join(self.extra_config) + "\n")
+            configs += ["-c", str(extra)]
         with open(self.folder / "synapse.log", "a" if restart else "w") as log:
-            self.process = subprocess.Popen([str(SYNAPSE_PYTHON), "-I", "-m", SYNAPSE_MODULE, *self.configs], stdout=log,
+            self.process = subprocess.Popen([str(SYNAPSE_PYTHON), "-I", "-m", SYNAPSE_MODULE, *configs], stdout=log,
                                             stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, start_new_session=True)
         try:
             matrix.wait_until_up(self.url, 60)
@@ -2539,10 +2636,16 @@ class LogWatch:
 # MARK: Rows
 
 
+# The debug-only facility a row may need: fault injection (`FABRIC_CRASH_POINTS`, CrashPoint.swift), which `#if DEBUG`
+# leaves out of a release build, so a row that needs it cannot run on a `--configuration release` copy.
+FAULT_INJECTION = "fault injection (FABRIC_CRASH_POINTS), which only a debug build compiles in"
+
+
 class RowSpec:
     def __init__(self, row_id: str, title: str, body: Callable[[Row], None], notifications: bool, unlocked: bool,
-                 frames: str = "timer", pixels: bool = False, measures: bool = False):
+                 frames: str = "timer", pixels: bool = False, measures: bool = False, debug_only: str = ""):
         self.frames = frames
+        self.debug_only = debug_only
         self.pixels = pixels
         self.measures = measures or row_id in MEASUREMENT_ROWS
         self.id = row_id
@@ -2561,7 +2664,7 @@ MEASUREMENT_ROWS = ("I1", "I4", "I5")
 
 def row(row_id: str, title: str, notifications: bool = False, unlocked: bool = False,
         frames: str = "timer", pixels: bool = False,
-        measures: bool = False) -> Callable[[Callable[[Row], None]], Callable[[Row], None]]:
+        measures: bool = False, debug_only: str = "") -> Callable[[Callable[[Row], None]], Callable[[Row], None]]:
     """Declares an automated row: `body(t)` raises `Fail` with the evidence when the app does not do it.
     `notifications`: it needs real notification permission (the notification test identity, one run at a time).
     `unlocked`: it needs pixels on a lit screen or something macOS refuses while the screen is locked, which includes
@@ -2571,7 +2674,10 @@ def row(row_id: str, title: str, notifications: bool = False, unlocked: bool = F
     `pixels`: it needs something a locked screen cannot give whichever driver runs it (pixels on a lit screen, a
     window the window server lists, another process's window); the runner always skips it while the screen is locked.
     `frames`: "timer" (the default) gives the windows a timer frame source, so they update hidden or covered; "display"
-    keeps the real display link, for the few rows that prove the display path."""
+    keeps the real display link, for the few rows that prove the display path.
+    `debug_only`: the debug-only facility the row needs (`FAULT_INJECTION`); on a `--configuration release` copy the
+    runner does not run it and counts it as not applicable, with this reason. rowcheck.py refuses a rows file whose row
+    names such a facility without declaring it."""
 
     def register(body: Callable[[Row], None]) -> Callable[[Row], None]:
         if row_id in ROWS:
@@ -2580,7 +2686,7 @@ def row(row_id: str, title: str, notifications: bool = False, unlocked: bool = F
             raise SetupError(f"row {row_id} is declared {where}. If one of them is not yours, it is {STALE_HINT}")
         if frames not in FRAME_SOURCES:
             raise SetupError(f"row {row_id}: frames must be one of {', '.join(FRAME_SOURCES)}, not {frames!r}")
-        ROWS[row_id] = RowSpec(row_id, title, body, notifications, unlocked, frames, pixels, measures)
+        ROWS[row_id] = RowSpec(row_id, title, body, notifications, unlocked, frames, pixels, measures, debug_only)
         return body
 
     return register

@@ -143,10 +143,25 @@ def in_app_calls(spec: kit.RowSpec) -> int:
     return len(re.findall(r"\.in_app_menu(?:_items)?\(", source))
 
 
+NOT_APPLICABLE = "not applicable: "
+
+
+def not_applicable(spec: kit.RowSpec, configuration: str) -> str:
+    """Why `spec` does not apply to a copy built in `configuration`, or "" when it does: a row that needs a debug-only
+    facility (`row(debug_only=...)`) has nothing to run against in a release-configuration copy."""
+    if configuration == "release" and spec.debug_only:
+        return f"it needs {spec.debug_only}, and this copy is a release build"
+    return ""
+
+
 def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path], keep: bool, hidden: bool,
-            driver: str = backends.AUTO, compare: bool = False) -> str:
-    identity = kit.NOTIFYING if spec.notifications else kit.parallel_identity(instance)
+            driver: str = backends.AUTO, compare: bool = False, configuration: str = "debug") -> str:
     print(f"{spec.id}  {spec.title}", flush=True)
+    reason = not_applicable(spec, configuration)
+    if reason:
+        print(f"N/A {spec.id}: {reason}; neither passed nor failed", flush=True)
+        return NOT_APPLICABLE + reason
+    identity = kit.NOTIFYING if spec.notifications else kit.parallel_identity(instance)
     locked = kit.screen_locked()
     backend = backends.OUTSIDE if compare else backends.choose(driver, locked)
     if locked and spec.pixels:
@@ -439,7 +454,8 @@ def main(argv: List[str]) -> int:
             spec = kit.ROWS[row_id]
             flags = (("[notifications] " if spec.notifications else "") + ("[needs an unlocked screen] " if spec.unlocked else "")
                      + ("[display frames] " if spec.frames == "display" else "") + ("[needs pixels] " if spec.pixels else "")
-                     + (f"[in-app steps: {in_app_calls(spec)}] " if in_app_calls(spec) else ""))
+                     + (f"[in-app steps: {in_app_calls(spec)}] " if in_app_calls(spec) else "")
+                     + ("[debug builds only] " if spec.debug_only else ""))
             print(f"{row_id:5} {flags}{spec.title}")
         return 0
     if args.prepare_notification_identity:
@@ -490,10 +506,10 @@ def main(argv: List[str]) -> int:
                 if spec.notifications:
                     with kit.NotificationLock():
                         results[row_id] = run_row(instance, spec, bundles, args.keep, args.hidden, args.driver,
-                                                  args.compare)
+                                                  args.compare, args.configuration)
                 else:
                     results[row_id] = run_row(instance, spec, bundles, args.keep, args.hidden, args.driver,
-                                                  args.compare)
+                                                  args.compare, args.configuration)
                 if results[row_id] != kit.REFUSED_SKIP or attempt == 2:
                     break
                 wait_for_load()
@@ -511,12 +527,20 @@ def main(argv: List[str]) -> int:
         outside = {r: v for r, v in results.items() if r not in inside}
         if outside:
             record(outside)
+    print(summary(results))
+    failed = [r for r, v in results.items() if v == "fail"]
+    return 1 if failed or len(results) < len(selected) else 0
+
+
+def summary(results: Dict[str, str]) -> str:
+    """The run's last line: passed, failed, skipped and not applicable, each counted apart."""
     failed = [r for r, v in results.items() if v == "fail"]
     skipped = [r for r, v in results.items() if v.startswith("skipped")]
-    passed = len(results) - len(failed) - len(skipped)
-    print(f"{passed} passed, {len(failed)} failed" + (f": {' '.join(failed)}" if failed else "")
-          + (f", {len(skipped)} skipped while locked: {' '.join(skipped)}" if skipped else ""))
-    return 1 if failed or len(results) < len(selected) else 0
+    inapplicable = [r for r, v in results.items() if v.startswith(NOT_APPLICABLE)]
+    passed = [r for r, v in results.items() if v == "pass"]
+    return (f"{len(passed)} passed, {len(failed)} failed" + (f": {' '.join(failed)}" if failed else "")
+            + (f", {len(skipped)} skipped while locked: {' '.join(skipped)}" if skipped else "")
+            + (f", {len(inapplicable)} not applicable to this build: {' '.join(inapplicable)}" if inapplicable else ""))
 
 
 if __name__ == "__main__":
