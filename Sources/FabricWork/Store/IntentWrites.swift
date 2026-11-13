@@ -202,8 +202,8 @@ enum IntentWrites {
     }
 
     /// The transmission marker on a move from the row's step to `step` (`IntentTransmission`): entering a remote step
-    /// whose bytes are frozen from a step whose bytes were not is the freeze, and arms it before any request of the
-    /// step can start; leaving a frozen step, whose request was answered or may have been, forgets it.
+    /// whose bytes are frozen from a step whose bytes were not is the freeze, which writes it `clear` (nothing of the
+    /// step's request has left yet); leaving a frozen step, whose request was answered or may have been, forgets it.
     private static func moveTransmission(of header: IntentHeader, to step: String, kind: RegisteredKind, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
@@ -217,7 +217,7 @@ enum IntentWrites {
         if wasFrozen {
             try IntentTransmission.forget(header.id, in: &txn)
         } else if entersFrozenRemote {
-            try IntentTransmission.set(.armed, for: header.id, in: &txn)
+            try IntentTransmission.set(.clear, for: header.id, in: &txn)
         }
     }
 

@@ -115,9 +115,9 @@ package enum WorkModule: SchemaModule {
     ]
 
     /// What version 3 adds: `intent_transmission`, one row per intent whose bytes are frozen and of which no request is
-    /// known to have left this Mac yet (`IntentTransmission`): `state` 1 while only the request about to go out, or going
-    /// out, is unproven, 0 once every attempt so far ended before any byte of it was written. An intent with no row may
-    /// have reached the server.
+    /// known to have left this Mac yet (`IntentTransmission`): `state` 1 while a started request has not ended, 0 while
+    /// no request started or every one that did ended before any byte of it was written. An intent with no row may have
+    /// reached the server.
     private static let versionThree: [StaticString] = [
         """
         CREATE TABLE intent_transmission (

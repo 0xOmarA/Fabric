@@ -8,20 +8,19 @@ internal import FabricStore
 /// | Row | Meaning | Written |
 /// |-----|---------|---------|
 /// | none | a request of it may have reached the server (or the intent is not frozen) | the row is deleted |
-/// | `armed` (1) | every earlier attempt provably never left; the one about to go out, or going out, is unproven | in the transaction that freezes the bytes, and before a retry of a `clear` intent |
-/// | `clear` (0) | every attempt so far ended before any byte of its request was written | when an attempt fails with `RemoteFailure.notSent` |
+/// | `clear` (0) | no request of it has started, or every one that started ended before a byte of it was written | by the freeze, and when a started request fails with `RemoteFailure.notSent` |
+/// | `armed` (1) | a request of it started and has not ended yet | by the step's `RequestStartGate`, which FabricNet passes right before it starts the request, after admission |
 ///
-/// A retry finds `armed` only when the previous attempt's end was never recorded (a crash, a handover, a stop): that
-/// attempt may have left, so the row goes. Any recorded end other than `notSent` (an answer, a rejection, an unknown
-/// outcome, a rate limit) also deletes it. `IntentControl.cancel` removes a frozen intent only while its row is `clear`.
-/// Only the transmission of an intent whose kind freezes bytes before a remote step is tracked; every other intent has
-/// no row and is never read here except by a cancel.
+/// A request held at FabricNet's admission (offline, paused) never passes the gate, so a send waiting there stays
+/// `clear`, and a cancel removes it. A started request that ends with anything but `notSent` (an answer, a rejection, an
+/// unknown outcome), and a gate that finds `armed` (a request whose end was never recorded: a crash, a handover), delete
+/// the row. `IntentControl.cancel` removes a frozen intent only while its row is `clear`.
 enum IntentTransmission {
     /// The stored state.
     enum State: Int64, Sendable {
         /// Nothing left this Mac.
         case clear = 0
-        /// The request about to go out, or going out, is unproven.
+        /// A request started and has not ended.
         case armed = 1
     }
 
@@ -50,14 +49,16 @@ enum IntentTransmission {
         try txn.execute(IntentTransmissionDeleteStatement.byID, id.bytes, effect: .bookkeeping)
     }
 
-    /// Records how an attempt of `id` ended: `notSent` keeps an `armed` row as `clear`; anything else deletes the row.
+    /// Records how an attempt of `id` ended: a started (`armed`) request that failed `notSent` leaves the row `clear`,
+    /// any other end of a started request deletes it; a row still `clear` saw no request start, whatever the attempt's
+    /// failure (it ended at admission or before), and stays.
     static func attemptEnded(_ id: IntentID, notSent: Bool, in txn: inout WriteTransaction) throws(StoreFailure) {
         switch (try state(of: id, in: txn), notSent) {
         case (.armed, true):
             try set(.clear, for: id, in: &txn)
-        case (.armed, false), (.clear, false):
+        case (.armed, false):
             try forget(id, in: &txn)
-        case (.clear, true), (nil, _):
+        case (.clear, _), (nil, _):
             break
         }
     }

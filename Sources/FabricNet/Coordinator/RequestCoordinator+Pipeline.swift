@@ -76,13 +76,17 @@ extension RequestCoordinator: RequestSender {
     }
 
     /// One attempt up to a success answer: admission, credentials (with the recovery of rejected tokens),
-    /// the exchange, classification and recording.
+    /// the task's `RequestStartGate`, the exchange, classification and recording. A gate that refuses stops the
+    /// request before it starts, as a cancelled caller does.
     func perform(_ request: PreparedRequest, attempt: Int) async throws(NetworkFailure) -> SuccessAnswer {
         let origin = try await origin(of: request.scope)
         var credentialAttempt = CredentialAttempt.first
         while true {
             let breaker = try await admit(request)
             let authorization = try await authorization(for: request)
+            if let gate = RequestStartGate.current, await !gate() {
+                throw .cancelled
+            }
             let wire = try await exchange(
                 request, on: origin, authorization: authorization, attempt: attempt, breaker: breaker)
             let verdict = FailureClassifier.classify(

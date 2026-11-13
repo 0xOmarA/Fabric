@@ -306,7 +306,10 @@ package struct CommandGateway: Sendable {
             let cancel = OperationRecord(command: command.id, kind: command.kind, origin: command.origin, payload: cancelValue.payload, status: .queued)
             let followed = try await follow(cancel, on: account, as: FollowUp(wait: Self.cancelImportWait, progress: CallProgress(reporter: nil)))
             if case .failed = followed.status {
-                return .declined
+                // The cancel removed nothing: a send that has ended answers its own report, one still going on is
+                // declined, never answered as if the cancel had worked.
+                let now = try await follow(record, on: account, as: FollowUp(wait: .zero, progress: CallProgress(reporter: nil)))
+                return now.status.isTerminal ? .record(now) : .declined
             }
         }
         return .record(try await follow(record, on: account, as: FollowUp(wait: .zero, progress: CallProgress(reporter: nil))))

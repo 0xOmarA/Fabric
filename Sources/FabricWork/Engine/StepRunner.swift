@@ -120,7 +120,7 @@ struct StepRunner: Sendable {
             return frozen
         }
         let next = StepPlan(header: header, kind: plan.kind, action: .remote(.preparedHere), localAttempt: .first)
-        return try await runRemote(next, origin: .preparedHere, armedByFreeze: true)
+        return try await runRemote(next, origin: .preparedHere)
     }
 
     /// One remote step. When its committed bytes may already have been sent (a restart, a handover, an
@@ -129,10 +129,10 @@ struct StepRunner: Sendable {
     /// a lost `createRoom` response never creates a second room). Otherwise readiness, one request and its
     /// recording.
     ///
-    /// Before a request of a step whose bytes are frozen leaves, its transmission marker says so (`IntentTransmission`):
-    /// the freeze armed it when this task froze the bytes (`armedByFreeze`); otherwise a `clear` marker is armed again,
-    /// and an `armed` one, whose attempt never recorded its end, is dropped, since that attempt may have left.
-    private func runRemote(_ plan: StepPlan, origin: RemoteOrigin, armedByFreeze: Bool = false) async throws(StoreFailure) -> StepCompletion {
+    /// A step whose bytes are frozen runs its request under a `RequestStartGate` that arms its transmission marker
+    /// (`IntentTransmission`) right before FabricNet starts the request, after admission: a request held at admission
+    /// or cancelled there never counts as having left, and a cancel that removed the row meanwhile stops it.
+    private func runRemote(_ plan: StepPlan, origin: RemoteOrigin) async throws(StoreFailure) -> StepCompletion {
         let behaviour = plan.kind.behaviour
         let step = plan.header.step
         guard case .remote(let idempotency, let verification) = behaviour.placement(ofStep: step) else {
@@ -156,10 +156,13 @@ struct StepRunner: Sendable {
         guard case .satisfied = now.path else {
             return .waitForPath(then: .runStep)
         }
-        if !armedByFreeze, behaviour.editability(atStep: step) == .bytesFrozen, try await !armTransmission(plan) {
-            return .superseded
+        let runner = self
+        let gate: (@Sendable () async -> Bool)? =
+            behaviour.editability(atStep: step) == .bytesFrozen ? { @Sendable in await runner.armTransmission(plan) } : nil
+        let outcome = await RequestStartGate.$current.withValue(gate) {
+            await behaviour.runRemote(step, payload, trace: plan.header.trace)
         }
-        switch await behaviour.runRemote(step, payload, trace: plan.header.trace) {
+        switch outcome {
         case .response(let response):
             switch verification {
             case .response, .observation:
@@ -173,26 +176,40 @@ struct StepRunner: Sendable {
         }
     }
 
-    /// Arms the transmission marker of a frozen step's retry (`IntentTransmission`): `clear` becomes `armed`, `armed`
-    /// (an attempt whose end was never recorded) is dropped, and no row stays none. False when the row changed, so the
-    /// request must not go out.
-    private func armTransmission(_ plan: StepPlan) async throws(StoreFailure) -> Bool {
+    /// The start gate of a frozen step's request (`RequestStartGate`): a `clear` marker becomes `armed`, an `armed` one
+    /// (an earlier request of the step that started and never recorded its end) is dropped, since that request may have
+    /// left, and no row stays none. False when the row changed or left the store, so the request must not start; a store
+    /// that cannot be written also keeps it from starting.
+    private func armTransmission(_ plan: StepPlan) async -> Bool {
         let id = plan.header.id
-        let stored = try await readers.read { snapshot throws(StoreFailure) in try IntentTransmission.state(of: id, in: snapshot) }.value
-        guard let stored else {
-            return true
-        }
         let step = plan.header.step
-        let written = try await writeGuarded(plan) { _, txn throws(StoreFailure) in
-            switch stored {
-            case .clear: try IntentTransmission.set(.armed, for: id, in: &txn)
-            case .armed: try IntentTransmission.forget(id, in: &txn)
+        do {
+            let read = try await readers.read { snapshot throws(StoreFailure) -> GateReading in
+                guard case .found(let header) = try IntentRecords.header(of: id, in: snapshot), Self.matches(header, plan) else {
+                    return .rowChanged
+                }
+                return .marker(try IntentTransmission.state(of: id, in: snapshot))
+            }.value
+            guard case .marker(let marker) = read else {
+                return false
             }
-            return .entered(step: step)
-        }
-        switch written {
-        case .applied: return true
-        case .superseded: return false
+            guard let stored = marker else {
+                return true
+            }
+            let written = try await writeGuarded(plan) { _, txn throws(StoreFailure) in
+                switch stored {
+                case .clear: try IntentTransmission.set(.armed, for: id, in: &txn)
+                case .armed: try IntentTransmission.forget(id, in: &txn)
+                }
+                return .entered(step: step)
+            }
+            switch written {
+            case .applied: return true
+            case .superseded: return false
+            }
+        } catch {
+            Log.intents.error("intent \(id, privacy: .public): its request did not start, the transmission marker could not be written: \(cases: error)")
+            return false
         }
     }
 
@@ -440,4 +457,12 @@ private enum ObservationCheck: Sendable {
     case notYet
     /// The row changed.
     case superseded
+}
+
+/// What the start gate of a frozen step's request read (`StepRunner.armTransmission`).
+private enum GateReading: Sendable {
+    /// The step's row changed or left the store: the request must not start.
+    case rowChanged
+    /// The row is as planned, with its transmission marker (`nil` for none).
+    case marker(IntentTransmission.State?)
 }

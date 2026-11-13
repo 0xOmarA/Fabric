@@ -201,8 +201,10 @@ extension CancelOperationToolTests {
             try await kit.settle()
 
             // Act
-            let cancel = try await client.callTool("cancel_operation", arguments: ["operation": .string(queued)]).member("structured")
+            let cancel = try await Self.cancel(queued, in: kit, through: client).member("structured")
             try await kit.rig.advance(by: .seconds(1))
+            try await kit.settle()
+            try await kit.rig.advance(by: MCPScenario.commitSignalWindows)
             try await kit.settle()
             let first = try await client.callTool("get_operation", arguments: ["operation": .string(held)]).member("structured")
             let bodies = try await kit.rig.messages(in: room, as: kit.world.bob).compactMap(\.body)
@@ -231,13 +233,15 @@ extension CancelOperationToolTests {
             let refused = try await Self.send("Refused at the door", to: room, through: client)
             try await kit.settle()
             let before = try await client.callTool("get_operation", arguments: ["operation": .string(refused)]).member("structured")
+            let intents = try await kit.owningHost.command("probe", ["probe": "intents", "account": .string(kit.world.alice.key.rawValue)])
+            let intentsBeforeTheCancel = String(decoding: try intents.member("intents").value().encoded(), as: UTF8.self)
 
             // Act
-            let cancel = try await client.callTool("cancel_operation", arguments: ["operation": .string(refused)]).member("structured")
+            let cancelAnswer = try await Self.cancel(refused, in: kit, through: client)
+            let cancelState = try? cancelAnswer.member("structured").decode(String.self, at: "state")
             try await app.listener.accept()
-            let later = try await Self.send("Sent after the door opened", to: room, through: client)
-            try await kit.settle()
-            let laterReport = try await client.callTool("get_operation", arguments: ["operation": .string(later)]).member("structured")
+            let laterReport = try await kit.callWaitingForItsEnd(
+                "send_message", ["conversation": .string(room.rawValue), "markdown": "Sent after the door opened"], through: client)
             let after = try await client.callTool("get_operation", arguments: ["operation": .string(refused)]).member("structured")
             let bodies = try await kit.rig.messages(in: room, as: kit.world.bob).compactMap(\.body)
             try await client.disconnect()
@@ -245,7 +249,9 @@ extension CancelOperationToolTests {
 
             // Assert
             #expect(try before.decode(String.self, at: "state") != "succeeded")
-            #expect(try cancel.decode(String.self, at: "state") == "cancelled")
+            #expect(
+                cancelState == "cancelled",
+                "the cancel answered \((try? Self.text(of: cancelAnswer)) ?? "nothing"); the owner's intents before it: \(intentsBeforeTheCancel)")
             #expect(try after.decode(String.self, at: "state") == "cancelled")
             #expect(try laterReport.decode(String.self, at: "state") == "succeeded")
             #expect(bodies.contains("Sent after the door opened"))
@@ -262,14 +268,18 @@ extension CancelOperationToolTests {
             let client = try await kit.client(.readAndSend)
             let room = kit.world.plainRoom
             let app = try #require(kit.runningApp)
-            _ = try await app.listener.addRule(Self.sendPath, .dropAfterForward, times: 1)
+            // Twice: URLSession sends an idempotent request again by itself once its connection drops unanswered.
+            _ = try await app.listener.addRule(Self.sendPath, .dropAfterForward, times: 2)
             let cut = try await Self.send("Written then cut", to: room, through: client)
             try await kit.settle()
+            let before = try await client.callTool("get_operation", arguments: ["operation": .string(cut)]).member("structured")
 
             // Act
-            let cancel = try await client.callTool("cancel_operation", arguments: ["operation": .string(cut)])
+            let cancel = try await Self.cancel(cut, in: kit, through: client)
             let during = try await client.callTool("get_operation", arguments: ["operation": .string(cut)]).member("structured")
             try await kit.rig.advance(by: .seconds(60))
+            try await kit.settle()
+            try await kit.rig.advance(by: MCPScenario.commitSignalWindows)
             try await kit.settle()
             let after = try await client.callTool("get_operation", arguments: ["operation": .string(cut)]).member("structured")
             let bodies = try await kit.rig.messages(in: room, as: kit.world.bob).compactMap(\.body)
@@ -277,12 +287,41 @@ extension CancelOperationToolTests {
             await client.stop()
 
             // Assert
-            #expect(ToolCallAnswer(cancel) == ToolCallAnswer(isError: true, leadingCode: "too_late_to_cancel"))
+            #expect(try ["running", "waiting"].contains(before.decode(String.self, at: "state")))
+            #expect(
+                ToolCallAnswer(cancel) == ToolCallAnswer(isError: true, leadingCode: "too_late_to_cancel"),
+                "the cancel answered \((try? cancel.member("structured").decode(String.self, at: "state")) ?? "no state")")
             #expect(try Self.text(of: cancel).contains("may already have been delivered"))
             #expect(try ["running", "waiting"].contains(during.decode(String.self, at: "state")))
             #expect(try after.decode(String.self, at: "state") == "succeeded")
             #expect(bodies.filter { $0 == "Written then cut" }.count == 1)
         }
+    }
+
+    /// Calls `cancel_operation` of `operation` and returns its answer once the owner imported the cancel it submitted:
+    /// the call runs beside the test, which waits for the agent's `commandsSubmitted` signal, settles the rig (the owner
+    /// imports the cancel) and moves the clocks by the commit-signal windows, so the agent reads the owner's commit. A
+    /// cancel of a send that never left makes no news at the server, so nothing here waits for the owner's long poll.
+    private static func cancel(_ operation: String, in kit: MCPScenario, through client: MCPClientPeer) async throws -> JSONView {
+        try await kit.rig.settle()
+        let submittedBefore = kit.agent.events(named: "signal").filter { isSubmission($0.data) }.count
+        async let answer = client.callTool("cancel_operation", arguments: ["operation": .string(operation)])
+        var submissions = 0
+        _ = try await kit.agent.next(event: "signal") { data in
+            guard isSubmission(data) else {
+                return false
+            }
+            submissions += 1
+            return submissions > submittedBefore
+        }
+        try await kit.rig.settle()
+        try await kit.rig.advance(by: MCPScenario.commitSignalWindows)
+        return try await answer
+    }
+
+    /// Whether a host's `signal` event is a `commandsSubmitted`.
+    private static func isSubmission(_ data: JSONView) -> Bool {
+        (try? data.decode(String.self, at: "signal")) == "commandsSubmitted"
     }
 
     /// Starts `send_message` of `markdown` into `room` without waiting and returns its operation handle.
