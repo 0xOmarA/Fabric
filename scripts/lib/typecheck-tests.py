@@ -1,0 +1,273 @@
+"""The type-check pass of scripts/typecheck-tests.sh: every test target's function bodies type-checked against the
+modules a build folder holds, with no code generation and no linking.
+
+Usage: typecheck-tests.py --scratch-path DIR (--describe FILE | --sources TARGET=FOLDER) [--only T1,T2] [--slots N]
+
+The compiler flags come from the build folder's newest build description that holds a test target's compile task (its
+`task-store.msgpack`, the driver arguments the build service ran): every flag that makes an output (objects, the
+module, dependency files, diagnostics files, the index, incremental state) is dropped, `-typecheck` and a batch count
+are added, and the template's own module name and folders are replaced by each target's. The sources are what
+`swift package describe` lists for each test target (the manifest's own exclusions applied), so a test file added
+since that description was written is checked too; with `--sources TARGET=FOLDER` one target's sources are every
+Swift file under FOLDER instead (the tooling test's planted breaks). A target with many files is split into parallel
+batches; the targets run largest first within a budget of `--slots` compiler processes. Each target's compiler error
+lines are printed as the compiler wrote them, without colour codes, and the pass exits 1 when any target fails.
+"""
+import argparse
+import concurrent.futures
+import json
+import os
+import re
+import struct
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+
+# Flags of the build's compile task that make an output, each with the number of values that follow it.
+OUTPUT_FLAGS = {
+    "-c": 0, "-incremental": 0, "-save-temps": 0, "-color-diagnostics": 0, "-emit-dependencies": 0, "-emit-module": 0,
+    "-serialize-diagnostics": 0, "-emit-const-values": 0, "-experimental-emit-module-separately": 0,
+    "-output-file-map": 1, "-emit-module-path": 1, "-dependency-scan-serialize-diagnostics-path": 1,
+    "-const-gather-protocols-list": 1, "-index-store-path": 1, "-driver-batch-count": 1,
+}
+# A target with at least this many files is split into `LARGE_BATCHES` parallel batches, one with at least
+# `MEDIUM_FILES` into `MEDIUM_BATCHES`; any other runs as one batch.
+LARGE_FILES, LARGE_BATCHES = 150, 8
+MEDIUM_FILES, MEDIUM_BATCHES = 40, 3
+
+
+def unpack(data, i):
+    """One msgpack value of `data` at offset `i` and the offset after it."""
+    b = data[i]
+    if b <= 0x7F:
+        return b, i + 1
+    if b >= 0xE0:
+        return b - 0x100, i + 1
+    if 0x80 <= b <= 0x8F:
+        return unpack_map(data, i + 1, b & 0x0F)
+    if 0x90 <= b <= 0x9F:
+        return unpack_array(data, i + 1, b & 0x0F)
+    if 0xA0 <= b <= 0xBF:
+        n = b & 0x1F
+        return data[i + 1 : i + 1 + n].decode("utf-8", "replace"), i + 1 + n
+    if b in (0xC0, 0xC2, 0xC3):
+        return {0xC0: None, 0xC2: False, 0xC3: True}[b], i + 1
+    sizes = {0xC4: 1, 0xC5: 2, 0xC6: 4, 0xD9: 1, 0xDA: 2, 0xDB: 4}
+    if b in sizes:
+        n = int.from_bytes(data[i + 1 : i + 1 + sizes[b]], "big")
+        start = i + 1 + sizes[b]
+        raw = data[start : start + n]
+        return (raw.decode("utf-8", "replace") if b >= 0xD9 else bytes(raw)), start + n
+    if b in (0xC7, 0xC8, 0xC9):
+        size = {0xC7: 1, 0xC8: 2, 0xC9: 4}[b]
+        n = int.from_bytes(data[i + 1 : i + 1 + size], "big")
+        return None, i + 2 + size + n
+    if b == 0xCA:
+        return struct.unpack(">f", data[i + 1 : i + 5])[0], i + 5
+    if b == 0xCB:
+        return struct.unpack(">d", data[i + 1 : i + 9])[0], i + 9
+    if 0xCC <= b <= 0xD3:
+        size = 1 << ((b - 0xCC) % 4)
+        return int.from_bytes(data[i + 1 : i + 1 + size], "big", signed=b >= 0xD0), i + 1 + size
+    if 0xD4 <= b <= 0xD8:
+        return None, i + 2 + (1 << (b - 0xD4))
+    if b in (0xDC, 0xDD):
+        size = 2 if b == 0xDC else 4
+        return unpack_array(data, i + 1 + size, int.from_bytes(data[i + 1 : i + 1 + size], "big"))
+    if b in (0xDE, 0xDF):
+        size = 2 if b == 0xDE else 4
+        return unpack_map(data, i + 1 + size, int.from_bytes(data[i + 1 : i + 1 + size], "big"))
+    raise ValueError(f"unknown msgpack byte {b:#x} at {i}")
+
+
+def unpack_array(data, i, n):
+    out = []
+    for _ in range(n):
+        value, i = unpack(data, i)
+        out.append(value)
+    return out, i
+
+
+def unpack_map(data, i, n):
+    out = {}
+    for _ in range(n):
+        key, i = unpack(data, i)
+        value, i = unpack(data, i)
+        out[str(key)] = value
+    return out, i
+
+
+def string_arrays(value):
+    """Every list of strings inside `value`."""
+    stack = [value]
+    while stack:
+        item = stack.pop()
+        if isinstance(item, list):
+            if item and all(isinstance(x, str) for x in item):
+                yield item
+            stack.extend(item)
+        elif isinstance(item, dict):
+            stack.extend(item.values())
+
+
+def template_from(scratch, test_targets):
+    """The driver arguments of a test target's compile task in the newest build description that has one, and that
+    target's name."""
+    descriptions = os.path.join(scratch, "out", "Intermediates.noindex", "XCBuildData")
+    folders = sorted(
+        (os.path.join(descriptions, name) for name in os.listdir(descriptions) if name.endswith(".xcbuilddata")),
+        key=os.path.getmtime, reverse=True)
+    for folder in folders:
+        store = os.path.join(folder, "task-store.msgpack")
+        if not os.path.exists(store):
+            continue
+        data = open(store, "rb").read()
+        i, values = 0, []
+        while i < len(data):
+            value, i = unpack(data, i)
+            values.append(value)
+        for array in string_arrays(values):
+            if "-module-name" not in array or "-typecheck" in array:
+                continue
+            name = array[array.index("-module-name") + 1]
+            start = next((k for k, arg in enumerate(array) if arg.endswith("/swiftc")), None)
+            if name in test_targets and start is not None:
+                return array[start:], name
+    raise SystemExit(
+        "typecheck-tests: no build description in this folder holds a test target's compile task; build one test target "
+        "first (scripts/test-target.sh <Target> --build-only)")
+
+
+def command_for(template, template_name, target, filelist, batches, jobs):
+    """The type-check command of `target` over the files listed in `filelist`, from the template's arguments."""
+    out = []
+    skip = 0
+    for arg in template:
+        if skip:
+            skip -= 1
+            continue
+        if arg in OUTPUT_FLAGS:
+            skip = OUTPUT_FLAGS[arg]
+            continue
+        if re.fullmatch(r"-j\d+", arg):
+            continue
+        if arg.startswith("@") and arg.endswith(".SwiftFileList"):
+            out.append("@" + filelist)
+            continue
+        out.append(arg.replace(f"/{template_name}-p.build/", f"/{target}-p.build/"))
+    module = out.index("-module-name")
+    out[module + 1] = target
+    return out + ["-typecheck", f"-j{jobs}", "-driver-batch-count", str(batches)]
+
+
+def sources_of(target, describe, overrides, scratch):
+    """The Swift files of `target`: the folder its override names, or the description's sources and the files the
+    build generated for it (resource accessors; the test entry point is the runner's, not the target's)."""
+    if target in overrides:
+        folder = overrides[target]
+        return sorted(os.path.join(r, f) for r, _, fs in os.walk(folder) for f in fs if f.endswith(".swift"))
+    entry = describe[target]
+    files = [os.path.join(entry["path"], source) for source in entry["sources"]]
+    derived = os.path.join(scratch, "out", "Intermediates.noindex", "Fabric.build", "Debug", f"{target}-p.build", "DerivedSources")
+    if os.path.isdir(derived):
+        files += sorted(
+            os.path.join(derived, name) for name in os.listdir(derived) if name.endswith(".swift") and name != "test_entry_point.swift")
+    return files
+
+
+class Slots:
+    """A budget of compiler processes shared by the targets running at once."""
+
+    def __init__(self, total):
+        self.free = total
+        self.condition = threading.Condition()
+
+    def take(self, n):
+        with self.condition:
+            self.condition.wait_for(lambda: self.free >= n)
+            self.free -= n
+
+    def give(self, n):
+        with self.condition:
+            self.free += n
+            self.condition.notify_all()
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--scratch-path", required=True)
+    parser.add_argument("--describe")
+    parser.add_argument("--sources", action="append", default=[])
+    parser.add_argument("--only")
+    parser.add_argument("--slots", type=int, default=12)
+    parser.add_argument("--working-directory", default=os.getcwd())
+    options = parser.parse_args()
+    scratch = os.path.abspath(options.scratch_path)
+    overrides = dict(item.split("=", 1) for item in options.sources)
+    describe = {}
+    if options.describe:
+        package = json.load(open(options.describe))
+        describe = {t["name"]: t for t in package["targets"] if t["type"] == "test"}
+        root = os.path.dirname(os.path.abspath(options.describe)) if "path" not in package else package["path"]
+        for entry in describe.values():
+            entry["path"] = os.path.join(root, entry["path"])
+    targets = sorted(set(describe) | set(overrides))
+    if options.only:
+        targets = [t for t in targets if t in options.only.split(",")]
+    if not targets:
+        raise SystemExit("typecheck-tests: no test target to check")
+    template, template_name = template_from(scratch, set(targets) | set(describe))
+    work = tempfile.mkdtemp(prefix="typecheck-tests-")
+    plans = []
+    for target in targets:
+        files = sources_of(target, describe, overrides, scratch)
+        filelist = os.path.join(work, f"{target}.SwiftFileList")
+        with open(filelist, "w") as handle:
+            handle.write("\n".join(files) + "\n")
+        batches = LARGE_BATCHES if len(files) >= LARGE_FILES else MEDIUM_BATCHES if len(files) >= MEDIUM_FILES else 1
+        jobs = min(batches, options.slots)
+        plans.append((len(files), target, command_for(template, template_name, target, filelist, batches, jobs), jobs))
+    plans.sort(reverse=True)
+    slots = Slots(options.slots)
+
+    def run(plan):
+        count, target, command, jobs = plan
+        slots.take(jobs)
+        start = time.time()
+        try:
+            # wait4 gives the processor time of the driver and every compiler process it waited for.
+            process = subprocess.Popen(
+                command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, cwd=options.working_directory)
+            output = process.stdout.read().decode("utf-8", "replace")
+            process.stdout.close()
+            _, status, usage = os.wait4(process.pid, 0)
+            process.returncode = code = os.waitstatus_to_exitcode(status)
+        finally:
+            slots.give(jobs)
+        plain = re.sub(r"\x1b\[[0-9;]*m", "", output)
+        errors = [line for line in plain.splitlines() if re.search(r":\d+:\d+: error: ", line)]
+        if code != 0 and not errors:
+            errors = [line for line in plain.splitlines() if "error" in line][:20] or [plain.strip()[-2000:]]
+        return target, count, time.time() - start, usage.ru_utime + usage.ru_stime, code, errors
+
+    start = time.time()
+    failed = []
+    total = 0.0
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(plans)) as pool:
+        for target, count, seconds, processor, code, errors in pool.map(run, plans):
+            print(f"typecheck-tests: {target}: {count} files, {seconds:.1f} s, {processor:.0f} processor-s, "
+                  f"{'failed' if code else 'ok'}", flush=True)
+            for line in errors:
+                print(line, flush=True)
+            total += processor
+            if code:
+                failed.append(target)
+    print(f"typecheck-tests: {len(plans)} test targets in {time.time() - start:.0f} s, {total:.0f} processor-s, "
+          f"{len(failed)} failed{': ' + ', '.join(failed) if failed else ''}", flush=True)
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()
