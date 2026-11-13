@@ -33,6 +33,13 @@ package enum DeferredRecipientStore {
         try txn.execute(DeferredDelete.one, Parameters(session.rawValue, user), effect: .changes([.outgoing: [.room(room)]]))
     }
 
+    /// The room sessions that hold `user` as a deferred recipient, each with its room: the shares owed to `user`
+    /// once its device list arrives. A session no longer in its room's outbound row is left out: the room's next
+    /// send rotates it and shares the new one.
+    package static func sessions(awaiting user: UserNid, in txn: borrowing WriteTransaction) throws(StoreFailure) -> [DeferredSession] {
+        try txn.query(DeferredByUserQuery.ofUser, user)
+    }
+
     /// Removes every deferred recipient of a discarded session.
     package static func deleteSession(_ session: MegolmSessionId, room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(DeferredSessionDelete.all, session.rawValue, effect: .changes([.outgoing: [.room(room)]]))
@@ -57,6 +64,51 @@ package struct DeferredRecipient: Sendable, Equatable, SQLRowDecodable {
         user = try row.userNid(0)
         fromIndex = try ShareIndex.decode(row, 1)
     }
+}
+
+/// A room session that owes a deferred recipient its key.
+package struct DeferredSession: Sendable, Equatable, SQLRowDecodable {
+    /// The room of the session.
+    package let room: RoomNid
+    /// The session's ID as stored.
+    package let session: String
+
+    /// Decodes `room_nid, session_id`; a non-positive room is `corruptRow(.outOfRange)`.
+    package init(row: borrowing RowCursor) throws(StoreFailure) {
+        let raw = try row.int64(0)
+        do {
+            room = try RoomNid(raw)
+        } catch {
+            throw row.failure(0, .outOfRange)
+        }
+        session = try row.text(1)
+    }
+}
+
+/// Reads the room sessions that hold one user as a deferred recipient.
+private enum DeferredByUserQuery: StoreQuery {
+    /// By user.
+    case ofUser
+
+    /// The user.
+    typealias Bindings = UserNid
+    /// One session with its room.
+    typealias Row = DeferredSession
+
+    /// The SQL: `deferred_recipient` holds rows only while a key is owed, and `outbound_megolm` one row per room.
+    var sql: StaticString {
+        """
+        SELECT o.room_nid, d.session_id FROM deferred_recipient AS d
+        JOIN outbound_megolm AS o ON o.session_id = d.session_id
+        WHERE d.user_nid = ? ORDER BY o.room_nid
+        """
+    }
+
+    /// Runs once per user a device query answered, not per event.
+    var heat: StatementHeat { .ordinary }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
 }
 
 /// Reads one session's deferred recipients.

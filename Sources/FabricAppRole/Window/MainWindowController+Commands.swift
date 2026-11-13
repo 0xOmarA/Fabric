@@ -575,7 +575,7 @@ extension MainWindowController: MenuCommandHandling {
     /// controller names itself), its content under a hidden, transparent title bar without the close, minimise and zoom
     /// buttons, so nothing but the form draws (the details sheet's recipe, C67). The sheet's title is bound to the
     /// controller's, so the form is titled in one place.
-    static func formSheet(for controller: NSViewController, titled title: String?) -> NSWindow {
+    static func formSheet(for controller: NSViewController, titled title: String?) -> SheetWindow {
         if let title {
             controller.title = title
         }

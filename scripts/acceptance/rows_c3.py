@@ -1031,6 +1031,87 @@ def check_refused(t: Row, app: kit.App, name: str, problems: List[str]) -> None:
         problems.append(f"Mac -> nio: the subtitled video “{name}”: {failure}")
 
 
+# MARK: Kinds of file and what becomes of them
+
+FFMPEG = next((Path(p) for p in ("/opt/homebrew/bin/ffmpeg", "/usr/local/bin/ffmpeg") if Path(p).exists()), None)
+NOT_SENT = "so it wasn't sent."
+
+
+def radiance_picture() -> bytes:
+    """A 2x2 Radiance HDR picture: a format ImageIO reads but cannot write, as camera RAW, JPEG XL and generic HEIF are."""
+    return b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 2 +X 2\n" + b"\x80\x80\x80\x81" * 4
+
+
+def file_kinds(t: Row, folder: Path, tag: str) -> List[tuple]:
+    """The kinds of file whose fate the owner's hand-over lists, made here: (path, Add item, what it is). A kind this Mac
+    cannot make (no ffmpeg) is noted, not sent."""
+    kinds = []
+    hdr = folder / f"mac-hdr-{tag}.hdr"
+    hdr.write_bytes(radiance_picture())
+    kinds.append((hdr, "Photos…", "a picture in a format Fabric cannot rewrite (Radiance HDR, as camera RAW)"))
+    wave = folder / f"kinds-source-{tag}.wav"
+    rate = 44100
+    wave.write_bytes(b"RIFF" + struct.pack("<I", 36 + 2 * rate) + b"WAVEfmt " + struct.pack("<IHHIIHH", 16, 1, 1, rate, 2 * rate, 2, 16)
+                     + b"data" + struct.pack("<I", 2 * rate) + b"".join(struct.pack("<h", int(8000 * ((i * 440 // rate) % 2 * 2 - 1)))
+                                                                      for i in range(rate)))
+    flac = folder / f"mac-flac-{tag}.flac"
+    made = subprocess.run(["/usr/bin/afconvert", "-f", "flac", "-d", "flac", str(wave), str(flac)], capture_output=True, timeout=60)
+    if made.returncode == 0:
+        kinds.append((flac, "Files…", "a FLAC recording"))
+    if FFMPEG is None:
+        t.note("not checked: MKV, WebM, AVI, Ogg, an MP3 with ID3 tags and a video with chapters (ffmpeg is not on this Mac)")
+        return kinds
+    lavfi_video = ["-f", "lavfi", "-i", "testsrc=size=64x48:rate=10"]
+    lavfi_sound = ["-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000"]
+    chapters = folder / f"chapters-{tag}.txt"
+    chapters.write_text(";FFMETADATA1\n[CHAPTER]\nTIMEBASE=1/1000\nSTART=0\nEND=500\ntitle=Arrival\n"
+                        "[CHAPTER]\nTIMEBASE=1/1000\nSTART=500\nEND=1000\ntitle=Departure\n")
+    recipes = [
+        (f"mac-mkv-{tag}.mkv", lavfi_video + lavfi_sound + ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac"], "an MKV video"),
+        (f"mac-webm-{tag}.webm", lavfi_video + lavfi_sound + ["-c:v", "libvpx-vp9", "-c:a", "libopus"], "a WebM video"),
+        (f"mac-avi-{tag}.avi", lavfi_video + ["-c:v", "mjpeg"], "an AVI video"),
+        (f"mac-ogg-{tag}.ogg", lavfi_sound + ["-c:a", "libopus"], "an Ogg recording"),
+        (f"mac-mp3-{tag}.mp3", lavfi_sound + ["-c:a", "libmp3lame", "-metadata", "title=Memo"], "an MP3 with ID3 tags"),
+        (f"mac-chapters-{tag}.mp4", lavfi_video + ["-i", str(chapters), "-map", "0", "-map_metadata", "1", "-map_chapters", "1",
+                                                     "-c:v", "libx264", "-pix_fmt", "yuv420p"], "a video with chapters, as editing apps export"),
+    ]
+    for name, args, what in recipes:
+        out = folder / name
+        made = subprocess.run([str(FFMPEG), "-hide_banner", "-loglevel", "error", "-y", *args, "-t", "1", str(out)],
+                              capture_output=True, text=True, timeout=120)
+        if made.returncode == 0 and out.exists():
+            kinds.append((out, "Files…", what))
+        else:
+            t.note(f"not checked: {what} (ffmpeg answered {made.returncode}: {made.stderr.strip()[-120:]})")
+    return kinds
+
+
+def kind_outcome(t: Row, app: kit.App, nio: NioPeer, alice: matrix.User, room: str, path: Path, what: str) -> str:
+    """What became of `path` after Send: the sentence of the sheet that refused it (closed with OK), or the message nio
+    decrypted from it (matched by the file's name without its extension, which a conversion changes)."""
+    stem = path.stem
+
+    def outcome() -> Optional[str]:
+        shown = next((text for text in app.texts() if NOT_SENT in text), None)
+        if shown:
+            return f"refused: “{shown}”"
+        nio.sync()
+        got = next((m for m in nio.messages(room) if m.get("sender") == alice.user_id and m.get("decrypted")
+                    and str(m.get("body", "")).startswith(stem)), None)
+        if got:
+            content = got.get("source", {}).get("content", {})
+            info = content.get("info", {})
+            return (f"sent as {content.get('msgtype')} “{got.get('body')}” ({info.get('mimetype')}, {info.get('size')} B; the "
+                    f"original {path.stat().st_size} B)")
+        return None
+
+    found = t.wait(f"{what} “{path.name}” to be refused or to reach nio", outcome, 120)
+    if found.startswith("refused"):
+        app.press("role=AXButton;exact=OK")
+        t.wait("the sheet to close", lambda: not any(NOT_SENT in text for text in app.texts()), 30)
+    return found
+
+
 # MARK: The row
 
 
@@ -1219,6 +1300,16 @@ def c3(t: Row) -> None:
         else:
             t.note(f"Mac -> nio: nio holds no message named {refused} after every later send arrived: nothing of it was "
                    f"uploaded")
+    # The kinds of file the owner's hand-over lists (2026-11-13): what the person sees for each, read from the window
+    # and from what nio decrypted.
+    for path, item, what in file_kinds(t, folder, tag):
+        t.choose_files(path)
+        try:
+            attach(t, app, item, path.name)
+            app.press("role=AXButton;exact=Send")
+            t.note(f"kind: {what}, “{path.name}” through Add › {item}: {kind_outcome(t, app, nio, alice, room, path, what)}")
+        except Fail as failure:
+            problems.append(f"kind: {what}, “{path.name}”: {failure}")
     t.note("waiting: the original bytes of a picture, location and all, through an explicit Send as File choice on the "
            "attachment (it exists today only for long pasted text)")
     if heic_problem:

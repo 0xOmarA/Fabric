@@ -89,21 +89,12 @@ struct HostEndpoints: AccountEndpoints {
     /// The choice of the command line.
     let choice: HomeserverChoice
 
-    /// The homeserver of `account`: `notRegistered` only when the registry holds no row for it, `unreadable` while the
-    /// registry cannot be read (a `byServer` choice falls back to its default server either way).
+    /// The homeserver of `account`.
     func homeserver(of account: AccountKey) async -> HomeserverLookup {
         if case .fixed(let url) = choice {
             return .found(url)
         }
-        let row: RegisteredAccount?
-        do {
-            row = try await registry.accounts().first(where: { $0.key == account })
-        } catch {
-            if case .byServer(let fallback, _) = choice {
-                return .found(fallback)
-            }
-            return .unreadable
-        }
+        let row = try? await registry.accounts().first(where: { $0.key == account })
         if case .byServer(let fallback, let servers) = choice {
             return .found(row.flatMap { servers[$0.userId.server.rawValue] } ?? fallback)
         }

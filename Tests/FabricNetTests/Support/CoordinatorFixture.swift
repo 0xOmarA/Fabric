@@ -28,8 +28,6 @@ struct CoordinatorFixture: Sendable {
     let homeserver: HomeserverURL
     /// The census the coordinator counts in, over the time source's activity (backbone 6.4).
     let census: ResourceCensus
-    /// The registry the coordinator reads the account's homeserver from: readable unless a test says otherwise.
-    let registry: ScriptedRegistry
 
     /// A fixture reading tokens from `credentials` whose transport answers through `responder` and completes
     /// cancellations as `cancellation` says; coordinator retries wait their full backoff unless `jitter` says otherwise,
@@ -47,11 +45,10 @@ struct CoordinatorFixture: Sendable {
         self.credentials = credentials
         account = try AccountKey("0123456789abcdef0123456789abcdef")
         homeserver = try HomeserverURL(validating: "https://matrix.fabric.test")
-        registry = ScriptedRegistry(homeservers: [account: homeserver])
         let source = time.timeSource
         coordinator = RequestCoordinator(
             configuration: CoordinatorConfiguration(
-                accounts: registry, credentials: credentials,
+                accounts: FixedAccounts(homeservers: [account: homeserver]), credentials: credentials,
                 transport: transport, time: source, receipts: source, jitter: jitter, backstops: .following(source),
                 spill: spill, census: census))
     }
@@ -96,49 +93,6 @@ struct FixedAccounts: AccountEndpoints {
     /// The account's homeserver.
     func homeserver(of account: AccountKey) async -> HomeserverLookup {
         homeservers[account].map(HomeserverLookup.found) ?? .notRegistered
-    }
-}
-
-/// A registry whose rows a test can make unreadable, as a moment's storage trouble does: each lookup answers the
-/// account's homeserver, `notRegistered` for an account it does not hold, or `unreadable` while the test says so.
-final class ScriptedRegistry: AccountEndpoints, Sendable {
-    /// Whether the registry can be read.
-    enum Readability: Sendable {
-        /// Lookups answer from the rows.
-        case readable
-        /// Every lookup answers `unreadable`.
-        case unreadable
-    }
-
-    /// The rows.
-    private let homeservers: [AccountKey: HomeserverURL]
-    /// Whether they can be read now.
-    private let readability = Mutex(Readability.readable)
-    /// How many lookups were made.
-    private let lookups = Mutex(0)
-
-    /// A readable registry holding `homeservers`.
-    init(homeservers: [AccountKey: HomeserverURL]) {
-        self.homeservers = homeservers
-    }
-
-    /// Makes the registry readable or not.
-    func set(_ readability: Readability) {
-        self.readability.withLock { $0 = readability }
-    }
-
-    /// The lookups made so far.
-    var lookupCount: Int {
-        lookups.withLock { $0 }
-    }
-
-    /// The account's homeserver, as the registry can answer now.
-    func homeserver(of account: AccountKey) async -> HomeserverLookup {
-        lookups.withLock { $0 += 1 }
-        switch readability.withLock({ $0 }) {
-        case .unreadable: return .unreadable
-        case .readable: return homeservers[account].map(HomeserverLookup.found) ?? .notRegistered
-        }
     }
 }
 

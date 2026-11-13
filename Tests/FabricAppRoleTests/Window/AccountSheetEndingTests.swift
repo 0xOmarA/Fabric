@@ -209,8 +209,8 @@ struct AccountSheetEndingTests {
     }
 
     /// A plain sheet window.
-    static func sheet() -> NSWindow {
-        let sheet = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
+    static func sheet() -> SheetWindow {
+        let sheet = SheetWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 200), styleMask: [.titled], backing: .buffered, defer: true)
         sheet.isReleasedWhenClosed = false
         return sheet
     }
@@ -239,12 +239,12 @@ final class QueuedSheets: WindowSheets, SheetHolding {
     }
 
     /// Queues `sheet`.
-    func begin(_ sheet: NSWindow, on window: NSWindow) {
+    func begin(_ sheet: SheetWindow, on window: NSWindow) {
         sheets.append(sheet)
     }
 
     /// Queues `sheet`, `ended` answering it.
-    func begin(_ sheet: NSWindow, on window: NSWindow, ended: @escaping @MainActor (NSApplication.ModalResponse) -> Void) {
+    func begin(_ sheet: SheetWindow, on window: NSWindow, ended: @escaping @MainActor (NSApplication.ModalResponse) -> Void) {
         sheets.append(sheet)
         handlers[ObjectIdentifier(sheet)] = ended
     }

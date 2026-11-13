@@ -177,7 +177,7 @@ package final class AccountUIScope {
     /// read, and the window may have been closed meanwhile. Nil once the account left.
     @discardableResult
     package func attach(
-        _ sheet: NSWindow, to parent: NSWindow?, as kind: AccountPresentationKind, ended: @escaping @MainActor () -> Void
+        _ sheet: SheetWindow, to parent: NSWindow?, as kind: AccountPresentationKind, ended: @escaping @MainActor () -> Void
     ) -> AccountPresentation? {
         guard isLive else {
             refuse(kind)
