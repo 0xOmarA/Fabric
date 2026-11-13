@@ -26,6 +26,7 @@ package import Foundation
 /// | `FABRIC_SIGN_IN_SERVER=<server>` (environment, ES-S1) | with no account, the sign-in form looks up `<server>` and starts its OAuth sign-in in the system browser sheet, where the owner continues |
 /// | `FABRIC_SUITE_CALL=<room ID>` (environment, ES-S5) | once the runtime runs, the shown account places a voice call in that room as soon as it is a one-to-one room |
 /// | `FABRIC_SUITE_INPUT=attending` (environment) | the app reads the person as at the Mac (no time since the last input) instead of the session's input idle time, so a check of the real app can show a conversation in view without posting input events (`SuiteInputChoice`) |
+/// | `FABRIC_SUITE_FRAMES=timer` (environment) | the window's frames come from a 60 Hz timer (`TimerFrameSource`) instead of its display link, so it updates whether or not a display shows it; any other value keeps the display link |
 ///
 /// None is role-like, so `LaunchRole.parse` ignores them. The activation argument (`--activation <seq>`, PN 1.8.7) is
 /// not a suite setting: every bundle reads it (`ActivationArgument`). A suite bundle also plays and captures through
@@ -65,6 +66,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package let attendance: PerfAttendance
     /// Where the app reads the time since the last input.
     package let input: SuiteInputChoice
+    /// Where the window's frames come from.
+    package let frames: SuiteFramesChoice
 
     /// The production options: the channel's root and namespace, registration on, no report, no scenario, no self-test,
     /// no sign-in started by itself, the Mac's devices.
@@ -76,7 +79,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     package init(
         root: AppDataRoot, keychain: AppKeychainChoice, registration: AgentRegistrationChoice, report: SuiteReportChoice, scenario: PerfScenarioChoice,
         selfTest: SelfTestChoice, signIn: SuiteSignInChoice, call: SuiteCallChoice, devices: AppDevices,
-        attendance: PerfAttendance = .unattended, agentJob: AgentJobChoice = .bundleItem, input: SuiteInputChoice = .system
+        attendance: PerfAttendance = .unattended, agentJob: AgentJobChoice = .bundleItem, input: SuiteInputChoice = .system,
+        frames: SuiteFramesChoice = .display
     ) {
         self.root = root
         self.keychain = keychain
@@ -90,6 +94,7 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         self.devices = devices
         self.attendance = attendance
         self.input = input
+        self.frames = frames
     }
 
     /// The options of a process of `bundle` started with `arguments` and `environment`: production unless the bundle
@@ -145,9 +150,10 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
             case .channel: .bundleItem
             }
         let input: SuiteInputChoice = environment["FABRIC_SUITE_INPUT"] == "attending" ? .attending : .system
+        let frames: SuiteFramesChoice = environment[SuiteFramesChoice.variable] == SuiteFramesChoice.timerValue ? .timer : .display
         return AppLaunchOptions(
             root: root, keychain: keychain, registration: registration, report: report, scenario: scenario, selfTest: selfTest(in: arguments),
-            signIn: signIn, call: call, devices: .silent, attendance: attendance, agentJob: agentJob, input: input)
+            signIn: signIn, call: call, devices: .silent, attendance: attendance, agentJob: agentJob, input: input, frames: frames)
     }
 
     /// The data root's paths.
@@ -308,6 +314,20 @@ nonisolated package struct AttendingInputIdle: InputIdleSource {
     package func idleNow() -> Duration {
         .zero
     }
+}
+
+/// Where a window's frames come from: its display link in every production bundle, a timer in a suite bundle that
+/// asks for one, so the acceptance runner can read a window no display shows.
+nonisolated package enum SuiteFramesChoice: Sendable, Equatable {
+    /// The window's display link (`DisplayLinkFrameSource`): refreshes only while a display shows the window.
+    case display
+    /// A 60 Hz timer (`TimerFrameSource`): refreshes whether or not a display shows the window.
+    case timer
+
+    /// The environment variable.
+    package static let variable = "FABRIC_SUITE_FRAMES"
+    /// Its value that selects the timer.
+    package static let timerValue = "timer"
 }
 
 /// The self-test a suite bundle runs instead of the UI (ES-S2; CR-W12-88).

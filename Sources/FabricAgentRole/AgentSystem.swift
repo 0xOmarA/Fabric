@@ -26,6 +26,7 @@ package import Foundation
 /// | registration, launcher | `ServiceManagementRegistration`, `ApplicationLauncher` | recording doubles |
 /// | agent access's listener | `XPCAccessListener` on `<bundle id>.mcp` | an in-process listener |
 /// | the end of the lifecycle | `_exit(0)` (`ImmediateProcessExit`) | returns, so the role's tasks are cancelled and end |
+/// | its own unified-log entries, for the app's log export | `OSLogExporter` | a test's entries |
 ///
 /// ```swift
 /// let system = try AgentSystem.production(options: options, bundle: .main)
@@ -58,12 +59,15 @@ package struct AgentSystem: Sendable {
     package let access: AgentAccessEndpoint
     /// What happens when the lifecycle ends: the process exits in production.
     package let exit: any ProcessExit
+    /// This process's view of the unified log, which the agent writes when the app's "Export Logs…" asks (PN 1.14).
+    package let logs: any ProcessLogSource
 
     /// Parts from their values.
     package init(
         options: AgentLaunchOptions, builds: any AgentBundleSource, own: BundlePath, appVersion: String, presenter: any NotificationPresenter,
         responses: any AgentResponseInstalling, platformSignals: any ProcessSignals, systemEvents: any SystemEvents, episodes: AgentEpisodeSystem,
-        registration: any AgentRegistration, launcher: any FreshInstanceLauncher, access: AgentAccessEndpoint, exit: any ProcessExit
+        registration: any AgentRegistration, launcher: any FreshInstanceLauncher, access: AgentAccessEndpoint, exit: any ProcessExit,
+        logs: any ProcessLogSource
     ) {
         self.options = options
         self.builds = builds
@@ -78,6 +82,7 @@ package struct AgentSystem: Sendable {
         self.launcher = launcher
         self.access = access
         self.exit = exit
+        self.logs = logs
     }
 
     /// The parts of `bundle` under `options`: its builds, its notification presenter, the channel's signals, the login
@@ -112,7 +117,7 @@ package struct AgentSystem: Sendable {
             episodes: .production(appVersion: appVersion, keychain: ProcessKeychain.backend(for: options.namespace, paths: paths)),
             registration: options.agentJob.registration(bundle: bundle, environment: ProcessInfo.processInfo.environment),
             launcher: ApplicationLauncher(time: options.time), access: AgentAccessEndpoint(listener: listener) { listener.start() },
-            exit: ImmediateProcessExit())
+            exit: ImmediateProcessExit(), logs: OSLogExporter())
     }
 }
 

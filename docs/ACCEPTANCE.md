@@ -3,31 +3,36 @@
 The definition of done: what the real bundled app must do, each checked automatically on the app built from the
 folder that runs the check. A row is done when its check passes on `develop`. `scripts/acceptance.sh --only <id>` runs
 one row; `docs/WORKING.md` "Adding a row" says how to automate one. `--record` saves the results locally.
-Rows run with the Mac's screen locked unless marked "needs an unlocked screen" (pixels on a lit screen, or something
-macOS refuses while locked); `--when-locked` waits for a locked screen and runs the rest as one batch.
+Rows marked "needs an unlocked screen" are skipped while the Mac's screen is locked: pixels on a lit screen, something
+macOS refuses while locked, or driving the window through Accessibility from outside, which a locked session refuses
+for every window (measured 2026-11-13: the app's window list comes back empty). That is every row that drives the
+window today. A row's window gets its frames from a timer of the suite bundle, so it updates hidden or covered by other
+windows, unless its check says "display frames": those rows run on the window's real display link, and the runner
+places and raises their window on the built-in display before each read. `--when-locked` waits for a locked screen and
+runs the rows that are not marked as one batch.
 
 ## A. Launch and accounts
 
 | id | what the app must do | how it is checked |
 |----|----------------------|-------------------|
-| A1 | First launch shows sign-in; a later launch shows cached content before any network request. | `scripts/acceptance.sh --only A1`; needs an unlocked screen (the window shows new rooms and messages only on display refreshes) |
-| A2 | Sign in with a password by server address and by Matrix ID. | `scripts/acceptance.sh --only A2` |
+| A1 | First launch shows sign-in; a later launch shows cached content before any network request. | `scripts/acceptance.sh --only A1`; needs an unlocked screen (the window is driven through Accessibility) |
+| A2 | Sign in with a password by server address and by Matrix ID. | `scripts/acceptance.sh --only A2`; needs an unlocked screen (the window is driven through Accessibility); display frames |
 | A3 | Sign in through the system browser (SSO, OAuth). | not automated yet; needs an unlocked screen (a system consent alert and a browser window) |
 | A4 | Register an account (registration token, staged auth). | not automated yet |
 | A5 | Sign out; soft logout keeps data; deactivate. | not automated yet |
 | A6 | Two accounts side by side and switching. | not automated yet |
 | A7 | Guest account and its upgrade. | not automated yet |
-| A8 | Quit from the menu ends the app and the background agent takes over. | `scripts/acceptance.sh --only A8` |
-| A9 | The engine starts although no display shows the window. | `scripts/acceptance.sh --only A9` |
+| A8 | Quit from the menu ends the app and the background agent takes over. | `scripts/acceptance.sh --only A8`; needs an unlocked screen (the window is driven through Accessibility) |
+| A9 | The engine starts although no display shows the window. | `scripts/acceptance.sh --only A9`; needs an unlocked screen (the window is driven through Accessibility); display frames |
 | A10 | The session survives token refresh. | not automated yet |
 
 ## B. Rooms and messages
 
 | id | what the app must do | how it is checked |
 |----|----------------------|-------------------|
-| B1 | An invitation appears; accept; decline. | `scripts/acceptance.sh --only B1`; needs an unlocked screen (the window shows new rooms and messages only on display refreshes) |
-| B2 | Others' messages appear live. | `scripts/acceptance.sh --only B2`; needs an unlocked screen (the window shows new rooms and messages only on display refreshes) |
-| B3 | Send text once; it reaches the server. | `scripts/acceptance.sh --only B3`; needs an unlocked screen (the window shows new rooms and messages only on display refreshes) |
+| B1 | An invitation appears; accept; decline. | `scripts/acceptance.sh --only B1`; needs an unlocked screen (the window is driven through Accessibility); display frames |
+| B2 | Others' messages appear live. | `scripts/acceptance.sh --only B2`; needs an unlocked screen (the window is driven through Accessibility) |
+| B3 | Send text once; it reaches the server. | `scripts/acceptance.sh --only B3`; needs an unlocked screen (the window is driven through Accessibility) |
 | B4 | Formatted text, emotes, notices, mentions of people and of the room. | not automated yet |
 | B5 | Edit, delete, reply, react and remove a reaction. | not automated yet |
 | B6 | Threads: reply in thread, thread list, thread unread. | not automated yet |
@@ -76,17 +81,17 @@ macOS refuses while locked); `--when-locked` waits for a locked screen and runs 
 | id | what the app must do | how it is checked |
 |----|----------------------|-------------------|
 | E1 | App open: a banner for another room, none for the room in view. | `scripts/acceptance.sh --only E1`; needs an unlocked screen (the app is brought to the front with a room open) and two minutes without input on the Mac, since it takes the focus; usernoted's log and Notification Center's list |
-| E2 | App closed: the agent posts within seconds. | `scripts/acceptance.sh --only E2`; needs an unlocked screen (it signs in through the window, and while the screen is locked Accessibility lists no window of the app); usernoted's log |
-| E3 | Encrypted rooms notify with decrypted text, app open and closed. | `scripts/acceptance.sh --only E3`; needs an unlocked screen (it signs in through the window, and while the screen is locked Accessibility lists no window of the app); a matrix-nio peer encrypts; the server holds only `m.room.encrypted`; Notification Center's list shows the text |
+| E2 | App closed: the agent posts within seconds. | `scripts/acceptance.sh --only E2`; needs an unlocked screen (the window is driven through Accessibility); usernoted's log |
+| E3 | Encrypted rooms notify with decrypted text, app open and closed. | `scripts/acceptance.sh --only E3`; needs an unlocked screen (the window is driven through Accessibility); a matrix-nio peer encrypts; the server holds only `m.room.encrypted`; Notification Center's list shows the text |
 | E4 | A click opens the room, also when only the agent runs. | `scripts/acceptance.sh --only E4`; needs an unlocked screen (the banner is pressed through Notification Center's Accessibility) and two minutes without input on the Mac, since the click brings Fabric to the front |
 | E5 | Reply from the notification. | `scripts/acceptance.sh --only E5`; needs an unlocked screen (the banner's Reply is used through Notification Center's Accessibility) and two minutes without input on the Mac; the server holds the reply once |
 | E6 | Mentions, keywords, direct chats, invitations, threads and calls follow the push rules; a muted room is silent; rule edits in Settings. | `scripts/acceptance.sh --only E6`; needs an unlocked screen (the Settings window is edited) and two minutes without input on the Mac, since the Settings window may bring Fabric to the front; the server's push rules after the edit |
-| E7 | Read elsewhere clears it here. | `scripts/acceptance.sh --only E7`; needs an unlocked screen (it signs in through the window, and while the screen is locked Accessibility lists no window of the app); a receipt from another device; usernoted's removal and Notification Center's list |
-| E8 | No gap and no duplicate across launch, quit, kill -9, sleep and wake, network loss. | `scripts/acceptance.sh --only E8`; needs an unlocked screen (it signs in through the window, and while the screen is locked Accessibility lists no window of the app); network loss through a relay the row cuts; a SIGSTOP freeze stands in for sleep, a real sleep and wake is not exercised (it would put the owner's Mac to sleep) |
+| E7 | Read elsewhere clears it here. | `scripts/acceptance.sh --only E7`; needs an unlocked screen (the window is driven through Accessibility); a receipt from another device; usernoted's removal and Notification Center's list |
+| E8 | No gap and no duplicate across launch, quit, kill -9, sleep and wake, network loss. | `scripts/acceptance.sh --only E8`; needs an unlocked screen (the window is driven through Accessibility); network loss through a relay the row cuts; a SIGSTOP freeze stands in for sleep, a real sleep and wake is not exercised (it would put the owner's Mac to sleep) |
 | E9 | The agent idles at near-zero CPU with a small footprint. | not automated yet |
-| E10 | The agent is running after login. | `scripts/acceptance.sh --only E10`; needs an unlocked screen (it signs in through the window, and while the screen is locked Accessibility lists no window of the app); the real login item through Service Management on the row's copy, removed by the app's own unregister call; a real log in is not exercised |
-| E11 | Dock badge: a number for unread mentions, direct messages and invites, a dot for other unread activity, nothing when all is read, muted rooms silent. | `scripts/acceptance.sh --only E11`; needs an unlocked screen (it signs in through the window, and while the screen is locked Accessibility lists no window of the app); the Dock's badge read through its Accessibility |
-| E12 | Focus and Do Not Disturb: Fabric posts every notification once; macOS decides whether it shows. | `scripts/acceptance.sh --only E12`; needs an unlocked screen (it signs in through the window, and while the screen is locked Accessibility lists no window of the app); usernoted's Focus verdict for each post; a Focus that silences Fabric is not exercised (it needs the owner's Focus settings changed) |
+| E10 | The agent is running after login. | `scripts/acceptance.sh --only E10`; needs an unlocked screen (the window is driven through Accessibility); the real login item through Service Management on the row's copy, removed by the app's own unregister call; a real log in is not exercised |
+| E11 | Dock badge: a number for unread mentions, direct messages and invites, a dot for other unread activity, nothing when all is read, muted rooms silent. | `scripts/acceptance.sh --only E11`; needs an unlocked screen (the window is driven through Accessibility); the Dock's badge read through its Accessibility |
+| E12 | Focus and Do Not Disturb: Fabric posts every notification once; macOS decides whether it shows. | `scripts/acceptance.sh --only E12`; needs an unlocked screen (the window is driven through Accessibility); usernoted's Focus verdict for each post; a Focus that silences Fabric is not exercised (it needs the owner's Focus settings changed) |
 
 ## F. Agent access (MCP; client: the official Python SDK)
 
@@ -131,7 +136,7 @@ macOS refuses while locked); `--when-locked` waits for a locked screen and runs 
 
 | id | what the app must do | how it is checked |
 |----|----------------------|-------------------|
-| J1 | Everything is in the unified log under the app's subsystem with categories. | `scripts/acceptance.sh --only J1` |
+| J1 | Everything is in the unified log under the app's subsystem with categories. | `scripts/acceptance.sh --only J1`; needs an unlocked screen (the window is driven through Accessibility) |
 | J2 | No secret or message text in an exported log. | not automated yet |
 | J3 | Export Logs writes a file. | not automated yet |
 | J4 | Signposts for the named intervals. | not automated yet |
@@ -140,8 +145,8 @@ macOS refuses while locked); `--when-locked` waits for a locked screen and runs 
 
 | id | what the app must do | how it is checked |
 |----|----------------------|-------------------|
-| K1 | No web view; WebRTC is the only third-party code. | not automated yet |
-| K2 | Unsafe code only in the approved files. | not automated yet |
+| K1 | No web view; nothing made by Element in the app; every third-party dependency is a large, trusted project. | `scripts/acceptance.sh --only K1`: every Mach-O file of the built bundle read with `otool -L` and `nm` (no WebKit, WebKitLegacy, JavaScriptCore or SafariServices, no web view symbol, only system libraries and the frameworks docs/DEPENDENCIES.md lists, Swift types only under Fabric's and Apple's modules, no Rust symbols, no vodozemac, matrix-rust-sdk, libolm or Element app names), and every dependency the table lists ships and is linked; Package.swift brings in only what that file lists; the same inspection must fail on planted copies (an extra framework, vodozemac's name in the helper, a table entry the bundle does not hold) |
+| K2 | Unsafe code only in the approved files. | `scripts/acceptance.sh --only K2`: lint rule L2 over Sources and Tests finds nothing, every approved file exists, and on a copy of the tree with nine spellings of the keyword (expression, after return and try, `@unsafe`, `nonisolated(unsafe)`, `unowned(unsafe)`, an `@unsafe` conformance, `for unsafe`, in parentheses) each planted in its own file outside the approved list, it finds each at its line and nothing in a comment, a string or an approved file; spellings without the keyword are left to the compiler (strict memory safety, warnings are errors) |
 | K3 | The full test run is green in under ten minutes and lint under thirty seconds. | not automated yet |
 | K4 | Tests use only tuwunel, matrix-nio, vodozemac, aiortc and the MCP SDK. | not automated yet |
 | K5 | No flaky test. | not automated yet |
@@ -155,4 +160,4 @@ macOS refuses while locked); `--when-locked` waits for a locked screen and runs 
 |----|----------------------|-------------------|
 | L1 | kill -9 during a send: the message is sent once after relaunch. | not automated yet |
 | L2 | Offline: sends queue and go out on reconnect. | not automated yet |
-| L3 | Exactly one process owns an account's store at any moment across handovers. | `scripts/acceptance.sh --only L3` |
+| L3 | Exactly one process owns an account's store at any moment across handovers. | `scripts/acceptance.sh --only L3`; needs an unlocked screen (the window is driven through Accessibility) |

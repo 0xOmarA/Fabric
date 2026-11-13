@@ -38,9 +38,11 @@ struct MessageActionsTests {
         return TimelineItem(id: .item(.event(header.event)), content: .message(item))
     }
 
-    /// A row context in `thread`, with the room's rules not read.
-    static func context(thread: ThreadSelection = .main) -> TimelineRowContext {
-        TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: Locale(identifier: "en_US"), thread: thread)
+    /// A row context in `thread`, with the room's rules not read and Forward…'s destinations as `forwarding` says.
+    static func context(thread: ThreadSelection = .main, forwarding: ForwardReach = .unknown) -> TimelineRowContext {
+        TimelineRowContext(
+            backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: Locale(identifier: "en_US"), forwarding: forwarding,
+            thread: thread)
     }
 
     /// In the conversation a message offers Slack's cells in Slack's places, Add Reaction, Reply in Thread and Forward,
@@ -111,6 +113,31 @@ struct MessageActionsTests {
         #expect(TimelineHoverBar.width(of: shown.cells) == expectedWidth)
         #expect(TimelineHoverBar.height == 40 && TimelineHoverBar.cellSide == 32 && TimelineHoverBar.cornerRadius == 6)
         #expect(more.size.height > more.size.width)
+    }
+
+    /// Forward is in the hover bar, the menu and the row's actions while a conversation qualifies or that is not read yet,
+    /// enabled on a sent message, and absent from all three once none qualifies (DESIGN.md 3.8.5, D20).
+    @Test func forwardIsAbsentWhenNoConversationQualifies() throws {
+        // Arrange
+        let plain = Self.row(try Self.header())
+        let reachable = Self.context(forwarding: .reachable)
+        let unreachable = Self.context(forwarding: .unreachable)
+
+        // Act
+        let offered = HoverBarCells.cells(for: plain, context: reachable)
+        let unknown = HoverBarCells.cells(for: plain, context: Self.context())
+        let withheld = HoverBarCells.cells(for: plain, context: unreachable)
+        let menu = TimelineRowAction.available(for: plain, in: unreachable)
+        let spoken = TimelineRowDescription(item: plain, context: unreachable).actions
+
+        // Assert
+        #expect(offered.cells.contains(.forward))
+        #expect(!offered.disabled.contains(.forward))
+        #expect(unknown.cells.contains(.forward))
+        #expect(!withheld.cells.contains(.forward))
+        #expect(!menu.contains(.forward))
+        #expect(!spoken.contains(.forward))
+        #expect(TimelineRowAction.available(for: plain, in: reachable).contains(.forward))
     }
 
     /// The recent reactions are the account's `m.recent_emoji` from the most recent, each value that draws as one emoji

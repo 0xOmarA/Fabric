@@ -18,11 +18,11 @@ import Testing
 @MainActor
 @Suite(.scratchDirectory)
 struct AccountSessionCensusTests {
-    /// Showing a room starts the tasks of a timeline, a standing and a typing model (the typing line's, C59), as many as
-    /// building those three models over the same feed starts on its own, two of the session's own (the draft restore with
-    /// the selection write, and the call peer's read) and the window's conversation watch, which reads the shown
-    /// conversation's facts for its header and menus. A session whose root counted elsewhere would add only the models'
-    /// tasks.
+    /// Showing the session's first room starts the tasks of a timeline, a standing and a typing model (the typing line's,
+    /// C59) and the account's Forward… reach (DESIGN 3.8.5, made with the first timeline), as many as building those four
+    /// models over the same feed starts on its own, two of the session's own (the draft restore with the selection write,
+    /// and the call peer's read) and the window's conversation watch, which reads the shown conversation's facts for its
+    /// header and menus. A session whose root counted elsewhere would add only the models' tasks.
     @Test func showingARoomCountsTheSessionsOwnTasksInTheSystemCensus() async throws {
         // Arrange
         let clock = ManualTimeSource()
@@ -45,6 +45,7 @@ struct AccountSessionCensusTests {
             room: room, own: surface.account.userId, capabilities: session.capabilities, reader: surface.readers, feed: surface.feed,
             scheduler: frames)
         let typing = TypingModel(source: surface.ephemeral, room: room, account: surface.account.userId, readers: surface.readers, feed: surface.feed)
+        let forwarding = ForwardReachModel(own: surface.account.userId, reader: surface.readers, feed: surface.feed, scheduler: frames)
         let models = tasks.current - beforeModels
         let beforeShow = tasks.current
 
@@ -59,6 +60,7 @@ struct AccountSessionCensusTests {
         withExtendedLifetime(timeline) {}
         withExtendedLifetime(standing) {}
         withExtendedLifetime(typing) {}
+        withExtendedLifetime(forwarding) {}
     }
 }
 

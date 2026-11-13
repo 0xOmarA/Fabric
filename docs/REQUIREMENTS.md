@@ -78,26 +78,26 @@ Missing a message is a product failure, not a cosmetic bug.
 
 ## Owner decisions
 
-- Calls: bundle Google's WebRTC framework (native C++/Objective-C) for 1:1
-  voice and video calls. It is the only third-party code allowed in the app.
+- Calls: one-to-one voice and video calls use Google's WebRTC framework.
   Call tests use aiortc (Python WebRTC) as the independent peer.
-- Test peers: no Element-made software is used in tests in any capacity. That
-  excludes matrix-rust-sdk, every Element app, Synapse and every other
-  element-hq project. Allowed third-party counterparts: tuwunel (homeserver),
-  matrix-nio (peer client), vodozemac (crypto reference), aiortc (calls) and,
-  for the MCP server, the official MCP Python SDK (owner, 2026-10-22).
-  Where none of them can check a feature (nio lacks cross-signing, key backup,
-  secret storage and request/ready verification), the check is built from
-  vodozemac primitives plus spec test vectors and is labelled as a weaker
-  oracle.
-
-- Unsafe code: approved only in the eight island files listed in
-  `docs/architecture/00-backbone.md` section 1.6 (SQLite wrapper, store
-  executors, CommonCrypto shim, CryptoKit shared-secret bytes, Keychain calls,
-  host identity, Core Text bridge, synthetic test frames), enforced by lint
-  rule L2. Everything else compiles under strict memory safety.
-- Sync: classic `/v3/sync` only. Sliding sync (MSC4186, not in v1.19) is
-  revisited only if first-sync benchmarks on large accounts miss their budget.
+- Dependencies (owner, 2026-11-13): third-party packages are allowed under
+  good, sane practice. A dependency must be a large, widely used project that
+  can be trusted not to be malicious and not to be a supply-chain risk, the
+  kind everyone installs without a second thought (numpy in Python, serde in
+  Rust). Nothing obscure from an unknown author. Use a package where it makes
+  sense and gives equal function and guarantees, instead of rebuilding it.
+- No Element-made software in the client (owner, restated 2026-11-13): nothing
+  made by Element touches Fabric's own code. Their clients and libraries are
+  slow and clunky, and Fabric is a fresh implementation. That excludes
+  matrix-rust-sdk, vodozemac and every other element-hq project as a
+  dependency of the app.
+- Tests may use Element servers. A homeserver made by Element, such as Synapse,
+  is a valid counterpart for tests, beside tuwunel. The other counterparts in
+  use are matrix-nio (peer client), vodozemac (crypto reference, in tests
+  only), aiortc (calls) and the official MCP Python SDK. Where none of them can
+  check a feature (nio lacks cross-signing, key backup, secret storage and
+  request/ready verification), the check is built from vodozemac primitives
+  plus spec test vectors and is labelled as a weaker oracle.
 
 - Signing and secrets: the owner installed Xcode so Fabric can be signed with
   a free Apple Development certificate (Personal Team, issued through Xcode's
@@ -244,8 +244,7 @@ missed notification.
   agent's idle and footprint budgets hold in every case (verified by exact
   wakeup, work and resource counts, with the CPU and footprint figures as
   reports; see "Test rules" below).
-- The MCP protocol (JSON-RPC 2.0) is implemented in Fabric; no third-party
-  Swift package is added. Tests drive the server with the official MCP Python
+- The MCP protocol (JSON-RPC 2.0) is implemented in Fabric. Tests drive the server with the official MCP Python
   SDK against tuwunel through the production composition.
 - Design: `docs/architecture/50-agent-access.md`; owner decision 17.
 

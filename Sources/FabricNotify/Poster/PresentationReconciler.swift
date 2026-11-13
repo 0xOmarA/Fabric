@@ -248,6 +248,9 @@ package actor PresentationReconciler {
         let opened = try await open(plan.adds)
         if !plan.removals.isEmpty {
             await parts.presenter.remove(plan.removals)
+            for identifier in plan.removals {
+                NotificationLog.removed(identifier, by: parts.poster, under: prefix)
+            }
         }
         if NotifyCrashPoints.afterRemoveBeforePassEnd.reach() == .fail {
             return PassOutcome(plan: plan, added: [], recorded: 0, next: .onSignal)
@@ -262,6 +265,7 @@ package actor PresentationReconciler {
             return PassOutcome(plan: plan, added: adds.requests, recorded: 0, next: .onSignal)
         }
         let recorded = try await write(record)
+        logRecorded(record, alreadyDelivered: plan.recordedWithoutAdd)
         if case .presenterUnavailable = adds.stop {
             let failed = await presenterFailed(.pending)
             return PassOutcome(plan: plan, added: adds.requests, recorded: recorded, next: failed.next)
@@ -329,6 +333,7 @@ package actor PresentationReconciler {
             let request = PresenterRequest(presenting: add.request, sound: add.sound, interruption: add.interruption, renderer: parts.renderer)
             do throws(PresenterFailure) {
                 try await parts.presenter.add(request)
+                NotificationLog.posted(add, by: parts.poster, under: prefix)
                 results.requests.append(request)
                 results.completed.append(CompletedAdd(revision: add.revision, record: add.record))
             } catch {
@@ -368,6 +373,22 @@ package actor PresentationReconciler {
             .job(Self.job, TraceID.random()), context: CommitContext(attention: .none, now: instant, receivedAt: instant)
         ) { txn throws(StoreFailure) in
             try record.write(ledger: ledger, build: build, in: &txn)
+        }
+    }
+
+    /// Logs what a committed record says beyond the adds, which were logged as they were made: the rows already
+    /// delivered (recorded without a second add), the user's dismissals and the rejections.
+    private func logRecorded(_ record: ReconcilerRecord, alreadyDelivered: [PresentedRevision]) {
+        let poster = parts.poster
+        let prefix = prefix
+        for revision in alreadyDelivered {
+            NotificationLog.alreadyDelivered(revision, by: poster, under: prefix)
+        }
+        for identifier in record.dismissals {
+            NotificationLog.dismissed(identifier, by: poster, under: prefix)
+        }
+        for rejection in record.rejections {
+            NotificationLog.rejected(rejection, by: poster, under: prefix)
         }
     }
 

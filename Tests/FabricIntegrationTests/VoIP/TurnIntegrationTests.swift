@@ -100,6 +100,8 @@ private final class RecordingEngine: CallMediaEngine {
 
     /// Nothing to mute.
     func setMute(_ session: MediaSessionID, _ track: LocalTrackKind, _ state: MuteState) async {}
+    /// Sends no tone.
+    func sendTone(_ session: MediaSessionID, _ tone: DialTone) async {}
 
     /// Ignores stream descriptions.
     func describeRemoteStreams(_ session: MediaSessionID, _ description: RemoteStreamDescription) async {}

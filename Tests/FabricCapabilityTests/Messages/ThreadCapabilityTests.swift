@@ -130,6 +130,42 @@ struct ThreadCapabilityTests {
         }
     }
 
+    /// In Bob's thread, Bob asks "Who books the room?", then "Which day?", then answers his first question from nio as a
+    /// thread-aware client does: a real `m.in_reply_to` naming it, `is_falling_back` false. Alice opens the thread and the
+    /// card shows his answer quoting the question it answers, not the thread's latest message; the conversation shows no
+    /// row of it.
+    @Test func threadReplyFromNioQuotesItsMessageInTheCard() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let room = try await bob.createRoom(named: "Plans", members: [alice])
+            let root = try await bob.sendText("Offsite agenda", to: room)
+            let question = try await bob.replyInThread(of: root, latest: root, with: "Who books the room?", in: room)
+            let latest = try await bob.replyInThread(of: root, latest: question, with: "Which day?", in: room)
+            let app = try await scenario.launchApp()
+            _ = try await app.signIn(alice)
+            try await app.open(room)
+            try await app.settle("Bob's thread counted on the root") { Self.replies(of: root, in: app) == .exact(2) }
+
+            // Act
+            let answer = try await bob.replyInThread(of: root, answering: question, with: "I do", in: room)
+            try await app.settle("Bob's answer counted on the root") { Self.replies(of: root, in: app) == .exact(3) }
+            try await app.perform(.replyInThread, on: root)
+            try await app.settle("Bob's answer in the thread card") { (try? app.shownThreadItem(answer)) != nil }
+
+            // Assert
+            guard case .to(let quote) = try app.shownThreadItem(answer)?.content.reply else {
+                Issue.record("Bob's answer quotes nothing in the card")
+                return
+            }
+            #expect(quote.event == question)
+            #expect(quote.event != latest)
+            #expect(try app.shownThreadMessages().first { $0.event == answer }?.text == "I do")
+            #expect(try app.shownItem(answer) == nil)
+        }
+    }
+
     /// The replies the conversation's row of `root` counts; nil while it roots no thread or is not shown.
     static func replies(of root: EventId, in app: CapabilityApp) -> ThreadReplyCount? {
         guard case .message(let message) = try? app.shownItem(root)?.content, case .root(let replies, _) = message.header.thread else {

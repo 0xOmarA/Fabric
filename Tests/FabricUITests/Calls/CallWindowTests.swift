@@ -179,6 +179,71 @@ struct CallWindowTests {
         #expect(resuming == [.setHold(false, window.controller.content.facts.room)])
     }
 
+    /// While the call's audio carries telephone tones the more menu offers Show Keypad after Hold Call; the keypad's keys
+    /// ask for their tones in the order pressed, and the keypad closes and leaves the menu when the peer holds the call.
+    @Test func keypadOfTheMoreMenuSendsTonesUntilTheCallIsHeld() async throws {
+        // Arrange
+        let window = makeWindow(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, keypad: .available)))
+        let room = window.controller.content.facts.room
+
+        // Act
+        window.controller.button(for: .more)?.performClick(nil)
+        let offered = window.menus.shown.last?.map(\.title).prefix(2)
+        let chose = window.menus.choose("Show Keypad")
+        let keypad = try #require(window.controller.keypad)
+        for tone in [DialTone.seven, .star, .zero] {
+            keypad.key(for: tone)?.performClick(nil)
+        }
+        let sent = await window.actions.next(3)
+        window.controller.apply(
+            CallWindowContent(.test(.connected(.good), streams: CallMediaFacts(hold: .remote, negotiated: Self.offered, keypad: .available))))
+        window.controller.button(for: .more)?.performClick(nil)
+        let heldTitles = window.menus.shown.last?.map(\.title) ?? []
+
+        // Assert
+        #expect(offered.map(Array.init) == ["Hold Call", "Show Keypad"])
+        #expect(chose)
+        #expect(sent == [.sendTone(.seven, room), .sendTone(.star, room), .sendTone(.zero, room)])
+        #expect(keypad.key(for: .pound)?.accessibilityIdentifier() == "keypad.#")
+        #expect(window.controller.keypad == nil)
+        #expect(!heldTitles.contains("Show Keypad"))
+    }
+
+    /// The keypad passes the accessibility audit (DESIGN.md 3.32): every key is reached, named and has a role, in the
+    /// group named Keypad. It is audited in a window of its own, as the test never puts its popover on screen.
+    @Test func keypadPassesTheAccessibilityAudit() {
+        // Arrange
+        let keypad = CallKeypadController { _ in }
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 240, height: 300), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentViewController = keypad
+
+        // Act
+        window.layoutIfNeeded()
+        let report = AccessibilityAudit.audit(window.contentView)
+        let keys = report.elements.filter { $0.role == .button }.map(\.label)
+
+        // Assert
+        #expect(report.findings.isEmpty, "\(report.findings)")
+        #expect(keys.count == 12, "\(keys)")
+        #expect(keys.allSatisfy { !$0.isEmpty }, "\(keys)")
+        window.close()
+    }
+
+    /// A connected call whose audio carries no tones offers no keypad, and Show Keypad opens nothing.
+    @Test func keypadIsNotOfferedWithoutTones() {
+        // Arrange
+        let window = makeWindow(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered)))
+
+        // Act
+        window.controller.button(for: .more)?.performClick(nil)
+        window.controller.showKeypad()
+
+        // Assert
+        #expect(window.menus.shown.last?.contains { $0.title == "Show Keypad" } == false)
+        #expect(window.controller.keypad == nil)
+    }
+
     /// The status line follows the stage, the name shown is the other side's, a connected call reads its duration,
     /// a held one who holds it, and an ended call says how it ended.
     @Test func statusLineNamesTheStageAndHowACallEnded() throws {

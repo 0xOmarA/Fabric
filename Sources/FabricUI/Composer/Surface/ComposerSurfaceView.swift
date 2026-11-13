@@ -2,7 +2,7 @@ package import AppKit
 internal import AVKit
 internal import FabricMedia
 package import FabricCore
-internal import FabricPresentation
+package import FabricPresentation
 internal import FabricStrings
 
 /// The composer at the foot of a card (DESIGN.md 3.11, [C55], [C56]): Slack's message box, a rounded rectangle (radius 8)
@@ -145,8 +145,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package private(set) var chips: [ComposerChipView] = []
     /// The strip under the glass.
     package let strip = ComposerFlippedView()
-    /// The typing line, on the strip's leading side ([C59] fills it).
-    package let typingLine = NSTextField(labelWithString: "")
+    /// The typing line, on the strip's leading side ([C59]).
+    package let typingLine = TypingLineView()
     /// The new-line hint, Slack's "Shift + Return to add a new line", on the strip's trailing side while there is text.
     package let returnHint = NSTextField(labelWithString: "")
     /// The card's own uploads running, which the upload pill shows.
@@ -262,9 +262,6 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// The strip's two labels.
     private func buildStrip() {
         strip.identifier = NSUserInterfaceItemIdentifier("fabric.part.typing-strip")
-        typingLine.lineBreakMode = .byTruncatingTail
-        typingLine.font = FabricFont.font(.typingLine)
-        typingLine.textColor = FabricColor.color(.metaText)
         returnHint.lineBreakMode = .byClipping
         returnHint.hideFromVoiceOver()
         returnHint.alignment = .right
@@ -336,11 +333,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         refresh()
     }
 
-    /// The typing line's text ([C59]), or none.
-    package func showTyping(_ text: NSAttributedString?) {
-        let shown = text ?? NSAttributedString()
-        typingLine.attributedStringValue = shown
-        typingWidth = shown.length > 0 ? stripWidth(of: shown) : 0
+    /// Shows who of `members` is typing in the typing line ([C59]); none empties it. The strip keeps its height either
+    /// way, so nothing moves when the line comes and goes.
+    package func showTyping(_ members: [TypingMember]) {
+        typingLine.show(members)
+        typingWidth = typingLine.preferredWidth
         needsLayout = true
     }
 

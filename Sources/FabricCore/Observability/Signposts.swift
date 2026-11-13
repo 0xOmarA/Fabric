@@ -93,6 +93,9 @@ package enum Signposts {
             case .userVisible: .emitted(pointsOfInterest.beginInterval(interval.name, id: pointsOfInterest.makeSignpostID()))
             case .internalOnly: .notEmitted
             }
+        #if DEBUG
+            SignpostTap.note(.began(interval))
+        #endif
         return ActiveSignpost(interval: interval, signposter: signposter, state: state, visibleState: visibleState)
     }
 
@@ -142,6 +145,9 @@ package struct ActiveSignpost: Sendable {
         case .emitted(let visible): Signposts.pointsOfInterest.endInterval(interval.name, visible)
         case .notEmitted: break
         }
+        #if DEBUG
+            SignpostTap.note(.ended(interval))
+        #endif
     }
 }
 

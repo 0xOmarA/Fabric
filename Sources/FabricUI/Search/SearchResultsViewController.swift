@@ -2,6 +2,7 @@ package import AppKit
 internal import FabricAPI
 package import FabricCore
 package import FabricPresentation
+package import FabricRuntime
 package import FabricSearch
 internal import FabricMedia
 internal import FabricStore
@@ -61,11 +62,26 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
     private var pictures: [EventId: CGImage] = [:]
     /// The thumbnails asked for.
     private var picturesAsked: Set<EventId> = []
-    /// Where the result count is announced (DESIGN.md 3.32.6): once per query, when its results are listed; nothing
-    /// is announced until the window gives one.
+    /// Where the result count is announced (DESIGN.md 3.32.6): once typing has stopped for `countPause`, at medium
+    /// priority and only while VoiceOver runs, again whenever the count listed changes (another scope with the same
+    /// words, server results that arrive later); nothing is announced until the window gives one.
     package var poster: (any AccessibilityPosting)?
-    /// The query whose result count was announced, until the results are cleared.
-    private var countAnnounced: String?
+    /// Whether VoiceOver runs; no count is announced without one.
+    package var screenReader: (any ScreenReaderStatus)?
+    /// The clock the pause after typing is measured on; no count is announced without one.
+    package var clock: (any InstantClock)?
+    /// How long typing must have stopped before a count is announced.
+    package static let countPause: Duration = .seconds(1)
+    /// When the query or its scope last changed: a key typed, a scope chosen.
+    private var typedAt: ContinuousClock.Instant?
+    /// The count the list shows now, nil while none is listed.
+    private var listedCount: SpokenCount?
+    /// The count last announced, until the results are cleared.
+    private var announcedCount: SpokenCount?
+    /// The timer that announces the listed count once typing has paused, while one waits.
+    private var countTimer: ModelTask?
+    /// The count timer's task, apart from the list's work so a test waits for it alone.
+    private let countTasks = ModelTasks()
     /// The header.
     package let header = SearchResultsHeaderView()
     /// The scroll view of the list.
@@ -213,6 +229,7 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         query = text
         self.scope = scope
         clearChoice()
+        restartCountPause()
         model?.query(text, scope: scope.scope)
         header.show(title: SearchWords.title(query: text), query: text)
         header.showScope(conversation: scopeConversation?.name, scoped: scope != .everywhere)
@@ -482,7 +499,8 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         }
         guard let phase else {
             content = nil
-            countAnnounced = nil
+            listedCount = nil
+            announcedCount = nil
             show([])
             return
         }
@@ -500,16 +518,65 @@ package final class SearchResultsViewController: NSViewController, FrameClient {
         let content = SearchResultsContent(input)
         self.content = content
         header.show(counts: content.counts)
-        if case .listed = phase, countAnnounced != query {
-            countAnnounced = query
-            poster?.announce(SearchWords.count(content.counts[.all] ?? 0), from: table)
+        if case .listed = phase {
+            listedCount = SpokenCount(query: query, scope: scope, count: content.counts[.all] ?? 0)
+        } else {
+            listedCount = nil
         }
+        announceCountIfDue()
         if let row = content.server.row {
             serverRow.show(row)
         } else {
             serverRow.hide()
         }
         show(content.items(for: selectedTab))
+    }
+
+    /// The query or its scope changed: the count waits for typing to pause again, `countPause` from now.
+    private func restartCountPause() {
+        guard let clock else {
+            return
+        }
+        let now = clock.now()
+        let due = now + Self.countPause
+        typedAt = now
+        countTimer?.cancel()
+        countTimer = countTasks.spawnCancellable { [weak self] in
+            do {
+                try await clock.sleep(until: due)
+            } catch {
+                return
+            }
+            self?.countPauseEnded()
+        }
+    }
+
+    /// Typing paused for `countPause`: the count listed now is announced.
+    private func countPauseEnded() {
+        countTimer = nil
+        announceCountIfDue()
+    }
+
+    /// Announces the count listed now once (DESIGN.md 3.32.6), when typing has paused for `countPause` and VoiceOver
+    /// runs: nothing while typing goes on (the pause's timer announces it) or the same count was announced last.
+    private func announceCountIfDue() {
+        guard let listedCount, listedCount != announcedCount, let clock, let poster else {
+            return
+        }
+        if let typedAt, clock.now() < typedAt + Self.countPause {
+            return
+        }
+        announcedCount = listedCount
+        guard case .running = screenReader?.state else {
+            return
+        }
+        poster.announce(SearchWords.count(listedCount.count), priority: .medium, from: table)
+    }
+
+    /// Returns once the count's pause timer, if one waits, has ended: a test moves its clock past the pause and awaits
+    /// this, then reads what was announced.
+    package func countSettled() async {
+        _ = await countTasks.settled()
     }
 
     /// The listing of the newest query, when it is described.
@@ -985,4 +1052,14 @@ final class SearchResultsTableView: NSTableView {
         }
         return views.keys.sorted().compactMap { views[$0] }
     }
+}
+
+/// A result count as it is announced: for which words, in which scope, how many.
+nonisolated struct SpokenCount: Equatable {
+    /// The query.
+    let query: String
+    /// Its scope.
+    let scope: SearchScopeChoice
+    /// The results of every tab.
+    let count: Int
 }

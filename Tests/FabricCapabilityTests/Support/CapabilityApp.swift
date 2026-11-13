@@ -60,8 +60,16 @@ final class CapabilityApp {
     let milestones: RecordedMilestones
     /// The answers to the window's questions.
     let prompts: ScriptedPrompts
+    /// What the app asked VoiceOver to say.
+    let announcements: RecordedAnnouncements
+    /// The open panels' answers (Choose Photo…'s picture).
+    let files: ScriptedFiles
+    /// What the offscreen presentation shows: its sheets, windows and popovers (Ask to Join's), which a test answers.
+    let surfaces: SurfaceRecorder
     /// The operating-system parts.
     let system: AppSystem
+    /// The Mac the app runs on: its notification center, Keychain, data root and signals.
+    let mac: CapabilityMac
     /// The AppKit parts.
     let parts: InterfaceParts
     /// The shipping composition root.
@@ -109,6 +117,7 @@ final class CapabilityApp {
     /// clock.
     private init(server: CapabilityServer, listener: FaultProxy, mac: CapabilityMac, calls: any CallMediaMaking, display: DisplayOptions) throws {
         self.server = server
+        self.mac = mac
         self.listener = listener
         let time = mac.time
         self.time = time
@@ -130,12 +139,18 @@ final class CapabilityApp {
         self.milestones = milestones
         let prompts = ScriptedPrompts()
         self.prompts = prompts
+        let announcements = RecordedAnnouncements()
+        self.announcements = announcements
+        let files = ScriptedFiles()
+        self.files = files
+        let surfaces = SurfaceRecorder()
+        self.surfaces = surfaces
         let parts = InterfaceParts(
-            frames: frames, presentation: .offscreen(SurfaceRecorder()), exporter: NoLogExport(), chooser: NoFileChosen(),
+            frames: frames, presentation: .offscreen(surfaces), exporter: NoLogExport(), chooser: files,
             activator: RecordedActivations(), recording: milestones, time: time.timeSource, clock: TimeSourceInstantClock(time.timeSource),
             locale: Locale(identifier: "en_US_POSIX"), webSessions: RecordedBrowser(), prompts: prompts, preferences: MemoryWindowPreferences(),
             calls: calls, systemSettings: RecordedSettingsPanes(), timeZone: SystemTimeZone(center: NotificationCenter(), current: { .gmt }),
-            appActivity: ActiveApplication(), poster: RecordedAnnouncements(), agentHelperPath: Self.agentHelperPath,
+            appActivity: ActiveApplication(), poster: announcements, screenReader: VoiceOverRunning(), agentHelperPath: Self.agentHelperPath,
             displayOptions: .fixed(display), sounds: SilentAlertSounds(), capture: .silent())
         self.parts = parts
         let composition = AppComposition(parts: parts, interval: Signposts.begin(.launchFirstFrame), signIn: .none)

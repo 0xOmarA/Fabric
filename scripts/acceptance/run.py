@@ -4,11 +4,14 @@ Usage: scripts/acceptance.sh [--only ROW...] [--instance N] [--no-build] [--keep
                              [--record] [--list]
 
   --only ROW...   the rows to run (default: every automated row)
-  --instance N    the instance number, 1 to 40 (default 1); runs with different numbers never meet
+  --instance N    the instance number, 1 to 3054 (default 1); runs with different numbers never meet, and each
+                  number's windows have their own place on the built-in display
   --no-build      reuse the bundle the last run built instead of assembling this folder's code again
   --keep          keep the instance's folder (data root, server logs, bundle copy) for a failed row's evidence
-  --hidden        launch every window hidden: no display shows it and its display link never fires, as when the screen
-                  is locked; a row that passes so does not depend on a lit screen
+  --hidden        launch every window hidden: no display shows it, so a window on the display link gets no refreshes,
+                  while one on the timer frame source (every row not marked "display frames") still updates.
+                  Accessibility still reaches a hidden window while the screen is unlocked; with the screen locked it
+                  reaches no window at all, hidden or not
   --when-locked   wait (reading only the session's lock state, every 30 s) until the screen is locked, then run; rows
                   marked "needs an unlocked screen" are skipped while it is locked
   --record        write each row's result and date under .build/acceptance/records
@@ -74,14 +77,17 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
     started = time.monotonic()
     passed = False
     skipped = ""
+    blind = False
     try:
-        t = kit.Row(instance, spec.id, identity, bundles, hidden=hidden)
+        t = kit.Row(instance, spec.id, identity, bundles, hidden=hidden, frames=spec.frames)
         spec.body(t)
         passed = True
     except kit.Skip as reason:
         if t:
             t.note(f"SKIPPED: {reason}")
         skipped = f"skipped: {reason}"
+    except kit.WindowsUnreachable:
+        blind = True
     except kit.Fail as failure:
         if t:
             t.note(f"FAILED: {failure}")
@@ -94,13 +100,17 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
         message = "ERROR: " + traceback.format_exc().strip().replace("\n", "\n    ")
         t.note(message) if t else print("  " + message)
     finally:
+        # A row that launched a window and did not pass while the windows were out of reach (the screen locked before
+        # or during it) is skipped: nothing it saw is about the app.
+        if t and not passed and (t.blind or (t.apps and kit.windows_unreachable())):
+            blind = True
         if t:
             try:
                 t.clean(keep)
             except Exception as error:  # noqa: BLE001
                 t.note(f"clean-up failed: {error}")
-                passed = False
-            for line in t.evidence:
+                passed = blind = False
+            for line in ([] if blind else t.evidence):
                 print(f"  - {line}")
     if kit.channel_state() != channel_before:
         print(f"  !! a channel data folder ({', '.join(str(r) for r in kit.CHANNEL_ROOTS)}) changed during {spec.id}; "
@@ -108,13 +118,16 @@ def run_row(instance: kit.Instance, spec: kit.RowSpec, bundles: Dict[str, Path],
     if login_item_before is None and kit.job(f"{kit.NOTIFYING}.agent") is not None:
         kit.bootout(f"{kit.NOTIFYING}.agent")
         print(f"  !! the real login item {kit.NOTIFYING}.agent appeared during {spec.id}; booted it out", flush=True)
-        passed = False
+        passed = blind = False
     if skipped:
         print(f"SKIP {spec.id} ({time.monotonic() - started:.1f} s): {skipped[9:]}", flush=True)
         return skipped
+    if blind:
+        print(f"SKIP {spec.id}: {kit.LOCKED_SKIP[len('skipped: '):]}", flush=True)
+        return kit.LOCKED_SKIP
     verdict = "PASS" if passed else "FAIL"
     conditions = ", ".join(c for c in ("screen locked" if locked or kit.screen_locked() else "screen unlocked",
-                                       "windows hidden" if hidden else "") if c)
+                                       "windows hidden" if hidden else "", f"{spec.frames} frames") if c)
     print(f"{verdict} {spec.id} ({time.monotonic() - started:.1f} s, {conditions})"
           + (f", kept in {instance.folder / spec.id}" if keep else ""), flush=True)
     return "pass" if passed else "fail"
@@ -136,7 +149,8 @@ def main(argv: List[str]) -> int:
     if args.list:
         for row_id in sorted(kit.ROWS, key=order):
             spec = kit.ROWS[row_id]
-            flags = ("[notifications] " if spec.notifications else "") + ("[needs an unlocked screen] " if spec.unlocked else "")
+            flags = (("[notifications] " if spec.notifications else "") + ("[needs an unlocked screen] " if spec.unlocked else "")
+                     + ("[display frames] " if spec.frames == "display" else ""))
             print(f"{row_id:5} {flags}{spec.title}")
         return 0
     selected = [r.upper() for r in args.only] or sorted(kit.ROWS, key=order)

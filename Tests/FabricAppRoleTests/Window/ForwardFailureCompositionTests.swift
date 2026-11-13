@@ -1,0 +1,126 @@
+import AppKit
+import FabricAppRole
+import FabricCore
+import FabricPresentation
+import FabricSQLite
+import FabricStore
+import FabricSync
+import FabricTestScratchTesting
+import FabricTestStore
+import FabricUI
+import FabricWork
+import Foundation
+import Testing
+
+/// Forward… that sends no copy, through the production composition (DESIGN.md 3.8.5, 3.0): the failure shows in the
+/// notice row [C56] of the composer of the card the row is on, as the composer's own send failure does, never in a
+/// sheet or a toast, and no copy reaches the destination. The oracle is the composers' notices, the prompts and toasts
+/// the window showed, and the destination's outgoing items.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct ForwardFailureCompositionTests {
+    /// Alice's message in Room 0, the one forwarded.
+    nonisolated static let message = try! EventId("$m0-0:fabric.test")
+
+    /// The disk fills (the test VFS's `fullUntilReleased` over the account's store folder) after Alice picks Room 1 in
+    /// the chooser for Forward… on her message in Room 0's timeline, so the copy's inbox write fails: the conversation
+    /// card's composer says the disk is full, no sheet or toast shows, and Room 1 holds no copy.
+    @Test func forwardTheDiskCannotRecordIsSaidInTheConversationsComposer() async throws {
+        // Arrange
+        var world: SQLiteTestWorld?
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1) { scene, account in
+            world = try TestStorage.world(at: StoreLocation(root: scene.paths, account: account.key).paths.directory)
+        }
+        let full = try #require(world)
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        let row = try #require(window.timeline.displayed.first { $0.id == .item(.event(Self.message)) })
+        let composer = try #require(window.pane.composer)
+        open.scene.prompts.conversation = open.rooms[1]
+        full.arm([SQLiteFaultRule(at: try #require(SQLiteIOOrdinal((full.ledger.lastOrdinal?.value ?? 0) + 1)), .fullUntilReleased)])
+
+        // Act
+        await open.scene.settled { window.timeline.perform(.forward, on: row) }
+        await open.scene.settle { composer.notice != nil }
+        let notice = composer.notice
+        let toast = window.toasts.showing
+        full.releaseFull()
+        let copies = try await open.session.surface.echoes.echoes(in: open.rooms[1])
+        await open.close()
+
+        // Assert
+        #expect(open.scene.prompts.conversationChoices.map { $0.map(\.room) } == [[open.rooms[0], open.rooms[1]]])
+        #expect(notice == .forwardFailed(.diskFull))
+        #expect(notice?.text == "The message wasn't forwarded because the disk is full.")
+        #expect(open.scene.prompts.informations.isEmpty)
+        #expect(toast == nil)
+        #expect(copies.isEmpty)
+    }
+
+    /// The account's store cannot be read (the test VFS refuses every read of its folder) when Alice presses Forward… on
+    /// her message in Room 0's timeline, so the conversations to offer cannot be listed: no chooser opens, the
+    /// conversation card's composer says a storage problem kept the message from being forwarded, no sheet or toast
+    /// shows, and Room 1 holds no copy.
+    @Test func forwardWhoseConversationsTheStoreCannotReadIsSaidInTheConversationsComposer() async throws {
+        // Arrange
+        var world: SQLiteTestWorld?
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1) { scene, account in
+            world = try TestStorage.world(at: StoreLocation(root: scene.paths, account: account.key).paths.directory)
+        }
+        let store = try #require(world)
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        let row = try #require(window.timeline.displayed.first { $0.id == .item(.event(Self.message)) })
+        let composer = try #require(window.pane.composer)
+        open.scene.prompts.conversation = open.rooms[1]
+        store.refuseReads()
+
+        // Act
+        await open.scene.settled { window.timeline.perform(.forward, on: row) }
+        await open.scene.settle { composer.notice != nil }
+        let notice = composer.notice
+        let toast = window.toasts.showing
+        store.allowReads()
+        let copies = try await open.session.surface.echoes.echoes(in: open.rooms[1])
+        await open.close()
+
+        // Assert
+        let readFailed = if case .forwardFailed(.storage(.io))? = notice { true } else { false }
+        #expect(open.scene.prompts.conversationChoices.isEmpty)
+        #expect(readFailed, "\(String(describing: notice))")
+        #expect(notice?.text == "The message wasn't forwarded because of a storage problem.")
+        #expect(open.scene.prompts.informations.isEmpty)
+        #expect(toast == nil)
+        #expect(copies.isEmpty)
+    }
+
+    /// With the thread card open on Room 0's thread, Forward… from the card on a message the store no longer holds
+    /// (removed between the row's frame and the copy): the thread card's composer says the message was removed or can't
+    /// be read, the conversation card's composer says nothing, no sheet or toast shows, and Room 1 holds no copy.
+    @Test func forwardOfAMessageNoLongerReadableIsSaidInTheThreadCardsComposer() async throws {
+        // Arrange
+        let open = try await ThreadCardCompositionTests.launch()
+        try await ThreadCardCompositionTests.openFromRepliesBar(open)
+        let window = open.window
+        let card = try #require(window.threadCard.timeline.model?.key)
+        let threadComposer = try #require(window.threadCard.composer)
+        let conversationComposer = try #require(window.pane.composer)
+        let gone = try EventId("$gone:fabric.test")
+        open.scene.prompts.conversation = open.rooms[1]
+
+        // Act
+        await open.scene.settled { window.pane.forward(gone, card) }
+        await open.scene.settle { threadComposer.notice != nil }
+        let copies = try await open.session.surface.echoes.echoes(in: open.rooms[1])
+        await open.close()
+
+        // Assert
+        #expect(card.thread == .thread(root: ThreadCardCompositionTests.root))
+        #expect(threadComposer.notice == .forwardUnreadable)
+        #expect(threadComposer.notice?.text == "The message wasn't forwarded because it was removed or can't be read any more.")
+        #expect(conversationComposer.notice == nil)
+        #expect(open.scene.prompts.informations.isEmpty)
+        #expect(window.toasts.showing == nil)
+        #expect(copies.isEmpty)
+    }
+}
