@@ -1,3 +1,4 @@
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
