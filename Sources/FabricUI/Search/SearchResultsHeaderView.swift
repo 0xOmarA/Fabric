@@ -29,7 +29,7 @@ package final class SearchResultsHeaderView: NSView {
     /// The scope control.
     package let scope = SearchScopeControl()
     /// The tab buttons, in `SearchTab`'s order.
-    package let tabs: [NSButton] = SearchTab.allCases.map { _ in NSButton() }
+    package let tabs: [NSButton] = SearchTab.allCases.map { _ in SearchTabButton() }
     /// The tab group VoiceOver reads the tabs in, named "Result Types".
     private lazy var tabGroup = VoiceOverGroup(role: .tabGroup, label: L10n.a11ySearchTabs(), host: self, members: tabs)
     /// The selected tab.
@@ -210,5 +210,15 @@ package final class SearchResultsHeaderView: NSView {
     /// The scope control chose a segment.
     @objc private func scopeClicked(_ sender: SearchScopeControl) {
         scopeChosen(sender.selectedSegment)
+    }
+}
+
+/// A tab of the results card's header, drawn as the conversation header's tabs (3.6.3): a window button
+/// (`KeyStopButton`), so it shows the pointing hand, that acts on the first click into a window that is not the active
+/// one, as the conversation header's tabs and buttons do (the lead's list of 2026-11-13).
+package final class SearchTabButton: KeyStopButton {
+    /// The first click on an inactive window chooses the tab.
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
     }
 }

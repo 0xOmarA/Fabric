@@ -292,25 +292,26 @@ package final class SearchResultsCardHost: NSViewController {
     }
 }
 
-/// The 28 pt glass close circle of the card beside the results (DESIGN.md 3.6.5), after its header's actions capsule:
-/// `xmark` 12.5 pt semibold in a system glass circle, as the profile panel's and the thread card's close. It closes that
-/// card, and the results card widens to the content area.
+/// The 28 pt glass close circle of the card beside the results (DESIGN.md 3.6.5, 2.9.2's "Search preview close"), after its
+/// header's actions capsule: `xmark` 12.5 pt semibold on a system glass circle (`bezelStyle = .glass`,
+/// `borderShape = .circle`, `controlSize = .large`), which draws its own hover and press. It closes that card, and the
+/// results card widens to the content area.
 package final class SearchBesideCloseView: NSView {
     /// The circle's side.
     package static let side: CGFloat = 28
     /// The gap between the actions capsule and the circle.
     package static let gap: CGFloat = 8
     /// The button.
-    package let button = NSButton()
-    /// The glass circle.
-    private let glass = NSGlassEffectView()
+    package let button = SearchBesideCloseButton()
     /// What the button does.
     package var onClose: () -> Void = {}
 
     /// A close circle.
     package init() {
         super.init(frame: CGRect(x: 0, y: 0, width: Self.side, height: Self.side))
-        button.isBordered = false
+        button.bezelStyle = .glass
+        button.borderShape = .circle
+        button.controlSize = .large
         button.image = FabricSymbol.image(SymbolUse(.xmark, 12.5, .semibold))
         button.imagePosition = .imageOnly
         button.title = ""
@@ -318,11 +319,7 @@ package final class SearchBesideCloseView: NSView {
         button.setVoiceOverLabel(L10n.searchCloseConversation())
         button.target = self
         button.action = #selector(closeClicked(_:))
-        glass.cornerRadius = Self.side / 2
-        let content = NSView()
-        content.addSubview(button)
-        glass.contentView = content
-        addSubview(glass)
+        addSubview(button)
     }
 
     /// Views are built in code only.
@@ -330,10 +327,9 @@ package final class SearchBesideCloseView: NSView {
         nil
     }
 
-    /// The glass fills the view; the glyph follows the appearance.
+    /// The circle fills the view; the glyph follows the appearance.
     override package func layout() {
         super.layout()
-        glass.frame = bounds
         button.frame = bounds
         button.contentTintColor = FabricColor.resolved(.bodyText, in: DesignAppearance(effectiveAppearance)).color
     }
@@ -347,5 +343,15 @@ package final class SearchBesideCloseView: NSView {
     /// The button closes the card.
     @objc private func closeClicked(_ sender: Any?) {
         onClose()
+    }
+}
+
+/// The close circle's button: a window button (`KeyStopButton`), so it shows the pointing hand, that acts on the first
+/// click into a window that is not the active one, as the conversation header's buttons do (the lead's list of
+/// 2026-11-13).
+package final class SearchBesideCloseButton: KeyStopButton {
+    /// The first click on an inactive window closes the card.
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
     }
 }
