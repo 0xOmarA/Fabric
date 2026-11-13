@@ -27,6 +27,11 @@ class ChoiceChecks(unittest.TestCase):
         with self.assertRaises(ValueError):
             backends.choose("inside", locked=False)
 
+    def test_the_backend_line_says_why_it_was_chosen(self) -> None:
+        self.assertIn("--driver auto, the screen is locked", backends.describe(backends.IN_APP, locked=True))
+        self.assertIn("--driver auto, the screen is lit", backends.describe(backends.OUTSIDE, locked=False))
+        self.assertIn("--driver in-app", backends.describe(backends.IN_APP, locked=False, requested="in-app"))
+
     def test_only_an_outside_run_says_it_can_be_the_record(self) -> None:
         self.assertIn("can be the record", backends.describe(backends.OUTSIDE, locked=False))
         self.assertIn("not the record", backends.describe(backends.IN_APP, locked=True))
@@ -81,6 +86,27 @@ class ComparisonChecks(unittest.TestCase):
         comparison.query("press", "label=Back", node("w0/0", "AXButton", "Back"), None)
         self.assertEqual(comparison.order, [
             "press label=Back: the in-app backend finds no element; the other finds AXButton “Back”"])
+
+
+class MeasurementChecks(unittest.TestCase):
+    def test_a_measuring_row_makes_no_in_app_request(self) -> None:
+        import pathlib
+        from unittest import mock
+        import kit
+        row = mock.Mock(driver=backends.IN_APP, comparison=None, in_app_steps=[], measures=True, id="I4")
+        app = kit.App(row, 4242, socket=pathlib.Path("/private/tmp/fabric-acceptance/7/I4/root/driver/socket"))
+        with mock.patch.object(kit, "run") as ran:
+            with self.assertRaises(kit.SetupError):
+                app.tree()
+            with self.assertRaises(kit.SetupError):
+                app.in_app_menu("label=Space", "Browse Conversations", "Space menu")
+        ran.assert_not_called()
+
+    def test_the_three_measurements_are_marked(self) -> None:
+        import kit
+        spec = kit.RowSpec("I5", "Idle wakeups", lambda t: None, notifications=False, unlocked=True)
+        other = kit.RowSpec("B3", "Send text", lambda t: None, notifications=False, unlocked=True)
+        self.assertEqual((spec.measures, other.measures), (True, False))
 
 
 if __name__ == "__main__":

@@ -1,5 +1,9 @@
 """G. Calls, against the aiortc call peer (`callpeer.py`) over the row's own tuwunel.
 
+G1 to G5 need no notification and run on the instance's own identity; the call parts that need a delivered notification
+(an incoming call's ring, the missed call of one nobody answered) are G6, a notification row, which reads the test
+identity's permission first and is skipped while the owner has not given it.
+
 The bundle is a `--suite gui` copy: its calls use the silent audio device (a synthetic tone in place of the microphone,
 received audio decoded and dropped), no camera, no screen capture, and its notifications carry no sound, so no row
 touches a real device, makes a sound or raises a permission prompt. The runner never activates the app, so the ring
@@ -18,6 +22,7 @@ from typing import List, Optional
 import callpeer
 import kit
 import matrix
+import notify
 import steps
 from kit import Row, row
 
@@ -33,11 +38,7 @@ def place_from_header(t: Row, app: kit.App) -> None:
     app.press("role=AXButton;label=Start Voice Call with")
 
 
-def account_of(t: Row) -> str:
-    return t.wait("the account's store", t.stores, 15)[0].parent.name
-
-
-@row("G1", "Voice call placed, received with ring and notification, answered, ended", notifications=True, unlocked=True)
+@row("G1", "Voice call placed, received, answered, ended", unlocked=True)
 def g1(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
@@ -45,7 +46,6 @@ def g1(t: Row) -> None:
     app = t.launch()
     steps.sign_in(t, app, server, alice)
     room = call_room(t, app, alice, bob)
-    account = account_of(t)
 
     # Placed from the header's call button, answered by aiortc, heard both ways, ended with Leave Call.
     started = time.monotonic()
@@ -69,16 +69,9 @@ def g1(t: Row) -> None:
             f"Leave Call in the call window sent m.call.hangup ({hangups[0]['content'].get('reason') if hangups else '-'}); "
             f"aiortc's call ended as {ended.get('end_reason')}")
 
-    # Received: aiortc calls, the system delivers the ring notification, Join in the header answers, aiortc hangs up.
-    watch = t.watch_log(f'process == "usernoted" AND eventMessage BEGINSWITH "Delivering <NotificationRecord app:\\"{kit.NOTIFYING}\\""')
+    # Received: aiortc calls, Join in the conversation header answers, aiortc hangs up. (The ring's notification is G6.)
     placed = peer.send("call", {"room": room, "video": False, "invitee": alice.user_id})
     incoming = placed["call_id"]
-    sent = time.time()
-    ours = f'req:"fab1.{account}.'
-    entry = t.wait("the system to deliver the ring notification",
-                   lambda: watch.matching(lambda e: ours in e["eventMessage"] and 'category:"ring"' in e["eventMessage"]), 15)[0]
-    t.note(f"Notification Center delivered the ring (category ring, no sound in a suite bundle) of aiortc's call "
-           f"{incoming} about {time.time() - sent:.1f} s after it was placed")
     app.wait_for("the header's Join", 15, role="AXButton", exact="Join")
     app.press("role=AXButton;exact=Join")
     answers = t.wait("Alice's m.call.answer on the server",
@@ -93,7 +86,7 @@ def g1(t: Row) -> None:
     t.note(f"aiortc hung up; the call window said “The other person ended the call” {took:.1f} s later")
 
 
-@row("G3", "Answered elsewhere stops the ring; both sides calling at once", notifications=True, unlocked=True)
+@row("G3", "Answered elsewhere stops the ring; both sides calling at once", unlocked=True)
 def g3(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
@@ -101,13 +94,11 @@ def g3(t: Row) -> None:
     app = t.launch()
     steps.sign_in(t, app, server, alice)
     room = call_room(t, app, alice, bob)
-    account = account_of(t)
 
-    # Answered on another device: Alice's own registration device answers; the ring here stops and nothing is sent.
-    watch = t.watch_log(f'process == "usernoted" AND eventMessage CONTAINS "{account[:16]}"')
+    # Answered on another device: Alice's own registration device answers; the ring here (the header's Join) stops and
+    # nothing is sent. (The ring's notification is G6.)
     placed = peer.send("call", {"room": room, "video": False, "invitee": alice.user_id})
     incoming = placed["call_id"]
-    t.wait("the ring notification", lambda: watch.matching(lambda e: 'category:"ring"' in e["eventMessage"]), 15)
     app.wait_for("the header's Join", 15, role="AXButton", exact="Join")
     alice.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/send/m.call.answer/{secrets.token_hex(8)}",
                {"call_id": incoming, "party_id": "ALICEPHONE", "version": "1", "answer": {"type": "answer", "sdp": "v=0\r\n"}})
@@ -209,7 +200,7 @@ def g4(t: Row) -> None:
     port = t.instance.port_base + 9
     stub = TurnStub(port)
     t.cleanups.append(stub.stop)
-    server = t.server(extra=[f'turn_uris = ["turn:127.0.0.1:{port}?transport=udp"]', 'turn_secret = "acceptance-turn"',
+    server = t.server(extra_config=[f'turn_uris = ["turn:127.0.0.1:{port}?transport=udp"]', 'turn_secret = "acceptance-turn"',
                              "turn_ttl = 86400"])
     alice, bob = server.register("alice"), server.register("bob")
     issued = alice.call("GET", "/_matrix/client/v3/voip/turnServer")
@@ -252,3 +243,23 @@ def g5(t: Row) -> None:
     tones = peer.send("expect_tones", {"count": 3, "call_id": call["call_id"]}, timeout=20)["tones"]
     t.check(tones == "1#5", f"the keypad's 1, # and 5 reached aiortc's own RFC 4733 reader as “{tones}”")
     app.press("role=AXButton;id=hangUp")
+
+
+@row("G6", "An incoming call rings through the system's notification; one nobody answers leaves a missed call",
+     notifications=True, unlocked=True)
+def g6(t: Row) -> None:
+    server = t.server()
+    alice, bob = server.register("alice"), server.register("bob")
+    peer = callpeer.start(t, server, bob, auto_answer=False)
+    log = notify.SystemLog(t)
+    app = t.launch()
+    steps.sign_in(t, app, server, alice)
+    log.account = notify.account_key(t)
+    room = call_room(t, app, alice, bob)
+    sent = time.time()
+    placed = peer.send("call", {"room": room, "video": False, "invitee": alice.user_id, "lifetime_ms": 30000})
+    ring = log.wait_post("the ring notification of aiortc's call", sent, category="ring")[0]
+    t.check(ring.kind == "c", log.describe(ring, sent) + f"; aiortc's call {placed['call_id']}, the ring kind `c`")
+    missed = log.wait_post("the missed call once the 30 s invite ran out unanswered", sent, timeout=45, category="missedCall")[0]
+    t.check(missed.kind == "k", log.describe(missed, sent) + "; nobody answered, so the ring ended as a missed call")
+
