@@ -70,7 +70,7 @@ runs the rows that are not marked as one batch.
 | D1 | Encrypted direct chat both ways. | not automated yet |
 | D2 | A new device joins mid-conversation; an undecryptable message says so and recovers when its key arrives. | not automated yet |
 | D3 | Verify a person by emoji and by QR. | not automated yet; needs an unlocked screen (the QR code is read off the screen) |
-| D4 | Cross-signing: set up, verify an own second device, reset. | not automated yet |
+| D4 | Cross-signing: set up, verify an own second device, reset. | `scripts/acceptance.sh --only D4`; needs an unlocked screen (the window is driven through Accessibility); the server's `/keys/query` judged with vodozemac (every signature checked), a matrix-nio second device speaking the spec's SAS over vodozemac, a second user's `/sync` and `/keys/query` after the reset |
 | D5 | Secret storage and recovery key; key backup create and restore; export and import keys. | not automated yet |
 | D6 | Warnings for unverified devices and changed identities. | not automated yet |
 | D7 | History restored from backup after sign-in on a new device. | not automated yet |
