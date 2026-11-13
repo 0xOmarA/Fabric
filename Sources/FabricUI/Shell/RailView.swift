@@ -377,7 +377,7 @@ package final class RailTileButton: KeyStopButton {
         }
         markPill?.show(.count(tabCount))
         markPill?.isHidden = false
-        setVoiceOverLabel([tab.label, L10n.a11yMentionCount(count: CountFormatter.text(of: .exact(tabCount), locale: .autoupdatingCurrent))].joined(separator: ", "))
+        setVoiceOverLabel([tab.label, L10n.a11yMentionCount(count: tabCount)].joined(separator: ", "))
         needsLayout = true
         refresh()
     }
