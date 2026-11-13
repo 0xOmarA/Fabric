@@ -433,13 +433,14 @@ class CountingProxy:
 
 
 class SignpostWatch(kit.LogWatch):
-    """`log stream` of the row's own bundle copy (by its executable's path, so the other instances' Fabric processes
-    are left out), with signposts and info and debug lines."""
+    """`log stream` of every Fabric process's signposts and of the launch's no-refresh notice. The log labels each test
+    copy with the path of whichever copy it saw first, so entries are picked by process id afterwards, never by path."""
 
-    def __init__(self, folder: Path):  # noqa: super().__init__ is replaced: the command differs
+    def __init__(self) -> None:  # noqa: super().__init__ is replaced: the command differs
         self.entries = []
         self.lock = threading.Lock()
-        predicate = f'processImagePath BEGINSWITH "{folder}/"'
+        predicate = ('subsystem BEGINSWITH "app.fabric.mac" AND (eventType == "signpostEvent" OR '
+                     'eventMessage CONTAINS "no display refresh")')
         self.process = subprocess.Popen(["/usr/bin/log", "stream", "--style", "ndjson", "--level", "debug",
                                          "--signpost", "--predicate", predicate], stdout=subprocess.PIPE,
                                         stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL, text=True)
@@ -614,7 +615,7 @@ def i1(t: Row) -> None:
     reach the proxy before the app's first frame (gating, a count); the launch time is reported against ES-B1."""
     server, manifest = large_server(t)
     proxy = CountingProxy(t.instance.port_base + 5, server.port)
-    watch = SignpostWatch(t.folder)
+    watch = SignpostWatch()
     t.watches.append(watch)
     try:
         sync = FirstSync(t, server.url, manifest, proxy, t.folder / "report-sync.jsonl")
@@ -681,7 +682,7 @@ def numbers_in(tree: List[Dict[str, Any]]) -> List[int]:
     found = []
     for n in tree:
         for key in ("value", "title", "description"):
-            match = re.search(r"(?<!\d)(\d{5}) ", n.get(key, "") or "")
+            match = re.search(r"(?<!\d)(\d{5}) ", re.sub("[\u2066-\u2069]", "", n.get(key, "") or ""))
             if match:
                 found.append(int(match.group(1)))
                 break
@@ -695,7 +696,7 @@ def i2(t: Row) -> None:
     the transcript to older messages and the first message is reached. Reported against ES-B4."""
     server, manifest = large_server(t)
     proxy = CountingProxy(t.instance.port_base + 5, server.port)
-    watch = SignpostWatch(t.folder)
+    watch = SignpostWatch()
     t.watches.append(watch)
     try:
         sync = FirstSync(t, server.url, manifest, proxy, t.folder / "report.jsonl")
@@ -713,6 +714,8 @@ def i2(t: Row) -> None:
         oldest, steps_taken = min(newest), 0
         while oldest > 1:
             before, position = oldest, scroller.position()
+            if position is None:
+                position = 1.0
             scroller.page_up()
             steps_taken += 1
 
@@ -843,6 +846,7 @@ class TranscriptScroller:
                 self.t.note(f"page step: Accessibility listed no window of the running app "
                             f"(screen locked: {kit.screen_locked()}); waited for it and tried again")
                 self.t.wait("the app's window to be listed again", lambda: self.app.tree(1), 60)
+                self.found = self.parts(self.app.tree())
                 if self.step(self.way):
                     return
             if not self.app.alive():
@@ -879,7 +883,7 @@ def i3(t: Row) -> None:
     the store lists every joined room and becomes initialized. Reported against ES-B18."""
     server, manifest = large_server(t)
     proxy = CountingProxy(t.instance.port_base + 5, server.port)
-    watch = SignpostWatch(t.folder)
+    watch = SignpostWatch()
     t.watches.append(watch)
     try:
         sync = FirstSync(t, server.url, manifest, proxy, t.folder / "report.jsonl")
