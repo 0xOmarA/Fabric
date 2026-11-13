@@ -340,5 +340,36 @@ class Watch(unittest.TestCase):
         self.assertEqual(self.slept, [19.0])
 
 
+
+class OwnAgentJob(Scratch):
+    """`Row.launch(own_agent_job=True)`, E4's Dock step: such a launch gets no runner socket, so the copy loads its own
+    agent job as the shipping app's registration does, and only while the instance's job is unloaded; every other
+    launch asks the runner."""
+
+    def row(self) -> "kit.Row":
+        row = kit.Row.__new__(kit.Row)
+        row.root = self.base / "fa" / "7" / "R1" / "root"
+        row.keychain_run = "acceptance-7-check"
+        row.instance = types.SimpleNamespace(label="app.fabric.acceptance.7.agent",
+                                             launchd=types.SimpleNamespace(socket=self.base / "fa" / "7" / "launchd" / "socket"))
+        return row
+
+    def test_a_launch_asks_the_runner_unless_it_loads_its_own_agent_job(self) -> None:
+        row = self.row()
+        with mock.patch.object(kit, "job", return_value=None):
+            asked = row.launch_environment("timer", None, False)
+            own = row.launch_environment("timer", None, True)
+        self.assertEqual(asked.get(kit.LAUNCHD_VARIABLE), str(row.instance.launchd.socket))
+        self.assertNotIn(kit.LAUNCHD_VARIABLE, own)
+        self.assertEqual({key: value for key, value in asked.items() if key != kit.LAUNCHD_VARIABLE}, own)
+
+    def test_an_own_agent_job_launch_needs_the_instance_s_job_unloaded(self) -> None:
+        row = self.row()
+        with mock.patch.object(kit, "job", return_value={"pid": "123"}):
+            with self.assertRaises(kit.SetupError):
+                row.launch_environment("timer", None, True)
+            self.assertIn(kit.LAUNCHD_VARIABLE, row.launch_environment("timer", None, False))
+
+
 if __name__ == "__main__":
     unittest.main()

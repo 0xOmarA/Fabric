@@ -1686,9 +1686,30 @@ class Row:
         self.keychain_run = f"acceptance-{self.instance.number}-{secrets.token_hex(4)}"
         return self.root
 
+    def launch_environment(self, frames: str, attention: Optional[str], own_agent_job: bool) -> Dict[str, str]:
+        """The test settings a launch of the row's copy gets (`launch`): its data root, keychain run, display and agent
+        label, the runner's launchd socket unless `own_agent_job` (which needs the instance's job unloaded), the frame
+        source, the attention stand-in and the in-app driver's socket."""
+        env = {"FABRIC_DATA_ROOT": str(self.root), "FABRIC_KEYCHAIN_RUN": self.keychain_run,
+               "FABRIC_WINDOW_SCREEN": "builtin", "FABRIC_AGENT_LABEL": self.instance.label}
+        if own_agent_job:
+            if job(self.instance.label) is not None:
+                raise SetupError(f"own_agent_job needs the instance's job {self.instance.label} unloaded first")
+        elif self.instance.launchd is not None:
+            # The copy asks the runner to run its agent job's launchctl commands (`LaunchdRunner`).
+            env[LAUNCHD_VARIABLE] = str(self.instance.launchd.socket)
+        if frames == "timer":
+            env["FABRIC_SUITE_FRAMES"] = "timer"
+        if attention is not None:
+            if attention not in ATTENTION_VALUES:
+                raise SetupError(f"attention must be one of {', '.join(ATTENTION_VALUES)}, not {attention!r}")
+            env["FABRIC_SUITE_ATTENTION"] = attention
+        env["FABRIC_SUITE_DRIVER"] = str(self.root / "driver" / "socket")
+        return env
+
     def launch(self, agent: bool = True, extra_env: Optional[Dict[str, str]] = None, hidden: bool = False,
                frames: Optional[str] = None, arguments: Optional[List[str]] = None,
-               attention: Optional[str] = None) -> App:
+               attention: Optional[str] = None, own_agent_job: bool = False) -> App:
         """Launches a new UI-role process of the row's bundle on the row's data root, in the background (`hidden`:
         with its windows hidden, so no display shows them). `frames` overrides the row's frame source for this launch:
         "timer" refreshes the window whether or not a display shows it (`FABRIC_SUITE_FRAMES=timer`), "display" keeps
@@ -1699,7 +1720,14 @@ class Row:
         `attention` starts the copy with a stand-in person (`FABRIC_SUITE_ATTENTION`): "attended" counts the main window
         as looked at (active, key, recent input) so read receipts go out, "idle" as nobody there; `App.set_attention`
         switches it while the app runs. Without it the copy reads the Mac's own facts, and a test copy, never the active
-        application, sends no receipt."""
+        application, sends no receipt.
+
+        `own_agent_job`: the copy runs its agent job's launchctl commands itself instead of asking the runner
+        (`LaunchdRunner`), so the job is tied to the copy's process, as the shipping app's own registration ties its
+        agent; a row uses it only to read what that tie shows (the Dock keeps the tile of a copy whose agent is its own
+        "running" after Quit, E4). The instance's job must not be loaded (the copy's own load would fail and leave the
+        job the runner's), and the row stops the job well within BACKGROUND_AFTER of the copy's quit, before macOS can
+        record the copy as an app with background activity; `BackgroundWatch` fails the clean-up otherwise."""
         if self.driver == backends.OUTSIDE and windows_unreachable():
             raise WindowsUnreachable()
         if self.place is None:
@@ -1710,19 +1738,7 @@ class Row:
         frames = frames or self.frames
         if frames not in FRAME_SOURCES:
             raise SetupError(f"frames must be one of {', '.join(FRAME_SOURCES)}, not {frames!r}")
-        env = {"FABRIC_DATA_ROOT": str(self.root), "FABRIC_KEYCHAIN_RUN": self.keychain_run,
-               "FABRIC_WINDOW_SCREEN": "builtin", "FABRIC_AGENT_LABEL": self.instance.label}
-        if self.instance.launchd is not None:
-            # The copy asks the runner to run its agent job's launchctl commands (`LaunchdRunner`).
-            env[LAUNCHD_VARIABLE] = str(self.instance.launchd.socket)
-        if frames == "timer":
-            env["FABRIC_SUITE_FRAMES"] = "timer"
-        if attention is not None:
-            if attention not in ATTENTION_VALUES:
-                raise SetupError(f"attention must be one of {', '.join(ATTENTION_VALUES)}, not {attention!r}")
-            env["FABRIC_SUITE_ATTENTION"] = attention
-        socket = self.root / "driver" / "socket"
-        env["FABRIC_SUITE_DRIVER"] = str(socket)
+        env = self.launch_environment(frames, attention, own_agent_job)
         env.update(extra_env or {})
         self.refuse_unless_contained(env)
         hidden = hidden or self.hidden
