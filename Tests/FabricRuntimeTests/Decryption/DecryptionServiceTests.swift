@@ -16,7 +16,7 @@ struct DecryptionServiceTests {
     /// when the key arrives the request is fulfilled and the waiting events decrypt in that transaction.
     @Test func undecryptableEventsOpenOneKeyRequestThatTheKeyFulfils() async throws {
         // Arrange
-        let unit = try await DecryptionUnit.make()
+        let unit = try await KeySharingTests.ownDevices()
         let bob = try UserId("@bob:fabric.test")
         let initial = try Megolm.newOutbound()
         var session = initial
@@ -46,7 +46,7 @@ struct DecryptionServiceTests {
     /// `request_cancellation` to every own device is queued.
     @Test func sentKeyRequestIsCancelledWhenTheKeyArrives() async throws {
         // Arrange
-        let unit = try await DecryptionUnit.make()
+        let unit = try await KeySharingTests.ownDevices()
         let bob = try UserId("@bob:fabric.test")
         let initial = try Megolm.newOutbound()
         var session = initial
