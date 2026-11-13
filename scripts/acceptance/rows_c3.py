@@ -291,54 +291,73 @@ def plaintext_area(pid: int) -> Path:
 # MARK: Window
 
 
-def media_rows(app: kit.App, text: str) -> List[Dict[str, Any]]:
-    """Timeline rows whose label names `text` (an attachment's file name)."""
-    return [n for n in app.tree() if n["role"] == "AXRow" and text in (n.get("description", "") + n.get("title", ""))]
+def keep_tree(t: Row, app: kit.App, stage: str) -> List[Dict[str, Any]]:
+    """Writes what the window exposes at `stage` into the row's folder (kept with --keep), for the defect file."""
+    tree = app.tree()
+    (t.folder / f"tree-{stage}.jsonl").write_text("\n".join(json.dumps(n) for n in tree) + "\n")
+    return tree
 
 
-def open_actions(node: Dict[str, Any]) -> List[str]:
-    """The actions of a row that could open its attachment: AXPress, or a custom action named Open, Quick Look, View
-    or Download."""
-    found = []
-    for action in node.get("actions", []) or []:
-        name = action.split("\n")[0].removeprefix("Name:")
-        if action == "AXPress" or any(word in name for word in ("Open", "Quick Look", "View", "Download", "Preview")):
-            found.append(action)
-    return found
+def message_cells(app: kit.App, *words: str) -> List[Dict[str, Any]]:
+    """The timeline's message cells (AXCell of the "Messages" table) whose label holds every one of `words`. The app
+    labels a picture "<sender>, <time>, Photo" without its name, and a file "<sender>, <time>, File: <name>"."""
+    return [n for n in app.tree() if n["role"] == "AXCell" and all(w in n.get("description", "") for w in words)]
 
 
-def open_attachment(t: Row, app: kit.App, name: str) -> Optional[str]:
-    """Opens the attachment row named `name` through Accessibility; returns how, or None when the row offers no way
-    (no AXPress, no Open-like custom action): a VoiceOver user could not open it either."""
-    rows = media_rows(app, name)
-    if not rows:
-        return None
-    for action in open_actions(rows[0]):
-        app.ax("action", f"path={rows[0]['path']}", action, check=False)
-        return action.split("\n")[0]
+def action_names(node: Dict[str, Any]) -> List[str]:
+    return [a.split("\n")[0].removeprefix("Name:") for a in node.get("actions", []) or []]
+
+
+OPENING = ("Open", "Quick Look", "View", "Preview", "Download", "Show")
+
+
+def open_action(node: Dict[str, Any]) -> Optional[str]:
+    """The action of a message cell that would open its attachment (AXPress, or a custom action whose name starts
+    with Open, Quick Look, View (not View Source), Preview, Download or Show); None when it offers none."""
+    for raw in node.get("actions", []) or []:
+        name = raw.split("\n")[0].removeprefix("Name:")
+        if raw == "AXPress" or (name.startswith(OPENING) and name != "View Source"):
+            return raw
     return None
 
 
-def choose_files_in_open_panel(t: Row, app: kit.App, folder: Path, names: List[str]) -> str:
-    """Chooses `names` of `folder` through the composer's Add > Files… and the system open panel, driven only through
-    Accessibility by the app's pid: no keystroke and no click. The panel starts in `folder` because the row wrote the
-    instance identity's own NSNavLastRootDirectory before launch. Returns how it went; Fail when the panel cannot be
-    driven so."""
-    app.press("role=AXButton;exact=Add")
-    item = t.wait("the Add menu's Files… item", lambda: app.find(role="AXMenuItem", exact="Files…"), 15)
-    app.press(f"path={item['path']}")
-    sheet = t.wait("the open panel as a sheet on the window",
-                   lambda: next((n for n in app.tree() if n["role"] == "AXSheet"), None), 30)
-    chosen = []
-    for name in names:
-        cell = t.wait(f"“{name}” in the open panel", lambda: next(
-            (n for n in app.tree() if n["path"].startswith(sheet["path"] + "/") and n["role"] in ("AXCell", "AXRow",
-             "AXStaticText", "AXTextField") and name in (n.get("value", "") + n.get("title", "") + n.get("description", ""))),
-            None), 20)
-        app.select(f"path={cell['path']}")
-        chosen.append(name)
-    app.press("role=AXButton;exact=Open")
-    return f"chose {chosen} in the open panel through Accessibility"
+def press_named_action(t: Row, app: kit.App, name: str, what: str, timeout: float = 60) -> str:
+    """Performs the first element's action called `name` (a button titled so, or a custom action of that name)."""
+    def target() -> Optional[tuple]:
+        for node in app.tree():
+            if node["role"] == "AXButton" and name in (node.get("title"), node.get("description")):
+                return node["path"], "AXPress"
+            for raw in node.get("actions", []) or []:
+                if raw.split("\n")[0].removeprefix("Name:") == name:
+                    return node["path"], raw
+        return None
+    path, action = t.wait(what, target, timeout)
+    app.ax("action", f"path={path}", action)
+    return f"{action.split(chr(10))[0]} on {path}"
+
+
+def after_send_as_file(t: Row, app: kit.App, nio: NioPeer, bob: matrix.User, alice: matrix.User, room: str) -> str:
+    """What the independent sides saw when no file message reached nio: the Mac's events on the server, nio's events
+    it could not decrypt, the window's own row and the app's error and fault log entries (searched here, never in the
+    log predicate)."""
+    held = [(e.get("event_id"), e.get("type"), e.get("content", {}).get("session_id"), e.get("content", {}).get("device_id"))
+            for e in events_of(bob, room, alice.user_id)]
+    nio.sync()
+    with nio.host.lock:
+        undecryptable = [(e["data"].get("event_id"), e["data"].get("source", {}).get("content", {}).get("session_id"))
+                         for e in nio.host.events if e.get("peer") == nio.name and e["event"] == "undecryptable"]
+        to_device = [(e["data"].get("sender"), e["data"].get("sender_device"), e["data"].get("event_type"),
+                      e["data"].get("encrypted"), e["data"].get("content", {}).get("session_id"))
+                     for e in nio.host.events if e.get("peer") == nio.name and e["event"] == "to_device"]
+    keys = nio.call("ext_ei_nio_track", user=alice.user_id)
+    tree = keep_tree(t, app, "after-send-as-file")
+    own = [n["description"][:120] for n in tree if n["role"] == "AXCell" and "alice" in n.get("description", "")]
+    errors = [f"[{e.get('category')}] {e.get('eventMessage', '')[:200]}" for e in t.log(f"processID == {app.pid}")
+              if e.get("messageType") in ("Error", "Fault")]
+    return (f"the server holds the Mac's events (id, type, megolm session, sending device) {held}; nio could not "
+            f"decrypt (id, session) {undecryptable}; the to-device events nio's syncs delivered (sender, device, type, "
+            f"Olm, session) {to_device}; nio knows alice's devices {keys.get('devices')}; the window's own rows "
+            f"{own[-3:]}; the app's error and fault log entries {errors[-6:]}")
 
 
 # MARK: The row
@@ -349,33 +368,24 @@ def c3(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
     nio = NioHost(t).open(bob)
+    # Fabric shares room keys only with devices their owner signed (row D6): bob's nio publishes a cross-signing
+    # identity and signs its own device before the Mac signs in, with the EI driver (Tests/Peers/EI).
+    identity = nio.call("ext_ei_verify_identity", password=bob.password)
+    t.note(f"bob's nio device {nio.device_id} published his cross-signing identity (master {identity['master'][:8]}…) "
+           f"and signed itself")
     folder = t.folder / "attachments"
     folder.mkdir()
     tag = secrets.token_hex(3)
-    # What the app will send: a picture large enough to warrant a thumbnail, and a file.
-    my_picture = folder / f"mac-picture-{tag}.png"
-    my_picture.write_bytes(png(1600, 1200, secrets.token_bytes(3)))
-    my_file = folder / f"mac-notes-{tag}.txt"
-    my_file.write_bytes(f"notes from the Mac {secrets.token_hex(16)}\n".encode() * 64)
-    # What the peer will send.
     peer_picture = folder / f"peer-picture-{tag}.png"
     peer_picture.write_bytes(png(1280, 960, secrets.token_bytes(3)))
     peer_thumb = folder / f"peer-thumb-{tag}.png"
     peer_thumb.write_bytes(png(320, 240, secrets.token_bytes(3)))
     peer_file = folder / f"peer-report-{tag}.txt"
     peer_file.write_bytes(f"report from nio {secrets.token_hex(16)}\n".encode() * 64)
+    # Text too long for one event (tuwunel refuses a PDU over 65535 bytes), which the app sends as a file.
+    long_text = "\n".join(f"line {i} of the long note {secrets.token_hex(12)}" for i in range(1500))
 
-    identity = t.identity
-    kit.run(["/usr/bin/defaults", "write", identity, "NSNavLastRootDirectory", str(folder)], check=False)
     app = t.launch(agent=False)
-    try:
-        body(t, app, server, alice, bob, nio, folder, my_picture, my_file, peer_picture, peer_thumb, peer_file)
-    finally:
-        kit.run(["/usr/bin/defaults", "delete", identity, "NSNavLastRootDirectory"], check=False)
-
-
-def body(t: Row, app: kit.App, server: kit.Server, alice: matrix.User, bob: matrix.User, nio: NioPeer, folder: Path,
-         my_picture: Path, my_file: Path, peer_picture: Path, peer_thumb: Path, peer_file: Path) -> None:
     problems: List[str] = []
     device = steps.sign_in(t, app, server, alice)
     t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
@@ -392,9 +402,8 @@ def body(t: Row, app: kit.App, server: kit.Server, alice: matrix.User, bob: matr
     t.note(f"bob's nio created the encrypted room “{name}”; the window accepted the invitation")
 
     # nio -> Mac: an encrypted picture with an encrypted thumbnail, and an encrypted file.
-    uploads = {}
-    for path in (peer_picture, peer_thumb, peer_file):
-        uploads[path] = nio.call("ext_media_upload", path=str(path), encrypt=True)["file"]
+    uploads = {path: nio.call("ext_media_upload", path=str(path), encrypt=True)["file"]
+               for path in (peer_picture, peer_thumb, peer_file)}
     picture_content = {"msgtype": "m.image", "body": peer_picture.name, "file": uploads[peer_picture],
                        "info": {"mimetype": "image/png", "size": peer_picture.stat().st_size, "w": 1280, "h": 960,
                                 "thumbnail_file": uploads[peer_thumb],
@@ -408,96 +417,107 @@ def body(t: Row, app: kit.App, server: kit.Server, alice: matrix.User, bob: matr
     t.check(all(held.get(e, {}).get("type") == "m.room.encrypted" for e in (sent_picture, sent_file)),
             f"nio -> Mac: the server holds nio's picture {sent_picture} and file {sent_file} as m.room.encrypted")
     ciphertexts = {path: download(alice, uploads[path]["url"]) for path in uploads}
-
-    for path in (peer_picture, peer_file):
-        try:
-            took = steps.wait_shows(t, app, path.name, timeout=60)
-            t.note(f"the window shows a row for nio's “{path.name}” {took:.1f} s after it was sent")
-        except Fail as failure:
-            problems.append(f"nio -> Mac: {failure}")
-    cache_hits = t.wait("the app to fetch the encrypted picture or its thumbnail into its media cache", lambda: (
-        lambda hits: hits if hits["picture"] or hits["thumbnail"] else None)(
-        files_holding(t.root, {"picture": sha(ciphertexts[peer_picture]), "thumbnail": sha(ciphertexts[peer_thumb])})),
-        60) if not problems else {"picture": [], "thumbnail": []}
-    if cache_hits["picture"] or cache_hits["thumbnail"]:
-        t.note(f"the app's media cache holds the served ciphertext of nio's picture ({len(cache_hits['picture'])} "
-               f"file(s)) and of its encrypted thumbnail ({len(cache_hits['thumbnail'])} file(s))")
-    unreadable = [n.get("description", "") for n in app.tree() if n["role"] == "AXRow"
+    sender = bob.localpart
+    picture_cell = t.wait("the window's row of nio's picture (“…, Photo”)", lambda: message_cells(app, sender, "Photo"), 60)
+    file_cell = t.wait(f"the window's row of nio's file (“File: {peer_file.name}”)",
+                       lambda: message_cells(app, sender, "File:", peer_file.name), 60)
+    t.note(f"the window shows nio's picture as “{picture_cell[0]['description']}” and its file as "
+           f"“{file_cell[0]['description']}”")
+    hits = t.wait("the app to fetch nio's encrypted picture or its encrypted thumbnail into its media cache",
+                  lambda: (lambda h: h if h["picture"] or h["thumbnail"] else None)(files_holding(
+                      t.root, {"picture": sha(ciphertexts[peer_picture]), "thumbnail": sha(ciphertexts[peer_thumb])})),
+                  60)
+    t.note(f"the app's media cache holds the served ciphertext of nio's picture ({len(hits['picture'])} file(s)) and "
+           f"of its encrypted thumbnail ({len(hits['thumbnail'])} file(s)), byte for byte as the server serves them")
+    tree = keep_tree(t, app, "received")
+    unreadable = [n["description"] for n in tree if n["role"] == "AXCell"
                   and any(w in n.get("description", "") for w in ("Unable to decrypt", "Waiting for this message"))]
     if unreadable:
         problems.append(f"nio -> Mac: the window shows unreadable rows {unreadable[:2]}")
 
-    for path in (peer_file, peer_picture):
-        how = open_attachment(t, app, path.name)
-        if how is None:
-            row_node = (media_rows(app, path.name) or [{}])[0]
-            problems.append(f"nio -> Mac: the row of “{path.name}” offers no way to open it through Accessibility "
-                            f"(label “{row_node.get('description', '')[:80]}”, actions {row_node.get('actions')})")
+    for path, words in ((peer_file, ("File:", peer_file.name)), (peer_picture, ("Photo",))):
+        cell = (message_cells(app, sender, *words) or [{}])[0]
+        action = open_action(cell)
+        if action is None:
+            problems.append(f"nio -> Mac: the row “{cell.get('description', '')}” offers no way to open its attachment "
+                            f"through Accessibility (its actions: {', '.join(dict.fromkeys(action_names(cell)))})")
             continue
+        app.ax("action", f"path={cell['path']}", action, check=False)
         area = plaintext_area(app.pid)
         try:
             opened = t.wait(f"the decrypted “{path.name}” in the app's private folder {area}",
                             lambda: files_holding(area, {"original": sha(path.read_bytes())})["original"], 60)
-            t.note(f"nio -> Mac: {how} on “{path.name}”: the app wrote the original bytes (sha256 equal) to "
-                   f"{len(opened)} private file(s) in {area}")
+            t.note(f"nio -> Mac: {action.split(chr(10))[0]} on “{cell['description']}”: the app wrote the original "
+                   f"bytes (sha256 equal) to {len(opened)} private file(s) in {area}")
         except Fail as failure:
-            problems.append(f"nio -> Mac: {how} on “{path.name}”: {failure}")
-    leaked = files_containing(t.root, {p.name: p.read_bytes()[:4096] for p in (peer_picture, peer_thumb, peer_file)})
-    leaked = {k: v for k, v in leaked.items() if v}
+            problems.append(f"nio -> Mac: {action.split(chr(10))[0]} on “{cell['description']}”: {failure}")
+    leaked = {k: v for k, v in files_containing(t.root, {p.name: p.read_bytes()[:4096]
+                                                         for p in (peer_picture, peer_thumb, peer_file)}).items() if v}
     if leaked:
         problems.append(f"nio -> Mac: plaintext of nio's attachments under the app's data root: {leaked}")
     else:
         t.note("nothing under the app's data root holds plaintext of nio's picture, thumbnail or file")
 
-    # Mac -> nio: the window sends a picture and a file.
+    # Mac -> nio, first a short text: the control for the file below (the room key reaching nio at all).
+    control = f"before the file {secrets.token_hex(4)}"
+    app.set("role=AXTextArea;label=Message", control)
+    app.press("role=AXButton;exact=Send")
     try:
-        how = choose_files_in_open_panel(t, app, folder, [my_picture.name, my_file.name])
-        t.note(how)
-        app.wait_for("the attachment chips", 30, role="AXButton", exact="Remove")
-        app.press("role=AXButton;exact=Send")
+        got = nio.wait_message(t, room, lambda m: m.get("body") == control and m.get("decrypted"),
+                               "bob's nio to decrypt the Mac's short text", 90)
+        t.note(f"Mac -> nio: nio decrypted the Mac's short text {got.get('event_id')}")
     except Fail as failure:
-        problems.append(f"Mac -> nio: the composer could not be given a file without keystrokes: {failure}")
-        t.check(not problems, "; ".join(problems))
-        return
-    for path, msgtype in ((my_picture, "m.image"), (my_file, "m.file")):
-        got = nio.wait_message(t, room, lambda m: m.get("body") == path.name, f"bob's nio to decrypt the Mac's “{path.name}”", 120)
-        content = got.get("source", {}).get("content", {})
-        event = next((e for e in events_of(bob, room, alice.user_id) if e.get("event_id") == got.get("event_id")), {})
-        original = path.read_bytes()
-        found = [f"event {got.get('event_id')}"]
-        if event.get("type") != "m.room.encrypted" or path.name in json.dumps(event):
-            problems.append(f"Mac -> nio: the server holds “{path.name}” as {event.get('type')}, not only ciphertext")
-        if not got.get("decrypted") or content.get("msgtype") != msgtype:
-            problems.append(f"Mac -> nio: nio got “{path.name}” decrypted={got.get('decrypted')} as {content.get('msgtype')}")
-        problems += [f"Mac -> nio: “{path.name}”: {p}" for p in encrypted_file_problems("file", content.get("file"))]
-        if "url" in content:
-            problems.append(f"Mac -> nio: “{path.name}” also carries a plain url {content['url']}")
-        if isinstance(content.get("file"), dict) and content["file"].get("url"):
-            served = download(bob, content["file"]["url"])
-            if served == original or original[:64] in served:
-                problems.append(f"Mac -> nio: the server serves “{path.name}” in clear")
-            elif nio_decrypt(served, content["file"]) != original:
-                problems.append(f"Mac -> nio: nio decrypted “{path.name}” to bytes that differ from the original")
+        problems.append(f"Mac -> nio: the Mac's short text: {failure}; {after_send_as_file(t, app, nio, bob, alice, room)}")
+
+    # Mac -> nio: a text too long for one event, which the server refuses; the row's Send as File sends it as a file.
+    app.set("role=AXTextArea;label=Message", long_text)
+    app.press("role=AXButton;exact=Send")
+    how = press_named_action(t, app, "Send as File", "the refused message's Send as File", 90)
+    t.note(f"the {len(long_text)} character text was refused as too long; {how}")
+    original = long_text.encode()
+    try:
+        got = nio.wait_message(t, room, lambda m: m.get("source", {}).get("content", {}).get("msgtype") == "m.file"
+                               and m.get("sender") == alice.user_id, "bob's nio to decrypt the Mac's file message", 120)
+    except Fail as failure:
+        raise Fail("; ".join(problems + [f"Mac -> nio: {failure}; {after_send_as_file(t, app, nio, bob, alice, room)}"])) from None
+    content = got.get("source", {}).get("content", {})
+    event = next((e for e in events_of(bob, room, alice.user_id) if e.get("event_id") == got.get("event_id")), {})
+    found = [f"event {got.get('event_id')} “{content.get('body')}”"]
+    if event.get("type") != "m.room.encrypted" or content.get("body", "?") in json.dumps(event):
+        problems.append(f"Mac -> nio: the server holds the Mac's file message as {event.get('type')}, not only ciphertext")
+    else:
+        found.append("the server holds it as m.room.encrypted with no trace of its name")
+    if not got.get("decrypted"):
+        problems.append("Mac -> nio: nio did not decrypt the Mac's file message")
+    problems += [f"Mac -> nio: {p}" for p in encrypted_file_problems("file", content.get("file"))]
+    if "url" in content:
+        problems.append(f"Mac -> nio: the file message also carries a plain url {content['url']}")
+    if isinstance(content.get("file"), dict) and content["file"].get("url"):
+        served = download(bob, content["file"]["url"])
+        if served == original or original[:64] in served:
+            problems.append("Mac -> nio: the server serves the Mac's file in clear")
+        else:
+            plain = nio_decrypt(served, content["file"])
+            if plain != original:
+                problems.append(f"Mac -> nio: nio decrypted the Mac's file to {len(plain)} B that differ from the "
+                                f"{len(original)} B text")
             else:
-                found.append(f"server holds {len(served)} B of ciphertext, nio decrypts it to the original")
-        info = content.get("info", {})
-        if msgtype == "m.image":
-            if "thumbnail_url" in info:
-                problems.append(f"Mac -> nio: the encrypted picture's thumbnail is in clear ({info['thumbnail_url']})")
-            if "thumbnail_file" in info:
-                problems += [f"Mac -> nio: thumbnail: {p}" for p in encrypted_file_problems("thumbnail_file", info["thumbnail_file"])]
-                served = download(bob, info["thumbnail_file"].get("url", ""))
-                plain = nio_decrypt(served, info["thumbnail_file"])
-                if is_picture(served) or not is_picture(plain):
-                    problems.append("Mac -> nio: the thumbnail's served bytes are a picture, or decrypt to none")
-                else:
-                    found.append(f"its thumbnail is encrypted ({len(served)} B served, decrypts to a {len(plain)} B picture)")
-            else:
-                found.append("it carries no thumbnail")
-        t.note(f"Mac -> nio: “{path.name}”: " + "; ".join(found))
-    leaks = [f"[{e.get('category')}] {e.get('eventMessage', '')[:160]}" for e in t.log(f"processID == {app.pid}")
-             if any(w in e.get("eventMessage", "") for w in (alice.password, my_file.read_text()[:40],
-                                                               peer_file.read_text()[:40]))]
+                found.append(f"the server serves {len(served)} B of ciphertext that nio decrypts to the original text")
+    info = content.get("info", {})
+    if "thumbnail_url" in info:
+        problems.append(f"Mac -> nio: the file's thumbnail is in clear ({info['thumbnail_url']})")
+    t.note("Mac -> nio: " + "; ".join(found))
+    t.note("Mac -> nio for a picture and a chosen file is not checked: the composer takes files only from the system "
+           "open panel, and the suite bundle offers no other way in yet (with branch suite-seams)")
+
+    entries = t.log(f"processID == {app.pid}")
+    secrets_seen = [alice.password, long_text[:40], peer_file.read_text()[:40],
+                    uploads[peer_file]["key"]["k"], content.get("file", {}).get("key", {}).get("k", "?" * 40)]
+    leaks = [f"[{e.get('category')}] {e.get('eventMessage', '')[:160]}" for e in entries
+             if any(w and w in e.get("eventMessage", "") for w in secrets_seen)]
     if leaks:
-        problems.append(f"the app's unified log holds file contents or alice's password: {leaks[:3]}")
+        problems.append(f"the app's unified log holds file contents, an attachment key or alice's password: {leaks[:3]}")
+    else:
+        t.note(f"none of the app's {len(entries)} unified log entries since launch holds alice's password, the files' "
+               f"contents or an attachment key")
     t.check(not problems, "; ".join(problems))
