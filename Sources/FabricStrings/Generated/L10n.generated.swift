@@ -1476,14 +1476,38 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Line in place of the message box in a conversation another member replaced with a new one.
     case standingReplacedLine
 
-    /// Button beside that line that joins the new conversation where needed and opens it.
+    /// Button beside that line that opens the new conversation, which the user is already in; it sends nothing.
     case standingGoToNewRoom
+
+    /// Button beside that line that joins the new conversation, which the user is not in yet, and opens it.
+    case standingJoinNewRoom
+
+    /// Tooltip and VoiceOver help of Join New Room: the join is seen by the people in the new conversation.
+    case standingJoinNewRoomHelp
 
     /// Line in a conversation's details when it replaced an earlier conversation (a room upgrade).
     case detailsContinuesEarlier
 
-    /// Action in a conversation's details that opens the earlier conversation it replaced, joining it if needed.
+    /// Action in a conversation's details that opens the earlier conversation it replaced, which the user is already in; it sends nothing.
     case detailsGoToEarlierConversation
+
+    /// Action in a conversation's details that joins the earlier conversation it replaced, which the user is not in, and opens it.
+    case detailsJoinEarlierConversation
+
+    /// Tooltip and VoiceOver help of Join Earlier Conversation: the join is seen by the people in the earlier conversation.
+    case detailsJoinEarlierConversationHelp
+
+    /// Line in a conversation's details, in place of Join Earlier Conversation, when the user is banned from the earlier conversation.
+    case detailsEarlierBanned
+
+    /// Line in a conversation's details, in place of Join Earlier Conversation, when the earlier conversation needs an invitation.
+    case detailsEarlierNeedsInvitation
+
+    /// Line in a conversation's details, in place of Join Earlier Conversation, when the user's server can't join the earlier conversation.
+    case detailsEarlierUnreachable
+
+    /// Line in a conversation's details, in place of Join Earlier Conversation, when the user is a guest and the earlier conversation doesn't allow guests.
+    case detailsEarlierGuestsNotAllowed
 
     /// Line in place of the message box in a replaced conversation whose new conversation needs an invitation.
     case standingReplacedInviteOnly
@@ -1571,6 +1595,60 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The conversation header's Files tab.
     case headerTabFiles
+
+    /// The Files tab's segment of photos and videos.
+    case filesTabPhotosAndVideos
+
+    /// The Files tab's segment of documents and audio.
+    case filesTabDocuments
+
+    /// Tooltip and VoiceOver label of the Files tab's filter button, whose menu picks Photos, Videos or All.
+    case filesTabFilter
+
+    /// The Files tab's filter menu item that shows photos only.
+    case filesTabFilterPhotos
+
+    /// The Files tab's filter menu item that shows videos only.
+    case filesTabFilterVideos
+
+    /// The Files tab's filter menu item that shows photos and videos.
+    case filesTabFilterAll
+
+    /// The Files tab's count while it shows photos only.
+    case filesTabPhotoCount
+
+    /// The Files tab's count while it shows videos only.
+    case filesTabVideoCount
+
+    /// The Files tab's count while it shows photos and videos.
+    case filesTabItemCount
+
+    /// The Files tab's count while it shows documents.
+    case filesTabDocumentCount
+
+    /// Title of the Files tab's empty Photos & Videos segment.
+    case filesTabNoPhotos
+
+    /// Body of the Files tab's empty Photos & Videos segment.
+    case filesTabNoPhotosBody
+
+    /// Title of the Files tab's empty Documents segment.
+    case filesTabNoDocuments
+
+    /// Body of the Files tab's empty Documents segment.
+    case filesTabNoDocumentsBody
+
+    /// Title of the Files tab when its files could not be read.
+    case filesTabReadFailed
+
+    /// Body of the Files tab when its files could not be read.
+    case filesTabReadFailedBody
+
+    /// Button of the Files tab's failed state that reads the files again.
+    case filesTabTryAgain
+
+    /// The second line of a document row in the Files tab: who shared it and the day.
+    case filesTabDocumentLine
 
     /// Accessibility label of the conversation header.
     case headerLabel
@@ -2483,6 +2561,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Gap row button that loads the missing history.
     case timelineGapLoad
+
+    /// Transcript line while a linked message (a permalink, a search result, a notification) is being fetched.
+    case timelineJumpLoading
+
+    /// Transcript line when the server has no linked message with that ID in the conversation.
+    case timelineJumpNotFound
+
+    /// Transcript line when the server does not let the account see the linked message.
+    case timelineJumpForbidden
+
+    /// Transcript line when fetching the linked message failed (offline, server error, timeout); its button tries again.
+    case timelineJumpFailed
+
+    /// Button under the linked-message line that asks for the message again.
+    case timelineJumpTryAgain
 
     /// Accessibility label of the timeline table.
     case timelineLabel
@@ -4179,8 +4272,29 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The composer's Add menu: sends the account's current location to the conversation.
     case composerAddLocation
 
-    /// Said when Location was chosen and macOS does not let Fabric read the location.
-    case locationRefused
+    /// Title of the sheet shown when Location was chosen and macOS does not let Fabric read the location.
+    case locationRefusedTitle
+
+    /// The line under that title: where the user allows it.
+    case locationRefusedDetail
+
+    /// The button of that sheet that opens Location Services in System Settings.
+    case locationOpenSettings
+
+    /// Title of the sheet that shows the position before it is sent.
+    case locationConfirmTitle
+
+    /// The line of that sheet with the position; the arguments are the coordinates ("51.5007, -0.1246") and how many metres the position may be off.
+    case locationConfirmDetail
+
+    /// Label of that sheet's field for the place's description.
+    case locationDescription
+
+    /// Placeholder of that field.
+    case locationDescriptionPlaceholder
+
+    /// The button of that sheet that sends the position.
+    case locationSend
 
     /// Said when Location was chosen and no position could be read.
     case locationUnavailable
@@ -6306,6 +6420,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Go to New Room"),
             ])
+        case .standingJoinNewRoom:
+            L10nTemplate(segments: [
+                .literal("Join New Room"),
+            ])
+        case .standingJoinNewRoomHelp:
+            L10nTemplate(segments: [
+                .literal("Joins the new conversation. The people there will see you join."),
+            ])
         case .detailsContinuesEarlier:
             L10nTemplate(segments: [
                 .literal("This conversation continues an earlier one, which still holds the messages from before."),
@@ -6313,6 +6435,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .detailsGoToEarlierConversation:
             L10nTemplate(segments: [
                 .literal("Go to Earlier Conversation"),
+            ])
+        case .detailsJoinEarlierConversation:
+            L10nTemplate(segments: [
+                .literal("Join Earlier Conversation"),
+            ])
+        case .detailsJoinEarlierConversationHelp:
+            L10nTemplate(segments: [
+                .literal("Joins the earlier conversation. The people there will see you join."),
+            ])
+        case .detailsEarlierBanned:
+            L10nTemplate(segments: [
+                .literal("You were banned from the earlier conversation, so you can't join it."),
+            ])
+        case .detailsEarlierNeedsInvitation:
+            L10nTemplate(segments: [
+                .literal("You need an invitation to join the earlier conversation."),
+            ])
+        case .detailsEarlierUnreachable:
+            L10nTemplate(segments: [
+                .literal("Your server can't join the earlier conversation."),
+            ])
+        case .detailsEarlierGuestsNotAllowed:
+            L10nTemplate(segments: [
+                .literal("The earlier conversation doesn't allow guests."),
             ])
         case .standingReplacedInviteOnly:
             L10nTemplate(segments: [
@@ -6430,6 +6576,84 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .headerTabFiles:
             L10nTemplate(segments: [
                 .literal("Files"),
+            ])
+        case .filesTabPhotosAndVideos:
+            L10nTemplate(segments: [
+                .literal("Photos & Videos"),
+            ])
+        case .filesTabDocuments:
+            L10nTemplate(segments: [
+                .literal("Documents"),
+            ])
+        case .filesTabFilter:
+            L10nTemplate(segments: [
+                .literal("Filter"),
+            ])
+        case .filesTabFilterPhotos:
+            L10nTemplate(segments: [
+                .literal("Photos"),
+            ])
+        case .filesTabFilterVideos:
+            L10nTemplate(segments: [
+                .literal("Videos"),
+            ])
+        case .filesTabFilterAll:
+            L10nTemplate(segments: [
+                .literal("All"),
+            ])
+        case .filesTabPhotoCount:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" Photos"),
+            ])
+        case .filesTabVideoCount:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" Videos"),
+            ])
+        case .filesTabItemCount:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" Items"),
+            ])
+        case .filesTabDocumentCount:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" Documents"),
+            ])
+        case .filesTabNoPhotos:
+            L10nTemplate(segments: [
+                .literal("No Photos"),
+            ])
+        case .filesTabNoPhotosBody:
+            L10nTemplate(segments: [
+                .literal("Photos and videos shared here appear here."),
+            ])
+        case .filesTabNoDocuments:
+            L10nTemplate(segments: [
+                .literal("No Documents"),
+            ])
+        case .filesTabNoDocumentsBody:
+            L10nTemplate(segments: [
+                .literal("Documents shared here appear here."),
+            ])
+        case .filesTabReadFailed:
+            L10nTemplate(segments: [
+                .literal("Couldn't Load Files"),
+            ])
+        case .filesTabReadFailedBody:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't read this conversation's files."),
+            ])
+        case .filesTabTryAgain:
+            L10nTemplate(segments: [
+                .literal("Try Again"),
+            ])
+        case .filesTabDocumentLine:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" · "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .headerLabel:
             L10nTemplate(segments: [
@@ -7760,6 +7984,26 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineGapLoad:
             L10nTemplate(segments: [
                 .literal("Load missing messages"),
+            ])
+        case .timelineJumpLoading:
+            L10nTemplate(segments: [
+                .literal("Loading the linked message…"),
+            ])
+        case .timelineJumpNotFound:
+            L10nTemplate(segments: [
+                .literal("The linked message couldn't be found. It may have been deleted."),
+            ])
+        case .timelineJumpForbidden:
+            L10nTemplate(segments: [
+                .literal("You don't have access to the linked message."),
+            ])
+        case .timelineJumpFailed:
+            L10nTemplate(segments: [
+                .literal("The linked message couldn't be loaded."),
+            ])
+        case .timelineJumpTryAgain:
+            L10nTemplate(segments: [
+                .literal("Try Again"),
             ])
         case .timelineLabel:
             L10nTemplate(segments: [
@@ -10297,9 +10541,40 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Location"),
             ])
-        case .locationRefused:
+        case .locationRefusedTitle:
             L10nTemplate(segments: [
-                .literal("Fabric can't use your location. Allow it in System Settings › Privacy & Security › Location Services."),
+                .literal("Fabric can't use your location"),
+            ])
+        case .locationRefusedDetail:
+            L10nTemplate(segments: [
+                .literal("Allow Fabric in System Settings › Privacy & Security › Location Services, then choose Location again."),
+            ])
+        case .locationOpenSettings:
+            L10nTemplate(segments: [
+                .literal("Open System Settings"),
+            ])
+        case .locationConfirmTitle:
+            L10nTemplate(segments: [
+                .literal("Send your location?"),
+            ])
+        case .locationConfirmDetail:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", within "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(" m. Only this position is sent, once."),
+            ])
+        case .locationDescription:
+            L10nTemplate(segments: [
+                .literal("Description"),
+            ])
+        case .locationDescriptionPlaceholder:
+            L10nTemplate(segments: [
+                .literal("Optional, for example Meeting point"),
+            ])
+        case .locationSend:
+            L10nTemplate(segments: [
+                .literal("Send Location"),
             ])
         case .locationUnavailable:
             L10nTemplate(segments: [
@@ -10423,6 +10698,42 @@ package enum L10nKey: String, CaseIterable, Sendable {
                         .literal(" and "),
                         .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                         .literal(" other"),
+                    ]))
+        case .filesTabPhotoCount:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" Photo"),
+                    ]))
+        case .filesTabVideoCount:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" Video"),
+                    ]))
+        case .filesTabItemCount:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" Item"),
+                    ]))
+        case .filesTabDocumentCount:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" Document"),
                     ]))
         case .headerMemberCount:
             L10nPluralForms(
@@ -14700,12 +15011,28 @@ package enum L10n {
         resolver.render(.standingReplacedLine, arguments: [])
     }
 
-    /// Button beside that line that joins the new conversation where needed and opens it.
+    /// Button beside that line that opens the new conversation, which the user is already in; it sends nothing.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func standingGoToNewRoom(resolver: L10nResolver = .main) -> String {
         resolver.render(.standingGoToNewRoom, arguments: [])
+    }
+
+    /// Button beside that line that joins the new conversation, which the user is not in yet, and opens it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func standingJoinNewRoom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.standingJoinNewRoom, arguments: [])
+    }
+
+    /// Tooltip and VoiceOver help of Join New Room: the join is seen by the people in the new conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func standingJoinNewRoomHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.standingJoinNewRoomHelp, arguments: [])
     }
 
     /// Line in a conversation's details when it replaced an earlier conversation (a room upgrade).
@@ -14716,12 +15043,60 @@ package enum L10n {
         resolver.render(.detailsContinuesEarlier, arguments: [])
     }
 
-    /// Action in a conversation's details that opens the earlier conversation it replaced, joining it if needed.
+    /// Action in a conversation's details that opens the earlier conversation it replaced, which the user is already in; it sends nothing.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsGoToEarlierConversation(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsGoToEarlierConversation, arguments: [])
+    }
+
+    /// Action in a conversation's details that joins the earlier conversation it replaced, which the user is not in, and opens it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsJoinEarlierConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsJoinEarlierConversation, arguments: [])
+    }
+
+    /// Tooltip and VoiceOver help of Join Earlier Conversation: the join is seen by the people in the earlier conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsJoinEarlierConversationHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsJoinEarlierConversationHelp, arguments: [])
+    }
+
+    /// Line in a conversation's details, in place of Join Earlier Conversation, when the user is banned from the earlier conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsEarlierBanned(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsEarlierBanned, arguments: [])
+    }
+
+    /// Line in a conversation's details, in place of Join Earlier Conversation, when the earlier conversation needs an invitation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsEarlierNeedsInvitation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsEarlierNeedsInvitation, arguments: [])
+    }
+
+    /// Line in a conversation's details, in place of Join Earlier Conversation, when the user's server can't join the earlier conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsEarlierUnreachable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsEarlierUnreachable, arguments: [])
+    }
+
+    /// Line in a conversation's details, in place of Join Earlier Conversation, when the user is a guest and the earlier conversation doesn't allow guests.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsEarlierGuestsNotAllowed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsEarlierGuestsNotAllowed, arguments: [])
     }
 
     /// Line in place of the message box in a replaced conversation whose new conversation needs an invitation.
@@ -14955,6 +15330,156 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func headerTabFiles(resolver: L10nResolver = .main) -> String {
         resolver.render(.headerTabFiles, arguments: [])
+    }
+
+    /// The Files tab's segment of photos and videos.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabPhotosAndVideos(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabPhotosAndVideos, arguments: [])
+    }
+
+    /// The Files tab's segment of documents and audio.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabDocuments(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabDocuments, arguments: [])
+    }
+
+    /// Tooltip and VoiceOver label of the Files tab's filter button, whose menu picks Photos, Videos or All.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabFilter(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabFilter, arguments: [])
+    }
+
+    /// The Files tab's filter menu item that shows photos only.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabFilterPhotos(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabFilterPhotos, arguments: [])
+    }
+
+    /// The Files tab's filter menu item that shows videos only.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabFilterVideos(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabFilterVideos, arguments: [])
+    }
+
+    /// The Files tab's filter menu item that shows photos and videos.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabFilterAll(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabFilterAll, arguments: [])
+    }
+
+    /// The Files tab's count while it shows photos only.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabPhotoCount(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabPhotoCount, arguments: [.integer(count)])
+    }
+
+    /// The Files tab's count while it shows videos only.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabVideoCount(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabVideoCount, arguments: [.integer(count)])
+    }
+
+    /// The Files tab's count while it shows photos and videos.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabItemCount(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabItemCount, arguments: [.integer(count)])
+    }
+
+    /// The Files tab's count while it shows documents.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabDocumentCount(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabDocumentCount, arguments: [.integer(count)])
+    }
+
+    /// Title of the Files tab's empty Photos & Videos segment.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabNoPhotos(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabNoPhotos, arguments: [])
+    }
+
+    /// Body of the Files tab's empty Photos & Videos segment.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabNoPhotosBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabNoPhotosBody, arguments: [])
+    }
+
+    /// Title of the Files tab's empty Documents segment.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabNoDocuments(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabNoDocuments, arguments: [])
+    }
+
+    /// Body of the Files tab's empty Documents segment.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabNoDocumentsBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabNoDocumentsBody, arguments: [])
+    }
+
+    /// Title of the Files tab when its files could not be read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabReadFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabReadFailed, arguments: [])
+    }
+
+    /// Body of the Files tab when its files could not be read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabReadFailedBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabReadFailedBody, arguments: [])
+    }
+
+    /// Button of the Files tab's failed state that reads the files again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabTryAgain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabTryAgain, arguments: [])
+    }
+
+    /// The second line of a document row in the Files tab: who shared it and the day.
+    ///
+    /// - Parameters:
+    ///   - sender: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - day: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabDocumentLine(sender: String, day: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabDocumentLine, arguments: [.plain(sender), .plain(day)])
     }
 
     /// Accessibility label of the conversation header.
@@ -17467,6 +17992,46 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineGapLoad(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineGapLoad, arguments: [])
+    }
+
+    /// Transcript line while a linked message (a permalink, a search result, a notification) is being fetched.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineJumpLoading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineJumpLoading, arguments: [])
+    }
+
+    /// Transcript line when the server has no linked message with that ID in the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineJumpNotFound(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineJumpNotFound, arguments: [])
+    }
+
+    /// Transcript line when the server does not let the account see the linked message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineJumpForbidden(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineJumpForbidden, arguments: [])
+    }
+
+    /// Transcript line when fetching the linked message failed (offline, server error, timeout); its button tries again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineJumpFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineJumpFailed, arguments: [])
+    }
+
+    /// Button under the linked-message line that asks for the message again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineJumpTryAgain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineJumpTryAgain, arguments: [])
     }
 
     /// Accessibility label of the timeline table.
@@ -22210,12 +22775,70 @@ package enum L10n {
         resolver.render(.composerAddLocation, arguments: [])
     }
 
-    /// Said when Location was chosen and macOS does not let Fabric read the location.
+    /// Title of the sheet shown when Location was chosen and macOS does not let Fabric read the location.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func locationRefused(resolver: L10nResolver = .main) -> String {
-        resolver.render(.locationRefused, arguments: [])
+    package static func locationRefusedTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationRefusedTitle, arguments: [])
+    }
+
+    /// The line under that title: where the user allows it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationRefusedDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationRefusedDetail, arguments: [])
+    }
+
+    /// The button of that sheet that opens Location Services in System Settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationOpenSettings(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationOpenSettings, arguments: [])
+    }
+
+    /// Title of the sheet that shows the position before it is sent.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationConfirmTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationConfirmTitle, arguments: [])
+    }
+
+    /// The line of that sheet with the position; the arguments are the coordinates ("51.5007, -0.1246") and how many metres the position may be off.
+    ///
+    /// - Parameters:
+    ///   - coordinates: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - metres: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationConfirmDetail(coordinates: String, metres: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationConfirmDetail, arguments: [.plain(coordinates), .integer(metres)])
+    }
+
+    /// Label of that sheet's field for the place's description.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationDescription(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationDescription, arguments: [])
+    }
+
+    /// Placeholder of that field.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationDescriptionPlaceholder(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationDescriptionPlaceholder, arguments: [])
+    }
+
+    /// The button of that sheet that sends the position.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationSend(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationSend, arguments: [])
     }
 
     /// Said when Location was chosen and no position could be read.

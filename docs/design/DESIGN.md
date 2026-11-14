@@ -944,7 +944,7 @@ revision 3. Decisions marked [CP2] are shown to the owner at checkpoint 2.
 | D5 | The Home list draws Slack's 28 pt rows only, without previews: names, a glyph column, 20 pt avatars for people. The DMs view draws Slack's list with previews (standard rows, 36 pt avatars, as tall as their preview). There is no density setting: View › Use Compact Rows and Appearance's Conversation list are retired. | Slack's Home list is always one-line 28 pt rows (owner-01, sidebar/041); a Home list with previews is Messages', not Slack's. | Revised 2026-11-10, round 3 of the Slack match (was: a density setting, ES 1.8.4, that switched the Home list to standard rows); revised 2026-10-28 (was: 86 pt rows, 52 pt compact rows). [CP2] |
 | D6 | Retired: no title chip. The room's name is plain text in the header's title row [C35 Channel header]. | Slack's header; titles never sit on glass (GLASS §3). | Retired 2026-10-28; P1's result no longer applies. |
 | D7 | Room details are a centred window-modal sheet with About, Members and Settings tabs, Room Settings merged into Settings, opened from the title's chevron, the ⋯ menu's Conversation Details… and ⌥⌘I [S13]. A person's profile opens in the right card (400 pt, the thread card's slot); a click on a name opens the profile card popover. | Slack's channel details and profile panel; the inspector column was Messages'. | Revised 2026-10-28 (was: a 300 pt inspector column). |
-| D8 | Top-level spaces are rail tiles under the tabs, on a 48 pt pitch, scrolling when they overflow: 36 pt rounded squares (radius 10) with the space's avatar, or, without one, its monogram (first letter on the hue its room ID picks, 2.6.11); Slack's double ring on the chosen one; a dot for unread and a count pill for mentions; the name in a tooltip. Choosing one scopes the current tab; Home with no space chosen is the whole account. Go to Space… reaches them by keyboard [D50]. | Where Slack people look for their workspaces; ring, dot and count answer "where am I". | Revised 2026-10-28 by the owner (owner decision 20; replaces owner decision 10). |
+| D8 | One rail column, nothing left of it. Top-level spaces are tiles in the rail directly under Mentions, after a 24 pt hairline, scrolling under the fixed tabs when they overflow: 32 pt rounded squares (radius 8) on a 44 pt pitch with the space's photo, or, without one, Slack's workspace initials on the flat `accountTile` grey; the chosen one sits on the chosen tab's 36 pt `railTileSelected` plate; a dot for unread and a count pill for mentions; the name in a tooltip. Choosing one scopes the current tab; choosing it again, or Home with no space chosen, is the whole account. Go to Space… reaches them by keyboard [D50]. | The owner, 2026-11-13: two sidebars, one for the account and one for the spaces, are not how he expected it; the spaces belong right under Mentions. Slack's own rail is one column too (shell/011, shell/018): the workspace tile on top, then the tabs. 32 pt keeps the label-less space tiles below the labelled 36 pt tabs in rank and still holds three-letter initials ("S10"). | Revised 2026-11-13 by the owner's word (replaces owner decision 20, the space column left of the rail, 2026-11-09; which replaced owner decision 10). |
 | D9 | Unread rows are Bold at full ink. A count pill (11.5 pt Bold) shows the highlight count as "@ N" while the room has highlights, otherwise its notification count. Differentiate Without Color adds a 6 pt dot. An invitation is an 8 pt dot in the badge colour. Rows with hidden alerts are dimmed with `bell.slash`; their unread is a hollow dot. | Slack's marks; principle 6. | Revised 2026-10-28 (was: a 10 pt dot, "@", a hollow dot, no numbers). |
 | D10 | Reply ⌘R adds "Replying to Ava Chen ×" as a fill row inside the composer and sends an `m.in_reply_to` reply. Reply in Thread ⇧⌘R opens the thread card [C54 Thread card]: a 400 pt opaque card (320 to 520) on 8 pt of field beside the conversation, with its own 78 pt header, the root, an "N replies" divider, the replies and its own composer. Nothing dims; Escape closes it. The root shows the replies bar and is tinted blue while its thread is open. | Matrix has two reply kinds. Slack's thread is its own content beside the channel, not an overlay. | Revised 2026-10-28 (was: both open the reply overlay). |
 | D11 | Receipts never show under a message: where your message stands and who has seen a message are the last section of its More actions menu [C48 Delivery and Seen by]. | SMAP §2.10; the product owner, 2026-11-08. | Revised 2026-11-08: the status line under your newest message is gone, as Slack shows none. [CP2] |
@@ -1350,7 +1350,7 @@ the leading edge of the named container and mirror in right-to-left layouts (3.0
 | `railAccountTop` | 8 | no | the band's bottom edge to the account tile (y 48) | [C31]; owner/02 |
 | `railTabTop` | 22 | no | the account tile's bottom to Home's tile (y 106) | [C31]; owner/02 |
 | `railLabelGap` | 3 | no | a tab's tile to its label | [C31] |
-| `railSpaceTop` | 8 | no | the space column's top (the band's foot, y 40) to the first space tile (y 48), level with the account tile | [C31] |
+| `railSpaceTop` | 6 | no | the space region's top, just under the hairline below Mentions, to the first space tile: half the gap between tiles | [C31] |
 | `railSpaceFade` | 12 | no | the fade over the scrolling space region's clipped edges, and the gap between the region and the window's bottom | [C31] |
 | `railCreateFromBottom` / `railAvatarFromBottom` | 108 / 60 | no | the window's bottom edge to the top of the + circle and of the own avatar | [C31] |
 | `listHeaderLeading` / `listHeaderTrailing` | 20 / 12 | no | the scope name from the leading edge; the last header button from the trailing edge; buttons 4 apart | [C32] |
@@ -1547,7 +1547,7 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 
 | Token | Value | Notes | Source |
 |-------|-------|-------|--------|
-| `windowDefault` / `windowMinimum` | 1280 × 800 / 536 × 480 | the frame is autosaved (ES 1.8.10); the minimum is the space column (64), the rail (72) and the conversation card at its minimum (400), so Fabric can share a 14-inch MacBook's screen side by side with another app (756 pt); a narrower window closes the right card, then collapses the list pane (3.3.3's `windowMinimumIsTheRailAndTheConversation`; revised 2026-11-13, was 760 × 480) | [R]; 3.3.1 |
+| `windowDefault` / `windowMinimum` | 1280 × 800 / 472 × 480 | the frame is autosaved (ES 1.8.10); the minimum is the rail (72), which holds the spaces (D8), and the conversation card at its minimum (400), so Fabric can share a 14-inch MacBook's screen side by side with another app (756 pt); a narrower window shows an open right card in the conversation card's place, then collapses the list pane (3.3.3's `windowMinimumIsTheRailAndTheConversation`; revised 2026-11-13, was 760 × 480; 472 since the spaces moved into the rail, was 536) | [R]; 3.3.1 |
 | `narrowWidth` | 980 | below it the shell goes edge to edge (2.9.12) and search results replace the conversation | [Dir 4.4]; 3.3.1 |
 | `listCollapseWidth` | 1100 | below it, opening the right card collapses the list pane (3.3.3's `rightCardCollapsesListPaneBelow1100`) | [Dir 4.4]; 3.3.3 |
 | `toolbarBand` | 40 | the window's `.unifiedCompact` toolbar; the field shows under its transparent band | [Dir 4.2]; [SM2] |
@@ -1558,13 +1558,12 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 | `searchFieldWidth` | 200 to 680 | the band's search field, from the conversation's leading edge (later only when the list pane is too narrow for the arrows): half the room to the window's trailing edge (owner/02: 406 of 803 pt), within these bounds; `toolbarItem` high with `cardRadius` corners, flat, in `bandSearchFill` | 3.3.2; [SM4]; owner/02, shell/002 |
 | `railWidth` | 72 | on the field, outside the sidebar split item; every tile centred on x 36 | [C31]; [SM5] |
 | `railTile` | 36 | the account tile, tab tiles, the + circle and the own avatar | [C31]; [SM6] |
-| `railSpaceTile` | 36 | a space tile, as Slack's workspace switcher draws a workspace (shell/020 and sidebar/001: 36 pt rounded squares about 52 pt apart, radius about 8) | [C31] |
-| `railSwitcherWidth` | 64 | the space column left of the rail, Slack's workspace switcher (shell/020: about 64 pt), shown while the account has spaces; the rail and the list pane move right by it | [C31] |
+| `railSpaceTile` | 32 | a space tile in the rail under the tabs: smaller than the 36 pt tab tiles, so the labelled tabs lead (D8) | [C31] |
 | `railTabPitch` | 68 | tab tiles at y 106, 174 and 242; tile 36, gap 3, an 11 pt label line, then the next tile | [C31]; [SM8]; owner/02, shell/002 |
-| `railSpacePitch` | 52 | space tiles centred half a pitch into a region of whole pitches from the space column's top (the first tile at y 48, level with the account tile), so no tile is cut at rest; scrolling with no scroller (Slack's workspace switcher, shell/020 at 2x: tile tops 104 px apart) | [C31] |
+| `railSpacePitch` | 44 | space tiles centred half a pitch into a region of whole pitches under the hairline below Mentions, so no tile is cut at rest; scrolling under the fixed tabs with no scroller (D8) | [C31] |
 | `railBadge` | 17 high, at least 17 wide, 5 pt padding | its centre 2 pt inside the tile's top trailing corner on each axis, with a 2 pt cut-out | [C29]; [SM10] |
 | `railDot` | 10 | at the same place as the badge | [C29] |
-| `railRing` | 2 | the chosen space's ring, its inner edge 2 outside the tile | [C31] |
+| `railRing` | 2 | no longer drawn: the chosen space sits on the chosen tab's plate (D8, 2026-11-13) | [C31] |
 | `listWidth` | 260 default, 200 to 420; 380 in the DMs view | a drag stops at 200 and 420, in either view, as Slack's sidebar stops at its minimum (3.3.3's `listPaneStopsAtItsLimits`, `listPaneCannotBeDraggedNarrowerThanItsMinimum`; revised 2026-11-13, was: a drag ending below 200 snapped to a 56 pt icon-only list, which was never drawn); the DMs view is Slack's wider list with previews (sidebar/009 against 008: 289 px against 198 px in one window), and each view keeps the width it was last dragged to (`listPaneTakesEachViewsWidth`) | 3.3.3; [SM11] |
 | `listHeader` | 66 with a topic line, 50 without | | [C32] |
 | `listHeaderButton` | 26 × 24 | Filter (a 15 pt symbol) and New Message (18.5 pt) | [C32] |
@@ -3483,14 +3482,13 @@ with a 2 pt cut-out. Five kinds:
   uppercased, in 20 pt Heavy `accountTileText`. With another signed-in account on the same server, the user's 14 pt
   avatar [C28] as a corner badge. Unread elsewhere: the rail dot [C29]. Hover, and while its menu is open: a 2 pt
   `railTileHover` ring 2 pt outside the tile. Tooltip: the user ID. It stays enabled while the account is locked.
-- Space tile ([Space tile], 3.5.2), in the space column left of the rail, Slack's workspace switcher (shell/020,
-  sidebar/001; round 1 of the Slack match, 2026-11-09): the column is `railSwitcherWidth` (64 pt) on the field from
-  the band down, shown while the account has spaces, and the rail and the list pane move right by it. A tile is a flat
-  36 pt rounded square at `railSpaceTileRadius` (8): the space's photo, or with none Slack's workspace initials
+- Space tile ([Space tile], 3.5.2), in the rail directly under Mentions after the 24 pt hairline (D8, the owner's word
+  of 2026-11-13; it replaces the 2026-11-09 space column left of the rail). A tile is a flat
+  32 pt rounded square at `railSpaceTileRadius` (8) on a 44 pt pitch: the space's photo, or with none Slack's workspace initials
   (`SpaceTileInitials`: the first letters of the name's first two words, a number word whole up to two digits, so
   "Space 10" reads "S10") in Heavy `accountTileText` on the flat `accountTile` grey, as the account tile draws its
-  letter (20 pt for one letter, 15 for two, 12 for three). Chosen: a 2 pt `railRing` ring with its inner edge 2 pt
-  outside the tile, concentric with the tile; the 2 pt gap is empty, so the field shows in it. Marks:
+  letter (20 pt for one letter, 15 for two, 12 for three). Chosen: the chosen tab's plate, a 36 pt `railTileSelected`
+  rounded square at the tab tile's radius, centred behind the tile, 2 pt outside it on each side. Marks:
   a count, or a dot, per 3.5.3: the count's centre 2 pt inside the tile's top trailing corner; the dot Slack's
   switcher dot (shell/020), 7 pt in `railDot`, its centre 1.25 pt outside the trailing edge and 1.75 pt above the
   top, clear of the rounded corner (`spaceTileMarksFollowTheRoomFormulas`). The region rests on whole tiles after
@@ -3507,9 +3505,9 @@ with a 2 pt cut-out. Five kinds:
 - Own avatar. [C28] at 36 pt with the tile's radius 10 and [C29]'s presence mark (12 pt). Hover: the account tile's
   ring. Label "Noor Haddad, online, menu button".
 
-- Space region: an `NSScrollView` with no scroller (`hasVerticalScroller = false`) filling the space column in whole
-  pitches, the tiles on its 52 pt pitch, the first level with the account tile; its clipped top and bottom fade over the
-  half gap between tiles. The rail draws no hairline: its tabs and the space column are side by side. A space chosen by key or through
+- Space region: an `NSScrollView` with no scroller (`hasVerticalScroller = false`) in the rail from just under the
+  hairline below Mentions to 12 pt above the + circle, in whole pitches, the tiles on its 44 pt pitch; its clipped top
+  and bottom fade over the half gap between tiles. The tabs above it never move when it scrolls. A space chosen by key or through
   Go to Space… scrolls its tile into view with `standard` (at once under Reduce Motion).
 - Menus open from the tile that owns them, as `NSMenu`s (3.3.4, 3.5.2, 3.19): the account menu under the account
   tile with leading edges aligned; the create menu beside the + circle, top edges aligned; the profile menu beside
@@ -3523,8 +3521,9 @@ with a 2 pt cut-out. Five kinds:
 - Checks: 3.3's `railGeometryMatchesSpec` (frames at 1440 x 900 and 760 x 480, mark centres within 0.5 pt) and
   `railStaysWhenListPaneCollapses`; 3.19's `accountTileShowsServerInitialAndOtherAccountDot`; 3.5's
   `spaceTileMarksFollowTheRoomFormulas`, `railCountsFollowTheRoomFormulas` and `twoHundredSpacesScrollInTheRail`;
-  `railTabsAreATabGroup` (accessibility tree); `chosenSpaceRingIsConcentric` (ring radius 14 and a 2 pt empty gap,
-  within 0.25 pt); `railMarksNeverUseRed` (role audit: no rail mark resolves to `failure` or `systemRed`); 3.0's
+  `railTabsAreATabGroup` (accessibility tree); `spacesFollowMentionsInTheRailAndNothingLiesLeftOfIt`,
+  `scrollingTheSpacesNeverMovesTheTabs` and `singleRailMirrorsRightToLeft` (one column, D8); the renders
+  `railRendersWithNoneThreeAndFourteenSpaces` (the assembled window at 2x, light and dark, with 0, 3 and 14 spaces); `railMarksNeverUseRed` (role audit: no rail mark resolves to `failure` or `systemRed`); 3.0's
   `everyControlHasALabelAndTooltip`; gallery of each tile kind in each state, with one-, two- and three-character
   counts; rubric 3.5.a.
 
@@ -4364,6 +4363,12 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   focus draws a 2 pt `focusRing` ring inset 2 pt with radius 6 around the
   row. Return opens (the thread for a root, Quick Look for media), Space
   opens Quick Look on media, the Menu key and ⇧F10 open the message menu.
+  Only the arrow keys and assistive applications select a message: a click
+  on a message selects and highlights nothing, as in Slack (owner,
+  2026-11-13), and clears a selection the arrows made; scrolling with the
+  pointer and typing that goes on in the message box clear it too. A
+  selection draws its look only while the transcript holds keyboard focus,
+  so no message stays highlighted once focus is elsewhere.
 - Row tints. Each tint fills the full card width behind the row and draws a
   3 pt bar at the card's leading edge, so every tint has a shape as well as a
   colour (Differentiate Without Color):
@@ -5059,7 +5064,13 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   old room's `m.room.tombstone`, as v1.16 asks) through the focus [S8.6]
   (`RoomUpgradeNavigation.goToPredecessor`, the A32 repair). When the user is
   not in the old room the action reads "Join Earlier Room" and joins with
-  `via` set to the server of the create event's sender. Gating: for a full
+  `via` set to the server of the create event's sender; its tooltip and
+  VoiceOver help say the people there will see the join, and "Go to Earlier
+  Room" never joins. The details' About tab offers the same way back
+  (Go to Earlier Conversation or Join Earlier Conversation, by the same rule)
+  once it has read whether the user may join: a ban, a summary that needs an
+  invitation or a request, or a server answering it has no such room gives a
+  line saying so and no control. Gating: for a full
   account it is offered whenever `predecessor.room_id` is a valid room ID; a
   guest (ES 1.4.7) is offered it while the old room's guest access allows a
   guest or is unknown, and when that fact refuses guests the action is gone
@@ -6374,27 +6385,36 @@ of the message's More actions menu [C65].
   editing a message that holds emotes keeps them; `ComposerDocumentWriter`
   stops writing an emote as its alt text and `ComposerSerializer`'s comment
   says so. No gating: this keeps what the message already holds.
-- Location (Add menu; `m.location`; CR-W14-22), one step with no draft:
-  choosing Location asks the injected `LocationSource` (the W14.7 headless
-  location repair) for one fix. The first use shows the system's permission
-  prompt. While the fix is found, for at most 15 s, the + circle shows a
-  small indeterminate `NSProgressIndicator` in place of `plus`, and Location
-  is disabled in the menu (a temporary state). The circle stays the same
-  button: it opens the Add menu as usual, with Location disabled. VoiceOver
-  reads it as "Add" with the value "Finding your location", which goes when
-  the fix is sent or fails. The fix is sent at once as `m.location` with
-  `geo_uri` `geo:37.33182,-122.03118;u=35` (RFC 5870, the uncertainty in
-  whole metres) and `body` "Location: 37.33182, -122.03118". There is no
-  address lookup, so nothing leaves for a third party. When permission is
-  denied or restricted, Location stays in the menu and choosing it shows the
-  notice row [C56] "Fabric can't use your location. Allow it in System
-  Settings › Privacy & Security › Location Services." with an Open Settings
-  link; no fix within 15 s shows "Your location isn't available right now."
-  Neither is red. Gating: the Add menu's rule for the type on the wire; the
-  Mac's permission is the user's own setting, not a server fact, so the item
-  stays and explains.
+- Location (Add menu; `m.location`; CR-W14-22; the lead's ruling of
+  2026-11-13: sharing where a person is shows what will be sent and waits
+  for them). Shown only where the account is offered locations and the
+  room's rules do not refuse its `m.room.message` (a known denial hides it;
+  an unknown answer shows it and the server decides). Choosing Location asks
+  the injected `LocationSource` for one fix; the system's permission prompt
+  can appear only then, on the first use, never before. With a fix, a sheet
+  [C67] titled "Send your location?" shows the position and its uncertainty
+  ("51.5007, -0.1246, within 35 m. Only this position is sent, once."), a
+  Description field (placeholder "Optional, for example Meeting point",
+  with the focus) and Send Location; Cancel, Escape or the close × send
+  nothing. Send Location sends `m.location` with `geo_uri`
+  `geo:51.5007,-0.1246;u=35` (RFC 5870, the uncertainty in whole metres) and
+  `body` the description, or "Location (51.5007, -0.1246)" when it is empty,
+  the plain text a client without maps shows; placed as the box's text would
+  be (its thread, or the message it answers). There is no map and no address
+  lookup, so nothing leaves for a third party. When permission is denied or
+  restricted, a sheet says "Fabric can't use your location" with "Allow
+  Fabric in System Settings › Privacy & Security › Location Services, then
+  choose Location again." and Open System Settings, which opens Location
+  Services; no fix shows "Your location isn't available right now." Neither
+  is red. A test copy never asks Core Location: it reads
+  `FABRIC_SUITE_LOCATION` (a fixed position, `denied` or `unavailable`) and
+  is restricted without it.
 - Poll: [C44]'s editor.
-- Checks: `addMenuHasExactlyFabricItems` (Photos…, Stickers, Files…,
+- Checks: `LocationCapabilityTests` (the sheet shows the position and nothing
+  reaches tuwunel until Send Location; the description, or the coordinates,
+  as the body nio receives; a cancelled sheet sends nothing; a refusal opens
+  Location Services; Location offered only where the room takes the
+  message); `addMenuHasExactlyFabricItems` (Photos…, Stickers, Files…,
   Location, Poll; nothing else); Add menu gating in both kinds of room and for a
   guest on v1.1 and v1.2; the CR-W14-22 checks of W14.7's row (captions,
   sticker sending, the pack header, pack references, the pack encryption
@@ -6826,13 +6846,21 @@ Additions of CR-W14-22:
   Block is also left out when the invite's sender is not known (an invite
   whose stripped member event carries no sender), since there is no one to
   ignore.
-- Go to New Room calls `RoomUpgradeNavigation.goToSuccessor` (the W14.7
-  headless upgrade repair). When the user is joined to the successor it is
-  selected at once. Otherwise the bar reads "Joining…" while Fabric joins
-  the room named by the tombstone's `replacement_room` by room ID with `via`
-  set to the tombstone sender's server (`room_upgrades.md`), then selects it;
-  the old room's tags and settings carry over (`MigrateRoomSettingsCommand`).
-  A failure shows the [S21] wording with Try Again (a guest's per [S22]).
+- The button says what a press does, since a join is seen by everyone in the
+  new room (the lead's rule of 2026-11-13: nothing another person sees happens
+  without an act whose meaning is plain). Go to New Room shows only where the
+  user is joined to the successor: it selects it and sends nothing. Where the
+  gate below gives a join, the button reads Join New Room, its tooltip and
+  VoiceOver help "Joins the new conversation. The people there will see you
+  join.", and it calls `RoomUpgradeNavigation.goToSuccessor` (the W14.7
+  headless upgrade repair) with the join allowed: the bar reads "Joining…"
+  while Fabric joins the room named by the tombstone's `replacement_room` by
+  room ID with `via` set to the tombstone sender's server
+  (`room_upgrades.md`), then selects it; the old room's tags and settings
+  carry over (`MigrateRoomSettingsCommand`). A failure shows the [S21] wording
+  with Try Again (a guest's per [S22]). Go to New Room never joins: pressed
+  where the user is no longer in the successor, it sends nothing and the bar
+  reads the gate again.
 - Go to New Room's gate (owner decision 15). This is the action's one gate:
   `RoomUpgradeNavigation.offer(for:)` computes it, and this bar is the one
   place that shows its answer: the Room upgraded row and the join slot of the
@@ -6841,8 +6869,8 @@ Additions of CR-W14-22:
   never differently. In order, first match wins:
   - The tombstone's `replacement_room` is missing or not a valid room ID: no
     action anywhere (and no Room upgraded bar).
-  - The user is joined to the successor: Go to New Room, which selects it;
-    nothing else is checked.
+  - The user is joined to the successor: Go to New Room, which selects it and
+    sends nothing; nothing else is checked.
   - A full account, under the preview pane's summary gate (3.15: the server
     advertises v1.15 or later, or lists `im.nheko.summary`): Fabric reads the
     successor's summary through `DirectoryReader.summary(of:via:)` with the
@@ -6850,7 +6878,7 @@ Additions of CR-W14-22:
     the join conditions above on its `room_version`, `join_rule` and
     `allowed_room_ids`. The room-version row gives "This conversation
     continues in a new room example.org can't join", naming the user's
-    server, with no button. Join gives Go to New Room, which joins. Ask to
+    server, with no button. Join gives Join New Room, which joins. Ask to
     Join (a `knock` successor, or a `knock_restricted` one whose allowed rooms
     the user is in none of) gives Go to New Room, which here opens the
     successor's preview [S15] with its bar at Ask to Join and sends nothing
@@ -6867,10 +6895,10 @@ Additions of CR-W14-22:
     `guest_access.md`'s list for guests). A `200` answer whose
     `guest_access` is not `can_join` gives "The new room doesn't allow
     guests" with Create Account… ([S22]) and no Go to New Room; `can_join`
-    gives Go to New Room. Any error leaves it unknown. The guest's gate reads
+    gives Join New Room. Any error leaves it unknown. The guest's gate reads
     no summary of the successor.
   - Anything not known (the summary unread, failed or outside the gate, a
-    guest's state read failed): Go to New Room, since unknown means offered,
+    guest's state read failed): Join New Room, since unknown means offered,
     and a refused join takes the [S21] path ([S22] for a guest).
   The gate's answer is the same wherever the bar shows it. Every state that
   reaches the old room keeps a way to the successor while the gate offers
@@ -7953,12 +7981,19 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
   (render with the full-screen style mask).
 - Minimum window: 536 x 480, the space column (64), the rail (72) and the conversation card at its 400 pt, so Fabric
   can share a 14-inch MacBook's screen side by side with another app (756 pt). No pane is squeezed below its minimum
-  at any width: as the window narrows, the right card closes first (when the list pane, the conversation card and the
-  right card no longer fit at 200, 400 and 320 pt), then the list pane collapses (when it and the conversation card no
-  longer fit); widening brings the list pane back first, then the right card, and only what the window took away comes
-  back. Checks: `windowMinimumIsTheRailAndTheConversation`, `windowResizeNeverSqueezesAPane` (from 1440 pt to the
-  minimum and back in 10 pt steps, in the Home list and the DMs view, with and without the right card). Revised
-  2026-11-13 (was 760 x 480, where the list pane could be squeezed to 56 pt).
+  at any width: as the window narrows, an open right card first takes the conversation card's place (when the list
+  pane, the conversation card and the right card no longer fit at 200, 400 and 320 pt): the thread or the person page
+  fills the conversation card's area, as Slack's narrow window shows a thread, and its close button or Escape brings
+  the conversation back; then the list pane collapses (when it and 400 pt no longer fit). Widening brings the list pane
+  back first, then the conversation card with the right card beside it again, and only what the window took away comes
+  back. Reply in Thread, a thread in the Threads tab and View Profile therefore show what was asked for at every width,
+  and a click on a person's name opens the profile card at every width. Checks:
+  `windowMinimumIsTheRailAndTheConversation`, `windowResizeNeverSqueezesAPane` (from 1440 pt to the minimum and back in
+  10 pt steps, in the Home list and the DMs view, with and without the right card),
+  `replyInThreadShowsTheThreadAtEveryWidth`, `threadsTabThreadShowsAtEveryWidth`, `viewProfileShowsThePersonAtEveryWidth`,
+  `aPersonsNameOpensTheProfileCardAtEveryWidth` (each width from 1440 pt to the minimum, 10 pt apart). Revised
+  2026-11-13 (was 760 x 480, where the list pane could be squeezed to 56 pt; then, until the right card stacked, a
+  window below about 800 pt squeezed the conversation card under 400 pt to show a thread or a profile).
 
 #### 3.3.2 Toolbar
 
@@ -8047,12 +8082,11 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
   bottom, and the split view controller's view from the rail to the trailing
   edge. The rail is outside the sidebar split item, so collapsing the list pane
   leaves the rail, as in Slack (`shell/040`). Check:
-  `railStaysWhenListPaneCollapses`. While the account has spaces the space
-  column (`railSwitcherWidth`, 3.5) is a third child along the leading edge,
-  and the rail and the split view move inward by its 64 pt. In a right-to-left
+  `railStaysWhenListPaneCollapses`. The account's spaces are tiles inside the
+  rail (D8); nothing lies before the rail, with or without spaces
+  (`spacesFollowMentionsInTheRailAndNothingLiesLeftOfIt`). In a right-to-left
   language the shell mirrors under the band: the rail runs along the window's
-  right edge (x 1368 to 1440 at 1440 pt; with the space column at x 1376 to
-  1440, the rail at x 1304 to 1376), the split view, which lays its items out
+  right edge (x 1368 to 1440 at 1440 pt), the split view, which lays its items out
   from its right edge, fills the rest, the list pane's rounded corners and rim take its right
   side, each card's window gutter is on the left, and the field's glows mirror
   (2.9.4). The conversation's leading edge, which the shell gives the band, is
@@ -8125,8 +8159,8 @@ Every item is centred on x 36.
 |------|----------|--------------------|
 | Account tile [C31 Rail tiles] | 36 pt, top at y 50 | The window's account [S19]. |
 | Home, DMs, Mentions [C31 Rail tiles] | 36 pt tiles on a 60 pt pitch, tops at y 102, 162 and 222; label 3 pt under the tile | 17 x 17 pt glyph (Slack's house and bubbles as vectors, outlined and filled; `at`) in `railGlyph`, 11 pt Semibold label in `railLabel` ("Home", "DMs", "Mentions"). Selected: `railTileSelected` and the filled symbol. Hover: `railTileHover`. They choose the list's view [S5]. |
-| Space column | 64 pt wide, left of the rail, from the band down | Slack's workspace switcher; shown while the account has spaces (C31). |
-| Space tiles [C31 Rail tiles] | 36 pt, tops on a 48 pt pitch from y 294 | The account's top-level spaces [S5]. The region from y 288 to 12 pt above the + circle scrolls when the tiles overflow, with no scroller, and fades its clipped edge over 12 pt. |
+| Hairline | 24 x 1 pt, centred, 12 pt under Mentions' label | `railLabel` at 25 percent; shown while the account has spaces (D8). |
+| Space tiles [C31 Rail tiles] | 32 pt, centred on a 44 pt pitch in the region from just under the hairline to 12 pt above the + circle | The account's top-level spaces [S5]. The region holds whole pitches, scrolls under the fixed tabs when the tiles overflow, with no scroller, and fades its clipped edges over the half gap (6 pt) (`scrollingTheSpacesNeverMovesTheTabs`). |
 | + | 36 pt circle, top at the window bottom minus 108 (y 792) | `railCreateFill` with `plus` in `railGlyph`; hover `railTileHover`. Opens the create menu. |
 | Own avatar | 36 pt [C28 Avatar and monogram], top at the window bottom minus 60 (y 840) | The account's own photo as its profile names it (the monogram only while the profile has none), shown as soon as the picture arrives after the window opens and replaced when a new photo is set here or on another device; the account menu's rows [S19] and the profile menu's header show the same photo. Presence dot cut into the bottom trailing corner, ringed 2 pt in `ringGap`: filled `presenceOnline` when online, a ring when away, none when offline or when Show When I'm Online is off. Opens the profile menu. |
 
@@ -9046,12 +9080,13 @@ space; Home returns to the space's list); `scopeViewAndFiltersArePerAccount`;
   rail query (`SpacesRailDefinition`: the room list order, over joined spaces
   that are not a displayed child of another joined space), one tile each:
   the space's avatar, or its monogram (the first letter of its name on the
-  hue its room ID picks, [C28 Avatar and monogram]), a 36 pt rounded square, radius 10. Fabric
+  hue its room ID picks, [C28 Avatar and monogram]), a 32 pt rounded square, radius 8, in the rail under Mentions (D8). Fabric
   offers no reordering: the specification orders a space's children
   (`spaces.md`, "Ordering of children within a space") but stores no order
   for a user's top-level spaces.
-- Chosen: Slack's double ring, a 2 pt gap in `ringGap` and a 2 pt ring in
-  `railRing`, concentric with the tile's corner.
+- Chosen: the chosen tab's plate, a 36 pt `railTileSelected` rounded square
+  centred behind the tile (D8; it replaces the switcher's double ring, so
+  `railRing` marks nothing now).
 - Marks: a count [C29 Marks: unread, counts and presence] of the rooms in the space with highlights, or
   when there are none, a 10 pt dot when any room in the space is unread with
   alerts on, or nothing. A space's rooms are those its scope lists: its
@@ -9073,8 +9108,9 @@ space; Home returns to the space's list); `scopeViewAndFiltersArePerAccount`;
   separator; Leave Space… (destructive). Each item follows the gate of the
   same item in [S13]'s Space Info. Right-clicking the space region between
   tiles shows Go to Space… alone.
-- Overflow: tiles scroll inside the rail's space region (3.3.4); choosing a
-  space by key or through Go to Space… scrolls its tile into view.
+- Overflow: tiles scroll inside the rail's space region under the fixed
+  tabs (3.3.4); choosing a space by key or through Go to Space… scrolls its
+  tile into view.
 - A space invitation is a row in Invitations [S4], never a tile. Joining it
   adds its tile.
 
@@ -18886,6 +18922,11 @@ The message items' rows for W14.3's table of gated items (W14.6, CR-W14-20). Rep
 Reaction… act on the selected message, or on the last one when none is selected. Edit Last Message acts on the
 account's last own message that can be edited (D16). All four read the facts of 3.8.5 and [C49] for the shown
 conversation.
+
+The four act on the transcript the person sees: the thread card's while focus is in it, and the conversation's
+otherwise. The Threads tab (3.7.3) hides the conversation's transcript, so there they act on the thread card open
+beside the list, and Edit Last Message edits the account's last own message in that thread. With no thread open
+there, all four are disabled and their keys beep. None acts on a transcript the window does not draw.
 
 - Over a held conversation [S4] (left on this Mac, removed or banned) each is hidden, as the other gated items are,
   because the account's membership is not `join`.

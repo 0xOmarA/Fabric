@@ -63,6 +63,8 @@ extension LedgerPass {
             seen = .viewedInTimeline
         } else if case .unignoreRefetch = origin {
             seen = .missedWhileIgnored
+        } else if try UnignoredSenders.withheld(sender: event.sender, sentAt: event.originTimestamp, in: txn) {
+            seen = .missedWhileIgnored
         } else {
             seen = nil
         }

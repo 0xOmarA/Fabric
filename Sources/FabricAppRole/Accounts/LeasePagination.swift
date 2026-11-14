@@ -52,6 +52,16 @@ package actor LeasePagination: PaginationRequesting {
         return await controller.paginate(demand)
     }
 
+    /// Forgets `gap`'s retry instant in the current lease's controller; with no lease there is none to forget.
+    package func retryNow(_ gap: HistoryGap) async {
+        guard let runtime = await coordinator.runtime(of: device.account),
+            case .current(let controller) = runtime.leaseScoped(PaginationController.self, build: { runtime.paginationController(sender: sender, time: time) })
+        else {
+            return
+        }
+        await controller.retryNow(gap)
+    }
+
     /// Returns once this process owns the account: at once when the coordinator's state is `owning`, otherwise at the
     /// first change to `owning` (the coordinator sets the runtime before it publishes that change). The state, not the
     /// runtime, decides: a runtime whose lease is tearing down is still held by the coordinator until its teardown ends,
@@ -72,7 +82,7 @@ package actor LeasePagination: PaginationRequesting {
     /// What a demand answers while another process owns the account.
     private static func notOwned(_ demand: PaginationDemand) -> PaginationResult {
         switch demand {
-        case .visibleGap(let gap, _), .notificationGapFill(let gap):
+        case .visibleGap(let gap, _), .visibleGapReadingDown(let gap, _), .notificationGapFill(let gap):
             .failing(gap, .ownershipLost)
         case .threadGap(let gap, _):
             .threadFailing(gap, .ownershipLost)

@@ -11,11 +11,15 @@ extension TimelineViewController {
     /// Applies `target` to the table in one update, keeping the reading position and the focused item.
     func apply(_ target: [TimelineItem], context: TimelineRowContext, width: LayoutWidth, model: TimelineModel) {
         let before = captureAnchor(model: model)
+        applyingUpdate = true
         let diff = ListDiffer.diff(from: displayed, to: target)
         let plan = TableUpdatePlan(from: displayed.map(\.id), to: target.map(\.id), diff: diff, replacing: kindChanges(diff.updates, in: target))
         let arrivals = shownReachLiveEnd ? newArrivals(in: target) : []
         let notices = Self.newNotices(from: displayed, to: target)
         shownReachLiveEnd = model.reachesLiveEnd
+        // Until the model shows rows of its window (a thread card shows its root alone while they are read), the view
+        // follows its last row as a new window's does.
+        shownHoldsNewest = model.holdsNewestRows || model.rows.isEmpty
         var nextHeights: [TimelineRowID: CGFloat] = [:]
         nextHeights.reserveCapacity(target.count)
         for item in target {
@@ -74,6 +78,7 @@ extension TimelineViewController {
         if let pendingOriginal {
             seekOriginal(pendingOriginal, asked: .again)
         }
+        applyingUpdate = false
         viewportChanged()
     }
 
@@ -203,6 +208,14 @@ extension TimelineViewController {
         rowHeightsChanged()
     }
 
+    /// Whether an update keeps the viewport at the last row: the viewport's bottom is at it and the shown window holds the
+    /// newest rows (the live end, a thread's newest reply). A window of older history (around a linked message, or a piece of history shorter than the
+    /// viewport) is not followed to its last row: what it gains below the reader, a gap's history included, arrives
+    /// below without moving what they read off screen.
+    var followsLiveEdge: Bool {
+        isPinnedToLiveEdge && shownHoldsNewest
+    }
+
     /// Whether the viewport's bottom is within 2 pt of the last row.
     var isPinnedToLiveEdge: Bool {
         let visible = scrollView.contentView.documentVisibleRect
@@ -246,7 +259,8 @@ extension TimelineViewController {
             // The same timeline shown again after a restyle opens where the user was reading, not at its anchor again.
             keptReading = nil
             return AnchorCapture(
-                edge: kept.pinned ? .pinned : .unpinned, anchors: kept.anchors.map { ReadingAnchor(row: $0.row, offset: $0.offset) }, focusedView: nil)
+                edge: kept.pinned ? .pinned : .unpinned, anchors: kept.anchors.map { ReadingAnchor(row: $0.row, offset: $0.offset, isGap: $0.isGap) },
+                focusedView: nil)
         }
         keptReading = nil
         let visible = scrollView.contentView.documentVisibleRect
@@ -258,16 +272,19 @@ extension TimelineViewController {
                 case .around(let event): .centering(event)
                 }
             } else {
-                isPinnedToLiveEdge ? .pinned : .unpinned
+                followsLiveEdge ? .pinned : .unpinned
             }
         let range = table.rows(in: visible)
         let candidates = (range.lowerBound..<range.upperBound).compactMap { index -> ReadingAnchor? in
             guard displayed.indices.contains(index) else {
                 return nil
             }
-            return ReadingAnchor(row: displayed[index].id, offset: table.rect(ofRow: index).minY - visible.minY)
+            return ReadingAnchor(row: displayed[index].id, offset: table.rect(ofRow: index).minY - visible.minY, isGap: Self.isGap(displayed[index]))
         }
-        let anchors = candidates.filter { $0.offset >= 0 } + candidates.filter { $0.offset < 0 }
+        // A gap row is the last resort: the rows its history brings arrive next to it, so holding it in place would push
+        // the message the reader reads away and keep the gap on screen.
+        let read = candidates.filter { !$0.isGap }
+        let anchors = read.filter { $0.offset >= 0 } + read.filter { $0.offset < 0 } + candidates.filter(\.isGap)
         return AnchorCapture(edge: edge, anchors: anchors, focusedView: focusedView)
     }
 
@@ -285,9 +302,12 @@ extension TimelineViewController {
             guard displayed.indices.contains(index) else {
                 return nil
             }
-            return KeptReading.Anchor(row: displayed[index].id, offset: table.rect(ofRow: index).minY - visible.minY)
+            return KeptReading.Anchor(row: displayed[index].id, offset: table.rect(ofRow: index).minY - visible.minY, isGap: Self.isGap(displayed[index]))
         }
-        keptReading = KeptReading(model: ObjectIdentifier(model), pinned: isPinnedToLiveEdge, anchors: anchors.filter { $0.offset >= 0 } + anchors.filter { $0.offset < 0 })
+        let read = anchors.filter { !$0.isGap }
+        keptReading = KeptReading(
+            model: ObjectIdentifier(model), pinned: followsLiveEdge,
+            anchors: read.filter { $0.offset >= 0 } + read.filter { $0.offset < 0 } + anchors.filter(\.isGap))
     }
 
     /// Scrolls so the first anchor still shown keeps its offset (or stays pinned, or centres a focused event), in the
@@ -313,6 +333,11 @@ extension TimelineViewController {
             }
         }
         repostFocus(previousView: before.focusedView)
+    }
+
+    /// Whether `item` is a gap row.
+    static func isGap(_ item: TimelineItem) -> Bool {
+        if case .gap = item.content { true } else { false }
     }
 
     /// Scrolls the clip view to `y`, clamped to the document.
@@ -425,6 +450,8 @@ nonisolated struct KeptReading {
         let row: TimelineRowID
         /// Its offset.
         let offset: CGFloat
+        /// Whether it is a gap row, which anchors only when no other row is visible.
+        let isGap: Bool
     }
 
     /// The model it was read in.
@@ -441,4 +468,6 @@ nonisolated private struct ReadingAnchor {
     let row: TimelineRowID
     /// Its offset.
     let offset: CGFloat
+    /// Whether it is a gap row, which anchors only when no other row is visible.
+    let isGap: Bool
 }

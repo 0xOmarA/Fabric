@@ -100,8 +100,9 @@ extension MainWindowController {
         case .openLink(let text):
             open(DestinationParser.resolve(text, in: session.surface.key))
         case .goToEarlierConversation:
-            closeDetails()
-            goToEarlierConversation(from: room, in: session)
+            goToEarlierConversation(from: room, mayJoin: false, in: session)
+        case .joinEarlierConversation:
+            goToEarlierConversation(from: room, mayJoin: true, in: session)
         case .removeFromList, .serverAdministration:
             // No plan of the details offers these rows yet (3.13.16, 3.13.17's Remove from List…).
             Log.ui.notice("a details control no row offers was chosen")

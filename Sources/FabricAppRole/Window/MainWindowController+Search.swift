@@ -395,6 +395,7 @@ extension MainWindowController {
         }
         search.presenter.close()
         search.recommit = nil
+        publisher.showsSearchPreview = false
         let origin = search.origin
         search.origin = nil
         defer { refreshNavigation() }
@@ -676,13 +677,16 @@ extension MainWindowController {
 
     /// A result was chosen: its conversation shows beside the results, which is no visit of Back's history, and no
     /// choice of the list pane: its selected row and the selection kept for the next launch stay the conversation's
-    /// search started from until Return makes the result the window's conversation (3.6.5, 3.6.6).
+    /// search started from until Return makes the result the window's conversation (3.6.5, 3.6.6). It is a preview
+    /// until then: nothing another person sees follows from it (`AttentionPublisher.showsSearchPreview`).
     private func openSearchResult(_ destination: Destination) {
         guard let search else {
             return
         }
         search.origin?.navigated = true
         search.previewing = true
+        // A preview until Return or a double click opens it for real: no read receipt, read marker or typing notice.
+        publisher.showsSearchPreview = true
         session?.showsPreview = true
         showSearchResult(destination, beside: true)
         session?.showsPreview = false
