@@ -695,6 +695,7 @@ package final class MainWindowController: NSWindowController {
             session.showNoRoom()
         }
         presentVerifications(of: session)
+        followUndecryptableRemedies(of: session)
         statistics.sessionsShown += 1
         followShownConversation()
         return true
