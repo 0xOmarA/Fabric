@@ -170,9 +170,17 @@ package final class SearchCardPresenter {
         arrange(windowWidth: width)
     }
 
-    /// How the cards share a window `width` wide now: the results alone once the card beside them was closed.
+    /// How the cards share a window `width` wide now: the results alone once the card beside them was closed; the
+    /// chosen conversation in their place while the list pane the person showed leaves too little room for the results
+    /// card and the conversation card at their minimums, since the list pane is never squeezed below its own (3.3.3).
     private func currentArrangement(windowWidth width: CGFloat) -> SearchArrangement {
         let arrangement = SearchLayout.arrangement(windowWidth: width, chosen: chosen)
+        if arrangement == .beside, !split.listItem.isCollapsed {
+            let content = split.splitView.bounds.width - max(split.listItem.viewController.view.frame.width, MainSplitViewController.listMinimum)
+            if content < SearchLayout.minimumWidth + MainSplitViewController.contentMinimum {
+                return besideClosed ? .resultsOnly : .conversationOnly
+            }
+        }
         return besideClosed && arrangement == .beside ? .resultsOnly : arrangement
     }
 

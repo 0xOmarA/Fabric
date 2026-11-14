@@ -213,7 +213,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case selfViewRadius
     /// 2.5: the frame is autosaved (ES 1.8.10); 3.3's `minimumWindowIs760By480`
     case windowDefault
-    /// 2.5: the frame is autosaved (ES 1.8.10); 3.3's `minimumWindowIs760By480`
+    /// 2.5: the space column (64), the rail (72) and the conversation card at its minimum (400): narrower windows show an open right card in the conversation card's place, then collapse the list pane (3.3.3); the height 480
     case windowMinimum
     /// 2.5: below it the shell goes edge to edge (2.9.12) and search results replace the conversation
     case narrowWidth
@@ -247,7 +247,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case railDot
     /// 2.5: the chosen space's ring, its inner edge 2 outside the tile
     case railRing
-    /// 2.5: a drag ending below 200 snaps to 56; from 56, a drag ending above 128 snaps to 200 (3.3.3's `listPaneSnapsToIconOnlyBelow200`)
+    /// 2.5: a drag stops at 200 and 420, in either view (3.3.3's `listPaneStopsAtItsLimits`); 380 is the DMs view's default
     case listWidth
     /// 2.5:
     case listHeader
@@ -510,7 +510,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .focusRadius: [6]
         case .selfViewRadius: [10]
         case .windowDefault: [1280, 800]
-        case .windowMinimum: [760, 480]
+        case .windowMinimum: [536, 480]
         case .narrowWidth: [980]
         case .listCollapseWidth: [1100]
         case .toolbarBand: [40]
@@ -527,7 +527,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .railBadge: [17, 17, 5]
         case .railDot: [10]
         case .railRing: [2]
-        case .listWidth: [260, 200, 420, 56, 380]
+        case .listWidth: [260, 200, 420, 380]
         case .listHeader: [66, 50]
         case .listHeaderButton: [26, 24]
         case .listRowPitch: [28, 24, 32]

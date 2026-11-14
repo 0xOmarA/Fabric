@@ -100,6 +100,71 @@ struct NewConversationComposerTests {
         #expect(scene.sent == 0)
     }
 
+    /// A second press while the conversation is being started is captured, not dropped: the box empties at once, the
+    /// starter is asked once, and once the conversation exists the window can take that send, with its own text and
+    /// chips, to carry into the conversation.
+    @Test func secondPressWhileStartingWaitsForTheConversation() async {
+        // Arrange
+        let gate = ComposerGate()
+        let scene = StarterScene(answer: .started, gate: gate)
+
+        // Act
+        scene.type("one")
+        scene.pressReturn()
+        await gate.untilWaiting(1)
+        scene.type("two")
+        scene.controller.attach([.file(Self.file)])
+        scene.pressReturn()
+        let afterSecond = (text: scene.controller.textView.string, chips: scene.controller.attachments)
+        gate.open()
+        await scene.controller.sendsSettled()
+        let waiting = scene.controller.takeWaitingSends()
+
+        // Assert
+        #expect(afterSecond.text.isEmpty && afterSecond.chips.isEmpty)
+        #expect(scene.starter.messages.map { $0?.content["body"] } == ["one"])
+        #expect(waiting.map(\.document) == [RichDocument(blocks: [.paragraph([.text("two")])])])
+        #expect(waiting.map(\.attachments) == [[.file(Self.file)]])
+        #expect(scene.controller.takeWaitingSends().isEmpty)
+    }
+
+    /// A conversation that could not be started puts back its first message and every press made meanwhile, in order,
+    /// with their chips, and nothing waits any more.
+    @Test func conversationNotStartedPutsBackEveryPressInOrder() async {
+        // Arrange
+        let gate = ComposerGate()
+        let scene = StarterScene(answer: .notStarted("No."), gate: gate)
+
+        // Act
+        scene.type("one")
+        scene.pressReturn()
+        await gate.untilWaiting(1)
+        scene.type("two")
+        scene.controller.attach([.file(Self.file)])
+        scene.pressReturn()
+        gate.open()
+        await scene.controller.sendsSettled()
+
+        // Assert
+        #expect(scene.controller.textView.string == "one\ntwo")
+        #expect(scene.controller.attachments == [.file(Self.file)])
+        #expect(scene.controller.takeWaitingSends().isEmpty)
+    }
+
+    /// The conversation's own composer sends what New Message's composer handed it, in order, each with its own text.
+    @Test func conversationComposerSendsTheWaitingSendsInOrder() async {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let waiting = ["two", "three"].map { QueuedComposerSend(document: RichDocument(blocks: [.paragraph([.text($0)])]), attachments: [], mode: .new) }
+
+        // Act
+        fixture.controller.sendWaiting(waiting)
+        await fixture.controller.sendsSettled()
+
+        // Assert
+        #expect(fixture.sender.sent.map { $0.content["body"] } == ["two", "three"])
+    }
+
     /// A file chip of the scenarios; never opened, since the starter only records it.
     nonisolated private static let file = URL(fileURLWithPath: "/Volumes/Plans/plan.pdf")
 }
@@ -109,20 +174,26 @@ struct NewConversationComposerTests {
 private final class RecordingStarter: ConversationStarting {
     /// The answer.
     let answer: ConversationStart
+    /// Where a start waits before it answers, if anywhere.
+    let gate: ComposerGate?
     /// The messages handed, in order.
     private(set) var messages: [FirstMessage?] = []
     /// The chips handed, in order.
     private(set) var attachments: [[ComposerAttachment]] = []
 
-    /// A starter answering `answer`.
-    init(answer: ConversationStart) {
+    /// A starter answering `answer`, once `gate` opens when there is one.
+    init(answer: ConversationStart, gate: ComposerGate? = nil) {
         self.answer = answer
+        self.gate = gate
     }
 
-    /// Records and answers.
+    /// Records, waits at the gate, and answers.
     func start(with message: FirstMessage?, attachments: [ComposerAttachment]) async -> ConversationStart {
         messages.append(message)
         self.attachments.append(attachments)
+        if let gate {
+            await gate.pass()
+        }
         return answer
     }
 }
@@ -139,10 +210,10 @@ private final class StarterScene {
     /// How often the composer reported a send.
     private(set) var sent = 0
 
-    /// A scene whose starter answers `answer`.
-    init(answer: ConversationStart) {
+    /// A scene whose starter answers `answer`, once `gate` opens when there is one.
+    init(answer: ConversationStart, gate: ComposerGate? = nil) {
         let time = ManualTimeSource()
-        starter = RecordingStarter(answer: answer)
+        starter = RecordingStarter(answer: answer, gate: gate)
         controller = ComposerController(
             configuration: ComposerConfiguration(
                 model: ComposerModel(newConversationOf: ComposerModelFixtures.me), draftKey: nil, drafts: UnsavedDrafts(),
