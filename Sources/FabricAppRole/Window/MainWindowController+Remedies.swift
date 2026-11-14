@@ -7,10 +7,16 @@ internal import AppKit
 /// What the shown account has that could bring the key of a message this Mac cannot decrypt, which the timeline's
 /// unreadable rows name at once (`UndecryptableText`): this Mac's standing and whether the account has key storage, read
 /// from the account's security overview and followed as it changes. A guest has neither remedy.
+///
+/// The overview's reads (the account's keys, key storage, verification flows, devices) are not on the launch's fixed
+/// list of statements before the first frame (ES-B1), so the window follows them only once the launch's first frame is
+/// drawn (`launchFrameDrawn()`), and an account shown later at once; until then an unreadable row names no remedy
+/// (`.unknown`).
 extension MainWindowController {
-    /// Follows `session`'s security overview while it is the shown account's, telling the timeline its remedies.
+    /// Follows `session`'s security overview while it is the shown account's, telling the timeline its remedies; before
+    /// the launch's first frame is drawn it does nothing.
     func followUndecryptableRemedies(of session: AccountSession) {
-        guard self.session === session else {
+        guard launchFrameShown, self.session === session else {
             return
         }
         let security = session.settings.security

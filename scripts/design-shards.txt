@@ -18,7 +18,7 @@ health HealthRenders
 dialogs AuthenticationDialogRenders
 settings SettingsRenders,SettingsReplicaRenders,SettingsSheetRenders
 agentspress AgentsPanePressTests
-sidebar SidebarRenders
+sidebar SidebarRenders,RailPreviewRenders
 transcript TranscriptRenders
 composer ComposerRenders
 security SecuritySettingsRenders

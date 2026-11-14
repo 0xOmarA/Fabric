@@ -7,8 +7,9 @@ internal import FabricTextLayout
 /// toggles the block for that message, and its row is typeset again off the main actor and takes its new height in one
 /// anchored update, so the message read keeps its place and a list pinned to the newest message stays pinned.
 extension TimelineViewController {
-    /// Toggles the block of `sender` (a `DetailsBlockClick`) in the message whose text it was clicked in.
-    @objc func toggleDetails(_ sender: Any?) {
+    /// Toggles the block of `sender` (a `DetailsBlockClick`) in the message whose text it was clicked in. Its name is
+    /// not the View menu's `toggleDetails(_:)`: with that name the timeline took Show Details off the menu router.
+    @objc func toggleDetailsBlock(_ sender: Any?) {
         guard let toggle = sender as? DetailsBlockClick, let model, let width = layoutWidth, case let index = table.row(for: toggle.text),
             displayed.indices.contains(index), case let item = displayed[index], case .item(let identity) = item.id
         else {

@@ -82,7 +82,8 @@ package final class DetailsRequestButtons: NSView {
         var x = trailing
         var frames: [(NSView, CGRect)] = []
         for button in [approve, decline] where !button.isHidden {
-            let size = button.fittingSize
+            // The pill sizes itself by frame, not by constraints, so its `fittingSize` is zero.
+            let size = CGSize(width: button.fittingWidth, height: button.size.height)
             x -= size.width
             frames.append((button, CGRect(x: x, y: 0, width: size.width, height: size.height)))
             x -= 8
