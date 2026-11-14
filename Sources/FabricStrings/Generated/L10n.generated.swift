@@ -1146,6 +1146,24 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// VoiceOver's name for the Mentions view's list.
     case mentionsListLabel
 
+    /// The Mentions list's end line while the server may hold older mentions it has not listed yet (DESIGN.md 3.5.6).
+    case mentionsOlderNotLoaded
+
+    /// The Mentions list's end line while a page of older mentions loads from the server (DESIGN.md 3.5.6).
+    case mentionsOlderLoading
+
+    /// The Mentions list's end line once the server has listed every mention it keeps (DESIGN.md 3.5.6).
+    case mentionsOlderNone
+
+    /// The Mentions list's end line when the server cannot list older mentions (DESIGN.md 3.5.6).
+    case mentionsOlderUnsupported
+
+    /// The Mentions list's end line after older mentions failed to load from the server (DESIGN.md 3.5.6).
+    case mentionsOlderFailed
+
+    /// The button under the Mentions list's end line that asks the server for older mentions again.
+    case mentionsOlderRetry
+
     /// A Mentions row's context line: the conversation's name and the message's time.
     case mentionsContext
 
@@ -5818,6 +5836,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mentionsListLabel:
             L10nTemplate(segments: [
                 .literal("Mentions"),
+            ])
+        case .mentionsOlderNotLoaded:
+            L10nTemplate(segments: [
+                .literal("Older mentions on the server aren't loaded yet."),
+            ])
+        case .mentionsOlderLoading:
+            L10nTemplate(segments: [
+                .literal("Loading older mentions…"),
+            ])
+        case .mentionsOlderNone:
+            L10nTemplate(segments: [
+                .literal("No older mentions."),
+            ])
+        case .mentionsOlderUnsupported:
+            L10nTemplate(segments: [
+                .literal("This server doesn't list older mentions."),
+            ])
+        case .mentionsOlderFailed:
+            L10nTemplate(segments: [
+                .literal("Older mentions couldn't be loaded from the server."),
+            ])
+        case .mentionsOlderRetry:
+            L10nTemplate(segments: [
+                .literal("Try Again"),
             ])
         case .mentionsContext:
             L10nTemplate(segments: [
@@ -13752,6 +13794,54 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mentionsListLabel(resolver: L10nResolver = .main) -> String {
         resolver.render(.mentionsListLabel, arguments: [])
+    }
+
+    /// The Mentions list's end line while the server may hold older mentions it has not listed yet (DESIGN.md 3.5.6).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsOlderNotLoaded(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsOlderNotLoaded, arguments: [])
+    }
+
+    /// The Mentions list's end line while a page of older mentions loads from the server (DESIGN.md 3.5.6).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsOlderLoading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsOlderLoading, arguments: [])
+    }
+
+    /// The Mentions list's end line once the server has listed every mention it keeps (DESIGN.md 3.5.6).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsOlderNone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsOlderNone, arguments: [])
+    }
+
+    /// The Mentions list's end line when the server cannot list older mentions (DESIGN.md 3.5.6).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsOlderUnsupported(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsOlderUnsupported, arguments: [])
+    }
+
+    /// The Mentions list's end line after older mentions failed to load from the server (DESIGN.md 3.5.6).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsOlderFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsOlderFailed, arguments: [])
+    }
+
+    /// The button under the Mentions list's end line that asks the server for older mentions again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsOlderRetry(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsOlderRetry, arguments: [])
     }
 
     /// A Mentions row's context line: the conversation's name and the message's time.

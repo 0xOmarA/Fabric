@@ -61,6 +61,41 @@ struct MentionsViewCapabilityTests {
         }
     }
 
+    /// Bob mentioned Alice before she signed in on this Mac and then wrote 25 more messages, so neither the first sync's
+    /// 20-event window nor this device's notification ledger ever saw the mention: the Mentions list loads it from the
+    /// server's notifications list when its end comes into view, and its end line then says the server holds nothing
+    /// older.
+    @Test(arguments: HomeserverKind.allCases) func aMentionFromBeforeSignInLoadsFromTheServerAtTheListsEnd(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let archive = try await bob.createRoom(named: "Archive", members: [alice])
+            let alicesName = try await scenario.server.displayName(of: alice.userID, as: alice)
+            let old = try await bob.sendMention(of: alice.userID, named: alicesName, saying: "did the old plan land?", to: archive)
+            for number in 1...25 {
+                _ = try await bob.sendText("later message \(number)", to: archive)
+            }
+            let app = try await scenario.launchApp()
+            _ = try await app.signIn(alice)
+            let window = try app.window
+            try await app.settle("the Mentions tab counting the archive") { window.shell.rail.mentionsTile?.markCount == 1 }
+
+            // Act
+            let tile = try #require(window.shell.rail.mentionsTile)
+            let reachedTab = try await Self.click(tile, in: app)
+            try await app.settle("the server's mention listed and the list ended") {
+                window.mentionsList?.displayed.map(\.id) == [old] && window.mentionsList?.older == OlderMentions.none
+            }
+            let line = window.mentionsList?.endLine
+
+            // Assert
+            #expect(reachedTab)
+            #expect(window.mentionsList?.displayed.map(\.id) == [old])
+            #expect(line == "No older mentions.")
+        }
+    }
+
     /// Clicks `view` of the app's window where a mouse at its centre lands (`RailClickCompositionTests.click`'s way): the
     /// window's hit test from its centre must reach it, or for a row's cell the Mentions table at that row (a table takes
     /// the clicks on its rows and finds the row from the point); then a button is pressed as a click presses it, and a

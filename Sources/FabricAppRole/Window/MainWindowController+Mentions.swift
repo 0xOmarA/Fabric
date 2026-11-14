@@ -45,7 +45,7 @@ extension MainWindowController {
             MentionsListModel(
                 own: OwnDevice(user: session.surface.account.userId, device: session.surface.account.deviceId, account: account), rooms: .every,
                 reader: session.surface.readers, feed: session.surface.feed, scheduler: scheduler,
-                formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale)))
+                formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale), older: session.surface.mentions))
         session.sidebar.showReplacement(list)
     }
 
