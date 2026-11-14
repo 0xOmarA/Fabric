@@ -4365,6 +4365,12 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   focus draws a 2 pt `focusRing` ring inset 2 pt with radius 6 around the
   row. Return opens (the thread for a root, Quick Look for media), Space
   opens Quick Look on media, the Menu key and ⇧F10 open the message menu.
+  Only the arrow keys and assistive applications select a message: a click
+  on a message selects and highlights nothing, as in Slack (owner,
+  2026-11-13), and clears a selection the arrows made; scrolling with the
+  pointer and typing that goes on in the message box clear it too. A
+  selection draws its look only while the transcript holds keyboard focus,
+  so no message stays highlighted once focus is elsewhere.
 - Row tints. Each tint fills the full card width behind the row and draws a
   3 pt bar at the card's leading edge, so every tint has a shape as well as a
   colour (Differentiate Without Color):

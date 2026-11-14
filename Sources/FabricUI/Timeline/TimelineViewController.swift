@@ -1004,6 +1004,11 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
         tableView.makeView(withIdentifier: TimelineRowCell.reuseIdentifier, owner: nil) as? TimelineRowCell ?? TimelineRowCell()
     }
 
+    /// A pointer press selects no message (`TimelineSelection`); the arrow keys and assistive applications do.
+    package func tableView(_ tableView: NSTableView, selectionIndexesForProposedSelection proposedSelectionIndexes: IndexSet) -> IndexSet {
+        TimelineSelection.allowed(proposedSelectionIndexes, pointer: table.pointer)
+    }
+
     /// Keyboard focus follows the selected row while the table is first responder.
     package func tableViewSelectionDidChange(_ notification: Notification) {
         let row = table.selectedRow
