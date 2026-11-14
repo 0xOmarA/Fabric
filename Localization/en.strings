@@ -2665,6 +2665,21 @@
 /* Gap row button that loads the missing history. */
 "timelineGapLoad" = "Load missing messages";
 
+/* Transcript line while a linked message (a permalink, a search result, a notification) is being fetched. */
+"timelineJumpLoading" = "Loading the linked message…";
+
+/* Transcript line when the server has no linked message with that ID in the conversation. */
+"timelineJumpNotFound" = "The linked message couldn't be found. It may have been deleted.";
+
+/* Transcript line when the server does not let the account see the linked message. */
+"timelineJumpForbidden" = "You don't have access to the linked message.";
+
+/* Transcript line when fetching the linked message failed (offline, server error, timeout); its button tries again. */
+"timelineJumpFailed" = "The linked message couldn't be loaded.";
+
+/* Button under the linked-message line that asks for the message again. */
+"timelineJumpTryAgain" = "Try Again";
+
 /* Accessibility label of the timeline table. */
 "timelineLabel" = "Messages";
 

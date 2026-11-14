@@ -2508,6 +2508,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Gap row button that loads the missing history.
     case timelineGapLoad
 
+    /// Transcript line while a linked message (a permalink, a search result, a notification) is being fetched.
+    case timelineJumpLoading
+
+    /// Transcript line when the server has no linked message with that ID in the conversation.
+    case timelineJumpNotFound
+
+    /// Transcript line when the server does not let the account see the linked message.
+    case timelineJumpForbidden
+
+    /// Transcript line when fetching the linked message failed (offline, server error, timeout); its button tries again.
+    case timelineJumpFailed
+
+    /// Button under the linked-message line that asks for the message again.
+    case timelineJumpTryAgain
+
     /// Accessibility label of the timeline table.
     case timelineLabel
 
@@ -7837,6 +7852,26 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineGapLoad:
             L10nTemplate(segments: [
                 .literal("Load missing messages"),
+            ])
+        case .timelineJumpLoading:
+            L10nTemplate(segments: [
+                .literal("Loading the linked message…"),
+            ])
+        case .timelineJumpNotFound:
+            L10nTemplate(segments: [
+                .literal("The linked message couldn't be found. It may have been deleted."),
+            ])
+        case .timelineJumpForbidden:
+            L10nTemplate(segments: [
+                .literal("You don't have access to the linked message."),
+            ])
+        case .timelineJumpFailed:
+            L10nTemplate(segments: [
+                .literal("The linked message couldn't be loaded."),
+            ])
+        case .timelineJumpTryAgain:
+            L10nTemplate(segments: [
+                .literal("Try Again"),
             ])
         case .timelineLabel:
             L10nTemplate(segments: [
@@ -17639,6 +17674,46 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineGapLoad(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineGapLoad, arguments: [])
+    }
+
+    /// Transcript line while a linked message (a permalink, a search result, a notification) is being fetched.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineJumpLoading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineJumpLoading, arguments: [])
+    }
+
+    /// Transcript line when the server has no linked message with that ID in the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineJumpNotFound(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineJumpNotFound, arguments: [])
+    }
+
+    /// Transcript line when the server does not let the account see the linked message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineJumpForbidden(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineJumpForbidden, arguments: [])
+    }
+
+    /// Transcript line when fetching the linked message failed (offline, server error, timeout); its button tries again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineJumpFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineJumpFailed, arguments: [])
+    }
+
+    /// Button under the linked-message line that asks for the message again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineJumpTryAgain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineJumpTryAgain, arguments: [])
     }
 
     /// Accessibility label of the timeline table.
