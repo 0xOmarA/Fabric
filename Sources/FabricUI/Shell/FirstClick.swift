@@ -7,11 +7,19 @@ package import AppKit
 // AppKit's buttons already answer true (`NSControl`): the conversation header's tabs and buttons, the list header's
 // Filter and New Message, the thread card's ⋮ and close, the profile panel's back and close and the shared link buttons
 // take the first click as they are, and `FirstClickTests` keeps them so. The views below are plain views, which AppKit
-// answers false for: the list header's scope name, links and pills in message text, the link preview card and the
-// Settings pane list's rows. The sidebar rows, their section headers and the rail's tiles are `SidebarFirstClick.swift`'s.
+// answers false for: the list header's scope name, links and pills in message text and the Settings pane list's rows.
+// The sidebar rows, their section headers and the rail's tiles are `SidebarFirstClick.swift`'s; the link preview card
+// declares its own in its file.
 //
 // A view whose labels or padding would be the hit target is made its own hit target first, as AppKit asks the deepest
 // view under the click.
+//
+// The other way round (the lead's decision of 2026-11-13 21:44): a first click never does something other people see
+// at once. The controls that do so answer false, so that click only brings the window forward: Call on a profile (the
+// details panel's and the details sheet's), Approve and Decline on a request to join, and Join, Join All, Ask to Join
+// and Send Request in the forms. The one exception is the incoming call's Join and Not Now (`CallFlatButton`), which
+// act on the first click, as AppKit's buttons do. `FirstClickInventoryTests` lists every view type that may take the
+// first click, so a new one is a decision, not an accident.
 
 extension ListScopeButton {
     /// The scope name's label is the button's, not a target of its own, so the button takes the click.
@@ -46,5 +54,49 @@ extension SettingsPaneRowView {
     /// The first click chooses the pane.
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         true
+    }
+}
+
+extension DetailsPillButton {
+    /// The pill's symbol and title are the pill's, not targets of their own: the title is a text field, which would take
+    /// the first click whatever the pill answers, and the symbol an image view, which would refuse it.
+    override package func hitTest(_ point: NSPoint) -> NSView? {
+        super.hitTest(point) == nil ? nil : self
+    }
+
+    /// A profile's Call segment starts a call the other person sees ring, and a request's Approve and Decline answer
+    /// the person who asked: their first click only brings the window forward. The sheet's other pills (Favourite,
+    /// Notifications, the profile's Message and ⋮, Revoke, a member's ⋮) take it, as AppKit's buttons do.
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        !FirstClick.lies(self, inside: { $0 is DetailsCallSplitButton || $0 is DetailsRequestButtons })
+    }
+}
+
+extension FormButton {
+    /// The titles of the form buttons that join a room or ask to (the room preview's and the join sheet's footer button,
+    /// the space browser's Join All and its rows', the directory's rows', the request popover's Send Request).
+    package static let refusingFirstClick: Set<String> = [FormsCopy.join, FormsCopy.joinAll, FormsCopy.askToJoin, FormsCopy.sendRequest]
+
+    /// A button that joins a room or asks to does not act on the first click; Ask to Join where it only opens the
+    /// request's popover refuses it too, as the same word never acts on a first click in one place and not in another.
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        !Self.refusingFirstClick.contains(title)
+    }
+}
+
+/// Where a control lies, read from its window down, as a view's `superview` is not safe to read here.
+@MainActor
+enum FirstClick {
+    /// Whether `view` lies inside a view of its window that `holder` picks.
+    static func lies(_ view: NSView, inside holder: (NSView) -> Bool) -> Bool {
+        holders(under: FormKit.window(of: view)?.contentView, holder).contains { view.isDescendant(of: $0) }
+    }
+
+    /// The views under `root` (itself included) that `holder` picks, not looking inside one it picked.
+    private static func holders(under root: NSView?, _ holder: (NSView) -> Bool) -> [NSView] {
+        guard let root else {
+            return []
+        }
+        return holder(root) ? [root] : root.subviews.flatMap { holders(under: $0, holder) }
     }
 }

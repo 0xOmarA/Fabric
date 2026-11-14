@@ -1,9 +1,12 @@
 import AppKit
+import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricSync
 import FabricTextLayout
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Foundation
 import Testing
@@ -12,7 +15,7 @@ import Testing
 /// test finds under a click whether it takes that click (`acceptsFirstMouse(for:)`). In the app's real windows (the main
 /// window's content view is flipped), the view the window's own hit test finds at each control is that control, and it
 /// answers true: the conversation header's tabs and buttons, the list header's scope name, Filter and New Message, a link
-/// in message text (and not the words beside it), the profile panel's back and close, the thread card's ⋮ and close,
+/// in message text (and not the words beside it), the profile panel's back and close, the thread card's ⋮, close and room name,
 /// and the Settings pane list's rows. No mouse-down is sent: a real one starts AppKit's tracking loop. The buttons take
 /// the first click as AppKit's buttons do, so their checks keep them so (and that each is the hit target at its middle);
 /// the scope name, the link and the pane rows fail without their overrides in `FirstClick.swift`.
@@ -146,21 +149,21 @@ struct FirstClickTests {
         #expect(takes == [true, true])
     }
 
-    @Test func theThreadCardsMoreAndCloseTakeTheFirstClick() async throws {
+    @Test func theThreadCardsMoreCloseAndRoomNameTakeTheFirstClick() async throws {
         // Arrange
         let open = try await ThreadCardCompositionTests.launch()
         try await ThreadCardCompositionTests.openFromRepliesBar(open)
         let window = try #require(open.window.window)
         window.layoutIfNeeded()
         let card = try #require(Self.views(of: ThreadCardHeader.self, in: window.contentView).first)
-        let buttons = Self.views(of: KeyStopButton.self, in: card).filter { !$0.isHiddenOrHasHiddenAncestor }
+        let buttons: [(String, NSView)] = [("⋮", card.more), ("close", card.close), ("room name", card.room)]
 
         // Act
-        let answers = buttons.enumerated().map { Self.answer("card button \($0.offset) (\($0.element.toolTip ?? ""))", $0.element) }
+        let answers = buttons.filter { !$0.1.isHiddenOrHasHiddenAncestor }.map { Self.answer($0.0, $0.1) }
         await open.close()
 
         // Assert
-        #expect(answers.count == 2 && answers.filter { !$0.holds }.isEmpty, "\(answers)")
+        #expect(answers.count == 3 && answers.filter { !$0.holds }.isEmpty, "\(answers)")
     }
 
     @Test func theSettingsPaneListsRowsTakeTheFirstClick() async throws {
@@ -184,6 +187,38 @@ struct FirstClickTests {
 
         // Assert
         #expect(answers.count >= 3 && answers.filter { !$0.holds }.isEmpty, "\(answers)")
+    }
+
+    /// The summary of a public room the account is not in, which the room's preview offers Join for.
+    static let summary =
+        #"{"room_id":"!elsewhere:a.example","name":"Elsewhere","num_joined_members":4,"world_readable":false,"guest_can_join":false,"join_rule":"public"}"#
+
+    /// The link to that room.
+    static let elsewhere = "https://matrix.to/#/!elsewhere:a.example?via=b.example"
+
+    @Test func theRoomPreviewsJoinDoesNotTakeTheFirstClickAndItsCloseDoes() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, time: ManualTimeSource(), syncJitter: .none) { scene, account in
+            scene.transport.answer(.get, "/_matrix/client/v1/room_summary/!elsewhere:a.example", status: 200, body: Self.summary)
+            try await scene.recordFacts(versions: ["v1.15"], of: account.key)
+        }
+        await open.waitUntilOwned()
+        let mark = LinkMark(open)
+        open.window.pane.navigate(DestinationParser.resolve(Self.elsewhere, in: open.account.key))
+        await RoomLinksCompositionTests.settle(open, since: mark, expecting: nil) { RoomLinksCompositionTests.preview(in: open)?.actionButton.isHidden == false }
+        let preview = try #require(RoomLinksCompositionTests.preview(in: open))
+        let window = try #require(open.window.form?.window)
+        window.layoutIfNeeded()
+        let close = try #require(Self.views(of: FormButton.self, in: preview.view).first { $0.accessibilityLabel() == FormsCopy.close })
+
+        // Act
+        let join = Self.answer("Join (\(preview.actionButton.title))", preview.actionButton)
+        let closeAnswer = Self.answer("close", close)
+        await open.close()
+
+        // Assert
+        #expect(join.hitIsTheControl && !join.takesFirstClick, "\(join)")
+        #expect(closeAnswer.holds, "\(closeAnswer)")
     }
 }
 
