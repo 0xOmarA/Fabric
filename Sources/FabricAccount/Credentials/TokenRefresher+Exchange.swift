@@ -5,17 +5,9 @@ internal import os
 
 /// One refresh from the fenced read to the commit or the session's end (EI 1.10 steps 1 to 5).
 extension TokenRefresher {
-    /// Runs one refresh for `trigger`, from the fenced read to the commit or the session's end. A pair whose refresh token
-    /// the server refused is never refreshed again: a rejection of its access token ends the session softly, and any
-    /// other trigger answers the refusal again without a request.
+    /// Runs one refresh for `trigger`, from the fenced read to the commit or the session's end.
     func run(_ trigger: RefreshTrigger) async -> RefreshOutcome {
-        if case .refused(let generation, let failure) = refused, generation == known.generation {
-            switch trigger {
-            case .rejected: return await end(.softLoggedOut(.refreshTokenExpired))
-            case .scheduled, .replay: return .retryLater(failure)
-            }
-        }
-        return await plannedRefresh(trigger)
+        await plannedRefresh(trigger)
     }
 
     /// Step 1 and the start of step 2: a fenced read that either finds a newer generation, finds nothing to
@@ -62,11 +54,20 @@ extension TokenRefresher {
     }
 
     /// The server refused `row`'s refresh token (401 or 403) while its access token still works (EI 1.10): that refresh
-    /// token can never succeed, so it is not sent again; the access token is used while it works, and its first
-    /// rejection ends the session softly (`run(_:)`). A network failure or a 5xx is no refusal and keeps its backoff.
-    private func refusedWhileUsable(_ row: CredentialsSnapshot, _ failure: NetworkFailure) -> RefreshOutcome {
-        refused = .refused(row.generation, failure)
-        Log.identity.notice("the server refused the refresh token; the access token is used until it stops working")
+    /// token can never succeed, so it is forgotten in the store, where every later owner, app or agent, reads a pair
+    /// without one and never sends it; the access token is used while it works, and its first rejection ends the session
+    /// as for a pair without a refresh token (softly on `soft_logout`). A network failure or a 5xx is no refusal and
+    /// keeps its backoff.
+    private func refusedWhileUsable(_ row: CredentialsSnapshot, _ failure: NetworkFailure) async -> RefreshOutcome {
+        do {
+            _ = try await writer.write(.job(Self.jobName, TraceID.random()), context: Self.commitContext(time)) { txn throws(StoreFailure) in
+                try CredentialsRecord.forgetRefreshToken(in: &txn)
+            }
+        } catch {
+            Log.identity.error("the refused refresh token could not be forgotten in the store: \(cases: error)")
+        }
+        record(known.withoutRefreshToken())
+        Log.identity.notice("the server refused the refresh token; it is forgotten and the access token is used until it stops working")
         return .retryLater(failure)
     }
 
@@ -110,7 +111,7 @@ extension TokenRefresher {
                 return .retryLater(failure)
             case .softEnd:
                 guard case .rejected = trigger else {
-                    return refusedWhileUsable(row, failure)
+                    return await refusedWhileUsable(row, failure)
                 }
                 return await end(.softLoggedOut(.refreshTokenExpired))
             case .confirm where softSignal == .seen(row.generation):
@@ -191,7 +192,7 @@ extension TokenRefresher {
                 GetTokenOwner(), scope: .provisional(ProvisionalCredential(homeserver: homeserver, token: row.access)),
                 options: ReadOptions(base: SendOptions(priority: .userInitiated, trace: .random())))
             estimate.observe(received.serverDate)
-            return refusedWhileUsable(row, failure)
+            return await refusedWhileUsable(row, failure)
         } catch {
             switch error {
             case .rejected(.unknownToken(.soft), _), .authentication(.tokenRejected(_, .soft)):

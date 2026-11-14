@@ -32,6 +32,11 @@ struct KnownCredentials: Sendable {
         self.schedule = schedule
     }
 
+    /// The same cache after the refused refresh token was forgotten (`CredentialsRecord.forgetRefreshToken`).
+    func withoutRefreshToken() -> KnownCredentials {
+        KnownCredentials(generation: generation, refresh: .notRefreshable, refreshState: .idle, schedule: schedule)
+    }
+
     /// The same cache with `refresh_state = inFlight` committed.
     func markedInFlight() -> KnownCredentials {
         KnownCredentials(generation: generation, refresh: refresh, refreshState: .inFlight, schedule: schedule)
@@ -105,12 +110,4 @@ enum ReactiveRefresh: Sendable, Equatable {
     case none
     /// This generation was committed because a request with the one before it was refused.
     case committed(CredentialGeneration)
-}
-
-/// Whether the server refused the stored pair's refresh token while its access token still worked.
-enum RefusedRefresh: Sendable {
-    /// No refusal is known.
-    case none
-    /// The refresh token of this generation was refused with `failure` (401 or 403); it is never sent again.
-    case refused(CredentialGeneration, NetworkFailure)
 }

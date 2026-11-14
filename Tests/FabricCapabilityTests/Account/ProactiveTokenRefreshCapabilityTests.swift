@@ -189,8 +189,111 @@ struct ProactiveTokenRefreshCapabilityTests {
                 return
             }
             #expect(usable.stage == .active)
-            #expect(ended.stage == .softLoggedOut(.refreshTokenExpired))
+            #expect(Self.softLoggedOut(ended.stage), "\(ended.stage)")
         }
+    }
+
+    /// The app sees its refresh refused (401 with `soft_logout`, or 403), quits, and the agent takes the account over:
+    /// the agent reads the stored pair, which no longer holds a refresh token, so it sends no refresh request either;
+    /// it goes on with the access token, and once the listener expired it the session ends softly.
+    @Test(arguments: RefreshRefusal.allCases)
+    func aRefreshTokenTheAppSawRefusedIsNeverSentByTheAgent(_ refusal: RefreshRefusal) async throws {
+        try await CapabilityScenario.run(configuration: Self.configuration) { scenario in
+            // Arrange
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let (app, agent) = try await scenario.launchAppWithAgent()
+            let listener = app.listener
+            try await listener.setServerTime(age: .asServed, date: .fromVirtualClock)
+            _ = try await listener.addRule(
+                ProxyMatch(method: .post, path: "^/_matrix/client/v3/login$"), .rewrite([.set(path: "expires_in_ms", value: Self.statedLifetime)]))
+            _ = try await listener.addRule(.exactPath(Self.refreshPath), .replace(refusal.answer, forward: .never))
+            let signInStarted = app.time.continuous.now.offset
+            let session = try await app.signIn(alice)
+            let key = session.surface.account.key
+            let registry = try #require(app.composition.process?.environment.registry)
+            let login = try #require(try await listener.log().compactMap(\.accessToken).first)
+            let loginExpires = signInStarted + Self.lifetime
+            try await listener.expireAccessToken(login, after: loginExpires - app.time.continuous.now.offset, logout: .soft)
+            let mark = try await listener.logMark()
+            _ = try await Self.advanceUntilRefreshAnswered(scenario.server, listener, clock: app.time, since: mark, before: loginExpires)
+            let refusedRefreshes = try await listener.finishedLog(since: mark, where: { $0.path == Self.refreshPath }).count
+
+            // Act
+            let quitMark = try await listener.logMark()
+            try await app.quit()
+            let alone = try await agent.alone(after: app)
+            try await scenario.server.timeline.advance(by: max(.zero, loginExpires + Self.afterExpiry - agent.time.continuous.now.offset))
+            try await alone.settle("the agent at rest after the expiry") { true }
+            let agentEntries = try await listener.finishedLog(since: quitMark, where: { $0.path == Self.refreshPath || $0.accessToken != nil })
+            let row = try await registry.account(key)
+
+            // Assert
+            #expect(refusedRefreshes == 1)
+            #expect(agentEntries.contains { $0.accessToken == login }, "the agent never used the access token")
+            #expect(agentEntries.filter { $0.path == Self.refreshPath }.count == 0)
+            guard case .found(let ended) = row else {
+                Issue.record("the account is no longer registered")
+                return
+            }
+            #expect(Self.softLoggedOut(ended.stage), "\(ended.stage)")
+        }
+    }
+
+    /// A server that refuses every fresh token while the `Date` is absent: the login's token expires at once, and the
+    /// refresh answers a pair the server never issued, so the server refuses the new token too. At the first refused
+    /// request the app refreshes once, resends once with the new token, and when that is refused the session ends softly
+    /// and the window says so ("Your session ended"). No further refresh comes, and no sync goes out in the 20 s after.
+    @Test func aServerThatRefusesEveryFreshTokenEndsTheSessionSoftlyAndSaysSo() async throws {
+        try await CapabilityScenario.run(configuration: Self.configuration) { scenario in
+            // Arrange
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let app = try await scenario.launchApp()
+            let listener = app.listener
+            try await listener.setProfiles([.noDate])
+            _ = try await listener.addRule(
+                ProxyMatch(method: .post, path: "^/_matrix/client/v3/login$"), .rewrite([.set(path: "expires_in_ms", value: Self.statedLifetime)]))
+            let session = try await app.signIn(alice)
+            let key = session.surface.account.key
+            let registry = try #require(app.composition.process?.environment.registry)
+            let login = try #require(try await listener.log().compactMap(\.accessToken).first)
+            let unknownPair: JSONValue = ["access_token": "never-issued", "refresh_token": "never-issued-either", "expires_in_ms": 40_000]
+            _ = try await listener.addRule(.exactPath(Self.refreshPath), .replace(ReplacementResponse(status: 200, body: .json(unknownPair)), forward: .never))
+            let mark = try await listener.logMark()
+            try await listener.expireAccessToken(login, logout: .soft)
+
+            // Act
+            var firstRefusal: Int?
+            for _ in 0..<8 where firstRefusal == nil {
+                try await scenario.server.timeline.advance(by: .seconds(5))
+                firstRefusal = try await listener.log(since: mark).first { $0.status == 401 }?.index
+            }
+            let refused = try #require(firstRefusal, "no request was refused within 40 s")
+            try await scenario.server.timeline.advance(by: .seconds(5))
+            let quiet = try await listener.logMark()
+            try await scenario.server.timeline.advance(by: .seconds(20))
+            let refreshes = try await listener.finishedLog(since: refused, where: { $0.path == Self.refreshPath })
+            let syncs = try await listener.log(since: quiet).filter { $0.path.hasSuffix("/sync") }.count
+            let row = try await registry.account(key)
+            let banner = String(describing: app.composition.window?.session?.health.selection)
+
+            // Assert
+            #expect(refreshes.map(\.status) == [200])
+            #expect(syncs == 0)
+            guard case .found(let account) = row else {
+                Issue.record("the account is no longer registered")
+                return
+            }
+            #expect(Self.softLoggedOut(account.stage), "\(account.stage)")
+            #expect(banner.contains("softLoggedOut") || banner.contains("sessionEnded"), "the window shows \(banner)")
+        }
+    }
+
+    /// Whether `stage` is soft logged out, for any cause.
+    static func softLoggedOut(_ stage: AccountStage) -> Bool {
+        if case .softLoggedOut = stage {
+            return true
+        }
+        return false
     }
 
     /// Moves the time line a second at a time until the listener has answered a `POST /refresh` after `mark`, or until one

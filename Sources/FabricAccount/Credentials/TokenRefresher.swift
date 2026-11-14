@@ -64,10 +64,6 @@ package actor TokenRefresher {
     /// The generation the last refusal led to (`refresh(after:reported:)`): a refusal of that one too, before its
     /// lifetime ended, ends the session softly instead of refreshing again.
     var reactive = ReactiveRefresh.none
-    /// The pair whose refresh token the server refused (401 or 403) while its access token still worked: that refresh
-    /// token is never sent again, the access token is used while it works, and its first rejection ends the session
-    /// softly (`run(_:)`).
-    var refused = RefusedRefresh.none
     /// Schedule changes, for the proactive timer.
     private let scheduleUpdates = Broadcast<TokenSchedule>()
 
@@ -187,12 +183,16 @@ package actor TokenRefresher {
     }
 
     /// Where the stored token stands on the account's clock (the server's `Date`, or the Mac's standing in while the
-    /// server tells none). A scheduled pair while that clock tells no time yet is due, so it is refreshed once at the
+    /// server tells none). A pair without a refresh token, of a session the server ended or of a lease that closed, is
+    /// never due, so the timer never asks for a refresh that cannot happen. A scheduled pair while that clock tells no time yet is due, so it is refreshed once at the
     /// first quiet moment rather than at its first rejection: the first segment's answer sets the clock before the timer
     /// may act on that, so only a process whose clock can tell no time at all (one built without a Mac clock) gets there
     /// (EI 1.10).
     package func phase() -> TokenPhase {
-        if case .refused(let generation, _) = refused, generation == known.generation {
+        guard case .refreshable = known.refresh, case .open = standing else {
+            return .unscheduled
+        }
+        if case .closed = activity {
             return .unscheduled
         }
         guard case .scheduled(let schedule) = known.schedule else {

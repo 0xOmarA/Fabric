@@ -164,8 +164,11 @@ package actor ProactiveRefreshTimer {
     /// Refreshes and, on a transient failure, pauses under the central retry policy.
     private func refreshNow() async {
         switch await target.refreshIfDue() {
-        case .notDue, .attempted(.refreshed), .attempted(.ended), .attempted(.ownershipLost):
+        case .notDue, .attempted(.refreshed):
             inputs.pause = .none
+        case .attempted(.ended), .attempted(.ownershipLost):
+            inputs.pause = .untilNextMoment
+            Log.identity.notice("proactive refresh: the session ended or the lease closed; the timer waits")
         case .attempted(.retryLater(let failure)):
             let attempt: RetryAttempt =
                 switch inputs.pause {
