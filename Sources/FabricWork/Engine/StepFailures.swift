@@ -19,17 +19,22 @@ extension StepRunner {
         then action: RetryAction
     ) async throws(StoreFailure) -> StepCompletion {
         let failureClass: FailureClass
+        let notSent: Bool
         switch failure {
         case .rejected(let code):
             return try await interpret(code, plan: plan)
         case .needsUser(let reason):
             return try await settle(plan, .park(reason))
-        case .classified(.permanent):
+        case .classified(.permanent), .notSent(.permanent):
             return try await interpretWithoutCode(plan: plan)
-        case .classified(.needsUser):
+        case .classified(.needsUser), .notSent(.needsUser):
             return try await settle(plan, .park(.accountRestricted))
         case .classified(let other):
             failureClass = other
+            notSent = false
+        case .notSent(let other):
+            failureClass = other
+            notSent = true
         }
         let header = plan.header
         let attempt = try Self.attempt(after: header.attempts)
@@ -47,17 +52,20 @@ extension StepRunner {
                 default: attempt
                 }
             return try await recordAttempt(
-                plan, count: counted, failure: failureClass, resumeAt: resumeStep, then: .retry(after: delay, then: action))
+                plan, count: counted, failure: failureClass, notSent: notSent, resumeAt: resumeStep, then: .retry(after: delay, then: action))
         case .verifyThenRetry(let delay):
             return try await recordAttempt(
-                plan, count: attempt, failure: failureClass, resumeAt: header.step,
+                plan, count: attempt, failure: failureClass, notSent: notSent, resumeAt: header.step,
                 then: .retry(after: delay, then: .verifyStep))
         case .waitForConnectivity:
+            let backoff = RetryPolicy.backoff(
+                profile: plan.kind.behaviour.profile, attempt: plan.localAttempt, jitter: jitter.next())
             return try await recordAttempt(
-                plan, count: nil, failure: failureClass, resumeAt: resumeStep, then: .waitForPath(then: action))
+                plan, count: nil, failure: failureClass, notSent: notSent, resumeAt: resumeStep,
+                then: .waitForConnectivity(backoff: backoff, then: action))
         case .waitForCredentials:
             return try await recordAttempt(
-                plan, count: nil, failure: failureClass, resumeAt: resumeStep,
+                plan, count: nil, failure: failureClass, notSent: notSent, resumeAt: resumeStep,
                 then: .waitForCredentials(after: epoch, then: action))
         case .park(let cause):
             return try await settle(plan, .park(Self.reason(for: cause)))
@@ -130,13 +138,13 @@ extension StepRunner {
     /// leaves the attempt count as it is (backbone 4.6: no counting while the path is unsatisfied, for a
     /// credential wait, or for a rate limit).
     private func recordAttempt(
-        _ plan: StepPlan, count: RetryAttempt?, failure: FailureClass, resumeAt step: String,
+        _ plan: StepPlan, count: RetryAttempt?, failure: FailureClass, notSent: Bool, resumeAt step: String,
         then completion: StepCompletion
     ) async throws(StoreFailure) -> StepCompletion {
         let header = plan.header
         let attempts = count.map { Int64($0.ordinal) } ?? header.attempts
         let written = try await writeGuarded(plan) { loaded, txn throws(StoreFailure) in
-            try IntentWrites.recordAttempt(loaded.header, attempts: attempts, failure: failure, resumeAt: step, in: &txn)
+            try IntentWrites.recordAttempt(loaded.header, attempts: attempts, failure: failure, notSent: notSent, resumeAt: step, in: &txn)
             return AppliedTransition.entered(step: step)
         }
         return written.completion(whenApplied: completion)

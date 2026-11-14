@@ -6,7 +6,8 @@ package import FabricStore
 ///
 /// The dividing line is persisted, never in memory (attack R2-INTEGRITY-09): a cancel or edit applies in place
 /// only while the kind's `editability` at the intent's current step is `.inPlace`, that is while no committed
-/// bytes of a request exist. Once bytes are frozen the operation reports `bytesFrozen` and the kind decides the
+/// bytes of a request exist; a cancel also applies while the frozen bytes provably never left this Mac
+/// (`IntentTransmission`). Once bytes are frozen otherwise the operation reports `bytesFrozen` and the kind decides the
 /// compensating action (an `m.replace`, a redaction with consent). Every operation runs inside a fenced
 /// transaction, so it is serialised with the engine's own steps: an edit that commits first is what a freezing
 /// step reads, and a freeze that commits first turns the edit into `bytesFrozen`. Command handlers call these
@@ -20,8 +21,9 @@ package struct IntentControl: Sendable {
         self.kinds = kinds
     }
 
-    /// Cancels an intent that has no frozen bytes (a failed intent is always dismissed); its `mustSucceedFirst`
-    /// dependents park with `dependencyFailed`.
+    /// Cancels an intent that has no frozen bytes, or whose frozen bytes never left this Mac (every attempt ended
+    /// before a byte of its request was written, `IntentTransmission`); a failed intent is always dismissed. Its
+    /// `mustSucceedFirst` dependents park with `dependencyFailed`.
     package func cancel(_ id: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) -> CancelOutcome {
         guard case .found(let header) = try IntentRecords.header(of: id, in: txn) else {
             return .noRow
@@ -35,8 +37,13 @@ package struct IntentControl: Sendable {
         case .awaitingObservation:
             return .bytesFrozen
         case .pending, .parked:
-            guard case .inPlace = registered.behaviour.editability(atStep: header.step) else {
-                return .bytesFrozen
+            if case .inPlace = registered.behaviour.editability(atStep: header.step) {
+                break
+            }
+            switch try IntentTransmission.state(of: id, in: txn) {
+            case .clear: break
+            case .armed: return .attemptInFlight
+            case nil: return .bytesFrozen
             }
         case .failed:
             break
@@ -201,6 +208,9 @@ package enum CancelOutcome: Sendable, Equatable {
     case cancelled
     /// Committed bytes exist and count as possibly delivered; the kind decides the compensating action.
     case bytesFrozen
+    /// Committed bytes exist and nothing of them has left this Mac, but a request of them is starting or on the wire
+    /// now (`IntentTransmission.State.armed`): asked again once that request ended, a cancel may remove the intent.
+    case attemptInFlight
     /// The intent already succeeded or was cancelled.
     case alreadySettled
     /// The row belongs to a newer build's kind, step or version; this build does not touch it.

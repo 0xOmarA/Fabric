@@ -76,7 +76,7 @@ extension RequestCoordinator: RequestSender {
     }
 
     /// One attempt up to a success answer: admission, credentials (with the recovery of rejected tokens),
-    /// the exchange, classification and recording.
+    /// the exchange (which passes the task's `RequestStartGate`), classification and recording.
     func perform(_ request: PreparedRequest, attempt: Int) async throws(NetworkFailure) -> SuccessAnswer {
         let origin = try await origin(of: request.scope)
         var credentialAttempt = CredentialAttempt.first
