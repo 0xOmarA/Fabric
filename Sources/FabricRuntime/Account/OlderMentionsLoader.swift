@@ -1,6 +1,7 @@
 package import FabricAPI
 package import FabricCore
 internal import FabricNotify
+internal import FabricProtocol
 package import FabricStore
 package import FabricSync
 
@@ -67,8 +68,14 @@ package struct OlderMentionsLoader: Sendable {
                 for (room, notifications) in rooms.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
                     let sorted = ReceivedRoomEvents(notifications.map(\.event), room: room, wireOrder: .newestFirst, arrival: .fetchedById)
                     try settlement.storeUnplaced(sorted, members: [], in: &txn)
-                    for event in sorted.ids {
-                        if case .recorded = try ServerHighlights.record(event, room: room, in: &txn) {
+                    for envelope in sorted.envelopes {
+                        let root: EventId? =
+                            if case .present(let relatesTo) = RelatesTo.read(from: envelope.content), case .thread(let target, _)? = relatesTo.relation {
+                                target
+                            } else {
+                                nil
+                            }
+                        if case .recorded = try ServerHighlights.record(envelope.eventId, room: room, threadRoot: root, in: &txn) {
                             added += 1
                         }
                     }

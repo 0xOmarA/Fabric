@@ -17,8 +17,11 @@ package import FabricStore
 /// }
 /// ```
 package enum ServerHighlights {
-    /// Records `event` of `room` as a highlight the server reported, unless the history has it already.
-    package static func record(_ event: EventId, room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) -> ServerHighlightRecording {
+    /// Records `event` of `room` as a highlight the server reported, in the thread of `threadRoot` when its cleartext
+    /// `m.relates_to` names one, unless the history has it already.
+    package static func record(_ event: EventId, room: RoomId, threadRoot: EventId?, in txn: inout WriteTransaction) throws(StoreFailure)
+        -> ServerHighlightRecording
+    {
         guard case .interned(let roomNid) = try txn.lookup(room), !(try txn.query(ListedRoomQuery.byRoom, roomNid.value)).isEmpty else {
             return .roomNotListed
         }
@@ -28,7 +31,7 @@ package enum ServerHighlights {
         guard try txn.query(HistoryEventQuery.byEvent, event.rawValue).isEmpty else {
             return .alreadyRecorded
         }
-        try txn.execute(ServerHighlightWrite.insert, Parameters(roomNid, reference.nid), effect: CandidateStore.effect(room))
+        try txn.execute(ServerHighlightWrite.insert, Parameters(roomNid, reference.nid, threadRoot?.rawValue), effect: CandidateStore.effect(room))
         return .recorded
     }
 }
@@ -82,23 +85,21 @@ enum ServerHighlightWrite: StoreStatement {
     /// Inserts the record, leaving a record of the event alone.
     case insert
 
-    /// Room and event.
-    typealias Bindings = Parameters<RoomNid, EventNid>
+    /// Room, event, and the thread root's ID for a thread reply.
+    typealias Bindings = Parameters<RoomNid, EventNid, String?>
 
     /// The SQL; the ID and time are the stored event's (`event` and `event_ref` by primary key), as the ledger's own records
-    /// copy them, and its thread is the root its own `m.thread` relation names (`event_relation` by primary key): a reply
-    /// whose root the store lacks is still a thread reply, which `event_thread` holds as waiting until the root arrives.
+    /// copy them. The thread root comes from the event's cleartext `m.relates_to`, read by the caller: the relations index
+    /// runs at the end of the commit, after this insert, and a reply whose root the store lacks is still a thread reply.
     var sql: StaticString {
         """
         INSERT INTO notify_history (room_nid, event_id, thread_kind, thread_root_id, kind, origin_ts)
-        SELECT ?1, r.event_id, CASE WHEN o.event_id IS NULL THEN 1 ELSE 2 END, o.event_id, 1, e.origin_ts
+        SELECT ?1, r.event_id, CASE WHEN ?3 IS NULL THEN 1 ELSE 2 END, ?3, 1, e.origin_ts
         FROM event AS e JOIN event_ref AS r ON r.event_nid = e.event_nid
-        LEFT JOIN event_relation AS t ON t.relating_nid = e.event_nid AND t.rel_type = 3
-        LEFT JOIN event_ref AS o ON o.event_nid = t.target_nid
         WHERE e.event_nid = ?2
         ON CONFLICT (event_id) DO NOTHING
         """
     }
-    /// `notify`, reading DC's `event`, `event_ref` and `event_relation`.
+    /// `notify`, reading DC's `event` and `event_ref`.
     var module: SchemaModuleID { .notify }
 }
