@@ -1,5 +1,6 @@
 package import FabricAPI
 package import FabricCore
+package import FabricJSON
 internal import FabricE2EE
 package import FabricStore
 
@@ -132,21 +133,40 @@ package enum MutualLocalCoverage: Sendable, Hashable {
 package enum MutualRoomsRead: Sendable, Equatable {
     /// A page of the server's list.
     case page(MutualRoomsPage)
-    /// The server does not serve the list: it advertises no v1.19, so nothing was sent.
+    /// The server does not say it serves the list (`MutualRoomsRoute`), so nothing was sent.
     case notServed
+}
+
+/// Whether a server says it serves `GET /_matrix/client/v1/mutual_rooms` (`GetMutualRooms`), by version or by flag
+/// (FEATURES FOLLOW THE SERVER, owner decision 15): it advertises v1.19, where the endpoint was added, or lists
+/// `uk.half-shot.msc2666.query_mutual_rooms.stable` as true in `unstable_features`, MSC2666's flag for "the stable path is
+/// served" (Synapse lists it without advertising v1.19). MSC2666's other flag, `uk.half-shot.msc2666.query_mutual_rooms`,
+/// names an unstable path Fabric does not send, so it alone reads as not served.
+package enum MutualRoomsRoute: Sendable, Hashable {
+    /// The stable endpoint is served.
+    case served
+    /// Nothing says it is: no request is sent.
+    case notServed
+
+    /// The first specification version whose servers serve `GET /mutual_rooms` (`mutual_rooms.md`, added in v1.19).
+    package static let stableVersion = MatrixVersion(major: 1, minor: 19)
+    /// MSC2666's `unstable_features` flag for the stable path.
+    package static let stableFlag: JSONKey = "uk.half-shot.msc2666.query_mutual_rooms.stable"
+
+    /// The route of a server advertising `versions`.
+    package init(_ versions: SupportedVersions) {
+        self = versions.advertises(atLeast: Self.stableVersion) || versions.unstableFeatures?.entries[Self.stableFlag] == true ? .served : .notServed
+    }
 }
 
 /// The server's list, as one page.
 extension DirectoryReader {
-    /// The first specification version whose servers serve `GET /mutual_rooms` (`mutual_rooms.md`, added in v1.19).
-    package static let mutualRoomsVersion = MatrixVersion(major: 1, minor: 19)
-
-    /// A page of the rooms the user shares with `other`, after the page that ended at `from`, from a server that
-    /// advertises v1.19 or later; a server advertising less is sent nothing (FEATURES FOLLOW THE SERVER, owner
-    /// decision 15) and reads as not serving the list. A refusal (`M_UNRECOGNIZED` or a 404 from a server that
-    /// advertised the version, an expired `from`) is thrown, so the profile says the server did not list them.
+    /// A page of the rooms the user shares with `other`, after the page that ended at `from`, from a server that says it
+    /// serves the list (`MutualRoomsRoute`); any other server is sent nothing and reads as not serving the list. A refusal
+    /// (`M_UNRECOGNIZED` or a 404 from a server that said it serves it, an expired `from`) is thrown, so the profile says the
+    /// server did not list them.
     package func mutualRooms(with other: UserId, from: String? = nil, trace: TraceID = .random()) async throws(NetworkFailure) -> MutualRoomsRead {
-        guard try await supportedVersions(trace: trace).advertises(atLeast: Self.mutualRoomsVersion) else {
+        guard case .served = MutualRoomsRoute(try await supportedVersions(trace: trace)) else {
             return .notServed
         }
         let response = try await sender.read(
