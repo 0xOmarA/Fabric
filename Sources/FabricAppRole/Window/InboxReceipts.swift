@@ -28,15 +28,16 @@ nonisolated package struct InboxReceipts: ReceiptSink {
         self.conversations = conversations
     }
 
-    /// The type of a receipt in `room` of `account`: private where the conversation's Send Read Receipts is off, public
-    /// where it is on, and the account's choice (`accountKind`) where it was never turned.
+    /// The type of a receipt in `room` of `account` by `ReceiptKindRule`: private where the conversation's Send Read
+    /// Receipts is off, public where it is on, and the account's choice (`accountKind`, nil when unread) where it was
+    /// never turned, private when that choice could not be read.
     package static func receiptKind(
-        in room: RoomId, of account: AccountKey, conversations: ConversationPreferences, accountKind: () async -> OwnReceiptKind
+        in room: RoomId, of account: AccountKey, conversations: ConversationPreferences, accountKind: () async -> OwnReceiptKind?
     ) async -> OwnReceiptKind {
         switch conversations.value(.readReceipts, of: room, account: account) {
-        case false?: .readPrivate
-        case true?: .read
-        case nil: await accountKind()
+        case false?: ReceiptKindRule.kind(conversation: .off, account: nil)
+        case true?: ReceiptKindRule.kind(conversation: .on, account: nil)
+        case nil: ReceiptKindRule.kind(conversation: .untouched, account: await accountKind())
         }
     }
 
