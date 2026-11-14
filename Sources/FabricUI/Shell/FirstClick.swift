@@ -36,13 +36,6 @@ extension MessageTextView {
     }
 }
 
-extension LinkPreviewCardView {
-    /// The first click on the card opens its link (the card is already its own hit target, Hide Preview apart).
-    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        true
-    }
-}
-
 extension SettingsPaneRowView {
     /// A pane row's labels, symbol and badge are the row's, not targets of their own: the row takes the click, which
     /// reaches the pane list through the responder chain and selects the row, as a click on its padding does.
