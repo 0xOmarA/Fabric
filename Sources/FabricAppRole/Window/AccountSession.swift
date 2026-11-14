@@ -4,6 +4,7 @@ package import FabricPresentation
 package import FabricRuntime
 internal import FabricStore
 internal import FabricSync
+internal import FabricWork
 package import FabricSearch
 package import FabricAccount
 package import FabricPlatform
@@ -152,6 +153,9 @@ package final class AccountSession {
     package private(set) var standing: RoomStandingModel?
     /// The request popover the standing bar's Ask Again opened last (tests and diagnostics).
     package private(set) var askAgainShown: AskToJoinPopoverController?
+    /// The rooms whose Accept still runs, so a bar built for one again (the conversation shown again before its join
+    /// ended) says "Joining…" too.
+    private var acceptsRunning: Set<RoomId> = []
     /// Shows Ask Again's request popover under its button: a transient popover, as a directory row's ([C66]); a test
     /// replaces it so no popover window opens.
     package var showAsk: (AskToJoinPopoverController, NSView) -> Void = { content, anchor in FormPopovers.show(content, from: anchor) }
@@ -757,7 +761,11 @@ package final class AccountSession {
         shown = .room(room, model, composer)
         services.timeline.show(model, history: surface.pagination)
         let pane = services.pane
-        pane.showRoom(composer: composer, bar: standingBar(for: room))
+        let bar = standingBar(for: room)
+        if acceptsRunning.contains(room) {
+            bar.showAccepting()
+        }
+        pane.showRoom(composer: composer, bar: bar)
         shownTyping = ShownTyping(room: room, surface: surface, strip: pane.composerSurface, announcer: services.typing) { [weak self, weak pane, weak composer] in
             guard let self, let pane, let composer else {
                 return false
@@ -821,9 +829,11 @@ package final class AccountSession {
         return (model, composer)
     }
 
-    /// The standing bar of `room`: Accept and Decline through the account's commands. A decline is followed to the
-    /// server's answer; one the server refused (the server notices room, `server_notices.md`) leaves the invite as it was
-    /// and a sheet says why. Ask Again opens the request popover ([C66]) under its button, and Send Request knocks
+    /// The standing bar of `room`: Accept and Decline through the account's commands. An accept is followed to its end
+    /// (`JoinWatch`), the bar saying "Joining…" meanwhile; a join the server refused shows its reason in the bar (the
+    /// standing's `acceptRefused`), and a join that could not be recorded is said, as Decline's is. A decline is followed
+    /// to the server's answer; one the server refused (the server notices room, `server_notices.md`) leaves the invite as
+    /// it was and a sheet says why. Ask Again opens the request popover ([C66]) under its button, and Send Request knocks
     /// through the refuser's server with the typed message.
     private func standingBar(for room: RoomId) -> RoomStandingBar {
         let actions = actions
@@ -831,15 +841,22 @@ package final class AccountSession {
         let ui = ui
         let pane = services.pane
         let inform: @MainActor (String) -> Void = { [weak ui, weak pane] message in ui?.inform(message, on: pane?.hostWindow) }
+        let watch = JoinWatch(readers: surface.readers, feed: surface.feed, own: surface.account.userId, access: capabilities.current.tokenAccess)
         return RoomStandingBar(
             actions: RoomStandingActions(
-                accept: {
-                    tasks.spawn {
-                        do {
-                            try await actions.accept(room)
-                        } catch {
-                            Log.ui.error("an invite's acceptance could not be recorded: \(cases: error)")
+                accept: { [weak self] ended in
+                    self?.acceptsRunning.insert(room)
+                    let finish: @MainActor () -> Void = { [weak self] in
+                        self?.acceptsRunning.remove(room)
+                        ended()
+                        if self?.shownRoom == room {
+                            self?.services.pane.standingBar?.endAccepting()
                         }
+                    }
+                    tasks.spawn {
+                        await InviteAcceptance.run(
+                            submit: { () throws(CommandSubmitFailure) in try await actions.accept(room) },
+                            follow: { intent in await watch.end(of: intent, in: room, known: .otherOrUnknown) }, inform: inform, ended: finish)
                     }
                 },
                 decline: {
@@ -877,17 +894,22 @@ package final class AccountSession {
                     self.showAsk(popover, anchor)
                 },
                 goToNewRoom: { [weak self] in
-                    self?.goToSuccessor(of: room, inform: inform)
+                    self?.goToSuccessor(of: room, mayJoin: false, inform: inform)
+                },
+                joinNewRoom: { [weak self] in
+                    self?.goToSuccessor(of: room, mayJoin: true, inform: inform)
                 }))
     }
 
-    /// Go to New Room on the replaced `room`: the successor at once when the account is in it, otherwise joined through
-    /// the tombstone sender's server first, then shown (`RoomUpgradeNavigation.goToSuccessor`); a refused join is said.
-    private func goToSuccessor(of room: RoomId, inform: @escaping @MainActor (String) -> Void) {
+    /// Go to New Room or Join New Room on the replaced `room`: the successor at once when the account is in it;
+    /// otherwise, for Join New Room only, joined through the tombstone sender's server first, then shown
+    /// (`RoomUpgradeNavigation.goToSuccessor`); a refused join is said. Go to New Room on a successor the account is no
+    /// longer in sends nothing, and the bar reads the offer again, so it says Join where a press would join.
+    private func goToSuccessor(of room: RoomId, mayJoin: Bool, inform: @escaping @MainActor (String) -> Void) {
         let upgrades = surface.upgrades
         let access = capabilities.current.tokenAccess
         standingTasks.spawn { [weak self] in
-            let navigation = await upgrades.goToSuccessor(from: room, access: access)
+            let navigation = await upgrades.goToSuccessor(from: room, access: access, mayJoin: mayJoin)
             guard let self, self.shownRoom == room else {
                 return
             }
@@ -898,6 +920,10 @@ package final class AccountSession {
                 inform(GuestCopy.joinRefusal(refusal))
             case .notRecorded:
                 inform(RoomAdminCopy.failure(.storage))
+            case .wouldJoin:
+                if let model = self.standing, model.room == room {
+                    self.showReplacedBar(of: model)
+                }
             case .open, .joined, .stoppedWaiting, .noLink:
                 break
             }
@@ -943,8 +969,14 @@ package final class AccountSession {
             services.pane.showStanding(RoomStandingBar.content(of: standing))
             return
         }
-        // Go to New Room only where it can work (`RoomUpgradeNavigation.offer`, its one gate): the new room is joined, or
-        // the account may join it; otherwise the line says why, with no button.
+        showReplacedBar(of: model)
+    }
+
+    /// Shows the bar of the replaced room `model` follows, once its offer is read (`RoomUpgradeNavigation.offer`, its one
+    /// gate): Go to New Room where the account is in the new room, Join New Room where it may join it, and otherwise the
+    /// line saying why, with no button; no button while the offer is read.
+    private func showReplacedBar(of model: RoomStandingModel) {
+        let room = model.room
         services.pane.showStanding(RoomStandingBar.replacedContent(offering: nil))
         let upgrades = surface.upgrades
         let access = capabilities.current.tokenAccess

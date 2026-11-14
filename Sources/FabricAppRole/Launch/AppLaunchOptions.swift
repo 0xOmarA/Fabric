@@ -32,6 +32,7 @@ package import Foundation
 /// | `FABRIC_SUITE_DRIVER=<socket>` (environment, with `FABRIC_DATA_ROOT`) | the acceptance driver's in-app backend listens on that Unix socket, a path inside the data root (`SuiteDriverChoice`) |
 /// | `FABRIC_WINDOW_SCREEN=builtin` (environment) | the app never activates itself or bounces its Dock tile to show a destination; its window comes forward within the app (`AppActivationChoice`), so a test copy never takes the person's focus |
 /// | `FABRIC_SUITE_CHOOSE=<folder>` (environment) | no open or save panel: an open request answers the folder's files sorted by name, a save request the folder with the suggested name (`FilePanels.folder`) |
+/// | `FABRIC_SUITE_LOCATION=<latitude>,<longitude>[,<accuracy>]`, `denied` or `unavailable` (environment) | the position a location message reads, never Core Location; unset, location is restricted (`SuiteLocationChoice`) |
 ///
 /// None is role-like, so `LaunchRole.parse` ignores them. The activation argument (`--activation <seq>`, PN 1.8.7) is
 /// not a suite setting: every bundle reads it (`ActivationArgument`). A suite bundle also plays and captures through
@@ -84,6 +85,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
     /// Where opened web links go: the default browser, or a test copy's recorder in its data root, so a test copy never
     /// opens this Mac's browser.
     package let links: AppLinkOpening
+    /// Where a location message reads this Mac's position.
+    package let location: SuiteLocationChoice
 
     /// The production options: the channel's root and namespace, registration on, no report, no scenario, no self-test,
     /// no sign-in started by itself, the Mac's devices.
@@ -97,7 +100,7 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         selfTest: SelfTestChoice, signIn: SuiteSignInChoice, call: SuiteCallChoice, devices: AppDevices,
         attendance: PerfAttendance = .unattended, agentJob: AgentJobChoice = .bundleItem, browser: AppBrowser = .system,
         frames: SuiteFramesChoice = .display, driver: SuiteDriverChoice = .none, files: FileChoiceSource = .panels,
-        attention: SuiteAttentionChoice = .observed, activation: AppActivationChoice = .activates, links: AppLinkOpening = .system
+        attention: SuiteAttentionChoice = .observed, activation: AppActivationChoice = .activates, links: AppLinkOpening = .system, location: SuiteLocationChoice = .system
     ) {
         self.links = links
         self.attention = attention
@@ -117,6 +120,7 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
         self.browser = browser
         self.frames = frames
         self.driver = driver
+        self.location = location
     }
 
     /// The options of a process of `bundle` started with `arguments` and `environment`: production unless the bundle
@@ -186,7 +190,8 @@ nonisolated package struct AppLaunchOptions: Sendable, Equatable {
             signIn: signIn, call: call, devices: .silent, attendance: attendance, agentJob: agentJob, browser: browser,
             frames: frames, driver: SuiteDriverChoice(environment[SuiteDriverChoice.variable], root: root),
             files: files(in: environment), attention: SuiteAttentionChoice(environment[SuiteAttendance.variable], root: root),
-            activation: WindowScreenRequest.allowsActivation(environment) ? .activates : .withinApp, links: links(in: root))
+            activation: WindowScreenRequest.allowsActivation(environment) ? .activates : .withinApp, links: links(in: root),
+            location: SuiteLocationChoice(suite: environment[SuiteLocationChoice.variable]))
     }
 
     /// A test copy's link opener: always the recorder in its own data root, so no row and no click ever opens this Mac's

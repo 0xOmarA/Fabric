@@ -73,12 +73,12 @@ struct RoomUpgradeCompositionTests {
         let readers = open.session.surface.readers
 
         // Act
-        let first = await upgrades.goToSuccessor(from: Self.old, access: .member)
+        let first = await upgrades.goToSuccessor(from: Self.old, access: .member, mayJoin: true)
         let edits = await open.scene.committed(feed: open.session.surface.feed) { () async -> [String]? in
             let lanes = try? await readers.read { snapshot throws(StoreFailure) in try snapshot.query(IntentLanesOfKind.byKind, "sync.sharedDocumentEdit") }.value
             return lanes?.contains(successorTags) == true ? lanes : nil
         }
-        let second = await upgrades.goToSuccessor(from: Self.old, access: .member)
+        let second = await upgrades.goToSuccessor(from: Self.old, access: .member, mayJoin: true)
         let joins = open.scene.transport.requests(.post, Self.successorJoin)
         await open.close()
 
@@ -101,7 +101,7 @@ struct RoomUpgradeCompositionTests {
         await open.waitUntilOwned()
 
         // Act
-        let outcome = await open.session.surface.upgrades.goToPredecessor(from: Self.old, access: .member)
+        let outcome = await open.session.surface.upgrades.goToPredecessor(from: Self.old, access: .member, mayJoin: true)
         let joins = open.scene.transport.requests(.post, "/_matrix/client/v3/join/!old:elsewhere.example")
         await open.close()
 
@@ -120,7 +120,7 @@ struct RoomUpgradeCompositionTests {
         await open.waitUntilOwned()
 
         // Act
-        let outcome = await open.session.surface.upgrades.goToPredecessor(from: try RoomId("!room1:fabric.test"), access: .member)
+        let outcome = await open.session.surface.upgrades.goToPredecessor(from: try RoomId("!room1:fabric.test"), access: .member, mayJoin: false)
         let joins = open.scene.transport.paths(.post, prefix: "/_matrix/client/v3/join/")
         let listed = try await RoomListPages(reader: RepositoryReader(readers: open.session.surface.readers, area: .roomList, migrations: .empty))
             .firstPage(limit: try PageLimit(500)).value.items.map(\.room)
