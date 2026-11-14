@@ -25,13 +25,16 @@ struct ThreadsTabActsTests {
     nonisolated static let reply = ThreadCardCompositionTests.reply
     /// The account's own reply in the thread.
     nonisolated static let own = try! EventId("$own:fabric.test")
+    /// The account's own message in the conversation, before the thread.
+    nonisolated static let mine = try! EventId("$mine:fabric.test")
 
-    /// Launches over two rooms, the first holding Alice's root, her reply and an own reply, placed in the thread's order
+    /// Launches over two rooms, the first holding an own message, then Alice's root, her reply and an own reply, placed in the thread's order
     /// as the sync engine places live thread replies; the account may pin there, and the pins path is scripted.
     static func launch() async throws -> OpenWindow {
         var ownReply = SceneMessage(room: room, id: own.rawValue, type: "m.room.message", content: threadReply("see you there"), timestamp: 1_700_000_300_000)
         ownReply.sender = AppScene.me
         let thread = [
+            SceneMessage.ownText(mine.rawValue, in: room, body: "on my way", at: 1_700_000_050_000),
             SceneMessage.text(root.rawValue, in: room, body: "where should we meet?", at: 1_700_000_100_000),
             SceneMessage(room: room, id: reply.rawValue, type: "m.room.message", content: threadReply("the cafe"), timestamp: 1_700_000_200_000),
             ownReply,
@@ -49,6 +52,17 @@ struct ThreadsTabActsTests {
     /// A text reply in the thread saying `body`.
     static func threadReply(_ body: String) -> String {
         #"{"msgtype":"m.text","body":"\#(body)","m.relates_to":{"rel_type":"m.thread","event_id":"\#(root.rawValue)","is_falling_back":true,"m.in_reply_to":{"event_id":"\#(root.rawValue)"}}}"#
+    }
+
+    /// Shows the first room and opens its Threads tab, choosing no thread; returns once the list shows the thread.
+    static func showThreadsTab(_ open: OpenWindow) async throws -> ThreadListViewController {
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
+        window.perform(.threads)
+        let list = try #require(window.threadsTab)
+        await open.scene.settle { list.displayed.contains { $0.id == root } }
+        return list
     }
 
     /// Shows the first room, opens its Threads tab and chooses the thread there, as a click on its row does; returns
@@ -213,5 +227,73 @@ struct ThreadsTabActsTests {
         #expect(focusInCard)
         #expect(enabled)
         #expect(asked == 1)
+    }
+
+    /// The Threads tab with no thread open, focus in its list: Reply, Reply in Thread, Add Reaction and Edit Last Message
+    /// are disabled, since the conversation's transcript they would act on is hidden, and ⌘E opens no editor there.
+    /// Before the fix the first three were enabled and did nothing, and ⌘E opened an editor in the hidden transcript.
+    @Test func messageCommandsAreDisabledOverTheThreadsTabWithNoThreadOpen() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        let window = open.window
+        try await open.showRoomWithRows(open.rooms[0])
+        let enabledOnMessages = [MenuCommand.reply, .react, .editLastMessage].filter(window.canPerform)
+        let list = try await Self.showThreadsTab(open)
+        window.window?.makeFirstResponder(list.table)
+        let hidden = window.timeline.view.isHiddenOrHasHiddenAncestor && !window.split.isRightCardShown
+
+        // Act
+        let enabled = [MenuCommand.reply, .replyInThread, .react, .editLastMessage].filter(window.canPerform)
+        window.perform(.editLastMessage)
+        let editor = window.pane.inlineEditor
+        let focusInList = window.window?.firstResponder === list.table
+        await open.close()
+
+        // Assert
+        #expect(enabledOnMessages == [.reply, .react, .editLastMessage])
+        #expect(hidden)
+        #expect(enabled == [])
+        #expect(editor == nil)
+        #expect(focusInList)
+    }
+
+    /// The Threads tab with the thread open beside it and focus in the list: the message commands act on the open
+    /// thread, which is what shows. ⌘R starts a reply in the card's box, never the conversation's; ⌘T asks for a
+    /// reaction; ⌘E edits the own reply in its row of the card, with focus in the editor. Before the fix they acted on
+    /// the hidden transcript and did nothing, or opened an editor there.
+    @Test func messageCommandsActOnTheOpenThreadOverTheThreadsTab() async throws {
+        // Arrange
+        let open = try await Self.launch()
+        try await Self.openFromThreadsTab(open)
+        let window = open.window
+        let prompts = open.scene.prompts
+        let list = try #require(window.threadsTab)
+        window.window?.makeFirstResponder(list.table)
+        let layout = Self.threadsTabWithCard(open)
+        let composer = try #require(window.threadCard.composer)
+
+        // Act
+        let enabled = [MenuCommand.reply, .react, .editLastMessage].filter(window.canPerform)
+        window.perform(.reply)
+        let cardReply = composer.replyState
+        let mainReply = window.pane.composer?.replyState
+        window.perform(.react)
+        await open.scene.settle { prompts.reactionChoices.count == 1 }
+        let asked = prompts.reactionChoices.count
+        window.perform(.editLastMessage)
+        let cardEditor = window.threadCard.inlineEditor?.message.event
+        let mainEditor = window.pane.inlineEditor
+        let focusInCard = (window.window?.firstResponder as? NSView)?.isDescendant(of: window.threadCard.view) == true
+        await open.close()
+
+        // Assert
+        #expect(layout)
+        #expect(enabled == [.reply, .react, .editLastMessage])
+        #expect(cardReply == .replyingOrEditing)
+        #expect(mainReply == ReplyState.none)
+        #expect(asked == 1)
+        #expect(cardEditor == Self.own)
+        #expect(mainEditor == nil)
+        #expect(focusInCard)
     }
 }

@@ -13,7 +13,8 @@
 package enum SyncModule: SchemaModule {
     /// `sync`.
     package static let id = SchemaModuleID.sync
-    /// Version 9: version 8 with the refusals of the account's requests to join (`refused_knock`, DC 9.1): a `leave`
+    /// Version 10: version 9 with the server time each user stopped being ignored at (`unignored_user`, DC 9.9), so a
+    /// message they sent while ignored never notifies however it reaches the store later. Version 9: version 8 with the refusals of the account's requests to join (`refused_knock`, DC 9.1): a `leave`
     /// another user sent over the account's `knock`, recorded when the leave is applied, so a refusal whose event states
     /// no `unsigned.prev_content` still reads as one. Version 8 added agent access's arrival journal (`access_arrival`,
     /// `access_arrival_epoch`, AA 8.2, CR-W12-53 (1)). Version 7 added the index `event_member_key`, so the own-join term finds the user's own member events
@@ -24,11 +25,12 @@ package enum SyncModule: SchemaModule {
     /// Version 3 added the rooms held after a removal or a ban (`held_room`), the index of user tags (`room_user_tag`),
     /// and the room-list sort key that carries the tag's `order` after the section (DC 10.5), whose rewrite
     /// `room_list_rekey` drives.
-    package static let currentVersion = SchemaVersion.ninth
-    /// Every build reads version 9: an older build reads `room_list_entry` only in `sort_key` order, which version 3's
+    package static let currentVersion = SchemaVersion.tenth
+    /// Every build reads version 10 (an older build never queries `unignored_user`): an older build reads `room_list_entry` only in `sort_key` order, which version 3's
     /// layout keeps a total order, never queries the new tables, and reads `presence_outbox` by named columns.
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build writes version 9: an older build records no refusal and never ends one, so a refusal it applies without
+    /// Every build writes version 10: an older build records no unignore, so a message withheld while its sender was
+    /// ignored and placed by that build later may notify as it did before; an older build records no refusal and never ends one, so a refusal it applies without
     /// `prev_content` reads as a plain leave, and a record it fails to end is read only while the room's own member event
     /// is still a leave another user sent that states no previous membership; an older build writes no arrival (agent
     /// access does not run in it), so a client
@@ -40,7 +42,7 @@ package enum SyncModule: SchemaModule {
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of DC 3.2 to 3.5, in section order.
     package static let creation: [StaticString] =
-        SyncTables.positionAndRooms + SyncTables.eventsAndTimeline + SyncTables.localState + SyncTables.projections + versionEight + versionNine
+        SyncTables.positionAndRooms + SyncTables.eventsAndTimeline + SyncTables.localState + SyncTables.projections + versionEight + versionNine + versionTen
     /// Version 1 to 2: the two guest tables, created empty (schema only; DC 9.10). Version 2 to 3: the held-room,
     /// user-tag and rekey tables; every stored sort key takes the new layout at once with "no order" after its section
     /// byte (so the list never mixes layouts and stays in activity order meanwhile), and every listed room is named in
@@ -56,7 +58,8 @@ package enum SyncModule: SchemaModule {
     /// statement of its step, so no other work of an upgrade grows with the events behind it (DC 17). Version 7 to 8:
     /// the arrival journal's tables, created empty (schema only: the journal starts with an account's first grant).
     /// Version 8 to 9: `refused_knock`, created empty (schema only: a refusal applied before it reads from its event's
-    /// `prev_content` as before).
+    /// `prev_content` as before). Version 9 to 10: `unignored_user`, created empty (schema only: an unignore applied
+    /// before it is not remembered).
     package static let steps: [MigrationStep] = [
         MigrationStep(
             from: .first,
@@ -146,6 +149,15 @@ package enum SyncModule: SchemaModule {
             followUp: .schemaOnly),
         MigrationStep(from: .seventh, statements: versionEight, followUp: .schemaOnly),
         MigrationStep(from: .eighth, statements: versionNine, followUp: .schemaOnly),
+        MigrationStep(from: .ninth, statements: versionTen, followUp: .schemaOnly),
+    ]
+
+    /// What version 10 adds: one row per user the account stopped ignoring, with the server time of the sync response
+    /// that brought the list without them (`before_ts`, milliseconds; the newest stored event's when the response had no
+    /// `Date`): what they sent before it was withheld from the account, so whatever places it later (the live stream
+    /// included) places old news, never presented (DC 9.9, `LedgerPass`). Removed when the user is ignored again.
+    private static let versionTen: [StaticString] = [
+        "CREATE TABLE unignored_user (user_nid INTEGER PRIMARY KEY, before_ts INTEGER NOT NULL) STRICT",
     ]
 
     /// What version 9 adds: the refusals of the account's requests to join (DC 9.1, `KnockRefusals`), one row per room

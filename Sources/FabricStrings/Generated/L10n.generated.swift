@@ -1596,6 +1596,60 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The conversation header's Files tab.
     case headerTabFiles
 
+    /// The Files tab's segment of photos and videos.
+    case filesTabPhotosAndVideos
+
+    /// The Files tab's segment of documents and audio.
+    case filesTabDocuments
+
+    /// Tooltip and VoiceOver label of the Files tab's filter button, whose menu picks Photos, Videos or All.
+    case filesTabFilter
+
+    /// The Files tab's filter menu item that shows photos only.
+    case filesTabFilterPhotos
+
+    /// The Files tab's filter menu item that shows videos only.
+    case filesTabFilterVideos
+
+    /// The Files tab's filter menu item that shows photos and videos.
+    case filesTabFilterAll
+
+    /// The Files tab's count while it shows photos only.
+    case filesTabPhotoCount
+
+    /// The Files tab's count while it shows videos only.
+    case filesTabVideoCount
+
+    /// The Files tab's count while it shows photos and videos.
+    case filesTabItemCount
+
+    /// The Files tab's count while it shows documents.
+    case filesTabDocumentCount
+
+    /// Title of the Files tab's empty Photos & Videos segment.
+    case filesTabNoPhotos
+
+    /// Body of the Files tab's empty Photos & Videos segment.
+    case filesTabNoPhotosBody
+
+    /// Title of the Files tab's empty Documents segment.
+    case filesTabNoDocuments
+
+    /// Body of the Files tab's empty Documents segment.
+    case filesTabNoDocumentsBody
+
+    /// Title of the Files tab when its files could not be read.
+    case filesTabReadFailed
+
+    /// Body of the Files tab when its files could not be read.
+    case filesTabReadFailedBody
+
+    /// Button of the Files tab's failed state that reads the files again.
+    case filesTabTryAgain
+
+    /// The second line of a document row in the Files tab: who shared it and the day.
+    case filesTabDocumentLine
+
     /// Accessibility label of the conversation header.
     case headerLabel
 
@@ -2507,6 +2561,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Gap row button that loads the missing history.
     case timelineGapLoad
+
+    /// Transcript line while a linked message (a permalink, a search result, a notification) is being fetched.
+    case timelineJumpLoading
+
+    /// Transcript line when the server has no linked message with that ID in the conversation.
+    case timelineJumpNotFound
+
+    /// Transcript line when the server does not let the account see the linked message.
+    case timelineJumpForbidden
+
+    /// Transcript line when fetching the linked message failed (offline, server error, timeout); its button tries again.
+    case timelineJumpFailed
+
+    /// Button under the linked-message line that asks for the message again.
+    case timelineJumpTryAgain
 
     /// Accessibility label of the timeline table.
     case timelineLabel
@@ -6508,6 +6577,84 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Files"),
             ])
+        case .filesTabPhotosAndVideos:
+            L10nTemplate(segments: [
+                .literal("Photos & Videos"),
+            ])
+        case .filesTabDocuments:
+            L10nTemplate(segments: [
+                .literal("Documents"),
+            ])
+        case .filesTabFilter:
+            L10nTemplate(segments: [
+                .literal("Filter"),
+            ])
+        case .filesTabFilterPhotos:
+            L10nTemplate(segments: [
+                .literal("Photos"),
+            ])
+        case .filesTabFilterVideos:
+            L10nTemplate(segments: [
+                .literal("Videos"),
+            ])
+        case .filesTabFilterAll:
+            L10nTemplate(segments: [
+                .literal("All"),
+            ])
+        case .filesTabPhotoCount:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" Photos"),
+            ])
+        case .filesTabVideoCount:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" Videos"),
+            ])
+        case .filesTabItemCount:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" Items"),
+            ])
+        case .filesTabDocumentCount:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" Documents"),
+            ])
+        case .filesTabNoPhotos:
+            L10nTemplate(segments: [
+                .literal("No Photos"),
+            ])
+        case .filesTabNoPhotosBody:
+            L10nTemplate(segments: [
+                .literal("Photos and videos shared here appear here."),
+            ])
+        case .filesTabNoDocuments:
+            L10nTemplate(segments: [
+                .literal("No Documents"),
+            ])
+        case .filesTabNoDocumentsBody:
+            L10nTemplate(segments: [
+                .literal("Documents shared here appear here."),
+            ])
+        case .filesTabReadFailed:
+            L10nTemplate(segments: [
+                .literal("Couldn't Load Files"),
+            ])
+        case .filesTabReadFailedBody:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't read this conversation's files."),
+            ])
+        case .filesTabTryAgain:
+            L10nTemplate(segments: [
+                .literal("Try Again"),
+            ])
+        case .filesTabDocumentLine:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" · "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
         case .headerLabel:
             L10nTemplate(segments: [
                 .literal("Conversation header"),
@@ -7837,6 +7984,26 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineGapLoad:
             L10nTemplate(segments: [
                 .literal("Load missing messages"),
+            ])
+        case .timelineJumpLoading:
+            L10nTemplate(segments: [
+                .literal("Loading the linked message…"),
+            ])
+        case .timelineJumpNotFound:
+            L10nTemplate(segments: [
+                .literal("The linked message couldn't be found. It may have been deleted."),
+            ])
+        case .timelineJumpForbidden:
+            L10nTemplate(segments: [
+                .literal("You don't have access to the linked message."),
+            ])
+        case .timelineJumpFailed:
+            L10nTemplate(segments: [
+                .literal("The linked message couldn't be loaded."),
+            ])
+        case .timelineJumpTryAgain:
+            L10nTemplate(segments: [
+                .literal("Try Again"),
             ])
         case .timelineLabel:
             L10nTemplate(segments: [
@@ -10531,6 +10698,42 @@ package enum L10nKey: String, CaseIterable, Sendable {
                         .literal(" and "),
                         .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                         .literal(" other"),
+                    ]))
+        case .filesTabPhotoCount:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" Photo"),
+                    ]))
+        case .filesTabVideoCount:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" Video"),
+                    ]))
+        case .filesTabItemCount:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" Item"),
+                    ]))
+        case .filesTabDocumentCount:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" Document"),
                     ]))
         case .headerMemberCount:
             L10nPluralForms(
@@ -15129,6 +15332,156 @@ package enum L10n {
         resolver.render(.headerTabFiles, arguments: [])
     }
 
+    /// The Files tab's segment of photos and videos.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabPhotosAndVideos(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabPhotosAndVideos, arguments: [])
+    }
+
+    /// The Files tab's segment of documents and audio.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabDocuments(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabDocuments, arguments: [])
+    }
+
+    /// Tooltip and VoiceOver label of the Files tab's filter button, whose menu picks Photos, Videos or All.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabFilter(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabFilter, arguments: [])
+    }
+
+    /// The Files tab's filter menu item that shows photos only.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabFilterPhotos(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabFilterPhotos, arguments: [])
+    }
+
+    /// The Files tab's filter menu item that shows videos only.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabFilterVideos(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabFilterVideos, arguments: [])
+    }
+
+    /// The Files tab's filter menu item that shows photos and videos.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabFilterAll(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabFilterAll, arguments: [])
+    }
+
+    /// The Files tab's count while it shows photos only.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabPhotoCount(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabPhotoCount, arguments: [.integer(count)])
+    }
+
+    /// The Files tab's count while it shows videos only.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabVideoCount(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabVideoCount, arguments: [.integer(count)])
+    }
+
+    /// The Files tab's count while it shows photos and videos.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabItemCount(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabItemCount, arguments: [.integer(count)])
+    }
+
+    /// The Files tab's count while it shows documents.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabDocumentCount(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabDocumentCount, arguments: [.integer(count)])
+    }
+
+    /// Title of the Files tab's empty Photos & Videos segment.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabNoPhotos(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabNoPhotos, arguments: [])
+    }
+
+    /// Body of the Files tab's empty Photos & Videos segment.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabNoPhotosBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabNoPhotosBody, arguments: [])
+    }
+
+    /// Title of the Files tab's empty Documents segment.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabNoDocuments(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabNoDocuments, arguments: [])
+    }
+
+    /// Body of the Files tab's empty Documents segment.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabNoDocumentsBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabNoDocumentsBody, arguments: [])
+    }
+
+    /// Title of the Files tab when its files could not be read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabReadFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabReadFailed, arguments: [])
+    }
+
+    /// Body of the Files tab when its files could not be read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabReadFailedBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabReadFailedBody, arguments: [])
+    }
+
+    /// Button of the Files tab's failed state that reads the files again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabTryAgain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabTryAgain, arguments: [])
+    }
+
+    /// The second line of a document row in the Files tab: who shared it and the day.
+    ///
+    /// - Parameters:
+    ///   - sender: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - day: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabDocumentLine(sender: String, day: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabDocumentLine, arguments: [.plain(sender), .plain(day)])
+    }
+
     /// Accessibility label of the conversation header.
     ///
     /// - Parameters:
@@ -17639,6 +17992,46 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineGapLoad(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineGapLoad, arguments: [])
+    }
+
+    /// Transcript line while a linked message (a permalink, a search result, a notification) is being fetched.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineJumpLoading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineJumpLoading, arguments: [])
+    }
+
+    /// Transcript line when the server has no linked message with that ID in the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineJumpNotFound(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineJumpNotFound, arguments: [])
+    }
+
+    /// Transcript line when the server does not let the account see the linked message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineJumpForbidden(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineJumpForbidden, arguments: [])
+    }
+
+    /// Transcript line when fetching the linked message failed (offline, server error, timeout); its button tries again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineJumpFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineJumpFailed, arguments: [])
+    }
+
+    /// Button under the linked-message line that asks for the message again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineJumpTryAgain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineJumpTryAgain, arguments: [])
     }
 
     /// Accessibility label of the timeline table.

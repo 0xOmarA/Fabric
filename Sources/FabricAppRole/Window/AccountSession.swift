@@ -117,7 +117,15 @@ package final class AccountSession {
     /// registry listed its account, so it is admitted to the window's scopes (`AccountScopes.admit(_:)`) live.
     package let ui: AccountUIScope
     /// Who a call in the shown room would go to, once read.
-    package private(set) var callPeer = ShownCallPeer.unknown
+    package private(set) var callPeer = ShownCallPeer.unknown {
+        didSet {
+            if callPeer != oldValue {
+                callPeerChanged()
+            }
+        }
+    }
+    /// Called when `callPeer` changes, so the window redraws its call button, which reads it (`drawnCallItem`).
+    package var callPeerChanged: () -> Void = {}
     /// The rail view the list shows (3.5.1) and, while another view is shown, the Home view's scope and filter, kept for
     /// the user's return to Home (3.5.6).
     package let listView = SessionListView()
@@ -1000,12 +1008,27 @@ package final class AccountSession {
         }
     }
 
-    /// Reads who a call in `room` would go to, for the Room menu's call commands, while the room is shown.
-    private func readCallPeer(of room: RoomId) {
-        callPeer = .unknown
+    /// Reads who a call in the shown room would go to again, keeping the last answer until the new one lands: the
+    /// window asks at every change of the conversation's facts, as its members may have arrived after the first read
+    /// (which would otherwise keep "not one to one" for as long as the room is shown).
+    package func readCallPeerAgain() {
+        guard let room = shownRoom else {
+            return
+        }
+        readCallPeer(of: room, keeping: true)
+    }
+
+    /// Reads who a call in `room` would go to, for the Room menu's call commands, while the room is shown; unless
+    /// `keeping`, it is unknown until the read lands.
+    private func readCallPeer(of room: RoomId, keeping: Bool = false) {
+        if !keeping {
+            callPeer = .unknown
+        }
         let calls = calls
         tasks.spawn { [weak self] in
+            await calls.callPeerRead(room)
             let peer = await calls.peer(in: room)
+            Log.voip.notice("who a call in the shown room would go to was read: \(cases: peer)")
             guard let self, self.shownRoom == room else {
                 return
             }

@@ -137,6 +137,8 @@ package final class TimelineModel: Observable {
     private var clockSet: NotificationObservation?
     /// The wake of the next echo to take the pending look, on the echo clock: its instant and the task sleeping until it.
     private var pendingLookWake = PendingLookWake.none
+    /// The task sleeping on the echo clock until the bound of the linked message being placed, which a new focus replaces.
+    private var focusBoundWake: ModelTasks?
     /// Who the trust policy holds this room's sends back for, read while an echo is blocked by it.
     private var heldBy: [HeldPerson] = []
     /// The account's user, which a trust-policy read leaves out.
@@ -281,6 +283,14 @@ package final class TimelineModel: Observable {
             return TranscriptRuns.placed(output.items + Self.dated(shown, after: output.items, formatter: formatter), own: output.own)
         case .loading, .failed:
             return TranscriptRuns.placed(content.items)
+        }
+    }
+
+    /// Whether the window holds the timeline's newest rows: the live end of the main timeline, a thread's newest reply.
+    package var holdsNewestRows: Bool {
+        switch content {
+        case .loaded(let loaded), .failedKeeping(let loaded, _): holdsNewest(loaded.output)
+        case .loading, .failed: false
         }
     }
 
@@ -532,9 +542,12 @@ package final class TimelineModel: Observable {
     }
 
     /// The view's bottom came near the window's bottom while the window does not reach the live end: move the window
-    /// toward newer rows.
+    /// toward newer rows, when it holds as many rows as it may, so stored rows lie after it. A window with room left ends
+    /// where the store's rows end (a gap the view fills, or an island's edge): moving it would leave the rows the reader
+    /// reads, a linked message among them, for a window after its last row, which holds nothing.
     package func loadNewer() {
         guard case .loaded(let loaded) = storedContent, case .notAtLiveEnd = loaded.output.liveEdge, !holdsNewest(loaded.output),
+            loaded.output.cursors.count >= query.parameters.rows.value,
             let anchor = Self.newerAnchor(in: loaded.output.cursors, at: TimelineRows.page.value - 1)
         else {
             return
@@ -713,6 +726,31 @@ package final class TimelineModel: Observable {
             let result = await pagination.paginate(.focus(room, event))
             self?.focused(result, on: event)
         }
+        bound(placing: event)
+    }
+
+    /// How long a linked message may be on its way before the transcript says it couldn't be loaded and offers Try Again:
+    /// a request the network deadlines would end only minutes later never leaves "Loading the linked message…" up that
+    /// long. An answer that comes later still places the message.
+    package static let focusBound = Duration.seconds(20)
+
+    /// Turns the focus on `event` from placing into unavailable once `focusBound` passed on the echo clock with no answer.
+    private func bound(placing event: EventId) {
+        let sleeper = ModelTasks(census: census)
+        let clock = echoClock
+        let deadline = clock.now().advanced(by: Self.focusBound)
+        sleeper.spawn { [weak self] in
+            do {
+                try await clock.sleep(until: deadline)
+            } catch {
+                return
+            }
+            guard let self, case .placing(let placing) = self.storedFocus, placing == event else {
+                return
+            }
+            self.setFocus(.unavailable(event, .outcomeUnknown))
+        }
+        focusBoundWake = sleeper
     }
 
     /// Takes DC's answer for `event`, unless the window has moved on to another anchor since (a stale answer). A
@@ -1524,11 +1562,23 @@ package enum PaginationActivity: Equatable {
 }
 
 extension HistoryGap {
-    /// The demand that fills this gap for a view that wants `target` more rows.
-    package func demand(target: VisibleItemTarget) -> PaginationDemand {
-        switch self {
-        case .room(let gap): .visibleGap(gap, targetVisibleItems: target)
-        case .thread(let gap): .threadGap(gap, targetReplies: target)
+    /// The demand that fills this gap for a view that wants `target` more rows, met by a reader going `reading`: a room
+    /// gap below what they read is paged forward from its older side where it can be, so its rows arrive right after
+    /// what they read; any other backward from its newer side. A thread gap pages through `/relations` either way.
+    package func demand(target: VisibleItemTarget, reading: ReadingDirection = .up) -> PaginationDemand {
+        switch (self, reading) {
+        case (.room(let gap), .up): .visibleGap(gap, targetVisibleItems: target)
+        case (.room(let gap), .down): .visibleGapReadingDown(gap, targetVisibleItems: target)
+        case (.thread(let gap), _): .threadGap(gap, targetReplies: target)
         }
     }
+}
+
+/// The way a reader meets a gap: scrolling up toward older rows (the gap above what they read) or down toward newer ones
+/// (the gap below).
+package enum ReadingDirection: Sendable, Hashable {
+    /// Toward older rows.
+    case up
+    /// Toward newer rows.
+    case down
 }

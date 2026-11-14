@@ -24,7 +24,7 @@ import kit
 import matrix
 import notify
 import steps
-from kit import Row, row
+from kit import Fail, Row, row
 
 
 def sign_in(t: Row, app: kit.App, server: kit.Server, alice: matrix.User) -> None:
@@ -39,8 +39,13 @@ def call_room(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User) -> str
 
 
 def place_from_header(t: Row, app: kit.App) -> None:
-    """Presses the conversation header's call button, as a person starts a voice call."""
-    app.wait_for("the header's call button", 20, role="AXButton", label="Start Voice Call with")
+    """Presses the conversation header's call button once it can be pressed, as a person starts a voice call. Right after
+    a conversation opens the button is drawn disabled until the app has read who the call would go to; a person sees
+    it greyed and waits, so the row waits for it to be enabled too."""
+    def enabled() -> Optional[dict]:
+        button = app.find(role="AXButton", label="Start Voice Call with")
+        return button if button and button.get("enabled") else None
+    t.wait("the header's call button to be enabled", enabled, 20)
     app.press("role=AXButton;label=Start Voice Call with")
 
 
@@ -247,8 +252,17 @@ def g5(t: Row) -> None:
     t.wait("aiortc to hear Fabric", lambda: peer.matching("audio_heard"), 30)
     # More pops its menu up in a menu-tracking loop, so the press is answered with kAXErrorCannotComplete although it
     # opened the menu; the menu item found next is the check.
-    app.ax("press", "role=AXButton;id=more", check=False)
-    app.wait_for("Show Keypad in the more menu", 10, role="AXMenuItem", exact="Show Keypad")
+    more = app.ax("press", "role=AXButton;id=more", check=False)
+    try:
+        app.wait_for("Show Keypad in the more menu", 10, role="AXMenuItem", exact="Show Keypad")
+    except Fail as failure:
+        # What the call window showed instead, for the write-up: the press's answer, the More button, the menu's items.
+        tree = app.tree()
+        items = [n.get("title") for n in tree if n["role"] == "AXMenuItem" and n.get("title")]
+        button = next((n for n in tree if n["role"] == "AXButton" and n.get("identifier") == "more"), None)
+        raise Fail(f"{failure}; the More press answered {more.returncode} ({more.stderr.strip()[:160]!r}); the More button: "
+                   f"{'none' if button is None else 'enabled' if button.get('enabled') else 'disabled'}; menu items shown: "
+                   f"{items or 'none'}") from None
     app.press("role=AXMenuItem;exact=Show Keypad")
     app.wait_for("the keypad", 10, role="AXGroup", label="keypad")
     for key in "1#5":

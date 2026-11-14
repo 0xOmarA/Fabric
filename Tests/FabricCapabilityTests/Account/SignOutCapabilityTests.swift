@@ -76,10 +76,12 @@ struct SignOutCapabilityTests {
     /// and its log, her inbox and the image in her media cache. She signs out from Settings: once her folder and her
     /// cache folder are gone, the app (this process; no agent is started) holds no descriptor on any file of the account,
     /// under its folders or the tombstones the wipe renamed them to, so nothing of the wiped account stays readable or
-    /// keeps its blocks while the app runs on.
+    /// keeps its blocks while the app runs on. It runs in either build: the descriptors are read from the process
+    /// (`OpenFiles`); only the failure message's list of the connections still open and who opened them comes from
+    /// FabricSQLite's ledger, which exists in debug builds only (`openConnections(onFilesContaining:)`).
     @Test func signOutLeavesNoDescriptorOnTheAccountsFilesWhileTheAppRuns() async throws {
-        OpenConnectionLedger.record(true)
-        defer { OpenConnectionLedger.record(false) }
+        Self.recordConnections(true)
+        defer { Self.recordConnections(false) }
         try await CapabilityScenario.run { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob", extensions: CapabilityServer.mediaExtensions)
@@ -118,7 +120,7 @@ struct SignOutCapabilityTests {
                 heldAfterTheWipe.isEmpty,
                 """
                 held after the wipe: \(heldAfterTheWipe); the connections still open and who opened them: \
-                \(OpenConnectionLedger.open(onFilesContaining: key.rawValue)); the window's parts holding the departed session: \(windowParts)
+                \(Self.openConnections(onFilesContaining: key.rawValue)); the window's parts holding the departed session: \(windowParts)
                 """)
         }
     }
@@ -166,5 +168,21 @@ struct SignOutCapabilityTests {
     static func items(naming key: AccountKey, in keychain: MemoryKeychain) -> [MemoryKeychainItem] {
         keychain.items.filter { $0.account.contains(key.rawValue) || $0.service.contains(key.rawValue) }
     }
-}
 
+    /// Turns FabricSQLite's ledger of open connections on or off; a release build has no ledger, so nothing is recorded.
+    private static func recordConnections(_ on: Bool) {
+        #if DEBUG
+            OpenConnectionLedger.record(on)
+        #endif
+    }
+
+    /// The connections the ledger holds open on files whose path contains `text`, with who opened them, for a failure
+    /// message; in a release build, why there is no list.
+    private static func openConnections(onFilesContaining text: String) -> String {
+        #if DEBUG
+            "\(OpenConnectionLedger.open(onFilesContaining: text))"
+        #else
+            "not recorded: FabricSQLite keeps its ledger of open connections in debug builds only"
+        #endif
+    }
+}
