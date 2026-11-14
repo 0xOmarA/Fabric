@@ -18923,6 +18923,11 @@ Reaction… act on the selected message, or on the last one when none is selecte
 account's last own message that can be edited (D16). All four read the facts of 3.8.5 and [C49] for the shown
 conversation.
 
+The four act on the transcript the person sees: the thread card's while focus is in it, and the conversation's
+otherwise. The Threads tab (3.7.3) hides the conversation's transcript, so there they act on the thread card open
+beside the list, and Edit Last Message edits the account's last own message in that thread. With no thread open
+there, all four are disabled and their keys beep. None acts on a transcript the window does not draw.
+
 - Over a held conversation [S4] (left on this Mac, removed or banned) each is hidden, as the other gated items are,
   because the account's membership is not `join`.
 - In an upgraded room (an `m.room.tombstone` with a `replacement_room`, where [C46] shows its "Room upgraded" row and

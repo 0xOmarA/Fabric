@@ -47,7 +47,7 @@ extension MainWindowController: MenuCommandHandling {
         case .toggleSidebar:
             signInPage == nil
         case .jumpToLatest:
-            messageTimeline.model != nil && lockedSlots.state == .active
+            messageTimeline.model != nil && !messageTimeline.view.isHiddenOrHasHiddenAncestor && lockedSlots.state == .active
         case .newMessage, .newRoom, .createSpace, .joinRoom:
             session != nil && lockedSlots.state == .active
         case .searchAllRooms, .search, .home, .directMessages, .mentions:
@@ -219,10 +219,11 @@ extension MainWindowController: MenuCommandHandling {
     // MARK: Room commands
 
     /// Whether the message the Conversation menu's items act on in the card with focus offers `action`: the selected
-    /// one, or the last one when none is selected (DESIGN.md 3.29.4).
+    /// one, or the last one when none is selected (DESIGN.md 3.29.4). A transcript the window does not draw offers
+    /// nothing, so the item is disabled (and its key beeps) rather than acting where nobody sees it.
     private func selectedRowOffers(_ action: TimelineRowAction) -> Bool {
         let timeline = messageTimeline
-        guard let model = timeline.model, let row = timeline.messageItemsRow else {
+        guard !timeline.view.isHiddenOrHasHiddenAncestor, let model = timeline.model, let row = timeline.messageItemsRow else {
             return false
         }
         return TimelineRowAction.available(
@@ -231,15 +232,37 @@ extension MainWindowController: MenuCommandHandling {
         ).contains(action)
     }
 
-    /// The timeline the message commands act on: the thread card's while focus is inside the open card, the
-    /// conversation's otherwise.
+    /// The timeline the message commands act on: the thread card's while focus is inside the open card, or while the
+    /// Threads tab hides the conversation's transcript and the card is open beside it (what the person is looking at);
+    /// the conversation's otherwise.
     var messageTimeline: TimelineViewController {
-        guard case .thread = inspector.content, split.isRightCardShown, let focused = window?.firstResponder as? NSView,
-            focused.isDescendant(of: threadCard.view)
-        else {
+        guard case .thread = inspector.content, split.isRightCardShown else {
             return timeline
         }
-        return threadCard.timeline
+        if let focused = window?.firstResponder as? NSView, focused.isDescendant(of: threadCard.view) {
+            return threadCard.timeline
+        }
+        return timeline.view.isHiddenOrHasHiddenAncestor ? threadCard.timeline : timeline
+    }
+
+    /// The own message Edit Last Message edits, and where (DESIGN.md 3.29.4, D16): the newest own message that can be
+    /// edited in the timeline the message commands act on, in the thread card's box when that is the card's, else in
+    /// the conversation's; nil when that timeline is not drawn or holds none, so the item is disabled.
+    func lastOwnMessageToEdit() -> (message: EditableMessage, inThread: Bool)? {
+        let target = messageTimeline
+        guard !target.view.isHiddenOrHasHiddenAncestor else {
+            return nil
+        }
+        if target === threadCard.timeline {
+            guard threadCard.composer != nil, case .message(let message) = threadCard.newestOwnMessage(target) else {
+                return nil
+            }
+            return (message, true)
+        }
+        guard let composer = pane.composer, case .message(let message) = pane.composerLastOwnMessage(composer) else {
+            return nil
+        }
+        return (message, false)
     }
 
     /// Room › React (and the row's React action): asks for the reaction with Slack's emoji picker, anchored to `anchor`
