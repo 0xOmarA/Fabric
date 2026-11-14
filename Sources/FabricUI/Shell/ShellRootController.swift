@@ -131,6 +131,7 @@ package final class ShellRootController: NSViewController {
         // One column: the rail holds the spaces under its tabs, and nothing lies before it (the owner's word, 2026-11-13).
         rail.frame = CGRect(x: rightToLeft ? bounds.width - railWidth : 0, y: band, width: railWidth, height: max(bounds.height - band - bar, 0))
         let leading = railWidth
+        split.fitPanes(width: max(bounds.width - leading, 0))
         split.view.frame = CGRect(
             x: rightToLeft ? 0 : leading, y: band, width: max(bounds.width - leading, 0), height: max(bounds.height - band - gutter - bar - banner, 0))
         footBanner?.frame = CGRect(
@@ -164,7 +165,11 @@ package final class ShellRootController: NSViewController {
         conversationCard.card.placement = CardPlacement(
             layout: layout, isLeadingPane: !listShown && !afterCard, isTrailingPane: !rightShown, follows: afterCard ? .card : listShown ? .listPane : .field)
         rightCard.insets = CardInsets(leading: shared, trailing: gutter)
-        rightCard.card.placement = CardPlacement(layout: layout, isLeadingPane: false, isTrailingPane: true, follows: .card)
+        // Stacked in the conversation card's place (a window too narrow for both), the right card follows what the
+        // conversation card followed.
+        let stacked = split.rightCardStacked
+        rightCard.card.placement = CardPlacement(
+            layout: layout, isLeadingPane: stacked && !listShown, isTrailingPane: true, follows: stacked ? (listShown ? .listPane : .field) : .card)
         contentLeadingChanged(conversationLeading, field.bounds.width)
     }
 
@@ -177,7 +182,7 @@ package final class ShellRootController: NSViewController {
         let list: CGFloat =
             switch split.listCollapse {
             case .search: split.listWidthBeforeSearch
-            case .shown, .automatic, .byPerson: split.listItem.isCollapsed ? 0 : listPane.view.frame.width
+            case .shown, .automatic, .byPerson, .narrowWindow: split.listItem.isCollapsed ? 0 : listPane.view.frame.width
             }
         return FabricMetric[.railWidth] + list + FabricMetric[.cardSharedInset]
     }

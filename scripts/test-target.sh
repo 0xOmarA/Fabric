@@ -2,10 +2,13 @@
 # Builds the named test targets and what they depend on, nothing else, and runs their tests: the inner loop of work
 # on a few modules.
 #
-# Usage: scripts/test-target.sh <TestTarget>... [--build-only] [--scratch-path DIR] [-- HELPER ARGUMENTS...]
+# Usage: scripts/test-target.sh <TestTarget>... [--build-only] [--scratch-path DIR] [--configuration debug|release]
+#                                [-- HELPER ARGUMENTS...]
 #   scripts/test-target.sh FabricSyncTests --scratch-path .build/b
 #   scripts/test-target.sh FabricCoreTests FabricJSONTests --scratch-path .build/b -- --filter 'AccountFolderTests'
 #   scripts/test-target.sh FabricUITests --build-only --scratch-path .build/b
+#   FABRIC_REPORT=1 scripts/test-target.sh FabricCapabilityTests --configuration release --scratch-path .build/b -- \
+#       --filter SynapseFirstSyncReportTests     # the first-sync report on code compiled as the shipped app is
 #
 # scripts/test.sh builds the whole package with every test target (`swift build --build-tests`) before any suite,
 # whatever its --filter. This runs `swift build --target <TestTarget>` for each target named, which builds that test
@@ -17,7 +20,8 @@
 # --repetitions N. A bundle that the filter leaves without tests says so and does not fail the run, unless no bundle
 # ran a test (exit 69, as Swift Testing exits). The opt-in suites stay off (their tests check FABRIC_OPT_IN_SUITE,
 # which this never sets); the calls and wire-bytes suites are skipped as `unit` skips them. --build-only builds and
-# runs nothing.
+# runs nothing. --configuration release builds and runs everything optimised, as the app ships (SwiftPM keeps its
+# products in a folder of their own beside the debug ones, so the two never mix); debug is the default.
 #
 # A bundle passes only when its process exits 0 and the run's own record says it ended: every test, case and suite
 # that started ended, the event stream holds the run's end, and the final "Test run with N tests" line names as many
@@ -29,7 +33,9 @@
 # stops one (scripts/lib/stall-stop.py). The test process's stall watch prints every thread's stack and a verdict four
 # fifths into that bound, and the process is stopped on the verdict: busy, parked or slow fail the bundle, naming the
 # tests that started and did not end; starved stops it too but says first "STARVED, NOT A TEST FAILURE ... run it
-# again", and a run whose only stopped bundles starved exits 75 (EX_TEMPFAIL), not 1.
+# again", and a run whose only stopped bundles starved exits 75 (EX_TEMPFAIL), not 1. The watch writes its verdict
+# into the file stall-stop.py writes when it stops the process (FABRIC_STALL_VERDICT, <run>/stall-<target>.txt), in the
+# form scripts/test.sh reads from its own calls' files: the verdict's word, its line, and the line of tests not ended.
 #
 # It is not a suite run: no run report, no history. Run it through the machine limiter, whose timeout
 # ends a run that hangs. Each bundle writes its event stream into the run folder, so the in-process stall watch
@@ -48,11 +54,16 @@ NO_TESTS=69
 TARGETS=()
 SCRATCH=()
 BUILD_ONLY=0
+CONFIGURATION=()
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --scratch-path) [[ $# -ge 2 ]] || fail "--scratch-path needs a folder"; SCRATCH=(--scratch-path "$2"); shift 2 ;;
         --scratch-path=*) SCRATCH=(--scratch-path "${1#--scratch-path=}"); shift ;;
         --build-only) BUILD_ONLY=1; shift ;;
+        --configuration)
+            [[ $# -ge 2 ]] || fail "--configuration needs debug or release"
+            case "$2" in debug|release) CONFIGURATION=(--configuration "$2") ;; *) fail "--configuration is debug or release, not $2" ;; esac
+            shift 2 ;;
         --) shift; break ;;
         -*) fail "unknown option $1 (helper arguments go after --)" ;;
         *) TARGETS+=("$1"); shift ;;
@@ -77,16 +88,16 @@ RUNTIME_EXECUTABLES=(
 
 cd "$REPO_ROOT" || fail "cannot enter $REPO_ROOT"
 for target in "${TARGETS[@]}"; do
-    swift build --target "$target" ${SCRATCH[@]+"${SCRATCH[@]}"} || fail "swift build --target $target failed"
+    swift build --target "$target" ${SCRATCH[@]+"${SCRATCH[@]}"} ${CONFIGURATION[@]+"${CONFIGURATION[@]}"} || fail "swift build --target $target failed"
     for entry in "${RUNTIME_EXECUTABLES[@]}"; do
         [[ "${entry%%:*}" == "$target" ]] || continue
         for product in ${entry#*:}; do
-            swift build --product "$product" ${SCRATCH[@]+"${SCRATCH[@]}"} || fail "swift build --product $product failed"
+            swift build --product "$product" ${SCRATCH[@]+"${SCRATCH[@]}"} ${CONFIGURATION[@]+"${CONFIGURATION[@]}"} || fail "swift build --product $product failed"
         done
     done
 done
 [[ $BUILD_ONLY -eq 0 ]] || exit 0
-BIN_PATH="$(swift build ${SCRATCH[@]+"${SCRATCH[@]}"} --show-bin-path)" || fail "swift build --show-bin-path failed"
+BIN_PATH="$(swift build ${SCRATCH[@]+"${SCRATCH[@]}"} ${CONFIGURATION[@]+"${CONFIGURATION[@]}"} --show-bin-path)" || fail "swift build --show-bin-path failed"
 
 HELPER="${FABRIC_TESTING_HELPER:-$(dirname "$(xcrun --find swift)")/../libexec/swift/pm/swiftpm-testing-helper}"
 [[ -x "$HELPER" ]] || fail "no swiftpm-testing-helper at $HELPER"
@@ -114,6 +125,7 @@ for target in "${TARGETS[@]}"; do
         FABRIC_RUN_DIR="$RUN_TMP" FABRIC_HOST_BIN="$BIN_PATH/FabricHost" \
         FABRIC_TUWUNEL="${FABRIC_TUWUNEL:-$TOOLS/bin/tuwunel}" FABRIC_PYTHON="${FABRIC_PYTHON:-$TOOLS/venv/bin/python}" \
         SDKROOT="$SDK" FABRIC_STALL_STACK_SECONDS="$STALL_STACK_SECONDS" FABRIC_TARGET_STALL_SECONDS="$STALL_SECONDS" \
+        FABRIC_STALL_VERDICT="$RUN_TMP/stall-$target.txt" \
         /usr/bin/python3 -I "$SCRIPT_DIR/lib/stall-stop.py" "$RUN_TMP/events-$target.jsonl" "$RUN_TMP/console-$target.txt" \
         "$RUN_TMP/stall-$target.txt" -- \
         `# The loader paths are set here, after the stopper: /usr/bin/python3 is a system binary, and macOS drops every` \

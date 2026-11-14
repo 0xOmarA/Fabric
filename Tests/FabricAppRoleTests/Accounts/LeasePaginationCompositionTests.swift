@@ -33,6 +33,7 @@ struct LeasePaginationCompositionTests {
         let thread = try ThreadHistory(room: try RoomId("!threaded:fabric.test"))
         let open = try await OpenWindow.launch(rooms: 0) { scene, account in
             try await thread.place(in: scene, account: account.key)
+            try await scene.installCrossSignedOwnDevice(account: account.key, thisMac: .unverified)
         }
         open.scene.transport.answer(.get, thread.relationsPath, status: 200, body: thread.page)
         let gaps = try await thread.gaps(in: open.scene, account: open.account.key)
@@ -57,9 +58,9 @@ struct LeasePaginationCompositionTests {
 
     /// Bob's reply `r3` on the thread page is encrypted by a Megolm session this device never received, though the user
     /// was joined and the device received since before it was sent: the fill records `keyNotYetReceived`, as sync would
-    /// (EI 1.20). This Mac is the account's only device, so nobody could answer a key request: none is opened, and the
-    /// reply reads as that plain reason, never as being asked for (EI 1.22). A thread loader whose settlement decrypts
-    /// over detached sources records `unknown` instead.
+    /// (EI 1.20). The account's phone is cross-signed but this Mac is not verified yet, and an own device answers only a
+    /// verified one, so no key request is opened and the reply reads as that plain reason, never as being asked for
+    /// (EI 1.22). A thread loader whose settlement decrypts over detached sources records `unknown` instead.
     @Test func encryptedThreadReplyIsClassifiedFromTheOwnersSources() async throws {
         // Arrange
         let thread = try ThreadHistory(room: try RoomId("!sealed-thread:fabric.test"))

@@ -65,20 +65,49 @@ extension CapabilityApp {
         return room
     }
 
-    /// Starts a direct conversation with `user` through File › New Message, typing their Matrix ID into its To field and
-    /// pressing Return twice (the chip, then the start); returns the room once the window shows it.
-    func startDirectMessage(with user: UserId) async throws -> RoomId {
+    /// Starts a direct conversation with `user` through File › New Message, as a person does: their Matrix ID typed into
+    /// the To field and Return for the chip, then `text` typed into the composer under the pane and Return; returns the
+    /// room once the pane became it.
+    func startDirectMessage(with user: UserId, saying text: String = "Hello") async throws -> RoomId {
         let session = try session
+        let window = try window
         let before = session.shownRoom
         let pane = try await openNewMessage()
-        try await typeTo(user.rawValue, in: pane)
-        await pressInTo(#selector(NSResponder.insertNewline(_:)), in: pane)
-        await pressInTo(#selector(NSResponder.insertNewline(_:)), in: pane)
-        try await settle("the direct chat shown") { session.shownRoom != nil && session.shownRoom != before }
+        try await choose(user, in: pane)
+        let composer = try await composerUnderNewMessage()
+        await send(text, from: composer)
+        try await settle("the chat shown") { window.newMessage == nil && session.shownRoom != nil && session.shownRoom != before }
         guard let room = session.shownRoom else {
             throw CapabilityFailure.notShown("the direct chat")
         }
         return room
+    }
+
+    /// Types `user`'s Matrix ID into the To field of `pane` and presses Return, making their chip.
+    func choose(_ user: UserId, in pane: NewMessagePaneController) async throws {
+        try await typeTo(user.rawValue, in: pane)
+        await pressInTo(#selector(NSResponder.insertNewline(_:)), in: pane)
+    }
+
+    /// The composer under the New Message pane once the window looked up the chosen people: the existing
+    /// conversation's, or the one whose first send creates it.
+    func composerUnderNewMessage() async throws -> ComposerController {
+        let window = try window
+        try await settle("the composer under New Message") { window.pane.newConversationComposer != nil || window.pane.composer != nil }
+        guard let composer = window.pane.newConversationComposer ?? window.pane.composer else {
+            throw CapabilityFailure.notShown("the composer under New Message")
+        }
+        return composer
+    }
+
+    /// Types `text` into `composer` as the keyboard does and presses Return.
+    func send(_ text: String, from composer: ComposerController) async {
+        await act {
+            for character in text {
+                composer.textView.insertText(String(character), replacementRange: NSRange(location: NSNotFound, length: 0))
+            }
+            composer.textView.doCommand(by: #selector(NSResponder.insertNewline(_:)))
+        }
     }
 
     /// File › New Message: settles until its pane shows over the conversation card and returns it.

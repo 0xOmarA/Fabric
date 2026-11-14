@@ -9,22 +9,9 @@
 #   content  one tree shows text or an image the other does not
 #   tokens   the tokenizer gives different tokens
 #
-# The tokenizer corpus has no line: all 6,699 applicable cases are exact.
-#
-# scope: Fabric's tree builder has no list of active formatting elements, so it neither runs the adoption agency
-# algorithm on a misnested `</a>` nor reopens an `a` after a block ends it. In these cases some text is inside a
-# link in one tree and outside it in the other, or (tests1.dat#77 and #79) in the message's other link. Every target
-# is one of the message's own links and the sanitiser checks each; what differs is which text a link covers.
-adoption01.dat#1 scope
-adoption01.dat#4 scope
-adoption01.dat#5 scope
-adoption01.dat#10 scope
-search-element.dat#3 scope
-tests1.dat#22 scope
-tests1.dat#77 scope
-tests1.dat#79 scope
-tests19.dat#106 scope
-tricky01.dat#6 scope
+# The tokenizer corpus has no line: all 6,699 applicable cases are exact. No tree case is `scope`: the tree builder
+# keeps the standard's list of active formatting elements, runs the adoption agency algorithm and reopens formatting
+# elements, so every link covers the text it covers in the standard's tree.
 
 # content: the standard copies the content of the selected `option` into a `<selectedcontent>` element, so the text
 # shows twice in its tree; Fabric shows it once. Nothing is hidden.
@@ -33,22 +20,10 @@ webkit02.dat#45 content
 webkit02.dat#46 content
 webkit02.dat#47 content
 
-# layout: structure only (mostly formatting elements the standard reopens, and implied `tbody`).
-adoption01.dat#0 layout
-adoption01.dat#2 layout
-adoption01.dat#3 layout
-adoption01.dat#6 layout
-adoption01.dat#7 layout
-adoption01.dat#8 layout
-adoption01.dat#9 layout
+# layout: structure only, such as the `tbody` a table gets implied, a `p` the standard inserts for a stray `</p>`, or
+# where whitespace sits.
+adoption01.dat#10 layout
 adoption01.dat#11 layout
-adoption01.dat#13 layout
-adoption01.dat#14 layout
-adoption01.dat#16 layout
-adoption01.dat#17 layout
-adoption02.dat#0 layout
-adoption02.dat#1 layout
-adoption02.dat#2 layout
 adoption02.dat#3 layout
 blocks.dat#12 layout
 blocks.dat#13 layout
@@ -57,8 +32,6 @@ blocks.dat#33 layout
 doctype01.dat#30 layout
 domjs-unsafe.dat#36 layout
 foreign-fragment.dat#59 layout
-html5test-com.dat#26 layout
-menuitem-element.dat#8 layout
 namespace-sensitivity.dat#0 layout
 pending-spec-changes.dat#2 layout
 plain-text-unsafe.dat#28 layout
@@ -86,7 +59,6 @@ ruby.dat#16 layout
 ruby.dat#17 layout
 ruby.dat#18 layout
 ruby.dat#20 layout
-search-element.dat#4 layout
 tables01.dat#0 layout
 tables01.dat#1 layout
 tables01.dat#2 layout
@@ -117,32 +89,18 @@ template.dat#108 layout
 template.dat#122 layout
 tests1.dat#19 layout
 tests1.dat#20 layout
-tests1.dat#23 layout
 tests1.dat#24 layout
 tests1.dat#25 layout
 tests1.dat#28 layout
 tests1.dat#29 layout
 tests1.dat#30 layout
-tests1.dat#31 layout
 tests1.dat#32 layout
 tests1.dat#34 layout
-tests1.dat#51 layout
-tests1.dat#53 layout
-tests1.dat#56 layout
-tests1.dat#60 layout
-tests1.dat#70 layout
-tests1.dat#71 layout
-tests1.dat#72 layout
-tests1.dat#73 layout
-tests1.dat#74 layout
-tests1.dat#75 layout
+tests1.dat#77 layout
 tests1.dat#78 layout
-tests1.dat#81 layout
+tests1.dat#79 layout
 tests1.dat#86 layout
-tests1.dat#90 layout
 tests1.dat#93 layout
-tests1.dat#95 layout
-tests1.dat#96 layout
 tests1.dat#97 layout
 tests1.dat#99 layout
 tests1.dat#101 layout
@@ -154,8 +112,6 @@ tests1.dat#110 layout
 tests10.dat#15 layout
 tests10.dat#16 layout
 tests10.dat#40 layout
-tests15.dat#0 layout
-tests15.dat#1 layout
 tests15.dat#9 layout
 tests15.dat#11 layout
 tests16.dat#195 layout
@@ -194,15 +150,11 @@ tests19.dat#23 layout
 tests19.dat#27 layout
 tests19.dat#29 layout
 tests19.dat#82 layout
-tests19.dat#94 layout
-tests19.dat#95 layout
-tests19.dat#96 layout
 tests19.dat#97 layout
 tests19.dat#98 layout
 tests19.dat#105 layout
 tests2.dat#2 layout
 tests2.dat#3 layout
-tests2.dat#9 layout
 tests2.dat#10 layout
 tests2.dat#14 layout
 tests2.dat#25 layout
@@ -254,28 +206,7 @@ tests20.dat#45 layout
 tests20.dat#46 layout
 tests20.dat#47 layout
 tests20.dat#51 layout
-tests22.dat#0 layout
-tests22.dat#1 layout
-tests22.dat#2 layout
-tests22.dat#3 layout
-tests22.dat#4 layout
-tests23.dat#0 layout
-tests23.dat#1 layout
-tests23.dat#2 layout
-tests23.dat#3 layout
-tests23.dat#4 layout
-tests25.dat#3 layout
-tests25.dat#4 layout
-tests26.dat#0 layout
-tests26.dat#1 layout
-tests26.dat#2 layout
 tests26.dat#3 layout
-tests26.dat#4 layout
-tests26.dat#5 layout
-tests26.dat#6 layout
-tests26.dat#7 layout
-tests26.dat#8 layout
-tests26.dat#9 layout
 tests26.dat#11 layout
 tests26.dat#13 layout
 tests26.dat#15 layout
@@ -289,8 +220,6 @@ tests3.dat#11 layout
 tests3.dat#16 layout
 tests3.dat#17 layout
 tests3.dat#18 layout
-tests3.dat#20 layout
-tests3.dat#21 layout
 tests3.dat#23 layout
 tests6.dat#1 layout
 tests6.dat#12 layout
@@ -302,8 +231,6 @@ tests6.dat#25 layout
 tests6.dat#32 layout
 tests6.dat#35 layout
 tests6.dat#41 layout
-tests7.dat#5 layout
-tests7.dat#6 layout
 tests7.dat#8 layout
 tests7.dat#9 layout
 tests7.dat#10 layout
@@ -316,40 +243,26 @@ tests7.dat#30 layout
 tests7.dat#31 layout
 tests7.dat#32 layout
 tests8.dat#7 layout
-tests8.dat#8 layout
-tests8.dat#9 layout
 tests9.dat#16 layout
 tests9.dat#17 layout
 tests_innerHTML_1.dat#4 layout
-tricky01.dat#0 layout
 tricky01.dat#1 layout
-tricky01.dat#2 layout
 tricky01.dat#3 layout
-tricky01.dat#4 layout
 tricky01.dat#5 layout
+tricky01.dat#6 layout
 tricky01.dat#7 layout
 tricky01.dat#8 layout
 webkit01.dat#31 layout
 webkit01.dat#32 layout
-webkit01.dat#33 layout
 webkit01.dat#36 layout
 webkit01.dat#37 layout
-webkit01.dat#38 layout
 webkit01.dat#39 layout
-webkit01.dat#40 layout
 webkit01.dat#44 layout
 webkit01.dat#47 layout
 webkit02.dat#5 layout
 webkit02.dat#6 layout
 webkit02.dat#7 layout
 webkit02.dat#8 layout
-webkit02.dat#11 layout
-webkit02.dat#12 layout
-webkit02.dat#13 layout
-webkit02.dat#14 layout
-webkit02.dat#15 layout
-webkit02.dat#16 layout
-webkit02.dat#17 layout
 webkit02.dat#26 layout
 webkit02.dat#27 layout
 webkit02.dat#28 layout
@@ -359,7 +272,5 @@ webkit02.dat#31 layout
 webkit02.dat#32 layout
 webkit02.dat#33 layout
 webkit02.dat#34 layout
-webkit02.dat#35 layout
-webkit02.dat#36 layout
 webkit02.dat#40 layout
 webkit02.dat#41 layout

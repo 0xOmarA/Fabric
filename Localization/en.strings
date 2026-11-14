@@ -2212,10 +2212,10 @@
 "firstRunRecoveryTitle" = "Enter your recovery key";
 
 /* First run's recovery key page: what to type, what a recovery key looks like and where it came from, and what an exported keys file is (the owner brought one here, 2026-11-13). Also Settings' Enter Recovery Key sheet. */
-"firstRunRecoveryBody" = "Your recovery key is 48 characters in groups of four, shown when recovery was set up on another device (in Element: Recovery or Security Key). You can type the passphrase chosen for it instead. An exported keys file is something else: import it in Settings › Privacy & Security › Import Keys.";
+"firstRunRecoveryBody" = "Your recovery key is 48 characters in groups of four, shown when recovery was set up on another device (in Element: Recovery or Security Key). You can type the passphrase chosen for it instead. An exported keys file is something else: import it in Settings › Privacy & security › Import Keys.";
 
 /* Under a recovery key field, after an exported keys file was pasted or typed into it: it is not a recovery key, and where it goes. */
-"recoveryEntryExportedKeys" = "This is an exported keys file, not a recovery key. To read your older messages, import it in Settings › Privacy & Security › Import Keys with the passphrase you chose when you exported it.";
+"recoveryEntryExportedKeys" = "This is an exported keys file, not a recovery key. To read your older messages, import it in Settings › Privacy & security › Import Keys with the passphrase you chose when you exported it.";
 
 /* Under a recovery key field, after something far longer than a recovery key or passphrase was pasted into it: nothing was taken. */
 /* @args count:int */
@@ -2234,7 +2234,7 @@
 "firstRunMakingKey" = "Making your recovery key…";
 
 /* First run's Keep Your Messages Safe page when the recovery key could not be made. */
-"firstRunKeyFailed" = "Fabric couldn't set up recovery. You can set it up later in Settings › Privacy & Security.";
+"firstRunKeyFailed" = "Fabric couldn't set up recovery. You can set it up later in Settings › Privacy & security.";
 
 /* The Back button of a first-run page. */
 "firstRunBack" = "Back";
@@ -2262,6 +2262,15 @@
 
 /* Timeline row of an encrypted message sent before this Mac signed in, with no copy of its key here. */
 "timelineUndecryptableBeforeThisDevice" = "Sent before you signed in on this Mac. Verify this Mac or enter your recovery key to read it.";
+
+/* Timeline row of an encrypted message sent before this Mac signed in, on a Mac not verified yet, in an account without key storage: verifying this Mac is what can bring its key. */
+"timelineUndecryptableBeforeThisDeviceVerify" = "Sent before you signed in on this Mac. Verify this Mac to read it.";
+
+/* Timeline row of an encrypted message sent before this Mac signed in, on a verified Mac of an account with key storage: the recovery key opens the key backup. */
+"timelineUndecryptableBeforeThisDeviceRecovery" = "Sent before you signed in on this Mac. Enter your recovery key in Settings › Privacy & security to read it.";
+
+/* Timeline row of an encrypted message sent before this Mac signed in, where nothing the user can do now would bring its key (or what would is not known yet). */
+"timelineUndecryptableBeforeThisDeviceOnly" = "Sent before you signed in on this Mac.";
 
 /* Timeline row of an encrypted message sent before the user joined. */
 "timelineUndecryptableBeforeJoin" = "Sent before you joined, so you can't read it.";
@@ -2293,11 +2302,17 @@
 /* Timeline row of an encrypted message whose key Fabric is asking the user's other signed-in devices for. */
 "timelineUndecryptableAsking" = "Asking your other devices for this message's key…";
 
+/* Timeline row of an encrypted message whose key Fabric is asking the user's other devices for, in an account with key storage, whose recovery key restores it at once. */
+"timelineUndecryptableAskingOrRecovery" = "Asking your other devices for this message's key… You can also enter your recovery key in Settings › Privacy & security.";
+
 /* Timeline row of an encrypted message whose key backup copy cannot be used. */
 "timelineUndecryptableBackupUnusable" = "Your key backup's copy of this key can't be used. Enter your recovery key to try again.";
 
 /* Timeline row of an encrypted message whose key this Mac holds only from a later message on. */
-"timelineUndecryptableLaterKeyOnly" = "This Mac has the key only for later messages. Your key backup may have this one.";
+"timelineUndecryptableLaterKeyOnly" = "This Mac has the key only for later messages. Enter your recovery key in Settings › Privacy & security to restore it from your key backup.";
+
+/* Timeline row of an encrypted message whose key this Mac holds only from a later message on, in an account without key storage. */
+"timelineUndecryptableLaterKeyOnlyBare" = "This Mac has the key only for later messages.";
 
 /* Timeline row of an encrypted message while Fabric repairs the encrypted channel with the sender's device. */
 "timelineUndecryptableRepairing" = "Fabric is repairing the secure connection with the sender's device.";
@@ -2333,11 +2348,11 @@
 /* @args name:user */
 "a11yAuthenticityIdentityChanged" = "%1$@'s identity has changed since this message was sent.";
 
-/* The link on a message this Mac cannot decrypt that opens Settings › Privacy & Security, where the user verifies this Mac or enters the recovery key; also its VoiceOver action. */
+/* The link on a message this Mac cannot decrypt that opens Settings › Privacy & security, where the user verifies this Mac or enters the recovery key; also its VoiceOver action. */
 "timelineEncryptionSettings" = "Encryption Settings…";
 
 /* Help of Encryption Settings… on a message this Mac cannot decrypt. */
-"timelineEncryptionSettingsHelp" = "Open Privacy & Security to verify this Mac or enter your recovery key.";
+"timelineEncryptionSettingsHelp" = "Open Privacy & security to verify this Mac or enter your recovery key.";
 
 /* Timeline row of an event Fabric cannot show. */
 "timelineUnsupported" = "Unsupported or invalid event";
@@ -3059,6 +3074,9 @@
 /* @args key:text */
 "actionsReactWith" = "React with %1$@";
 
+/* Said when an emoji the person chose for a message could not be saved to be sent. */
+"reactionNotRecorded" = "Fabric couldn't add your reaction. Try again.";
+
 /* A tooltip line under a hover bar action: the action with its key equivalent (DESIGN.md C51). */
 /* @args action:text, keys:text */
 "actionsTooltipWithKeys" = "%1$@  %2$@";
@@ -3360,8 +3378,12 @@
 "roomPreviewInvitation" = "%1$@ invited you";
 
 /* Part of a room's VoiceOver label: how many mentions are unread. */
-/* @args count:text */
-"a11yMentionCount" = "%1$@ mentions";
+/* @args count:int */
+"a11yMentionCount" = "%1$d mentions";
+
+/* Part of a room's VoiceOver label: at least how many mentions are unread, when the count is only a lower bound. */
+/* @args count:int */
+"a11yMentionCountAtLeast" = "%1$d+ mentions";
 
 /* Part of a room's VoiceOver label: how many messages are unread. */
 /* @args count:text */
@@ -4449,9 +4471,6 @@
 /* Placeholder of New Message's people field while no one is chosen. */
 "newMessageToPlaceholder" = "Name or Matrix ID";
 
-/* New Message's button that starts the conversation with the chosen people. */
-"newMessageStartChat" = "Start Chat";
-
 /* Line under New Message's To row when Start Chat is pressed with no one chosen. */
 "newMessageNobodyChosen" = "Choose who to write to by name or Matrix ID.";
 
@@ -4546,3 +4565,15 @@
 
 /* The composer's upload pill once every byte of the files has gone and the server has not answered yet, in place of the percentage. */
 "composerUploadFinishing" = "Finishing…";
+
+/* Line under New Message's To row while the account is suspended: it cannot start a conversation; the server is the account's. */
+/* @args server:text */
+"newMessageSuspendedLine" = "Your account is suspended, so you can't start a conversation until %1$@ lifts the suspension.";
+
+/* Line of a draft conversation with one person, where its messages would be: what sending the first message does. */
+/* @args name:user */
+"newMessageDraftLineOne" = "You and %1$@ haven't talked yet. Sending your first message invites them to a direct chat.";
+
+/* Line of a draft conversation with several people, where its messages would be: their names as a list ("Ava and Ben"). */
+/* @args names:user */
+"newMessageDraftLineGroup" = "You, %1$@ haven't talked as a group yet. Sending your first message creates the conversation and invites them.";

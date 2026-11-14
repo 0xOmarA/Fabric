@@ -1,6 +1,7 @@
 """Two steps of the runner that met a passing moment as a failure: an action that met no window while a page of the
 window gave way to the next (`App.ax`, ACTION_WINDOW_WAIT), and a derived copy of the app that bundle.sh refused to sign,
-which a later run took for a copy of the same build (`derive_identity`). The driver and bundle.sh are stand-ins here:
+which a later run took for a copy of the same build (`derive_identity`); and the commit a row quotes for its copy
+(`built_from`), taken only from the record of the copy's own build. The driver and bundle.sh are stand-ins here:
 `kit.drive` (the outside driver) and `kit.run` (bundle.sh) answer with the statuses a check gives them.
 
 Run: /usr/bin/python3 -I -B -m unittest discover -s scripts/acceptance -p test_kit_steps.py
@@ -8,6 +9,7 @@ Run: /usr/bin/python3 -I -B -m unittest discover -s scripts/acceptance -p test_k
 
 from __future__ import annotations
 
+import json
 import os
 import plistlib
 import shutil
@@ -106,6 +108,37 @@ class RefusedCopy(unittest.TestCase):
         self.derive(signs=True)
         with open(self.target / "Contents" / "Info.plist", "rb") as handle:
             self.assertEqual(plistlib.load(handle)["CFBundleIdentifier"], "app.fabric.mac.acceptance.7")
+
+
+class BuiltFrom(unittest.TestCase):
+    """The commit a row quotes for its copy: the record `build_shared` writes beside the shared bundle, taken only when
+    it belongs to the copy's own build."""
+
+    def setUp(self) -> None:
+        self.base = Path(os.path.realpath(tempfile.mkdtemp(prefix="kit-built-", dir="/private/tmp")))
+        self.addCleanup(shutil.rmtree, self.base, True)
+        patch = mock.patch.object(kit, "WORK", self.base)
+        patch.start()
+        self.addCleanup(patch.stop)
+        self.copy = self.base / "rows" / "Fabric.app"
+        (self.copy / "Contents").mkdir(parents=True)
+        with open(self.copy / "Contents" / "Info.plist", "wb") as handle:
+            plistlib.dump({"FabricBuildID": "build-1"}, handle)
+        (self.base / "bundle").mkdir()
+
+    def record(self, **source: object) -> None:
+        (self.base / "bundle" / kit.SOURCE_RECORD).write_text(json.dumps(source))
+
+    def test_the_copy_s_own_build_names_its_commit_and_changes(self) -> None:
+        self.record(commit="3b0df1f11", uncommitted=False, buildID="build-1")
+        self.assertEqual(kit.built_from(self.copy), "commit 3b0df1f11")
+        self.record(commit="3b0df1f11", uncommitted=True, buildID="build-1")
+        self.assertEqual(kit.built_from(self.copy), "commit 3b0df1f11 with uncommitted changes to the app's sources")
+
+    def test_another_build_s_record_or_none_is_an_unknown_commit(self) -> None:
+        self.assertTrue(kit.built_from(self.copy).startswith("an unknown commit (the shared bundle was assembled before"))
+        self.record(commit="3b0df1f11", uncommitted=False, buildID="build-2")
+        self.assertTrue(kit.built_from(self.copy).startswith("an unknown commit (the recorded source belongs to another"))
 
 
 if __name__ == "__main__":

@@ -127,7 +127,7 @@ package final class EmojiPickerView: NSView, NSTextFieldDelegate {
     static let footerHeight: CGFloat = 40
 
     /// The search field.
-    package let searchField = AccessibleTextField()
+    package let searchField = FirstClickTextField()
     /// The grid.
     package let grid = EmojiGridView()
     /// The grid's scroll view.
@@ -313,6 +313,11 @@ package final class EmojiPickerView: NSView, NSTextFieldDelegate {
         FabricColor.color(.hairline).setStroke()
         card.lineWidth = 1
         card.stroke()
+    }
+
+    /// The category strip takes the first click from another app, as the grid and the search field do.
+    package override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
     }
 
     /// A click on the strip scrolls the grid to its section.
@@ -528,6 +533,12 @@ package final class EmojiGridView: NSView {
     /// A press on an emoji chooses it on release.
     package override func mouseDown(with event: NSEvent) {}
 
+    /// The first click from another app chooses an emoji at once, as the message box and the sidebar rows take theirs
+    /// (owner, 2026-11-13: a person arriving from another app had to click twice).
+    package override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
+    }
+
     /// The release chooses the emoji under it.
     package override func mouseUp(with event: NSEvent) {
         if let emoji = emoji(at: convert(event.locationInWindow, from: nil)) {
@@ -566,17 +577,34 @@ package nonisolated final class EmojiCellElement: NSAccessibilityElement {
     private weak var grid: EmojiGridView?
     /// The emoji.
     private let key: String
+    /// Where the grid draws the emoji, in the grid's own coordinates (flipped: from its top).
+    package let rect: NSRect
 
-    /// The element of `key` named `label`, framed at `frame` in `grid`.
+    /// The element of `key` named `label`, drawn at `frame` in `grid`.
     init(grid: EmojiGridView, key: String, label: String, frame: NSRect) {
         self.grid = grid
         self.key = key
+        rect = frame
         super.init()
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
         setAccessibilityLabel(label)
-        setAccessibilityFrameInParentSpace(frame)
         setAccessibilityParent(grid)
+    }
+
+    /// The emoji's frame on the screen, where the grid draws it now: converted by the grid itself, which is flipped and
+    /// scrolls. A frame handed over in the parent's space was read from the grid's bottom, so after a search a client's
+    /// press and VoiceOver's outline landed on the section title above the emoji (row A16: a real click on 👍 chose
+    /// nothing).
+    override package func accessibilityFrame() -> NSRect {
+        let grid = grid
+        let rect = rect
+        return MainActor.assumeIsolated {
+            guard let grid, let window = FormKit.window(of: grid) else {
+                return .zero
+            }
+            return window.convertToScreen(grid.convert(rect, to: nil))
+        }
     }
 
     /// Enabled: an element of the app's own (no view) answers false by default, which VoiceOver reads as "dimmed"
@@ -593,5 +621,15 @@ package nonisolated final class EmojiCellElement: NSAccessibilityElement {
             grid?.onChoose(key)
             return grid != nil
         }
+    }
+}
+
+/// The picker's search field: a field that carries a value set through Accessibility into its editor
+/// (`AccessibleTextField`), and that takes the first click from another app, so a person arriving from another app types
+/// at once (owner, 2026-11-13).
+package final class FirstClickTextField: AccessibleTextField {
+    /// The first click from another app reaches the field.
+    package override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
     }
 }

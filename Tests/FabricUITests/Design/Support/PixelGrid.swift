@@ -149,6 +149,12 @@ struct PixelGrid: Equatable {
         return (0..<left.height).allSatisfy { y in Data(left.row(y)) == Data(right.row(y)) }
     }
 
+    /// Whether row `y` holds the same bytes in this grid and `other`, both as wide as each other, compared as `Data` in
+    /// one call (see `==`): a scan for changed pixels skips such a row without reading its pixels one by one.
+    func rowMatches(_ other: PixelGrid, y: Int) -> Bool {
+        width == other.width && y >= 0 && y < height && y < other.height && Data(row(y)) == Data(other.row(y))
+    }
+
     /// The bytes of row `y`, padding left out.
     private func row(_ y: Int) -> ArraySlice<UInt8> {
         let start = y * bytesPerRow

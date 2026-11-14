@@ -555,7 +555,7 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
             }
             markPill?.show(.count(count))
             markPill?.isHidden = false
-            setVoiceOverLabel([spaceName, L10n.a11yMentionCount(count: CountFormatter.text(of: .exact(count), locale: .autoupdatingCurrent))].joined(separator: ", "))
+            setVoiceOverLabel([spaceName, L10n.a11yMentionCount(count: count)].joined(separator: ", "))
         }
         needsLayout = true
         refresh()
@@ -578,7 +578,7 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
         }
         markPill?.show(.count(tabCount))
         markPill?.isHidden = false
-        setVoiceOverLabel([tab.label, L10n.a11yMentionCount(count: CountFormatter.text(of: .exact(tabCount), locale: .autoupdatingCurrent))].joined(separator: ", "))
+        setVoiceOverLabel([tab.label, L10n.a11yMentionCount(count: tabCount)].joined(separator: ", "))
         needsLayout = true
         refresh()
     }
@@ -842,7 +842,7 @@ package final class RailView: NSView {
     }
     /// The registration with the attached display options.
     private var optionsRegistration: DisplayOptionsRegistration?
-    /// The space region whose tiles follow the rail's contrast, while the space column hosts its view.
+    /// The space region whose tiles follow the rail's contrast, while the rail hosts its view.
     private weak var spaceTiles: SpacesRailViewController?
 
     /// An empty rail.
@@ -963,12 +963,16 @@ package final class RailView: NSView {
         profileTile.show(presence: mark)
     }
 
-    /// Hosts `spaces`' region, the session's space tiles, in the space column, its tiles at the rail's contrast now and
+    /// Hosts `spaces`' region, the session's space tiles, in the rail under the tabs, its tiles at the rail's contrast now and
     /// at every change of the window's options.
     package func showSpaces(_ spaces: SpacesRailViewController) {
         showSpaces(spaces.view)
         spaceTiles = spaces
         spaces.contrast = contrast
+        spaceRegion.contentHeight = { [weak spaces] in spaces?.contentHeight }
+        spaces.tilesChanged = { [weak self] in
+            self?.spaceRegion.needsLayout = true
+        }
     }
 
     /// Hosts `region`, the session's space tiles, in the space region under the tabs, sized to whole tile pitches so no
@@ -1195,10 +1199,18 @@ package final class RailSpaceRegion: NSView {
     /// Frames the region in whole pitches and places the fades.
     override package func layout() {
         super.layout()
-        let span = RailSpaceLayout.region(columnHeight: bounds.height)
+        let span = RailSpaceLayout.region(columnHeight: bounds.height, contentHeight: contentHeight() ?? documentHeight)
         region?.frame = CGRect(x: 0, y: span.lowerBound, width: bounds.width, height: span.upperBound - span.lowerBound)
         region?.layoutSubtreeIfNeeded()
         placeFades()
+    }
+
+    /// How tall the tiles stand, all of them: the hosted spaces' whole pitches; nil reads the region's document.
+    package var contentHeight: () -> CGFloat? = { nil }
+
+    /// The hosted scroll view's document height, the content of a region whose host gives none.
+    private var documentHeight: CGFloat {
+        (region as? NSScrollView)?.documentView?.frame.height ?? 0
     }
 
     /// Shows a fade over each edge of the region that clips tiles: the top once the tiles are scrolled, the bottom while

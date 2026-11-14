@@ -179,11 +179,28 @@ private struct PoolHolding {
 }
 
 /// The entries of one pool in least-recently-used order.
+///
+/// Every use stamps the entry with the next number and appends a record of the stamp; an entry's current record is
+/// the one whose stamp it still carries, and the others are stale. The oldest entry is the first current record from
+/// the front, and the records are compacted once stale ones outnumber the entries, so a touch costs O(1) amortised and
+/// trimming k entries costs O(k) amortised, however many decodes the pool holds (an avatar pool holds thousands).
 private struct PoolEntries {
-    /// Entries, oldest first.
-    private var order: [DecodedEntry] = []
-    /// The decodes and their costs.
+    /// One use of an entry.
+    private struct Record {
+        /// The entry used.
+        let entry: DecodedEntry
+        /// The stamp of that use.
+        let stamp: UInt64
+    }
+
+    /// The records, oldest first from `head`.
+    private var order: [Record] = []
+    /// The first record not yet passed over.
+    private var head = 0
+    /// The decodes and their costs, each with the stamp of its latest use.
     private var stored: [DecodedEntry: StoredDecode] = [:]
+    /// The stamp of the latest use.
+    private var lastStamp: UInt64 = 0
     /// The sum of the costs.
     private(set) var total = 0
 
@@ -192,41 +209,62 @@ private struct PoolEntries {
 
     /// The decode of `entry`, moved to the most recently used end.
     mutating func touch(_ entry: DecodedEntry) -> DecodedMediaRef? {
-        guard let decode = stored[entry] else {
+        guard var decode = stored[entry] else {
             return nil
         }
-        order.removeAll { $0 == entry }
-        order.append(entry)
+        decode.stamp = use(entry)
+        stored[entry] = decode
         return decode.decoded
     }
 
     /// Stores (or replaces) the decode of `entry` as the most recently used.
     mutating func store(_ decoded: DecodedMediaRef, cost: Int, for entry: DecodedEntry) {
         remove(entry)
-        stored[entry] = StoredDecode(decoded: decoded, cost: cost)
-        order.append(entry)
+        stored[entry] = StoredDecode(decoded: decoded, cost: cost, stamp: use(entry))
         total += cost
     }
 
     /// Removes the oldest entries until the total is at most `target` bytes.
     mutating func trim(to target: Int) {
-        while total > target, let oldest = order.first {
+        while total > target, let oldest = oldest() {
             remove(oldest)
         }
     }
 
     /// Removes every entry matching `predicate`.
     mutating func removeAll(where predicate: (DecodedEntry) -> Bool) {
-        order.filter(predicate).forEach { remove($0) }
+        stored.keys.filter(predicate).forEach { remove($0) }
     }
 
-    /// Removes one entry.
+    /// Removes one entry; its records become stale.
     private mutating func remove(_ entry: DecodedEntry) {
         guard let decode = stored.removeValue(forKey: entry) else {
             return
         }
-        order.removeAll { $0 == entry }
         total -= decode.cost
+    }
+
+    /// Records a use of `entry` and returns its stamp.
+    private mutating func use(_ entry: DecodedEntry) -> UInt64 {
+        lastStamp += 1
+        order.append(Record(entry: entry, stamp: lastStamp))
+        if order.count - head > 2 * stored.count + 16 {
+            order = order[head...].filter { stored[$0.entry]?.stamp == $0.stamp || $0.entry == entry && $0.stamp == lastStamp }
+            head = 0
+        }
+        return lastStamp
+    }
+
+    /// The least recently used entry, passing over stale records; nil when the pool is empty.
+    private mutating func oldest() -> DecodedEntry? {
+        while head < order.count {
+            let record = order[head]
+            if stored[record.entry]?.stamp == record.stamp {
+                return record.entry
+            }
+            head += 1
+        }
+        return nil
     }
 }
 
@@ -236,4 +274,6 @@ private struct StoredDecode {
     let decoded: DecodedMediaRef
     /// Its bytes in memory.
     let cost: Int
+    /// The stamp of its latest use.
+    var stamp: UInt64
 }

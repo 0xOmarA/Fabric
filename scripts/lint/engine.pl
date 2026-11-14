@@ -318,10 +318,35 @@ sub internal_error {
 # ---------------------------------------------------------------------------------------------------------------
 # Changed files (--changed): the paths that differ between the merge base of --base and the working tree, plus
 # untracked files. Per-file rules examine only these; whole-tree rules still read everything they need.
+#
+# A branch that took --base in more than once, or took in another branch that --base took in later, has several merge
+# bases with it, none an ancestor of another, and `git diff --merge-base` refuses them. The comparison is then made
+# with the newest of them on --base's first-parent line (the last state of --base the branch took in), or with
+# --base itself when none lies on that line. Either may list a file --base also changed; neither misses a file the
+# branch changed.
+# changed_base($tools, $base): the arguments of `git diff` that name what --changed compares the working tree with:
+# `--merge-base $base` when HEAD and $base have one merge base; otherwise the newest merge base on $base's
+# first-parent line, or $base when none is on it.
+sub changed_base {
+    my ($tools, $base) = @_;
+    my $bases = $tools->run(['git', '-C', $ROOT, 'merge-base', '--all', $base, 'HEAD']);
+    return ['--merge-base', $base] unless $bases->{ok};
+    my @all = grep { $_ ne '' } split /\n/, (Lint::slurp($bases->{out}) // '');
+    return ['--merge-base', $base] if @all <= 1;
+    my %merge_base = map { $_ => 1 } @all;
+    my $line = $tools->run(['git', '-C', $ROOT, 'rev-list', '--first-parent', $base]);
+    return [$base] unless $line->{ok};
+    for my $commit (split /\n/, (Lint::slurp($line->{out}) // '')) {
+        return [$commit] if $merge_base{$commit};
+    }
+    return [$base];
+}
+
 my $changed;
 if ($opt{changed}) {
     my $tools = Lint::Tools->new($opt{work}, 'changed');
-    my $diff = $tools->run(['git', '-C', $ROOT, 'diff', '--name-only', '-z', '--no-renames', '--relative', '--merge-base', $opt{base}]);
+    my $against = changed_base($tools, $opt{base});
+    my $diff = $tools->run(['git', '-C', $ROOT, 'diff', '--name-only', '-z', '--no-renames', '--relative', @$against]);
     my $untracked = $tools->run(['git', '-C', $ROOT, 'ls-files', '-z', '--others', '--exclude-standard']);
     $tools_started += $tools->{started};
     internal_error(@$_) for @{ $tools->{errors} };

@@ -10,7 +10,7 @@ extension E2EETables {
           session_id     TEXT    PRIMARY KEY,  -- one request per session
           request_id     TEXT    NOT NULL UNIQUE,
           room_nid       INTEGER NOT NULL,
-          state          INTEGER NOT NULL,     -- RequestState: 1 pending, 2 sent, 3 fulfilled, 4 cancelled
+          state          INTEGER NOT NULL,     -- RequestState: 1 pending, 2 sent, 3 fulfilled, 4 cancelled, 5 cancelling
           intent_id      BLOB
         ) STRICT, WITHOUT ROWID
         """,
