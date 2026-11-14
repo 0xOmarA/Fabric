@@ -51,7 +51,9 @@ struct HealthCompositionTests {
 
     /// While the shown account's store was written by a newer version of Fabric (the board's `readOnly` storage
     /// problem), the open room shows the reason in place of the message box, since nothing typed could be sent; once
-    /// the problem clears, the message box is back.
+    /// the problem clears, the message box is back. The test reports the problem from the session source, which nothing
+    /// clears by itself: the account, still starting, ends its ownership and custody checks with clears of their own
+    /// sources (in the real case ownership is refused and reports the problem itself, and no start follows to clear it).
     @Test func aStoreANewerVersionWroteReplacesTheMessageBoxWithTheReason() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1)
@@ -62,9 +64,6 @@ struct HealthCompositionTests {
 
         // Act
         let health = open.session.health
-        // From the session source, which nothing clears by itself: the account, still starting, ends its ownership and
-        // custody checks with clears of their own sources (in the real case ownership is refused and reports this
-        // problem itself, and no start follows to clear it).
         await board.report(.problem(.storageUnavailable(.readOnly(.third))), from: .session, account: open.account.key)
         _ = await open.scene.rest()
         await open.scene.time.advance(by: DeliveryNoticeHold.settle)

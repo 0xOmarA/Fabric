@@ -914,7 +914,7 @@ enum GenericSuiteSource {
     }
 
     /// Why a generated suite could not be read.
-    enum Failure: Error, Equatable {
+    enum KitFailure: Error, Equatable {
         /// A `@Test` of the file is not the generated shape: arguments, signature and the one body call.
         case unreadTest(file: String)
         /// The test's own name, the function it calls and the folder's body disagree.
@@ -947,17 +947,17 @@ enum GenericSuiteSource {
                 let shaped = text.matches(
                     of: #/@Test\(arguments:[ ]*(\w+)\.toolCases,[ ]*\[([^\]]*)\]\)\s*func[ ]+(\w+)\(toolCase: ToolCase, era: MCPClientEra\) async throws \{[^{}]*?try await (\w+)\.(\w+)\(toolCase: toolCase, era: era\)[^{}]*\}/#)
                 guard shaped.count == text.ranges(of: "@Test").count else {
-                    throw Failure.unreadTest(file: "\(body)/\(file)")
+                    throw KitFailure.unreadTest(file: "\(body)/\(file)")
                 }
                 for match in shaped {
                     let (_, provider, eraList, name, calledBody, calledFunction) = match.output
                     guard calledBody == body, calledFunction == name else {
-                        throw Failure.mismatchedCall(file: "\(body)/\(file)", test: String(name))
+                        throw KitFailure.mismatchedCall(file: "\(body)/\(file)", test: String(name))
                     }
                     let eras = try eraList.split(separator: ",").map { item in
                         let era = item.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: "MCPClientEra", with: "")
                         guard era.hasPrefix("."), let value = MCPClientEra.allCases.first(where: { "." + String(describing: $0) == era }) else {
-                            throw Failure.unknownEra(file: "\(body)/\(file)", era: era)
+                            throw KitFailure.unknownEra(file: "\(body)/\(file)", era: era)
                         }
                         return value
                     }

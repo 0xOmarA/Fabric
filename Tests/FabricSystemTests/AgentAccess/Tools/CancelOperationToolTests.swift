@@ -261,14 +261,14 @@ extension CancelOperationToolTests {
 
     /// A message whose `PUT` the proxy forwarded and whose answer it cut may have been delivered: the cancel answers
     /// `too_late_to_cancel` in words and changes nothing, `get_operation` still reports it going on, and once the app
-    /// sends it again (the same transaction) bob reads it exactly once and the operation succeeds.
+    /// sends it again (the same transaction) bob reads it exactly once and the operation succeeds. The proxy drops the
+    /// first two forwards: URLSession sends an idempotent request again by itself once its connection drops unanswered.
     @Test func cancelOfASendWrittenThenCutIsTooLateAndItArrivesOnce() async throws {
         try await MCPScenario.with { kit in
             // Arrange
             let client = try await kit.client(.readAndSend)
             let room = kit.world.plainRoom
             let app = try #require(kit.runningApp)
-            // Twice: URLSession sends an idempotent request again by itself once its connection drops unanswered.
             _ = try await app.listener.addRule(Self.sendPath, .dropAfterForward, times: 2)
             let cut = try await Self.send("Written then cut", to: room, through: client)
             try await kit.settle()
