@@ -76,7 +76,8 @@ package struct BackupFetchKind: IntentKind {
             try BackupReclassification.backupSettled(session: payload.session, decryption: decryption, in: &txn)
             Log.backup.info("backup fetch: the backup does not hold the session")
         case .copy(let data):
-            let restored = RestoredSession(session: payload.session, outcome: BackupSessionDecryption.decrypt(data, filedAs: payload.session, with: key))
+            let restored = RestoredSession(
+                session: payload.session, outcome: BackupSessionDecryption.decrypt(data, filedAs: payload.session, with: key), data: data)
             let counts = try BackupImport(decryption: decryption).apply(
                 [restored], room: try txn.intern(payload.room), version: version.version, generation: state.generation, in: &txn)
             if counts.imported == 0 {
@@ -170,8 +171,61 @@ package struct BackupFetches: Sendable {
         return true
     }
 
+    /// Starts the fetch of `session` of `room` once per backup version (`backup_fetch_asked`): for an undecryptable message
+    /// whose key the restore did not bring (the restore passed its room, or another device added the key to the backup
+    /// later). Nothing starts when the Mac holds no key that opens the current version, or when a fetch of the session
+    /// was started against it before, whatever it answered: a message the backup does not hold, or a refusal, is not
+    /// asked again until the backup's version changes; transient failures are retried by the fetch itself. Returns whether
+    /// a fetch started now.
+    @discardableResult
+    package func ensureOnce(_ session: MegolmSessionId, room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) -> Bool {
+        let state = try BackupStateStore.current(in: txn)
+        guard creator.registers(BackupFetchKind.self), let version = state.known, state.preference != .disabled,
+            try BackupKeys.openingKey(for: version, in: txn) != nil, try txn.query(AskedProbe.probe, Parameters(session.rawValue, version.version.rawValue)).first == nil
+        else {
+            return false
+        }
+        try txn.execute(AskedInsert.insert, Parameters(session.rawValue, version.version.rawValue), effect: .bookkeeping)
+        return try ensure(session, room: room, in: &txn)
+    }
+
     /// The idempotency key of the fetch of `session`: one live fetch per session.
     package static func key(for session: MegolmSessionId) -> IdempotencyKey {
         IdempotencyKey(kind: BackupFetchKind.id, naturalText: session.rawValue)
     }
+}
+
+/// Whether a fetch of one session was started against one version.
+private enum AskedProbe: StoreQuery {
+    /// The probe.
+    case probe
+
+    /// The session and the version.
+    typealias Bindings = Parameters<String, String>
+    /// One when it was.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT 1 FROM backup_fetch_asked WHERE session_id = ? AND version = ?" }
+
+    /// Runs per undecryptable message.
+    var heat: StatementHeat { .hot }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Records that a fetch of one session was started against one version.
+private enum AskedInsert: StoreStatement {
+    /// Insert.
+    case insert
+
+    /// The session and the version.
+    typealias Bindings = Parameters<String, String>
+
+    /// The SQL.
+    var sql: StaticString { "INSERT OR IGNORE INTO backup_fetch_asked (session_id, version) VALUES (?, ?)" }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
 }

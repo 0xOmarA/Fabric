@@ -145,7 +145,7 @@ package struct BackupRestoreJob: DeferredJob {
                 held.merging(batch.sessions, of: batch.plan.version, batch.plan.room.room, leaving: leaving)
             }
             Log.backup.info(
-                "backup restore chunk: \(counts.imported, privacy: .public) imported, \(counts.skipped, privacy: .public) worse copies skipped, \(counts.rejected, privacy: .public) refused, \(counts.unattributable, privacy: .public) without a known sender"
+                "backup restore chunk: \(counts.imported, privacy: .public) imported, \(counts.skipped, privacy: .public) worse copies skipped, \(counts.rejected, privacy: .public) refused, \(counts.held, privacy: .public) held for their first message, \(counts.unattributable, privacy: .public) naming no signing key"
             )
             return .progressed(processed: batch.sessions.count)
         }
@@ -202,7 +202,7 @@ package struct BackupRestoreJob: DeferredJob {
             guard let session = try? FabricCore.MegolmSessionId(entry.key.rawValue) else {
                 return nil
             }
-            return RestoredSession(session: session, outcome: BackupSessionDecryption.decrypt(entry.value, filedAs: session, with: key))
+            return RestoredSession(session: session, outcome: BackupSessionDecryption.decrypt(entry.value, filedAs: session, with: key), data: entry.value)
         }
     }
 }
@@ -258,6 +258,16 @@ package struct RestoredSession: Sendable {
     package let session: FabricCore.MegolmSessionId
     /// Its copy, or why it has none.
     package let outcome: BackupSessionOutcome
+    /// The backup's copy as the server answered it, still encrypted to the backup key: held when the copy's owner cannot
+    /// be named yet (`HeldBackupCopies`).
+    package let data: KeyBackupData
+
+    /// A restored session from its parts.
+    package init(session: FabricCore.MegolmSessionId, outcome: BackupSessionOutcome, data: KeyBackupData) {
+        self.session = session
+        self.outcome = outcome
+        self.data = data
+    }
 }
 
 /// What fetching one room answered.

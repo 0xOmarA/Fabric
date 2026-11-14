@@ -126,6 +126,8 @@ package enum BackupImportFailure: Int64, Sendable, Hashable, CaseIterable {
     case decryptionFailed = 2
     /// The decrypted session is not the session it is filed under.
     case sessionMismatch = 3
+    /// The decrypted session names a signing key for its creating device that is not an Ed25519 key.
+    case invalidClaimedKey = 4
 }
 
 /// No stored event can be read back (no DC event store is attached).

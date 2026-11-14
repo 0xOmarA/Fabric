@@ -179,6 +179,8 @@ package enum StorageClass: Sendable, Hashable, CaseIterable {
         "private_key": .crypto,
         "backup_state": .crypto,
         "restore_progress": .crypto,
+        "backup_held_copy": .crypto,
+        "backup_fetch_asked": .crypto,
         "pending_bundle": .crypto,
         "identity_binding": .crypto,
         "identity_operation": .crypto,

@@ -37,6 +37,7 @@ package enum BackupSessionDecryption {
         switch SessionKeyCoding.backupCopy(plaintext, filedAs: session) {
         case .success(let copy): return .copy(copy)
         case .failure(.sessionMismatch): return .failed(.sessionMismatch)
+        case .failure(.invalidClaimedKey): return .failed(.invalidClaimedKey)
         case .failure(.malformed), .failure(.unsupportedAlgorithm), .failure(.malformedKey): return .failed(.malformedSessionData)
         }
     }
