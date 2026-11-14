@@ -645,6 +645,13 @@ package final class MainWindowController: NSWindowController {
         if case .hidden = toolbar.state {
             toolbar.apply(.shown)
         }
+        followCallCapability(of: session)
+        session.callPeerChanged = { [weak self, weak session] in
+            guard let self, let session, self.session === session else {
+                return
+            }
+            self.refreshShell()
+        }
         session.shownChanged = { [weak self, weak session] in
             guard let self, let session, self.session === session else {
                 return

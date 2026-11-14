@@ -446,7 +446,7 @@ extension MainWindowController {
     /// The panel's call split button state: the header's, whose call facts are the shown conversation's; none for
     /// another conversation's panel.
     private func profileCall(of room: RoomId, in session: AccountSession) -> CallToolbarItem {
-        session.shownRoom == room ? menuRules.callItem : .hidden
+        session.shownRoom == room ? drawnCallItem : .hidden
     }
 
     /// The window's call facts changed (a call rang, started or ended; the connection, the user's power or the room's

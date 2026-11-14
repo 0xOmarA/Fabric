@@ -46,7 +46,7 @@ struct CallStatesCompositionTests {
 
     /// The window's reading now; the header and the Conversation menu's rules must agree.
     static func reading(_ window: MainWindowController, sourceLocation: SourceLocation = #_sourceLocation) -> Reading {
-        #expect(window.menuRules.callItem == window.header.content?.call, "the header and the menu disagree", sourceLocation: sourceLocation)
+        #expect(window.drawnCallItem == window.header.content?.call, "the header and the menu disagree", sourceLocation: sourceLocation)
         let panel = window.details.panel
         let split = panel?.body.callSplit
         var profilePlacing: [Bool] = []
@@ -74,6 +74,177 @@ struct CallStatesCompositionTests {
         open.window.perform(.toggleInspector)
         await open.commandsSettled()
         return open
+    }
+
+    /// The header's call button follows the account's capabilities by itself: when the account stops being offered
+    /// calls (its server facts or registry row read again) the button is drawn hidden, with nothing else changing, so
+    /// the drawn button never offers a press the call rule then refuses.
+    @Test func headerFollowsTheAccountsCallCapability() async throws {
+        // Arrange
+        let open = try await Self.launchWithAlicesPanel(systemEvents: ScriptedSystemEvents())
+        let capabilities = open.session.capabilities
+        let guest = AccountCapabilities(access: .guest, versions: capabilities.current.versions)
+        let drawn = open.window.header.content?.call
+
+        // Act
+        capabilities.update(guest)
+        await open.scene.settle { open.window.header.content?.call != drawn }
+        let after = open.window.header.content?.call
+        let rule = open.window.menuRules.callItem
+        await open.close()
+
+        // Assert
+        #expect(guest.availability(of: .placeCall) != .offered, "a guest here is not offered calls")
+        #expect(drawn == .menu(.enabled))
+        #expect(after == .hidden, "\(String(describing: after))")
+        #expect(after == rule)
+    }
+
+    /// The order a busy Mac or a slow connection produces: the one-to-one conversation is shown while the account's
+    /// capabilities do not yet say it is offered calls, so the header draws no call button; when the capability arrives
+    /// the button appears by itself, with nothing else changing.
+    @Test func callButtonAppearsWhenTheCapabilityArrivesAfterTheRoomIsShown() async throws {
+        // Arrange
+        let open = try await Self.launchWithAlicesPanel(systemEvents: ScriptedSystemEvents())
+        let capabilities = open.session.capabilities
+        let member = capabilities.current
+        capabilities.update(AccountCapabilities(access: .guest, versions: member.versions))
+        await open.scene.settle { open.window.header.content?.call == .hidden }
+        let before = open.window.header.content?.call
+
+        // Act
+        capabilities.update(member)
+        await open.scene.settle { open.window.header.content?.call == .menu(.enabled) }
+        let after = open.window.header.content?.call
+        await open.close()
+
+        // Assert
+        #expect(before == .hidden, "\(String(describing: before))")
+        #expect(after == .menu(.enabled), "\(String(describing: after))")
+    }
+
+    /// A click right after a one-to-one conversation opens, before the window has read who the call would go to (a
+    /// store read of its own after the room opens), meets a button drawn disabled, never an enabled one that drops the
+    /// press: the button reads what the press reads, and turns enabled when that read lands.
+    @Test func callButtonWaitsVisiblyForWhoTheCallWouldGoTo() async throws {
+        // Arrange
+        let directs =
+            #"{"next_batch":"s1","account_data":{"events":[{"type":"m.direct","content":{"\#(AppScene.alice.rawValue)":["!room0:fabric.test"]}}]}}"#
+        let open = try await OpenWindow.launch(rooms: 2, systemEvents: ScriptedSystemEvents()) { scene, _ in
+            scene.transport.answer(.get, RoomLinksCompositionTests.syncPath, status: 200, body: directs)
+        }
+        let shown = open.rooms[0]
+        let gate = HeldGate()
+        open.session.calls.callPeerRead = { _ in
+            await gate.pass()
+        }
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        await open.scene.settle { open.session.listModel.content.items.contains { $0.id == shown && $0.directness == .direct } }
+        open.session.open(shown, origin: .keyboard)
+        await open.scene.settle { open.window.shownFacts?.room == shown && open.window.conversation != .none }
+        let waiting = open.window.header.content?.call
+        open.window.header.onCall()
+        let invitesWhileWaiting = open.scene.transport.requests(.put, under: "/_matrix/client/v3/rooms/!room0:fabric.test/send/m.call.invite/")
+
+        // Act
+        gate.release()
+        await open.scene.settle { open.window.header.content?.call == .menu(.enabled) }
+        let read = open.window.header.content?.call
+        await open.close()
+
+        // Assert
+        #expect(waiting == .menu(.disabled), "\(String(describing: waiting))")
+        #expect(invitesWhileWaiting.isEmpty)
+        #expect(read == .menu(.enabled), "\(String(describing: read))")
+    }
+
+    /// Conversation › Start Voice Call and Start Video Call, refused after the press (here the account stops being
+    /// offered calls between the menu's check and the call's start), say why in the window's words, as the header's
+    /// button does, and place nothing.
+    @Test(arguments: [MenuCommand.startVoiceCall, .startVideoCall])
+    func aCallRefusedAfterTheMenusPressSaysWhy(_ command: MenuCommand) async throws {
+        // Arrange
+        let open = try await Self.launchWithAlicesPanel(systemEvents: ScriptedSystemEvents())
+        let prompts = open.scene.prompts
+        let capabilities = open.session.capabilities
+        let offered = open.window.canPerform(command)
+
+        // Act
+        open.window.perform(command)
+        capabilities.update(AccountCapabilities(access: .guest, versions: capabilities.current.versions))
+        await open.scene.settle { !prompts.informations.isEmpty }
+        let told = prompts.informations
+        let invites = open.scene.transport.requests(.put, under: "/_matrix/client/v3/rooms/!room0:fabric.test/send/m.call.invite/")
+        await open.close()
+
+        // Assert
+        #expect(offered, "the menu offered the command when it was chosen")
+        #expect(told == [GuestCopy.needsFullAccount(.placeCall)], "\(told)")
+        #expect(invites.isEmpty)
+    }
+
+    /// The order G5 met on Synapse: the conversation opens while the other member is not in it yet, so who the call
+    /// would go to is read as "not one to one" and no call is offered; then her join arrives. The call button turns
+    /// enabled with nothing else done, and a press places the call.
+    @Test func callButtonWakesWhenTheOtherMemberArrivesAfterTheRoomOpens() async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        func member(_ membership: String, at time: Int) -> String {
+            #"{"event_id":"$alice-\#(membership):fabric.test","type":"m.room.member","state_key":"\#(AppScene.alice.rawValue)","sender":"\#(AppScene.alice.rawValue)","origin_server_ts":\#(time),"content":{"membership":"\#(membership)","displayname":"Alice"}}"#
+        }
+        func sync(_ batch: String, _ event: String) -> String {
+            #"{"next_batch":"\#(batch)","rooms":{"join":{"\#(room.rawValue)":{"timeline":{"events":[\#(event)],"limited":false}}}}}"#
+        }
+        let open = try await OpenWindow.launch(rooms: 2, systemEvents: ScriptedSystemEvents()) { scene, _ in
+            scene.transport.answer(.get, RoomLinksCompositionTests.syncPath, status: 200, body: sync("s1", member("leave", at: 1_700_000_500_000)))
+        }
+        open.session.open(room, origin: .keyboard)
+        await open.scene.settle { open.window.conversation != .none && open.session.callPeer != .unknown }
+        let alone = (peer: open.session.callPeer, button: open.window.header.content?.call)
+
+        // Act
+        open.scene.transport.answer(.get, RoomLinksCompositionTests.syncPath, status: 200, body: sync("s2", member("join", at: 1_700_000_600_000)))
+        await open.scene.settle { open.window.header.content?.call == .menu(.enabled) }
+        let joined = (peer: open.session.callPeer, button: open.window.header.content?.call)
+        let registry = open.session.calls.registry
+        open.window.header.onCall()
+        await open.commandsSettled()
+        let placed = await registry.sessions().contains { $0.call.room == room }
+        await registry.hangUp(in: room)
+        await open.close()
+
+        // Assert
+        #expect(alone.peer == .known(room, .notOneToOne), "\(alone.peer)")
+        #expect(alone.button != .menu(.enabled), "\(String(describing: alone.button))")
+        #expect(joined.peer == .known(room, .user(AppScene.alice)), "\(joined.peer)")
+        #expect(joined.button == .menu(.enabled), "\(String(describing: joined.button))")
+        #expect(placed, "the press placed no call")
+    }
+
+    /// A press of the call button that the call rule refuses, because the rule changed after the button was drawn,
+    /// never ends silently: the header is redrawn as the rule reads now, and the person is told why in the window's
+    /// words for the reason (here, that a guest can't make calls).
+    @Test func aRefusedCallPressRedrawsTheButtonAndSaysWhy() async throws {
+        // Arrange
+        let open = try await Self.launchWithAlicesPanel(systemEvents: ScriptedSystemEvents())
+        let prompts = open.scene.prompts
+        let capabilities = open.session.capabilities
+
+        // Act
+        capabilities.update(AccountCapabilities(access: .guest, versions: capabilities.current.versions))
+        let drawn = open.window.header.content?.call
+        open.window.header.onCall()
+        let redrawn = open.window.header.content?.call
+        await open.scene.settle { !prompts.informations.isEmpty }
+        let told = prompts.informations
+        let invites = open.scene.transport.requests(.put, under: "/_matrix/client/v3/rooms/!room0:fabric.test/send/m.call.invite/")
+        await open.close()
+
+        // Assert
+        #expect(drawn == .menu(.enabled), "the press meets a button drawn before the rule changed")
+        #expect(redrawn == .hidden, "\(String(describing: redrawn))")
+        #expect(told == [GuestCopy.needsFullAccount(.placeCall)], "\(told)")
+        #expect(invites.isEmpty)
     }
 
     /// Each row of 3.25.1's table, with the call in the shown conversation and in another, online and then offline: no
