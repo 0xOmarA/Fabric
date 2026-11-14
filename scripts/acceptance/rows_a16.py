@@ -396,6 +396,38 @@ def picker_showing(app: kit.App) -> List[Dict[str, Any]]:
     return [n for n in app.tree() if n["role"] == "AXGroup" and label_of(n) == PICKER]
 
 
+def reopen_picker(t: Row, app: kit.App, text: str) -> None:
+    """Opens the emoji picker again on the message showing `text`: a real right-click and Add reaction…."""
+    cell = message_cell(app, text)
+    if cell is None:
+        raise Fail(f"the row could not find the message “{text}” in the transcript to open the picker again")
+    app.right_click(f"path={cell['path']}")
+    t.wait("the message's menu after a right-click", lambda: open_menus(app), 10)
+    choice = next((n for n in menu_items(app) if n["title"].lower().startswith(ADD_REACTION)), None)
+    if choice is None or not press_menu_item(t, app, choice):
+        close_menu(t, app)
+        raise Fail("the row could not open the emoji picker again for the click after a search")
+    t.wait("the emoji picker", lambda: picker_showing(app), 10)
+
+
+def emoji_buttons(app: kit.App) -> tuple:
+    """The picker's buttons and, of them, the ones that are REACTION."""
+    groups = picker_showing(app)
+    inside = [n for n in app.tree() if n["role"] == "AXButton" and any(n["path"].startswith(g["path"] + "/") for g in groups)]
+    return inside, [n for n in inside if REACTION_NAME in label_of(n).lower() or label_of(n).startswith(REACTION)]
+
+
+def within_picker(app: kit.App, node: Dict[str, Any], outer: Optional[List[float]] = None) -> bool:
+    """Whether the middle of `node`'s Accessibility frame lies inside the picker's (on screen, not scrolled away); `outer`
+    is the picker's frame when the caller read it already (each read walks the whole tree, every emoji included)."""
+    frame = node.get("frame")
+    outer = outer or next((g.get("frame") for g in picker_showing(app) if g.get("frame")), None)
+    if not frame or not outer:
+        return False
+    x, y = frame[0] + frame[2] / 2, frame[1] + frame[3] / 2
+    return outer[0] <= x <= outer[0] + outer[2] and outer[1] <= y <= outer[1] + outer[3]
+
+
 def reaction_pill(app: kit.App, text: str) -> Optional[str]:
     """The label of the reaction pill under the message showing `text`, when it shows REACTION with a count."""
     cell = message_cell(app, text)
@@ -446,33 +478,64 @@ def react(t: Row, app: kit.App, room: str, author: Any, text: str, event: str) -
         t.wait("the emoji picker", lambda: picker_showing(app), 10)
     except Fail:
         raise Fail(f"A person who chose {choice['title']} on “{text}” would see no emoji picker") from None
-    # The grid lists every emoji; one far down is not on screen. Searching its name brings it to the top, as a person
-    # who types in the picker's search field sees.
-    app.set(f"role=AXTextField;label={PICKER_SEARCH}", REACTION_NAME)
-    time.sleep(0.5)
-    picker = picker_showing(app)
-    inside = [n for n in app.tree() if n["role"] == "AXButton" and any(n["path"].startswith(g["path"] + "/") for g in picker)]
-    cells = [n for n in inside if REACTION_NAME in label_of(n).lower() or label_of(n).startswith(REACTION)]
-    if not cells:
-        app.ax("action", f"role=AXGroup;label={PICKER}", "AXCancel", check=False)
-        raise Fail(f"A person would find no {REACTION} ({REACTION_NAME}) in the emoji picker (its first buttons: "
-                   f"{[label_of(n) for n in inside[:12]]})")
-    app.click(f"path={cells[0]['path']}")
-    try:
-        t.wait(f"the picker to close after a real click on {REACTION}", lambda: not picker_showing(app), 3)
-        route = f"a real click on {REACTION} in the picker"
-    except Fail:
-        cell_query = f"path={cells[0]['path']}"
-        problems.append(f"A person who clicked {REACTION} in the picker would see nothing chosen and the picker still open: "
-                        f"{what_the_click_met(app, cell_query)}")
-        app.ax("press", f"path={cells[0]['path']}", check=False)
-        route = f"{REACTION} pressed through Accessibility after the real click chose nothing"
+    # First as the picker opens, without a search: REACTION among its first rows (frequently used) is clicked where
+    # Accessibility says it is. Then, when it is not there or that click chose nothing, after a search for its name, as a
+    # person who types in the search field does (the grid lists every emoji; one far down is not on screen). A click that
+    # chooses without the search and not after it points at the emoji's Accessibility frame going stale with the search.
+    route: Optional[str] = None
+    buttons, cells = emoji_buttons(app)
+    outer = next((g.get("frame") for g in picker_showing(app) if g.get("frame")), None)
+    shown = [n for n in cells if within_picker(app, n, outer)]
+    if shown:
+        app.click(f"path={shown[0]['path']}")
         try:
-            t.wait(f"the picker to close after {REACTION} was pressed", lambda: not picker_showing(app), 5)
+            t.wait(f"the picker to close after a real click on {REACTION} without a search", lambda: not picker_showing(app), 3)
+            route = f"a real click on {REACTION} where the picker shows it as it opens, without a search"
         except Fail:
+            problems.append(f"A person who clicked {REACTION} in the picker as it opens would see nothing chosen and the "
+                            f"picker still open (the click was at its Accessibility frame {shown[0].get('frame')}, no search)")
+    else:
+        # The control without a search: the first emoji the picker shows as it opens, clicked at its frame. If that one
+        # is chosen and the searched one is not, the search leaves the emoji's frame stale.
+        first = next((n for n in buttons if within_picker(app, n, outer)), None)
+        t.note(f"step 5c: {REACTION} is not on screen in the picker as it opens (its first buttons: "
+               f"{[label_of(n) for n in buttons[:6]]})")
+        if first is not None:
+            app.click(f"path={first['path']}")
+            try:
+                t.wait("the picker to close after a real click on its first emoji", lambda: not picker_showing(app), 3)
+                t.note(f"step 5c, without a search: a real click on “{label_of(first)}”, the first emoji the picker shows, "
+                       f"at its Accessibility frame {first.get('frame')}, chose it and closed the picker")
+                reopen_picker(t, app, text)
+            except Fail:
+                problems.append(f"A person who clicked “{label_of(first)}”, the first emoji the picker shows as it opens, "
+                                f"would see nothing chosen and the picker still open (the click was at its Accessibility "
+                                f"frame {first.get('frame')}, no search)")
+    if route is None:
+        app.set(f"role=AXTextField;label={PICKER_SEARCH}", REACTION_NAME)
+        time.sleep(0.5)
+        inside, cells = emoji_buttons(app)
+        if not cells:
             app.ax("action", f"role=AXGroup;label={PICKER}", "AXCancel", check=False)
-            problems.append(f"A person who chose {REACTION} would see the picker stay open")
-            return problems
+            raise Fail(f"A person would find no {REACTION} ({REACTION_NAME}) in the emoji picker (its first buttons: "
+                       f"{[label_of(n) for n in inside[:12]]})")
+        app.click(f"path={cells[0]['path']}")
+        try:
+            t.wait(f"the picker to close after a real click on {REACTION}", lambda: not picker_showing(app), 3)
+            route = f"a real click on {REACTION} in the picker after a search for “{REACTION_NAME}”"
+        except Fail:
+            cell_query = f"path={cells[0]['path']}"
+            problems.append(f"A person who searched for “{REACTION_NAME}” and clicked {REACTION} would see nothing chosen "
+                            f"and the picker still open (the click was at its Accessibility frame {cells[0].get('frame')}): "
+                            f"{what_the_click_met(app, cell_query)}")
+            app.ax("press", cell_query, check=False)
+            route = f"{REACTION} pressed through Accessibility after the real click chose nothing"
+            try:
+                t.wait(f"the picker to close after {REACTION} was pressed", lambda: not picker_showing(app), 5)
+            except Fail:
+                app.ax("action", f"role=AXGroup;label={PICKER}", "AXCancel", check=False)
+                problems.append(f"A person who chose {REACTION} would see the picker stay open")
+                return problems
     try:
         at_server = t.wait(f"the reaction to “{text}” at the server", lambda: reacted(author, room, event), 30)
     except Fail:
