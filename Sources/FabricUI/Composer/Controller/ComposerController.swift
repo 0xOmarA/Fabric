@@ -33,6 +33,13 @@ package final class ComposerController: NSObject {
     package weak var prompts: (any ComposerPrompting)?
     /// Hears composing signals.
     package weak var signalSink: (any ComposingSignalSink)?
+    /// New Message's starter, for a composer with no room yet (DESIGN.md 3.17.1): its send hands the first message and
+    /// the attachment chips to it instead of to a room.
+    package weak var starter: (any ConversationStarting)?
+    /// Called after a send of this composer went out (New Message closes its pane then and shows the conversation).
+    package var onSent: (() -> Void)?
+    /// Whether a conversation is being started from this composer: a second send waits for it.
+    var startingConversation = false
     /// The surface drawing the composer, told of every change it draws: the text, the mode, the notice, the chips.
     package weak var observer: (any ComposerStateObserving)?
     /// The window the composer is in, which places the autocomplete popup under the caret.
@@ -50,8 +57,9 @@ package final class ComposerController: NSObject {
     /// pasted images' bytes on each keystroke.
     package private(set) var attachmentsRevision = 0
 
-    /// Which draft this composer keeps.
-    package let draftKey: DraftKey
+    /// Which draft this composer keeps; none for New Message's composer before its conversation exists, which keeps its
+    /// text only while the pane shows.
+    package let draftKey: DraftKey?
     /// Where drafts are kept.
     let drafts: any DraftStoring
     /// The composer's tasks: sends, draft saves and loads, counted in its clock's activity whichever task built the
@@ -92,6 +100,12 @@ package final class ComposerController: NSObject {
     private let editors = NSHashTable<ComposerController>.weakObjects()
     /// Sends whose inbox write has not returned yet.
     var sendsInFlight = 0
+    /// Sends the person pressed while an earlier send of this composer was still being prepared or recorded, oldest
+    /// first: each holds what the box held at its press and goes once the one before it is recorded.
+    var queuedSends: [QueuedComposerSend] = []
+    /// The mode of the send last started or queued, which a press made before it is recorded does not repeat: a reply
+    /// or a thread started for one send is over once that send is pressed.
+    var lastSentMode: ComposerMode?
     /// Waiters for every send to settle.
     var settleWaiters: [TrackedResumer<Void, Never>] = []
 
@@ -293,8 +307,11 @@ package final class ComposerController: NSObject {
 
     /// Delivers composing signals for the room.
     func deliver(_ signals: [ComposingSignal]) {
+        guard let room = model.room else {
+            return
+        }
         for signal in signals {
-            signalSink?.deliver(signal, in: model.room)
+            signalSink?.deliver(signal, in: room)
         }
     }
 }
@@ -363,7 +380,9 @@ extension ComposerController: ComposerTextViewActions {
             deliver(signals.ended(at: time.continuousNow))
         } else {
             deliver(signals.keystroke(at: time.continuousNow))
-            signalSink?.typed(in: model.room, by: self, stopsAt: signals.stopDeadline)
+            if let room = model.room {
+                signalSink?.typed(in: room, by: self, stopsAt: signals.stopDeadline)
+            }
         }
         scheduleDraftSave()
         stateChanged()

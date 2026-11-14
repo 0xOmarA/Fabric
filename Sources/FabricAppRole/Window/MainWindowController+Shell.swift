@@ -206,6 +206,11 @@ extension MainWindowController: MenuBarFacts {
     /// account (3.6.1), unless the results are open (a chosen result shows beside them while the field keeps the
     /// conversation search started in); another account's search starts afresh (`configureSearch(for:)`).
     func followShownConversation() {
+        if search?.previewing != true {
+            // A conversation shown otherwise than by choosing a search result (the list, a link, a notification, Return
+            // on a result) is opened for real: a preview, if one showed, has ended.
+            publisher.showsSearchPreview = false
+        }
         conversationWatch = nil
         showMessagesTab()
         closeDetailsOfAnotherConversation()
@@ -228,6 +233,7 @@ extension MainWindowController: MenuBarFacts {
             self.conversation = facts.menu
             self.shownFacts = facts
             self.statistics.conversationReads += 1
+            session.readCallPeerAgain()
             self.refreshShell()
         }
         refreshShell()

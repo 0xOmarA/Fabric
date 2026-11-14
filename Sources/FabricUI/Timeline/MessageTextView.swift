@@ -49,8 +49,19 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     private var revealed: Set<SpoilerID> = []
     /// What the current mouse press started.
     private var press = PressState.idle
+    /// The index in the shown text's `interactiveRegions` of the link the pointer is on, drawn underlined (C41); nil
+    /// when the pointer is on none.
+    private var hoveredLink: Int?
+    /// Where the pointer was last followed, so an enter and the move AppKit sends with it at the same point cost one hit
+    /// test, not two.
+    private var followed: CGPoint?
+    /// The one text in the app that shows a link underlined: one pointer lights at most one link, so a text that lights
+    /// one turns off the link another text still shows.
+    private static weak var lit: MessageTextView?
     /// The inline images of the shown text: their interests, the images delivered and the tooltip views.
     private var inline = ShownInlineImages()
+    /// The tooltip views over the shown text's formulas, each with its LaTeX source (C41).
+    private var mathsTips: [InlineImageTipView] = []
     /// Where inline pictures and custom emotes get their images; nil when the timeline shows no media, and their slots
     /// keep the placeholder. Changing it moves the shown text's interest to the new source.
     package var inlineImages: TimelineInlineImages? {
@@ -100,13 +111,7 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     /// room pill where a click would reach it (not over a spoiler already revealed, whose click selects, nor under
     /// something lying over the text), the arrow elsewhere. The window's hit test runs only over a region.
     package func cursor(at point: CGPoint) -> PointerShape {
-        let local = convert(point, from: nil)
-        guard let prepared, let region = prepared.region(at: LayoutPoint(x: local.x, y: local.y)), !isRevealedSpoilerRegion(region),
-            receivesClick(at: point)
-        else {
-            return .arrow
-        }
-        return .pointingHand
+        reachableRegion(at: point) == nil ? .arrow : .pointingHand
     }
 
     /// The link or pill under `point` (window coordinates), if any: a message's context menu opened there leads with it.
@@ -121,19 +126,114 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         }
     }
 
-    /// The pointer came over the text: its shape follows.
+    /// The pointer came over the text: its shape and the underline follow.
     package override func cursorUpdate(with event: NSEvent) {
-        pointerCursor.follow(cursor(at: event.locationInWindow))
+        follow(event.locationInWindow)
+    }
+
+    /// The pointer entered the text.
+    package override func mouseEntered(with event: NSEvent) {
+        follow(event.locationInWindow)
     }
 
     /// The pointer moved over the text, onto or off a link.
     package override func mouseMoved(with event: NSEvent) {
-        pointerCursor.follow(cursor(at: event.locationInWindow))
+        follow(event.locationInWindow)
     }
 
     /// The pointer left the text.
     package override func mouseExited(with event: NSEvent) {
+        followed = nil
         pointerCursor.leave()
+        pointerIsAt(nil)
+    }
+
+    /// The pointer is at `point` (window coordinates): the shape is the hand over a region a click reaches, and a link
+    /// there is underlined. One window hit test, and only over a region.
+    private func follow(_ point: CGPoint) {
+        guard point != followed else {
+            return
+        }
+        followed = point
+        let region = reachableRegion(at: point)
+        pointerCursor.follow(region == nil ? .arrow : .pointingHand)
+        underline(region.flatMap(linkIndex(of:)))
+    }
+
+    /// The pointer is at `point` (window coordinates), or nowhere over the text: the link under it is drawn underlined
+    /// and every other link is not (C41, as Slack's). Only a link, never a pill, a spoiler or a disclosure; only where a
+    /// click there would reach it (the rule of the hover); none while a press is selecting text. A change redraws the
+    /// two links' rectangles and nothing else, and nothing is laid out again.
+    package func pointerIsAt(_ point: CGPoint?) {
+        underline(point.flatMap(reachableRegion(at:)).flatMap(linkIndex(of:)))
+    }
+
+    /// The rows moved under a pointer that may not have (a scroll, the rows changing): `text`, the message text under
+    /// the pointer at `point` if any, decides its underline again, and a link lit in another text of `container` goes.
+    package static func pointerRested(at point: CGPoint?, over text: MessageTextView?, in container: NSView) {
+        if let lit, lit !== text, lit.isDescendant(of: container) {
+            lit.pointerIsAt(nil)
+        }
+        text?.pointerIsAt(point)
+    }
+
+    /// The link drawn underlined, if any (tests read it).
+    package var underlinedLink: RegionTarget? {
+        guard let prepared, let hoveredLink, prepared.interactiveRegions.indices.contains(hoveredLink) else {
+            return nil
+        }
+        return prepared.interactiveRegions[hoveredLink].target
+    }
+
+    /// Where the underline of the hovered link is drawn, one rectangle per line of the link, in the view's coordinates
+    /// (tests read them).
+    package var underlineFrames: [CGRect] {
+        guard let prepared, let hoveredLink, prepared.interactiveRegions.indices.contains(hoveredLink) else {
+            return []
+        }
+        return prepared.underline(of: prepared.interactiveRegions[hoveredLink]).map(\.cgRect)
+    }
+
+    /// The region under `point` (window coordinates) that a click there reaches, if any: not a spoiler already revealed
+    /// (its click selects), not under something lying over the text.
+    private func reachableRegion(at point: CGPoint) -> Int? {
+        let local = convert(point, from: nil)
+        guard let prepared, let index = prepared.interactiveRegions.firstIndex(where: { $0.contains(LayoutPoint(x: local.x, y: local.y)) }),
+            !isRevealedSpoilerRegion(prepared.interactiveRegions[index]), receivesClick(at: point)
+        else {
+            return nil
+        }
+        return index
+    }
+
+    /// `index` when the region there is a link, which underlines on hover, else nil.
+    private func linkIndex(of index: Int) -> Int? {
+        guard let prepared, case .link = prepared.interactiveRegions[index].target else {
+            return nil
+        }
+        return index
+    }
+
+    /// Shows the link at `index` underlined, none when nil, and lights it in no other text.
+    private func underline(_ index: Int?) {
+        let next: Int? = if case .selecting = press { nil } else { index }
+        guard next != hoveredLink else {
+            return
+        }
+        let before = underlineFrames
+        hoveredLink = next
+        for rect in before + underlineFrames {
+            setNeedsDisplay(rect.insetBy(dx: -1, dy: -1))
+        }
+        HoverWork.lookChanges += 1
+        if next != nil {
+            if let other = Self.lit, other !== self {
+                other.pointerIsAt(nil)
+            }
+            Self.lit = self
+        } else if Self.lit === self {
+            Self.lit = nil
+        }
     }
 
     /// Each link's and pill's rectangles in the view's coordinates, with what activating it does (tests read them).
@@ -248,8 +348,29 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         prepared = text
         selection = .none
         revealed = []
+        hoveredLink = nil
+        followed = nil
+        if Self.lit === self {
+            Self.lit = nil
+        }
         requestInlineImages()
+        placeMathsTips()
         needsDisplay = true
+    }
+
+    /// Places a tooltip view over each rectangle of each formula of the shown text, showing its LaTeX source as a
+    /// standard tooltip (DESIGN C41: hovering a formula shows its source, typeset or shown as its fallback), in place of
+    /// those of the text shown before. Their geometry comes from the prepared text; nothing is laid out.
+    private func placeMathsTips() {
+        mathsTips.forEach { $0.removeFromSuperview() }
+        mathsTips = (prepared?.maths ?? []).flatMap { formula in
+            formula.rects.map { rect in
+                let tip = InlineImageTipView(frame: rect.cgRect)
+                tip.toolTip = formula.source.revealForDisplay()
+                addSubview(tip)
+                return tip
+            }
+        }
     }
 
     /// Releases the inline image interest of the shown text and forgets its images and tooltips, keeping the text: the
@@ -270,9 +391,10 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         needsDisplay = true
     }
 
-    /// What hovering `point` shows: the tooltip of the inline image under it (an emote's title, else the alt text).
+    /// What hovering `point` (the view's coordinates) shows: the tooltip of the inline image under it (an emote's title,
+    /// else the alt text) or of the formula under it (its LaTeX source).
     package func toolTip(at point: CGPoint) -> String? {
-        inline.tips.first { $0.frame.contains(point) }?.toolTip
+        (inline.tips + mathsTips).first { $0.frame.contains(point) }?.toolTip
     }
 
     /// Whether the inline image of `source` has arrived (tests and diagnostics).
@@ -307,13 +429,18 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         revealed.contains(spoiler)
     }
 
-    /// Activates the region `target`: reveals a spoiler, hands anything else to `onActivate`.
+    /// Activates the region `target`: reveals a spoiler; opens or closes a `details` block through the responder chain,
+    /// where the timeline that shows the message lays it out again with the block toggled; hands anything else (and a
+    /// block no timeline takes) to `onActivate`.
     package func activate(_ target: RegionTarget) {
-        if case .spoiler(let spoiler) = target {
+        switch target {
+        case .spoiler(let spoiler):
             reveal(spoiler)
+        case .disclosure(let block) where tryToPerform(#selector(TimelineViewController.toggleDetails(_:)), with: DetailsBlockClick(block: block, text: self)):
             return
+        case .link, .mention, .disclosure:
+            onActivate(target)
         }
-        onActivate(target)
     }
 
     /// Draws the selection, the decorations behind the text, the lines, the typeset formulas (W12.6), and the
@@ -388,6 +515,12 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         context.restoreGState()
         for decoration in prepared.decorations where !TextDecorationStyle.isBehindText(decoration.kind) {
             draw(decoration)
+        }
+        // The hovered link's underline, in the link's ink (C41).
+        let underlines = underlineFrames
+        if !underlines.isEmpty {
+            FabricColor.color(.link).setFill()
+            underlines.forEach { $0.fill() }
         }
     }
 
@@ -536,6 +669,7 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
             return
         }
         press = .selecting(start: point)
+        underline(nil)
         select(prepared.range(from: point, to: point))
     }
 
@@ -548,6 +682,7 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         switch press {
         case .selecting(let start), .region(_, let start):
             press = .selecting(start: start)
+            underline(nil)
             select(prepared.range(from: start, to: point))
         case .idle:
             return
@@ -556,21 +691,26 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
 
     /// Ends a press: a click on a region activates it.
     package override func mouseUp(with event: NSEvent) {
-        defer { press = .idle }
-        guard case .region(let target, _) = press else {
+        let ended = press
+        press = .idle
+        // A drag that selected text showed no underline; the link under the pointer where it ends shows it again.
+        pointerIsAt(event.locationInWindow)
+        guard case .region(let target, _) = ended else {
             return
         }
         activate(target)
     }
 
-    /// Copies the selection as plain text and RTF.
+    /// Where Copy writes: the general pasteboard; tests give one of their own and never touch the person's clipboard.
+    package var copyPasteboard = NSPasteboard.general
+
+    /// Copies the selection as plain text.
     @objc package func copy(_ sender: Any?) {
         guard let prepared, case .range(let range) = selection else {
             return
         }
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        _ = writeSelection(of: prepared, range: range, to: pasteboard)
+        copyPasteboard.clearContents()
+        _ = writeSelection(of: prepared, range: range, to: copyPasteboard)
     }
 
     /// Shows the dictionary definition of the selection (Look Up, force click or Control-Command-D).
@@ -578,8 +718,21 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         guard let prepared, case .range(let range) = selection, let first = prepared.selectionRects(for: range).first else {
             return
         }
-        let substring = prepared.attributedString.attributedSubstring(from: NSRange(range.utf16Range))
-        showDefinition(for: substring, at: CGPoint(x: first.x, y: first.maxY))
+        showDefinition(for: lookUpText(of: prepared, range: range), at: CGPoint(x: first.x, y: first.maxY))
+    }
+
+    /// The text Look Up is handed for `range`: its plain text with no attribute of Core Text's, which AppKit's text system
+    /// cannot read (a `CTParagraphStyle` under the paragraph style key ended the app on Copy, owner 2026-11-14).
+    package func lookUpText(of prepared: PreparedText, range: FabricTextLayout.TextRange) -> NSAttributedString {
+        NSAttributedString(string: prepared.text(in: range))
+    }
+
+    /// The text Look Up is handed for the current selection, if there is one (tests).
+    package var lookUpTextOfSelection: NSAttributedString? {
+        guard let prepared, case .range(let range) = selection else {
+            return nil
+        }
+        return lookUpText(of: prepared, range: range)
     }
 
     /// Offers the selection to the Services menu as text.
@@ -633,14 +786,14 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     }
 
     /// Writes the plain text and RTF of `range` to `pasteboard`.
+    /// Writes the plain text of `range` to `pasteboard`, and nothing richer.
+    ///
+    /// The prepared text is Core Text's: its paragraph styles are `CTParagraphStyle`s under the key AppKit reads as
+    /// `NSParagraphStyle`, and it carries colours as `CGColor`s and run delegates. AppKit's RTF writer, handed it, threw on
+    /// the paragraph style and ended the app on every Copy of a selection (owner, 2026-11-14). A rich form needs a string
+    /// built afresh from AppKit's own attributes; until then a copy is its plain text.
     private func writeSelection(of prepared: PreparedText, range: FabricTextLayout.TextRange, to pasteboard: NSPasteboard) -> Bool {
-        let plain = prepared.text(in: range)
-        let rich = prepared.attributedString.attributedSubstring(from: NSRange(range.utf16Range))
-        var written = pasteboard.setString(plain, forType: .string)
-        if let rtf = rich.rtf(from: NSRange(location: 0, length: rich.length), documentAttributes: [:]) {
-            written = pasteboard.setData(rtf, forType: .rtf) || written
-        }
-        return written
+        pasteboard.setString(prepared.text(in: range), forType: .string)
     }
 
     /// Whether a click lands on a spoiler already revealed, which then selects text instead.
@@ -760,9 +913,9 @@ package enum TextDecorationStyle {
     }
 }
 
-/// An invisible view over one inline image slot that carries its tooltip, so AppKit shows the title or alt text on
-/// hover; clicks and drags pass through to the text view, and it is no accessibility element (the row reads the alt
-/// text).
+/// An invisible view over one inline image slot or one formula that carries its tooltip, so AppKit shows the title, the
+/// alt text or the LaTeX source on hover; clicks and drags pass through to the text view, and it is no accessibility
+/// element (the row reads the alt text and the source).
 private final class InlineImageTipView: NSView {
     /// A tip view framed at `frame`.
     override init(frame frameRect: NSRect) {
@@ -778,6 +931,20 @@ private final class InlineImageTipView: NSView {
     /// Never the target of a click.
     override func hitTest(_ point: NSPoint) -> NSView? {
         nil
+    }
+}
+
+/// A click on a `details` block's summary in a message's text, sent up the responder chain to the timeline showing it.
+package final class DetailsBlockClick: NSObject {
+    /// The block clicked.
+    package let block: DetailsID
+    /// The text it was clicked in.
+    package let text: MessageTextView
+
+    /// A click on `block` in `text`.
+    init(block: DetailsID, text: MessageTextView) {
+        self.block = block
+        self.text = text
     }
 }
 

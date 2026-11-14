@@ -67,7 +67,8 @@ extension AttentionFacts {
             }
         return .app(
             AppAttention(
-                window: app.window, session: app.session, lastInput: .last(refreshed), timeline: app.timeline, alsoShown: app.alsoShown))
+                window: app.window, session: app.session, lastInput: .last(refreshed), timeline: app.timeline, alsoShown: app.alsoShown,
+                previewed: app.previewed))
     }
 }
 
@@ -83,26 +84,33 @@ package struct AppAttention: Sendable, Equatable {
     package let lastInput: InputHistory
     /// The conversation card's history, if the window shows it (its Messages tab chosen).
     package let timeline: TimelineView
-    /// The other timelines the window shows beside it (DESIGN.md 3.27.5, 4.4's H1): the thread card's thread and the
-    /// search preview card's conversation. The focus rule reads them with `timeline`; the receipt gate reads `timeline` and the thread card's thread.
+    /// The other timelines the window shows beside it (DESIGN.md 3.27.5, 4.4's H1): the thread card's thread. The focus
+    /// rule reads them with `timeline`; the receipt gate reads `timeline` and the thread card's thread.
     package let alsoShown: [VisibleTimeline]
+    /// The timelines shown only as a preview of a search result, by the arrow keys or one click on it: the person looked,
+    /// and nothing another person sees may follow from looking. The focus rule reads them (a conversation on screen is
+    /// not notified); the receipt gate never does, so they send no read receipt and move no read marker. A result opened
+    /// for real (Return, a double click) is shown as `timeline` again.
+    package let previewed: [VisibleTimeline]
 
     /// Facts as published.
     package init(
-        window: WindowAttention, session: SessionAttention, lastInput: InputHistory, timeline: TimelineView, alsoShown: [VisibleTimeline] = []
+        window: WindowAttention, session: SessionAttention, lastInput: InputHistory, timeline: TimelineView, alsoShown: [VisibleTimeline] = [],
+        previewed: [VisibleTimeline] = []
     ) {
         self.window = window
         self.session = session
         self.lastInput = lastInput
         self.timeline = timeline
         self.alsoShown = alsoShown
+        self.previewed = previewed
     }
 
-    /// Every timeline the window shows: the conversation card's history first, then the others.
+    /// Every timeline the window shows: the conversation card's history first, then the others, then the previews.
     package var shownTimelines: [VisibleTimeline] {
         switch timeline {
-        case .none: alsoShown
-        case .showing(let shown): [shown] + alsoShown
+        case .none: alsoShown + previewed
+        case .showing(let shown): [shown] + alsoShown + previewed
         }
     }
 }

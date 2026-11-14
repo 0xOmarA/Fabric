@@ -10,9 +10,9 @@ package import FabricUI
 /// videos and documents (3.13.8). Choosing another conversation, or opening one from a link, a search result or a
 /// notification, shows its Messages tab. View › Threads chooses the Threads tab as a click on it does.
 extension MainWindowController {
-    /// The tabs whose content the window shows: Messages and Threads. Pins and Files are left out until their lists are
+    /// The tabs whose content the window shows: Messages, Threads and Files. Pins is left out until its list is
     /// connected, so the header never shows a tab that only changes its highlight.
-    static let servedTabs: Set<HeaderTab> = [.messages, .threads]
+    static let servedTabs: Set<HeaderTab> = [.messages, .threads, .files]
 
     /// Gives the header's tabs their action and the tabs the window serves.
     func configureTabs() {
@@ -25,6 +25,11 @@ extension MainWindowController {
     /// The tab the conversation card shows.
     package var shownTab: HeaderTab {
         header.selectedTab
+    }
+
+    /// The Files tab while it shows (tests and the acceptance checks read it).
+    package var filesTab: FilesTabViewController? {
+        pane.tabContent as? FilesTabViewController
     }
 
     /// The Threads tab's list while it shows (tests and the acceptance checks read it).
@@ -58,8 +63,7 @@ extension MainWindowController {
             // Not served yet (`servedTabs`): the header never selects it.
             pane.showTabContent(nil)
         case .files:
-            // Not served yet (`servedTabs`): the header never selects it.
-            pane.showTabContent(nil)
+            showFilesTab()
         }
     }
 
@@ -92,5 +96,31 @@ extension MainWindowController {
                 scheduler: scheduler, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale), history: session.surface.threads,
                 events: session.surface.events))
         pane.showTabContent(threads)
+    }
+
+    /// The Files tab (DESIGN.md 3.13.8): the shown room's photos, videos and documents from the gallery query, opened
+    /// in Quick Look over the tab's items through the path a message's photo group takes. Showing it reads the store
+    /// and asks for history; the timeline is set aside meanwhile, so no read receipt goes out for the messages its files
+    /// came from.
+    private func showFilesTab() {
+        guard let session, let room = session.shownRoom else {
+            return
+        }
+        if let shown = filesTab, shown.model.room == room {
+            return
+        }
+        let surface = session.surface
+        let account = surface.key
+        let formatter = TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale)
+        let context = GalleryContext(
+            own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: account), reader: surface.readers, feed: surface.feed,
+            scheduler: scheduler, pagination: surface.pagination, eviction: surface.media.repository, formatter: formatter)
+        let files = FilesTabViewController(
+            model: GalleryModel(context: context, room: room, filter: .photosAndVideos), files: surface.media.repository, limit: downloadLimit,
+            formatter: formatter, clock: parts.time.continuous
+        ) { [weak self] entries, index in
+            self?.openQuickLook(entries, at: index, account: account)
+        }
+        pane.showTabContent(files)
     }
 }

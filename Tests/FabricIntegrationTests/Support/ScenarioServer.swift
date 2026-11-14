@@ -41,9 +41,9 @@ enum ScenarioServer: Sendable {
     /// counts none.
     static func with<Result: Sendable>(
         _ configuration: ServerConfiguration, proxyClock: ProxyClock = .real, face: ServerFace = .asIs, use: ServerUse = .tenant,
-        _ body: @Sendable (ScenarioServer, FaultProxy) async throws -> Result
+        homeserver: HomeserverKind = .tuwunel, _ body: @Sendable (ScenarioServer, FaultProxy) async throws -> Result
     ) async throws -> Result {
-        let server = try await open(configuration, use: use)
+        let server = try await open(configuration, use: use, homeserver: homeserver)
         let proxy: FaultProxy
         do {
             proxy = try await server.proxy(clock: proxyClock)
@@ -94,13 +94,15 @@ enum ScenarioServer: Sendable {
     /// A server of `configuration`: a new tenant of the farm's server when the configuration may be shared and `use`
     /// allows it, else a server started for the caller, which `close(retaining:)` stops. The tenant's tag is made from
     /// the running test's name and file, so a user or room in the shared server's log leads back to the test.
-    static func open(_ configuration: ServerConfiguration, use: ServerUse = .tenant) async throws(HarnessFailure) -> ScenarioServer {
+    static func open(_ configuration: ServerConfiguration, use: ServerUse = .tenant, homeserver: HomeserverKind = .tuwunel)
+        async throws(HarnessFailure) -> ScenarioServer
+    {
         switch (configuration.sharing, use) {
         case (.shared, .tenant):
             let test = Test.current
             return .tenant(
                 try await ServerFarm.shared.tenant(
-                    configuration, test: test?.name ?? "unnamed", file: test?.sourceLocation.fileID ?? "unknown"))
+                    configuration, on: homeserver, test: test?.name ?? "unnamed", file: test?.sourceLocation.fileID ?? "unknown"))
         case (.exclusive, _), (_, .own):
             return .exclusive(try await TuwunelInstance.start(InstanceVariant(suite: "scenario", configuration: configuration)))
         }

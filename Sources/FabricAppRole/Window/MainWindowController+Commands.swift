@@ -47,7 +47,7 @@ extension MainWindowController: MenuCommandHandling {
         case .toggleSidebar:
             signInPage == nil
         case .jumpToLatest:
-            messageTimeline.model != nil && lockedSlots.state == .active
+            messageTimeline.model != nil && !messageTimeline.view.isHiddenOrHasHiddenAncestor && lockedSlots.state == .active
         case .newMessage, .newRoom, .createSpace, .joinRoom:
             session != nil && lockedSlots.state == .active
         case .searchAllRooms, .search, .home, .directMessages, .mentions:
@@ -219,10 +219,11 @@ extension MainWindowController: MenuCommandHandling {
     // MARK: Room commands
 
     /// Whether the message the Conversation menu's items act on in the card with focus offers `action`: the selected
-    /// one, or the last one when none is selected (DESIGN.md 3.29.4).
+    /// one, or the last one when none is selected (DESIGN.md 3.29.4). A transcript the window does not draw offers
+    /// nothing, so the item is disabled (and its key beeps) rather than acting where nobody sees it.
     private func selectedRowOffers(_ action: TimelineRowAction) -> Bool {
         let timeline = messageTimeline
-        guard let model = timeline.model, let row = timeline.messageItemsRow else {
+        guard !timeline.view.isHiddenOrHasHiddenAncestor, let model = timeline.model, let row = timeline.messageItemsRow else {
             return false
         }
         return TimelineRowAction.available(
@@ -231,15 +232,37 @@ extension MainWindowController: MenuCommandHandling {
         ).contains(action)
     }
 
-    /// The timeline the message commands act on: the thread card's while focus is inside the open card, the
-    /// conversation's otherwise.
+    /// The timeline the message commands act on: the thread card's while focus is inside the open card, or while the
+    /// Threads tab hides the conversation's transcript and the card is open beside it (what the person is looking at);
+    /// the conversation's otherwise.
     var messageTimeline: TimelineViewController {
-        guard case .thread = inspector.content, split.isRightCardShown, let focused = window?.firstResponder as? NSView,
-            focused.isDescendant(of: threadCard.view)
-        else {
+        guard case .thread = inspector.content, split.isRightCardShown else {
             return timeline
         }
-        return threadCard.timeline
+        if let focused = window?.firstResponder as? NSView, focused.isDescendant(of: threadCard.view) {
+            return threadCard.timeline
+        }
+        return timeline.view.isHiddenOrHasHiddenAncestor ? threadCard.timeline : timeline
+    }
+
+    /// The own message Edit Last Message edits, and where (DESIGN.md 3.29.4, D16): the newest own message that can be
+    /// edited in the timeline the message commands act on, in the thread card's box when that is the card's, else in
+    /// the conversation's; nil when that timeline is not drawn or holds none, so the item is disabled.
+    func lastOwnMessageToEdit() -> (message: EditableMessage, inThread: Bool)? {
+        let target = messageTimeline
+        guard !target.view.isHiddenOrHasHiddenAncestor else {
+            return nil
+        }
+        if target === threadCard.timeline {
+            guard threadCard.composer != nil, case .message(let message) = threadCard.newestOwnMessage(target) else {
+                return nil
+            }
+            return (message, true)
+        }
+        guard let composer = pane.composer, case .message(let message) = pane.composerLastOwnMessage(composer) else {
+            return nil
+        }
+        return (message, false)
     }
 
     /// Room › React (and the row's React action): asks for the reaction with Slack's emoji picker, anchored to `anchor`
@@ -325,50 +348,33 @@ extension MainWindowController: MenuCommandHandling {
         showNewMessage(in: session)
     }
 
-    /// Opens the direct chat with `user`, the one path of every place that starts one (File › New Message, a profile's
-    /// Message, the person page of a member or a mention, a conversation's details, a `chat` link): the existing chat
-    /// with them (`RoomLinks.directChat`) is shown and nothing is created; with none, `sync.openDM` is recorded and the
-    /// chat shows once the server made it, unless the user moved to another room meanwhile. A store that cannot be read
-    /// creates nothing and says so. The wait is work of the account's scope: an answer that comes after the account
-    /// left, or after the window moved to another account, shows nothing.
+    /// Opens the direct chat with `user`, the one path of every place that reaches a person (a search result, a
+    /// profile's Message, the person page of a member or a mention, a conversation's details, a `chat` link): the
+    /// existing chat with them (`RoomLinks.directChat`) is shown. With none, nothing is created and nobody is invited:
+    /// New Message opens with them in "To:" as a draft (`showNewMessage(to:in:)`), and only its first message creates
+    /// the chat and invites them (DESIGN 3.17.1: nothing another person can see happens because someone looked at,
+    /// searched for or selected something). A store that cannot be read opens nothing and says so. The read is work of
+    /// the account's scope: an answer that comes after the account left, or after the window moved on, shows nothing.
     func openDirectMessage(with user: UserId, in session: AccountSession) {
         guard offered(.startDirectChat, in: session) else {
             return
         }
         let shownBefore = session.shownRoom
         let links = session.surface.links
-        let follower = IntentFollower(readers: session.surface.readers, feed: session.surface.feed)
-        let actions = session.actions
         session.ui.spawn { [weak self, weak session] _ in
-            switch await links.directChat(with: user) {
+            let lookup = await links.directChat(with: user)
+            guard let self, let session, session.drawsInWindow, session.shownRoom == shownBefore else {
+                return
+            }
+            switch lookup {
             case .existing(let room):
-                guard let self, let session, session.drawsInWindow, session.shownRoom == shownBefore else {
-                    return
-                }
                 session.show(room, anchor: .liveEnd, thread: .main)
                 self.parts.recording.record(.navigated(.room(session.surface.key, room)))
-                return
             case .unreadable:
-                guard let self, let session else {
-                    return
-                }
                 session.ui.inform(RoomAdminCopy.failure(.storage), on: self.window)
-                return
             case .none:
-                break
+                self.showNewMessage(to: [user], in: session)
             }
-            let intent: IntentID
-            do {
-                intent = try await actions.openDirectMessage(with: user)
-            } catch {
-                Log.ui.error("a direct chat could not be recorded: \(cases: error)")
-                return
-            }
-            guard case .created(let room) = await follower.createdRoom(of: intent), let session, session.drawsInWindow, session.shownRoom == shownBefore else {
-                return
-            }
-            session.show(room, anchor: .liveEnd, thread: .main)
-            self?.parts.recording.record(.navigated(.room(session.surface.key, room)))
         }
     }
 

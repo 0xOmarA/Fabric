@@ -1,48 +1,20 @@
-/// Glob-style matching as the Matrix appendices define it, used by server ACLs and moderation policy rules: `*`
-/// matches any run of characters (including none), `?` matches exactly one, every other character matches
-/// itself, and ASCII case does not matter because the names it is used on (server names, user IDs' servers) do
-/// not distinguish it.
+internal import FabricPush
+
+/// Glob-style matching as the Matrix appendices define it, for server ACLs and moderation policy rules: `*` matches
+/// any run of characters (including none), `?` matches exactly one character, every other character matches itself,
+/// and case does not matter.
 ///
-/// The match is iterative with one backtrack point, so a hostile pattern such as `*a*a*a*a*b` costs at most the
-/// product of the two lengths and never an exponential search.
+/// This is the entry point for FabricSync and the modules above it that do not depend on FabricPush; the matching
+/// is FabricPush's `GlobPattern`, the one matcher of push rules too, which works on characters (so `?` takes one
+/// character of a non-ASCII name, never one of its UTF-8 bytes) and never backtracks.
 ///
 /// ```swift
 /// GlobPattern.matches("*.example.org", "chat.example.org")   // true
+/// GlobPattern.matches("?.example.org", "ü.example.org")      // true
 /// ```
 package enum GlobPattern {
     /// Whether the whole of `text` matches `pattern`.
     package static func matches(_ pattern: String, _ text: String) -> Bool {
-        let pattern = Array(pattern.lowercased().utf8)
-        let text = Array(text.lowercased().utf8)
-        var patternIndex = 0
-        var textIndex = 0
-        var resume: Backtrack?
-        while textIndex < text.count {
-            if patternIndex < pattern.count, pattern[patternIndex] == UInt8(ascii: "*") {
-                resume = Backtrack(pattern: patternIndex + 1, text: textIndex)
-                patternIndex += 1
-            } else if patternIndex < pattern.count, pattern[patternIndex] == UInt8(ascii: "?") || pattern[patternIndex] == text[textIndex] {
-                patternIndex += 1
-                textIndex += 1
-            } else if let back = resume {
-                resume = Backtrack(pattern: back.pattern, text: back.text + 1)
-                patternIndex = back.pattern
-                textIndex = back.text + 1
-            } else {
-                return false
-            }
-        }
-        while patternIndex < pattern.count, pattern[patternIndex] == UInt8(ascii: "*") {
-            patternIndex += 1
-        }
-        return patternIndex == pattern.count
+        FabricPush.GlobPattern(pattern).matches(text, mode: .wholeValue)
     }
-}
-
-/// Where a match resumes after the last `*` swallowed one more character.
-private struct Backtrack {
-    /// The pattern position after the `*`.
-    let pattern: Int
-    /// The text position the `*` has consumed up to.
-    let text: Int
 }

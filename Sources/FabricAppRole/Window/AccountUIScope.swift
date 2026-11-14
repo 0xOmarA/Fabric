@@ -360,10 +360,10 @@ package final class AccountUIScope {
         }
     }
 
-    /// Asks on `window` for the person to write to for the account; as `confirm`.
-    package func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) {
+    /// Shows on `window` the position Location would send, for the account; as `confirm`.
+    package func confirmLocation(_ position: LocationPreview, on window: NSWindow?, answer: @escaping @MainActor (LocationAnswer) -> Void) {
         ask(.question) { [prompts] answered in
-            prompts.askForPerson(on: window) { choice in
+            prompts.confirmLocation(position, on: window) { choice in
                 answered { answer(choice) }
             }
         }

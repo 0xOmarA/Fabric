@@ -18,7 +18,8 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct ShellRightToLeftRenders {
     /// design-review shown at 1440 x 900, light and dark (`rightToLeftMirrorsTheShell`): the corpus account has spaces,
-    /// so their column runs along the window's right edge and the rail just inside it, the list pane meets the rail on
+    /// and they are tiles inside the rail, which runs along the window's right edge with nothing beyond it (one column,
+    /// the owner's word of 2026-11-13); the list pane meets the rail on
     /// its left, the conversation card fills the rest to 4 pt before the left edge, and the band's search field ends
     /// where the conversation card does. The title bar is the real one: the traffic lights at the right edge (close
     /// outermost), Help centred 21 pt from the left edge, and Back and Forward after the search field, Back's right
@@ -57,7 +58,7 @@ struct ShellRightToLeftRenders {
                 views.first { $0.className == className }?.frame
             }
             let width = 1440.0
-            let column = try #require(frame(ShellIdentifier.spaceColumn.rawValue))
+            let spaces = try #require(frame(ShellIdentifier.spaceRegion.rawValue))
             let rail = try #require(frame(ShellIdentifier.rail.rawValue))
             let list = try #require(frame(ShellIdentifier.listPane.rawValue))
             let card = try #require(frame(ShellIdentifier.conversationCard.rawValue))
@@ -68,9 +69,9 @@ struct ShellRightToLeftRenders {
             let close = try #require(widget("_NSThemeCloseWidget"))
             let zoom = try #require(widget("_NSThemeZoomWidget"))
             let lights = [close, zoom, try #require(widget("_NSThemeWidget"))]
-            #expect(abs(column.x - 1376) < 0.5 && abs(column.x + column.width - width) < 0.5, "\(column)")
-            #expect(abs(rail.x - 1304) < 0.5 && abs(rail.x + rail.width - 1376) < 0.5, "\(rail)")
-            #expect(abs(list.x + list.width - 1304) < 0.5 && abs(list.x - 1044) < 0.5, "\(list)")
+            #expect(abs(rail.x - 1368) < 0.5 && abs(rail.x + rail.width - width) < 0.5, "\(rail)")
+            #expect(abs(spaces.x - rail.x) < 0.5 && abs(spaces.width - rail.width) < 0.5, "\(spaces) \(rail)")
+            #expect(abs(list.x + list.width - 1368) < 0.5 && abs(list.x - 1108) < 0.5, "\(list)")
             #expect(abs(card.x - 4) < 0.5 && abs(card.x + card.width - list.x) < 0.5, "\(card)")
             #expect(abs(search.x + search.width - (card.x + card.width)) < 0.5, "\(search) \(card)")
             #expect(lights.allSatisfy { $0.x > width - 84 }, "\(lights)")

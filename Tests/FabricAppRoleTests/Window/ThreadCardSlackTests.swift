@@ -57,7 +57,7 @@ struct ThreadCardSlackTests {
         let header = window.threadCard.headerSlot.view
         let headerFrame = header.frame
         let bodyTop = window.sideCard.body.view.frame.minY
-        let texts = header.subviews.compactMap { $0 as? NSTextField }.filter { !$0.isHidden }.map(\.stringValue)
+        let texts = header.subviews.filter { !$0.isHidden }.compactMap { ($0 as? NSTextField)?.stringValue ?? ($0 as? ContentLinkButton)?.title }
         let roomName = window.header.content?.name
         await open.close()
 

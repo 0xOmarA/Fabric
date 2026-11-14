@@ -83,7 +83,7 @@ package struct OwnerOperations: DepartureRunner {
             let outcome = try await owner.write { txn throws(StoreFailure) in try control.withdraw(ticket.id, in: &txn) }
             switch outcome {
             case .cancelled: return .removed
-            case .bytesFrozen, .alreadySettled, .notThisBuild: return .tooLate
+            case .bytesFrozen, .attemptInFlight, .alreadySettled, .notThisBuild: return .tooLate
             case .noRow: return .noIntent
             }
         } catch {

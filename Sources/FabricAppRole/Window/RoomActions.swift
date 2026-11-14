@@ -72,13 +72,17 @@ nonisolated package struct RoomActions: Sendable {
     private let dismissal: FailedIntentDismissal
     /// The account's outgoing items not yet in the store (this process's submissions, the inbox) with the store's rows.
     private let echoes: any EchoSource
+    /// A conversation's own Send Read Receipts switch on this Mac, nil where it was never turned.
+    private let conversationReceipts: @Sendable (RoomId) -> Bool?
 
     /// The actions of the account of `user`, read through `readers` and `echoes`, submitted through `commands` and
-    /// `sends`, and followed through `feed`; a refused leave is removed through `owner`.
+    /// `sends`, and followed through `feed`; a refused leave is removed through `owner`; `conversationReceipts` answers a
+    /// conversation's own Send Read Receipts switch, which Mark as Read follows before the account's choice.
     package init(
         user: UserId, readers: ReaderPool, echoes: any EchoSource, feed: ChangeFeed, commands: any CommandSubmitter, sends: SendSubmitter,
-        owner: OwnerAccess
+        owner: OwnerAccess, conversationReceipts: @escaping @Sendable (RoomId) -> Bool? = { _ in nil }
     ) {
+        self.conversationReceipts = conversationReceipts
         self.user = user
         self.readers = readers
         self.echoes = echoes
@@ -88,9 +92,16 @@ nonisolated package struct RoomActions: Sendable {
         dismissal = FailedIntentDismissal(owner: owner)
     }
 
-    /// Room › Mark as Read: one receipt at the room's newest event.
+    /// Room › Mark as Read: one receipt at the room's newest event, private where the conversation's Send Read
+    /// Receipts is off, public where it is on, and of the account's choice where it was never turned (as reading does,
+    /// `InboxReceipts.receiptKind`).
     package func markRead(_ room: RoomId) async throws(CommandSubmitFailure) {
-        let receipt = await receiptKind()
+        let receipt: OwnReceiptKind =
+            switch conversationReceipts(room) {
+            case false?: .readPrivate
+            case true?: .read
+            case nil: await receiptKind()
+            }
         let mark = MarkRoomReadCommand(room: room, receipt: receipt, evidence: ReadEvidence(userAction: .markRoomRead))
         _ = try await commands.submit(try RoomCommands.command(mark, lane: .independent))
     }
@@ -134,9 +145,11 @@ nonisolated package struct RoomActions: Sendable {
     }
 
     /// The standing bar's Accept: joins the room the account is invited to, by room ID (a guest's join can carry no
-    /// `via` servers, DC 9.10), on the room's lane so it works offline.
-    package func accept(_ room: RoomId) async throws(CommandSubmitFailure) {
-        _ = try await commands.submit(try RoomCommands.command(MembershipCommand(room: room, action: .join(via: [])), lane: .serial(.room(room))))
+    /// `via` servers, DC 9.10), on the room's lane so it works offline; returns the join's intent, which the bar follows
+    /// to its end.
+    @discardableResult
+    package func accept(_ room: RoomId) async throws(CommandSubmitFailure) -> IntentID {
+        IntentID(try await commands.submit(try RoomCommands.command(MembershipCommand(room: room, action: .join(via: [])), lane: .serial(.room(room)))).id)
     }
 
     /// The standing bar's Ask Again: asks to join the room again after a refused request (`POST /knock/{roomIdOrAlias}`
@@ -197,8 +210,8 @@ nonisolated package struct RoomActions: Sendable {
 
     /// File › New Message: a direct chat with `user` (`sync.openDM`, DC 9.5); returns the creation's intent, which
     /// names the chat once the server made it.
-    package func openDirectMessage(with user: UserId) async throws(CommandSubmitFailure) -> IntentID {
-        IntentID(try await commands.submit(try RoomCommands.command(OpenDMCommand(user: user), lane: .independent)).id)
+    package func openDirectMessage(with user: UserId, firstMessage: FirstMessage? = nil) async throws(CommandSubmitFailure) -> IntentID {
+        IntentID(try await commands.submit(try RoomCommands.command(OpenDMCommand(user: user, firstMessage: firstMessage), lane: .independent)).id)
     }
 
     /// Room › React: annotates `event` with `key` (qualified with the emoji presentation selector), unless the account

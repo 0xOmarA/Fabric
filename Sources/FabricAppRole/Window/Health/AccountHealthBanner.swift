@@ -80,6 +80,21 @@ package final class AccountHealthBanner {
     package var isOffline: Bool {
         if case .offline = connectivity { true } else { false }
     }
+    /// Called when `storeIsNewer` changes, so the room pane follows it.
+    package var storeStandingChanged: () -> Void = {}
+
+    /// Whether the account's store was written by a newer version of Fabric (`StorageProblem.readOnly`): this build may
+    /// not own or write it, so nothing can be sent, and the room pane shows why in place of the message box.
+    package var storeIsNewer: Bool {
+        Self.storeIsNewer(problems)
+    }
+
+    /// Whether `problems` hold a store written by a newer version.
+    package static func storeIsNewer(_ problems: [DeliveryProblem]) -> Bool {
+        problems.contains { problem in
+            if case .storageUnavailable(.readOnly) = problem { true } else { false }
+        }
+    }
     /// Whether the account is a full one now (a guest has no identity or recovery to be reminded of).
     private let fullAccount: () -> Bool
 
@@ -215,10 +230,14 @@ package final class AccountHealthBanner {
             heldHealthChanged()
         }
         if shown.delivery != delivery || shown.problems != problems || shown.catchingUp != catchingUp {
+            let wasNewer = storeIsNewer
             delivery = shown.delivery
             problems = shown.problems
             catchingUp = shown.catchingUp
             refresh()
+            if storeIsNewer != wasNewer {
+                storeStandingChanged()
+            }
         }
         wakeHolds()
     }

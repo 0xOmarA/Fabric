@@ -35,9 +35,9 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case railTabTop
     /// 2.3: a tab's tile to its label
     case railLabelGap
-    /// 2.3: the space column's top (the band's foot) to the first space tile, level with the account tile
+    /// 2.3: the space region's top (just under the hairline below Mentions) to the first space tile: half the gap between tiles
     case railSpaceTop
-    /// 2.3: the fade over the scrolling space region's clipped edges, and the gap between the region and the window's bottom
+    /// 2.3: the fade over the scrolling space region's clipped edges, and the gap between the region and the + circle
     case railSpaceFade
     /// 2.3: the window's bottom edge to the top of the + circle and of the own avatar
     case railCreateFromBottom
@@ -213,7 +213,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case selfViewRadius
     /// 2.5: the frame is autosaved (ES 1.8.10); 3.3's `minimumWindowIs760By480`
     case windowDefault
-    /// 2.5: the frame is autosaved (ES 1.8.10); 3.3's `minimumWindowIs760By480`
+    /// 2.5: the rail (72), which holds the spaces, and the conversation card at its minimum (400): narrower windows show an open right card in the conversation card's place, then collapse the list pane (3.3.3); the height 480
     case windowMinimum
     /// 2.5: below it the shell goes edge to edge (2.9.12) and search results replace the conversation
     case narrowWidth
@@ -235,13 +235,11 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case railWidth
     /// 2.5: the account tile, tab tiles, the + circle and the own avatar
     case railTile
-    /// 2.5: a space tile, as Slack's workspace switcher draws a workspace
+    /// 2.5: a space tile in the rail under the tabs: smaller than the tab tiles, so the labelled tabs lead
     case railSpaceTile
-    /// 2.5: the space column left of the rail, Slack's workspace switcher; shown while the account has spaces
-    case railSwitcherWidth
     /// 2.5: tab tiles at y 106, 174 and 242; tile 36, gap 3, an 11 pt label line, then the next tile
     case railTabPitch
-    /// 2.5: space tiles centred half a pitch into a region of whole pitches from the column's top (the first level with the account tile), so no tile is cut at rest; scrolling with no scroller
+    /// 2.5: space tiles centred half a pitch into a region of whole pitches under the hairline, so no tile is cut at rest; scrolling under the fixed tabs with no scroller
     case railSpacePitch
     /// 2.5: its centre 2 pt inside the tile's top trailing corner on each axis, with a 2 pt cut-out
     case railBadge
@@ -249,7 +247,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
     case railDot
     /// 2.5: the chosen space's ring, its inner edge 2 outside the tile
     case railRing
-    /// 2.5: a drag ending below 200 snaps to 56; from 56, a drag ending above 128 snaps to 200 (3.3.3's `listPaneSnapsToIconOnlyBelow200`)
+    /// 2.5: a drag stops at 200 and 420, in either view (3.3.3's `listPaneStopsAtItsLimits`); 380 is the DMs view's default
     case listWidth
     /// 2.5:
     case listHeader
@@ -423,7 +421,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .railAccountTop: [8]
         case .railTabTop: [22]
         case .railLabelGap: [3]
-        case .railSpaceTop: [8]
+        case .railSpaceTop: [6]
         case .railSpaceFade: [12]
         case .railCreateFromBottom: [108]
         case .railAvatarFromBottom: [60]
@@ -512,7 +510,7 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .focusRadius: [6]
         case .selfViewRadius: [10]
         case .windowDefault: [1280, 800]
-        case .windowMinimum: [760, 480]
+        case .windowMinimum: [472, 480]
         case .narrowWidth: [980]
         case .listCollapseWidth: [1100]
         case .toolbarBand: [40]
@@ -523,14 +521,13 @@ nonisolated package enum MetricToken: String, CaseIterable, Sendable {
         case .searchFieldWidth: [200, 680]
         case .railWidth: [72]
         case .railTile: [36]
-        case .railSpaceTile: [36]
-        case .railSwitcherWidth: [64]
+        case .railSpaceTile: [32]
         case .railTabPitch: [68]
-        case .railSpacePitch: [52]
+        case .railSpacePitch: [44]
         case .railBadge: [17, 17, 5]
         case .railDot: [10]
         case .railRing: [2]
-        case .listWidth: [260, 200, 420, 56, 380]
+        case .listWidth: [260, 200, 420, 380]
         case .listHeader: [66, 50]
         case .listHeaderButton: [26, 24]
         case .listRowPitch: [28, 24, 32]

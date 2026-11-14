@@ -154,6 +154,45 @@ import Testing
         #expect(await server.requests(of: .send).count == 2)
     }
 
+    /// A server that refuses connections while the path stays satisfied is retried after the profile's backoff, 2 then
+    /// 4 s, never at once, and the waits are not counted, so the send never gives up; it is delivered once the server
+    /// answers (backbone 4.6 `waitForConnectivity`).
+    @Test func refusedConnectionsOnASatisfiedPathWaitTheBackoffUncounted() async throws {
+        // Arrange
+        let fixture = try await WorkFixture.fresh()
+        let server = FakeServer()
+        await server.script(.send, [.refuseConnection, .refuseConnection])
+        let time = ManualTimeSource()
+        let harness = try EngineHarness(owner: try await fixture.owner(), server: server, time: time.timeSource)
+        let send = newIntent(SendKind.self, SendPayload(room: try TestRooms.r(), body: "once reachable", txnId: .generate()))
+        _ = try await harness.insert(send)
+        let engine = harness.engine()
+        _ = try await engine.runUntilQuiescent()
+        let first = RetryPolicy.backoff(profile: .userVisible, attempt: .first, jitter: .none)
+        let second = RetryPolicy.backoff(profile: .userVisible, attempt: RetryAttempt.first.next, jitter: .none)
+        let afterTheFirstRefusal = try await RetryReading.read(send, harness: harness, server: server, time: time)
+
+        // Act
+        await time.advance(by: first)
+        await time.settle()
+        let afterTheSecondRefusal = try await RetryReading.read(send, harness: harness, server: server, time: time)
+        await time.advance(by: second - .nanoseconds(1))
+        await time.settle()
+        let requestsJustBeforeTheThird = await server.requests(of: .send).count
+        await time.advance(by: .nanoseconds(1))
+        await time.settle()
+        let row = try await harness.owner.header(send.id)
+        await engine.stop()
+
+        // Assert
+        #expect(afterTheFirstRefusal == RetryReading(attempts: 0, requests: 1, nextRetry: first))
+        #expect(afterTheSecondRefusal == RetryReading(attempts: 0, requests: 2, nextRetry: second))
+        #expect(requestsJustBeforeTheThird == 2)
+        #expect(row == .noRow)
+        #expect(await server.timeline == ["once reachable"])
+        #expect(await server.requests(of: .send).count == 3)
+    }
+
     /// A `mustSucceedFirst` dependent of an intent that fails for good parks with `dependencyFailed` and never
     /// runs (DC 5.1).
     @Test func mustSucceedFirstDependentParksWhenItsDependencyFails() async throws {

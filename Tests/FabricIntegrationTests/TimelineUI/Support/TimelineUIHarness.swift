@@ -9,15 +9,21 @@ import FabricTestTime
 import FabricTextLayout
 import FabricUI
 import Foundation
+import Synchronization
 
 /// The production timeline view in a real window (never ordered on screen) over an account store that tuwunel's
 /// responses fill: `TimelineViewController` over `TimelineModel`, with the real pagination controller behind the
 /// model, frames driven by hand so the test counts them, and the attention publisher, the timeline and the announcer on
 /// one manual clock that nobody advances: their readings never move, so no dwell or announcement delay ends by itself.
+/// The timeline's echo clock is moved by hand (`echoes`), so a linked message's bound ends only when a test says so.
 @MainActor
 final class TimelineUIHarness {
     /// The frame source the test drives.
     let frames = TimelineUIFrames()
+    /// The clock of the window's instants: nobody moves it.
+    let time = ManualTimeSource()
+    /// The timeline's echo clock (a linked message's bound): only a test moves it, with `advance(by:)`.
+    let echoes = HandEchoClock()
     /// The scheduler over it.
     let scheduler: FrameScheduler
     /// The window.
@@ -30,11 +36,14 @@ final class TimelineUIHarness {
     private(set) var rendered: [TimelineRowID: RenderedRow] = [:]
 
     /// A window showing `room` of the store read by `readers` and `feed`, paginating through `pagination`.
-    init(readers: ReaderPool, feed: ChangeFeed, pagination: any PaginationRequesting, account: AccountKey, me: UserId, room: RoomId) {
+    init(
+        readers: ReaderPool, feed: ChangeFeed, pagination: any PaginationRequesting, account: AccountKey, me: UserId, room: RoomId,
+        height: CGFloat = 600, anchor: TimelineAnchor = .liveEnd
+    ) {
         _ = NSApplication.shared
         scheduler = FrameScheduler(source: frames)
         let poster = TimelineUIPoster()
-        let instants = TimeSourceInstantClock(ManualTimeSource().timeSource)
+        let instants = TimeSourceInstantClock(time.timeSource)
         let publisher = AttentionPublisher(scheduler: scheduler, clock: instants, sink: TimelineUIAttentionSink())
         let environment = TimelineEnvironment(
             scheduler: scheduler,
@@ -48,12 +57,13 @@ final class TimelineUIHarness {
         let context = TimelineContext(
             account: account, ownUser: me, ownDevice: try! DeviceId("TIMELINEUI"), reader: readers, feed: feed, scheduler: scheduler, pagination: pagination, events: TimelineUINoFetches(),
             echoes: TimelineUINoEchoes(),
-            freshness: FreshnessBoard(), warm: WarmTimelines(), formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")))
-        model = TimelineModel(context: context, room: room, thread: .main)
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: 600), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
+            freshness: FreshnessBoard(), warm: WarmTimelines(), formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")),
+            clock: echoes)
+        model = TimelineModel(context: context, room: room, thread: .main, anchor: anchor)
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 800, height: height), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentViewController = timeline
-        window.setContentSize(NSSize(width: 800, height: 600))
+        window.setContentSize(NSSize(width: 800, height: height))
         window.layoutIfNeeded()
         timeline.show(model, history: pagination)
     }
@@ -96,6 +106,52 @@ final class TimelineUIHarness {
             }
             y -= max(clip.bounds.height, 1)
         }
+    }
+
+    /// Scrolls up by one screen, as a reader's Page Up does: at the top it does not move.
+    func scrollUpOneScreen() {
+        guard let clip else {
+            return
+        }
+        clip.scroll(to: NSPoint(x: 0, y: max(clip.documentVisibleRect.minY - max(clip.bounds.height, 1), 0)))
+        layout()
+        recordLoadedRows()
+    }
+
+    /// Scrolls so `row`'s top is the viewport's top (as far as the document allows).
+    func scroll(rowToTop row: Int) {
+        guard let clip else {
+            return
+        }
+        let maximum = max(timeline.table.bounds.height - clip.bounds.height, 0)
+        clip.scroll(to: NSPoint(x: 0, y: min(max(timeline.table.rect(ofRow: row).minY, 0), maximum)))
+        layout()
+        recordLoadedRows()
+    }
+
+    /// Scrolls so the viewport's bottom is `margin` points above `row`'s top, as a reader reading down toward it.
+    func scroll(bottomAbove row: Int, by margin: CGFloat) {
+        guard let clip else {
+            return
+        }
+        clip.scroll(to: NSPoint(x: 0, y: max(timeline.table.rect(ofRow: row).minY - margin - clip.bounds.height, 0)))
+        layout()
+        recordLoadedRows()
+    }
+
+    /// The offset of the row of the event `event` from the viewport's top (negative above it), or nil when it is not
+    /// shown.
+    func offset(ofEvent event: String) -> CGFloat? {
+        guard let clip, let index = timeline.displayed.firstIndex(where: { if case .item(.event(let id)) = $0.id { id.rawValue == event } else { false } })
+        else {
+            return nil
+        }
+        return timeline.table.rect(ofRow: index).minY - clip.documentVisibleRect.minY
+    }
+
+    /// The index of the first gap row shown.
+    var firstGapRow: Int? {
+        timeline.displayed.firstIndex { if case .gap = $0.content { true } else { false } }
     }
 
     /// Scrolls `row` into view, which asks for a gap row's history when it is one.
@@ -205,6 +261,18 @@ final class TimelineUIFrames: FrameSource {
         }
     }
 
+    /// Ends the waits for a refresh without marking refreshes wanted: what a run waits for changed without a frame being
+    /// asked for (a held report), so the run looks again. Marking the source running here instead would keep it running
+    /// while its scheduler counts it paused, and a run would refresh in a loop that never lets the main actor's other work
+    /// (a query's read job starting) run.
+    func wake() {
+        let waiting = waiters
+        waiters.removeAll()
+        for waiter in waiting {
+            waiter.resume()
+        }
+    }
+
     /// No refresh is wanted.
     func pause() {
         running = false
@@ -296,4 +364,69 @@ struct TimelineUINoEchoes: EchoSource {
     func echoes(in room: RoomId) async throws(StoreFailure) -> [OutgoingItem] {
         []
     }
+}
+
+/// An echo clock only a test moves: `advance(by:)` moves its reading and wakes every sleeper whose instant it reached, in
+/// the test's own step, with no other clock or activity involved.
+final class HandEchoClock: EchoClock, Sendable {
+    /// The reading and the sleepers.
+    private let state = Mutex(HandEchoState())
+
+    /// A clock reading a fixed instant.
+    init() {}
+
+    /// The reading.
+    func now() -> ServerInstant {
+        state.withLock { $0.now }
+    }
+
+    /// Returns once the clock reads `instant` or later; throws when the task is cancelled first.
+    func sleep(until instant: ServerInstant) async throws {
+        let ticket = state.withLock { state -> UInt64 in
+            state.lastTicket &+= 1
+            return state.lastTicket
+        }
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+                let due = state.withLock { state -> Bool in
+                    guard state.now < instant else {
+                        return true
+                    }
+                    state.sleepers[ticket] = (instant, continuation)
+                    return false
+                }
+                if due {
+                    continuation.resume()
+                }
+            }
+        } onCancel: {
+            let sleeper = state.withLock { $0.sleepers.removeValue(forKey: ticket) }
+            sleeper?.1.resume(throwing: CancellationError())
+        }
+    }
+
+    /// Moves the reading by `duration` and wakes the sleepers it reached.
+    func advance(by duration: Duration) {
+        let woken = state.withLock { state -> [CheckedContinuation<Void, any Error>] in
+            state.now = state.now.advanced(by: duration)
+            let reached = state.sleepers.filter { $0.value.0 <= state.now }
+            for key in reached.keys {
+                state.sleepers[key] = nil
+            }
+            return reached.values.map(\.1)
+        }
+        for continuation in woken {
+            continuation.resume()
+        }
+    }
+}
+
+/// A hand echo clock's reading and sleepers.
+private struct HandEchoState {
+    /// The reading.
+    var now = ServerInstant(milliseconds: 1_700_000_000_000)
+    /// The last sleeper's number.
+    var lastTicket: UInt64 = 0
+    /// The sleepers by number: each one's instant and continuation.
+    var sleepers: [UInt64: (ServerInstant, CheckedContinuation<Void, any Error>)] = [:]
 }

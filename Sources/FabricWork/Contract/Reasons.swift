@@ -139,6 +139,11 @@ package enum RemoteFailure: Error, Sendable, Equatable {
     /// without a reason parks `accountRestricted` (an interactive-auth challenge always arrives as
     /// `.needsUser(.interactiveAuthRequired)`, CR-W0-17); kinds that know more throw the cases below.
     case classified(FailureClass)
+    /// A classified failure of a request that never left this Mac: the transport's own report (URLSession's task
+    /// metrics, `RequestStart.notStarted`) shows no byte of it was written, as for a refused connection, no route or a
+    /// name that did not resolve. Retried as `.classified` is; besides, an intent whose bytes are frozen keeps the
+    /// proof that nothing of it left, so it stays cancellable (`IntentTransmission`).
+    case notSent(FailureClass)
     /// A definitive rejection with the server's error code; the kind's `interpret` decides its meaning.
     case rejected(ErrorCode)
     /// The user must act before the step can proceed, with the reason the intent parks with.

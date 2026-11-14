@@ -53,6 +53,22 @@ package final class AttentionPublisher: FrameClient {
     private var timelines: [TimelineSlot: VisibleTimeline] = [:]
     /// Since when the window has been attended with the session active.
     private var attentive = Attentiveness.notAttentive
+    /// Whether the conversation card and the thread card show a search result chosen by the arrow keys or one click,
+    /// beside the results: a preview. Their timelines are then published as `previewed`, which the receipt gate never
+    /// reads, so looking through results sends no read receipt and moves no read marker. When the preview ends (the
+    /// result opened for real with Return or a double click, or the results closed), the rows still shown count from
+    /// then, as when attention returns: a row seen only while previewed has not been on screen for its second.
+    package var showsSearchPreview = false {
+        didSet {
+            guard showsSearchPreview != oldValue else {
+                return
+            }
+            if !showsSearchPreview, case .since = attentive {
+                attentive = .since(clock.now())
+            }
+            changed()
+        }
+    }
     /// What was published last.
     private var published = Publication.nothing
     /// Whether a frame is asked for.
@@ -88,12 +104,15 @@ package final class AttentionPublisher: FrameClient {
 
     /// The facts as they stand now (what the next frame publishes when they differ from the last publication).
     package var facts: AttentionFacts {
-        let conversation = timelines[.conversation].map { TimelineView.showing(attended($0)) } ?? .none
-        let others = TimelineSlot.others.compactMap { timelines[$0].map(attended) }
+        // While a search result is previewed, the conversation card and the thread card show it: every slot is a preview.
+        let previews: [TimelineSlot] = showsSearchPreview ? [.conversation, .thread, .searchPreview] : [.searchPreview]
+        let conversation = previews.contains(.conversation) ? .none : timelines[.conversation].map { TimelineView.showing(attended($0)) } ?? .none
+        let others = previews.contains(.thread) ? [] : [timelines[.thread]].compactMap { $0.map(attended) }
+        let previewed = previews.compactMap { timelines[$0].map(attended) }
         return .app(
             AppAttention(
                 window: windowState, session: sessionState, lastInput: reading.lastInput(observed: lastInput), timeline: conversation,
-                alsoShown: others))
+                alsoShown: others, previewed: previewed))
     }
 
     /// `shown` with each row's instant moved to when attention last returned, if later.
@@ -237,6 +256,4 @@ package enum TimelineSlot: Sendable, Hashable, CaseIterable {
     /// The search preview card's conversation.
     case searchPreview
 
-    /// The slots beside the conversation card, in the order the facts list them.
-    static let others: [TimelineSlot] = [.thread, .searchPreview]
 }
