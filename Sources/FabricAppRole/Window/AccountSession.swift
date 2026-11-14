@@ -942,13 +942,27 @@ package final class AccountSession {
         }
     }
 
-    /// Reads who a call in `room` would go to, for the Room menu's call commands, while the room is shown.
-    private func readCallPeer(of room: RoomId) {
-        callPeer = .unknown
+    /// Reads who a call in the shown room would go to again, keeping the last answer until the new one lands: the
+    /// window asks at every change of the conversation's facts, as its members may have arrived after the first read
+    /// (which would otherwise keep "not one to one" for as long as the room is shown).
+    package func readCallPeerAgain() {
+        guard let room = shownRoom else {
+            return
+        }
+        readCallPeer(of: room, keeping: true)
+    }
+
+    /// Reads who a call in `room` would go to, for the Room menu's call commands, while the room is shown; unless
+    /// `keeping`, it is unknown until the read lands.
+    private func readCallPeer(of room: RoomId, keeping: Bool = false) {
+        if !keeping {
+            callPeer = .unknown
+        }
         let calls = calls
         tasks.spawn { [weak self] in
             await calls.callPeerRead(room)
             let peer = await calls.peer(in: room)
+            Log.voip.notice("who a call in the shown room would go to was read: \(cases: peer)")
             guard let self, self.shownRoom == room else {
                 return
             }

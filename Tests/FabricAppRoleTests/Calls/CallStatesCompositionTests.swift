@@ -134,12 +134,11 @@ struct CallStatesCompositionTests {
             scene.transport.answer(.get, RoomLinksCompositionTests.syncPath, status: 200, body: directs)
         }
         let shown = open.rooms[0]
-        let gate = AsyncStream<Void>.makeStream()
+        let gate = HeldGate()
         open.session.calls.callPeerRead = { _ in
-            for await _ in gate.stream {
-                return
-            }
+            await gate.pass()
         }
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
         await open.scene.settle { open.session.listModel.content.items.contains { $0.id == shown && $0.directness == .direct } }
         open.session.open(shown, origin: .keyboard)
         await open.scene.settle { open.window.shownFacts?.room == shown && open.window.conversation != .none }
@@ -148,7 +147,7 @@ struct CallStatesCompositionTests {
         let invitesWhileWaiting = open.scene.transport.requests(.put, under: "/_matrix/client/v3/rooms/!room0:fabric.test/send/m.call.invite/")
 
         // Act
-        gate.continuation.yield()
+        gate.release()
         await open.scene.settle { open.window.header.content?.call == .menu(.enabled) }
         let read = open.window.header.content?.call
         await open.close()
@@ -182,6 +181,44 @@ struct CallStatesCompositionTests {
         #expect(offered, "the menu offered the command when it was chosen")
         #expect(told == [GuestCopy.needsFullAccount(.placeCall)], "\(told)")
         #expect(invites.isEmpty)
+    }
+
+    /// The order G5 met on Synapse: the conversation opens while the other member is not in it yet, so who the call
+    /// would go to is read as "not one to one" and no call is offered; then her join arrives. The call button turns
+    /// enabled with nothing else done, and a press places the call.
+    @Test func callButtonWakesWhenTheOtherMemberArrivesAfterTheRoomOpens() async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        func member(_ membership: String, at time: Int) -> String {
+            #"{"event_id":"$alice-\#(membership):fabric.test","type":"m.room.member","state_key":"\#(AppScene.alice.rawValue)","sender":"\#(AppScene.alice.rawValue)","origin_server_ts":\#(time),"content":{"membership":"\#(membership)","displayname":"Alice"}}"#
+        }
+        func sync(_ batch: String, _ event: String) -> String {
+            #"{"next_batch":"\#(batch)","rooms":{"join":{"\#(room.rawValue)":{"timeline":{"events":[\#(event)],"limited":false}}}}}"#
+        }
+        let open = try await OpenWindow.launch(rooms: 2, systemEvents: ScriptedSystemEvents()) { scene, _ in
+            scene.transport.answer(.get, RoomLinksCompositionTests.syncPath, status: 200, body: sync("s1", member("leave", at: 1_700_000_500_000)))
+        }
+        open.session.open(room, origin: .keyboard)
+        await open.scene.settle { open.window.conversation != .none && open.session.callPeer != .unknown }
+        let alone = (peer: open.session.callPeer, button: open.window.header.content?.call)
+
+        // Act
+        open.scene.transport.answer(.get, RoomLinksCompositionTests.syncPath, status: 200, body: sync("s2", member("join", at: 1_700_000_600_000)))
+        await open.scene.settle { open.window.header.content?.call == .menu(.enabled) }
+        let joined = (peer: open.session.callPeer, button: open.window.header.content?.call)
+        let registry = open.session.calls.registry
+        open.window.header.onCall()
+        await open.commandsSettled()
+        let placed = await registry.sessions().contains { $0.call.room == room }
+        await registry.hangUp(in: room)
+        await open.close()
+
+        // Assert
+        #expect(alone.peer == .known(room, .notOneToOne), "\(alone.peer)")
+        #expect(alone.button != .menu(.enabled), "\(String(describing: alone.button))")
+        #expect(joined.peer == .known(room, .user(AppScene.alice)), "\(joined.peer)")
+        #expect(joined.button == .menu(.enabled), "\(String(describing: joined.button))")
+        #expect(placed, "the press placed no call")
     }
 
     /// A press of the call button that the call rule refuses, because the rule changed after the button was drawn,

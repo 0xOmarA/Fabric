@@ -228,6 +228,7 @@ extension MainWindowController: MenuBarFacts {
             self.conversation = facts.menu
             self.shownFacts = facts
             self.statistics.conversationReads += 1
+            session.readCallPeerAgain()
             self.refreshShell()
         }
         refreshShell()
