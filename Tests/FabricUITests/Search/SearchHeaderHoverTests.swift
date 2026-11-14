@@ -119,7 +119,7 @@ struct SearchHeaderHoverTests {
 
     /// Moving the pointer costs one hit test per tracking event and changes a look only when the answer changes: across
     /// the unchosen chip and out, two look changes (in, out), each one layout of that chip, whatever the number of moves
-    /// over it.
+    /// over it. The hit tests are one for the enter and one per move; the exit needs none.
     @Test func pointerMovesCostOneLookChangePerEnterAndLeave() {
         // Arrange
         let scene = Scene()
@@ -139,7 +139,6 @@ struct SearchHeaderHoverTests {
         // Assert
         #expect(across.count >= 10)
         #expect(counts.looks == 2, "\(counts)")
-        // One hit test for the enter and one per move; the exit needs none.
         #expect(counts.hits == across.count + 1, "\(counts)")
     }
 
