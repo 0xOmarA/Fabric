@@ -4367,6 +4367,12 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   focus draws a 2 pt `focusRing` ring inset 2 pt with radius 6 around the
   row. Return opens (the thread for a root, Quick Look for media), Space
   opens Quick Look on media, the Menu key and ⇧F10 open the message menu.
+  Only the arrow keys and assistive applications select a message: a click
+  on a message selects and highlights nothing, as in Slack (owner,
+  2026-11-13), and clears a selection the arrows made; scrolling with the
+  pointer and typing that goes on in the message box clear it too. A
+  selection draws its look only while the transcript holds keyboard focus,
+  so no message stays highlighted once focus is elsewhere.
 - Row tints. Each tint fills the full card width behind the row and draws a
   3 pt bar at the card's leading edge, so every tint has a shape as well as a
   colour (Differentiate Without Color):
@@ -5062,7 +5068,13 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   old room's `m.room.tombstone`, as v1.16 asks) through the focus [S8.6]
   (`RoomUpgradeNavigation.goToPredecessor`, the A32 repair). When the user is
   not in the old room the action reads "Join Earlier Room" and joins with
-  `via` set to the server of the create event's sender. Gating: for a full
+  `via` set to the server of the create event's sender; its tooltip and
+  VoiceOver help say the people there will see the join, and "Go to Earlier
+  Room" never joins. The details' About tab offers the same way back
+  (Go to Earlier Conversation or Join Earlier Conversation, by the same rule)
+  once it has read whether the user may join: a ban, a summary that needs an
+  invitation or a request, or a server answering it has no such room gives a
+  line saying so and no control. Gating: for a full
   account it is offered whenever `predecessor.room_id` is a valid room ID; a
   guest (ES 1.4.7) is offered it while the old room's guest access allows a
   guest or is unknown, and when that fact refuses guests the action is gone
@@ -6377,27 +6389,36 @@ of the message's More actions menu [C65].
   editing a message that holds emotes keeps them; `ComposerDocumentWriter`
   stops writing an emote as its alt text and `ComposerSerializer`'s comment
   says so. No gating: this keeps what the message already holds.
-- Location (Add menu; `m.location`; CR-W14-22), one step with no draft:
-  choosing Location asks the injected `LocationSource` (the W14.7 headless
-  location repair) for one fix. The first use shows the system's permission
-  prompt. While the fix is found, for at most 15 s, the + circle shows a
-  small indeterminate `NSProgressIndicator` in place of `plus`, and Location
-  is disabled in the menu (a temporary state). The circle stays the same
-  button: it opens the Add menu as usual, with Location disabled. VoiceOver
-  reads it as "Add" with the value "Finding your location", which goes when
-  the fix is sent or fails. The fix is sent at once as `m.location` with
-  `geo_uri` `geo:37.33182,-122.03118;u=35` (RFC 5870, the uncertainty in
-  whole metres) and `body` "Location: 37.33182, -122.03118". There is no
-  address lookup, so nothing leaves for a third party. When permission is
-  denied or restricted, Location stays in the menu and choosing it shows the
-  notice row [C56] "Fabric can't use your location. Allow it in System
-  Settings › Privacy & Security › Location Services." with an Open Settings
-  link; no fix within 15 s shows "Your location isn't available right now."
-  Neither is red. Gating: the Add menu's rule for the type on the wire; the
-  Mac's permission is the user's own setting, not a server fact, so the item
-  stays and explains.
+- Location (Add menu; `m.location`; CR-W14-22; the lead's ruling of
+  2026-11-13: sharing where a person is shows what will be sent and waits
+  for them). Shown only where the account is offered locations and the
+  room's rules do not refuse its `m.room.message` (a known denial hides it;
+  an unknown answer shows it and the server decides). Choosing Location asks
+  the injected `LocationSource` for one fix; the system's permission prompt
+  can appear only then, on the first use, never before. With a fix, a sheet
+  [C67] titled "Send your location?" shows the position and its uncertainty
+  ("51.5007, -0.1246, within 35 m. Only this position is sent, once."), a
+  Description field (placeholder "Optional, for example Meeting point",
+  with the focus) and Send Location; Cancel, Escape or the close × send
+  nothing. Send Location sends `m.location` with `geo_uri`
+  `geo:51.5007,-0.1246;u=35` (RFC 5870, the uncertainty in whole metres) and
+  `body` the description, or "Location (51.5007, -0.1246)" when it is empty,
+  the plain text a client without maps shows; placed as the box's text would
+  be (its thread, or the message it answers). There is no map and no address
+  lookup, so nothing leaves for a third party. When permission is denied or
+  restricted, a sheet says "Fabric can't use your location" with "Allow
+  Fabric in System Settings › Privacy & Security › Location Services, then
+  choose Location again." and Open System Settings, which opens Location
+  Services; no fix shows "Your location isn't available right now." Neither
+  is red. A test copy never asks Core Location: it reads
+  `FABRIC_SUITE_LOCATION` (a fixed position, `denied` or `unavailable`) and
+  is restricted without it.
 - Poll: [C44]'s editor.
-- Checks: `addMenuHasExactlyFabricItems` (Photos…, Stickers, Files…,
+- Checks: `LocationCapabilityTests` (the sheet shows the position and nothing
+  reaches tuwunel until Send Location; the description, or the coordinates,
+  as the body nio receives; a cancelled sheet sends nothing; a refusal opens
+  Location Services; Location offered only where the room takes the
+  message); `addMenuHasExactlyFabricItems` (Photos…, Stickers, Files…,
   Location, Poll; nothing else); Add menu gating in both kinds of room and for a
   guest on v1.1 and v1.2; the CR-W14-22 checks of W14.7's row (captions,
   sticker sending, the pack header, pack references, the pack encryption
@@ -6829,13 +6850,21 @@ Additions of CR-W14-22:
   Block is also left out when the invite's sender is not known (an invite
   whose stripped member event carries no sender), since there is no one to
   ignore.
-- Go to New Room calls `RoomUpgradeNavigation.goToSuccessor` (the W14.7
-  headless upgrade repair). When the user is joined to the successor it is
-  selected at once. Otherwise the bar reads "Joining…" while Fabric joins
-  the room named by the tombstone's `replacement_room` by room ID with `via`
-  set to the tombstone sender's server (`room_upgrades.md`), then selects it;
-  the old room's tags and settings carry over (`MigrateRoomSettingsCommand`).
-  A failure shows the [S21] wording with Try Again (a guest's per [S22]).
+- The button says what a press does, since a join is seen by everyone in the
+  new room (the lead's rule of 2026-11-13: nothing another person sees happens
+  without an act whose meaning is plain). Go to New Room shows only where the
+  user is joined to the successor: it selects it and sends nothing. Where the
+  gate below gives a join, the button reads Join New Room, its tooltip and
+  VoiceOver help "Joins the new conversation. The people there will see you
+  join.", and it calls `RoomUpgradeNavigation.goToSuccessor` (the W14.7
+  headless upgrade repair) with the join allowed: the bar reads "Joining…"
+  while Fabric joins the room named by the tombstone's `replacement_room` by
+  room ID with `via` set to the tombstone sender's server
+  (`room_upgrades.md`), then selects it; the old room's tags and settings
+  carry over (`MigrateRoomSettingsCommand`). A failure shows the [S21] wording
+  with Try Again (a guest's per [S22]). Go to New Room never joins: pressed
+  where the user is no longer in the successor, it sends nothing and the bar
+  reads the gate again.
 - Go to New Room's gate (owner decision 15). This is the action's one gate:
   `RoomUpgradeNavigation.offer(for:)` computes it, and this bar is the one
   place that shows its answer: the Room upgraded row and the join slot of the
@@ -6844,8 +6873,8 @@ Additions of CR-W14-22:
   never differently. In order, first match wins:
   - The tombstone's `replacement_room` is missing or not a valid room ID: no
     action anywhere (and no Room upgraded bar).
-  - The user is joined to the successor: Go to New Room, which selects it;
-    nothing else is checked.
+  - The user is joined to the successor: Go to New Room, which selects it and
+    sends nothing; nothing else is checked.
   - A full account, under the preview pane's summary gate (3.15: the server
     advertises v1.15 or later, or lists `im.nheko.summary`): Fabric reads the
     successor's summary through `DirectoryReader.summary(of:via:)` with the
@@ -6853,7 +6882,7 @@ Additions of CR-W14-22:
     the join conditions above on its `room_version`, `join_rule` and
     `allowed_room_ids`. The room-version row gives "This conversation
     continues in a new room example.org can't join", naming the user's
-    server, with no button. Join gives Go to New Room, which joins. Ask to
+    server, with no button. Join gives Join New Room, which joins. Ask to
     Join (a `knock` successor, or a `knock_restricted` one whose allowed rooms
     the user is in none of) gives Go to New Room, which here opens the
     successor's preview [S15] with its bar at Ask to Join and sends nothing
@@ -6870,10 +6899,10 @@ Additions of CR-W14-22:
     `guest_access.md`'s list for guests). A `200` answer whose
     `guest_access` is not `can_join` gives "The new room doesn't allow
     guests" with Create Account… ([S22]) and no Go to New Room; `can_join`
-    gives Go to New Room. Any error leaves it unknown. The guest's gate reads
+    gives Join New Room. Any error leaves it unknown. The guest's gate reads
     no summary of the successor.
   - Anything not known (the summary unread, failed or outside the gate, a
-    guest's state read failed): Go to New Room, since unknown means offered,
+    guest's state read failed): Join New Room, since unknown means offered,
     and a refused join takes the [S21] path ([S22] for a guest).
   The gate's answer is the same wherever the bar shows it. Every state that
   reaches the old room keeps a way to the successor while the gate offers
@@ -18897,6 +18926,11 @@ The message items' rows for W14.3's table of gated items (W14.6, CR-W14-20). Rep
 Reaction… act on the selected message, or on the last one when none is selected. Edit Last Message acts on the
 account's last own message that can be edited (D16). All four read the facts of 3.8.5 and [C49] for the shown
 conversation.
+
+The four act on the transcript the person sees: the thread card's while focus is in it, and the conversation's
+otherwise. The Threads tab (3.7.3) hides the conversation's transcript, so there they act on the thread card open
+beside the list, and Edit Last Message edits the account's last own message in that thread. With no thread open
+there, all four are disabled and their keys beep. None acts on a transcript the window does not draw.
 
 - Over a held conversation [S4] (left on this Mac, removed or banned) each is hidden, as the other gated items are,
   because the account's membership is not `join`.

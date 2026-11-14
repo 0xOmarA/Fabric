@@ -145,9 +145,11 @@ nonisolated package struct RoomActions: Sendable {
     }
 
     /// The standing bar's Accept: joins the room the account is invited to, by room ID (a guest's join can carry no
-    /// `via` servers, DC 9.10), on the room's lane so it works offline.
-    package func accept(_ room: RoomId) async throws(CommandSubmitFailure) {
-        _ = try await commands.submit(try RoomCommands.command(MembershipCommand(room: room, action: .join(via: [])), lane: .serial(.room(room))))
+    /// `via` servers, DC 9.10), on the room's lane so it works offline; returns the join's intent, which the bar follows
+    /// to its end.
+    @discardableResult
+    package func accept(_ room: RoomId) async throws(CommandSubmitFailure) -> IntentID {
+        IntentID(try await commands.submit(try RoomCommands.command(MembershipCommand(room: room, action: .join(via: [])), lane: .serial(.room(room)))).id)
     }
 
     /// The standing bar's Ask Again: asks to join the room again after a refused request (`POST /knock/{roomIdOrAlias}`

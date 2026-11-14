@@ -60,6 +60,8 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     private static weak var lit: MessageTextView?
     /// The inline images of the shown text: their interests, the images delivered and the tooltip views.
     private var inline = ShownInlineImages()
+    /// The tooltip views over the shown text's formulas, each with its LaTeX source (C41).
+    private var mathsTips: [InlineImageTipView] = []
     /// Where inline pictures and custom emotes get their images; nil when the timeline shows no media, and their slots
     /// keep the placeholder. Changing it moves the shown text's interest to the new source.
     package var inlineImages: TimelineInlineImages? {
@@ -352,7 +354,23 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
             Self.lit = nil
         }
         requestInlineImages()
+        placeMathsTips()
         needsDisplay = true
+    }
+
+    /// Places a tooltip view over each rectangle of each formula of the shown text, showing its LaTeX source as a
+    /// standard tooltip (DESIGN C41: hovering a formula shows its source, typeset or shown as its fallback), in place of
+    /// those of the text shown before. Their geometry comes from the prepared text; nothing is laid out.
+    private func placeMathsTips() {
+        mathsTips.forEach { $0.removeFromSuperview() }
+        mathsTips = (prepared?.maths ?? []).flatMap { formula in
+            formula.rects.map { rect in
+                let tip = InlineImageTipView(frame: rect.cgRect)
+                tip.toolTip = formula.source.revealForDisplay()
+                addSubview(tip)
+                return tip
+            }
+        }
     }
 
     /// Releases the inline image interest of the shown text and forgets its images and tooltips, keeping the text: the
@@ -373,9 +391,10 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         needsDisplay = true
     }
 
-    /// What hovering `point` shows: the tooltip of the inline image under it (an emote's title, else the alt text).
+    /// What hovering `point` (the view's coordinates) shows: the tooltip of the inline image under it (an emote's title,
+    /// else the alt text) or of the formula under it (its LaTeX source).
     package func toolTip(at point: CGPoint) -> String? {
-        inline.tips.first { $0.frame.contains(point) }?.toolTip
+        (inline.tips + mathsTips).first { $0.frame.contains(point) }?.toolTip
     }
 
     /// Whether the inline image of `source` has arrived (tests and diagnostics).
@@ -410,13 +429,18 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         revealed.contains(spoiler)
     }
 
-    /// Activates the region `target`: reveals a spoiler, hands anything else to `onActivate`.
+    /// Activates the region `target`: reveals a spoiler; opens or closes a `details` block through the responder chain,
+    /// where the timeline that shows the message lays it out again with the block toggled; hands anything else (and a
+    /// block no timeline takes) to `onActivate`.
     package func activate(_ target: RegionTarget) {
-        if case .spoiler(let spoiler) = target {
+        switch target {
+        case .spoiler(let spoiler):
             reveal(spoiler)
+        case .disclosure(let block) where tryToPerform(#selector(TimelineViewController.toggleDetails(_:)), with: DetailsBlockClick(block: block, text: self)):
             return
+        case .link, .mention, .disclosure:
+            onActivate(target)
         }
-        onActivate(target)
     }
 
     /// Draws the selection, the decorations behind the text, the lines, the typeset formulas (W12.6), and the
@@ -874,9 +898,9 @@ package enum TextDecorationStyle {
     }
 }
 
-/// An invisible view over one inline image slot that carries its tooltip, so AppKit shows the title or alt text on
-/// hover; clicks and drags pass through to the text view, and it is no accessibility element (the row reads the alt
-/// text).
+/// An invisible view over one inline image slot or one formula that carries its tooltip, so AppKit shows the title, the
+/// alt text or the LaTeX source on hover; clicks and drags pass through to the text view, and it is no accessibility
+/// element (the row reads the alt text and the source).
 private final class InlineImageTipView: NSView {
     /// A tip view framed at `frame`.
     override init(frame frameRect: NSRect) {
@@ -892,6 +916,20 @@ private final class InlineImageTipView: NSView {
     /// Never the target of a click.
     override func hitTest(_ point: NSPoint) -> NSView? {
         nil
+    }
+}
+
+/// A click on a `details` block's summary in a message's text, sent up the responder chain to the timeline showing it.
+package final class DetailsBlockClick: NSObject {
+    /// The block clicked.
+    package let block: DetailsID
+    /// The text it was clicked in.
+    package let text: MessageTextView
+
+    /// A click on `block` in `text`.
+    init(block: DetailsID, text: MessageTextView) {
+        self.block = block
+        self.text = text
     }
 }
 

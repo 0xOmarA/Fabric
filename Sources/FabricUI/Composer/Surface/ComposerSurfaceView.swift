@@ -876,7 +876,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
 
     // MARK: Actions
 
-    /// The Add menu: Photos… (photos and videos), Files…, and Location where the host sends locations.
+    /// The Add menu: Photos… (photos and videos), Files…, and Location where the host sends locations, the account is
+    /// offered them and the room's rules do not refuse its `m.room.message` (DESIGN.md C57's gating; an unknown answer
+    /// shows it, and the server decides).
     package func addMenu() -> NSMenu {
         let menu = NSMenu()
         for (title, symbol, visual) in [(L10n.composerAddPhotos(), SymbolName.photoOnRectangle, true), (L10n.composerAddFiles(), .doc, false)] {
@@ -886,7 +888,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             item.tag = visual ? 1 : 0
             menu.addItem(item)
         }
-        if shareLocation != nil, composer?.model.capabilities.offers(.location) == true {
+        if shareLocation != nil, let composer, composer.model.capabilities.offers(.location), !composer.model.roomRefuses(.message) {
             let item = NSMenuItem(title: L10n.composerAddLocation(), action: #selector(locationChosen(_:)), keyEquivalent: "")
             item.target = self
             item.image = FabricSymbol.image(SymbolUse(.location, 15))
@@ -895,7 +897,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         return menu
     }
 
-    /// Location: the host reads one position and sends it.
+    /// Location: the host reads one position and shows it before sending.
     @objc private func locationChosen(_ sender: NSMenuItem) {
         if let composer {
             shareLocation?(composer)

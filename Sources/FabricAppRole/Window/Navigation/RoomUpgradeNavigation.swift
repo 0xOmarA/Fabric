@@ -70,15 +70,20 @@ nonisolated package struct RoomUpgradeNavigation: Sendable {
         return SuccessorGate.offer(for: successor, facts: await facts(for: successor, access: access))
     }
 
-    /// Go to New Room on the tombstoned `room`: the successor at once when the user is joined to it; otherwise the join
-    /// through the tombstone sender's server and the settings' migration, followed until the join is recorded or
-    /// refused.
-    package func goToSuccessor(from room: RoomId, access: TokenAccess) async -> UpgradeNavigation {
+    /// Go to New Room or Join New Room on the tombstoned `room`: the successor at once when the user is joined to it;
+    /// otherwise, only for Join New Room (`mayJoin`), whose label says it joins, the join through the tombstone sender's
+    /// server and the settings' migration, followed until the join is recorded or refused. Go to New Room sends nothing
+    /// for a successor the user is not in (`wouldJoin`): another member sees a join, so only a control that says Join
+    /// sends one.
+    package func goToSuccessor(from room: RoomId, access: TokenAccess, mayJoin: Bool) async -> UpgradeNavigation {
         guard let successor = await links(of: room).successor else {
             return .noLink
         }
         if successor.isJoined {
             return .open(.successor(successor.room))
+        }
+        guard mayJoin else {
+            return .wouldJoin
         }
         let pair = SuccessorJoinCommands(predecessor: room, successor: successor.room, tombstoneSender: successor.tombstoneSender)
         let receipt: CommandReceipt
@@ -96,15 +101,20 @@ nonisolated package struct RoomUpgradeNavigation: Sendable {
         }
     }
 
-    /// Go to Earlier Room (or Join Earlier Room) on `room`: the old room at its target at once when the user is joined
-    /// to it; otherwise, only because the user asked, the join through the create event's sender's server, followed
-    /// until it is recorded or refused, and then the target as the store holds it after the join.
-    package func goToPredecessor(from room: RoomId, access: TokenAccess) async -> UpgradeNavigation {
+    /// Go to Earlier Conversation or Join Earlier Conversation on `room`: the old room at its target at once when the
+    /// user is joined to it; otherwise, only for Join Earlier Conversation (`mayJoin`), whose label says it joins, the
+    /// join through the create event's sender's server, followed until it is recorded or refused, and then the target as
+    /// the store holds it after the join. Go to Earlier Conversation sends nothing for an old room the user is not in
+    /// (`wouldJoin`).
+    package func goToPredecessor(from room: RoomId, access: TokenAccess, mayJoin: Bool) async -> UpgradeNavigation {
         guard let predecessor = await links(of: room).predecessor else {
             return .noLink
         }
         if predecessor.isJoined {
             return .open(.predecessor(predecessor.room, at: predecessor.target))
+        }
+        guard mayJoin else {
+            return .wouldJoin
         }
         let join = MembershipCommand(room: predecessor.room, action: .join(via: predecessor.via))
         let receipt: CommandReceipt
@@ -120,6 +130,42 @@ nonisolated package struct RoomUpgradeNavigation: Sendable {
             return .joined(.predecessor(predecessor.room, at: target))
         case .refused(let refusal): return .refused(refusal)
         case .stoppedWaiting: return .stoppedWaiting
+        }
+    }
+
+    /// What the details of `room` offer for the conversation it replaced, read before the control shows, so its label
+    /// says what a press does: Go to Earlier Conversation where the user is in the old room; Join Earlier Conversation
+    /// where the user may join it, by Go to New Room's gate over the old room's summary through the create event's
+    /// sender's server (a summary that cannot be read leaves the join offered, and the server decides); and no control,
+    /// with the reason, where the user is banned from it, it needs an invitation or a request, or the server answers
+    /// that it has no such room.
+    package func predecessorOffer(for room: RoomId, access: TokenAccess) async -> PredecessorOffer {
+        guard let predecessor = await links(of: room).predecessor else {
+            return .none
+        }
+        if predecessor.isJoined {
+            return .open
+        }
+        if case .known(.banned) = predecessor.membership {
+            return .unavailable(.banned)
+        }
+        if access == .member {
+            do {
+                _ = try await directory.summary(of: .room(predecessor.room), via: predecessor.via)
+            } catch .rejected(_, status: 404) {
+                return .unavailable(.unreachable)
+            } catch {
+                // Not read: the gate offers the join, and a refused join says why.
+            }
+        }
+        let link = SuccessorLink(room: predecessor.room, tombstoneSender: predecessor.createSender, body: "", tombstone: nil, membership: predecessor.membership)
+        switch SuccessorGate.offer(for: link, facts: await facts(for: link, access: access)) {
+        case .none: return .none
+        case .open: return .open
+        case .join: return .join
+        case .askToJoin, .caption(.needsInvitation), .caption(.restricted): return .unavailable(.needsInvitation)
+        case .caption(.versionUnsupported): return .unavailable(.unreachable)
+        case .caption(.guestsNotAllowed): return .unavailable(.guestsNotAllowed)
         }
     }
 
@@ -218,8 +264,35 @@ nonisolated package enum UpgradeNavigation: Sendable, Equatable {
     case refused(JoinRefusal)
     /// The join could not be recorded.
     case notRecorded
+    /// The user is not in the room and the control pressed does not say Join: nothing was sent.
+    case wouldJoin
     /// The join is queued, but nobody waits for it any more.
     case stoppedWaiting
     /// The room names no such room.
     case noLink
+}
+
+/// What the details offer for the conversation a room replaced.
+nonisolated package enum PredecessorOffer: Sendable, Equatable {
+    /// The room replaced none: no card.
+    case none
+    /// The user is in the old room: Go to Earlier Conversation, which sends nothing.
+    case open
+    /// The user may join the old room: Join Earlier Conversation, which says the people there will see the join.
+    case join
+    /// The user cannot join it: the reason, and no control.
+    case unavailable(PredecessorRefusal)
+}
+
+/// Why the details offer no way into the conversation a room replaced.
+nonisolated package enum PredecessorRefusal: Sendable, Equatable {
+    /// The user is banned from it.
+    case banned
+    /// Only an invitation (or an accepted request) lets the user in.
+    case needsInvitation
+    /// The user's server cannot reach or join it: it answers that it has no such room, or does not offer its room
+    /// version.
+    case unreachable
+    /// The user is a guest and the room does not allow guests.
+    case guestsNotAllowed
 }

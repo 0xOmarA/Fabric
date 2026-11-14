@@ -34,9 +34,9 @@ struct UpgradeFollowCapabilityTests {
 
             // Act
             let successor = try await RoomPostingCapabilityTests.upgrade(room, by: bob)
-            try await app.settle("Go to New Room offered") { RoomPostingCapabilityTests.offersGoToNewRoom(window) }
+            try await app.settle("Join New Room offered") { RoomPostingCapabilityTests.offers(.joinNewRoom, in: window) }
             let bar = try #require(window.pane.standingBar)
-            await app.act { CapabilityApp.press(bar.goToNewRoomButton) }
+            await app.act { CapabilityApp.press(bar.joinNewRoomButton) }
             try await app.settle("the new room shown") { session.shownRoom?.rawValue == successor }
             let listed = try await Self.listed(in: app)
             try await app.goToEarlierConversation()

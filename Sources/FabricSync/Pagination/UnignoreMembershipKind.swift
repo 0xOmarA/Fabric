@@ -16,16 +16,19 @@ package import FabricWork
 /// member event in the store; what remains unknown is only whether they were already in such a room and still are,
 /// which is exactly the rooms the two accounts share now.
 ///
-/// So the first step, `list`, asks once for those rooms (`GET /mutual_rooms`, a few pages), from a server that advertises
-/// v1.19 (features follow the server); the refetches go to the candidates it names. A server that does not advertise it
-/// or does not serve it (`M_UNRECOGNIZED`, a 404) is asked room by room instead: `check` reads the person's member event
+/// So the first step, `list`, asks once for those rooms (`GET /mutual_rooms`, a few pages), from a server that says it
+/// serves them (`MutualRoomsRoute`: v1.19, or MSC2666's stable-path flag, which Synapse lists; features follow the server);
+/// the refetches go to the candidates it names. What the server says is read from the versions the account's store
+/// recorded (`SupportedVersionsReading`: the owner's facts refresh, at ownership, after a wake once an hour of awake time
+/// old, and every 6 hours of awake time in the app), and `/versions` is asked only while the store knows nothing. A server
+/// that says nothing of the list, or refuses it (`M_UNRECOGNIZED`, a 404), is asked room by room instead: `check` reads the person's member event
 /// (`GET /rooms/{roomId}/state/m.room.member/{userId}`) of at most `batch` candidates per step, never more than
 /// `concurrentChecks` at once, and a refetch goes to every room where the server holds one, of any membership (a 404 or
 /// 403 is "never a member"). Each step's progress is the payload, so a quit resumes at the next unchecked room. A rate
 /// limit waits the server's delay at the coordinator's admission and the step is retried under `mustSucceed`.
 ///
 /// ```swift
-/// try kinds.register(UnignoreMembershipKind(sender: sender, account: key, kinds: registry, time: time))
+/// try kinds.register(UnignoreMembershipKind(sender: sender, account: key, kinds: registry, time: time, versions: stored))
 /// _ = try UnignoreMembershipKind.enqueue(bob, candidates: rooms, creator: creator, trace: trace, in: &txn)
 /// ```
 package struct UnignoreMembershipKind: IntentKind {
@@ -57,13 +60,19 @@ package struct UnignoreMembershipKind: IntentKind {
     private let kinds: IntentKindRegistry
     /// The process's clocks, whose activity tracks the member reads.
     private let time: TimeSource
+    /// The versions the account's store recorded.
+    private let versions: any SupportedVersionsReading
 
-    /// A membership kind for `account`, creating refetches through `kinds`, its reads tracked by `time`'s activity.
-    package init(sender: any RequestSender, account: AccountKey, kinds: IntentKindRegistry, time: TimeSource) {
+    /// A membership kind for `account`, creating refetches through `kinds`, its reads tracked by `time`'s activity, the
+    /// server's offer read from `versions`.
+    package init(
+        sender: any RequestSender, account: AccountKey, kinds: IntentKindRegistry, time: TimeSource, versions: any SupportedVersionsReading
+    ) {
         self.sender = sender
         scope = .account(account)
         self.kinds = kinds
         self.time = time
+        self.versions = versions
     }
 
     /// Queues the question for `user` about `candidates`.
@@ -159,12 +168,17 @@ package struct UnignoreMembershipKind: IntentKind {
         }
     }
 
-    /// The rooms the account shares with `user` now, from a server that advertises and serves `/mutual_rooms`.
+    /// The rooms the account shares with `user` now, from a server that says it serves `/mutual_rooms` and does.
     private func sharedRooms(with user: UserId, trace: TraceID) async throws(RemoteFailure) -> UnignoreMembershipAnswer {
         let options = ReadOptions(base: SendOptions(priority: .prefetch, trace: trace))
         do {
-            let versions = try await sender.read(GetVersions(), scope: scope, options: options).value
-            guard versions.advertises(atLeast: DirectoryReader.mutualRoomsVersion) else {
+            let offered: SupportedVersions
+            if case .known(let recorded) = await versions.supportedVersions() {
+                offered = recorded
+            } else {
+                offered = try await sender.read(GetVersions(), scope: scope, options: options).value
+            }
+            guard case .served = MutualRoomsRoute(offered) else {
                 return .notServed
             }
             var rooms: Set<RoomId> = []

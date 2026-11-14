@@ -103,7 +103,11 @@ package actor ProcessRuntime {
             }
             var running: Set<AccountKey> = []
             var retry = AccountSetRetry()
-            while case .running = quitting {
+            var shownFailure: String?
+            // A cancelled task ends the loop: every wait below returns at once in it, so a loop that went on would read
+            // the account set again and again without waiting (2026-11-13: an abandoned test app's loop read and logged
+            // an unreadable registry 299,648 times in two minutes).
+            while case .running = quitting, !Task.isCancelled {
                 let generation = accountsChanged.generation
                 let read = await accountSet()
                 await showRetirements(after: read)
@@ -116,9 +120,7 @@ package actor ProcessRuntime {
                     }
                 }
                 let wake = retry.wake(after: read, jitter: .random())
-                if case .unreadable(let failure) = read {
-                    Self.logUnreadable(failure, wake: wake)
-                }
+                shownFailure = Self.logReadingChange(read, wake: wake, shown: shownFailure)
                 await waitForAccountChange(since: generation, wake: wake)
             }
             while !running.isEmpty, let child = await group.next() {
@@ -391,9 +393,26 @@ package actor ProcessRuntime {
         }
     }
 
+    /// Logs a change in whether the account set can be read, once per change: the first failed read and every failure
+    /// that differs from the one logged last, and the first read that succeeds after them. A failure that stays the same
+    /// is not news, so a registry that stays unreadable logs once however often it is read again. Returns the failure
+    /// now shown, none once a read succeeded.
+    private static func logReadingChange(_ read: AccountSetRead, wake: AccountSetWake, shown: String?) -> String? {
+        guard case .unreadable(let failure) = read else {
+            if shown != nil {
+                Log.ownership.notice("the registry can be read again")
+            }
+            return nil
+        }
+        let described = String(describing: failure)
+        if described != shown {
+            logUnreadable(described, wake: wake)
+        }
+        return described
+    }
+
     /// Logs a failed read of the account set and when it is read again.
-    private static func logUnreadable(_ failure: RegistryFailure, wake: AccountSetWake) {
-        let failure = String(describing: failure)
+    private static func logUnreadable(_ failure: String, wake: AccountSetWake) {
         switch wake {
         case .onChangeOrAfter(let delay):
             Log.ownership.error(

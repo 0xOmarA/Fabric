@@ -18,6 +18,8 @@ package final class TimelineTableView: NSTableView {
     package var onKeyboardFocus: (RowFocus) -> Void = { _ in }
     /// Whether the table is the window's first responder, tracked from its own responder calls.
     package private(set) var keyboardFocus = RowFocus.unfocused
+    /// Whether a pointer press is being handled: while it is, the table takes no selection (`TimelineSelection`).
+    package private(set) var pointer = PointerPress.idle
     /// Called each time the table has tiled its rows (a height or the width changed, rows came or went).
     package var onTile: () -> Void = {}
 
@@ -69,9 +71,37 @@ package final class TimelineTableView: NSTableView {
             characters.unicodeScalars.allSatisfy({ !CharacterSet.controlCharacters.contains($0) }),
             case .handled = onTyping(event)
         {
+            // The typing went on in the message box: the message the arrows chose is no longer where the person is.
+            deselectAll(nil)
             return
         }
         super.keyDown(with: event)
+    }
+
+    /// A pointer press on a message selects nothing, as a click on a message in Slack shows nothing (owner, 2026-11-13):
+    /// the table handles the press as usual inside `press` (a double click still opens media, `clickedRow` still names
+    /// the row), but the selection it proposes is refused while the press lasts and a selection the arrows made goes.
+    /// The parts that act (links, pills, reactions, the replies bar) and the message's text take their own clicks.
+    package override func mouseDown(with event: NSEvent) {
+        press {
+            super.mouseDown(with: event)
+        }
+    }
+
+    /// Runs `handling` as the handling of a pointer press: a selection made before goes, and none is taken while it runs.
+    package func press(_ handling: () -> Void) {
+        pointer = .pressing
+        defer { pointer = .idle }
+        deselectAll(nil)
+        handling()
+    }
+
+    /// Scrolling with the pointer ends a selection the arrows made, so no message stays chosen out of the person's sight.
+    package override func scrollWheel(with event: NSEvent) {
+        if !selectedRowIndexes.isEmpty {
+            deselectAll(nil)
+        }
+        super.scrollWheel(with: event)
     }
 
     // No `accessibilityChildren` override: AppKit serves the table's rows to an assistive application as rows of its
@@ -143,4 +173,24 @@ nonisolated package enum TypingDisposition: Sendable, Equatable {
     case handled
     /// The table handles it as usual.
     case notHandled
+}
+
+/// Whether the timeline's table is handling a pointer press.
+nonisolated package enum PointerPress: Sendable, Equatable {
+    /// No press.
+    case idle
+    /// A press is being handled.
+    case pressing
+}
+
+/// Which selections the timeline's table takes: those of the arrow keys and of assistive applications (VoiceOver, the
+/// acceptance driver), never one a pointer press proposes.
+package enum TimelineSelection {
+    /// The rows of `proposed` that the table selects while `pointer` is as given: none during a press.
+    package static func allowed(_ proposed: IndexSet, pointer: PointerPress) -> IndexSet {
+        switch pointer {
+        case .pressing: IndexSet()
+        case .idle: proposed
+        }
+    }
 }

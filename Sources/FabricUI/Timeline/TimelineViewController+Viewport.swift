@@ -5,6 +5,7 @@ internal import FabricMedia
 internal import FabricRichText
 package import FabricPresentation
 internal import FabricRuntime
+internal import FabricStore
 internal import FabricSync
 package import FabricTextLayout
 
@@ -69,16 +70,22 @@ extension TimelineViewController {
             .showing(VisibleTimeline(account: model.account, room: model.room, thread: model.thread, liveEdge: edge, rows: facts)), in: environment.slot)
     }
 
-    /// Asks the model for older history when the viewport's top comes within 1.5 screens of the window's top, for newer
-    /// rows near the bottom of a window that does not reach the live end (once per update each), and fills a gap
-    /// inside the window that comes within 1.5 screens of the viewport (ES 1.8.5).
-    private func askForHistory() {
-        guard let model, !displayed.isEmpty else {
+    /// Asks for history near the viewport (ES 1.8.5): fills the gap row within 1.5 screens of the viewport that is nearest
+    /// to it, wherever it sits in the window (its first row included), from the side the reader comes to it; asks the
+    /// model for older rows when the viewport's top comes within 1.5 screens of a window whose first row is not a gap
+    /// (growing or moving the window), and for newer rows near the bottom of a window that does not reach the live end,
+    /// once per update each. Nothing is asked while an update is applied: it asks from the position it ends at.
+    func askForHistory() {
+        guard let model, !displayed.isEmpty, !applyingUpdate else {
             return
         }
         let viewport = scrollView.contentView.documentVisibleRect
         let distance = viewport.height * Self.paginationDistance
-        if viewport.minY < distance, olderAsked != .revision(revision) {
+        if let next = gapToFill(near: viewport, within: distance) {
+            requestGap(next.gap, reading: next.reading)
+        }
+        let topIsGap = if case .gap = displayed.first?.content { true } else { false }
+        if viewport.minY < distance, !topIsGap, olderAsked != .revision(revision) {
             olderAsked = .revision(revision)
             statistics.olderRequests += 1
             model.loadOlder()
@@ -87,42 +94,86 @@ extension TimelineViewController {
             newerAsked = .revision(revision)
             model.loadNewer()
         }
-        let near = viewport.insetBy(dx: 0, dy: -distance)
-        for frame in rowFrames(in: near) {
-            guard case .gap(let gap) = frame.item.content, frame.item.id != displayed.first?.id else {
-                continue
-            }
-            requestGap(gap.gap)
-            return
-        }
     }
 
-    /// Fills `gap`, a gap inside the window, through the account's pagination controller, one request at a time (a
-    /// thread's gap through `/relations`, DC 8.5); the pages arrive as commits and the window updates through the
-    /// model like any other change.
-    func requestGap(_ gap: HistoryGap) {
-        guard let history, !gapRequests.values.contains(where: { if case .loading = $0 { true } else { false } }),
+    /// The gap row within `distance` of `viewport` nearest to it that may be asked for now, with the way the reader comes
+    /// to it: from below (reading up) when its middle is above the viewport's, else from above. A gap may be asked for
+    /// when no request of it is loading or failed, the server can fill it, and the rows changed since its last request
+    /// began, so a request that brought nothing is not sent again until something changes (no loop).
+    private func gapToFill(near viewport: NSRect, within distance: CGFloat) -> (gap: HistoryGap, reading: ReadingDirection)? {
+        let candidates = rowFrames(in: viewport.insetBy(dx: 0, dy: -distance)).compactMap { frame -> (HistoryGap, CGFloat, ReadingDirection)? in
+            guard case .gap(let item) = frame.item.content, item.fill != .unavailable, gapRequests[item.gap] == nil,
+                gapAsked[item.gap] != revision
+            else {
+                return nil
+            }
+            let separation = max(viewport.minY - frame.rect.maxY, frame.rect.minY - viewport.maxY, 0)
+            return (item.gap, separation, frame.rect.midY <= viewport.midY ? .up : .down)
+        }
+        return candidates.min { $0.1 < $1.1 }.map { (gap: $0.0, reading: $0.2) }
+    }
+
+    /// Fills `gap` through the account's pagination controller for a reader going `reading`, one request at a time (a
+    /// thread's gap through `/relations`, DC 8.5); the pages arrive as commits and the window updates through the model
+    /// like any other change, keeping the row the reader reads where it was.
+    func requestGap(_ gap: HistoryGap, reading: ReadingDirection = .up, retrying: Bool = false) {
+        guard let model, let history, !gapRequests.values.contains(where: { if case .loading = $0 { true } else { false } }),
             gapRequests[gap] == nil, let target = try? VisibleItemTarget(TimelineModel.pageTarget)
         else {
             return
         }
         gapRequests[gap] = .loading(gap)
+        gapAsked[gap] = revision
         statistics.gapRequests += 1
         requestFrame()
+        let shown = ObjectIdentifier(model)
         tasks.spawn { [weak self] in
-            let result = await history.paginate(gap.demand(target: target))
-            self?.gapFinished(gap, result)
+            if retrying {
+                await history.retryNow(gap)
+            }
+            let result = await history.paginate(gap.demand(target: target, reading: reading))
+            self?.gapFinished(gap, result, shown: shown)
         }
     }
 
-    /// Takes the end of a gap request: a gap the server cannot fill or a failing one keeps its state on the row; any
-    /// other end clears it, so a gap that remains near the viewport is asked for again.
-    private func gapFinished(_ gap: HistoryGap, _ result: PaginationResult) {
+    /// Takes the end of a gap request: a gap the server cannot fill or a failing one keeps its state on the row, which
+    /// says so and offers to try again; any other end clears it and asks for the next gap near the viewport (this one
+    /// again once its pages changed the rows). Nothing is asked for a timeline no longer shown.
+    private func gapFinished(_ gap: HistoryGap, _ result: PaginationResult, shown: ObjectIdentifier) {
+        guard let model, ObjectIdentifier(model) == shown else {
+            return
+        }
         switch PaginationActivity.after(result, of: gap) {
         case .idle, .loading: gapRequests[gap] = nil
         case let activity: gapRequests[gap] = activity
         }
+        if case .paged(let report) = result {
+            Log.ui.notice("a timeline's gap request paged: \(cases: report.stop), \(report.placed, privacy: .public) placed")
+        } else {
+            Log.ui.notice("a timeline's gap request ended: \(cases: result)")
+        }
+        if Self.madeProgress(result) {
+            // A page of events the store already holds moves the gap on without changing a row: the gap is asked again
+            // all the same, or it would wait for an unrelated change.
+            gapAsked[gap] = nil
+        }
         requestFrame()
+        askForHistory()
+    }
+
+    /// Whether a request leaves its gap worth asking again at once: it placed events, stopped with the gap still open after
+    /// pages that made progress (enough rows, the demand's budget, its one page), or found the gap changed under it (a
+    /// sync rewrote it) and wrote nothing. A request that made no progress or found nothing to fill did not, and its gap
+    /// waits for the rows to change before it is asked again (no loop; a non-progressing gap waits out the retry delay).
+    static func madeProgress(_ result: PaginationResult) -> Bool {
+        guard case .paged(let report) = result else {
+            return false
+        }
+        switch report.stop {
+        case .targetReached, .budgetSpent, .pageDone: return true
+        case .discardedStale: return true
+        case .gapClosed, .boundary, .noProgress, .unavailable: return report.placed > 0
+        }
     }
 
     /// Typesets the rows within a screen of the viewport whose lines are missing, off the main actor, and hands the
@@ -198,14 +249,18 @@ extension TimelineViewController: TimelineRowHandling {
         }
         switch action {
         case .loadMissing:
-            guard case .gap(let gap) = item.content, item.id != displayed.first?.id else {
-                model.loadOlder()
+            guard case .gap(let gap) = item.content else {
                 return
             }
-            if case .failing = gapRequests[gap.gap] {
+            let retrying: Bool
+            switch gapRequests[gap.gap] {
+            case .failing, .unavailable, .idle:
                 gapRequests[gap.gap] = nil
+                retrying = true
+            case .loading, .none:
+                retrying = gap.fill == .retrying
             }
-            requestGap(gap.gap)
+            requestGap(gap.gap, reading: readingDirection(toward: item.id), retrying: retrying)
         case .showMessage:
             // Shown in this timeline only, never stored (`UnverifiedDeviceHold`).
             guard case .item(.event(let event)) = item.id else {
@@ -216,6 +271,15 @@ extension TimelineViewController: TimelineRowHandling {
             .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .openEncryptionSettings, .saveToFile, .cancelUpload, .dismissNotice, .open:
             environment.actions.perform(action, on: item, in: model.key)
         }
+    }
+
+    /// The way the reader comes to the row `id`: up when its middle is above the viewport's (or it is not shown), else
+    /// down.
+    private func readingDirection(toward id: TimelineRowID) -> ReadingDirection {
+        guard let index = index(of: id) else {
+            return .up
+        }
+        return table.rect(ofRow: index).midY <= scrollView.contentView.documentVisibleRect.midY ? .up : .down
     }
 
     /// Opens a preview's link through the app, as a click on the same link in the message's text does.

@@ -2,6 +2,7 @@ import AppKit
 import FabricAppRole
 import FabricCore
 import FabricRichText
+import FabricRuntime
 import FabricStrings
 import FabricUI
 import Testing
@@ -106,6 +107,39 @@ struct PromptSheetTests {
         #expect(afterInvalid.error == L10n.composerLinkInvalid())
         #expect(afterInvalid.links.isEmpty)
         #expect(links == [.link(try LinkURL("https://example.org/notes"), text: "notes")])
+        #expect(sheets.sheets.isEmpty)
+    }
+
+    /// Location's sheet shows the position and how far off it may be before anything is sent, with the Description field
+    /// focused and labelled for VoiceOver; Send Location answers the description, Cancel answers cancelled.
+    @Test func locationSheetShowsThePositionAndWaits() throws {
+        // Arrange
+        let window = AccountSheetEndingTests.window()
+        let sheets = QueuedSheets()
+        let prompts = SheetPrompts(sheets: sheets, windows: .unrequested)
+        let preview = LocationPreview(LocationFix(latitude: 51.500_70, longitude: -0.124_6, altitude: .unknown, accuracy: 34.2))
+        var answers: [LocationAnswer] = []
+        _ = prompts.confirmLocation(preview, on: window) { answers.append($0) }
+        let sheet = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)
+        let description = try #require(sheet.fields.first)
+
+        // Act
+        let shown = (detail: sheet.detailLabel?.stringValue, label: description.field.accessibilityLabel(), focused: sheet.window.initialFirstResponder === description.field)
+        description.field.stringValue = "Meeting point"
+        sheet.confirmButton?.performClick(nil)
+        _ = prompts.confirmLocation(preview, on: window) { answers.append($0) }
+        let second = try #require(sheets.attachedSheet?.contentViewController as? PromptSheet)
+        second.cancelButton?.performClick(nil)
+
+        // Assert
+        #expect(preview == LocationPreview(LocationFix(latitude: 51.5007, longitude: -0.1246, altitude: .unknown, accuracy: 35)))
+        #expect(preview.coordinates == "51.5007, -0.1246")
+        #expect(preview.metres == 35)
+        #expect(shown.detail == L10n.locationConfirmDetail(coordinates: "51.5007, -0.1246", metres: 35))
+        #expect(shown.label == L10n.locationDescription())
+        #expect(shown.focused)
+        #expect(sheet.confirmButton?.title == L10n.locationSend())
+        #expect(answers == [.send(description: "Meeting point"), .cancelled])
         #expect(sheets.sheets.isEmpty)
     }
 
