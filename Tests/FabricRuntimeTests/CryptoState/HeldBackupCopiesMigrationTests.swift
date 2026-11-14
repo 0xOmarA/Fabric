@@ -1,3 +1,4 @@
+import FabricAccount
 import FabricCore
 import FabricE2EE
 import FabricStore
@@ -46,4 +47,50 @@ struct HeldBackupCopiesMigrationTests {
         #expect(held == 0)
         #expect(asked == 0)
     }
+
+    /// A build from before held copies, whose `e2ee` module knows version 3, meets a store this build took to version 4:
+    /// its owner refuses the store (`schemaTooNew(4)`, which the app shows as storage it may only read and waits for a
+    /// newer build), its readers open the store read-only at version 4, and the file keeps its exact bytes.
+    @Test func aBuildThatKnowsVersionThreeRefusesTheStoreAndLeavesItUnchanged() async throws {
+        // Arrange
+        let store = try CryptoStore.copyOfFixture(E2EEModule.id, .fourth)
+        let older = try SchemaModuleSet.accountStore(AccountSchema.dataCoreModules + [AccountModule.self, VersionThreeE2EEModule.self])
+        let before = try RawFile.digest(store.store.paths.store)
+
+        // Act
+        let acquisition: OwnershipFailure?
+        do {
+            _ = try await FileLeaseAcquirer(modules: older).acquire(store.store, as: .app, wait: .immediate)
+            acquisition = nil
+        } catch let failure as OwnershipFailure {
+            acquisition = failure
+        }
+        let opening = OpeningSummary(
+            try StoreOpening.openReaders(store.store, modules: older, connections: try ReaderCount(1), profile: .host, sealing: store.keys))
+        let after = try RawFile.digest(store.store.paths.store)
+
+        // Assert
+        #expect(E2EEModule.currentVersion == .fourth)
+        #expect(acquisition == .schemaTooNew(.fourth))
+        #expect(opening == .readOnly(.fourth))
+        #expect(after == before)
+    }
+}
+
+/// The `e2ee` module as a build before held copies declared it: version 3, with the steps to 3.
+enum VersionThreeE2EEModule: SchemaModule {
+    /// `e2ee`.
+    static let id = E2EEModule.id
+    /// Version 3.
+    static let currentVersion = SchemaVersion.third
+    /// Every build reads it.
+    static let minReaderBuild = BuildFloor.anyBuild
+    /// Every build writes it.
+    static let minWriterBuild = BuildFloor.anyBuild
+    /// Never run here: the store exists.
+    static let creation = E2EEModule.creation
+    /// The steps to version 3.
+    static let steps = Array(E2EEModule.steps.prefix(2))
+    /// As the module requires.
+    static let requires = E2EEModule.requires
 }
