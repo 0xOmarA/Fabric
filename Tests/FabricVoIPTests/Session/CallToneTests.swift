@@ -31,6 +31,27 @@ import Testing
         #expect(harness.engine.operations.filter(Self.isTone) == [.sendTone(media, .one), .sendTone(media, .pound)])
     }
 
+    /// The more menu's question (`recheckKeypad(in:)`) reads the media again, where tones can have arrived without a
+    /// report: its answer is applied to the call as the media's report would be, so the next tone is sent.
+    @Test func recheckingTheKeypadAppliesWhatTheMediaSaysNow() async {
+        // Arrange
+        let harness = SessionHarness()
+        await ConnectedCalls.asCallee(harness, in: room)
+        let media = ConnectedCalls.media
+        harness.engine.keypadNow = .available
+
+        // Act
+        await harness.registry.sendTone(.nine, in: room)
+        let beforeCheck = harness.engine.operations.filter(Self.isTone)
+        let answer = await harness.registry.recheckKeypad(in: room)
+        await harness.registry.sendTone(.one, in: room)
+
+        // Assert
+        #expect(beforeCheck.isEmpty)
+        #expect(answer == .available)
+        #expect(harness.engine.operations.filter(Self.isTone) == [.sendTone(media, .one)])
+    }
+
     /// While Hold Call is being negotiated the call sends no tone, even though the engine reported tones before.
     @Test func noToneIsSentWhileAHoldIsNegotiated() async {
         // Arrange
