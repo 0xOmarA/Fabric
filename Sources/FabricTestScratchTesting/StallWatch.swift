@@ -119,6 +119,7 @@ package struct StallWatch: Equatable, Sendable {
         fabric_test_stall_dump_threads(descriptor)
         let verdict = usage.verdict(runningThreads: Int(fabric_test_stall_last_running_threads()))
         output.write(Data("test process stall: \(verdict.description)\n".utf8))
+        output.write(Data((RunnableThreads.now().line + "\n").utf8))
         output.write(Data((runningLine(stall) + "\n").utf8))
         return verdict
     }
@@ -142,6 +143,43 @@ package struct StallWatch: Equatable, Sendable {
     package static func verdictRecord(_ stall: Stall, verdict: StallVerdict) -> String {
         [verdict.word, "test process stall: \(verdict.description)", runningLine(stall), stall.running.joined(separator: "\t")]
             .map { $0 + "\n" }.joined()
+    }
+}
+
+/// The machine's runnable threads (running or ready to run) by scheduler priority, from every process this user may
+/// read (FabricTestBeeps' `fabric_test_machine_runnable_threads`, which attaches to nothing): the report's line that
+/// tells a machine whose processors the tests compete for from one whose load counts background-tier threads that never
+/// compete (2026-11-13: about 60 runnable at priority 4 kept the load above the 16 processors).
+package struct RunnableThreads: Equatable, Sendable {
+    /// Runnable threads at priorities 0 to 4 (the background tier), 5 to 19, 20 to 30, 31 to 36 and 37 up.
+    package let bands: [Int]
+    /// The processes read.
+    package let read: Int
+    /// The processes that exist.
+    package let processes: Int
+
+    /// Counts of `bands`, from `read` of `processes` processes.
+    package init(bands: [Int], read: Int, processes: Int) {
+        self.bands = bands
+        self.read = read
+        self.processes = processes
+    }
+
+    /// The machine's runnable threads now.
+    package static func now() -> RunnableThreads {
+        let found = fabric_test_machine_runnable_threads()
+        let bands = found.bands
+        return RunnableThreads(
+            bands: [Int(bands.0), Int(bands.1), Int(bands.2), Int(bands.3), Int(bands.4)], read: Int(found.read),
+            processes: Int(found.processes))
+    }
+
+    /// The report's line.
+    package var line: String {
+        let count = { (index: Int) in index < bands.count ? bands[index] : 0 }
+        return "test process stall: runnable threads on the machine by scheduler priority: 0 to 4 (background) \(count(0)), "
+            + "5 to 19 \(count(1)), 20 to 30 \(count(2)), 31 to 36 \(count(3)), 37 up \(count(4)); "
+            + "\(read) of \(processes) processes read"
     }
 }
 

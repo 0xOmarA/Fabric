@@ -197,7 +197,11 @@ package final class ShellRootController: NSViewController {
         conversationCard.card.placement = CardPlacement(
             layout: layout, isLeadingPane: !listShown && !afterCard, isTrailingPane: !rightShown, follows: afterCard ? .card : listShown ? .listPane : .field)
         rightCard.insets = CardInsets(leading: shared, trailing: gutter)
-        rightCard.card.placement = CardPlacement(layout: layout, isLeadingPane: false, isTrailingPane: true, follows: .card)
+        // Stacked in the conversation card's place (a window too narrow for both), the right card follows what the
+        // conversation card followed.
+        let stacked = split.rightCardStacked
+        rightCard.card.placement = CardPlacement(
+            layout: layout, isLeadingPane: stacked && !listShown, isTrailingPane: true, follows: stacked ? (listShown ? .listPane : .field) : .card)
         contentLeadingChanged(conversationLeading, field.bounds.width)
     }
 

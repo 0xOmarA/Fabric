@@ -26,7 +26,7 @@ enum KeyRequestLedger {
             switch request.state {
             case .pending, .cancelled: return KeyRequestLedgerReading(rows: rows, session: .openedAndNotSent)
             case .sent: return KeyRequestLedgerReading(rows: rows, session: .sent)
-            case .fulfilled: return KeyRequestLedgerReading(rows: rows, session: .fulfilled)
+            case .fulfilled, .cancelling: return KeyRequestLedgerReading(rows: rows, session: .fulfilled)
             }
         }.value
     }

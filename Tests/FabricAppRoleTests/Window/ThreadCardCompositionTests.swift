@@ -28,7 +28,9 @@ struct ThreadCardCompositionTests {
 
     /// Launches over two rooms, the first holding Alice's root (saying `rootBody`) and `replies` thread replies (the first
     /// `$reply`), placed in the thread's order as the sync engine places live thread replies.
-    static func launch(replies: Int = 1, rootBody: String = "where should we meet?", direct: Bool = false) async throws -> OpenWindow {
+    static func launch(
+        replies: Int = 1, rootBody: String = "where should we meet?", direct: Bool = false, laterMessages: Int = 0
+    ) async throws -> OpenWindow {
         let room = try RoomId("!room0:fabric.test")
         let ids = try (0..<replies).map { $0 == 0 ? reply : try EventId("$reply\($0):fabric.test") }
         let thread = [SceneMessage.text(root.rawValue, in: room, body: rootBody, at: 1_700_000_100_000)]
@@ -37,6 +39,9 @@ struct ThreadCardCompositionTests {
                     room: room, id: id.rawValue, type: "m.room.message",
                     content: #"{"msgtype":"m.text","body":"reply \#(index)","m.relates_to":{"rel_type":"m.thread","event_id":"\#(root.rawValue)","is_falling_back":true,"m.in_reply_to":{"event_id":"\#(root.rawValue)"}}}"#,
                     timestamp: 1_700_000_200_000 + Int64(index) * 1_000)
+            }
+            + (0..<laterMessages).map { index in
+                SceneMessage.text("$later\(index):fabric.test", in: room, body: "later message \(index)", at: 1_700_000_300_000 + Int64(index) * 1_000)
             }
         return try await OpenWindow.launch(rooms: 2, extra: thread) { scene, account in
             if direct {
@@ -173,7 +178,7 @@ struct ThreadCardCompositionTests {
         await open.scene.settle { open.window.header.content?.conversation == open.rooms[0].rawValue }
         let header = open.window.header.content
         let named = open.window.threadCard.content
-        let drawn = open.window.threadCard.header.room.stringValue
+        let drawn = open.window.threadCard.header.room.title
         await open.close()
 
         // Assert
@@ -283,6 +288,31 @@ struct ThreadCardCompositionTests {
         #expect(goneAfterSwitch)
         #expect(openedAgain)
         #expect(goneAfterStatus)
+    }
+
+    /// With the root scrolled out of the conversation by later messages, a click on the thread card's room name (C54)
+    /// shows the root in the conversation card again, and the thread card stays open beside it.
+    @Test func roomNameShowsTheRootInTheConversation() async throws {
+        // Arrange
+        let open = try await Self.launch(laterMessages: 60)
+        try await Self.openFromRepliesBar(open)
+        let conversation = open.window.timeline
+        conversation.view.layoutSubtreeIfNeeded()
+        let shownBefore = conversation.showsTop(of: .item(.event(Self.root)))
+        let room = open.window.threadCard.header.room
+
+        // Act
+        await open.scene.settled { room.performClick(nil) }
+        await open.scene.settle { conversation.showsTop(of: .item(.event(Self.root))) }
+        conversation.view.layoutSubtreeIfNeeded()
+        let shownAfter = conversation.showsTop(of: .item(.event(Self.root)))
+        let cardOpen = Self.cardIsOpen(open)
+        await open.close()
+
+        // Assert
+        #expect(!shownBefore)
+        #expect(shownAfter)
+        #expect(cardOpen)
     }
 
     /// In a thread longer than the card, which opens at its newest replies, the root's row is not loaded; ⋯ still has the

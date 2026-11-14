@@ -80,6 +80,31 @@ struct StickerLocationCompositionTests {
         #expect(body.contains("51.5007, -0.1246"))
     }
 
+    /// The Location sheet's two steps: the fix is read first and nothing is recorded; the confirmed send carries the
+    /// user's description as its `body`, and a description of spaces alone falls back to the coordinates.
+    @Test func locationIsReadFirstAndSentWithTheDescription() async throws {
+        // Arrange
+        let open = try await Self.launch(location: FixedLocationSource(.fix(Self.fix)))
+
+        // Act
+        let reading = await open.session.locationSends.fix()
+        let beforeSend = try await open.session.surface.echoes.echoes(in: Self.room)
+        let described = await open.session.locationSends.send(Self.fix, description: "  Meeting point ", in: Self.room, placement: .main)
+        let first = await ThreadComposerCompositionTests.outgoing(in: open, room: Self.room) { $0.kind == .location }
+        let blank = await open.session.locationSends.send(Self.fix, description: "   ", in: Self.room, placement: .main)
+        let all = try await open.session.surface.echoes.echoes(in: Self.room).filter { $0.kind == .location }
+        await open.close()
+
+        // Assert
+        #expect(reading == .fix(Self.fix))
+        #expect(beforeSend.isEmpty)
+        #expect(described == .sent)
+        #expect(blank == .sent)
+        #expect(first?.content["body"] == "Meeting point")
+        #expect(all.count == 2)
+        #expect(all.contains { $0.content["body"] == "Location (51.5007, -0.1246)" })
+    }
+
     /// A refused location permission sends nothing and says why.
     @Test func refusedLocationSendsNothing() async throws {
         // Arrange

@@ -57,6 +57,51 @@ struct AttentionSlotsTests {
         #expect(idle == false)
     }
 
+    /// While the window shows a search result as a preview (the arrow keys or one click), the conversation card's and the
+    /// thread card's timelines are published as previews: the focus rule still holds for them (a conversation on screen
+    /// posts nothing), but the receipt gate finds nothing to receipt however long Bob's message shows. Once the preview
+    /// ends (Return opened the result), the gate waits a whole dwell from then before it receipts that message: the
+    /// seconds it showed only as a preview do not count.
+    @Test func aSearchPreviewIsFocusedAndNeverReceipted() async {
+        // Arrange
+        let time = ManualTimeSource()
+        let clock = TimeSourceInstantClock(time.timeSource)
+        let publisher = AttentionPublisher(scheduler: GalleryFrames(), clock: clock, sink: RecordingAttentionSink())
+        publisher.windowChanged(.keyAndVisible)
+        publisher.recordInput()
+        let bobs = VisibleRowFact(event: EventKey(room: Self.previewed, event: try! EventId("$bob")), visibleSince: clock.now(), authorship: .otherUser)
+        let seen = { publisher.facts.refreshingLastInput(idle: .zero, at: clock.now()) }
+
+        // Act
+        publisher.showsSearchPreview = true
+        publisher.timelineChanged(.showing(VisibleTimeline(account: Self.account, room: Self.previewed, thread: .main, liveEdge: .visible, rows: [bobs])))
+        publisher.timelineChanged(.showing(Self.timeline(Self.previewed, Self.openThread, .visible)), in: .thread)
+        await time.advance(by: AttentionFacts.seenDwell * 5)
+        let previewing = seen()
+        let gateWhilePreviewing = ReceiptGate.evaluate(previewing, at: clock.now()).target
+        publisher.showsSearchPreview = false
+        let gateAtOpening = ReceiptGate.evaluate(seen(), at: clock.now()).target
+        await time.advance(by: AttentionFacts.seenDwell + .milliseconds(1))
+        let gateAfterADwell = ReceiptGate.evaluate(seen(), at: clock.now()).target
+
+        // Assert
+        guard case .app(let app) = previewing else {
+            Issue.record("no app facts while previewing: \(previewing)")
+            return
+        }
+        #expect(app.timeline == .none)
+        #expect(app.alsoShown.isEmpty)
+        #expect(app.previewed.map(\.room) == [Self.previewed, Self.previewed])
+        #expect(previewing.isFocused(account: Self.account, room: Self.previewed, thread: .main, at: clock.now()))
+        #expect(gateWhilePreviewing == .none)
+        #expect(gateAtOpening == .none)
+        guard case .event(let target) = gateAfterADwell else {
+            Issue.record("no receipt a dwell after opening: \(gateAfterADwell)")
+            return
+        }
+        #expect(target.event.event == (try! EventId("$bob")))
+    }
+
     /// A timeline of the account at `edge`, with no rows.
     static func timeline(_ room: RoomId, _ thread: ThreadSelection, _ edge: LiveEdgeVisibility) -> VisibleTimeline {
         VisibleTimeline(account: account, room: room, thread: thread, liveEdge: edge, rows: [])

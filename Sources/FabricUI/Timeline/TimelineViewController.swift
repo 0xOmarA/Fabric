@@ -84,6 +84,15 @@ package final class TimelineViewController: NSViewController, FrameClient {
             }
         }
     }
+    /// What the account has that could bring an unreadable message's key (this Mac verified or not, key storage or not),
+    /// which the window sets from the account's security overview: those rows name the remedy at once.
+    package var undecryptableRemedies = UndecryptableRemedies.unknown {
+        didSet {
+            if undecryptableRemedies != oldValue, isViewLoaded {
+                requestFrame()
+            }
+        }
+    }
     /// The presence of the one-to-one conversation's person, which the intro marks after their name (C29); the window
     /// sets it from the header's presence as each report arrives.
     package var introPresence: PresenceMark? {
@@ -443,7 +452,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             locale: environment.locale, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current),
             forwarding: model.forwardReach, thread: model.key.thread, today: today,
             intro: Self.intro(model.intro?.state ?? .unknown, among: target), liveCall: Self.liveCall(among: target, key: model.key, live: liveCalls),
-            introPresence: introPresence)
+            introPresence: introPresence, remedies: undecryptableRemedies)
         guard let width = layoutWidth else {
             return
         }
@@ -458,8 +467,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
         if target.map(\.id) == displayed.map(\.id), target == displayed {
             // The intro's height follows what it shows (a direct conversation's View Profile button, its encryption line).
             let introChanged = context.intro != rowContext.intro
+            // An unreadable row's sentence follows the account's remedies, and its height with it.
+            let remediesChanged = context.remedies != rowContext.remedies
             refreshContext(context)
-            if heightsWidth != .width(width) || isRestyled || introChanged {
+            if heightsWidth != .width(width) || isRestyled || introChanged || remediesChanged {
                 refreshHeights(width: width, model: model)
             }
             /* A history request that ended without new rows (the thread's start reached) changes no row: Show Original
@@ -1002,6 +1013,11 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
     /// and its parts (`TimelineRowCell`).
     package func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         tableView.makeView(withIdentifier: TimelineRowCell.reuseIdentifier, owner: nil) as? TimelineRowCell ?? TimelineRowCell()
+    }
+
+    /// A pointer press selects no message (`TimelineSelection`); the arrow keys and assistive applications do.
+    package func tableView(_ tableView: NSTableView, selectionIndexesForProposedSelection proposedSelectionIndexes: IndexSet) -> IndexSet {
+        TimelineSelection.allowed(proposedSelectionIndexes, pointer: table.pointer)
     }
 
     /// Keyboard focus follows the selected row while the table is first responder.

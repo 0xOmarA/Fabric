@@ -525,10 +525,12 @@ package final class DetailsRowView: NSView {
             setAccessibilityRole(.button)
             setAccessibilityLabel([disclosure.title, disclosure.value, disclosure.subtitle].compactMap { $0 }.joined(separator: ", "))
             subviews.forEach { $0.hideFromVoiceOver() }
-        case .action(let text, _, _, _):
+        case .action(let text, _, _, let action):
             setAccessibilityElement(true)
             setAccessibilityRole(.button)
             setAccessibilityLabel(text)
+            setAccessibilityHelp(action.help)
+            toolTip = action.help
             subviews.forEach { $0.hideFromVoiceOver() }
         case .conversation(let conversation):
             setAccessibilityElement(true)

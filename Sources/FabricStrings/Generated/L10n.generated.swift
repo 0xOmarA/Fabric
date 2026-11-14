@@ -1476,14 +1476,38 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Line in place of the message box in a conversation another member replaced with a new one.
     case standingReplacedLine
 
-    /// Button beside that line that joins the new conversation where needed and opens it.
+    /// Button beside that line that opens the new conversation, which the user is already in; it sends nothing.
     case standingGoToNewRoom
+
+    /// Button beside that line that joins the new conversation, which the user is not in yet, and opens it.
+    case standingJoinNewRoom
+
+    /// Tooltip and VoiceOver help of Join New Room: the join is seen by the people in the new conversation.
+    case standingJoinNewRoomHelp
 
     /// Line in a conversation's details when it replaced an earlier conversation (a room upgrade).
     case detailsContinuesEarlier
 
-    /// Action in a conversation's details that opens the earlier conversation it replaced, joining it if needed.
+    /// Action in a conversation's details that opens the earlier conversation it replaced, which the user is already in; it sends nothing.
     case detailsGoToEarlierConversation
+
+    /// Action in a conversation's details that joins the earlier conversation it replaced, which the user is not in, and opens it.
+    case detailsJoinEarlierConversation
+
+    /// Tooltip and VoiceOver help of Join Earlier Conversation: the join is seen by the people in the earlier conversation.
+    case detailsJoinEarlierConversationHelp
+
+    /// Line in a conversation's details, in place of Join Earlier Conversation, when the user is banned from the earlier conversation.
+    case detailsEarlierBanned
+
+    /// Line in a conversation's details, in place of Join Earlier Conversation, when the earlier conversation needs an invitation.
+    case detailsEarlierNeedsInvitation
+
+    /// Line in a conversation's details, in place of Join Earlier Conversation, when the user's server can't join the earlier conversation.
+    case detailsEarlierUnreachable
+
+    /// Line in a conversation's details, in place of Join Earlier Conversation, when the user is a guest and the earlier conversation doesn't allow guests.
+    case detailsEarlierGuestsNotAllowed
 
     /// Line in place of the message box in a replaced conversation whose new conversation needs an invitation.
     case standingReplacedInviteOnly
@@ -2136,6 +2160,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Timeline row of an encrypted message sent before this Mac signed in, with no copy of its key here.
     case timelineUndecryptableBeforeThisDevice
 
+    /// Timeline row of an encrypted message sent before this Mac signed in, on a Mac not verified yet, in an account without key storage: verifying this Mac is what can bring its key.
+    case timelineUndecryptableBeforeThisDeviceVerify
+
+    /// Timeline row of an encrypted message sent before this Mac signed in, on a verified Mac of an account with key storage: the recovery key opens the key backup.
+    case timelineUndecryptableBeforeThisDeviceRecovery
+
+    /// Timeline row of an encrypted message sent before this Mac signed in, where nothing the user can do now would bring its key (or what would is not known yet).
+    case timelineUndecryptableBeforeThisDeviceOnly
+
     /// Timeline row of an encrypted message sent before the user joined.
     case timelineUndecryptableBeforeJoin
 
@@ -2166,11 +2199,17 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Timeline row of an encrypted message whose key Fabric is asking the user's other signed-in devices for.
     case timelineUndecryptableAsking
 
+    /// Timeline row of an encrypted message whose key Fabric is asking the user's other devices for, in an account with key storage, whose recovery key restores it at once.
+    case timelineUndecryptableAskingOrRecovery
+
     /// Timeline row of an encrypted message whose key backup copy cannot be used.
     case timelineUndecryptableBackupUnusable
 
     /// Timeline row of an encrypted message whose key this Mac holds only from a later message on.
     case timelineUndecryptableLaterKeyOnly
+
+    /// Timeline row of an encrypted message whose key this Mac holds only from a later message on, in an account without key storage.
+    case timelineUndecryptableLaterKeyOnlyBare
 
     /// Timeline row of an encrypted message while Fabric repairs the encrypted channel with the sender's device.
     case timelineUndecryptableRepairing
@@ -2202,7 +2241,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// VoiceOver's warning on a message whose sender's identity has changed since.
     case a11yAuthenticityIdentityChanged
 
-    /// The link on a message this Mac cannot decrypt that opens Settings › Privacy & Security, where the user verifies this Mac or enters the recovery key; also its VoiceOver action.
+    /// The link on a message this Mac cannot decrypt that opens Settings › Privacy & security, where the user verifies this Mac or enters the recovery key; also its VoiceOver action.
     case timelineEncryptionSettings
 
     /// Help of Encryption Settings… on a message this Mac cannot decrypt.
@@ -4164,8 +4203,29 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The composer's Add menu: sends the account's current location to the conversation.
     case composerAddLocation
 
-    /// Said when Location was chosen and macOS does not let Fabric read the location.
-    case locationRefused
+    /// Title of the sheet shown when Location was chosen and macOS does not let Fabric read the location.
+    case locationRefusedTitle
+
+    /// The line under that title: where the user allows it.
+    case locationRefusedDetail
+
+    /// The button of that sheet that opens Location Services in System Settings.
+    case locationOpenSettings
+
+    /// Title of the sheet that shows the position before it is sent.
+    case locationConfirmTitle
+
+    /// The line of that sheet with the position; the arguments are the coordinates ("51.5007, -0.1246") and how many metres the position may be off.
+    case locationConfirmDetail
+
+    /// Label of that sheet's field for the place's description.
+    case locationDescription
+
+    /// Placeholder of that field.
+    case locationDescriptionPlaceholder
+
+    /// The button of that sheet that sends the position.
+    case locationSend
 
     /// Said when Location was chosen and no position could be read.
     case locationUnavailable
@@ -6291,6 +6351,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Go to New Room"),
             ])
+        case .standingJoinNewRoom:
+            L10nTemplate(segments: [
+                .literal("Join New Room"),
+            ])
+        case .standingJoinNewRoomHelp:
+            L10nTemplate(segments: [
+                .literal("Joins the new conversation. The people there will see you join."),
+            ])
         case .detailsContinuesEarlier:
             L10nTemplate(segments: [
                 .literal("This conversation continues an earlier one, which still holds the messages from before."),
@@ -6298,6 +6366,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .detailsGoToEarlierConversation:
             L10nTemplate(segments: [
                 .literal("Go to Earlier Conversation"),
+            ])
+        case .detailsJoinEarlierConversation:
+            L10nTemplate(segments: [
+                .literal("Join Earlier Conversation"),
+            ])
+        case .detailsJoinEarlierConversationHelp:
+            L10nTemplate(segments: [
+                .literal("Joins the earlier conversation. The people there will see you join."),
+            ])
+        case .detailsEarlierBanned:
+            L10nTemplate(segments: [
+                .literal("You were banned from the earlier conversation, so you can't join it."),
+            ])
+        case .detailsEarlierNeedsInvitation:
+            L10nTemplate(segments: [
+                .literal("You need an invitation to join the earlier conversation."),
+            ])
+        case .detailsEarlierUnreachable:
+            L10nTemplate(segments: [
+                .literal("Your server can't join the earlier conversation."),
+            ])
+        case .detailsEarlierGuestsNotAllowed:
+            L10nTemplate(segments: [
+                .literal("The earlier conversation doesn't allow guests."),
             ])
         case .standingReplacedInviteOnly:
             L10nTemplate(segments: [
@@ -7158,11 +7250,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .firstRunRecoveryBody:
             L10nTemplate(segments: [
-                .literal("Your recovery key is 48 characters in groups of four, shown when recovery was set up on another device (in Element: Recovery or Security Key). You can type the passphrase chosen for it instead. An exported keys file is something else: import it in Settings › Privacy & Security › Import Keys."),
+                .literal("Your recovery key is 48 characters in groups of four, shown when recovery was set up on another device (in Element: Recovery or Security Key). You can type the passphrase chosen for it instead. An exported keys file is something else: import it in Settings › Privacy & security › Import Keys."),
             ])
         case .recoveryEntryExportedKeys:
             L10nTemplate(segments: [
-                .literal("This is an exported keys file, not a recovery key. To read your older messages, import it in Settings › Privacy & Security › Import Keys with the passphrase you chose when you exported it."),
+                .literal("This is an exported keys file, not a recovery key. To read your older messages, import it in Settings › Privacy & security › Import Keys with the passphrase you chose when you exported it."),
             ])
         case .recoveryEntryTooLong:
             L10nTemplate(segments: [
@@ -7188,7 +7280,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .firstRunKeyFailed:
             L10nTemplate(segments: [
-                .literal("Fabric couldn't set up recovery. You can set it up later in Settings › Privacy & Security."),
+                .literal("Fabric couldn't set up recovery. You can set it up later in Settings › Privacy & security."),
             ])
         case .firstRunBack:
             L10nTemplate(segments: [
@@ -7225,6 +7317,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineUndecryptableBeforeThisDevice:
             L10nTemplate(segments: [
                 .literal("Sent before you signed in on this Mac. Verify this Mac or enter your recovery key to read it."),
+            ])
+        case .timelineUndecryptableBeforeThisDeviceVerify:
+            L10nTemplate(segments: [
+                .literal("Sent before you signed in on this Mac. Verify this Mac to read it."),
+            ])
+        case .timelineUndecryptableBeforeThisDeviceRecovery:
+            L10nTemplate(segments: [
+                .literal("Sent before you signed in on this Mac. Enter your recovery key in Settings › Privacy & security to read it."),
+            ])
+        case .timelineUndecryptableBeforeThisDeviceOnly:
+            L10nTemplate(segments: [
+                .literal("Sent before you signed in on this Mac."),
             ])
         case .timelineUndecryptableBeforeJoin:
             L10nTemplate(segments: [
@@ -7266,13 +7370,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Asking your other devices for this message's key…"),
             ])
+        case .timelineUndecryptableAskingOrRecovery:
+            L10nTemplate(segments: [
+                .literal("Asking your other devices for this message's key… You can also enter your recovery key in Settings › Privacy & security."),
+            ])
         case .timelineUndecryptableBackupUnusable:
             L10nTemplate(segments: [
                 .literal("Your key backup's copy of this key can't be used. Enter your recovery key to try again."),
             ])
         case .timelineUndecryptableLaterKeyOnly:
             L10nTemplate(segments: [
-                .literal("This Mac has the key only for later messages. Your key backup may have this one."),
+                .literal("This Mac has the key only for later messages. Enter your recovery key in Settings › Privacy & security to restore it from your key backup."),
+            ])
+        case .timelineUndecryptableLaterKeyOnlyBare:
+            L10nTemplate(segments: [
+                .literal("This Mac has the key only for later messages."),
             ])
         case .timelineUndecryptableRepairing:
             L10nTemplate(segments: [
@@ -7326,7 +7438,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .timelineEncryptionSettingsHelp:
             L10nTemplate(segments: [
-                .literal("Open Privacy & Security to verify this Mac or enter your recovery key."),
+                .literal("Open Privacy & security to verify this Mac or enter your recovery key."),
             ])
         case .timelineUnsupported:
             L10nTemplate(segments: [
@@ -10262,9 +10374,40 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Location"),
             ])
-        case .locationRefused:
+        case .locationRefusedTitle:
             L10nTemplate(segments: [
-                .literal("Fabric can't use your location. Allow it in System Settings › Privacy & Security › Location Services."),
+                .literal("Fabric can't use your location"),
+            ])
+        case .locationRefusedDetail:
+            L10nTemplate(segments: [
+                .literal("Allow Fabric in System Settings › Privacy & Security › Location Services, then choose Location again."),
+            ])
+        case .locationOpenSettings:
+            L10nTemplate(segments: [
+                .literal("Open System Settings"),
+            ])
+        case .locationConfirmTitle:
+            L10nTemplate(segments: [
+                .literal("Send your location?"),
+            ])
+        case .locationConfirmDetail:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", within "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(" m. Only this position is sent, once."),
+            ])
+        case .locationDescription:
+            L10nTemplate(segments: [
+                .literal("Description"),
+            ])
+        case .locationDescriptionPlaceholder:
+            L10nTemplate(segments: [
+                .literal("Optional, for example Meeting point"),
+            ])
+        case .locationSend:
+            L10nTemplate(segments: [
+                .literal("Send Location"),
             ])
         case .locationUnavailable:
             L10nTemplate(segments: [
@@ -14665,12 +14808,28 @@ package enum L10n {
         resolver.render(.standingReplacedLine, arguments: [])
     }
 
-    /// Button beside that line that joins the new conversation where needed and opens it.
+    /// Button beside that line that opens the new conversation, which the user is already in; it sends nothing.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func standingGoToNewRoom(resolver: L10nResolver = .main) -> String {
         resolver.render(.standingGoToNewRoom, arguments: [])
+    }
+
+    /// Button beside that line that joins the new conversation, which the user is not in yet, and opens it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func standingJoinNewRoom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.standingJoinNewRoom, arguments: [])
+    }
+
+    /// Tooltip and VoiceOver help of Join New Room: the join is seen by the people in the new conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func standingJoinNewRoomHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.standingJoinNewRoomHelp, arguments: [])
     }
 
     /// Line in a conversation's details when it replaced an earlier conversation (a room upgrade).
@@ -14681,12 +14840,60 @@ package enum L10n {
         resolver.render(.detailsContinuesEarlier, arguments: [])
     }
 
-    /// Action in a conversation's details that opens the earlier conversation it replaced, joining it if needed.
+    /// Action in a conversation's details that opens the earlier conversation it replaced, which the user is already in; it sends nothing.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsGoToEarlierConversation(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsGoToEarlierConversation, arguments: [])
+    }
+
+    /// Action in a conversation's details that joins the earlier conversation it replaced, which the user is not in, and opens it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsJoinEarlierConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsJoinEarlierConversation, arguments: [])
+    }
+
+    /// Tooltip and VoiceOver help of Join Earlier Conversation: the join is seen by the people in the earlier conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsJoinEarlierConversationHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsJoinEarlierConversationHelp, arguments: [])
+    }
+
+    /// Line in a conversation's details, in place of Join Earlier Conversation, when the user is banned from the earlier conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsEarlierBanned(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsEarlierBanned, arguments: [])
+    }
+
+    /// Line in a conversation's details, in place of Join Earlier Conversation, when the earlier conversation needs an invitation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsEarlierNeedsInvitation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsEarlierNeedsInvitation, arguments: [])
+    }
+
+    /// Line in a conversation's details, in place of Join Earlier Conversation, when the user's server can't join the earlier conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsEarlierUnreachable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsEarlierUnreachable, arguments: [])
+    }
+
+    /// Line in a conversation's details, in place of Join Earlier Conversation, when the user is a guest and the earlier conversation doesn't allow guests.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsEarlierGuestsNotAllowed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsEarlierGuestsNotAllowed, arguments: [])
     }
 
     /// Line in place of the message box in a replaced conversation whose new conversation needs an invitation.
@@ -16471,6 +16678,30 @@ package enum L10n {
         resolver.render(.timelineUndecryptableBeforeThisDevice, arguments: [])
     }
 
+    /// Timeline row of an encrypted message sent before this Mac signed in, on a Mac not verified yet, in an account without key storage: verifying this Mac is what can bring its key.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableBeforeThisDeviceVerify(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableBeforeThisDeviceVerify, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message sent before this Mac signed in, on a verified Mac of an account with key storage: the recovery key opens the key backup.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableBeforeThisDeviceRecovery(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableBeforeThisDeviceRecovery, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message sent before this Mac signed in, where nothing the user can do now would bring its key (or what would is not known yet).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableBeforeThisDeviceOnly(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableBeforeThisDeviceOnly, arguments: [])
+    }
+
     /// Timeline row of an encrypted message sent before the user joined.
     ///
     /// - Parameters:
@@ -16551,6 +16782,14 @@ package enum L10n {
         resolver.render(.timelineUndecryptableAsking, arguments: [])
     }
 
+    /// Timeline row of an encrypted message whose key Fabric is asking the user's other devices for, in an account with key storage, whose recovery key restores it at once.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableAskingOrRecovery(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableAskingOrRecovery, arguments: [])
+    }
+
     /// Timeline row of an encrypted message whose key backup copy cannot be used.
     ///
     /// - Parameters:
@@ -16565,6 +16804,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineUndecryptableLaterKeyOnly(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineUndecryptableLaterKeyOnly, arguments: [])
+    }
+
+    /// Timeline row of an encrypted message whose key this Mac holds only from a later message on, in an account without key storage.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineUndecryptableLaterKeyOnlyBare(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineUndecryptableLaterKeyOnlyBare, arguments: [])
     }
 
     /// Timeline row of an encrypted message while Fabric repairs the encrypted channel with the sender's device.
@@ -16651,7 +16898,7 @@ package enum L10n {
         resolver.render(.a11yAuthenticityIdentityChanged, arguments: [.user(name)])
     }
 
-    /// The link on a message this Mac cannot decrypt that opens Settings › Privacy & Security, where the user verifies this Mac or enters the recovery key; also its VoiceOver action.
+    /// The link on a message this Mac cannot decrypt that opens Settings › Privacy & security, where the user verifies this Mac or enters the recovery key; also its VoiceOver action.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -22135,12 +22382,70 @@ package enum L10n {
         resolver.render(.composerAddLocation, arguments: [])
     }
 
-    /// Said when Location was chosen and macOS does not let Fabric read the location.
+    /// Title of the sheet shown when Location was chosen and macOS does not let Fabric read the location.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func locationRefused(resolver: L10nResolver = .main) -> String {
-        resolver.render(.locationRefused, arguments: [])
+    package static func locationRefusedTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationRefusedTitle, arguments: [])
+    }
+
+    /// The line under that title: where the user allows it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationRefusedDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationRefusedDetail, arguments: [])
+    }
+
+    /// The button of that sheet that opens Location Services in System Settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationOpenSettings(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationOpenSettings, arguments: [])
+    }
+
+    /// Title of the sheet that shows the position before it is sent.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationConfirmTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationConfirmTitle, arguments: [])
+    }
+
+    /// The line of that sheet with the position; the arguments are the coordinates ("51.5007, -0.1246") and how many metres the position may be off.
+    ///
+    /// - Parameters:
+    ///   - coordinates: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - metres: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationConfirmDetail(coordinates: String, metres: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationConfirmDetail, arguments: [.plain(coordinates), .integer(metres)])
+    }
+
+    /// Label of that sheet's field for the place's description.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationDescription(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationDescription, arguments: [])
+    }
+
+    /// Placeholder of that field.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationDescriptionPlaceholder(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationDescriptionPlaceholder, arguments: [])
+    }
+
+    /// The button of that sheet that sends the position.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationSend(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationSend, arguments: [])
     }
 
     /// Said when Location was chosen and no position could be read.

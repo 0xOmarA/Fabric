@@ -651,6 +651,12 @@ package final class MainWindowController: NSWindowController {
             }
             self.followShownConversation()
         }
+        session.composing.isPreview = { [weak self, weak session] _ in
+            guard let self, let session, self.session === session else {
+                return false
+            }
+            return self.publisher.showsSearchPreview
+        }
         session.calls.changed = { [weak self] in
             self?.refreshShell()
         }
@@ -695,6 +701,7 @@ package final class MainWindowController: NSWindowController {
             session.showNoRoom()
         }
         presentVerifications(of: session)
+        followUndecryptableRemedies(of: session)
         statistics.sessionsShown += 1
         followShownConversation()
         return true

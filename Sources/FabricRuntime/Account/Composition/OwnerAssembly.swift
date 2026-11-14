@@ -143,6 +143,7 @@ package struct OwnerAssembly: Sendable {
             try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
             try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody))
             try kinds.register(RequestKeyKind(device: own, sender: sender, custody: custody))
+            try kinds.register(CancelKeyRequestKind(device: own, sender: sender, custody: custody))
             try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: creator)))
             try kinds.register(CompleteSharesKind(context: services.encryptionContext, creator: creator))
             try kinds.register(UploadSignaturesKind(device: own, sender: sender, flows: services.verification, creator: creator))
@@ -298,6 +299,7 @@ package struct OwnerAssembly: Sendable {
             try jobs.register(ImportKeysJob(imports: context.imports, decryption: services.decryption, census: lease.census))
             try jobs.register(AnswerRequestsJob(device: context.own, creator: creator))
             try jobs.register(KeyReRequestJob(device: context.own, creator: creator, policy: context.access.keyRequests))
+            try jobs.register(KeyCancellationJob(creator: creator))
             switch context.access {
             case .member:
                 try jobs.register(BackupUploadJob(device: context.own, sender: context.sender, creator: creator))

@@ -2,6 +2,7 @@ import FabricAppRole
 import FabricCallMedia
 import FabricCore
 import FabricPlatform
+import FabricRuntime
 import FabricTestTime
 import FabricUI
 import Foundation
@@ -187,6 +188,43 @@ struct AppLaunchOptionsTests {
         // Assert
         #expect(display is DisplayLinkFrames)
         #expect(timer is TimerFrames)
+    }
+
+    /// A production bundle reads its position from Core Location whatever `FABRIC_SUITE_LOCATION` says; a suite bundle
+    /// never does: it reads the fixed position, refusal or failure the variable names, and without it location is
+    /// restricted, so no suite copy ever raises the system's location prompt. Only a fixed choice is asked for a fix
+    /// here, so this test process never asks Core Location even when the reading is wrong.
+    @Test func onlyASuiteBundleReadsAFixedPositionAndNeverCoreLocation() async throws {
+        // Arrange
+        let position = [SuiteLocationChoice.variable: "51.5007,-0.1246,20"]
+        let read: (String?) throws -> SuiteLocationChoice = { value in
+            let root = ["FABRIC_DATA_ROOT": "/Users/someone/root", "FABRIC_KEYCHAIN_RUN": "location"]
+            let environment = value.map { root.merging([SuiteLocationChoice.variable: $0]) { $1 } } ?? root
+            return try AppLaunchOptions.suite(arguments: ["Fabric"], environment: environment, benchmarks: .excluded).location
+        }
+
+        // Act
+        let production = try AppLaunchOptions.read(bundle: Bundle(for: BundleMarker.self), arguments: ["Fabric"], environment: position, benchmarks: .included)
+        let fixed = try read("51.5007,-0.1246,20")
+        let defaultAccuracy = try read("51.5007,-0.1246")
+        guard case .fixed = fixed else {
+            Issue.record("a suite bundle with FABRIC_SUITE_LOCATION reads \(fixed), not a fixed position")
+            return
+        }
+        let fix = await fixed.source(time: ManualTimeSource().timeSource).oneFix()
+
+        // Assert
+        #expect(production.location == .system)
+        #expect(AppLaunchOptions.production.location == .system)
+        #expect(fixed == .fixed(.fix(LocationFix(latitude: 51.5007, longitude: -0.1246, altitude: .unknown, accuracy: 20))))
+        #expect(defaultAccuracy == .fixed(.fix(LocationFix(latitude: 51.5007, longitude: -0.1246, altitude: .unknown, accuracy: 35))))
+        #expect(fix == .fix(LocationFix(latitude: 51.5007, longitude: -0.1246, altitude: .unknown, accuracy: 20)))
+        #expect(try read("denied") == .fixed(.refused(.denied)))
+        #expect(try read("unavailable") == .fixed(.failed(.unavailable)))
+        #expect(try read(nil) == .fixed(.refused(.restricted)))
+        for malformed in ["91,0", "0,181", "51.5", "51.5,-0.12,0", "here"] {
+            #expect(try read(malformed) == .fixed(.refused(.restricted)), "\(malformed)")
+        }
     }
 
     /// A suite bundle reads `--self-test media` (CR-W12-88) as the media self-test, and a production bundle ignores it.
