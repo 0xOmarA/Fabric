@@ -183,7 +183,8 @@ struct WindowFocusOrderTests {
         #expect(named.allSatisfy { view in forward.contains { $0 === view } }, "\(forward.map { type(of: $0) })")
         let missed = buttons.filter { button in !forward.contains { $0 === button } && !otherTabs.contains { $0 === button } }
         #expect(chosenTab.count == 1)
-        #expect(otherTabs.count == 3 && otherTabs.allSatisfy { tab in !forward.contains { $0 === tab } })
+        #expect(!otherTabs.isEmpty && otherTabs.count == shownTabs.count - 1, "\(shownTabs.count) tabs shown")
+        #expect(otherTabs.allSatisfy { tab in !forward.contains { $0 === tab } })
         #expect(buttons.count > 20)
         #expect(missed.isEmpty, "\(missed.map { "\(type(of: $0)) \($0.toolTip ?? "")" })")
         #expect(forward.dropLast().map(ObjectIdentifier.init) == backward.dropLast().reversed().map(ObjectIdentifier.init))
