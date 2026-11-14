@@ -56,9 +56,9 @@ extension CancelOperationToolTests {
     }
 
     /// `cancel_operation` of an allowed send still in the inbox, while the app that owns the account is stopped before it
-    /// imports it, submits its withdrawal (`work.withdrawCommand`) and answers the report as committed data shows it,
-    /// still `queued`; once the app runs again it imports the withdrawal first, the report reads `cancelled` and the
-    /// server never sees the message.
+    /// imports it, submits its withdrawal (`work.withdrawCommand`), waits for the owner's import as long as the gateway
+    /// does and answers the report as committed data shows it, still `queued`; once the app runs again it imports the
+    /// withdrawal first, the report reads `cancelled` and the server never sees the message.
     @Test func cancelWithdrawsAQueuedSendBeforeItLeaves() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
             // Arrange
@@ -70,7 +70,7 @@ extension CancelOperationToolTests {
             let queued = try await run.read(through: client).member("structured")
 
             // Act
-            let cancelAnswer = try await client.callTool("cancel_operation", arguments: ["operation": .string(run.operation)])
+            let cancelAnswer = try await Self.cancel(run.operation, in: kit, through: client, outwaiting: Self.longerThanTheImportWait)
             try await kit.rig.resume(app)
             try await kit.settle()
             let after = try await run.read(through: client).member("structured")
@@ -303,7 +303,11 @@ extension CancelOperationToolTests {
     /// (the owner imports the cancel) and moves the clocks by the commit-signal windows, so the agent reads the owner's
     /// commit; a cancel that met a request on the wire is submitted again, and carried again, until the call answers.
     /// A cancel of a send that never left makes no news at the server, so nothing here waits for the owner's long poll.
-    private static func cancel(_ operation: String, in kit: MCPScenario, through client: MCPClientPeer) async throws -> JSONView {
+    /// `outwaiting` moves the clocks further after each submission, past a wait for an import that cannot come (the owner
+    /// stopped).
+    private static func cancel(
+        _ operation: String, in kit: MCPScenario, through client: MCPClientPeer, outwaiting: Duration = .zero
+    ) async throws -> JSONView {
         try await kit.rig.settle()
         let before = kit.agent.events(named: "signal").filter { isSubmission($0.data) }.count
         let (progress, report) = AsyncStream.makeStream(of: CancelProgress.self)
@@ -340,11 +344,14 @@ extension CancelOperationToolTests {
                 return try answer.get()
             case .submitted:
                 try await kit.rig.settle()
-                try await kit.rig.advance(by: MCPScenario.commitSignalWindows)
+                try await kit.rig.advance(by: MCPScenario.commitSignalWindows + outwaiting)
             }
         }
         throw CancelOperationTestFailure.noAnswer
     }
+
+    /// Longer than the gateway waits for the owner to import a cancel (`CommandGateway.cancelImportWait`, 10 s).
+    private static let longerThanTheImportWait: Duration = .seconds(30)
 
     /// What happened while a cancel call ran.
     private enum CancelProgress: Sendable {
