@@ -115,12 +115,17 @@ extension MainWindowController {
         let context = GalleryContext(
             own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: account), reader: surface.readers, feed: surface.feed,
             scheduler: scheduler, pagination: surface.pagination, eviction: surface.media.repository, formatter: formatter)
+        let reach = ForwardReachModel(own: surface.account.userId, reader: surface.readers, feed: surface.feed, scheduler: scheduler)
+        let actions = FilesTabActions(
+            open: { [weak self] entries, index in self?.openQuickLook(entries, at: index, account: account) },
+            save: { [weak self] entry in self?.saveMedia(entry, account: account) },
+            forward: { [weak self] entry in self?.forwardEvent(entry.id, in: TimelineKey(account: account, room: room, thread: .main)) },
+            show: { [weak self] entry in self?.showEvent(entry.id, in: room, of: account, thread: .main) },
+            copyImage: { [weak self] entry in self?.copyImage(entry, account: account) },
+            canForward: { reach.current != .unreachable })
         let files = FilesTabViewController(
             model: GalleryModel(context: context, room: room, filter: .photosAndVideos), files: surface.media.repository, limit: downloadLimit,
-            formatter: formatter, clock: parts.time.continuous
-        ) { [weak self] entries, index in
-            self?.openQuickLook(entries, at: index, account: account)
-        }
+            formatter: formatter, clock: parts.clock, actions: actions)
         pane.showTabContent(files)
     }
 }

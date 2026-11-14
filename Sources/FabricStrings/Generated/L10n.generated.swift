@@ -1623,6 +1623,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Button of the Files tab's failed state that reads the files again.
     case filesTabTryAgain
 
+    /// The Files tab's hover bar and media menu: save the original where the person chooses.
+    case filesTabSave
+
+    /// The Files tab's hover bar: show the message the file came from in the conversation.
+    case filesTabShowInConversation
+
+    /// The Files tab's media menu: put the picture on the pasteboard.
+    case filesTabCopyImage
+
+    /// The Files tab's media menu: open the item in Quick Look over the tab's items.
+    case filesTabOpenInQuickLook
+
     /// The second line of a document row in the Files tab: who shared it and the day.
     case filesTabDocumentLine
 
@@ -6541,6 +6553,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .filesTabTryAgain:
             L10nTemplate(segments: [
                 .literal("Try Again"),
+            ])
+        case .filesTabSave:
+            L10nTemplate(segments: [
+                .literal("Save…"),
+            ])
+        case .filesTabShowInConversation:
+            L10nTemplate(segments: [
+                .literal("Show in Conversation"),
+            ])
+        case .filesTabCopyImage:
+            L10nTemplate(segments: [
+                .literal("Copy Image"),
+            ])
+        case .filesTabOpenInQuickLook:
+            L10nTemplate(segments: [
+                .literal("Open in Quick Look"),
             ])
         case .filesTabDocumentLine:
             L10nTemplate(segments: [
@@ -15228,6 +15256,38 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func filesTabTryAgain(resolver: L10nResolver = .main) -> String {
         resolver.render(.filesTabTryAgain, arguments: [])
+    }
+
+    /// The Files tab's hover bar and media menu: save the original where the person chooses.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabSave(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabSave, arguments: [])
+    }
+
+    /// The Files tab's hover bar: show the message the file came from in the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabShowInConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabShowInConversation, arguments: [])
+    }
+
+    /// The Files tab's media menu: put the picture on the pasteboard.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabCopyImage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabCopyImage, arguments: [])
+    }
+
+    /// The Files tab's media menu: open the item in Quick Look over the tab's items.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabOpenInQuickLook(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabOpenInQuickLook, arguments: [])
     }
 
     /// The second line of a document row in the Files tab: who shared it and the day.

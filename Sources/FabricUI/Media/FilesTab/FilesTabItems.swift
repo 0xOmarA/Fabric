@@ -19,6 +19,64 @@ class FilesThumbnailItem: NSCollectionViewItem {
     var subscribing: Bool {
         tasks.count > 0
     }
+    /// The hover bar, shown while the grid's hover is on this item.
+    let bar = FilesItemBar()
+    /// Whether the grid holds the keyboard focus, which draws the selected item's edge in `accent`.
+    var focused = false {
+        didSet {
+            if focused != oldValue {
+                drawLook()
+            }
+        }
+    }
+    /// Whether the grid's hover is on the item (its bar or itself).
+    private(set) var hovered = false
+
+    /// The selection draws the selected look.
+    override var isSelected: Bool {
+        didSet {
+            drawLook()
+        }
+    }
+
+    /// Shows the bar with `actions` and lights the hovered action when the grid's hover `target` is on this item;
+    /// hides it otherwise. Nothing is laid out or drawn when the answer for this item did not change; returns whether
+    /// the item's look changed (the bar shown or hidden).
+    @discardableResult
+    func showHover(_ target: FilesHoverTarget?, actions: [FilesItemAction]) -> Bool {
+        let on = entry.map { target?.event == $0.id } ?? false
+        if on {
+            bar.show(actions)
+            if case .action(_, let action)? = target {
+                bar.light(action)
+            } else {
+                bar.light(nil)
+            }
+        }
+        guard on != hovered else {
+            return false
+        }
+        hovered = on
+        bar.isHidden = !on
+        if on {
+            view.needsLayout = true
+        } else {
+            bar.light(nil)
+        }
+        drawLook()
+        return true
+    }
+
+    /// The bar's action under `point` (window coordinates), while the bar shows.
+    func barAction(at point: CGPoint) -> FilesItemAction? {
+        guard hovered, !bar.isHidden else {
+            return nil
+        }
+        return bar.action(at: bar.convert(point, from: nil))
+    }
+
+    /// Draws the hover and selected looks; each kind of item its own way.
+    func drawLook() {}
 
     /// Shows `entry`, asking `files` for its thumbnail at `pixels` (an original only up to `limit` bytes); `onOpen` runs
     /// when the person opens the item.
@@ -59,11 +117,15 @@ class FilesThumbnailItem: NSCollectionViewItem {
         tasks.cancelAll()
     }
 
-    /// Gives the thumbnail subscription back when the item is reused.
+    /// Gives the thumbnail subscription back when the item is reused, and drops a hover the item had.
     override func prepareForReuse() {
         super.prepareForReuse()
         tasks.cancelAll()
         entry = nil
+        hovered = false
+        bar.isHidden = true
+        bar.light(nil)
+        drawLook()
     }
 
     /// Opens the entry shown.
@@ -102,6 +164,8 @@ final class FilesTileItem: FilesThumbnailItem {
         symbol.hideFromVoiceOver()
         square.addSubview(symbol)
         root.addSubview(square)
+        bar.isHidden = true
+        root.addSubview(bar)
         view = root
         refreshColours()
     }
@@ -126,12 +190,33 @@ final class FilesTileItem: FilesThumbnailItem {
         super.viewDidLayout()
         square.frame = view.bounds
         symbol.frame = view.bounds.insetBy(dx: view.bounds.width / 3, dy: view.bounds.height / 3)
+        bar.frame = CGRect(x: max(view.bounds.width - 8 - bar.width, 8), y: 8, width: bar.width, height: FilesItemBar.height)
     }
 
     /// The square's fill and edge.
     func refreshColours() {
         square.layer?.backgroundColor = FabricColor.color(.tileFill).cgColor
-        square.layer?.borderColor = FabricColor.color(.hairline).cgColor
+        drawLook()
+    }
+
+    /// The edge: 1 pt `hairline` at rest, 1.5 pt `accent` while selected with the grid focused (the chosen tile's edge
+    /// of search's Files tab, 3.6.3), 1.5 pt `metaText` while selected without the focus.
+    override func drawLook() {
+        guard isViewLoaded else {
+            return
+        }
+        square.layer?.borderWidth = isSelected ? 1.5 : 1
+        square.layer?.borderColor = FabricColor.color(isSelected ? (focused ? .accent : .metaText) : .hairline).cgColor
+    }
+
+    /// The edge's colour now (tests read the drawn layer through it).
+    var edgeColour: CGColor? {
+        square.layer?.borderColor
+    }
+
+    /// The edge's width now.
+    var edgeWidth: CGFloat {
+        square.layer?.borderWidth ?? 0
     }
 }
 
@@ -182,7 +267,28 @@ final class FilesDocumentItem: FilesThumbnailItem {
         for subview in [thumbnail, nameLabel, lineLabel] {
             root.addSubview(subview)
         }
+        root.wantsLayer = true
+        root.layer?.cornerRadius = 8
+        bar.isHidden = true
+        root.addSubview(bar)
         view = root
+    }
+
+    /// The row's fill: `rowHover` while hovered, `selectedCardTint` while selected, with a 1.5 pt `accent` edge while
+    /// the grid holds the focus.
+    override func drawLook() {
+        guard isViewLoaded else {
+            return
+        }
+        let fill: ColourRole? = isSelected ? .selectedCardTint : (hovered ? .rowHover : nil)
+        view.layer?.backgroundColor = fill.map { FabricColor.color($0).cgColor }
+        view.layer?.borderWidth = isSelected && focused ? 1.5 : 0
+        view.layer?.borderColor = FabricColor.color(.accent).cgColor
+    }
+
+    /// The row's fill now (tests read the drawn layer through it).
+    var fillColour: CGColor? {
+        view.layer?.backgroundColor
     }
 
     /// Shows `entry`, shared on `day`.
@@ -212,10 +318,12 @@ final class FilesDocumentItem: FilesThumbnailItem {
     override func viewDidLayout() {
         super.viewDidLayout()
         let height = view.bounds.height
-        thumbnail.frame = CGRect(x: 0, y: (height - 36) / 2, width: 36, height: 36)
+        thumbnail.frame = CGRect(x: 8, y: (height - 36) / 2, width: 36, height: 36)
         glyph.frame = CGRect(x: 9, y: 8, width: 18, height: 20)
         let x = thumbnail.frame.maxX + 12
-        let width = max(view.bounds.width - x, 0)
+        bar.frame = CGRect(
+            x: max(view.bounds.width - 12 - bar.width, x), y: (height - FilesItemBar.height) / 2, width: bar.width, height: FilesItemBar.height)
+        let width = max((hovered ? bar.frame.minX - 8 : view.bounds.width - 8) - x, 0)
         nameLabel.frame = CGRect(x: x, y: height / 2 - 19, width: width, height: 18)
         lineLabel.frame = CGRect(x: x, y: height / 2 + 1, width: width, height: 16)
     }

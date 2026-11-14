@@ -1,7 +1,9 @@
 package import AppKit
-internal import FabricCore
+package import FabricCore
 internal import FabricMedia
 package import FabricPresentation
+package import FabricRuntime
+internal import FabricStrings
 
 /// The conversation header's Files tab (DESIGN.md 3.13.8, 3.26.4): the conversation's gallery inside the card, in place
 /// of the message list. A 44 pt top row holds the "Photos & Videos | Documents" switch, for Photos & Videos the filter
@@ -30,9 +32,15 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     /// Days for the document rows.
     private let formatter: TimeFormatter
     /// The clock the loading state's 150 ms wait runs on.
-    private let clock: any Clock<Duration>
-    /// Opens the tab's items from one of them.
-    private let open: ([GalleryEntry], Int) -> Void
+    private let clock: any InstantClock
+    /// What the items' actions do in the window.
+    private let actions: FilesTabActions
+    /// The grid's hover: the one item, or the one action of its bar, under the pointer.
+    package let hover: HoverTracker<FilesHoverTarget>
+    /// The pointing hand while the hover is on an item.
+    package let pointerCursor = PointerCursor()
+    /// Follows the clip view's scrolling, to decide the hover again under a resting pointer.
+    private var scrolling: NotificationObservation?
     /// The tasks the tab owns (the loading wait).
     private let tasks = ModelTasks()
     /// The shown segment.
@@ -78,17 +86,18 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     static let footerHeight: CGFloat = 32
 
     /// A tab over `model`; `files` serves thumbnails (an original only up to `limit`), `formatter` writes the rows'
-    /// days, `clock` times the loading wait, and `open` opens the tab's items from the one at an index.
+    /// days, `clock` times the loading wait and the hover's trace, and `actions` does what the items ask in the window.
     package init(
         model: GalleryModel, files: any MediaFiles, limit: AutomaticDownloadLimit = AutomaticDownloadLimit(), formatter: TimeFormatter,
-        clock: any Clock<Duration>, open: @escaping ([GalleryEntry], Int) -> Void
+        clock: any InstantClock, actions: FilesTabActions
     ) {
         self.model = model
         self.files = files
         self.limit = limit
         self.formatter = formatter
         self.clock = clock
-        self.open = open
+        self.actions = actions
+        hover = HoverTracker(container: .filesGrid, clock: clock)
         super.init(nibName: nil, bundle: nil)
     }
 
@@ -138,6 +147,10 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         grid.register(FilesTileItem.self, forItemWithIdentifier: FilesTileItem.identifier)
         grid.register(FilesDocumentItem.self, forItemWithIdentifier: FilesDocumentItem.identifier)
         grid.onOpenSelection = { [weak self] in self?.openSelection() }
+        grid.onFocus = { [weak self] focused in self?.showFocus(focused) }
+        hover.element = { [weak self] point in self?.hoverTarget(at: point) }
+        hover.elementKind = { $0 == nil ? .none : .fileItem }
+        hover.changed = { [weak self] _, _ in self?.showHover() }
         grid.setAccessibilityLabel(MediaStrings.filesTab)
         dataSource = NSCollectionViewDiffableDataSource(collectionView: grid) { [weak self] collection, indexPath, id in
             self?.item(in: collection, at: indexPath, for: id) ?? NSCollectionViewItem()
@@ -145,6 +158,12 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         scroll.documentView = grid
         scroll.hasVerticalScroller = true
         scroll.drawsBackground = false
+        scroll.contentView.postsBoundsChangedNotifications = true
+        scrolling = NotificationObservation(
+            center: .default, names: [NSView.boundsDidChangeNotification], object: scroll.contentView, delivery: .duringPost
+        ) { [weak self] in
+            self?.hover.recompute(.scroll)
+        }
         for subview in [segments, filterButton, countLabel, scroll, statusLabel, olderButton] as [NSView] {
             root.addSubview(subview)
         }
@@ -167,6 +186,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         let body = CGRect(x: 0, y: top, width: bounds.width, height: max(bounds.height - top - footer, 0))
         scroll.frame = body
         stateView?.frame = body
+        hover.install(on: scroll)
         olderButton.sizeToFit()
         olderButton.frame.origin = CGPoint(x: max(bounds.width - Self.sideInset - olderButton.frame.width, 0), y: body.maxY + (footer - olderButton.frame.height) / 2)
         statusLabel.frame = CGRect(x: Self.sideInset, y: body.maxY + (footer - 16) / 2, width: max(olderButton.frame.minX - Self.sideInset - 8, 0), height: 16)
@@ -214,12 +234,14 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         case .photosAndVideos:
             let item = collection.makeItem(withIdentifier: FilesTileItem.identifier, for: indexPath)
             (item as? FilesTileItem)?.configure(entry, files: files, limit: limit.bytes) { [weak self] in self?.open(entry) }
+            prepare(item, for: entry)
             return item
         case .documents:
             let item = collection.makeItem(withIdentifier: FilesDocumentItem.identifier, for: indexPath)
             let day = TimeFormatter.date(of: entry.timestamp).formatted(
                 Date.FormatStyle(locale: formatter.locale, calendar: formatter.calendar, timeZone: formatter.calendar.timeZone).month(.abbreviated).day())
             (item as? FilesDocumentItem)?.configure(entry, day: day, files: files, limit: limit.bytes) { [weak self] in self?.open(entry) }
+            prepare(item, for: entry)
             return item
         }
     }
@@ -239,6 +261,148 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         olderButton.isHidden = !footer.offersOlder
         showState(FilesTabState(content: content, footer: footer, loadingShown: loadingShown))
         view.needsLayout = true
+        hover.recompute(.layout)
+    }
+
+    /// Gives a configured item the hover's answer, the focus, and what its bar's actions do.
+    private func prepare(_ item: NSCollectionViewItem, for entry: GalleryEntry) {
+        guard let item = item as? FilesThumbnailItem else {
+            return
+        }
+        item.focused = grid.focused
+        item.bar.onAction = { [weak self] action, anchor in self?.perform(action, on: entry, from: anchor) }
+        item.showHover(hover.current, actions: barActions(for: entry))
+    }
+
+    /// The bar's actions for `entry`: Save…, Forward… while a conversation qualifies, Show in Conversation, and ⋯.
+    package func barActions(for entry: GalleryEntry) -> [FilesItemAction] {
+        FilesItemAction.allCases.filter { $0 != .forward || actions.canForward() }
+    }
+
+    /// The hover's answer under `point` (window coordinates): the item the grid lays out there, or the bar's action
+    /// under it while that item's bar shows; none where something else lies over the grid and takes the click, or off
+    /// any item.
+    private func hoverTarget(at point: CGPoint) -> FilesHoverTarget? {
+        guard case .view(let hit) = grid.windowHit(at: point), hit.isDescendant(of: scroll), !scroll.isHidden,
+            let path = grid.indexPathForItem(at: grid.convert(point, from: nil)), shownEntries.indices.contains(path.item)
+        else {
+            return nil
+        }
+        let id = shownEntries[path.item].id
+        if let action = (grid.item(at: path) as? FilesThumbnailItem)?.barAction(at: point) {
+            return .action(id, action)
+        }
+        return .item(id)
+    }
+
+    /// Shows the hover's look on the loaded item it is on and on no other, and the pointing hand while it is on one.
+    private func showHover() {
+        if hover.current == nil {
+            pointerCursor.leave()
+        } else {
+            pointerCursor.follow(.pointingHand)
+        }
+        for item in grid.visibleItems() {
+            guard let item = item as? FilesThumbnailItem, let entry = item.entry else {
+                continue
+            }
+            if item.showHover(hover.current, actions: barActions(for: entry)) {
+                lookChanges += 1
+            }
+        }
+    }
+
+    /// The loaded item of `id`, if the grid has it.
+    private func loaded(_ id: EventId) -> FilesThumbnailItem? {
+        grid.visibleItems().compactMap { $0 as? FilesThumbnailItem }.first { $0.entry?.id == id }
+    }
+
+    /// The items whose bar is drawn, read from the views (tests).
+    package var litItems: [EventId] {
+        grid.visibleItems().compactMap { $0 as? FilesThumbnailItem }.filter { !$0.bar.isHidden }.compactMap { $0.entry?.id }
+    }
+
+    /// The action whose plate is drawn in the bar of `id` (tests).
+    package func litAction(on id: EventId) -> FilesItemAction? {
+        loaded(id)?.bar.buttons.first { $0.lit }?.barAction
+    }
+
+    /// The actions the bar of `id` shows (tests).
+    package func shownActions(on id: EventId) -> [FilesItemAction] {
+        loaded(id)?.bar.actions ?? []
+    }
+
+    /// The frame of the item of `id`, in window coordinates (tests).
+    package func windowFrame(of id: EventId) -> CGRect? {
+        loaded(id).map { $0.view.convert($0.view.bounds, to: nil) }
+    }
+
+    /// The frame of the bar button of `action` on `id`, in window coordinates (tests).
+    package func windowFrame(of action: FilesItemAction, on id: EventId) -> CGRect? {
+        loaded(id)?.bar.buttons.first { $0.barAction == action }.map { $0.convert($0.bounds, to: nil) }
+    }
+
+    /// The bar button of `action` on `id` (tests press it).
+    package func barButton(_ action: FilesItemAction, on id: EventId) -> NSButton? {
+        loaded(id)?.bar.buttons.first { $0.barAction == action }
+    }
+
+    /// The edge drawn around the tile of `id` (tests read the layer).
+    package func tileEdge(of id: EventId) -> (colour: CGColor?, width: CGFloat)? {
+        guard let tile = loaded(id) as? FilesTileItem else {
+            return nil
+        }
+        return (tile.edgeColour, tile.edgeWidth)
+    }
+
+    /// How many items changed their look (bar shown or hidden) over the tab's life: a move inside one item changes
+    /// none, a move from one item to the next changes two (tests count the cost of a move with it).
+    package private(set) var lookChanges = 0
+
+    /// Draws the selected item's edge for the grid holding the focus or not.
+    private func showFocus(_ focused: Bool) {
+        for item in grid.visibleItems() {
+            (item as? FilesThumbnailItem)?.focused = focused
+        }
+    }
+
+    /// Does `action` on `entry`; ⋯ shows the media menu under `anchor`.
+    package func perform(_ action: FilesItemAction, on entry: GalleryEntry, from anchor: NSView) {
+        switch action {
+        case .save: actions.save(entry)
+        case .forward: actions.forward(entry)
+        case .showInConversation: actions.show(entry)
+        case .more: mediaMenu(for: entry).popUp(positioning: nil, at: CGPoint(x: 0, y: anchor.bounds.maxY + 4), in: anchor)
+        }
+    }
+
+    /// The media menu of `entry` (3.26.3): Save…, Copy Image for an image only, Open in Quick Look.
+    package func mediaMenu(for entry: GalleryEntry) -> NSMenu {
+        let menu = NSMenu()
+        var items: [(String, MediaMenuChoice)] = [(L10n.filesTabSave(), .save)]
+        if entry.kind == .image {
+            items.append((L10n.filesTabCopyImage(), .copyImage))
+        }
+        items.append((L10n.filesTabOpenInQuickLook(), .quickLook))
+        for (title, choice) in items {
+            let item = NSMenuItem(title: title, action: #selector(mediaMenuChosen(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = MediaMenuPick(entry: entry, choice: choice)
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    /// Takes the media menu's choice.
+    @objc func mediaMenuChosen(_ item: NSMenuItem) {
+        guard let pick = item.representedObject as? MediaMenuPick else {
+            return
+        }
+        switch pick.choice {
+        case .save: actions.save(pick.entry)
+        case .copyImage: actions.copyImage(pick.entry)
+        case .quickLook: open(pick.entry)
+        }
     }
 
     /// The count line, empty until the first read ends.
@@ -315,8 +479,9 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     /// Shows skeletons once the loading wait passed without the first read ending (C38: nothing for 150 ms).
     private func scheduleLoadingState() {
         let clock = clock
+        let deadline = clock.now().advanced(by: .seconds(MotionToken.loadingDelay.seconds))
         tasks.spawn { [weak self] in
-            try? await clock.sleep(for: .seconds(MotionToken.loadingDelay.seconds))
+            try? await clock.sleep(until: deadline)
             self?.loadingWaitPassed()
         }
     }
@@ -416,7 +581,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         guard let index = grid.selectionIndexPaths.first?.item, shownEntries.indices.contains(index) else {
             return
         }
-        open(shownEntries, index)
+        actions.open(shownEntries, index)
     }
 
     /// Opens the tab's items from `entry`.
@@ -424,7 +589,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         guard let index = shownEntries.firstIndex(where: { $0.id == entry.id }) else {
             return
         }
-        open(shownEntries, index)
+        actions.open(shownEntries, index)
     }
 
     /// Gives a thumbnail subscription back as soon as its item leaves the screen.
@@ -442,7 +607,60 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         guard shownEntries.indices.contains(index) else {
             return
         }
-        open(shownEntries, index)
+        actions.open(shownEntries, index)
+    }
+}
+
+/// What the Files tab's items ask of the window.
+package struct FilesTabActions {
+    /// Quick Look over the items from the one at an index.
+    package var open: ([GalleryEntry], Int) -> Void
+    /// Save… the original.
+    package var save: (GalleryEntry) -> Void
+    /// Forward… the message.
+    package var forward: (GalleryEntry) -> Void
+    /// Show the message in the conversation.
+    package var show: (GalleryEntry) -> Void
+    /// Copy the picture to the pasteboard.
+    package var copyImage: (GalleryEntry) -> Void
+    /// Whether any conversation qualifies for Forward… now.
+    package var canForward: () -> Bool
+
+    /// Actions from their parts.
+    package init(
+        open: @escaping ([GalleryEntry], Int) -> Void, save: @escaping (GalleryEntry) -> Void, forward: @escaping (GalleryEntry) -> Void,
+        show: @escaping (GalleryEntry) -> Void, copyImage: @escaping (GalleryEntry) -> Void, canForward: @escaping () -> Bool
+    ) {
+        self.open = open
+        self.save = save
+        self.forward = forward
+        self.show = show
+        self.copyImage = copyImage
+        self.canForward = canForward
+    }
+}
+
+/// A choice of the media menu.
+enum MediaMenuChoice {
+    /// Save….
+    case save
+    /// Copy Image.
+    case copyImage
+    /// Open in Quick Look.
+    case quickLook
+}
+
+/// A media menu item's entry and choice.
+final class MediaMenuPick: NSObject {
+    /// The entry.
+    let entry: GalleryEntry
+    /// The choice.
+    let choice: MediaMenuChoice
+
+    /// A pick of `choice` on `entry`.
+    init(entry: GalleryEntry, choice: MediaMenuChoice) {
+        self.entry = entry
+        self.choice = choice
     }
 }
 
@@ -548,10 +766,40 @@ private final class FilesTabView: NSView {
     }
 }
 
-/// The grid, which opens the selected item on Return and Space.
+/// The grid, which opens the selected item on Return and Space, moves the selection with the arrow keys (the
+/// collection view's own), and says when it gains or loses the keyboard focus.
 package final class FilesCollectionView: NSCollectionView {
     /// Called for Return and Space.
     var onOpenSelection: () -> Void = {}
+    /// Called when the grid gains (true) or loses (false) the focus.
+    var onFocus: (Bool) -> Void = { _ in }
+    /// Whether the grid holds the keyboard focus.
+    package private(set) var focused = false
+
+    /// The grid is a key-view stop.
+    override package var acceptsFirstResponder: Bool {
+        true
+    }
+
+    /// Gains the focus.
+    override package func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        if became {
+            focused = true
+            onFocus(true)
+        }
+        return became
+    }
+
+    /// Loses the focus.
+    override package func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned {
+            focused = false
+            onFocus(false)
+        }
+        return resigned
+    }
 
     /// Opens the selection on Return or Space; every other key goes up the responder chain.
     override package func keyDown(with event: NSEvent) {

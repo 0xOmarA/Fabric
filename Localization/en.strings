@@ -1712,6 +1712,18 @@
 /* Button of the Files tab's failed state that reads the files again. */
 "filesTabTryAgain" = "Try Again";
 
+/* The Files tab's hover bar and media menu: save the original where the person chooses. */
+"filesTabSave" = "Save…";
+
+/* The Files tab's hover bar: show the message the file came from in the conversation. */
+"filesTabShowInConversation" = "Show in Conversation";
+
+/* The Files tab's media menu: put the picture on the pasteboard. */
+"filesTabCopyImage" = "Copy Image";
+
+/* The Files tab's media menu: open the item in Quick Look over the tab's items. */
+"filesTabOpenInQuickLook" = "Open in Quick Look";
+
 /* The second line of a document row in the Files tab: who shared it and the day. */
 /* @args sender:text, day:text */
 "filesTabDocumentLine" = "%1$@ · %2$@";
