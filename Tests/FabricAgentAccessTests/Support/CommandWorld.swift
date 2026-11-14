@@ -67,6 +67,9 @@ final class MemoryOperations: AccountOperations {
         var hiddenLookups = 0
         /// A failure every lookup answers, when set.
         var lookupFailure: StoreFailure?
+        /// The status a command takes once a withdrawal of it is submitted, as the owner's import leaves it: `cancelled`
+        /// when the withdrawal removed it, another status when the owner imported it just before the withdrawal.
+        var whenWithdrawn: (target: CommandID, status: KindStatus)?
     }
 
     /// One waiter for a count.
@@ -113,6 +116,12 @@ final class MemoryOperations: AccountOperations {
                 return .success(CommandReceipt(id: command.id, placement: .alreadyPresent))
             }
             state.submitted.append(command)
+            if command.kind == WithdrawCommand.kind, let imported = state.whenWithdrawn,
+                let target = state.records[imported.target]
+            {
+                state.records[imported.target] = OperationRecord(
+                    command: target.command, kind: target.kind, origin: target.origin, payload: target.payload, status: imported.status)
+            }
             Self.release(&state)
             state.records[command.id] = OperationRecord(
                 command: command.id, kind: command.kind, origin: command.origin, payload: command.payload,
@@ -234,6 +243,13 @@ final class MemoryOperations: AccountOperations {
     /// answer (a cancel the owner imported, or one its import declined).
     func importSubmissions(of kind: CommandKindID, as status: KindStatus) {
         importSubmissions(of: kind, as: [status])
+    }
+
+    /// Makes `target` read `status` once a withdrawal is submitted, as the owner's import leaves it: `cancelled` when the
+    /// withdrawal removed it, another status when the owner imported it just before the withdrawal reached the inbox,
+    /// which then removes nothing.
+    func whenWithdrawn(_ target: CommandID, reads status: KindStatus) {
+        state.withLock { $0.whenWithdrawn = (target, status) }
     }
 
     /// Makes the commands of `kind` submitted from now on read `statuses` at once, in order, the last for every later one.

@@ -185,16 +185,44 @@ struct OperationToolTests {
             client: AccessWorld.client, tool: try CommandTag("probe_converse"), arguments: try ArgumentDigest(bytes: Array(repeating: 1, count: 32)))
         world.alice.insert(
             OperationRecord(command: id, kind: ProbeCommand.kind, origin: .agentAccess(origin), payload: ProbeCommand(.acts(.moderation)).jsonValue(), status: .queued))
+        world.alice.whenWithdrawn(id, reads: .cancelled)
 
         // Act
         let outcome = await server.callTool(try AccessWorld.call("cancel_operation", Self.naming(OperationHandle(id).text)), for: AccessWorld.peer())
 
         // Assert
         #expect(outcome.handle == OperationHandle(id).text)
+        #expect(outcome.state == "cancelled")
         let withdrawal = try #require(world.alice.submitted.first)
         #expect(world.alice.submitted.count == 1)
         #expect(withdrawal.kind == WithdrawCommand.kind)
         #expect(withdrawal.payload == WithdrawCommand(target: id).jsonValue())
+    }
+
+    /// A send the owner imported just before the withdrawal reached the inbox is not left to go out: the withdrawal
+    /// removes nothing, so the route cancels it as an imported send with `sync.cancelOutgoing`, and the answer is that
+    /// cancel's, never the send's report as if the withdrawal had worked.
+    @Test func cancelOfASendImportedBeforeItsWithdrawalCancelsTheImportedSend() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let origin = AgentAccessOrigin(
+            client: AccessWorld.client, tool: try CommandTag("probe_converse"), arguments: try ArgumentDigest(bytes: Array(repeating: 1, count: 32)))
+        let send = SendRoomEventCommand(
+            room: AccessWorld.room, transaction: try TransactionId("fixed"), eventType: try EventType("m.room.message"), content: ["body": "hi"])
+        let sendID = CommandID.random()
+        world.alice.insert(
+            OperationRecord(command: sendID, kind: SendRoomEventCommand.kind, origin: .agentAccess(origin), payload: send.jsonValue(), status: .queued))
+        world.alice.whenWithdrawn(sendID, reads: .waiting(.forNetwork))
+        world.alice.importSubmissions(of: CancelOutgoingCommand.kind, as: .failed(.registered(CancelOutgoingCommand.tooLate)))
+        let server = try Self.server(world)
+
+        // Act
+        let cancel = await server.callTool(try AccessWorld.call("cancel_operation", Self.naming(OperationHandle(sendID).text)), for: AccessWorld.peer())
+
+        // Assert
+        #expect(world.alice.submitted.map(\.kind) == [WithdrawCommand.kind, CancelOutgoingCommand.kind])
+        #expect(world.alice.submitted.last?.payload == CancelOutgoingCommand(room: AccessWorld.room, item: try TransactionId("fixed")).jsonValue())
+        #expect(cancel.errorCode == "too_late_to_cancel")
     }
 
     /// An imported send is cancelled with `sync.cancelOutgoing` built from the send's own payload, which the owner

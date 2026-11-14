@@ -137,7 +137,7 @@ struct ShareHistoryRestore {
             guard let session = try? FabricCore.MegolmSessionId(entry.key.rawValue) else {
                 return nil
             }
-            return RestoredSession(session: session, outcome: BackupSessionDecryption.decrypt(entry.value, filedAs: session, with: key))
+            return RestoredSession(session: session, outcome: BackupSessionDecryption.decrypt(entry.value, filedAs: session, with: key), data: entry.value)
         }
     }
 }

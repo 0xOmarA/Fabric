@@ -136,7 +136,8 @@ struct HostReceipts: ReceiptSink {
                 case .main: .main
                 case .thread(let root): .thread(root: root)
                 }
-            let receipt = await resolver.receiptKind(of: target.account)
+            // A host reaches no conversation's Send Read Receipts switch, so the rule makes the receipt private.
+            let receipt = ReceiptKindRule.kind(conversation: .unreadable, account: await resolver.receiptKind(of: target.account))
             let mark = MarkReadCommand(room: target.event.room, event: target.event.event, thread: thread, receipt: receipt, evidence: target.evidence)
             await submit(mark, account: target.account)
             output.event("receipt", Self.describe(target.account, target.event))

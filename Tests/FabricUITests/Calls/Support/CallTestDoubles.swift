@@ -81,6 +81,14 @@ final class RecordingActions: CallActions {
         sink.yield(.setHold(held, room))
     }
 
+    /// What the call's media says of tones when the more menu asks again; nil tells nothing.
+    var keypadNow: KeypadAvailability?
+
+    /// Answers as the media would now (`keypadNow`).
+    func recheckKeypad(in room: RoomId) async -> KeypadAvailability? {
+        keypadNow
+    }
+
     /// Records a keypad tone.
     func sendTone(_ tone: DialTone, in room: RoomId) async {
         sink.yield(.sendTone(tone, room))
@@ -235,13 +243,30 @@ final class RecordingMenus: MenuPresenting {
     /// The menus shown, in order.
     private(set) var menus: [NSMenu] = []
 
+    /// The menus as they are shown, for a test that waits for the next one.
+    private let arrivals: AsyncStream<[MenuEntry]>
+    /// The producing side.
+    private let sink: AsyncStream<[MenuEntry]>.Continuation
+
     /// A recorder with nothing recorded.
-    init() {}
+    init() {
+        (arrivals, sink) = AsyncStream.makeStream(of: [MenuEntry].self)
+    }
 
     /// Records the menu.
     func show(_ menu: NSMenu, below anchor: NSView) {
-        shown.append(menu.items.map { MenuEntry(title: $0.title, isChecked: $0.state == .on, isEnabled: $0.isEnabled) })
+        let entries = menu.items.map { MenuEntry(title: $0.title, isChecked: $0.state == .on, isEnabled: $0.isEnabled) }
+        shown.append(entries)
         menus.append(menu)
+        sink.yield(entries)
+    }
+
+    /// The next menu shown, waiting for it (the more control asks the call's media before it opens its menu).
+    func next() async -> [MenuEntry] {
+        for await entries in arrivals {
+            return entries
+        }
+        return []
     }
 
     /// Chooses the item titled `title` in the last menu shown, as a click on it does; false when it has none.
