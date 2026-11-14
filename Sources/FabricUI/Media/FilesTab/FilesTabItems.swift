@@ -3,7 +3,6 @@ internal import FabricCore
 internal import FabricMedia
 internal import FabricPresentation
 internal import FabricProtocol
-internal import UniformTypeIdentifiers
 
 /// An item of the Files tab that shows a thumbnail from the media repository: it subscribes when it is configured and
 /// gives the subscription back when it is reused or leaves the screen, so a long tab never keeps downloads running
@@ -140,7 +139,8 @@ final class FilesTileItem: FilesThumbnailItem {
 /// in the middle with the full name as its tooltip, and "Ava Chen · Oct 12" in 12 pt `metaText`.
 ///
 /// The thumbnail is the message's own thumbnail when it carries one, decrypted through the repository as every
-/// thumbnail is, and otherwise the system's icon for the file's type: a file is never downloaded to draw its row.
+/// thumbnail is, and otherwise the document glyph on a `tileFill` tile, as search's document rows draw it: a file is
+/// never downloaded to draw its row.
 final class FilesDocumentItem: FilesThumbnailItem {
     /// The identifier the grid registers the class under.
     static let identifier = NSUserInterfaceItemIdentifier("FilesDocumentItem")
@@ -149,6 +149,8 @@ final class FilesDocumentItem: FilesThumbnailItem {
 
     /// The thumbnail.
     private let thumbnail = NSView()
+    /// The document glyph shown until (and unless) the message's own thumbnail arrives.
+    private let glyph = NSImageView()
     /// The name.
     let nameLabel = NSTextField(labelWithString: "")
     /// The second line.
@@ -161,7 +163,12 @@ final class FilesDocumentItem: FilesThumbnailItem {
         thumbnail.wantsLayer = true
         thumbnail.layer?.cornerRadius = 6
         thumbnail.layer?.masksToBounds = true
-        thumbnail.layer?.contentsGravity = .resizeAspect
+        thumbnail.layer?.contentsGravity = .resizeAspectFill
+        thumbnail.layer?.backgroundColor = FabricColor.color(.tileFill).cgColor
+        glyph.image = FabricSymbol.image(SymbolUse(.docFill, 16))
+        glyph.contentTintColor = FabricColor.color(.metaText)
+        glyph.hideFromVoiceOver()
+        thumbnail.addSubview(glyph)
         nameLabel.font = FabricFont.font(size: 14, weight: .semibold, design: .standard)
         nameLabel.lineBreakMode = .byTruncatingMiddle
         nameLabel.maximumNumberOfLines = 1
@@ -190,18 +197,15 @@ final class FilesDocumentItem: FilesThumbnailItem {
             case .userId(let user): user.rawValue
             }
         lineLabel.stringValue = MediaStrings.documentLine(sender: sender, day: day)
-        var declared: UTType?
-        if case .hint(let mime)? = entry.media.info?.mimeType {
-            declared = UTType(mimeType: mime.essence)
-        }
-        let type = UTType(filenameExtension: (name as NSString).pathExtension) ?? declared ?? .data
-        thumbnail.layer?.contents = NSWorkspace.shared.icon(for: type)
+        thumbnail.layer?.contents = nil
+        glyph.isHidden = false
         show(entry, pixels: Self.thumbnailPixels, files: files, limit: limit, onOpen: onOpen)
     }
 
     /// Shows the message's own thumbnail.
     override func draw(_ image: CGImage) {
         thumbnail.layer?.contents = image
+        glyph.isHidden = true
     }
 
     /// Places the thumbnail and the two lines.
@@ -209,6 +213,7 @@ final class FilesDocumentItem: FilesThumbnailItem {
         super.viewDidLayout()
         let height = view.bounds.height
         thumbnail.frame = CGRect(x: 0, y: (height - 36) / 2, width: 36, height: 36)
+        glyph.frame = CGRect(x: 9, y: 8, width: 18, height: 20)
         let x = thumbnail.frame.maxX + 12
         let width = max(view.bounds.width - x, 0)
         nameLabel.frame = CGRect(x: x, y: height / 2 - 19, width: width, height: 18)

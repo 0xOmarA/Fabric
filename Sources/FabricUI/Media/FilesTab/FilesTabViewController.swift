@@ -117,7 +117,7 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         filterButton.target = self
         filterButton.action = #selector(showFilterMenu)
         filterButton.toolTip = MediaStrings.filter
-        filterButton.setAccessibilityLabel(MediaStrings.filter)
+        filterButton.setVoiceOverLabel(MediaStrings.filter)
         countLabel.font = FabricFont.font(size: 12, weight: .regular, design: .standard)
         countLabel.textColor = FabricColor.color(.metaText)
         countLabel.alignment = .right

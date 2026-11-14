@@ -91,13 +91,7 @@ struct FilesTabCompositionTests {
     /// never for all 40, and sends no read receipt: the tab reads, it does not tell anyone.
     @Test func filesTabAsksOnlyForTheTilesOnScreenAndSendsNoReceipt() async throws {
         // Arrange
-        let photos = (0..<40).map { index in
-            Self.message(
-                "$pic\(index):fabric.test",
-                #"{"msgtype":"m.image","body":"pic\#(index).png","url":"mxc://fabric.test/pic\#(index)","info":{"mimetype":"image/png","w":400,"h":300,"size":1234}}"#,
-                at: Int64(100 + index))
-        }
-        let open = try await OpenWindow.launch(rooms: 1, extra: photos)
+        let open = try await OpenWindow.launch(rooms: 1, extra: (0..<40).map(Self.photo))
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
         await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
@@ -126,6 +120,14 @@ struct FilesTabCompositionTests {
         #expect(subscribing == onScreen)
         #expect(asked.count <= onScreen)
         #expect(receiptsAfter == receiptsBefore)
+    }
+
+    /// The photo `pic<index>.png`, sent `100 + index` seconds after the scene's base time.
+    static func photo(_ index: Int) -> SceneMessage {
+        message(
+            "$pic\(index):fabric.test",
+            #"{"msgtype":"m.image","body":"pic\#(index).png","url":"mxc://fabric.test/pic\#(index)","info":{"mimetype":"image/png","w":400,"h":300,"size":1234}}"#,
+            at: Int64(100 + index))
     }
 
     /// The receipts and read markers the scene's server received so far.
