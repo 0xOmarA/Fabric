@@ -1681,6 +1681,9 @@
 /* The conversation header's Files tab. */
 "headerTabFiles" = "Files";
 
+/* VoiceOver name of the Files tab's switch between Photos & Videos and Documents. */
+"filesTabKinds" = "File Types";
+
 /* The Files tab's segment of photos and videos. */
 "filesTabPhotosAndVideos" = "Photos & Videos";
 
