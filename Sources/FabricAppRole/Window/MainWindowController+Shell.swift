@@ -278,9 +278,10 @@ extension MainWindowController: MenuBarFacts {
         guard let facts = shownFacts, facts.room == room else {
             // The header keeps the conversation shown before until the new one's facts are read, but never its call
             // button: that would offer a Join the rule no longer reads, and a press of it would be dropped without a
-            // word. It takes the rule as it reads now, which leaves no button until the new conversation's facts say.
-            if var shown = header.content, shown.call != menuRules.callItem {
-                shown.call = menuRules.callItem
+            // word. It takes the call item as it draws now (`drawnCallItem`, the rule's), which leaves no button until the
+            // new conversation's facts say.
+            if var shown = header.content, shown.call != drawnCallItem {
+                shown.call = drawnCallItem
                 header.show(shown)
             }
             return
