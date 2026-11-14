@@ -198,7 +198,7 @@ struct AppLaunchOptionsTests {
         // Arrange
         let position = [SuiteLocationChoice.variable: "51.5007,-0.1246,20"]
         let read: (String?) throws -> SuiteLocationChoice = { value in
-            let root = ["FABRIC_DATA_ROOT": "/Users/someone/root"]
+            let root = ["FABRIC_DATA_ROOT": "/Users/someone/root", "FABRIC_KEYCHAIN_RUN": "location"]
             let environment = value.map { root.merging([SuiteLocationChoice.variable: $0]) { $1 } } ?? root
             return try AppLaunchOptions.suite(arguments: ["Fabric"], environment: environment, benchmarks: .excluded).location
         }
