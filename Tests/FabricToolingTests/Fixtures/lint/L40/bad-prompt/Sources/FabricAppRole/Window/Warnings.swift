@@ -8,6 +8,6 @@ extension MainWindow {
         parts.prompts.confirm(question, on: window) { _ in }
         parts.prompts.inform("Ava's identity changed", on: window)
         self.prompts?.chooseReaction(from: [], on: window) { _ in }
-        prompts.askForPerson(on: window) { _ in }
+        prompts.chooseConversation(from: [], on: window) { _ in }
     }
 }

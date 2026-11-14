@@ -3575,13 +3575,17 @@ lease acquisition waiting for another holder's `owner.lock`, so an agent host
 settles while an app host runs. A local external wait (a Keychain lane, a child
 process, a lease's SQLite work or first lock attempt) answers on its own and
 would make the host busy after it had answered. An exchange's callers count busy
-before it leaves the in-flight table, so `untilExchanges` never answers before a
-delivered response is used (BB 3.7, CR-W13-87). The reading of `advanceClock`,
+before it leaves the in-flight table, and `settle` reads the in-flight count only
+while the host stays settled and answers with that count, so neither a plain
+`settle` nor `untilExchanges` answers before a delivered response is used (BB
+3.7, CR-W13-87). The reading of `advanceClock`,
 `clock` and `settle` is `{"continuous", "suspending"}` in milliseconds,
 `nextDeadline` (the awake advance, rounded up to a millisecond, that wakes the
 first sleeper, or `null`) with `nextDeadlineClock`, `sleepers`, `running` (the
 busy tracked tasks) and `exchangesInFlight`; every answer, refusals included,
-states `exchangesInFlight`, which a timeline sums across hosts. Events carry
+states `exchangesInFlight`, which a timeline sums across hosts: `settle`'s is the
+count it read while settled, any other the count as the answer was made.
+Events carry
 `at`, real milliseconds since the host started (a `Stopwatch` reading), for the
 transcript only.
 Each line runs in its own child task of a discarding task group, so a slow line

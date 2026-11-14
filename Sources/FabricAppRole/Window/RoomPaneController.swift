@@ -59,6 +59,9 @@ package final class RoomPaneController: NSViewController {
     package var interaction: (RowInteraction, TimelineItem, TimelineKey, NSView?) -> Void = { _, _, _, _ in }
     /// Opens the thread of a root in the thread card with focus in its composer (DESIGN.md C54).
     package var openThread: (EventId, TimelineKey) -> Void = { _, _ in }
+    /// Whether the window draws the rows of a thread's timeline: the window answers for the thread card, which shows
+    /// them beside the conversation or beside the Threads tab; none by default.
+    package var drawsThread: (TimelineKey) -> Bool = { _ in false }
     /// Deletes an own event (the window asks first, then redacts it).
     package var delete: (EventId, TimelineKey) -> Void = { _, _ in }
     /// Forward… on a message (the window asks which conversation, then sends the copy there, DESIGN.md 3.8.5).
@@ -197,6 +200,14 @@ package final class RoomPaneController: NSViewController {
             let listBottom = accessory + ComposerLayout.listGap
             timeline.view.frame = NSRect(x: 0, y: listBottom, width: bounds.width, height: max(top - listBottom, 0))
             status.frame = .zero
+        case .newConversation:
+            timeline.view.frame = .zero
+            composerSurface.frame.size.width = bounds.width
+            let accessory = composerSurface.accessoryHeight(cardHeight: bounds.height)
+            composerSurface.frame = NSRect(x: 0, y: 0, width: bounds.width, height: accessory)
+            // The draft's line sits where the messages would be: the middle of the space above the composer.
+            let above = max(top - accessory, 0)
+            status.frame = NSRect(x: 24, y: accessory + above / 2 - 20, width: max(bounds.width - 48, 0), height: 40)
         case .status:
             timeline.view.frame = .zero
             composerSurface.frame = .zero
@@ -239,6 +250,34 @@ package final class RoomPaneController: NSViewController {
         if isViewLoaded {
             view.needsLayout = true
         }
+    }
+
+    /// Shows New Message's conversation before it exists (a draft): no history, `line` where the messages would be (what
+    /// sending will do), `composer` at the foot, its attachments and first send going to `host` and its questions shown
+    /// as sheets on the window.
+    package func showNewConversation(composer: ComposerController, host: any ComposerHost, line: String) {
+        showTabContent(nil)
+        timeline.hide()
+        composer.host = host
+        composer.prompts = self
+        composer.window = hostWindow
+        apply(.newConversation(composer, line: line))
+    }
+
+    /// The line the draft of a conversation that does not exist yet shows where its messages would be, while it shows.
+    package var draftLine: String? {
+        guard case .newConversation(_, let line) = content else {
+            return nil
+        }
+        return line
+    }
+
+    /// The composer of New Message's conversation before it exists, while it shows.
+    package var newConversationComposer: ComposerController? {
+        guard case .newConversation(let composer, _) = content else {
+            return nil
+        }
+        return composer
     }
 
     /// Shows `text` instead of a room.
@@ -302,6 +341,17 @@ package final class RoomPaneController: NSViewController {
             timeline.view.isHidden = tabContent != nil
             composerSurface.isHidden = tabContent != nil
             status.isHidden = true
+        case .newConversation(let composer, let line):
+            standingBar?.removeFromSuperview()
+            standingBar = nil
+            standing = .composer
+            composerSurface.showReplacement(nil)
+            composerSurface.bind(composer)
+            timeline.view.isHidden = true
+            composerSurface.isHidden = false
+            status.stringValue = line
+            status.setVoiceOverLabel(line)
+            status.isHidden = false
         case .status(let text):
             standingBar?.removeFromSuperview()
             standingBar = nil
@@ -344,11 +394,14 @@ extension RoomPaneController: TimelineActionHandling {
     /// Unpin, Delete and View Source go to the window, which asks or reads the store first; Load Missing goes back to the
     /// timeline, which loads a gap's history itself.
     ///
-    /// A row the window does not draw takes no action: under a locked account's page (DESIGN.md 3.20.6) the timeline
-    /// keeps its rows and its selection, and a reply begun or a reaction chosen there would be queued from the locked
-    /// page and sent once the lock lifts.
+    /// The action belongs to the row it is on, wherever its timeline shows: a thread card's row acts while the card is
+    /// drawn, also beside the Threads tab, which hides the conversation's transcript. A row the window does not draw
+    /// takes no action (`drawsRows(of:)`): under a locked account's page (DESIGN.md 3.20.6) the timeline keeps its rows
+    /// and its selection, and a reply begun or a reaction chosen there would be queued from the locked page and sent once
+    /// the lock lifts. What goes to this pane's own composer or transcript (Reply, a reply within a thread, Edit) needs
+    /// them drawn as well, so no reply or editor is begun where nobody sees it.
     package func perform(_ action: TimelineRowAction, on item: TimelineItem, in timeline: TimelineKey) {
-        guard !self.timeline.view.isHiddenOrHasHiddenAncestor else {
+        guard drawsRows(of: timeline) else {
             return
         }
         switch action {
@@ -386,6 +439,9 @@ extension RoomPaneController: TimelineActionHandling {
         }
         switch action {
         case .reply:
+            guard drawsOwnTranscript else {
+                return
+            }
             composer?.beginReply(to: event, thread: timeline.thread)
             focusComposer()
         case .replyInThread:
@@ -393,10 +449,16 @@ extension RoomPaneController: TimelineActionHandling {
             case .withheld: return
             case .newThread(let root): openThread(root, timeline)
             case .withinThread(let root, let target):
+                guard drawsOwnTranscript else {
+                    return
+                }
                 composer?.beginReply(to: target, thread: .thread(root: root))
                 focusComposer()
             }
         case .edit:
+            guard drawsOwnTranscript else {
+                return
+            }
             guard case .message(let message) = item.content, message.header.authorship == .own else {
                 Log.ui.notice("Edit opened nothing: the row is not an own message")
                 return
@@ -422,6 +484,24 @@ extension RoomPaneController: TimelineActionHandling {
             .saveToFile, .cancelUpload, .dismissNotice, .open:
             break
         }
+    }
+
+    /// Whether the window draws the rows of `timeline`: none while a locked account's page covers the pane; the
+    /// conversation's while its transcript shows (not under the Threads tab); a thread's while the card that shows it is
+    /// drawn (`drawsThread`).
+    private func drawsRows(of timeline: TimelineKey) -> Bool {
+        guard !body.isHiddenOrHasHiddenAncestor else {
+            return false
+        }
+        switch timeline.thread {
+        case .main: return drawsOwnTranscript
+        case .thread: return drawsThread(timeline)
+        }
+    }
+
+    /// Whether the conversation's transcript, and the composer under it, are drawn.
+    private var drawsOwnTranscript: Bool {
+        !self.timeline.view.isHiddenOrHasHiddenAncestor
     }
 
     /// A fix of an unsent message (DESIGN 3.12.2, 3.12.3), acting on its transaction: Try Again sends it again, Delete
@@ -618,7 +698,10 @@ extension RoomPaneController: ComposerHost {
 
     /// A slash command that is not a message goes to the window, for the room of the composer it was typed in.
     package func composer(_ composer: ComposerController, perform action: SlashAction) {
-        slashCommand(action, composer.model.room)
+        guard let room = composer.model.room else {
+            return
+        }
+        slashCommand(action, room)
     }
 
     /// Escape with nothing to cancel gives focus back to the timeline.
@@ -720,6 +803,8 @@ package enum PaneContent {
     case room(ComposerController)
     /// A status line instead of a room.
     case status(String)
+    /// New Message's conversation before it exists (DESIGN.md 3.17.1): an empty body with this composer at its foot.
+    case newConversation(ComposerController, line: String)
 }
 
 /// Which way a row's pin action changes the room's pinned list.

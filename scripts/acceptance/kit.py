@@ -944,6 +944,31 @@ def supports_permission_self_tests(bundle: Path) -> bool:
         return False
 
 
+SOURCE_RECORD = "source.json"
+
+
+def source_state() -> Dict[str, Any]:
+    """The checkout the shared bundle is assembled from, read before the build: its commit and whether the app's sources
+    (Sources, Package.swift) differ from it."""
+    commit = run(["/usr/bin/git", "-C", str(REPO), "rev-parse", "HEAD"], check=False).stdout.strip()
+    changed = run(["/usr/bin/git", "-C", str(REPO), "status", "--porcelain", "--", "Sources", "Package.swift"],
+                  check=False).stdout.strip()
+    return {"commit": commit or "unknown", "uncommitted": bool(changed)}
+
+
+def built_from(copy: Path) -> str:
+    """The commit a test copy was assembled from, as `build_shared` recorded it beside the shared debug bundle, for a
+    row's evidence; says so when the record is missing or belongs to another build (a release copy's included)."""
+    record = WORK / "bundle" / SOURCE_RECORD
+    try:
+        source = json.loads(record.read_text())
+    except (OSError, ValueError):
+        return "an unknown commit (the shared bundle was assembled before the runner recorded its source)"
+    if source.get("buildID") != plist_value(copy, "FabricBuildID"):
+        return "an unknown commit (the recorded source belongs to another build of the shared bundle)"
+    return f"commit {source['commit']}" + (" with uncommitted changes to the app's sources" if source.get("uncommitted") else "")
+
+
 def build_shared(skip_build: bool, configuration: str = "debug") -> Path:
     """The gui-suite bundle of this folder, assembled under `SHARED` unless `skip_build` and it exists."""
     if configuration not in CONFIGURATIONS:
@@ -952,9 +977,11 @@ def build_shared(skip_build: bool, configuration: str = "debug") -> Path:
     output = WORK / f"bundle{suffix}"
     shared = output / "Fabric.app"
     if not skip_build or not shared.exists():
+        source = source_state()
         queue([str(REPO / "scripts" / "bundle.sh"), "assemble", "--suite", "gui", "--configuration", configuration,
                "--identity-plist", str(shared_identity_plist()), "--scratch-path", str(REPO / ".build" / "b"),
                "--output", str(output)], f"acceptance-bundle{suffix}")
+        (output / SOURCE_RECORD).write_text(json.dumps(dict(source, buildID=plist_value(shared, "FabricBuildID"))) + "\n")
     if plist_value(shared, "FabricTestSuite") != SUITE:
         raise SetupError(f"{shared} was not assembled with --suite {SUITE}; refusing it")
     if plist_value(shared, "CFBundleIdentifier") != SHARED:

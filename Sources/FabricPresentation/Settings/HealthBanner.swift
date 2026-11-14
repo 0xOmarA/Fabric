@@ -21,6 +21,9 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
     case ownershipBlocked
     /// The sealing key cannot be read now; Fabric waits.
     case sealingKeyWaiting(Unavailability)
+    /// This process has not opened the account yet (a new account between sign-in and ownership); Fabric waits for
+    /// nothing but itself.
+    case openingAccount
     /// The account's identity changed elsewhere (EI 1.23).
     case identityChanged(IdentityChange)
     /// This Mac is not verified, so it cannot read encrypted history or be trusted by others (`end_to_end_encryption.md`:
@@ -40,7 +43,7 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         case .delivery(.loginItemNeedsApproval), .delivery(.agentNotRunning), .delivery(.notificationsNotAuthorized): .openSettings(.notifications)
         case .delivery(.sessionEnded): .reauthenticate
         case .delivery: .none
-        case .offline, .ownershipBlocked, .sealingKeyWaiting: .none
+        case .offline, .ownershipBlocked, .sealingKeyWaiting, .openingAccount: .none
         case .identityChanged, .thisMacUnverified, .recoveryNotSetUp: .openSettings(.privacyAndSecurity)
         }
     }
@@ -49,8 +52,8 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
     package static func select(_ facts: BannerFacts) -> BannerSelection {
         let candidates: [HealthBanner?] = [
             facts.problems.lazy.compactMap(storage(of:)).first, session(of: facts.session), facts.problems.lazy.compactMap(delivery(of:)).first,
-            offline(facts.connectivity, now: facts.now), ownership(of: facts), sealingKey(of: facts), identity(of: facts.identity),
-            encryptionSetup(of: facts),
+            offline(facts.connectivity, now: facts.now), ownership(of: facts), sealingKey(of: facts), opening(of: facts),
+            identity(of: facts.identity), encryptionSetup(of: facts),
         ]
         return candidates.compactMap { $0 }.first.map(BannerSelection.banner) ?? .none
     }
@@ -94,16 +97,35 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
     }
 
     /// The sealing-key banner, from the account's problems or the session's credential read.
+    ///
+    /// A session read of `interactionRequired` alone names no Keychain wait (`opening(of:)` says what it is). A Keychain
+    /// that does need the person is reported by the custody check as the account's `sealingKeyUnavailable` problem, which
+    /// still shows. Read alone, it showed "Waiting for the Keychain…" after every sign-in until the account was owned,
+    /// while nothing waited for the Keychain.
     private static func sealingKey(of facts: BannerFacts) -> HealthBanner? {
         for problem in facts.problems {
             if case .sealingKeyUnavailable(let reason) = problem {
                 return .sealingKeyWaiting(reason)
             }
         }
-        if case .credentialsUnavailable(let reason) = facts.session {
+        if case .credentialsUnavailable(let reason) = facts.session, reason != .interactionRequired {
             return .sealingKeyWaiting(reason)
         }
         return nil
+    }
+
+    /// The opening line, while the window shows the account's opening wait (`BannerFacts.opening`) and no Keychain wait
+    /// names a cause of its own.
+    private static func opening(of facts: BannerFacts) -> HealthBanner? {
+        facts.opening && sealingKey(of: facts) == nil ? .openingAccount : nil
+    }
+
+    /// Whether `session` is the account's opening wait: a session read of `interactionRequired` alone, which the
+    /// credential store answers for an account whose store this process has not opened yet (a new account between
+    /// sign-in and ownership) and the session for a token read racing a stage change; either way Fabric is opening the
+    /// account. The window holds it (`OpeningWaitHold`) before it passes `BannerFacts.opening`.
+    package static func waitsForOpening(_ session: SessionPresentation) -> Bool {
+        session == .credentialsUnavailable(.interactionRequired)
     }
 
     /// The identity banner.
@@ -134,8 +156,8 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         let storage = facts.problems.compactMap(storage(of:))
         let delivery = facts.problems.compactMap(delivery(of:))
         let others = [
-            session(of: facts.session), offline(facts.connectivity, now: facts.now), ownership(of: facts), sealingKey(of: facts), identity(of: facts.identity),
-            encryptionSetup(of: facts),
+            session(of: facts.session), offline(facts.connectivity, now: facts.now), ownership(of: facts), sealingKey(of: facts), opening(of: facts),
+            identity(of: facts.identity), encryptionSetup(of: facts),
         ]
         return storage + delivery + others.compactMap { $0 }
     }
@@ -171,7 +193,7 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         case .delivery(.sessionEnded), .delivery(.resourceLimited): .card
         case .delivery(.agentOutdated): .waiting
         case .delivery: .act
-        case .offline, .ownershipBlocked, .sealingKeyWaiting: .waiting
+        case .offline, .ownershipBlocked, .sealingKeyWaiting, .openingAccount: .waiting
         case .identityChanged: .card
         case .thisMacUnverified, .recoveryNotSetUp: .act
         }
@@ -194,6 +216,7 @@ nonisolated package enum HealthBanner: Sendable, Equatable {
         case .offline: 0
         case .ownershipBlocked: 3
         case .sealingKeyWaiting: 4
+        case .openingAccount: 5
         }
     }
 }
@@ -246,15 +269,21 @@ nonisolated package struct BannerFacts: Sendable, Equatable {
     package let identity: OwnIdentityState
     /// What the encryption reminders read; nil for a guest or before the security overview is read.
     package let encryption: EncryptionSetup?
+    /// Whether the window shows the account's opening wait: `HealthBanner.waitsForOpening` of the session, held a
+    /// second before it shows and a second once shown (`OpeningWaitHold`).
+    package let opening: Bool
     /// Now, on the clock `connectivity` was observed on.
     package let now: ContinuousClock.Instant
 
     /// Facts from their parts. `problems` defaults to the one problem `delivery` shows and `catchingUp` to its catch-up;
-    /// the window passes every problem and the catch-up the health board holds.
+    /// the window passes every problem and the catch-up the health board holds, and whether it shows the opening wait
+    /// (none unless it says so).
     package init(
         session: SessionPresentation, delivery: DeliveryHealth, connectivity: ConnectivityFact, identity: OwnIdentityState,
-        now: ContinuousClock.Instant, problems: [DeliveryProblem]? = nil, catchingUp: CatchUpProgress? = nil, encryption: EncryptionSetup? = nil
+        now: ContinuousClock.Instant, problems: [DeliveryProblem]? = nil, catchingUp: CatchUpProgress? = nil, encryption: EncryptionSetup? = nil,
+        opening: Bool = false
     ) {
+        self.opening = opening
         self.encryption = encryption
         self.session = session
         self.delivery = delivery

@@ -4,7 +4,7 @@ import Testing
 @testable import FabricTextLayout
 
 /// ES-B8's gating count (CR-W14-57): measuring a typical message is one Core Text typesetting, its formulas are set
-/// once each, and the thread's fonts are made once, so a later measurement on the same thread creates none. The
+/// once each, and the process's fonts are made once (`FontTable`), so a later measurement creates none. The
 /// microseconds the median takes stay a release-report figure (`layout.measure`, `layout.measure.maths`).
 struct LayoutWorkTests {
     /// A typical message at 600 pt, plain and with the two formulas of `layout.measure.maths`, measured twice in a row

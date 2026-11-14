@@ -120,6 +120,9 @@ package struct RuntimeEnvironment: Sendable {
     /// Where every owner reports its account's stream freshness (ES 1.8.3, CR-W13-164): the app's `FreshnessBoard`,
     /// which the window's lists and timelines read; nobody in the agent, the test host and tests of other parts.
     package let freshness: any FreshnessReporting
+    /// When the launch's sweep of ended processes' decrypted files starts: at once in every composition root; a test
+    /// holds it open to show that nothing of an account's ownership waits for it.
+    package let plaintextSweep: PlaintextSweepStart
 
     /// An environment from its parts; `registrations` and `migrations` stay `current` unless a test host or a suite
     /// bundle chooses otherwise, `activity` and `safetyPasses` do nothing unless the agent's root supplies them,
@@ -141,8 +144,9 @@ package struct RuntimeEnvironment: Sendable {
         creationRecoveries: any CreationRecoveryObserver = NoCreationRecoveryObserver(), syncJitter: SyncJitter = .random,
         machine: MachineStamping = .hostBootSession, process: ProcessIdentity = .current, salvageChunk: SalvageChunkSize = .standard,
         serverClocks: HomeserverClockBook = HomeserverClockBook(), grantPresence: any AgentGrantPresence = NoAgentGrants(),
-        freshness: any FreshnessReporting = NoFreshnessReporting()
+        freshness: any FreshnessReporting = NoFreshnessReporting(), plaintextSweep: PlaintextSweepStart = .atLaunch
     ) {
+        self.plaintextSweep = plaintextSweep
         self.serverClocks = serverClocks
         self.grantPresence = grantPresence
         self.freshness = freshness
@@ -194,6 +198,27 @@ package struct RuntimeEnvironment: Sendable {
         case .fromRegistry: registry
         case .through(let source): source
         }
+    }
+}
+
+/// When a process runtime's launch sweep of ended processes' decrypted files starts (`ProcessRuntime.run`), which runs
+/// beside the account loop, never in front of it.
+package struct PlaintextSweepStart: Sendable {
+    /// Notified when the sweep may start; nil: it starts at once.
+    private let release: WakeSignal?
+
+    /// The sweep starts as the process runtime runs: every composition root.
+    package static let atLaunch = PlaintextSweepStart(release: nil)
+
+    /// The sweep starts once `release` is notified: a test that holds it open, as a temporary folder of tens of thousands
+    /// of entries does on a person's Mac for seconds.
+    package static func after(_ release: WakeSignal) -> PlaintextSweepStart {
+        PlaintextSweepStart(release: release)
+    }
+
+    /// Returns once the sweep may start.
+    func wait() async {
+        await release?.wait(since: 0)
     }
 }
 

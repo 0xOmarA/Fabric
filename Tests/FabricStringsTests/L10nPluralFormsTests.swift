@@ -16,6 +16,7 @@ struct L10nPluralFormsTests {
     /// A new string with a count argument fails `everyCountStringHasFormsOrReadsTheSameForEveryCount` until it has its
     /// forms in `Localization/en.stringsdict` or is listed here.
     private static let readTheSameForEveryCount: Set<L10nKey> = [
+        .a11yMentionCountAtLeast,  // "2+ mentions": at least, never singular
         .a11yReaction,  // "👍 2": the reaction and its count
         .actionsMenuSeenBy,  // "Seen by 2"
         .actionsMenuSeenByMore,  // "and 2 more"
@@ -66,13 +67,14 @@ struct L10nPluralFormsTests {
             L10n.headerMemberCountWithRequests(count: 1, asked: 3, resolver: base),
             L10n.actionsLastReplyYearsAgo(count: 1, resolver: base),
             L10n.roomTitleNamesAndOthers(names: UserText("Ada"), others: 1, resolver: base),
+            L10n.a11yMentionCount(count: 1, resolver: base),
         ]
 
         // Assert
         #expect(
             rendered == [
                 "1 reply", "1 reply in thread", "1 person reacted with \(StringsFixtures.isolated(reaction))", "1 member",
-                "1 member, 3 asked to join", "1 year ago", "\(StringsFixtures.isolated("Ada")) and 1 other",
+                "1 member, 3 asked to join", "1 year ago", "\(StringsFixtures.isolated("Ada")) and 1 other", "1 mention",
             ])
     }
 

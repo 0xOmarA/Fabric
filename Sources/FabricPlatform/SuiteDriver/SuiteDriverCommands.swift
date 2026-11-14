@@ -15,6 +15,7 @@ internal import Foundation
 /// | `menu <pid> <item>[/<item>...]` | presses a menu bar item by its titles, after the answer |
 /// | `popup-items <pid> <query>` | the items of the menu the element carries (`MenuCapture`), one JSON line each: path, title, enabled, state, separator, submenu, hidden, alternate; validated by the app, never shown |
 /// | `popup-pick <pid> <query> <item>[/<item>...]` | performs that item of the menu the element opens, after the answer; refuses a disabled item |
+/// | `first-click <pid> <query> [x,y]` | in-app only: what a first click there meets, for a point in the element (its middle, or x,y from its top left): a summary line (the window, whether it is key, whether the app is active, the view the window's own hit test finds, whether that view takes a first click, so whether AppKit delivers a mouse-down to it in a window that is not key), then one line per view from it up through its superviews to the first row or control (class, whether it takes the first click, frame in the window) |
 /// | `onscreen <pid>` | how many of the app's windows show at the normal level |
 /// | `windows` | the app's own windows as JSON lines (owner pid and name, layer, bounds, titles); other processes' windows are the outside backend's |
 /// | `attention <pid> [attended\|idle]` | in-app only: switches the stand-in of a copy started with `FABRIC_SUITE_ATTENTION` to the value and prints what it does now (`SuiteAttention`); refuses (64) in a copy started without it |
@@ -86,6 +87,9 @@ package enum SuiteDriverCommands {
         case "popup-items", "popup-pick":
             guard let query = rest.first else { return usage(command) }
             return popup(command, query: query, arguments: Array(rest.dropFirst()), application: application)
+        case "first-click":
+            guard let query = rest.first else { return usage(command) }
+            return Outcome(answer: firstClick(query: query, arguments: Array(rest.dropFirst()), application: application), then: nil)
         case "onscreen":
             let count = windowList(of: application).filter { $0.isVisible && $0.level == .normal }.count
             return Outcome(answer: .done("\(count)\n"), then: nil)
@@ -118,7 +122,7 @@ package enum SuiteDriverCommands {
 
     /// The commands that read or act on the accessibility tree, the only ones that tell the application a client reads
     /// it: `attention` and `onscreen` read nothing of the tree.
-    nonisolated package static let treeCommands: Set<String> = ["tree", "find", "press", "action", "set", "focus", "select", "menu", "popup-items", "popup-pick"]
+    nonisolated package static let treeCommands: Set<String> = ["tree", "find", "press", "action", "set", "focus", "select", "menu", "popup-items", "popup-pick", "first-click"]
 
     /// The most main-queue turns the request that announces the client waits for SwiftUI's tree.
     static let treeTurns = 200
@@ -543,6 +547,76 @@ package enum SuiteDriverCommands {
             current = next
         }
         return later("menu", current, "AXPress")
+    }
+
+    // MARK: First clicks
+
+    /// The `first-click` command: what a click at a point of the element `query` matches meets in its window.
+    static func firstClick(query: String, arguments: [String], application: NSApplication) -> Answer {
+        guard let node = find(Query(query), in: application) else {
+            return noMatch(query, application)
+        }
+        guard let frame = node.element.frame, !frame.isEmpty else {
+            return .failed(3, "the element \(query) matches has no frame")
+        }
+        var offset = NSPoint(x: frame.width / 2, y: frame.height / 2)
+        if let given = arguments.first {
+            let numbers = arguments.count == 1 ? given.split(separator: ",").compactMap { Double($0) } : []
+            guard numbers.count == 2 else {
+                return .failed(64, "usage: axdrive first-click <pid> <query> [x,y]")
+            }
+            offset = NSPoint(x: numbers[0], y: numbers[1])
+        }
+        // Accessibility frames are in screen coordinates from the bottom left; the offset is from the element's top left.
+        let point = NSPoint(x: frame.minX + offset.x, y: frame.maxY - offset.y)
+        guard let window = windowList(of: application).first(where: { $0.isVisible && $0.frame.contains(point) }) else {
+            return .failed(2, "no window of the app holds the point \(Int(point.x)),\(Int(point.y))")
+        }
+        let lines = firstClick(at: window.convertPoint(fromScreen: point), in: window, appActive: application.isActive)
+        return .done(lines.map { json($0) + "\n" }.joined())
+    }
+
+    /// What a left click at `point` (window coordinates) in `window` meets, as AppKit decides it for a mouse-down in a
+    /// window that is not key: the window's own hit test (from the view that holds the content view, as `sendEvent:`
+    /// tests) finds a view, and only if that view takes the first click (`acceptsFirstMouse(for:)`) does it get the
+    /// mouse-down; otherwise the click only brings the window forward. The hit test starts at the content view, so a
+    /// point on the title bar meets nothing. The first line sums it up; the others are the view and its superviews up
+    /// to the first table row or control, or up to the content view.
+    package static func firstClick(at point: NSPoint, in window: NSWindow, appActive: Bool) -> [[String: Any]] {
+        guard let content = window.contentView else {
+            return [["window": window.windowNumber, "hit": NSNull()]]
+        }
+        let event = NSEvent.mouseEvent(with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0,
+                                       windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)
+        // `hitTest(_:)` takes a point in the view's superview's coordinates. The content view's own coordinates (flipped
+        // or not) are its subviews' superview coordinates, so each subview, front to back, is asked with the point in
+        // them; the content view itself takes a point inside it that none of them does.
+        let local = content.convert(point, from: nil)
+        let hit = content.subviews.reversed().lazy.compactMap { $0.hitTest(local) }.first
+            ?? (content.bounds.contains(local) ? content : nil)
+        // The views from the content view down to the hit, found from the top (a view's superview is unowned(unsafe)).
+        var path: [NSView] = []
+        var current: NSView? = hit.map { _ in content }
+        while let view = current {
+            path.append(view)
+            current = view === hit ? nil : view.subviews.first { $0 === hit || hit?.isDescendant(of: $0) == true }
+        }
+        var chain: [[String: Any]] = []
+        for view in path.reversed() {
+            let box = view.convert(view.bounds, to: nil)
+            chain.append(["class": String(describing: type(of: view)), "acceptsFirstMouse": view.acceptsFirstMouse(for: event),
+                          "frame": [box.minX, box.minY, box.width, box.height]])
+            if view is NSTableRowView || view is NSControl {
+                break
+            }
+        }
+        let takes = hit?.acceptsFirstMouse(for: event) ?? false
+        let summary: [String: Any] = [
+            "window": window.windowNumber, "key": window.isKeyWindow, "active": appActive, "point": [point.x, point.y],
+            "hit": hit.map { String(describing: type(of: $0)) } ?? NSNull(), "takesFirstClick": takes,
+            "delivered": window.isKeyWindow || takes,
+        ]
+        return [summary] + chain
     }
 
     // MARK: Windows

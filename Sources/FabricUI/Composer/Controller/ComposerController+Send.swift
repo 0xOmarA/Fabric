@@ -1,7 +1,8 @@
 internal import AppKit
 internal import FabricCore
-internal import FabricPresentation
-internal import FabricRichText
+package import FabricPresentation
+package import FabricRichText
+internal import FabricSync
 internal import os
 
 /// Sending, restoring and drafts (ES 1.8.6 rules 8 and 9, C54).
@@ -11,21 +12,45 @@ internal import os
 /// puts it back.
 extension ComposerController {
     /// Sends what the composer shows: the attachment chips go to the host, which sends each as a file in the composer's
-    /// placement (the thread, or the reply being written), and the text is cleared at once and handed to the model; a
-    /// send still being recorded keeps the text and the chips where they are. An attachment-only send ends a reply or a
-    /// thread started for one send, as a text send does.
+    /// placement (the thread, or the reply being written), and the text is cleared at once and handed to the model. An
+    /// attachment-only send ends a reply or a thread started for one send, as a text send does.
+    ///
+    /// A press while an earlier send is still being prepared or recorded is a send like any other: what the box holds
+    /// now (its text, its chips and the reply or thread it belongs to) is taken and the box clears at once, and that send
+    /// waits behind the one in progress and goes as soon as it is recorded, in the order pressed. Nothing typed after
+    /// the press joins it. A press while an input method is composing does nothing: Return commits the composition
+    /// first (`ComposerKeyRules`), and Send commits it before it calls this. An edit in place is saved once: a press
+    /// while its save is recorded does nothing more.
     package func send() {
-        guard case .editing = model.phase, !textView.hasMarkedText() else {
+        guard !textView.hasMarkedText() else {
+            return
+        }
+        guard model.room != nil else {
+            if startingConversation {
+                // The conversation is being started: this press waits for it, as a press waits for a send in progress.
+                queue(textView.document)
+            } else {
+                startConversation()
+            }
             return
         }
         let document = textView.document
         guard !endUnchangedEdit(document) else {
             return
         }
+        guard case .editing = model.phase, queuedSends.isEmpty else {
+            // An edit in place saves once; a second press while it is saved has nothing more to save.
+            if !isEditing {
+                queue(document)
+            }
+            return
+        }
+        lastSentMode = model.mode
         let attached = sendAttachments()
         guard !document.blocks.isEmpty else {
             if attached {
                 model.finishAttachmentSend()
+                onSent?()
             } else if isEditing {
                 // Slack asks whether to delete a message whose edit was emptied; the edit's owner asks.
                 emptiedEdit()
@@ -34,6 +59,38 @@ extension ComposerController {
         }
         clearForSend()
         submit(document) { model in await model.send(document) }
+    }
+
+    /// Takes what the box holds as a send that waits behind the one in progress, and clears the box as a send does.
+    private func queue(_ document: RichDocument) {
+        let attachments = takeAttachments()
+        guard !document.blocks.isEmpty || !attachments.isEmpty else {
+            return
+        }
+        let mode = model.mode == lastSentMode && model.mode != model.restingMode ? model.restingMode : model.mode
+        lastSentMode = mode
+        queuedSends.append(QueuedComposerSend(document: document, attachments: attachments, mode: mode))
+        if !document.blocks.isEmpty {
+            clearForSend()
+        }
+        stateChanged()
+    }
+
+    /// Sends the oldest waiting send, once the one before it was recorded: its chips go to the host in its placement,
+    /// its text to the model in its mode; one with chips alone goes on to the next.
+    private func sendNextQueued() {
+        guard case .editing = model.phase, !queuedSends.isEmpty else {
+            return
+        }
+        let next = queuedSends.removeFirst()
+        if !next.attachments.isEmpty {
+            host?.composer(self, sendAttachments: next.attachments, placement: next.mode.placement ?? model.restingMode.placement ?? .main)
+        }
+        guard !next.document.blocks.isEmpty else {
+            sendNextQueued()
+            return
+        }
+        submit(next.document) { model in await model.send(next.document, in: next.mode) }
     }
 
     /// Hands the attachment chips to the host with the composer's placement and removes them from the composer; whether
@@ -61,6 +118,9 @@ extension ComposerController {
     /// Puts the saved draft into an empty composer; a composer the user already typed into, or one with marked text,
     /// keeps what it has (draft restore is suspended during a composition, C103).
     package func restoreDraft() async {
+        guard let draftKey else {
+            return
+        }
         let read: DraftRead
         do {
             read = try await drafts.draft(for: draftKey)
@@ -84,7 +144,7 @@ extension ComposerController {
 
     /// Saves the composer's document as the draft (2 s after the last change).
     func saveDraft() async {
-        guard !textView.hasMarkedText() else {
+        guard let draftKey, !textView.hasMarkedText() else {
             return
         }
         let document = textView.document
@@ -124,17 +184,32 @@ extension ComposerController {
             guard let self else {
                 return
             }
-            if case .usedUp = Self.draftFate(after: outcome) {
+            let recorded = Self.draftFate(after: outcome) == .usedUp
+            if recorded {
                 await self.deleteDraft()
             }
-            self.handle(outcome, written: document)
+            // A send that was not recorded takes the sends waiting behind it back into the box with it, in order, so
+            // none is lost and none goes before it.
+            let waiting = recorded ? [] : self.queuedSends
+            if !recorded {
+                self.queuedSends = []
+            }
+            self.handle(outcome, written: document, waiting: waiting)
             self.stateChanged()
+            // The next waiting send starts before this one counts as settled, so a waiter for every send never wakes
+            // between the two.
+            if recorded {
+                self.sendNextQueued()
+            }
             self.sendSettled()
         }
     }
 
     /// Deletes the draft of a sent message.
     private func deleteDraft() async {
+        guard let draftKey else {
+            return
+        }
         do {
             try await drafts.delete(draftKey)
         } catch {
@@ -165,11 +240,20 @@ extension ComposerController {
         }
     }
 
-    /// What follows a send.
-    private func handle(_ outcome: ComposerOutcome, written: RichDocument) {
+    /// What follows a send; a send that was not recorded is put back with `waiting`, the sends pressed after it, behind
+    /// it in the box and their chips back in the chip band.
+    private func handle(_ outcome: ComposerOutcome, written: RichDocument, waiting: [QueuedComposerSend] = []) {
+        let behind = waiting.flatMap(\.document.blocks)
+        let restore: (RichDocument) -> Void = { [weak self] document in
+            self?.restore(RichDocument(blocks: document.blocks + behind))
+            let chips = waiting.flatMap(\.attachments)
+            if !chips.isEmpty {
+                self?.attach(chips)
+            }
+        }
         switch outcome {
         case .sent:
-            break
+            onSent?()
         case .restored(let document, let failure):
             restore(document)
             setNotice(.sendFailed(failure))
@@ -194,6 +278,80 @@ extension ComposerController {
             }
         case .busy:
             restore(written)
+        }
+    }
+
+    /// New Message's send before its conversation exists (DESIGN.md 3.17.1): the text as the conversation's first
+    /// message and the attachment chips go to the starter, which creates the conversation (or finds the one that came
+    /// to exist meanwhile) only now. Until it answers the composer is empty and a second send waits; when the
+    /// conversation could not be started, the text and the chips come back and the notice says why.
+    private func startConversation() {
+        guard let starter, !startingConversation else {
+            return
+        }
+        let document = textView.document
+        let message = model.firstMessage(of: document)
+        guard message != nil || !attachments.isEmpty else {
+            return
+        }
+        let chips = takeAttachments()
+        startingConversation = true
+        clearForSend()
+        sendsInFlight += 1
+        tasks.spawn { [weak self] in
+            let start = await starter.start(with: message, attachments: chips)
+            guard let self else {
+                return
+            }
+            self.startingConversation = false
+            switch start {
+            case .started:
+                self.onSent?()
+            case .notRecorded(let failure):
+                self.putBack(document, chips, waiting: self.takeWaitingSends())
+                self.setNotice(.sendFailed(failure))
+            case .notStarted(let sentence):
+                self.putBack(document, chips, waiting: self.takeWaitingSends())
+                self.setNotice(.conversationNotStarted(sentence))
+            }
+            self.stateChanged()
+            self.sendSettled()
+        }
+    }
+
+    /// Puts back what a conversation that could not be started took: the text, before anything typed since, and the
+    /// chips; then the sends pressed while it was being started, in order, each text after the one before.
+    private func putBack(_ document: RichDocument, _ chips: [ComposerAttachment], waiting: [QueuedComposerSend] = []) {
+        let text = RichDocument(blocks: document.blocks + waiting.flatMap(\.document.blocks))
+        let allChips = chips + waiting.flatMap(\.attachments)
+        if !text.blocks.isEmpty {
+            restore(text)
+        }
+        if !allChips.isEmpty {
+            attach(allChips)
+        }
+    }
+
+    /// The sends pressed while this composer's send or its conversation's start was in progress and not sent yet,
+    /// oldest first; the composer forgets them. New Message's window takes them once the conversation is started and
+    /// hands them to the conversation's own composer (`sendWaiting(_:)`).
+    package func takeWaitingSends() -> [QueuedComposerSend] {
+        let waiting = queuedSends
+        queuedSends = []
+        return waiting
+    }
+
+    /// Sends `sends`, oldest first, after anything this composer is sending or holds already, each in this composer's
+    /// resting mode (the conversation's own timeline): New Message's waiting sends, carried into the conversation it
+    /// started.
+    package func sendWaiting(_ sends: [QueuedComposerSend]) {
+        guard !sends.isEmpty else {
+            return
+        }
+        let idle = sendsInFlight == 0 && queuedSends.isEmpty
+        queuedSends += sends.map { QueuedComposerSend(document: $0.document, attachments: $0.attachments, mode: model.restingMode) }
+        if idle {
+            sendNextQueued()
         }
     }
 
@@ -223,8 +381,26 @@ extension ComposerController {
     }
 }
 
+/// A send pressed while an earlier one of the same composer was still being prepared or recorded, or while its
+/// conversation was being started: what the box held at the press, waiting its turn.
+package struct QueuedComposerSend: Equatable {
+    /// The text.
+    package let document: RichDocument
+    /// The attachment chips.
+    package let attachments: [ComposerAttachment]
+    /// The mode it was pressed in (the reply or thread it belongs to).
+    package let mode: ComposerMode
+
+    /// A waiting send from its parts.
+    package init(document: RichDocument, attachments: [ComposerAttachment], mode: ComposerMode) {
+        self.document = document
+        self.attachments = attachments
+        self.mode = mode
+    }
+}
+
 /// What becomes of a composer's saved draft after a send.
-nonisolated private enum DraftFate {
+nonisolated private enum DraftFate: Equatable {
     /// The text was sent or carried out as a command: the draft is deleted.
     case usedUp
     /// The text is back in the composer: the draft stays.

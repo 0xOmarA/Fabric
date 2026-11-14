@@ -11,7 +11,7 @@ import Testing
 
 /// What the conversation offers follows what the room allows (the owner's rule; acceptance defects B16-17 D5, B13 1 and
 /// 2, B23 3): no message box where the account may not post, and it comes back when the room lets it; a room another
-/// member replaced shows Go to New Room in the message box's place, which joins the new room and opens it, and the room
+/// member replaced shows Join New Room in the message box's place, which joins the new room and opens it, and the room
 /// list then shows the new room and not the old; Delete on another person's message where the account's power reaches
 /// the room's redaction level, and not below it.
 ///
@@ -48,7 +48,7 @@ struct RoomPostingCapabilityTests {
         }
     }
 
-    /// Bob upgrades the room over the API while Alice has it open: her window shows the replaced line with Go to New Room
+    /// Bob upgrades the room over the API while Alice has it open: her window shows the replaced line with Join New Room
     /// in place of the message box; pressing it joins her to the new room at tuwunel and shows it, and the room list
     /// lists the new room and no longer the old.
     @Test func replacedRoomOffersGoToNewRoomWhichJoinsAndOpensIt() async throws {
@@ -65,10 +65,10 @@ struct RoomPostingCapabilityTests {
 
             // Act
             let successor = try await Self.upgrade(room, by: bob)
-            try await app.settle("Go to New Room offered") { Self.offersGoToNewRoom(window) }
+            try await app.settle("Join New Room offered") { Self.offers(.joinNewRoom, in: window) }
             let line = Self.line(of: window)
             let bar = try #require(window.pane.standingBar)
-            await app.act { CapabilityApp.press(bar.goToNewRoomButton) }
+            await app.act { CapabilityApp.press(bar.joinNewRoomButton) }
             try await app.settle("the new room shown") { session.shownRoom?.rawValue == successor }
             try await app.settle("the list showing the new room and not the old") {
                 let listed = session.listModel.content.items.map(\.id.rawValue)
@@ -84,7 +84,7 @@ struct RoomPostingCapabilityTests {
     }
 
     /// Bob upgrades his invite-only room. tuwunel does not show a non-member the new room's summary, so the window cannot
-    /// tell that the new room needs an invitation and leaves the answer to the server: Go to New Room asks to join, and
+    /// tell that the new room needs an invitation and leaves the answer to the server: Join New Room asks to join, and
     /// the server's refusal is said in a message while the window stays on the old room.
     @Test func replacedInviteOnlyRoomSaysTheServersRefusal() async throws {
         try await CapabilityScenario.run { scenario in
@@ -99,9 +99,9 @@ struct RoomPostingCapabilityTests {
 
             // Act
             let successor = try await Self.upgrade(room, by: bob)
-            try await app.settle("Go to New Room offered") { Self.offersGoToNewRoom(window) }
+            try await app.settle("Join New Room offered") { Self.offers(.joinNewRoom, in: window) }
             let bar = try #require(window.pane.standingBar)
-            await app.act { CapabilityApp.press(bar.goToNewRoomButton) }
+            await app.act { CapabilityApp.press(bar.joinNewRoomButton) }
             try await app.settle("the refusal told") { !app.prompts.informations.isEmpty }
 
             // Assert
@@ -142,10 +142,15 @@ struct RoomPostingCapabilityTests {
 
     /// Whether the pane shows the standing bar with Go to New Room.
     static func offersGoToNewRoom(_ window: MainWindowController) -> Bool {
+        offers(.goToNewRoom, in: window)
+    }
+
+    /// Whether the pane shows the standing bar with `button`.
+    static func offers(_ button: StandingBarButton, in window: MainWindowController) -> Bool {
         guard case .bar(let content) = window.pane.standing else {
             return false
         }
-        return content.buttons.contains(.goToNewRoom)
+        return content.buttons.contains(button)
     }
 
     /// The standing bar's line, while the pane shows the bar.

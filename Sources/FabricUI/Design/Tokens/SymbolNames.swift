@@ -247,8 +247,6 @@ nonisolated package enum SymbolName: String, CaseIterable, Sendable {
     case qrcode = "qrcode"
     /// 2.8: Recovery key, QR.
     case qrcodeViewfinder = "qrcode.viewfinder"
-    /// 2.8: New Message row.
-    case personCropCircle = "person.crop.circle"
     /// 2.8: Retry.
     case arrowClockwise = "arrow.clockwise"
     /// 2.8: Offline.
