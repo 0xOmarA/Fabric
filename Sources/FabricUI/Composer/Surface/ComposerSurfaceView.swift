@@ -989,12 +989,19 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         view.insertText("/", replacementRange: NSRange(location: 0, length: 0))
     }
 
-    /// Send sends what Return would.
+    /// Send sends what Return would; while an input method is composing, it commits the composition first and sends the
+    /// committed text (Return there only commits).
     @objc private func sendClicked(_ sender: Any?) {
+        guard let composer else {
+            return
+        }
+        if composer.textView.hasMarkedText() {
+            composer.textView.commitComposition()
+        }
         guard sendability.sends else {
             return
         }
-        composer?.send()
+        composer.send()
     }
 
     /// The reply row's ✕.
