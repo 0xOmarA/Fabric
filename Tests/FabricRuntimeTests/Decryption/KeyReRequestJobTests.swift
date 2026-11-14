@@ -29,9 +29,10 @@ struct KeyReRequestJobTests {
         let own = unit.unit.own
         let identity = try UnitCrossSigning.create(for: own.user)
         let phone = try identity.deviceKeys(try DeviceId("PHONE"), secrets: try OlmAccountSecrets.generate(), crossSigned: true)
+        let mac = try identity.deviceKeys(own.device, secrets: try OlmAccountSecrets.generate(), crossSigned: true)
         try await unit.write { txn throws(StoreFailure) in
             let before = try KeyReRequests.askable(of: own, in: txn)
-            try identity.install([phone], in: &txn)
+            try identity.install([phone, mac], in: &txn)
             try KeyReRequests.followed(from: before, to: try KeyReRequests.askable(of: own, in: txn), in: &txn)
         }
         let job = KeyReRequestJob(device: own, creator: unit.creator, policy: .ownDevices)
@@ -76,16 +77,28 @@ struct KeyReRequestJobTests {
         #expect(marked.isEmpty, "the pass ended")
     }
 
-    /// On a long history the pass asks first for what the person is looking at, then newest to oldest: two at a time,
-    /// it opens the one session of the room the window shows (older than every other) and the newest of another room,
-    /// then the other two of that room, newest first.
-    @Test func thePassAsksForTheShownRoomFirstThenNewestToOldest() async throws {
+    /// The owner's first hour: a Mac that is not verified yet, with a trusted phone on the account, opens no request for
+    /// the history it cannot read (the phone answers only a verified device) and its messages say why, never that a key
+    /// is being asked for. Verifying the Mac starts the pass, which asks first for what the person is looking at, then
+    /// newest to oldest: two at a time, the one session of the room the window shows (older than every other) and the
+    /// newest of another room, then the other two of that room, newest first.
+    @Test func anUnverifiedMacAsksNothingAndItsVerificationAsksTheShownRoomFirstThenNewest() async throws {
         // Arrange
         let unit = try await DecryptionUnit.make()
+        let own = unit.unit.own
+        let identity = try UnitCrossSigning.create(for: own.user)
+        let phone = try identity.deviceKeys(try DeviceId("PHONE"), secrets: try OlmAccountSecrets.generate(), crossSigned: true)
+        let mac = try identity.deviceKeys(own.device, secrets: try OlmAccountSecrets.generate(), crossSigned: true)
+        try await unit.write { txn throws(StoreFailure) in
+            let before = try KeyReRequests.askable(of: own, in: txn)
+            try identity.install([phone], in: &txn)
+            try KeyReRequests.followed(from: before, to: try KeyReRequests.askable(of: own, in: txn), in: &txn)
+        }
         let bob = try UserId("@bob:fabric.test")
         let shown = try RoomId("!shown:fabric.test")
         let placed: [(room: RoomId, sentAt: Int64)] = [(unit.room, 1_000), (unit.room, 3_000), (unit.room, 2_000), (shown, 500)]
         var sessions: [FabricCore.MegolmSessionId] = []
+        var events: [EncryptedEventRef] = []
         for (index, event) in placed.enumerated() {
             let initial = try Megolm.newOutbound()
             var outbound = initial
@@ -101,14 +114,15 @@ struct KeyReRequestJobTests {
                 _ = try ingest.decryptRoomEvents(refs, room: room, prepared: .none, in: &txn)
             }
             sessions.append(try MegolmSessionIdText.of(initial))
+            events += refs
         }
-        let own = unit.unit.own
-        let identity = try UnitCrossSigning.create(for: own.user)
-        let phone = try identity.deviceKeys(try DeviceId("PHONE"), secrets: try OlmAccountSecrets.generate(), crossSigned: true)
-        try await unit.write { txn throws(StoreFailure) in
-            let before = try KeyReRequests.askable(of: own, in: txn)
-            try identity.install([phone], in: &txn)
-            try KeyReRequests.followed(from: before, to: try KeyReRequests.askable(of: own, in: txn), in: &txn)
+        let unverifiedRequests = try await unit.read { snapshot throws(StoreFailure) in try KeyRequestStore.all(in: snapshot).count }
+        var unverifiedReasons: [UndecryptableReason?] = []
+        for event in events {
+            unverifiedReasons.append(try await unit.reason(of: event))
+        }
+        let passBeforeVerifying = try await unit.read { snapshot throws(StoreFailure) in
+            try JobMarks.next(job: KeyReRequestJob.name, limit: 1, in: snapshot)
         }
         let job = KeyReRequestJob(device: own, creator: unit.creator, policy: .ownDevices, limits: KeyReRequestLimits(inFlight: 2))
         let now = TestInstant.now
@@ -121,6 +135,11 @@ struct KeyReRequestJobTests {
         let all = sessions
 
         // Act
+        try await unit.write { txn throws(StoreFailure) in
+            let before = try KeyReRequests.askable(of: own, in: txn)
+            try identity.install([phone, mac], in: &txn)
+            try KeyReRequests.followed(from: before, to: try KeyReRequests.askable(of: own, in: txn), in: &txn)
+        }
         var batches: [Set<Int>] = []
         for _ in 0..<2 {
             _ = try await unit.unit.bound.writer.write(.commandImport(TraceID.random()), context: context) { txn throws(StoreFailure) in
@@ -146,6 +165,9 @@ struct KeyReRequestJobTests {
         }
 
         // Assert
+        #expect(unverifiedRequests == 0, "the unverified Mac asks nothing")
+        #expect(unverifiedReasons == Array(repeating: .keyNotYetReceived, count: 4), "the rows say why, not that a key is asked for")
+        #expect(passBeforeVerifying.isEmpty, "a trusted phone alone starts no pass while the Mac is unverified")
         #expect(batches == [[3, 1], [2, 0]])
     }
 }

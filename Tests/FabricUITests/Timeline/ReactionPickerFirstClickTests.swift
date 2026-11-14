@@ -20,4 +20,33 @@ struct ReactionPickerFirstClickTests {
         // Assert
         #expect(taken == [true, true, true])
     }
+    /// After a search, each emoji's Accessibility frame is where the grid draws it, on the screen, so a press at the
+    /// frame's centre (VoiceOver's, the real-click driver's) lands on that emoji (row A16: frames read from the grid's
+    /// bottom put a real click on 👍 over the section title, and nothing was chosen).
+    @Test func eachEmojisFrameIsWhereTheGridDrawsItAfterASearch() throws {
+        // Arrange
+        let view = EmojiPickerView(frequentlyUsed: ["👍", "🎉"])
+        let window = NSWindow(
+            contentRect: NSRect(origin: CGPoint(x: 200, y: 300), size: view.fittingSize), styleMask: [.titled], backing: .buffered, defer: true)
+        window.contentView = view
+        view.frame = NSRect(origin: .zero, size: view.fittingSize)
+        view.layoutSubtreeIfNeeded()
+        let grid = view.grid
+
+        // Act
+        view.search("thumbs up")
+        view.layoutSubtreeIfNeeded()
+        let cells = (grid.accessibilityChildren() ?? []).compactMap { $0 as? EmojiCellElement }
+        let measured = cells.map { cell -> (frame: NSRect, drawn: NSRect, found: Bool) in
+            let frame = cell.accessibilityFrame()
+            let drawn = window.convertToScreen(grid.convert(cell.rect, to: nil))
+            let centre = grid.convert(window.convertPoint(fromScreen: NSPoint(x: frame.midX, y: frame.midY)), from: nil)
+            let found = grid.emoji(at: centre)?.name == cell.accessibilityLabel()
+            return (frame, drawn, found)
+        }
+
+        // Assert
+        #expect(!cells.isEmpty)
+        #expect(measured.allSatisfy { $0.frame == $0.drawn && $0.found }, "\(measured)")
+    }
 }

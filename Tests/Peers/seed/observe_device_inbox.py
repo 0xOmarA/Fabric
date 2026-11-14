@@ -47,7 +47,8 @@ def observe(arguments):
                     continue
                 content = message.get("content", {})
                 out.write(json.dumps({"t": seen, "user": user_id, "device": device_id, "type": message.get("type"),
-                                      "code": content.get("code"), "session": content.get("session_id")}) + "\n")
+                                      "code": content.get("code"), "session": content.get("session_id") or (content.get("body") or {}).get("session_id"),
+                                      "action": content.get("action"), "request": content.get("request_id")}) + "\n")
             out.flush()
             time.sleep(0.05)
 

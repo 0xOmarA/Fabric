@@ -1313,7 +1313,22 @@ struct SidebarListTests {
         let heldLabel = RoomListText.accessibilityLabel(of: held, locale: locale)
 
         // Assert
-        #expect(mutedLabel == "Design, \(L10n.a11yMentionCount(count: "2")), alerts hidden, not delivered")
+        #expect(mutedLabel == "Design, \(L10n.a11yMentionCount(count: 2)), alerts hidden, not delivered")
         #expect(heldLabel == "Climbing, removed")
+    }
+
+    /// VoiceOver reads one mention in the singular and a lower bound with its plus sign, never "1 mentions".
+    @Test func rowLabelsReadOneMentionInTheSingular() throws {
+        // Arrange
+        let locale = Locale(identifier: "en_US_POSIX")
+        let one = try Self.item("Design", badge: .highlight(.exact(1)))
+        let many = try Self.item("Design", badge: .highlight(.exact(3)))
+        let atLeast = try Self.item("Design", badge: .highlight(.atLeast(99)))
+
+        // Act
+        let labels = [one, many, atLeast].map { RoomListText.accessibilityLabel(of: $0, locale: locale) }
+
+        // Assert
+        #expect(labels == ["Design, 1 mention", "Design, 3 mentions", "Design, 99+ mentions"])
     }
 }
