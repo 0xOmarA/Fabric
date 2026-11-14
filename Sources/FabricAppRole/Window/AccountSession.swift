@@ -877,17 +877,22 @@ package final class AccountSession {
                     self.showAsk(popover, anchor)
                 },
                 goToNewRoom: { [weak self] in
-                    self?.goToSuccessor(of: room, inform: inform)
+                    self?.goToSuccessor(of: room, mayJoin: false, inform: inform)
+                },
+                joinNewRoom: { [weak self] in
+                    self?.goToSuccessor(of: room, mayJoin: true, inform: inform)
                 }))
     }
 
-    /// Go to New Room on the replaced `room`: the successor at once when the account is in it, otherwise joined through
-    /// the tombstone sender's server first, then shown (`RoomUpgradeNavigation.goToSuccessor`); a refused join is said.
-    private func goToSuccessor(of room: RoomId, inform: @escaping @MainActor (String) -> Void) {
+    /// Go to New Room or Join New Room on the replaced `room`: the successor at once when the account is in it;
+    /// otherwise, for Join New Room only, joined through the tombstone sender's server first, then shown
+    /// (`RoomUpgradeNavigation.goToSuccessor`); a refused join is said. Go to New Room on a successor the account is no
+    /// longer in sends nothing, and the bar reads the offer again, so it says Join where a press would join.
+    private func goToSuccessor(of room: RoomId, mayJoin: Bool, inform: @escaping @MainActor (String) -> Void) {
         let upgrades = surface.upgrades
         let access = capabilities.current.tokenAccess
         standingTasks.spawn { [weak self] in
-            let navigation = await upgrades.goToSuccessor(from: room, access: access)
+            let navigation = await upgrades.goToSuccessor(from: room, access: access, mayJoin: mayJoin)
             guard let self, self.shownRoom == room else {
                 return
             }
@@ -898,6 +903,10 @@ package final class AccountSession {
                 inform(GuestCopy.joinRefusal(refusal))
             case .notRecorded:
                 inform(RoomAdminCopy.failure(.storage))
+            case .wouldJoin:
+                if let model = self.standing, model.room == room {
+                    self.showReplacedBar(of: model)
+                }
             case .open, .joined, .stoppedWaiting, .noLink:
                 break
             }
@@ -943,8 +952,14 @@ package final class AccountSession {
             services.pane.showStanding(RoomStandingBar.content(of: standing))
             return
         }
-        // Go to New Room only where it can work (`RoomUpgradeNavigation.offer`, its one gate): the new room is joined, or
-        // the account may join it; otherwise the line says why, with no button.
+        showReplacedBar(of: model)
+    }
+
+    /// Shows the bar of the replaced room `model` follows, once its offer is read (`RoomUpgradeNavigation.offer`, its one
+    /// gate): Go to New Room where the account is in the new room, Join New Room where it may join it, and otherwise the
+    /// line saying why, with no button; no button while the offer is read.
+    private func showReplacedBar(of model: RoomStandingModel) {
+        let room = model.room
         services.pane.showStanding(RoomStandingBar.replacedContent(offering: nil))
         let upgrades = surface.upgrades
         let access = capabilities.current.tokenAccess

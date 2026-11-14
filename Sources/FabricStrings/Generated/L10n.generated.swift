@@ -1476,14 +1476,38 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Line in place of the message box in a conversation another member replaced with a new one.
     case standingReplacedLine
 
-    /// Button beside that line that joins the new conversation where needed and opens it.
+    /// Button beside that line that opens the new conversation, which the user is already in; it sends nothing.
     case standingGoToNewRoom
+
+    /// Button beside that line that joins the new conversation, which the user is not in yet, and opens it.
+    case standingJoinNewRoom
+
+    /// Tooltip and VoiceOver help of Join New Room: the join is seen by the people in the new conversation.
+    case standingJoinNewRoomHelp
 
     /// Line in a conversation's details when it replaced an earlier conversation (a room upgrade).
     case detailsContinuesEarlier
 
-    /// Action in a conversation's details that opens the earlier conversation it replaced, joining it if needed.
+    /// Action in a conversation's details that opens the earlier conversation it replaced, which the user is already in; it sends nothing.
     case detailsGoToEarlierConversation
+
+    /// Action in a conversation's details that joins the earlier conversation it replaced, which the user is not in, and opens it.
+    case detailsJoinEarlierConversation
+
+    /// Tooltip and VoiceOver help of Join Earlier Conversation: the join is seen by the people in the earlier conversation.
+    case detailsJoinEarlierConversationHelp
+
+    /// Line in a conversation's details, in place of Join Earlier Conversation, when the user is banned from the earlier conversation.
+    case detailsEarlierBanned
+
+    /// Line in a conversation's details, in place of Join Earlier Conversation, when the earlier conversation needs an invitation.
+    case detailsEarlierNeedsInvitation
+
+    /// Line in a conversation's details, in place of Join Earlier Conversation, when the user's server can't join the earlier conversation.
+    case detailsEarlierUnreachable
+
+    /// Line in a conversation's details, in place of Join Earlier Conversation, when the user is a guest and the earlier conversation doesn't allow guests.
+    case detailsEarlierGuestsNotAllowed
 
     /// Line in place of the message box in a replaced conversation whose new conversation needs an invitation.
     case standingReplacedInviteOnly
@@ -6306,6 +6330,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Go to New Room"),
             ])
+        case .standingJoinNewRoom:
+            L10nTemplate(segments: [
+                .literal("Join New Room"),
+            ])
+        case .standingJoinNewRoomHelp:
+            L10nTemplate(segments: [
+                .literal("Joins the new conversation. The people there will see you join."),
+            ])
         case .detailsContinuesEarlier:
             L10nTemplate(segments: [
                 .literal("This conversation continues an earlier one, which still holds the messages from before."),
@@ -6313,6 +6345,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .detailsGoToEarlierConversation:
             L10nTemplate(segments: [
                 .literal("Go to Earlier Conversation"),
+            ])
+        case .detailsJoinEarlierConversation:
+            L10nTemplate(segments: [
+                .literal("Join Earlier Conversation"),
+            ])
+        case .detailsJoinEarlierConversationHelp:
+            L10nTemplate(segments: [
+                .literal("Joins the earlier conversation. The people there will see you join."),
+            ])
+        case .detailsEarlierBanned:
+            L10nTemplate(segments: [
+                .literal("You were banned from the earlier conversation, so you can't join it."),
+            ])
+        case .detailsEarlierNeedsInvitation:
+            L10nTemplate(segments: [
+                .literal("You need an invitation to join the earlier conversation."),
+            ])
+        case .detailsEarlierUnreachable:
+            L10nTemplate(segments: [
+                .literal("Your server can't join the earlier conversation."),
+            ])
+        case .detailsEarlierGuestsNotAllowed:
+            L10nTemplate(segments: [
+                .literal("The earlier conversation doesn't allow guests."),
             ])
         case .standingReplacedInviteOnly:
             L10nTemplate(segments: [
@@ -14700,12 +14756,28 @@ package enum L10n {
         resolver.render(.standingReplacedLine, arguments: [])
     }
 
-    /// Button beside that line that joins the new conversation where needed and opens it.
+    /// Button beside that line that opens the new conversation, which the user is already in; it sends nothing.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func standingGoToNewRoom(resolver: L10nResolver = .main) -> String {
         resolver.render(.standingGoToNewRoom, arguments: [])
+    }
+
+    /// Button beside that line that joins the new conversation, which the user is not in yet, and opens it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func standingJoinNewRoom(resolver: L10nResolver = .main) -> String {
+        resolver.render(.standingJoinNewRoom, arguments: [])
+    }
+
+    /// Tooltip and VoiceOver help of Join New Room: the join is seen by the people in the new conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func standingJoinNewRoomHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.standingJoinNewRoomHelp, arguments: [])
     }
 
     /// Line in a conversation's details when it replaced an earlier conversation (a room upgrade).
@@ -14716,12 +14788,60 @@ package enum L10n {
         resolver.render(.detailsContinuesEarlier, arguments: [])
     }
 
-    /// Action in a conversation's details that opens the earlier conversation it replaced, joining it if needed.
+    /// Action in a conversation's details that opens the earlier conversation it replaced, which the user is already in; it sends nothing.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsGoToEarlierConversation(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsGoToEarlierConversation, arguments: [])
+    }
+
+    /// Action in a conversation's details that joins the earlier conversation it replaced, which the user is not in, and opens it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsJoinEarlierConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsJoinEarlierConversation, arguments: [])
+    }
+
+    /// Tooltip and VoiceOver help of Join Earlier Conversation: the join is seen by the people in the earlier conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsJoinEarlierConversationHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsJoinEarlierConversationHelp, arguments: [])
+    }
+
+    /// Line in a conversation's details, in place of Join Earlier Conversation, when the user is banned from the earlier conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsEarlierBanned(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsEarlierBanned, arguments: [])
+    }
+
+    /// Line in a conversation's details, in place of Join Earlier Conversation, when the earlier conversation needs an invitation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsEarlierNeedsInvitation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsEarlierNeedsInvitation, arguments: [])
+    }
+
+    /// Line in a conversation's details, in place of Join Earlier Conversation, when the user's server can't join the earlier conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsEarlierUnreachable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsEarlierUnreachable, arguments: [])
+    }
+
+    /// Line in a conversation's details, in place of Join Earlier Conversation, when the user is a guest and the earlier conversation doesn't allow guests.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsEarlierGuestsNotAllowed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsEarlierGuestsNotAllowed, arguments: [])
     }
 
     /// Line in place of the message box in a replaced conversation whose new conversation needs an invitation.
