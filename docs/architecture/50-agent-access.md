@@ -3269,7 +3269,9 @@ status.
   runs no class check and needs no step whatever the operation's class: while the operation still waits for a
   Fabric-side step (nothing submitted yet) it sets the `access_step` row to `withdrawn`, so the step sheet and notice
   show the withdrawn text and a later Allow submits nothing, and the report is `cancelled`; while the command is only
-  in the inbox it submits `work.withdrawCommand`; once imported it submits the kind's `CancelRule` value (sends:
+  in the inbox it submits `work.withdrawCommand` and follows the command until the owner imported one of the two (an
+  owner that imported the command first leaves the withdrawal nothing to remove, and the command is then cancelled as
+  an imported one); once imported it submits the kind's `CancelRule` value (sends:
   `sync.cancelOutgoing` while queued, waiting, or frozen with no byte of it written, as the transmission marker proves,
   backbone 4.4), or answers `not_cancellable`. A send that may already have been delivered answers
   `too_late_to_cancel` ("This message may already have been delivered, so it can no longer be cancelled. If it was
