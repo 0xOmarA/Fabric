@@ -12,11 +12,15 @@ import Testing
 /// Forwarded room keys and late keys (EI 1.16, 1.20, 1.22; C60; attack R2-PERFORMANCE-11) with vodozemac 0.10 as
 /// every other device: its `GroupSession` builds the sessions and room events, `export_at` the forwarded keys,
 /// and its Olm `Session` encrypts the to-device events (level L2).
+///
+/// This device is cross-signed by the same identity as the other own device in both tests: an own device answers only a
+/// verified device, so an unverified one opens no request and every forward would be one nobody asked for.
 @Suite(.serialized, .scratchDirectory) struct ForwardedKeyInteropTests {
     /// C60 (vodozemac driver as another user): a forward from another user is ignored even though Fabric asked
     /// for that session, and a forward from this account's cross-signed device for a session nobody asked for is
-    /// ignored too; only the forward that answers an outstanding request from an own cross-signed device is
-    /// stored, with provenance `forwarded(by:)` naming that device, and decrypts the waiting event.
+    /// ignored too: the waiting event still says its key is being asked for. Only the forward that answers an
+    /// outstanding request from an own cross-signed device is stored, with provenance `forwarded(by:)` naming that
+    /// device, and decrypts the waiting event.
     @Test func unsolicitedForwardedKeyIgnored() async throws {
         try await Vodozemac.with { oracle in
             // Arrange
@@ -25,7 +29,9 @@ import Testing
             let device = try await DecryptionDevice.create()
             let other = try await OwnOtherDevice.create(oracle, user: device.user, device: try DeviceId("OTHERDEVICE"))
             let identity = try CrossSigningIdentity.create(for: device.user)
-            try await identity.install([try other.deviceKeys(signedBy: identity.selfSigning)], in: device)
+            let mac = try await OwnOtherDevice.create(oracle, user: device.user, device: device.core.own.device)
+            try await identity.install(
+                [try other.deviceKeys(signedBy: identity.selfSigning), try mac.deviceKeys(signedBy: identity.selfSigning)], in: device)
             let groups = try await VodozemacGroup.create(oracle, count: 2)
             let requested = groups[0]
             let unrequested = groups[1]
@@ -52,8 +58,8 @@ import Testing
             #expect(ignored.decrypted == 2)
             #expect(ignored.forwardedKeys == 0)
             #expect(ignored.discarded == 2)
-            guard case .undecryptable(.keyNotYetReceived) = stateAfterIgnored else {
-                Issue.record("the waiting event changed after ignored forwards")
+            guard case .undecryptable(.askingOtherDevices(.keyNotYetReceived)) = stateAfterIgnored else {
+                Issue.record("the waiting event changed after ignored forwards: \(stateAfterIgnored)")
                 return
             }
             #expect(try await Self.isHeld(unrequested, in: device) == false)
@@ -84,7 +90,9 @@ import Testing
             let device = try await DecryptionDevice.create()
             let other = try await OwnOtherDevice.create(oracle, user: device.user, device: try DeviceId("OTHERDEVICE"))
             let identity = try CrossSigningIdentity.create(for: device.user)
-            try await identity.install([try other.deviceKeys(signedBy: identity.selfSigning)], in: device)
+            let mac = try await OwnOtherDevice.create(oracle, user: device.user, device: device.core.own.device)
+            try await identity.install(
+                [try other.deviceKeys(signedBy: identity.selfSigning), try mac.deviceKeys(signedBy: identity.selfSigning)], in: device)
             let groups = try await VodozemacGroup.create(oracle, count: 400)
             let plans = try groups.enumerated().map { index, group in
                 MegolmEvents.Plan(group: group, id: try EventId("$e\(index):fabric.test"), sender: bob, payload: MegolmEvents.text("m\(index)", room: room))
