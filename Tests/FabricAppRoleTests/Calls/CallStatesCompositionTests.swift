@@ -198,6 +198,13 @@ struct CallStatesCompositionTests {
         let open = try await OpenWindow.launch(rooms: 2, systemEvents: ScriptedSystemEvents()) { scene, _ in
             scene.transport.answer(.get, RoomLinksCompositionTests.syncPath, status: 200, body: sync("s1", member("leave", at: 1_700_000_500_000)))
         }
+        let account = open.account.key
+        await open.scene.settle(untilAsync: {
+            let alice = try? await open.scene.read(account) { snapshot throws(StoreFailure) in
+                try RoomFacts(account: AppScene.me).members(of: room, in: snapshot).members.first { $0.user == AppScene.alice }?.membership
+            }
+            return alice != nil && alice != .join
+        })
         open.session.open(room, origin: .keyboard)
         await open.scene.settle { open.window.conversation != .none && open.session.callPeer != .unknown }
         let alone = (peer: open.session.callPeer, button: open.window.header.content?.call)
