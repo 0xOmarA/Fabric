@@ -2,6 +2,7 @@ import AppKit
 import FabricAPI
 import FabricCore
 import FabricProtocol
+import FabricStrings
 import FabricTestScratchTesting
 import FabricTestTime
 import FabricVoIP
@@ -179,6 +180,23 @@ struct FirstClickNeverSendsTests {
         // Assert
         #expect(refusing.filter { !$0.refuses }.isEmpty, "\(refusing)")
         #expect(taking.filter { !$0.takes }.isEmpty, "\(taking)")
+    }
+
+    @Test func theLocationSheetsSendLocationDoesNotTakeTheFirstClickAndItsCancelDoes() throws {
+        // Arrange
+        let question = PromptQuestion(title: L10n.locationConfirmTitle(), detail: "", confirm: L10n.locationSend(), cancel: FormsCopy.cancel)
+        let sheet = PromptSheet(question: question, fields: [(L10n.locationDescription(), FormTextBox(placeholder: ""))])
+        let window = Self.window(sheet, CGSize(width: 440, height: 260))
+        let send = try #require(sheet.confirmButton)
+        let cancel = try #require(Self.views(of: FormButton.self, in: sheet.view).first { $0.title == FormsCopy.cancel })
+
+        // Act
+        let answers = (send: Self.answer("Send Location", send), cancel: Self.answer("Cancel", cancel))
+        window.close()
+
+        // Assert
+        #expect(answers.send.refuses, "\(answers.send)")
+        #expect(answers.cancel.takes, "\(answers.cancel)")
     }
 
     @Test func theIncomingCallsJoinAndNotNowTakeTheFirstClick() throws {

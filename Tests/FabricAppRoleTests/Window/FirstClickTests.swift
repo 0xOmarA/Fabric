@@ -220,6 +220,54 @@ struct FirstClickTests {
         #expect(join.hitIsTheControl && !join.takesFirstClick, "\(join)")
         #expect(closeAnswer.holds, "\(closeAnswer)")
     }
+
+    @Test func sendInTheMessageBoxAndTheThreadsReplyBoxDoesNotTakeTheFirstClickAndTheirOtherButtonsDo() async throws {
+        // Arrange
+        let open = try await ThreadCardCompositionTests.launch()
+        try await ThreadCardCompositionTests.openFromRepliesBar(open)
+        let window = try #require(open.window.window)
+        window.layoutIfNeeded()
+        let sends = Self.views(of: ComposerSendButton.self, in: window.contentView).filter { !$0.isHiddenOrHasHiddenAncestor }
+        let others = Self.views(of: ComposerSymbolButton.self, in: window.contentView).filter { !$0.isHiddenOrHasHiddenAncestor && $0.bounds.width > 0 }
+
+        // Act
+        let sendAnswers = sends.enumerated().map { Self.answer("Send \($0.offset)", $0.element) }
+        let otherAnswers = others.enumerated().map { Self.answer("composer button \($0.offset) (\($0.element.toolTip ?? ""))", $0.element) }
+        await open.close()
+
+        // Assert
+        #expect(sendAnswers.count == 2 && sendAnswers.filter { !($0.hitIsTheControl && !$0.takesFirstClick) }.isEmpty, "\(sendAnswers)")
+        #expect(otherAnswers.count >= 2 && otherAnswers.filter { !$0.holds }.isEmpty, "\(otherAnswers)")
+    }
+
+    @Test func theInvitationBarsButtonsDoNotTakeTheFirstClickButGoToNewRoomDoes() throws {
+        // Arrange
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 868, height: 64), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let bar = RoomStandingBar(actions: RoomStandingActions(accept: { _ in }, decline: {}))
+        window.contentView = bar
+        let place = { (buttons: Set<StandingBarButton>) in
+            bar.show(StandingBarContent(line: AppCopy.invitedLine, buttons: buttons))
+            bar.frame = CGRect(x: 0, y: 0, width: 868, height: bar.barHeight(forWidth: 868))
+            bar.layoutSubtreeIfNeeded()
+        }
+
+        // Act
+        place([.accept, .decline])
+        let invitation = [Self.answer("Accept", bar.acceptButton), Self.answer("Decline", bar.declineButton)]
+        place([.askAgain])
+        let askAgain = Self.answer("Ask Again", bar.askAgainButton)
+        place([.joinNewRoom])
+        let joinNew = Self.answer("Join New Room", bar.joinNewRoomButton)
+        place([.goToNewRoom])
+        let goTo = Self.answer("Go To New Room", bar.goToNewRoomButton)
+        window.close()
+
+        // Assert
+        let refusing = invitation + [askAgain, joinNew]
+        #expect(refusing.filter { !($0.hitIsTheControl && !$0.takesFirstClick) }.isEmpty, "\(refusing)")
+        #expect(goTo.holds, "\(goTo)")
+    }
 }
 
 extension WindowHit {

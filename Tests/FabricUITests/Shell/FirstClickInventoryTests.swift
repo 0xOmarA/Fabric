@@ -48,10 +48,9 @@ struct FirstClickInventoryTests {
         "BandSearchField": "the toolbar's search field",
         "CallControlButton": "a call window's control, in a call the person is already in",
         "CallFlatButton": "the exception: the incoming call's Join and Not Now",
-        "ComposerBarButton": "the composer's formatting and attachment buttons",
+        "ComposerBarButton": "decides: the invitation bar's Accept, Decline, Ask Again and Join New Room refuse, Go To New Room takes it",
         "ComposerBoxContentView": "the message box: the click puts the caret in it",
         "ComposerPlaceholderLabel": "the message box's placeholder, inside the box",
-        "ComposerSendButton": "Send: refuses once the composer's change is in (branch send-while-sending)",
         "ComposerSymbolButton": "the composer's emoji, mention and formatting toggles",
         "ComposerTextView": "the message box's text: the click puts the caret in it",
         "ContentButton": "a notice's or state's action, as its notice offers it",
@@ -65,6 +64,7 @@ struct FirstClickInventoryTests {
         "EmojiGridView": "the emoji picker's grid",
         "EmojiPickerView": "the emoji picker",
         "FirstClickTextField": "the emoji picker's search field",
+        "FilesCollectionView": "the Files tab's grid, selecting a file",
         "FormButton": "decides: Join, Join All, Ask to Join and Send Request refuse, the rest take it",
         "FormToggle": "a form's switch",
         "GalleryCollectionView": "the media gallery's grid",
@@ -207,7 +207,7 @@ struct FirstClickInventoryTests {
         // Assert
         #expect(answers.count > 150, "the scan found \(answers.count) view types")
         #expect(answers["KeyStopButton"] == .takes && answers["ReactionPill"] == .refuses && answers["FormButton"] == .decides)
-        #expect(answers["SpaceRowButton"] == .decides && answers["CallFlatButton"] == .takes && answers["RoomListRowView"] == .takes)
+        #expect(answers["ComposerSendButton"] == .refuses && answers["SpaceRowButton"] == .decides && answers["CallFlatButton"] == .takes && answers["RoomListRowView"] == .takes)
         #expect(unlisted.isEmpty, "view types that take the first click and are not on the list: \(unlisted)")
     }
 }

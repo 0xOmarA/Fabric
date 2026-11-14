@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricStrings
 
 // The controls that act on the first click from another app (the lead's decision 4 of 2026-11-13, batch B24): while
 // Fabric's window is not the active one, AppKit spends a click on bringing the window forward unless the view the
@@ -16,8 +17,9 @@ package import AppKit
 //
 // The other way round (the lead's decision of 2026-11-13 21:44): a first click never does something other people see
 // at once. The controls that do so answer false, so that click only brings the window forward: Call on a profile (the
-// details panel's and the details sheet's), Approve and Decline on a request to join, and Join, Join All, Ask to Join
-// and Send Request in the forms. The one exception is the incoming call's Join and Not Now (`CallFlatButton`), which
+// details panel's and the details sheet's), Approve and Decline on a request to join, Join, Join All, Ask to Join and
+// Send Request in the forms, Send Location, Send in the message box and the thread's reply box, and an invitation's
+// Accept and Decline, Ask Again and Join New Room in the bar in the composer's place. The one exception is the incoming call's Join and Not Now (`CallFlatButton`), which
 // act on the first click, as AppKit's buttons do. `FirstClickInventoryTests` lists every view type that may take the
 // first click, so a new one is a decision, not an accident.
 
@@ -73,14 +75,33 @@ extension DetailsPillButton {
 }
 
 extension FormButton {
-    /// The titles of the form buttons that join a room or ask to (the room preview's and the join sheet's footer button,
-    /// the space browser's Join All and its rows', the directory's rows', the request popover's Send Request).
-    package static let refusingFirstClick: Set<String> = [FormsCopy.join, FormsCopy.joinAll, FormsCopy.askToJoin, FormsCopy.sendRequest]
+    /// The titles of the form buttons that join a room, ask to, or send (the room preview's and the join sheet's footer
+    /// button, the space browser's Join All and its rows', the directory's rows', the request popover's Send Request, the
+    /// Location sheet's Send Location).
+    package static let refusingFirstClick: Set<String> = [
+        FormsCopy.join, FormsCopy.joinAll, FormsCopy.askToJoin, FormsCopy.sendRequest, L10n.locationSend(),
+    ]
 
-    /// A button that joins a room or asks to does not act on the first click; Ask to Join where it only opens the
-    /// request's popover refuses it too, as the same word never acts on a first click in one place and not in another.
+    /// A button that joins a room, asks to or sends does not act on the first click; Ask to Join where it only opens
+    /// the request's popover refuses it too, so the same word never acts on a first click in one place and not in another.
     override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         !Self.refusingFirstClick.contains(title)
+    }
+}
+
+extension ComposerSendButton {
+    /// Send (the message box's and the thread's reply box's) sends what the box holds: its first click only brings the
+    /// window forward.
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        false
+    }
+}
+
+extension ComposerBarButton {
+    /// The bar in the composer's place: Accept and Decline of an invitation, Ask Again and Join New Room are seen by
+    /// others, so their first click only brings the window forward; Go To New Room only opens the room and takes it.
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        title == L10n.standingGoToNewRoom()
     }
 }
 
