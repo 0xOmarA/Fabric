@@ -309,8 +309,9 @@ package final class SearchBesideCloseView: NSView {
     package static let side: CGFloat = 28
     /// The gap between the actions capsule and the circle.
     package static let gap: CGFloat = 8
-    /// The button.
-    package let button = SearchBesideCloseButton()
+    /// The button: a window button (`KeyStopButton`), so it shows the pointing hand, and, as AppKit's buttons do, it acts
+    /// on the first click into a window that is not the active one (a header button, the lead's list of 2026-11-13).
+    package let button = KeyStopButton()
     /// What the button does.
     package var onClose: () -> Void = {}
 
@@ -351,15 +352,5 @@ package final class SearchBesideCloseView: NSView {
     /// The button closes the card.
     @objc private func closeClicked(_ sender: Any?) {
         onClose()
-    }
-}
-
-/// The close circle's button: a window button (`KeyStopButton`), so it shows the pointing hand, that acts on the first
-/// click into a window that is not the active one, as the conversation header's buttons do (the lead's list of
-/// 2026-11-13).
-package final class SearchBesideCloseButton: KeyStopButton {
-    /// The first click on an inactive window closes the card.
-    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        true
     }
 }
