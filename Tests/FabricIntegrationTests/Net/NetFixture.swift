@@ -34,15 +34,15 @@ struct NetFixture: Sendable {
     /// coordinator applied each.
     private let network: NetworkFeed
 
-    /// Runs `body` against a server of `configuration`, a proxy listener showing the server to Fabric as `face` and a
+    /// Runs `body` against a server of `configuration` (tuwunel unless `homeserver` says otherwise), a proxy listener showing the server to Fabric as `face` and a
     /// fresh coordinator, and tears everything down afterwards; the body is one scenario, so every account store opened inside it is audited when it ends
     /// (BB-A9, `ScenarioAudit`).
     static func with<Result: Sendable>(
         configuration: ServerConfiguration = .standard, proxyClock: ProxyClock = .real, face: ServerFace = .asIs,
-        spill: SpillLocation = .memoryOnly, body: @Sendable (NetFixture) async throws -> Result
+        spill: SpillLocation = .memoryOnly, homeserver: HomeserverKind = .tuwunel, body: @Sendable (NetFixture) async throws -> Result
     ) async throws -> Result {
         try await ScenarioAudit.scope {
-            try await ScenarioServer.with(configuration, proxyClock: proxyClock, face: face) { server, proxy in
+            try await ScenarioServer.with(configuration, proxyClock: proxyClock, face: face, homeserver: homeserver) { server, proxy in
                 try await run(
                     server: server, proxy: proxy, face: face, alice: try await server.registerUser(prefix: "alice"), spill: spill, body: body)
             }
