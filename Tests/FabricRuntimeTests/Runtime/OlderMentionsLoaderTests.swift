@@ -197,7 +197,7 @@ private final class NotificationsServer: RequestSender {
 
     /// Answers `/notifications` with the next page.
     func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
-        guard E.operation == .getNotifications, let page = pages.withLock({ pages -> JSONValue? in pages.isEmpty ? nil : pages.removeFirst() }) else {
+        guard E.operation == .getNotifications, let page = pages.withLock({ pages -> JSONValue? in pages.isEmpty ? Optional<JSONValue>.none : .some(pages.removeFirst()) }) else {
             throw .rejected(.unrecognized, status: 404)
         }
         asked.withLock { $0.append(endpoint.query.map { "\($0.name)=\($0.value)" }.sorted()) }

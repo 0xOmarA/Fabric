@@ -85,18 +85,20 @@ enum ServerHighlightWrite: StoreStatement {
     /// Room and event.
     typealias Bindings = Parameters<RoomNid, EventNid>
 
-    /// The SQL; the ID, time and thread are the stored event's (`event`, `event_ref` and `event_thread` by primary key),
-    /// as the ledger's own records copy them.
+    /// The SQL; the ID and time are the stored event's (`event` and `event_ref` by primary key), as the ledger's own records
+    /// copy them, and its thread is the root its own `m.thread` relation names (`event_relation` by primary key): a reply
+    /// whose root the store lacks is still a thread reply, which `event_thread` holds as waiting until the root arrives.
     var sql: StaticString {
         """
         INSERT INTO notify_history (room_nid, event_id, thread_kind, thread_root_id, kind, origin_ts)
-        SELECT ?1, r.event_id, CASE WHEN t.thread = 2 THEN 2 ELSE 1 END,
-          CASE WHEN t.thread = 2 THEN (SELECT o.event_id FROM event_ref AS o WHERE o.event_nid = t.root_nid) END, 1, e.origin_ts
-        FROM event AS e JOIN event_ref AS r ON r.event_nid = e.event_nid LEFT JOIN event_thread AS t ON t.event_nid = e.event_nid
+        SELECT ?1, r.event_id, CASE WHEN o.event_id IS NULL THEN 1 ELSE 2 END, o.event_id, 1, e.origin_ts
+        FROM event AS e JOIN event_ref AS r ON r.event_nid = e.event_nid
+        LEFT JOIN event_relation AS t ON t.relating_nid = e.event_nid AND t.rel_type = 3
+        LEFT JOIN event_ref AS o ON o.event_nid = t.target_nid
         WHERE e.event_nid = ?2
         ON CONFLICT (event_id) DO NOTHING
         """
     }
-    /// `notify`, reading DC's `event`, `event_ref` and `event_thread`.
+    /// `notify`, reading DC's `event`, `event_ref` and `event_relation`.
     var module: SchemaModuleID { .notify }
 }
