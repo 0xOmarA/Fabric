@@ -45,13 +45,10 @@ extension MainWindowController {
             }
             return false
         case .editLastMessage:
-            guard case .joined = conversation, let composer = pane.composer else {
+            guard case .joined = conversation else {
                 return false
             }
-            if case .message = pane.composerLastOwnMessage(composer) {
-                return true
-            }
-            return false
+            return lastOwnMessageToEdit() != nil
         case .goToFavourite(let place):
             return favouriteRows.count >= place.rawValue
         case .firstAfterFavourites:
@@ -85,15 +82,15 @@ extension MainWindowController {
         case .markAsRead:
             toggleRead(in: session)
         case .editLastMessage:
-            guard let composer = pane.composer else {
-                Log.ui.notice("Edit Last Message opened nothing: the pane has no composer")
+            guard let (message, inThread) = lastOwnMessageToEdit() else {
+                Log.ui.notice("Edit Last Message opened nothing: no own message shown can be edited")
                 return
             }
-            guard case .message(let message) = pane.composerLastOwnMessage(composer) else {
-                Log.ui.notice("Edit Last Message opened nothing: no own message of this conversation can be edited")
-                return
+            if inThread {
+                threadCard.editInPlace(message)
+            } else {
+                pane.editInPlace(message)
             }
-            pane.editInPlace(message)
         case .copyConversationLink:
             copyConversationLink(in: session)
         case .goToFavourite(let place):
