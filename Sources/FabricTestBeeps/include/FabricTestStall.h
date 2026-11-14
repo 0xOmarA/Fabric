@@ -70,6 +70,18 @@ double fabric_test_machine_load(void);
 /// The machine's logical processors (`hw.logicalcpu`), or 0 when it cannot be read.
 int fabric_test_machine_processors(void);
 
+/// The machine's runnable threads (running or ready to run) by scheduler priority, read from every process this user
+/// may read (`proc_pidinfo`, which attaches to nothing): `bands` counts priorities 0 to 4 (the background tier), 5 to
+/// 19, 20 to 30, 31 to 36 and 37 up; `read` processes were read of the `processes` that exist.
+typedef struct {
+    int bands[5];
+    int read;
+    int processes;
+} FabricRunnableThreads;
+
+/// The machine's runnable threads by scheduler priority now (`FabricRunnableThreads`).
+FabricRunnableThreads fabric_test_machine_runnable_threads(void);
+
 /// 1 once the process's font warm-up finished, 0 before.
 int fabric_test_fonts_warmed(void);
 

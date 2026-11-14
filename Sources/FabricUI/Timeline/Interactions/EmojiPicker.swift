@@ -577,17 +577,34 @@ package nonisolated final class EmojiCellElement: NSAccessibilityElement {
     private weak var grid: EmojiGridView?
     /// The emoji.
     private let key: String
+    /// Where the grid draws the emoji, in the grid's own coordinates (flipped: from its top).
+    package let rect: NSRect
 
-    /// The element of `key` named `label`, framed at `frame` in `grid`.
+    /// The element of `key` named `label`, drawn at `frame` in `grid`.
     init(grid: EmojiGridView, key: String, label: String, frame: NSRect) {
         self.grid = grid
         self.key = key
+        rect = frame
         super.init()
         setAccessibilityElement(true)
         setAccessibilityRole(.button)
         setAccessibilityLabel(label)
-        setAccessibilityFrameInParentSpace(frame)
         setAccessibilityParent(grid)
+    }
+
+    /// The emoji's frame on the screen, where the grid draws it now: converted by the grid itself, which is flipped and
+    /// scrolls. A frame handed over in the parent's space was read from the grid's bottom, so after a search a client's
+    /// press and VoiceOver's outline landed on the section title above the emoji (row A16: a real click on 👍 chose
+    /// nothing).
+    override package func accessibilityFrame() -> NSRect {
+        let grid = grid
+        let rect = rect
+        return MainActor.assumeIsolated {
+            guard let grid, let window = FormKit.window(of: grid) else {
+                return .zero
+            }
+            return window.convertToScreen(grid.convert(rect, to: nil))
+        }
     }
 
     /// Enabled: an element of the app's own (no view) answers false by default, which VoiceOver reads as "dimmed"

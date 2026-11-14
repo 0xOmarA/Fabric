@@ -36,6 +36,7 @@ struct DecryptionUnit {
         let unit = try await CoreUnitStore.make()
         var kinds = unit.kinds
         try kinds.register(RequestKeyKind(device: unit.own, sender: UnreachableServer(), custody: OpenCustody()))
+        try kinds.register(CancelKeyRequestKind(device: unit.own, sender: UnreachableServer(), custody: OpenCustody()))
         let creator = IntentCreator(kinds: kinds)
         let events = UnitStoredEvents()
         let own = unit.own
