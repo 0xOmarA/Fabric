@@ -89,8 +89,10 @@ struct StoredEvent: Sendable, Equatable, SQLRowDecodable {
     let raw: [UInt8]
     /// How it first reached the store.
     let firstArrival: Int64
+    /// `origin_server_ts`.
+    let originTimestamp: ServerInstant
 
-    /// Decodes `event_nid, room_nid, sender_nid, type, state_key, redaction, raw, first_arrival`.
+    /// Decodes `event_nid, room_nid, sender_nid, type, state_key, redaction, raw, first_arrival, origin_ts`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         nid = try row.eventNid(0)
         room = try row.roomNid(1)
@@ -100,6 +102,7 @@ struct StoredEvent: Sendable, Equatable, SQLRowDecodable {
         redaction = try row.code(RedactionState.self, 5)
         raw = try row.blob(6)
         firstArrival = try row.int64(7)
+        originTimestamp = ServerInstant(milliseconds: try row.int64(8))
     }
 
     /// The parsed envelope, `nil` when the stored bytes do not parse (a malformed event is never evaluated).
@@ -120,7 +123,7 @@ enum StoredEventQuery: StoreQuery {
 
     /// The SQL.
     var sql: StaticString {
-        "SELECT event_nid, room_nid, sender_nid, type, state_key, redaction, raw, first_arrival FROM event WHERE event_nid = ?1"
+        "SELECT event_nid, room_nid, sender_nid, type, state_key, redaction, raw, first_arrival, origin_ts FROM event WHERE event_nid = ?1"
     }
     /// `notify`, reading DC's table.
     var module: SchemaModuleID { .notify }

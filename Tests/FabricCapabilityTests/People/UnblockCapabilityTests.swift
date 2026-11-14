@@ -1,6 +1,7 @@
 import FabricAppRole
 import FabricCore
 import FabricJSON
+import FabricNotify
 import FabricPresentation
 import FabricSync
 import FabricTestHarness
@@ -21,6 +22,10 @@ struct UnblockCapabilityTests {
     /// Block and Unblock from the app while Alice reads Lunch: after the unblock Plans shows every message the server
     /// serves Alice, in the server's order, Bob's edit, Carol's reaction and the thread replies on both sides included,
     /// and the refetch posted no notification, not even for Bob's mention of Alice newer than what she read in Plans, which notifies when it arrives live.
+    ///
+    /// Open: one run on Synapse, among other capability suites, delivered four notifications after the unblock with the
+    /// unignore boundary in place (2026-11-13), and eight runs since did not; the failure message names each delivered
+    /// notification's sender and text, so the next one says whose messages they were.
     @Test(arguments: HomeserverKind.allCases) func unblockShowsWhatTheyWroteWhileBlockedInPlace(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
@@ -38,13 +43,14 @@ struct UnblockCapabilityTests {
             // Act
             try await world.unblock(in: app, from: .fromTheApp)
             try await app.settle("the refetch at rest") { true }
-            let notifiedAfter = try app.deliveredNotifications().count
+            let delivered = try app.deliveredNotifications()
+            let notifiedAfter = delivered.count
             try await app.open(world.plans)
             try await app.settle("Bob's messages from the block shown") { app.shownIDs().contains(unread) }
 
             // Assert
             #expect(written.withheld)
-            #expect(notifiedAfter == notified)
+            #expect(notifiedAfter == notified, "delivered after the unblock: \(delivered.map { "\($0.content.subtitle ?? "") | \($0.content.body)" })")
             try await world.expectWhole(in: app, written: written)
         }
     }
