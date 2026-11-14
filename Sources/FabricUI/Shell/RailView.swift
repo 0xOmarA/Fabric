@@ -599,7 +599,7 @@ package final class RailView: NSView {
     }
     /// The registration with the attached display options.
     private var optionsRegistration: DisplayOptionsRegistration?
-    /// The space region whose tiles follow the rail's contrast, while the space column hosts its view.
+    /// The space region whose tiles follow the rail's contrast, while the rail hosts its view.
     private weak var spaceTiles: SpacesRailViewController?
 
     /// An empty rail.
@@ -711,7 +711,7 @@ package final class RailView: NSView {
         profileTile.show(presence: mark)
     }
 
-    /// Hosts `spaces`' region, the session's space tiles, in the space column, its tiles at the rail's contrast now and
+    /// Hosts `spaces`' region, the session's space tiles, in the rail under the tabs, its tiles at the rail's contrast now and
     /// at every change of the window's options.
     package func showSpaces(_ spaces: SpacesRailViewController) {
         showSpaces(spaces.view)
