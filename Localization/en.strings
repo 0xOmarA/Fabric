@@ -1681,6 +1681,65 @@
 /* The conversation header's Files tab. */
 "headerTabFiles" = "Files";
 
+/* The Files tab's segment of photos and videos. */
+"filesTabPhotosAndVideos" = "Photos & Videos";
+
+/* The Files tab's segment of documents and audio. */
+"filesTabDocuments" = "Documents";
+
+/* Tooltip and VoiceOver label of the Files tab's filter button, whose menu picks Photos, Videos or All. */
+"filesTabFilter" = "Filter";
+
+/* The Files tab's filter menu item that shows photos only. */
+"filesTabFilterPhotos" = "Photos";
+
+/* The Files tab's filter menu item that shows videos only. */
+"filesTabFilterVideos" = "Videos";
+
+/* The Files tab's filter menu item that shows photos and videos. */
+"filesTabFilterAll" = "All";
+
+/* The Files tab's count while it shows photos only. */
+/* @args count:int */
+"filesTabPhotoCount" = "%1$d Photos";
+
+/* The Files tab's count while it shows videos only. */
+/* @args count:int */
+"filesTabVideoCount" = "%1$d Videos";
+
+/* The Files tab's count while it shows photos and videos. */
+/* @args count:int */
+"filesTabItemCount" = "%1$d Items";
+
+/* The Files tab's count while it shows documents. */
+/* @args count:int */
+"filesTabDocumentCount" = "%1$d Documents";
+
+/* Title of the Files tab's empty Photos & Videos segment. */
+"filesTabNoPhotos" = "No Photos";
+
+/* Body of the Files tab's empty Photos & Videos segment. */
+"filesTabNoPhotosBody" = "Photos and videos shared here appear here.";
+
+/* Title of the Files tab's empty Documents segment. */
+"filesTabNoDocuments" = "No Documents";
+
+/* Body of the Files tab's empty Documents segment. */
+"filesTabNoDocumentsBody" = "Documents shared here appear here.";
+
+/* Title of the Files tab when its files could not be read. */
+"filesTabReadFailed" = "Couldn't Load Files";
+
+/* Body of the Files tab when its files could not be read. */
+"filesTabReadFailedBody" = "Fabric couldn't read this conversation's files.";
+
+/* Button of the Files tab's failed state that reads the files again. */
+"filesTabTryAgain" = "Try Again";
+
+/* The second line of a document row in the Files tab: who shared it and the day. */
+/* @args sender:text, day:text */
+"filesTabDocumentLine" = "%1$@ · %2$@";
+
 /* Accessibility label of the conversation header. */
 "headerLabel" = "Conversation header";
 
