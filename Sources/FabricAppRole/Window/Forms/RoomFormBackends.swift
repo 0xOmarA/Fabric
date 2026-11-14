@@ -230,7 +230,7 @@ nonisolated private struct CommandRoomCreator: RoomCreating {
         let receipt: CommandReceipt
         if spec.emailInvitees.isEmpty {
             do {
-                receipt = try await commands.submit(try RoomCommands.command(CreateRoomCommand(request: request, place: spec.place), lane: .independent))
+                receipt = try await commands.submit(try RoomCommands.command(CreateRoomCommand(request: request, place: spec.place, firstMessage: spec.firstMessage), lane: .independent))
             } catch {
                 Log.ui.error("a room creation could not be recorded: \(cases: error)")
                 return .failed(.storage)

@@ -261,7 +261,8 @@ struct KeySharingTests {
         let identity = try UnitCrossSigning.create(for: unit.unit.own.user)
         let trusted = try identity.deviceKeys(try DeviceId("TRUSTED"), secrets: try OlmAccountSecrets.generate(), crossSigned: true)
         let untrusted = try identity.deviceKeys(try DeviceId("UNTRUSTED"), secrets: try OlmAccountSecrets.generate(), crossSigned: false)
-        try await unit.write { txn throws(StoreFailure) in try identity.install([trusted, untrusted], in: &txn) }
+        let mac = try identity.deviceKeys(unit.unit.own.device, secrets: try OlmAccountSecrets.generate(), crossSigned: true)
+        try await unit.write { txn throws(StoreFailure) in try identity.install([trusted, untrusted, mac], in: &txn) }
         return unit
     }
 

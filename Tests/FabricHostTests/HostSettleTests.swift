@@ -164,6 +164,63 @@ struct HostSettleTests {
         #expect(used == ["v1.11"])
     }
 
+    /// A response delivered on another thread after the host settled and before the `settle` answer has its count (as a
+    /// URLSession delegate queue delivers one at any moment) leaves the wire and claims its caller busy: the answer comes
+    /// only once the caller used the response, and its `exchangesInFlight` is the count of the settled host, never one
+    /// read while the caller still held the response. A timeline matches that count with the requests its listener holds,
+    /// and the listener had already written the answer, so a count read late made a busy host look settled
+    /// (2026-11-13: a host answered no exchange in flight with a sync batch running, and the test read its account before
+    /// the batch was applied).
+    @Test func settleAnswersTheCountOfTheSettledHostWhenAResponseArrivesBeforeTheCountIsRead() async throws {
+        // Arrange
+        let host = try await ComposedHost.build(named: "settle-answer-count", Self.manualApp)
+        let manual = try host.manual
+        let consumed = Mutex<[String]>([])
+        let coordinator = host.environment.coordinator
+        let homeserver = try HomeserverURL(validating: ComposedHost.homeserver)
+        let read = manual.activity.root("test.read") {
+            let versions = try? await coordinator.read(
+                GetVersions(), scope: .anonymous(homeserver), options: ReadOptions(base: SendOptions(trace: .random())))
+            consumed.withLock { $0 = versions?.value.versions ?? [] }
+        }
+        _ = await host.server.awaitRequest(Self.versions)
+        try await host.quiescence.settle(untilExchanges: nil)
+        let server = host.server
+        let delivering = CountReadDelivery(exchanges: host.environment.exchanges) {
+            _ = server.answer(Self.versions, with: .ok(["versions": ["v1.11"]]))
+        }
+        let quiescence = HostQuiescence(time: manual, exchanges: delivering)
+
+        // Act
+        let answer = try await quiescence.settledReading(untilExchanges: nil)
+        let usedAtTheAnswer = consumed.withLock { $0 }
+        await read.value
+
+        // Assert
+        #expect(delivering.deliveries == 1)
+        #expect(usedAtTheAnswer == ["v1.11"])
+        #expect(answer[member: "exchangesInFlight"] == 0)
+        #expect(answer[member: "running"] == [])
+    }
+
+    /// The answer line keeps the `exchangesInFlight` its command read (`settle`'s, read while the host stayed settled)
+    /// and states the count at the write only in a result that has none: the count at the write is the one `settle`
+    /// avoids, read after a response may have left the wire while its caller still works on it (2026-11-13: the line
+    /// replaced settle's count with that one, so the host answered no exchange in flight with a sync batch running).
+    @Test func answerLineKeepsTheExchangeCountItsCommandRead() {
+        // Arrange
+        let lines = CapturedLines()
+        let output = HostOutput(sink: lines)
+
+        // Act
+        output.answer(1, ["exchangesInFlight": 2, "running": []], exchangesInFlight: 0)
+        output.answer(2, ["items": []], exchangesInFlight: 3)
+
+        // Assert
+        #expect(lines.answer(to: 1)[member: "result"][member: "exchangesInFlight"] == 2)
+        #expect(lines.answer(to: 2)[member: "result"][member: "exchangesInFlight"] == 3)
+    }
+
     /// A timer an advance wakes starts a local external wait (a Keychain lane, whose answer comes without any stimulus):
     /// `advanceClock` does not answer while the lane runs, where the manual source's own advance has already returned
     /// at quiescence. Cancelled while the lane is pending, the advance fails as still settling; once the lane answers

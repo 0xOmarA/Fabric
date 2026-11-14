@@ -340,6 +340,12 @@ final class InboxObserver: Sendable {
         let type: String
         /// A withheld notice's code.
         let code: String?
+        /// A key request's action (`request`, `request_cancellation`).
+        let action: String?
+        /// A key request's ID.
+        let request: String?
+        /// The Megolm session a room key, withheld notice or key request names.
+        let session: String?
     }
 
     /// The observer's process.
@@ -385,7 +391,9 @@ final class InboxObserver: Sendable {
             else {
                 return nil
             }
-            return Line(time: time, user: user, device: device, type: type, code: object["code"] as? String)
+            return Line(
+                time: time, user: user, device: device, type: type, code: object["code"] as? String, action: object["action"] as? String,
+                request: object["request"] as? String, session: object["session"] as? String)
         }
     }
 
@@ -410,6 +418,11 @@ final class InboxObserver: Sendable {
             }
             return Event(type: type, received: received)
         }
+    }
+
+    /// The observer's output file.
+    var file: URL {
+        output
     }
 
     /// Stops the observer and waits for it to end.

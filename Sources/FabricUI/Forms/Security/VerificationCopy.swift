@@ -69,9 +69,9 @@ nonisolated package enum VerificationCopy {
         switch result {
         case .verified: "Verified."
         case .verifiedWithoutSecrets(let missing) where missing == [.megolmBackupV1]:
-            "This Mac is verified. Your other device didn't send the key to your key backup, so to read older messages from the backup, enter your recovery key in Settings › Privacy & Security."
+            "This Mac is verified. Your other device didn't send the key to your key backup, so to read older messages from the backup, enter your recovery key in Settings › Privacy & security."
         case .verifiedWithoutSecrets:
-            "This Mac is verified, but your other device didn't send all of your security keys. To finish, enter your recovery key in Settings › Privacy & Security."
+            "This Mac is verified, but your other device didn't send all of your security keys. To finish, enter your recovery key in Settings › Privacy & security."
         case .cancelled(.local(let cause), _): localCancel(cause)
         case .cancelled(.peer, .accepted): "This request was answered on another of your devices."
         case .cancelled(.peer, let code): "The other device cancelled: \(reason(code))"

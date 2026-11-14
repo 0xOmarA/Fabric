@@ -111,6 +111,18 @@ import Testing
         }
     }
 
+    /// `-I` for each C module of the package that checks in its module map beside its header (FabricCore imports
+    /// FabricCrashFile), as `scripts/check-unloggable.sh` passes them: a debug module loads the C modules it imports, so
+    /// a compiler that cannot find one fails every file with "missing required module", which this test then reports.
+    private static func cModuleSearchPaths() throws -> [String] {
+        let sources = root.appending(path: "Sources", directoryHint: .isDirectory)
+        return try FileManager.default.contentsOfDirectory(atPath: sources.path(percentEncoded: false)).sorted().flatMap { target in
+            let include = sources.appending(path: "\(target)/include", directoryHint: .isDirectory)
+            let map = include.appending(path: "module.modulemap").path(percentEncoded: false)
+            return FileManager.default.fileExists(atPath: map) ? ["-I", include.path(percentEncoded: false)] : []
+        }
+    }
+
     /// Type-checks `files` in `folder` against this test build's modules with the package's flags and returns the
     /// compiler's diagnostics; the compiler runs in `folder` on relative names, so every diagnostic starts with one.
     private static func typecheck(_ files: [String], in folder: URL) async throws -> String {
@@ -130,7 +142,7 @@ import Testing
                 modules.resolvingSymlinksInPath().path(percentEncoded: false), "-diagnostic-style", "llvm", "-enable-upcoming-feature", "ExistentialAny",
                 "-enable-upcoming-feature", "InternalImportsByDefault", "-enable-upcoming-feature", "MemberImportVisibility",
                 "-continue-building-after-errors",
-            ] + files
+            ] + (try cModuleSearchPaths()) + files
         process.currentDirectoryURL = folder
         let childTemporary = try TestScratch.newFolder(named: "free-text-tmp")
         process.environment = ProcessInfo.processInfo.environment.merging(["TMPDIR": childTemporary.path(percentEncoded: false)]) { _, new in new }
