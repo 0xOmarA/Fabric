@@ -2,6 +2,7 @@ import FabricAccount
 import FabricCore
 import FabricE2EE
 import FabricStore
+import FabricSync
 import FabricTestScratch
 import FabricTestScratchTesting
 import Foundation
@@ -62,8 +63,8 @@ struct HeldBackupCopiesMigrationTests {
         do {
             _ = try await FileLeaseAcquirer(modules: older).acquire(store.store, as: .app, wait: .immediate)
             acquisition = nil
-        } catch let failure as OwnershipFailure {
-            acquisition = failure
+        } catch {
+            acquisition = error
         }
         let opening = OpeningSummary(
             try StoreOpening.openReaders(store.store, modules: older, connections: try ReaderCount(1), profile: .host, sealing: store.keys))
