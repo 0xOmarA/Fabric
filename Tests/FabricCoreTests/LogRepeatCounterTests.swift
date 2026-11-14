@@ -9,12 +9,11 @@ struct LogRepeatCounterTests {
     @Test func aMessagePastTheLimitWithinItsWindowTrips() {
         // Arrange
         var counter = LogRepeatCounter(limit: 3, window: .seconds(1))
-        let start = ContinuousClock.Instant.now
 
         // Act
-        let allowed = (0..<3).map { counter.count("ownership: unreadable", at: start.advanced(by: .milliseconds($0))) }
-        let fourth = counter.count("ownership: unreadable", at: start.advanced(by: .milliseconds(900)))
-        let fifth = counter.count("ownership: unreadable", at: start.advanced(by: .milliseconds(950)))
+        let allowed = (0..<3).map { counter.count("ownership: unreadable", at: .milliseconds($0)) }
+        let fourth = counter.count("ownership: unreadable", at: .milliseconds(900))
+        let fifth = counter.count("ownership: unreadable", at: .milliseconds(950))
 
         // Assert
         #expect(allowed == [nil, nil, nil])
@@ -26,10 +25,9 @@ struct LogRepeatCounterTests {
     @Test func emissionsSpreadPastTheWindowNeverTrip() {
         // Arrange
         var counter = LogRepeatCounter(limit: 3, window: .seconds(1))
-        let start = ContinuousClock.Instant.now
 
         // Act
-        let counts = (0..<12).map { counter.count("sync: batch applied: …", at: start.advanced(by: .milliseconds(400 * $0))) }
+        let counts = (0..<12).map { counter.count("sync: batch applied: …", at: .milliseconds(400 * $0)) }
 
         // Assert
         #expect(counts.allSatisfy { $0 == nil })
@@ -39,11 +37,10 @@ struct LogRepeatCounterTests {
     @Test func messagesAreCountedApart() {
         // Arrange
         var counter = LogRepeatCounter(limit: 3, window: .seconds(1))
-        let start = ContinuousClock.Instant.now
 
         // Act
         let counts = (0..<3).flatMap { index in
-            [counter.count("ui: one", at: start.advanced(by: .milliseconds(index))), counter.count("ui: two", at: start.advanced(by: .milliseconds(index)))]
+            [counter.count("ui: one", at: .milliseconds(index)), counter.count("ui: two", at: .milliseconds(index))]
         }
 
         // Assert

@@ -36,6 +36,8 @@
                 || bundles.contains { $0.hasSuffix(".xctest") }
         }
 
+        /// Where the guard's wall-clock readings count from.
+        private static let origin = ContinuousClock.now
         /// Each message's emissions in its current window.
         private static let counter = Mutex(LogRepeatCounter(limit: limit, window: window))
 
@@ -45,7 +47,7 @@
                 return
             }
             let key = LogRepeatCounter.key(category, text)
-            let now = ContinuousClock.now
+            let now = origin.duration(to: ContinuousClock.now)
             guard let emissions = counter.withLock({ $0.count(key, at: now) }) else {
                 return
             }
@@ -92,8 +94,9 @@
             return key
         }
 
-        /// Counts one emission of `key` at `now`; the emissions in its window once they passed the limit, else nil.
-        mutating func count(_ key: String, at now: ContinuousClock.Instant) -> Int? {
+        /// Counts one emission of `key` at `now` (time since any fixed origin); the emissions in its window once they passed
+        /// the limit, else nil.
+        mutating func count(_ key: String, at now: Duration) -> Int? {
             var count = counts[key] ?? MessageCount(start: now, emissions: 0)
             if now - count.start > window {
                 count = MessageCount(start: now, emissions: 0)
@@ -107,7 +110,7 @@
     /// One message's emissions since `start`.
     private struct MessageCount {
         /// When the window began.
-        let start: ContinuousClock.Instant
+        let start: Duration
         /// The emissions in it.
         var emissions: Int
     }
