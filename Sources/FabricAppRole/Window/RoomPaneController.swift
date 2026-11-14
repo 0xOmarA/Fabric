@@ -59,6 +59,9 @@ package final class RoomPaneController: NSViewController {
     package var interaction: (RowInteraction, TimelineItem, TimelineKey, NSView?) -> Void = { _, _, _, _ in }
     /// Opens the thread of a root in the thread card with focus in its composer (DESIGN.md C54).
     package var openThread: (EventId, TimelineKey) -> Void = { _, _ in }
+    /// Whether the window draws the rows of a thread's timeline: the window answers for the thread card, which shows
+    /// them beside the conversation or beside the Threads tab; none by default.
+    package var drawsThread: (TimelineKey) -> Bool = { _ in false }
     /// Deletes an own event (the window asks first, then redacts it).
     package var delete: (EventId, TimelineKey) -> Void = { _, _ in }
     /// Forward… on a message (the window asks which conversation, then sends the copy there, DESIGN.md 3.8.5).
@@ -391,11 +394,14 @@ extension RoomPaneController: TimelineActionHandling {
     /// Unpin, Delete and View Source go to the window, which asks or reads the store first; Load Missing goes back to the
     /// timeline, which loads a gap's history itself.
     ///
-    /// A row the window does not draw takes no action: under a locked account's page (DESIGN.md 3.20.6) the timeline
-    /// keeps its rows and its selection, and a reply begun or a reaction chosen there would be queued from the locked
-    /// page and sent once the lock lifts.
+    /// The action belongs to the row it is on, wherever its timeline shows: a thread card's row acts while the card is
+    /// drawn, also beside the Threads tab, which hides the conversation's transcript. A row the window does not draw
+    /// takes no action (`drawsRows(of:)`): under a locked account's page (DESIGN.md 3.20.6) the timeline keeps its rows
+    /// and its selection, and a reply begun or a reaction chosen there would be queued from the locked page and sent once
+    /// the lock lifts. What goes to this pane's own composer or transcript (Reply, a reply within a thread, Edit) needs
+    /// them drawn as well, so no reply or editor is begun where nobody sees it.
     package func perform(_ action: TimelineRowAction, on item: TimelineItem, in timeline: TimelineKey) {
-        guard !self.timeline.view.isHiddenOrHasHiddenAncestor else {
+        guard drawsRows(of: timeline) else {
             return
         }
         switch action {
@@ -433,6 +439,9 @@ extension RoomPaneController: TimelineActionHandling {
         }
         switch action {
         case .reply:
+            guard drawsOwnTranscript else {
+                return
+            }
             composer?.beginReply(to: event, thread: timeline.thread)
             focusComposer()
         case .replyInThread:
@@ -440,10 +449,16 @@ extension RoomPaneController: TimelineActionHandling {
             case .withheld: return
             case .newThread(let root): openThread(root, timeline)
             case .withinThread(let root, let target):
+                guard drawsOwnTranscript else {
+                    return
+                }
                 composer?.beginReply(to: target, thread: .thread(root: root))
                 focusComposer()
             }
         case .edit:
+            guard drawsOwnTranscript else {
+                return
+            }
             guard case .message(let message) = item.content, message.header.authorship == .own else {
                 Log.ui.notice("Edit opened nothing: the row is not an own message")
                 return
@@ -469,6 +484,24 @@ extension RoomPaneController: TimelineActionHandling {
             .saveToFile, .cancelUpload, .dismissNotice, .open:
             break
         }
+    }
+
+    /// Whether the window draws the rows of `timeline`: none while a locked account's page covers the pane; the
+    /// conversation's while its transcript shows (not under the Threads tab); a thread's while the card that shows it is
+    /// drawn (`drawsThread`).
+    private func drawsRows(of timeline: TimelineKey) -> Bool {
+        guard !body.isHiddenOrHasHiddenAncestor else {
+            return false
+        }
+        switch timeline.thread {
+        case .main: return drawsOwnTranscript
+        case .thread: return drawsThread(timeline)
+        }
+    }
+
+    /// Whether the conversation's transcript, and the composer under it, are drawn.
+    private var drawsOwnTranscript: Bool {
+        !self.timeline.view.isHiddenOrHasHiddenAncestor
     }
 
     /// A fix of an unsent message (DESIGN 3.12.2, 3.12.3), acting on its transaction: Try Again sends it again, Delete
