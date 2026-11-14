@@ -65,13 +65,14 @@ struct HeaderPointerTests {
         #expect(threads.drawnInk == threads.contentTintColor)
     }
 
-    /// The tabs are one key stop: only the selected tab may take the focus from Tab; → moves the focus to the next tab
+    /// The tabs are one key stop: with Keyboard Navigation on, only the selected tab can take the focus from Tab; → moves the focus to the next tab
     /// on screen and ← back, none past either end; Return chooses the focused tab, which becomes the stop.
     @Test func theTabsAreOneStopThatTheArrowsMoveAlongAndReturnChooses() throws {
         // Arrange
         let header = Self.header()
-        let window = NSWindow(contentRect: header.frame, styleMask: [.titled], backing: .buffered, defer: true)
+        let window = ShellWindow(size: header.frame.size)
         window.isReleasedWhenClosed = false
+        window.keyboardNavigation = { true }
         window.contentView = header
         let messages = try Self.tab(.messages, of: header)
         let threads = try Self.tab(.threads, of: header)
@@ -80,7 +81,7 @@ struct HeaderPointerTests {
         header.onTab = { chosen.append($0) }
 
         // Act
-        let stops = header.tabs.compactMap { $0 as? HeaderTabButton }.map(\.isChosenTab)
+        let stops = header.tabs.map(\.canBecomeKeyView)
         window.makeFirstResponder(messages)
         messages.keyDown(with: try Self.key(NSRightArrowFunctionKey, code: 124))
         let afterRight = window.firstResponder === threads
@@ -91,7 +92,7 @@ struct HeaderPointerTests {
         let lastNext = files.neighbour(towardsLeft: false)
         window.makeFirstResponder(threads)
         threads.keyDown(with: try Self.key(0x0D, code: 36))
-        let stopsAfter = header.tabs.compactMap { $0 as? HeaderTabButton }.map(\.isChosenTab)
+        let stopsAfter = header.tabs.map(\.canBecomeKeyView)
         window.close()
 
         // Assert
