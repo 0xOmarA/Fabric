@@ -147,9 +147,10 @@ struct WindowFocusOrderTests {
 
     /// With Keyboard Navigation on, every control takes focus (3.0, 3.32.5): Tab from the composer stops at every
     /// enabled button the window draws (the rail's tiles, the toolbar band's Help, the list header's Filter and New
-    /// Message, the conversation header's star, name, facepile, capsules and shown tabs, the composer's own buttons) on its
-    /// way round the loop back to the composer, and ⇧Tab walks the same stops in reverse. Turned off, the same window
-    /// stops at none of them.
+    /// Message, the conversation header's star, name, facepile, capsules and selected tab, the composer's own buttons) on
+    /// its way round the loop back to the composer, and ⇧Tab walks the same stops in reverse. The header's tabs are one
+    /// stop (3.7.3): Tab stops at the selected tab alone, and ← → reach the others. Turned off, the same window stops at
+    /// none of them.
     @Test func tabWithKeyboardNavigationStopsAtEveryControl() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 2)
@@ -171,13 +172,18 @@ struct WindowFocusOrderTests {
 
         // Assert
         let header = open.window.header
+        let shownTabs = header.tabs.filter { !$0.isHidden }
+        let chosenTab = shownTabs.filter { ($0 as? HeaderTabButton)?.isChosenTab == true }
+        let otherTabs = shownTabs.filter { tab in !chosenTab.contains { $0 === tab } }
         let named: [NSView] = [
             open.window.shell.rail.accountTile, open.window.toolbar.band.help, open.session.list.header.filter, open.session.list.header.newMessage,
             header.star, header.titleButton, header.facepileButton,
-        ] + header.tabs.filter { !$0.isHidden }
+        ] + chosenTab
         #expect(forward.last === composer, "\(forward.map { type(of: $0) })")
         #expect(named.allSatisfy { view in forward.contains { $0 === view } }, "\(forward.map { type(of: $0) })")
-        let missed = buttons.filter { button in !forward.contains { $0 === button } }
+        let missed = buttons.filter { button in !forward.contains { $0 === button } && !otherTabs.contains { $0 === button } }
+        #expect(chosenTab.count == 1)
+        #expect(otherTabs.count == 3 && otherTabs.allSatisfy { tab in !forward.contains { $0 === tab } })
         #expect(buttons.count > 20)
         #expect(missed.isEmpty, "\(missed.map { "\(type(of: $0)) \($0.toolTip ?? "")" })")
         #expect(forward.dropLast().map(ObjectIdentifier.init) == backward.dropLast().reversed().map(ObjectIdentifier.init))
