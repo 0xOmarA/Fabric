@@ -2,6 +2,7 @@ import AppKit
 import FabricAccount
 import FabricAppRole
 import FabricCore
+import FabricCrypto
 import FabricE2EE
 import FabricPresentation
 import FabricRuntime
@@ -163,6 +164,38 @@ struct LaunchPathTests {
         #expect(measured == reference)
         #expect(measured.requests == 0)
         #expect(measured.decryptions == 0)
+    }
+
+    /// An unreadable message in the room shown at launch names no remedy at the first frame, since the account's security
+    /// overview is read only after it (ES-B1); once the window follows it, the row's remedies are the account's: an earlier
+    /// run synced its key storage, which the recovery key opens. A window that never starts following leaves them unknown.
+    @Test func anUnreadableRowShownAtTheFirstFrameGetsItsRemediesAfterIt() async throws {
+        // Arrange
+        let scene = try AppScene(wire: .homeserver)
+        let account = try await scene.signIn()
+        let room = try RoomId("!remedy:fabric.test")
+        try await scene.join([SceneRoom(room: room, name: "Remedy")], in: account.key)
+        let encrypted = try EventId("$unreadable:fabric.test")
+        try await scene.sync([.encrypted(encrypted.rawValue, in: room, at: 1_700_000_200_000)], in: account.key)
+        try await scene.select(room, of: account.key)
+        try await SecurityRecoveryCompositionTests.storeSecretStorage(describing: SecretStorageKey.generate(), in: account, of: scene)
+        try await scene.syncGlobalAccountData(type: "m.secret_storage.default_key", content: #"{"key":"k1"}"#, in: account.key)
+        let composition = scene.composition()
+
+        // Act
+        let run = scene.launch(composition)
+        await scene.runUntilFirstFrame()
+        let atFirstFrame = composition.window?.timeline.undecryptableRemedies
+        let rowAtFirstFrame = composition.window?.timeline.displayed.contains { $0.id == .item(.event(encrypted)) }
+        await scene.settle { composition.window?.timeline.undecryptableRemedies != .unknown }
+        let followed = composition.window?.timeline.undecryptableRemedies
+        let end = await scene.quit(composition, run: run)
+
+        // Assert
+        #expect(rowAtFirstFrame == true)
+        #expect(atFirstFrame == .unknown)
+        #expect(followed == UndecryptableRemedies(thisMac: .unknown, keyStorage: true))
+        #expect(end == .quit)
     }
 
     /// A quit asked for while the app is still launching (Quit from the Dock before the window filled) ends the run once
