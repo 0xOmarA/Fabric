@@ -142,7 +142,8 @@ package enum LocalStepKind: Sendable, Hashable {
     case ordinary
     /// Commits the exact bytes (and transaction ID) of the next remote step, such as `encrypt` or `freeze`:
     /// the engine runs it only when that request can be issued at once, and from its commit on the bytes
-    /// count as possibly delivered, whichever process issues them (attack R2-INTEGRITY-09).
+    /// count as possibly delivered, whichever process issues them (attack R2-INTEGRITY-09); only a cancel may still
+    /// remove them, while the committed transmission marker proves nothing of them left (`IntentTransmission`).
     case freezesRequest
 }
 

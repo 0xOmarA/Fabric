@@ -58,8 +58,11 @@ extension StepRunner {
                 plan, count: attempt, failure: failureClass, notSent: notSent, resumeAt: header.step,
                 then: .retry(after: delay, then: .verifyStep))
         case .waitForConnectivity:
+            let backoff = RetryPolicy.backoff(
+                profile: plan.kind.behaviour.profile, attempt: plan.localAttempt, jitter: jitter.next())
             return try await recordAttempt(
-                plan, count: nil, failure: failureClass, notSent: notSent, resumeAt: resumeStep, then: .waitForPath(then: action))
+                plan, count: nil, failure: failureClass, notSent: notSent, resumeAt: resumeStep,
+                then: .waitForConnectivity(backoff: backoff, then: action))
         case .waitForCredentials:
             return try await recordAttempt(
                 plan, count: nil, failure: failureClass, notSent: notSent, resumeAt: resumeStep,

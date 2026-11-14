@@ -980,6 +980,8 @@ admission ───────────────────────�
   4 negative cache         reads with a key: answer the cached failure until its backoff ends
   5 single flight          identical in-flight read: join it
   6 concurrency slot       per-class limit, priority order inside the class
+  7 start gate             the calling step's RequestStartGate (backbone 4.4): records that the request is about
+                           to leave, or stops it (.cancelled) when the step's row changed
   ▼
 transport  build URLRequest (base URL, percent-encoded path, query, headers, body bytes)
            Authorization from CredentialSource (generation g); URLSession task; metrics
