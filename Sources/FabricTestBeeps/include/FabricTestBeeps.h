@@ -44,4 +44,7 @@ long fabric_test_beeps_heard(void);
 // The window guard every test process installs as its bundle loads.
 #include "FabricTestWindows.h"
 
+// The main thread's user-interactive class every test process takes as its bundle loads.
+#include "FabricTestMainThread.h"
+
 #endif
