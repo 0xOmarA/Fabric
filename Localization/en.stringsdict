@@ -14,6 +14,70 @@
 -->
 <plist version="1.0">
 <dict>
+	<key>filesTabDocumentCount</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d Document</string>
+			<key>other</key>
+			<string>%1$d Documents</string>
+		</dict>
+	</dict>
+	<key>filesTabItemCount</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d Item</string>
+			<key>other</key>
+			<string>%1$d Items</string>
+		</dict>
+	</dict>
+	<key>filesTabPhotoCount</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d Photo</string>
+			<key>other</key>
+			<string>%1$d Photos</string>
+		</dict>
+	</dict>
+	<key>filesTabVideoCount</key>
+	<dict>
+		<key>NSStringLocalizedFormatKey</key>
+		<string>%1$#@count@</string>
+		<key>count</key>
+		<dict>
+			<key>NSStringFormatSpecTypeKey</key>
+			<string>NSStringPluralRuleType</string>
+			<key>NSStringFormatValueTypeKey</key>
+			<string>d</string>
+			<key>one</key>
+			<string>%1$d Video</string>
+			<key>other</key>
+			<string>%1$d Videos</string>
+		</dict>
+	</dict>
 	<key>a11yListSectionCollapsed</key>
 	<dict>
 		<key>NSStringLocalizedFormatKey</key>

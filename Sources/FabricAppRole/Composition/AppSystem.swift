@@ -160,7 +160,7 @@ nonisolated package struct AppSystem: Sendable {
             presenter: presenter, platformSignals: DistributedProcessSignals(namespace: options.signalNamespace), systemEvents: WorkspaceSystemEvents(),
             inputIdle: attention.inputIdle(observed: SystemInputIdle()),
             host: HostIdentity(), build: build, probe: RunningProcessProbe(), registration: registration, migrations: .current, time: time,
-            syncJitter: .random, location: CoreLocationSource(time: time), census: census)
+            syncJitter: .random, location: options.location.source(time: time), census: census)
     }
 }
 

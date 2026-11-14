@@ -36,6 +36,10 @@ package final class TimelineTextLayout {
     package private(set) var style: StyleSheet
     /// Where its layout work is counted.
     private let meter: any LayoutWorkMeter
+    /// The `details` blocks the reader opened, by message: every other block shows only its summary (ES 1.7.2). Both
+    /// timelines sharing this layout show a message's blocks as opened in either. Not observed: opening a block lays out
+    /// its own row again, never every row.
+    @ObservationIgnored private var openDetails: [TimelineItemID: Set<DetailsID>] = [:]
 
     /// A layout over the shared caches, styled by `style`, counting its work on `meter` (nothing in production).
     package init(
@@ -57,6 +61,21 @@ package final class TimelineTextLayout {
     /// used for the new one.
     package func restyle(_ style: StyleSheet) {
         self.style = style
+    }
+
+    /// Opens the `details` block `id` of message `item` when it is closed, closes it when it is open; the message's
+    /// layout key changes with it, so its row is measured and typeset again and no stale layout is reused.
+    func toggle(_ id: DetailsID, of item: TimelineItemID) {
+        var open = openDetails[item] ?? []
+        if open.remove(id) == nil {
+            open.insert(id)
+        }
+        openDetails[item] = open.isEmpty ? nil : open
+    }
+
+    /// Which `details` blocks of message `item` show their body.
+    private func details(of item: TimelineItemID) -> DetailsDisclosure {
+        openDetails[item].map(DetailsDisclosure.expanded) ?? .allCollapsed
     }
 
     /// The text of a row that carries any: a message's document, an echo's body or a room change's sentence; nil for
@@ -81,7 +100,7 @@ package final class TimelineTextLayout {
         default:
             return nil
         }
-        let key = LayoutKey(item: identity, revision: ContentRevision(document), width: width, style: style.revision, details: .allCollapsed)
+        let key = LayoutKey(item: identity, revision: ContentRevision(document), width: width, style: style.revision, details: details(of: identity))
         return TextRow(row: item.id, key: key, document: document)
     }
 
@@ -159,7 +178,7 @@ package final class TimelineTextLayout {
 
     /// The layout request of a row.
     private func request(for row: TextRow) -> LayoutRequest {
-        LayoutRequest(document: row.document, width: row.key.width, style: style, names: names, details: .allCollapsed)
+        LayoutRequest(document: row.document, width: row.key.width, style: style, names: names, details: row.key.details)
     }
 }
 

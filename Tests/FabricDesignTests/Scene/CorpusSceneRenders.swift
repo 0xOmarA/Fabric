@@ -249,20 +249,25 @@ struct CorpusSceneRenders {
     }
 
     /// What a render of row 20's account fails to draw at scale: `atScale` list rows of its rooms, and `atScale` rail
-    /// space tiles inside the window, each with ink in its frame. The rail lays out every tile; the render draws those
-    /// inside the window.
+    /// space tiles whole inside the rail's space region, each with ink in its frame. The rail lays out every tile; the
+    /// region shows those inside its visible part, and the tiles below it (cut at its foot, or beyond) are scrolled to.
     static func atScale(in output: RenderOutput) -> [String] {
         var problems: [String] = []
         let rooms = RenderedTranscript.listRows(in: output.sidecar).filter { $0.contains("Room ") }
         if rooms.count < atScale {
             problems.append("\(rooms.count) room rows in \(RenderedTranscript.listRows(in: output.sidecar))")
         }
-        let height = Double(output.criticPixels.height / output.criticPixels.scale)
+        guard let region = output.sidecar.views.first(where: { $0.visibility == .shown && $0.identifier == ShellIdentifier.spaceRegion.rawValue })?.frame
+        else {
+            problems.append("no space region is shown")
+            return problems
+        }
         let tiles = output.sidecar.views.filter { view in
-            view.visibility == .shown && (view.identifier ?? "").contains(GeometryPart.railSpace.rawValue) && view.frame.y >= 0 && view.frame.maxY <= height
+            view.visibility == .shown && (view.identifier ?? "").contains(GeometryPart.railSpace.rawValue) && view.frame.y >= region.y
+                && view.frame.y + view.frame.height <= region.y + region.height
         }
         if tiles.count < atScale {
-            problems.append("\(tiles.count) space tiles in the window")
+            problems.append("\(tiles.count) space tiles whole in the space region \(region)")
         }
         for tile in tiles where InkMeasure.colours(in: tile.frame, of: output.criticPixels) <= 2 {
             problems.append("the space tile at \(tile.frame) is blank")

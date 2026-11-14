@@ -13,8 +13,8 @@ internal import FabricSync
 /// monogram until the photo arrives, and its mark (3.5.3). Clicking a tile chooses that space as the list's scope;
 /// clicking the chosen tile again shows every conversation (3.5.1); a chosen tile is scrolled into view.
 ///
-/// The rail's space column (`SpaceColumnView`, left of the rail, Slack's workspace switcher) hosts the region's view;
-/// Home, DMs and Mentions are the rail's tabs, not rows of this region.
+/// The rail's space region (`RailSpaceRegion`, under the tabs and the hairline below Mentions) hosts the region's
+/// view, so the tiles scroll under the fixed tabs; Home, DMs and Mentions are the rail's tabs, not rows of this region.
 ///
 /// ```swift
 /// let spaces = SpacesRailViewController(scheduler: scheduler, reader: pool, feed: feed, locale: locale, avatars: avatars) { list.setFilter($0) }
@@ -49,6 +49,12 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
     package private(set) var tiles: [RailTileButton] = []
     /// The spaces the region shows.
     package private(set) var displayed: [SpaceRailItem] = []
+    /// How tall the tiles stand, all of them, in whole pitches: what the region needs to show every tile.
+    package var contentHeight: CGFloat {
+        CGFloat(tiles.count) * FabricMetric[.railSpacePitch]
+    }
+    /// Hears that the tiles were built again (the region they lie in sizes itself to them).
+    package var tilesChanged: () -> Void = {}
     /// The account's rooms with a highlight, as last read: the rail's Mentions tab count (DESIGN.md 3.5.3); nil until its
     /// query, which starts after the first frame, first answers, while the tab shows no count rather than a wrong one.
     package private(set) var mentionedRooms: Int?
@@ -316,6 +322,7 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
         }
         layoutTiles()
         revealChosen()
+        tilesChanged()
     }
 
     /// Frames the document and the tiles: each tile centred in its pitch, so the region, sized to whole pitches, shows
@@ -340,9 +347,9 @@ package final class SpacesRailViewController: NSViewController, FrameClient {
     }
 }
 
-/// The space region's geometry (DESIGN.md 3.3.4, C31): Slack's workspace switcher's 36 pt tiles on a 52 pt pitch, each
-/// centred in its pitch, in a region of whole pitches that starts so the first tile sits `railSpaceTop` under the space
-/// column's top, level with the account tile, and ends at least `railSpaceFade` above the column's foot.
+/// The space region's geometry (DESIGN.md 3.3.4, C31): 32 pt tiles on a 44 pt pitch, each centred in its pitch, in a
+/// region of whole pitches that starts so the first tile sits `railSpaceTop` (half a gap) under the region's top, just
+/// under the hairline below Mentions, and ends at least `railSpaceFade` above the region's foot.
 nonisolated package enum RailSpaceLayout {
     /// The gap between two tiles.
     package static var gap: CGFloat {
@@ -354,14 +361,25 @@ nonisolated package enum RailSpaceLayout {
         CGFloat(index) * FabricMetric[.railSpacePitch] + gap / 2
     }
 
-    /// The region's top and bottom in a space column `columnHeight` tall: from half a gap above the first tile, which
-    /// sits `railSpaceTop` under the column's top (level with the account tile), down in whole pitches to at most
-    /// `railSpaceFade` above the column's foot, never a cut tile.
+    /// The region's top and bottom in a space region `columnHeight` tall: from half a gap above the first tile, which
+    /// sits `railSpaceTop` under the region's top, down in whole pitches to its foot, never a cut tile.
     package static func region(columnHeight: CGFloat) -> ClosedRange<CGFloat> {
         let pitch = FabricMetric[.railSpacePitch]
         let top = max(FabricMetric[.railSpaceTop] - gap / 2, 0)
-        let room = max(columnHeight - FabricMetric[.railSpaceFade] - top, 0)
+        let room = max(columnHeight - top, 0)
         return top...(top + (room / pitch).rounded(.down) * pitch)
+    }
+
+    /// The region for tiles `contentHeight` tall: while every tile fits, `region(columnHeight:)`'s whole pitches, ending
+    /// after the last tile's half gap; while more follow than fit, the whole column down to its foot just above the +
+    /// circle, so the next tile shows cut at that edge (under the bottom fade) and the column reads as scrolling, never
+    /// a blank band that looks like the end of the list (the lead's decision of 2026-11-13).
+    package static func region(columnHeight: CGFloat, contentHeight: CGFloat) -> ClosedRange<CGFloat> {
+        let whole = region(columnHeight: columnHeight)
+        guard contentHeight > whole.upperBound - whole.lowerBound else {
+            return whole
+        }
+        return whole.lowerBound...max(columnHeight, whole.lowerBound)
     }
 
     /// How far the fades over the region's clipped edges reach: the half gap, so a fade never lies over a tile at rest.

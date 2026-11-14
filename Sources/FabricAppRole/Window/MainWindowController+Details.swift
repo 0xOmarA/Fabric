@@ -56,6 +56,8 @@ package final class WindowDetails {
     package internal(set) var opening: RoomId?
     /// The facts the open details show, as last read.
     package internal(set) var facts: DetailsRoomFacts?
+    /// What the open details offer for the conversation theirs replaced, once read; nil while it is read.
+    package internal(set) var earlierOffer: PredecessorOffer?
     /// The ticket of the latest open or close.
     var ticket = 0
     /// Follows the facts while details are open.
@@ -348,6 +350,9 @@ extension MainWindowController {
         details.watch = DetailsWatch(session: session, room: room, first: facts) { [weak self] facts in
             self?.detailsChanged(facts, of: room)
         }
+        if facts.earlier != nil {
+            readEarlierOffer(of: room, in: session)
+        }
         details.settingsWatch = settings.map { RoomSettingsWatch(session: session, room: room, model: $0.model, first: $0.read) }
     }
 
@@ -359,7 +364,7 @@ extension MainWindowController {
         return DetailsPlan.sheet(
             name: detailsName(of: room, facts: facts, in: session), room: room, facts: facts, access: headerFacts?.access ?? .restricted,
             account: session.capabilities.current, isGroup: facts.directness == .direct, members: members, settingsForm: settings, photo: photo,
-            switches: switches(of: room, facts: facts, in: session))
+            switches: switches(of: room, facts: facts, in: session), earlier: details.earlierOffer)
     }
 
     /// The switches of `room` as its details show them: the conversation's own value where it was turned, else Send Read
@@ -473,7 +478,11 @@ extension MainWindowController {
             return
         }
         let rulesBefore = details.facts?.capabilities
+        let earlierBefore = details.facts?.earlier
         details.facts = facts
+        if facts.earlier != nil, facts.earlier != earlierBefore, details.sheet != nil {
+            readEarlierOffer(of: room, in: session)
+        }
         redrawDetails(in: session)
         // The Settings tab's controls follow the room's rules: a power-level change while it is open redraws them, and
         // the Permissions, Roles, Addresses and Upgrade cards are read again.
@@ -594,6 +603,7 @@ extension MainWindowController {
         details.panelPerson = nil
         details.owner = nil
         details.facts = nil
+        details.earlierOffer = nil
         details.watch = nil
         details.settingsWatch = nil
         details.personPage = nil
@@ -1043,7 +1053,8 @@ package enum DetailsPlan {
     /// The details sheet of `room`, its avatar `photo` once it arrived.
     package static func sheet(
         name: String, room: RoomId, facts: DetailsRoomFacts, access: StoredRoomAccess, account: AccountCapabilities, isGroup: Bool,
-        members: DetailsMembersContent?, settingsForm: Bool = true, photo: CGImage? = nil, switches: DetailsSwitches = .standard
+        members: DetailsMembersContent?, settingsForm: Bool = true, photo: CGImage? = nil, switches: DetailsSwitches = .standard,
+        earlier: PredecessorOffer? = nil
     ) -> DetailsSheetContent {
         let face = photo.map(AvatarContent.photo) ?? AvatarContent.roomMonogram(roomID: room.rawValue, name: name)
         let kind: DetailsSheetKind = facts.isSpace ? .space(face) : isGroup ? .group(face) : .room(isPublic: access == .anyone)
@@ -1056,7 +1067,8 @@ package enum DetailsPlan {
             facts.isSpace
             ? spaceCards(name: name, room: room, facts: facts, account: account, photo: photo)
             : groupCards(
-                name: name, room: room, facts: facts, joined: joined, account: account, photo: photo, switches: switches, nameGlyph: Self.nameGlyph(of: kind))
+                name: name, room: room, facts: facts, joined: joined, account: account, photo: photo, switches: switches, nameGlyph: Self.nameGlyph(of: kind),
+                earlier: earlier)
         return DetailsSheetContent(
             title: name, kind: kind, notEncrypted: !facts.isSpace && facts.encryption == .unencrypted, star: star,
             notifications: notifies ? (level?.level ?? .defaultLevel(.everyMessage)) : nil, notificationMenu: notifies ? level?.menu : nil, members: membersTab,
@@ -1117,6 +1129,29 @@ package enum DetailsPlan {
         return capabilities.sendState(eventType, stateKey: "") == .allowed
     }
 
+    /// The way into the conversation this one replaced, by what a press would do (the lead's rule of 2026-11-13: nothing
+    /// another person sees happens without an act whose meaning is plain): Go to Earlier Conversation where the account
+    /// is in it, which sends nothing; Join Earlier Conversation where it may join it, whose tooltip and VoiceOver help
+    /// say the people there will see the join; the reason where it may not; nothing while the offer is read.
+    static func earlierRows(_ offer: PredecessorOffer?) -> [DetailsRow] {
+        switch offer {
+        case .open?:
+            [.action(title: L10n.detailsGoToEarlierConversation(), symbol: nil, isDestructive: false, command: .goToEarlierConversation)]
+        case .join?:
+            [.action(title: L10n.detailsJoinEarlierConversation(), symbol: nil, isDestructive: false, command: .joinEarlierConversation)]
+        case .unavailable(.banned)?:
+            [.note(L10n.detailsEarlierBanned())]
+        case .unavailable(.needsInvitation)?:
+            [.note(L10n.detailsEarlierNeedsInvitation())]
+        case .unavailable(.unreachable)?:
+            [.note(L10n.detailsEarlierUnreachable())]
+        case .unavailable(.guestsNotAllowed)?:
+            [.note(L10n.detailsEarlierGuestsNotAllowed())]
+        case .none?, nil:
+            []
+        }
+    }
+
     /// Whether Add People and Invite People… show: the user's power reaches the `invite` level.
     package static func canInvite(facts: DetailsRoomFacts, account: AccountCapabilities) -> Bool {
         facts.membership == .joined && account.availability(of: .invite) == .offered && facts.capabilities.invite(.notAMember) == .allowed
@@ -1127,7 +1162,7 @@ package enum DetailsPlan {
     /// the cards Slack has no rows for, as its Files card follows: encryption, preferences, report.
     static func groupCards(
         name: String, room: RoomId, facts: DetailsRoomFacts, joined: Bool, account: AccountCapabilities, photo: CGImage? = nil,
-        switches: DetailsSwitches = .standard, nameGlyph: DetailsValueGlyph? = nil
+        switches: DetailsSwitches = .standard, nameGlyph: DetailsValueGlyph? = nil, earlier: PredecessorOffer? = nil
     ) -> [DetailsCard] {
         let identity = identityRows(name: name, room: room, facts: facts, joined: joined, account: account, photo: photo, nameGlyph: nameGlyph)
         var cards = [DetailsCard(rows: Array(identity.prefix(1)))]
@@ -1141,11 +1176,7 @@ package enum DetailsPlan {
             cards.append(DetailsCard(rows: about))
         }
         if facts.earlier != nil {
-            cards.append(
-                DetailsCard(rows: [
-                    .note(L10n.detailsContinuesEarlier()),
-                    .action(title: L10n.detailsGoToEarlierConversation(), symbol: nil, isDestructive: false, command: .goToEarlierConversation),
-                ]))
+            cards.append(DetailsCard(rows: [.note(L10n.detailsContinuesEarlier())] + earlierRows(earlier)))
         }
         if let encryption = encryptionRow(facts.encryption) {
             cards.append(DetailsCard(rows: [encryption]))

@@ -90,7 +90,7 @@ struct SidebarRenders {
                 sections.append(list.rows.compactMap { row in if case .header(let header) = row { header.section } else { nil } })
                 capsule[state] = !list.mentionsCapsule.isHidden
                 headers.append(list.header.title)
-                ringed[state] = session.rail.tiles.contains { $0.ringBounds != nil && Self.visible($0, in: session.rail) }
+                ringed[state] = session.rail.tiles.contains { $0.plateBounds != nil && Self.visible($0, in: session.rail) }
             }
             _ = try DesignAudits.write(outputs, surface: "s4-home", context: .other, into: folder)
             return SidebarRun(outputs: outputs, sections: sections, headers: headers, capsule: capsule, ringed: ringed)

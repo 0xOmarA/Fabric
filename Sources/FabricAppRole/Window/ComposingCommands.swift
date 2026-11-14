@@ -37,6 +37,10 @@ package final class ComposingCommands: ComposingSignalSink {
     /// value or, where it was never turned, the account's choice, which covers typing notifications too (DESIGN.md
     /// 3.13.2, [D17]).
     package var sendsTyping: (RoomId) -> Bool = { _ in true }
+    /// Whether the window shows `room` only as a preview of a search result (the arrow keys or one click on it): typing
+    /// in its message box then announces nothing, since the person only looked at the conversation. Sending is still an
+    /// act of its own.
+    package var isPreview: (RoomId) -> Bool = { _ in false }
 
     /// A sink submitting through `commands` for an account of `capabilities`, timing pauses on `time`.
     package init(commands: any CommandSubmitter, capabilities: LiveCapabilities, time: TimeSource) {
@@ -69,10 +73,15 @@ package final class ComposingCommands: ComposingSignalSink {
         ledger.announced
     }
 
-    /// Hands the typing notification to the ledger, unless the account never sends one (a guest) or the room's Send Read
-    /// Receipts switch reads off; the pre-share hint has no receiver yet.
+    /// Hands the typing notification to the ledger, unless the account never sends one (a guest), the room's Send Read
+    /// Receipts switch reads off, or the room shows only as a search result's preview; the pre-share hint has no
+    /// receiver yet.
     package func deliver(_ signal: ComposingSignal, in room: RoomId) {
         guard capabilities.offers(.receiptsAndTyping), sendsTyping(room) else {
+            return
+        }
+        guard !isPreview(room) else {
+            Log.ui.notice("a typing notification was held back: the conversation shows only as a search result's preview")
             return
         }
         switch signal {

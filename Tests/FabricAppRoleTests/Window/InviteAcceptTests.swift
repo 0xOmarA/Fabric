@@ -1,0 +1,144 @@
+import AppKit
+import FabricAPI
+@testable import FabricAppRole
+import FabricCore
+import FabricPresentation
+import FabricStore
+import FabricStrings
+import FabricSync
+import FabricTestScratchTesting
+import FabricUI
+import FabricWork
+import Testing
+
+/// Accept on an invitation never ends without a word (silent presses, finding 6): the press shows at once that it works
+/// ("Joining…", Accept disabled, which a second press cannot repeat), the join is followed until it is decided, a join
+/// the server refuses ends the waiting with the refusal's sentence in the bar, and a join the inbox refuses is said
+/// ("Fabric could not save this on your Mac.", as Decline says it). The inbox's refusal goes through `PressRecording`,
+/// the one place a press says it.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct InviteAcceptTests {
+    /// Every way the inbox refuses a write is logged and said once in the storage sentence, and the press gets no value;
+    /// a recorded write is said nothing and gives its value.
+    @Test(arguments: [
+        CommandSubmitFailure.diskFull, .sealingKeyUnavailable(.locked), .storage(.busy), .storage(.diskFull),
+    ])
+    func aRefusedWriteIsSaidOnceAndARecordedOneNot(failure: CommandSubmitFailure) async {
+        // Arrange
+        var said: [String] = []
+
+        // Act
+        let refused: Int? = await PressRecording.record(.acceptInvite, inform: { said.append($0) }) { () throws(CommandSubmitFailure) -> Int in
+            throw failure
+        }
+        let saidForRefusal = said
+        said = []
+        let recorded: Int? = await PressRecording.record(.acceptInvite, inform: { said.append($0) }) { () throws(CommandSubmitFailure) -> Int in 7 }
+
+        // Assert
+        #expect(refused == nil)
+        #expect(saidForRefusal == ["Fabric could not save this on your Mac."])
+        #expect(PressRecording.refusal == RoomAdminCopy.failure(.storage))
+        #expect(recorded == 7)
+        #expect(said.isEmpty)
+    }
+
+    /// The acceptance: a join the inbox refuses is said and never followed; a recorded one is followed with its intent;
+    /// either way the waiting ends exactly once, after the follow when there is one; a refused join says nothing more
+    /// (the bar shows it from the standing).
+    @Test func acceptanceSaysARefusedWriteFollowsARecordedJoinAndEndsOnce() async {
+        // Arrange
+        let intent = IntentID.random()
+        var log: [String] = []
+
+        // Act
+        await InviteAcceptance.run(
+            submit: { () throws(CommandSubmitFailure) -> IntentID in throw .storage(.busy) }, follow: { _ in log.append("followed"); return .joined },
+            inform: { log.append("said: \($0)") }, ended: { log.append("ended") })
+        let refusedWrite = log
+        log = []
+        await InviteAcceptance.run(
+            submit: { () throws(CommandSubmitFailure) -> IntentID in intent },
+            follow: { followed in
+                log.append(followed == intent ? "followed" : "followed another")
+                return .refused(JoinRefusal(intent: followed, reason: .gaveUp, guest: .notGuestSpecific))
+            }, inform: { log.append("said: \($0)") }, ended: { log.append("ended") })
+        let refusedJoin = log
+
+        // Assert
+        #expect(refusedWrite == ["said: Fabric could not save this on your Mac.", "ended"])
+        #expect(refusedJoin == ["followed", "ended"])
+    }
+
+    /// The bar: pressing Accept says "Joining…" at once, disables Accept (Decline stays) and starts the action once,
+    /// however often it is pressed; the standing shown again while the join runs keeps "Joining…"; a standing that no
+    /// longer offers Accept, or the action's end, shows the standing's own line again.
+    @Test func barSaysJoiningFromThePressUntilTheJoinEnds() {
+        // Arrange
+        var presses = 0
+        var end: (@MainActor () -> Void)?
+        let bar = RoomStandingBar(actions: RoomStandingActions(accept: { ended in presses += 1; end = ended }, decline: {}))
+        let invited = StandingBarContent(line: AppCopy.invitedLine, buttons: [.accept, .decline])
+        bar.show(invited)
+
+        // Act
+        bar.accept(nil)
+        bar.accept(nil)
+        let pressed = (line: bar.line.stringValue, accept: bar.acceptButton.isEnabled, decline: bar.declineButton.isEnabled, voiceOver: bar.accessibilityLabel())
+        bar.show(invited)
+        let reshown = bar.line.stringValue
+        end?()
+        let ended = (line: bar.line.stringValue, accept: bar.acceptButton.isEnabled, accepting: bar.isAccepting)
+        bar.accept(nil)
+        bar.show(StandingBarContent(line: "This room doesn't allow guests.", buttons: [.decline]))
+        let refused = (line: bar.line.stringValue, accepting: bar.isAccepting)
+
+        // Assert
+        #expect(presses == 2)
+        #expect(pressed.line == L10n.timelineWaitingJoin())
+        #expect(!pressed.accept && pressed.decline)
+        #expect(pressed.voiceOver == L10n.timelineWaitingJoin())
+        #expect(reshown == L10n.timelineWaitingJoin())
+        #expect(ended.line == AppCopy.invitedLine && ended.accept && !ended.accepting)
+        #expect(refused.line == "This room doesn't allow guests." && !refused.accepting)
+    }
+
+    /// In the composed window, with the server holding the join: the press shows "Joining…" with Accept disabled while
+    /// the join waits; once the server refuses it, the bar shows the refusal's sentence with Decline only, and the
+    /// waiting has ended.
+    @Test func heldThenRefusedJoinShowsJoiningThenTheRefusal() async throws {
+        // Arrange
+        let invited = try RoomId("!inv:fabric.test")
+        let joins = ["/_matrix/client/v3/rooms/!inv:fabric.test/join", "/_matrix/client/v3/join/!inv:fabric.test"]
+        let open = try await OpenWindow.launch(rooms: 1) { scene, account in
+            try await scene.invite(to: invited, name: "Members only", in: account.key)
+        }
+        let transport = open.scene.transport
+        joins.forEach { transport.hold(.post, $0) }
+        transport.answer(.get, "/_matrix/client/v3/rooms/!inv:fabric.test/state/m.room.member/@me:fabric.test", status: 404, body: #"{"errcode":"M_NOT_FOUND","error":"none"}"#)
+        await open.waitUntilOwned()
+        open.session.show(invited, anchor: .liveEnd, thread: .main)
+        await open.scene.settle { open.window.pane.standingBar?.shown.buttons == [.accept, .decline] }
+
+        // Act
+        open.window.pane.standingBar?.accept(nil)
+        await open.scene.settle { joins.contains { open.scene.transport.count(.post, $0) == 1 } }
+        let join = joins.first { open.scene.transport.count(.post, $0) == 1 } ?? joins[0]
+        let posts = transport.paths(.post, prefix: "/_matrix/client/v3/")
+        let waiting = open.window.pane.standingBar.map { (line: $0.line.stringValue, accept: $0.acceptButton.isEnabled, accepting: $0.isAccepting) }
+        transport.answerOnce(.post, join, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"You are not invited to this room."}"#)
+        await open.scene.settled { await open.session.standingActionsSettled() }
+        await open.scene.settle { open.window.pane.standingBar?.shown.buttons == [.decline] }
+        let refused = open.window.pane.standingBar.map { (line: $0.line.stringValue, shown: $0.shown.line, accepting: $0.isAccepting) }
+        await open.close()
+
+        // Assert
+        #expect(posts.contains(join), "\(posts)")
+        #expect(waiting?.line == L10n.timelineWaitingJoin())
+        #expect(waiting?.accept == false && waiting?.accepting == true)
+        #expect(refused?.accepting == false)
+        #expect(refused?.line == refused?.shown)
+        #expect(refused.map { $0.line != AppCopy.invitedLine && $0.line != L10n.timelineWaitingJoin() && !$0.line.isEmpty } == true)
+    }
+}
