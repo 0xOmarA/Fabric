@@ -22,7 +22,7 @@ package final class LinkPreviewCardView: NSView {
     /// The image.
     private let picture = NSView()
     /// Hide Preview.
-    package let hideButton = KeyStopButton()
+    package let hideButton = HidePreviewButton()
     /// The card shown.
     package private(set) var card: LinkPreviewCard?
     /// Its geometry.
@@ -68,11 +68,14 @@ package final class LinkPreviewCardView: NSView {
         hideButton.cell = cell
         hideButton.isBordered = false
         hideButton.title = ""
-        hideButton.image = nil
         hideButton.imagePosition = .imageOnly
+        hideButton.image = nil
         hideButton.contentTintColor = FabricColor.color(.metaText)
         hideButton.target = self
         hideButton.action = #selector(hide(_:))
+        hideButton.onFocus = { [weak self] focused in
+            self?.hideFocused = focused
+        }
         cell.press = { [weak self] in self?.hide(nil) }
         hideButton.toolTip = L10n.linkPreviewHide()
         hideButton.setVoiceOverLabel(L10n.linkPreviewHide())
@@ -229,7 +232,27 @@ package final class LinkPreviewCardView: NSView {
             return
         }
         self.hovering = hovering
-        hideButton.image = hovering ? FabricSymbol.image(SymbolUse(.xmarkCircleFill, 15)) : nil
+        showHideSymbol()
+    }
+
+    /// Whether Hide Preview holds keyboard focus: a control that appears on hover also appears on keyboard focus (DESIGN
+    /// 3.0), so a focused × is never invisible.
+    package private(set) var hideFocused = false {
+        didSet {
+            if hideFocused != oldValue {
+                showHideSymbol()
+            }
+        }
+    }
+
+    /// Hide Preview's symbol shows while the card is hovered or the button has keyboard focus.
+    private func showHideSymbol() {
+        hideButton.image = hovering || hideFocused ? FabricSymbol.image(SymbolUse(.xmarkCircleFill, 15)) : nil
+    }
+
+    /// A click on the card acts on the first click from another app: the card is a link (the lead's list, 2026-11-13).
+    package override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
     }
 
     /// A click on the card, outside the hide button, opens the link.
@@ -298,5 +321,30 @@ private final class HidePreviewCell: NSButtonCell {
     override func accessibilityPerformPress() -> Bool {
         press()
         return true
+    }
+}
+
+/// Hide Preview: a key stop that tells its card when it gains or loses keyboard focus, so the card shows its symbol
+/// while it is focused as while the card is hovered.
+package final class HidePreviewButton: KeyStopButton {
+    /// Hears focus arriving (true) or leaving (false).
+    package var onFocus: (Bool) -> Void = { _ in }
+
+    /// Focus arrived.
+    override package func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        if became {
+            onFocus(true)
+        }
+        return became
+    }
+
+    /// Focus left.
+    override package func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned {
+            onFocus(false)
+        }
+        return resigned
     }
 }

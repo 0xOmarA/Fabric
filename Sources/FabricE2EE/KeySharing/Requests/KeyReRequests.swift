@@ -27,24 +27,41 @@ package enum KeyReRequests {
         let thisDeviceSigned: Bool
         /// The other own devices cross-signed by the current self-signing key.
         let others: Set<DeviceId>
+
+        /// Whether a request could be answered at all: this device is cross-signed (an own device shares keys only with
+        /// a verified device, so an unverified one's requests go unanswered) and another trusted own device exists.
+        var canAsk: Bool { thisDeviceSigned && !others.isEmpty }
     }
 
     /// Who could answer `device`'s key requests in `txn`.
     package static func askable(of device: OwnDevice, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Askable {
-        let others = Set(try OwnTrustedDevices.others(of: device, in: txn))
+        Askable(thisDeviceSigned: try thisDeviceSigned(device, in: txn), others: Set(try OwnTrustedDevices.others(of: device, in: txn)))
+    }
+
+    /// Whether a request of `device` could be answered now (`Askable.canAsk`), checking this device's own signature first
+    /// so an unverified device reads no other device.
+    static func canAsk(_ device: OwnDevice, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        guard try thisDeviceSigned(device, in: txn) else {
+            return false
+        }
+        return try !OwnTrustedDevices.others(of: device, in: txn).isEmpty
+    }
+
+    /// Whether `device` carries its owner's current self-signing signature.
+    static func thisDeviceSigned(_ device: OwnDevice, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
         guard case .interned(let user) = try txn.lookup(device.user), case .found(let own) = try DeviceStore.device(device.device, of: user, in: txn)
         else {
-            return Askable(thisDeviceSigned: false, others: others)
+            return false
         }
-        return Askable(thisDeviceSigned: try DeviceCrossSigning.verdict(for: own, owner: device.user, in: txn) == .crossSigned, others: others)
+        return try DeviceCrossSigning.verdict(for: own, owner: device.user, in: txn) == .crossSigned
     }
 
     /// Starts a pass when `after` can answer what `before` could not: this device newly signed, or a new trusted own
-    /// device. Nothing happens when no other own device can answer at all.
+    /// device. Nothing happens while nothing could be answered: this device unverified, or no other own device trusted.
     package static func followed(from before: Askable, to after: Askable, in txn: inout WriteTransaction) throws(StoreFailure) {
         let newlySigned = after.thisDeviceSigned && !before.thisDeviceSigned
         let newDevices = !after.others.subtracting(before.others).isEmpty
-        guard !after.others.isEmpty, newlySigned || newDevices else {
+        guard after.canAsk, newlySigned || newDevices else {
             return
         }
         try schedule(in: &txn)
@@ -114,7 +131,7 @@ package struct KeyReRequestJob: DeferredJob {
     /// Opens a request for each of the next `budget` unreadable sessions that have none, those of the rooms the window
     /// shows first, then the rest, each newest first; ends the pass when none is left or nobody could answer.
     package func commit(_ budget: Int, in txn: inout WriteTransaction) throws(StoreFailure) -> JobOutcome {
-        guard case .ownDevices = requests.policy, try !OwnTrustedDevices.others(of: device, in: txn).isEmpty else {
+        guard case .ownDevices = requests.policy, try KeyReRequests.canAsk(device, in: txn) else {
             try JobMarks.remove(job: Self.name, item: KeyReRequests.pass, in: &txn)
             return .drained
         }
@@ -140,8 +157,9 @@ package struct KeyReRequestJob: DeferredJob {
             guard let session = try? MegolmSessionId(unasked.session), case .interned(let room) = try txn.identifier(of: unasked.room) else {
                 continue
             }
-            try requests.ensure(session, room: room, roomNid: unasked.room, in: &txn)
-            opened += 1
+            if try requests.ensure(session, room: room, roomNid: unasked.room, in: &txn) {
+                opened += 1
+            }
         }
         return opened
     }

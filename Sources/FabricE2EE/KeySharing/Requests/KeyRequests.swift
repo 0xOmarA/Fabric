@@ -9,11 +9,14 @@ internal import os
 /// device, fulfilled when a copy arrives from any source, and cancelled on the wire once sent.
 ///
 /// A UTD with reason `keyNotYetReceived`, `sentBeforeThisDevice` or `ratchetedPastIndex` gets one request per
-/// session when no trusted backup can deliver it (the decryption service decides) and another own cross-signed device
-/// exists to ask; with none, no request is opened. The `e2ee.requestKey` intent
+/// session when no trusted backup can deliver it (the decryption service decides), this device is cross-signed and
+/// another own cross-signed device exists to ask; otherwise no request is opened. An own device shares keys only with a
+/// verified device, so an unverified one's requests could only go unanswered: its sessions are asked for when it is
+/// verified (`KeyReRequests`), and until then its rows show their own reason, never that a key is being asked for. The `e2ee.requestKey` intent
 /// waits 10 s for the key to arrive by itself, then asks only the own devices cross-signed by the current
 /// self-signing key (spec lines 1345 to 1350); requests are never sent to other users (matrix-js-sdk#2982). When
-/// the key arrives after the request went out, a `request_cancellation` goes to every own device.
+/// the key arrives after the request went out, a `request_cancellation` is owed to every own device, which
+/// `KeyCancellations` sends at a bounded pace.
 ///
 /// ```swift
 /// try requests.ensure(session, room: room, roomNid: nid, in: &txn)   // from a UTD
@@ -32,23 +35,25 @@ struct KeyRequests: Sendable {
 
     /// Opens a request for `session` of `room` unless one still stands: a sent request, or a pending one whose
     /// intent is still live. A pending request whose intent ended without sending (a rejection, or retries
-    /// exhausted while offline) is replaced, so a later undecryptable event of the session asks again.
+    /// exhausted while offline) is replaced, so a later undecryptable event of the session asks again. Returns whether
+    /// it opened one.
+    @discardableResult
     func ensure(_ session: MegolmSessionId, room: RoomId, roomNid: RoomNid, in txn: inout WriteTransaction)
-        throws(StoreFailure)
+        throws(StoreFailure) -> Bool
     {
         guard case .ownDevices = policy else {
-            return
+            return false
         }
         if case .found(let existing) = try KeyRequestStore.request(for: session, in: txn), try Self.stands(existing, in: txn) {
-            return
+            return false
         }
         // Only another own device cross-signed by the current self-signing key is ever asked. With none, a request could
         // only be cancelled unsent, and as a cancelled request does not stand, every further undecryptable event of the
         // session would open and cancel one again: on a first device with a long encrypted history, an intent and a
         // line per event and nothing sent. The intent still checks its targets when it freezes, for a device that
-        // leaves in between.
-        guard try !OwnTrustedDevices.others(of: device, in: txn).isEmpty else {
-            return
+        // leaves in between. An unverified device is not asked for either: no own device answers it.
+        guard try KeyReRequests.canAsk(device, in: txn) else {
+            return false
         }
         let id = IntentID.random()
         let requestID = id.description
@@ -65,6 +70,7 @@ struct KeyRequests: Sendable {
             }
         try KeyRequestStore.open(session, room: roomNid, requestID: requestID, intent: intent, in: &txn)
         Log.crypto.debug("key request opened for session \(session.rawValue, privacy: .private(mask: .hash))")
+        return true
     }
 
     /// Ends the outstanding request for `session`: a pending one simply ends (its intent observes it and sends
@@ -77,9 +83,9 @@ struct KeyRequests: Sendable {
         case .pending:
             try KeyRequestStore.setState(.fulfilled, of: session, in: &txn)
         case .sent:
-            try KeyRequestStore.setState(.fulfilled, of: session, in: &txn)
-            try cancelOnTheWire(requestID: request.requestID, in: &txn)
-        case .fulfilled, .cancelled:
+            try KeyRequestStore.setState(.cancelling, of: session, in: &txn)
+            try KeyCancellations.schedule(in: &txn)
+        case .fulfilled, .cancelled, .cancelling:
             break
         }
     }
@@ -97,7 +103,7 @@ struct KeyRequests: Sendable {
             case .pending, .awaitingObservation, .parked: return true
             case .succeeded, .failed, .cancelled: return false
             }
-        case (.pending, .none), (.fulfilled, _), (.cancelled, _):
+        case (.pending, .none), (.fulfilled, _), (.cancelled, _), (.cancelling, _):
             return false
         }
     }
@@ -111,16 +117,6 @@ struct KeyRequests: Sendable {
             return nil
         }
         return request.room
-    }
-
-    /// Queues a `request_cancellation` of `requestID` to every own device.
-    func cancelOnTheWire(requestID: String, in txn: inout WriteTransaction) throws(StoreFailure) {
-        let content: JSONValue = [
-            "action": "request_cancellation", "requesting_device_id": device.device.jsonValue(), "request_id": .string(requestID),
-        ]
-        try ToDeviceOutbox(creator: creator).sendPlaintext(
-            type: try Self.eventType(), messages: [PlaintextToDevice(user: device.user, target: .allDevices, content: content)],
-            in: &txn)
     }
 
     /// `m.room_key_request`.

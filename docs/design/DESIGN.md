@@ -1547,7 +1547,7 @@ The search field's width is the system's (R4 in 4.2), so neither the mockup's 38
 
 | Token | Value | Notes | Source |
 |-------|-------|-------|--------|
-| `windowDefault` / `windowMinimum` | 1280 × 800 / 536 × 480 | the frame is autosaved (ES 1.8.10); the minimum is the space column (64), the rail (72) and the conversation card at its minimum (400), so Fabric can share a 14-inch MacBook's screen side by side with another app (756 pt); a narrower window closes the right card, then collapses the list pane (3.3.3's `windowMinimumIsTheRailAndTheConversation`; revised 2026-11-13, was 760 × 480) | [R]; 3.3.1 |
+| `windowDefault` / `windowMinimum` | 1280 × 800 / 536 × 480 | the frame is autosaved (ES 1.8.10); the minimum is the space column (64), the rail (72) and the conversation card at its minimum (400), so Fabric can share a 14-inch MacBook's screen side by side with another app (756 pt); a narrower window shows an open right card in the conversation card's place, then collapses the list pane (3.3.3's `windowMinimumIsTheRailAndTheConversation`; revised 2026-11-13, was 760 × 480) | [R]; 3.3.1 |
 | `narrowWidth` | 980 | below it the shell goes edge to edge (2.9.12) and search results replace the conversation | [Dir 4.4]; 3.3.1 |
 | `listCollapseWidth` | 1100 | below it, opening the right card collapses the list pane (3.3.3's `rightCardCollapsesListPaneBelow1100`) | [Dir 4.4]; 3.3.3 |
 | `toolbarBand` | 40 | the window's `.unifiedCompact` toolbar; the field shows under its transparent band | [Dir 4.2]; [SM2] |
@@ -5059,7 +5059,13 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   old room's `m.room.tombstone`, as v1.16 asks) through the focus [S8.6]
   (`RoomUpgradeNavigation.goToPredecessor`, the A32 repair). When the user is
   not in the old room the action reads "Join Earlier Room" and joins with
-  `via` set to the server of the create event's sender. Gating: for a full
+  `via` set to the server of the create event's sender; its tooltip and
+  VoiceOver help say the people there will see the join, and "Go to Earlier
+  Room" never joins. The details' About tab offers the same way back
+  (Go to Earlier Conversation or Join Earlier Conversation, by the same rule)
+  once it has read whether the user may join: a ban, a summary that needs an
+  invitation or a request, or a server answering it has no such room gives a
+  line saying so and no control. Gating: for a full
   account it is offered whenever `predecessor.room_id` is a valid room ID; a
   guest (ES 1.4.7) is offered it while the old room's guest access allows a
   guest or is unknown, and when that fact refuses guests the action is gone
@@ -6826,13 +6832,21 @@ Additions of CR-W14-22:
   Block is also left out when the invite's sender is not known (an invite
   whose stripped member event carries no sender), since there is no one to
   ignore.
-- Go to New Room calls `RoomUpgradeNavigation.goToSuccessor` (the W14.7
-  headless upgrade repair). When the user is joined to the successor it is
-  selected at once. Otherwise the bar reads "Joining…" while Fabric joins
-  the room named by the tombstone's `replacement_room` by room ID with `via`
-  set to the tombstone sender's server (`room_upgrades.md`), then selects it;
-  the old room's tags and settings carry over (`MigrateRoomSettingsCommand`).
-  A failure shows the [S21] wording with Try Again (a guest's per [S22]).
+- The button says what a press does, since a join is seen by everyone in the
+  new room (the lead's rule of 2026-11-13: nothing another person sees happens
+  without an act whose meaning is plain). Go to New Room shows only where the
+  user is joined to the successor: it selects it and sends nothing. Where the
+  gate below gives a join, the button reads Join New Room, its tooltip and
+  VoiceOver help "Joins the new conversation. The people there will see you
+  join.", and it calls `RoomUpgradeNavigation.goToSuccessor` (the W14.7
+  headless upgrade repair) with the join allowed: the bar reads "Joining…"
+  while Fabric joins the room named by the tombstone's `replacement_room` by
+  room ID with `via` set to the tombstone sender's server
+  (`room_upgrades.md`), then selects it; the old room's tags and settings
+  carry over (`MigrateRoomSettingsCommand`). A failure shows the [S21] wording
+  with Try Again (a guest's per [S22]). Go to New Room never joins: pressed
+  where the user is no longer in the successor, it sends nothing and the bar
+  reads the gate again.
 - Go to New Room's gate (owner decision 15). This is the action's one gate:
   `RoomUpgradeNavigation.offer(for:)` computes it, and this bar is the one
   place that shows its answer: the Room upgraded row and the join slot of the
@@ -6841,8 +6855,8 @@ Additions of CR-W14-22:
   never differently. In order, first match wins:
   - The tombstone's `replacement_room` is missing or not a valid room ID: no
     action anywhere (and no Room upgraded bar).
-  - The user is joined to the successor: Go to New Room, which selects it;
-    nothing else is checked.
+  - The user is joined to the successor: Go to New Room, which selects it and
+    sends nothing; nothing else is checked.
   - A full account, under the preview pane's summary gate (3.15: the server
     advertises v1.15 or later, or lists `im.nheko.summary`): Fabric reads the
     successor's summary through `DirectoryReader.summary(of:via:)` with the
@@ -6850,7 +6864,7 @@ Additions of CR-W14-22:
     the join conditions above on its `room_version`, `join_rule` and
     `allowed_room_ids`. The room-version row gives "This conversation
     continues in a new room example.org can't join", naming the user's
-    server, with no button. Join gives Go to New Room, which joins. Ask to
+    server, with no button. Join gives Join New Room, which joins. Ask to
     Join (a `knock` successor, or a `knock_restricted` one whose allowed rooms
     the user is in none of) gives Go to New Room, which here opens the
     successor's preview [S15] with its bar at Ask to Join and sends nothing
@@ -6867,10 +6881,10 @@ Additions of CR-W14-22:
     `guest_access.md`'s list for guests). A `200` answer whose
     `guest_access` is not `can_join` gives "The new room doesn't allow
     guests" with Create Account… ([S22]) and no Go to New Room; `can_join`
-    gives Go to New Room. Any error leaves it unknown. The guest's gate reads
+    gives Join New Room. Any error leaves it unknown. The guest's gate reads
     no summary of the successor.
   - Anything not known (the summary unread, failed or outside the gate, a
-    guest's state read failed): Go to New Room, since unknown means offered,
+    guest's state read failed): Join New Room, since unknown means offered,
     and a refused join takes the [S21] path ([S22] for a guest).
   The gate's answer is the same wherever the bar shows it. Every state that
   reaches the old room keeps a way to the successor while the gate offers
@@ -7953,12 +7967,19 @@ References: `shell/003`, `shell/020`, `shell/040`, `shell/041`, `shell/063`,
   (render with the full-screen style mask).
 - Minimum window: 536 x 480, the space column (64), the rail (72) and the conversation card at its 400 pt, so Fabric
   can share a 14-inch MacBook's screen side by side with another app (756 pt). No pane is squeezed below its minimum
-  at any width: as the window narrows, the right card closes first (when the list pane, the conversation card and the
-  right card no longer fit at 200, 400 and 320 pt), then the list pane collapses (when it and the conversation card no
-  longer fit); widening brings the list pane back first, then the right card, and only what the window took away comes
-  back. Checks: `windowMinimumIsTheRailAndTheConversation`, `windowResizeNeverSqueezesAPane` (from 1440 pt to the
-  minimum and back in 10 pt steps, in the Home list and the DMs view, with and without the right card). Revised
-  2026-11-13 (was 760 x 480, where the list pane could be squeezed to 56 pt).
+  at any width: as the window narrows, an open right card first takes the conversation card's place (when the list
+  pane, the conversation card and the right card no longer fit at 200, 400 and 320 pt): the thread or the person page
+  fills the conversation card's area, as Slack's narrow window shows a thread, and its close button or Escape brings
+  the conversation back; then the list pane collapses (when it and 400 pt no longer fit). Widening brings the list pane
+  back first, then the conversation card with the right card beside it again, and only what the window took away comes
+  back. Reply in Thread, a thread in the Threads tab and View Profile therefore show what was asked for at every width,
+  and a click on a person's name opens the profile card at every width. Checks:
+  `windowMinimumIsTheRailAndTheConversation`, `windowResizeNeverSqueezesAPane` (from 1440 pt to the minimum and back in
+  10 pt steps, in the Home list and the DMs view, with and without the right card),
+  `replyInThreadShowsTheThreadAtEveryWidth`, `threadsTabThreadShowsAtEveryWidth`, `viewProfileShowsThePersonAtEveryWidth`,
+  `aPersonsNameOpensTheProfileCardAtEveryWidth` (each width from 1440 pt to the minimum, 10 pt apart). Revised
+  2026-11-13 (was 760 x 480, where the list pane could be squeezed to 56 pt; then, until the right card stacked, a
+  window below about 800 pt squeezed the conversation card under 400 pt to show a thread or a profile).
 
 #### 3.3.2 Toolbar
 

@@ -110,12 +110,15 @@ package enum RequestState: Int64, PersistedCode, CaseIterable, Sendable {
     case fulfilled = 3
     /// Ended without an answer (no device could be asked).
     case cancelled = 4
+    /// The key arrived after the request went out; its cancellation is owed to the other own devices
+    /// (`KeyCancellations`), and becomes `fulfilled` once sent.
+    case cancelling = 5
 
     /// Whether the request still waits for its key.
     package var isOutstanding: Bool {
         switch self {
         case .pending, .sent: true
-        case .fulfilled, .cancelled: false
+        case .fulfilled, .cancelled, .cancelling: false
         }
     }
 }
@@ -321,7 +324,7 @@ private enum RequestStateUpdate: StoreStatement {
     /// The SQL.
     var sql: StaticString {
         """
-        UPDATE key_request SET state = ?1, intent_id = CASE WHEN ?1 IN (3, 4) THEN NULL ELSE intent_id END
+        UPDATE key_request SET state = ?1, intent_id = CASE WHEN ?1 IN (3, 4, 5) THEN NULL ELSE intent_id END
         WHERE session_id = ?2
         """
     }

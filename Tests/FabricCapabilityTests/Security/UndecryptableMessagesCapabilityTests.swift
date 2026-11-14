@@ -16,15 +16,17 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct UndecryptableMessagesCapabilityTests {
-    /// A message sent before Alice signed in on this Mac says so in plain words, and its Encryption Settings… link
-    /// opens Settings › Privacy & Security at This Mac, where she verifies the Mac or enters her recovery key; its
-    /// VoiceOver label is the same sentence and its first action the same link.
+    /// A message sent before Alice signed in on this Mac says so in plain words and names the one remedy her account has:
+    /// her phone holds her identity and she has no key storage, so it says to verify this Mac and never names a recovery
+    /// key; its Encryption Settings… link opens Settings › Privacy & Security at This Mac, where she verifies the Mac;
+    /// its VoiceOver label is the same sentence and its first action the same link.
     @Test func aMessageFromBeforeThisMacSaysWhyAndLeadsToTheRemedy() async throws {
         try await SecurityPeers.run { scenario, peers in
             // Arrange
             let bob = try await peers.person(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let phone = try await peers.anotherDevice(of: alice)
+            try await phone.publishIdentity()
             let room = try await bob.createRoom(named: "Plans", encryption: .encrypted, members: [alice])
             try await phone.sync()
             try await bob.sync()
@@ -58,7 +60,8 @@ struct UndecryptableMessagesCapabilityTests {
                 return
             }
             #expect(reason == .sentBeforeThisDevice)
-            #expect(label.contains("Sent before you signed in on this Mac"))
+            #expect(label.contains("Sent before you signed in on this Mac. Verify this Mac to read it."))
+            #expect(!label.contains("recovery key"), "the account has no key storage, so no recovery key is named")
             #expect(!label.contains("Before the Mac"))
             #expect(actions.first == TimelineRowAction.openEncryptionSettings.title)
             #expect(link.title == "Encryption Settings…")

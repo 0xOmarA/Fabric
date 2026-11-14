@@ -4,14 +4,14 @@ import Testing
 
 /// The runner's one rerun of a starved call (`starved_rerun`, scripts/lib/starved-rerun.py): a call the watchdog
 /// stopped while its test process starved (the stall watch's verdict file says `starved`: threads could run and the
-/// machine's load reached its processors) is no test failure. The runner says so, waits until the load is below the
-/// processors (at most FABRIC_STARVED_WAIT_SECONDS), runs only the call's unfinished tests once more, and the report
+/// machine's load reached its processors) is no test failure. The runner says so, waits until a tenth of the processor
+/// time is idle (at most FABRIC_STARVED_WAIT_SECONDS), runs only the call's unfinished tests once more, and the report
 /// judges them by that rerun, whose verdict is final. Any other verdict stays a hang.
 ///
 /// The stand-in `swift` of ``RunnerStandIns`` starves as many times as its count says (`FAKE_SWIFT_STARVES`): it
 /// writes the verdict file and hangs as ``HangingSwift`` makes it, leaving the Alpha bundle cut off after `crashes()`
-/// started; after that it is an ordinary `swift test` whose stream is the recorded Alpha bundle. The load comes from a
-/// stand-in (`FABRIC_LOAD`) and every pause is recorded (`FABRIC_SLEEP`), so no test reads the Mac's load or waits on a
+/// started; after that it is an ordinary `swift test` whose stream is the recorded Alpha bundle. The idle share comes
+/// from a stand-in (`FABRIC_IDLE`) that answers at once and logs each reading, so no test reads the Mac or waits on a
 /// clock.
 @Suite(.scratchDirectory)
 struct RunnerStarvedRerunTests {
@@ -22,7 +22,7 @@ struct RunnerStarvedRerunTests {
         "RecorderAlphaTests.OutcomeTests/skipped()", "RecorderAlphaTests.SharedNameTests/same()",
     ]
 
-    /// A starved call says so, waits while the load is at or above the processors (two readings of 15 s here), then
+    /// A starved call says so, waits while less than a tenth of the processor time is idle (three 5 s readings here), then
     /// runs exactly its unfinished tests once more as `unit-rerun`, with the rerun's own stream and xUnit report and
     /// none of the call's own selection; the report's first line says STARVED, the call's unfinished tests are no hang,
     /// the rerun judges them (`fails()` fails, `crashes()` passes) and the tests that ended before the stall keep their
@@ -31,22 +31,22 @@ struct RunnerStarvedRerunTests {
         // Arrange
         let repository = try await RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
-        let starving = try await StarvingSwift(in: repository, starves: 1, loads: ["300.5 16", "212.0 16", "8.2 16"])
+        let starving = try await StarvingSwift(in: repository, starves: 1, idles: ["2.5", "4.0", "31.0"])
 
         // Act
         let run = try await Tooling.run(repository.runner, arguments: ["unit"], environment: starving.environment)
         let said = run.standardOutput + run.standardError
         let report = try StarvedReport.latest(in: repository)
         let calls = try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }
-        let pauses = try repository.lines(of: repository.sleepLog)
+        let readings = try repository.lines(of: starving.readings)
 
         // Assert
         #expect(calls.count == 2)
         #expect(Self.filters(of: calls.last ?? "") == Self.unfinished.map(Self.escaped))
         #expect(calls.last?.contains("events-unit-rerun.jsonl") == true && calls.last?.contains("xunit-unit-rerun.xml") == true)
-        #expect(pauses.filter { $0 == "15" }.count == 2)
+        #expect(readings.count == 3)
         #expect(said.contains("test.sh: STARVED, NOT A TEST FAILURE: unit stopped while the Mac had no processor to give it"))
-        #expect(said.contains("the load is 8.2 on 16 processors after 30 s; running the starved tests again"))
+        #expect(said.contains("the processors were 31.0% idle after 15 s; running the starved tests again"))
         #expect(report.firstLine.hasPrefix("STARVED, NOT A TEST FAILURE: unit stopped while the Mac had no processor to give it"))
         #expect(report.outcome("unit", "RecorderAlphaTests.OutcomeTests/fails()") == "ran again in unit-rerun")
         #expect(report.outcome("unit-rerun", "RecorderAlphaTests.OutcomeTests/fails()") == "failed")
@@ -57,25 +57,26 @@ struct RunnerStarvedRerunTests {
         #expect(run.status == 1)
     }
 
-    /// A rerun that starves too is not run a third time: after waiting out FABRIC_STARVED_WAIT_SECONDS with the load
-    /// still high it runs anyway, starves, and the run fails saying the one rerun starved and its tests are not judged.
+    /// A rerun that starves too is not run a third time: after waiting out FABRIC_STARVED_WAIT_SECONDS with the
+    /// processors still busy it runs anyway, starves, and the run fails saying the one rerun starved and its tests are
+    /// not judged.
     @Test func aRerunThatStarvesAgainIsNotRunAThirdTimeAndFailsTheRun() async throws {
         // Arrange
         let repository = try await RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
-        let starving = try await StarvingSwift(in: repository, starves: 2, loads: ["300.5 16"], waitSeconds: 30)
+        let starving = try await StarvingSwift(in: repository, starves: 2, idles: ["2.5"], waitSeconds: 30)
 
         // Act
         let run = try await Tooling.run(repository.runner, arguments: ["unit"], environment: starving.environment)
         let said = run.standardOutput + run.standardError
         let report = try StarvedReport.latest(in: repository)
         let calls = try repository.lines(of: repository.swiftLog).filter { $0.hasPrefix("test ") }
-        let pauses = try repository.lines(of: repository.sleepLog)
+        let readings = try repository.lines(of: starving.readings)
 
         // Assert
         #expect(calls.count == 2)
-        #expect(pauses.filter { $0 == "15" }.count == 2)
-        #expect(said.contains("the load is still 300.5 on 16 processors after 30 s; running the starved tests again anyway"))
+        #expect(readings.count == 6)
+        #expect(said.contains("the processors were still only 2.5% idle after 30 s; running the starved tests again anyway"))
         #expect(said.contains("test.sh: STARVED again: unit-rerun"))
         #expect(report.failures.contains { $0.hasPrefix("unit-rerun: STARVED again: no test ended for 86400 s") }, "\(report.failures)")
         #expect(report.markdown.contains("STARVED, NOT A TEST FAILURE: unit-rerun stopped while the Mac had no processor to give it"))
@@ -89,7 +90,7 @@ struct RunnerStarvedRerunTests {
         // Arrange
         let repository = try await RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
-        let stalled = try await StarvingSwift(in: repository, starves: 1, loads: ["8.2 16"], verdict: verdict)
+        let stalled = try await StarvingSwift(in: repository, starves: 1, idles: ["50.0"], verdict: verdict)
 
         // Act
         let run = try await Tooling.run(repository.runner, arguments: ["unit"], environment: stalled.environment)
@@ -111,7 +112,7 @@ struct RunnerStarvedRerunTests {
         // Arrange
         let repository = try await RunnerStandIns.make()
         defer { try? FileManager.default.removeItem(at: repository.scratch) }
-        let starving = try await StarvingSwift(in: repository, starves: 1, loads: ["8.2 16"], rerunBundle: "RecorderBetaTests")
+        let starving = try await StarvingSwift(in: repository, starves: 1, idles: ["50.0"], rerunBundle: "RecorderBetaTests")
 
         // Act
         let run = try await Tooling.run(repository.runner, arguments: ["unit"], environment: starving.environment)
@@ -137,28 +138,32 @@ struct RunnerStarvedRerunTests {
 }
 
 /// A stand-in `swift test` that the machine starves `starves` times (``HangingSwift`` underneath, honouring SIGTERM),
-/// then reruns over the recorded stream of one bundle, on a machine whose load the stand-in `FABRIC_LOAD` reads from
-/// `loads`, one reading a call, the last repeated.
+/// then reruns over the recorded stream of one bundle, on a machine whose idle processor share the stand-in
+/// `FABRIC_IDLE` reads from `idles`, one reading a call, the last repeated, each reading logged in `readings`.
 struct StarvingSwift {
     /// The runner's environment.
     let environment: [String: String]
+    /// One line per reading of the idle share.
+    let readings: URL
 
-    /// Writes the count, the loads, their reader and the rerun's stream into the repository's scratch folder.
+    /// Writes the count, the idle shares, their reader and the rerun's stream into the repository's scratch folder.
     init(
-        in repository: RunnerStandIns, starves: Int, loads: [String], verdict: String = "starved", waitSeconds: Int? = nil,
+        in repository: RunnerStandIns, starves: Int, idles: [String], verdict: String = "starved", waitSeconds: Int? = nil,
         rerunBundle: String = "RecorderAlphaTests"
     ) async throws {
         let hang = try await HangingSwift(in: repository, mode: "honouring-term")
         let count = repository.scratch.appending(path: "starves.txt")
         try "\(starves)\n".write(to: count, atomically: true, encoding: .utf8)
-        let readings = repository.scratch.appending(path: "loads.txt")
-        try (loads.joined(separator: "\n") + "\n").write(to: readings, atomically: true, encoding: .utf8)
-        let reader = repository.scratch.appending(path: "bin/load")
+        let shares = repository.scratch.appending(path: "idles.txt")
+        try (idles.joined(separator: "\n") + "\n").write(to: shares, atomically: true, encoding: .utf8)
+        readings = repository.scratch.appending(path: "idle-readings.log")
+        let reader = repository.scratch.appending(path: "bin/idle")
         try """
             #!/bin/bash
-            line="$(head -n 1 "$LOADS")"
-            rest="$(tail -n +2 "$LOADS")"
-            [[ -n "$rest" ]] && printf '%s\\n' "$rest" > "$LOADS"
+            line="$(head -n 1 "$IDLES")"
+            rest="$(tail -n +2 "$IDLES")"
+            [[ -n "$rest" ]] && printf '%s\\n' "$rest" > "$IDLES"
+            echo "$line" >> "$IDLE_READINGS"
             echo "$line"
 
             """.write(to: reader, atomically: true, encoding: .utf8)
@@ -167,8 +172,8 @@ struct StarvingSwift {
         try EventStream.recorded("recorded-parallel").onlyBundle(of: rerunBundle).write(to: rerun)
         var environment = hang.environment.merging([
             "FAKE_SWIFT_STARVES": count.path(percentEncoded: false), "FAKE_SWIFT_VERDICT": verdict,
-            "FAKE_SWIFT_RERUN_EVENTS": rerun.path(percentEncoded: false), "FABRIC_LOAD": reader.path(percentEncoded: false),
-            "LOADS": readings.path(percentEncoded: false),
+            "FAKE_SWIFT_RERUN_EVENTS": rerun.path(percentEncoded: false), "FABRIC_IDLE": reader.path(percentEncoded: false),
+            "IDLES": shares.path(percentEncoded: false), "IDLE_READINGS": readings.path(percentEncoded: false),
         ]) { _, new in new }
         if let waitSeconds {
             environment["FABRIC_STARVED_WAIT_SECONDS"] = String(waitSeconds)

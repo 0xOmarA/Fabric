@@ -9,7 +9,8 @@ internal import os
 ///
 /// Steps: `freeze` (local) chooses the own devices cross-signed by the current self-signing key (never this
 /// device, never another user's) and commits the plaintext `m.room_key_request` with a fresh transaction ID;
-/// with nobody to ask the request is cancelled and the intent succeeds. `send` then awaits observation for 10 s:
+/// with nobody to ask, or when this device is no longer cross-signed (nobody would answer it), the request is
+/// cancelled and the intent succeeds. `send` then awaits observation for 10 s:
 /// if the key arrives meanwhile (the request row is no longer pending) the intent succeeds without sending;
 /// otherwise the frozen request goes out and the row becomes `sent`. `answer` then awaits the key for
 /// `answerWait`, while the window says the key is being asked for (`KeyRequestStore.asking`); when nobody answered by
@@ -89,10 +90,10 @@ package struct RequestKeyKind: IntentKind {
         guard try isPending(payload, in: txn) else {
             return .succeeded
         }
-        let targets = try OwnTrustedDevices.others(of: device, in: txn)
+        let targets = try KeyReRequests.thisDeviceSigned(device, in: txn) ? try OwnTrustedDevices.others(of: device, in: txn) : []
         guard !targets.isEmpty else {
             try KeyRequestStore.setState(.cancelled, of: payload.session, in: &txn)
-            Log.crypto.notice("key request not sent: no other own cross-signed device")
+            Log.crypto.notice("key request not sent: this device is not cross-signed or no other own device is")
             return .succeeded
         }
         let content: JSONValue = [
