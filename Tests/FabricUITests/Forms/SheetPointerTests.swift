@@ -23,7 +23,8 @@ struct SheetPointerTests {
     /// quiet and outlined buttons, the green one a step darker) and show the hand there; moving on puts the one left back,
     /// leaving the sheet puts every one back, a press draws the pressed look, a disabled button neither lights nor shows
     /// the hand, and a view lying over a button keeps it dark and the arrow showing, as a click there would not reach it.
-    /// A move costs at most one window hit test per button under the pointer. Both orders of AppKit's exits and enters.
+    /// The pointer arriving on a button costs two window hit tests (its enter and its move), and none elsewhere. Both
+    /// orders of AppKit's exits and enters.
     @Test(arguments: PointerPath.Order.allCases)
     func promptButtonsLightOnlyUnderThePointer(order: PointerPath.Order) throws {
         // Arrange
@@ -68,7 +69,6 @@ struct SheetPointerTests {
             looks == [
                 [.rest, .rest, .rest], [.rest, .hovered, .rest], [.rest, .rest, .hovered], [.hovered, .rest, .rest], [.rest, .rest, .rest],
             ], "\(looks)")
-        // The pointer arriving on each of three buttons: one hit test for its enter and one for its move, none elsewhere.
         #expect(hitTests <= 6, "\(hitTests) window hit tests over three buttons")
         #expect(hands == [.pointingHand, .pointingHand, .pointingHand], "\(hands)")
         #expect(handOutside == .arrow)
@@ -80,7 +80,8 @@ struct SheetPointerTests {
     /// A prompt with a green action opens with it holding Slack's focus ring (`states/053`), which moves off as soon as
     /// another control or text holds the keyboard; a prompt with a field opens in the field, ringless; a red action never
     /// opens ringed. The quit dialog's Quit Anyway (red, its default) opens ringed (`states/046`) and loses the ring the
-    /// same way. The keyboard's first holder is the window's initial first responder, so the sheet starts with it.
+    /// same way, and so does the green action when Tab gives Cancel the keyboard (where the Mac's keyboard navigation lets a
+    /// button take it). The keyboard's first holder is the window's initial first responder, so the sheet starts with it.
     @Test func dialogsOpenWithTheirPrimaryRingedUntilTheKeyboardMoves() async throws {
         // Arrange
         let green = PromptSheet(question: PromptQuestion(title: "Join #design?", detail: "", confirm: "Join", cancel: "Cancel"))
@@ -113,7 +114,6 @@ struct SheetPointerTests {
         #expect(openers[2] === field.field)
         #expect(openers[3] === quit.buttons.last)
         #expect(quitWhileTyping == false && quitAgain == true)
-        // Where the Mac's keyboard navigation lets a button take the keyboard, Tab to Cancel takes the ring off the action.
         #expect(greenAfterTab == nil || greenAfterTab == false)
     }
 
@@ -193,7 +193,7 @@ struct SheetPointerTests {
 
     /// The verification sheet's buttons are C67's: while comparing, They Don't Match (outlined) fills `rowHover` and They
     /// Match (green) darkens a step only while the pointer is over each, with the hand; while an answer waits They Match is
-    /// Slack's disabled primary under the pointer, with the arrow. They keep their titles for VoiceOver, and neither answers Return.
+    /// Slack's disabled primary (`primaryDisabledFill`) under the pointer, with the arrow. They keep their titles for VoiceOver, and neither answers Return.
     @Test func verificationButtonsLightUnderThePointerAndRestWhileAnAnswerWaits() async throws {
         // Arrange
         let time = ManualTimeSource()
@@ -227,7 +227,6 @@ struct SheetPointerTests {
         if let waiting {
             PointerPath(window: pendingWindow).move(to: Self.middle(of: waiting))
         }
-        // A waiting green button is Slack's disabled primary, `primaryDisabledFill`, whatever the pointer does.
         let disabledFill = { (button: FormButton) in
             button.layer?.backgroundColor == FabricColor.resolved(.primaryDisabledFill, in: DesignAppearance(button.effectiveAppearance)).color.cgColor
         }
