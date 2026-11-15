@@ -30,7 +30,10 @@ struct ControlLoopTests {
         let before = census.snapshot()
         let loop = ControlLoop(census: census)
         let running = activity.root(Self.loopLabel) {
-            await loop.run(lines: input.stream) { _ in runners.record(Activity.currentLabel) }
+            await loop.run(lines: input.stream) { _ in
+                runners.record(Activity.currentLabel)
+                return {}
+            }
         }
 
         // Act
@@ -71,6 +74,7 @@ struct ControlLoopTests {
                 if line == "held" {
                     await gate.pass()
                 }
+                return {}
             }
         }
         input.continuation.yield("held")
