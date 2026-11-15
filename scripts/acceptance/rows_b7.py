@@ -141,6 +141,10 @@ def b7(t: Row) -> None:
         open_permalink(t, app, bob, tag, names, vault, links)
     except kit.Fail as failure:
         raise kit.Fail(f"{failure} (the window's tree then: {dump_tree(t, app, 'failure')})") from None
+    # The row's title promises a jump to a date, and the app has Conversation › Jump to Date… (FabricMenuActions,
+    # PromptSheet's calendar); until a part drives it, the row cannot pass on the other two.
+    raise kit.Fail("jump to a date: not automated (Conversation › Jump to Date… and its calendar exist in the app; "
+                   "scrolling back and the permalink passed)")
 
 
 def scroll_back(t: Row, app: kit.App, bob: matrix.User, tag: str, names: Dict[str, str],
