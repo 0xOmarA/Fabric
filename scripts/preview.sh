@@ -3,12 +3,18 @@
 # without --suite is the real app, and only the owner starts it.
 #
 # Usage:
-#   scripts/preview.sh build [--ref REF] [--channel C] [--priority P] [--dest DIR] [--replace] [--proof]
+#   scripts/preview.sh build --channel C [--ref REF] [--priority P] [--dest DIR] [--replace] [--proof]
 #                                       build REF (default develop) as channel C and check it
-#   scripts/preview.sh check APP SOURCE [--channel C]
+#   scripts/preview.sh check APP SOURCE --channel C
 #                                       check an assembled bundle against the checkout it came from
 #
-# C is development (default: app.fabric.mac.dev, "Fabric Dev") or release (app.fabric.mac, "Fabric").
+# C is release (app.fabric.mac, "Fabric": every build the owner has) or development (app.fabric.mac.dev, "Fabric
+# Dev"), and there is no default: a build of the other channel would be another app to macOS, with a new sign-in and
+# device on the owner's server, a notification-permission prompt and every message notified twice. Both commands refuse
+# (exit 64) before anything is built when it is not named, and the checks fail a bundle whose compiled channel,
+# identifier or display name is not the named channel's. The build writes HANDOVER.md beside the bundle, starting with
+# the channel, the name and the identifier read from the bundle itself (scripts/preview/handover.py); a note an earlier
+# build left there is kept as HANDOVER-replaced.md.
 #
 # --dest puts the build in DIR (relative to the main repository; default build/preview), so a second build goes beside
 # the first (--dest build/preview-2). A build never replaces a Fabric.app already at its destination unless --replace is
@@ -48,7 +54,8 @@ COMMAND="${1:-}"
 shift
 case "$COMMAND" in
     check)
-        [[ $# -eq 2 || $# -eq 4 ]] || usage "check needs APP and SOURCE, and optionally --channel C"
+        [[ $# -eq 4 && "$3" == --channel ]] \
+            || usage "check needs APP, SOURCE and the channel the bundle must be: --channel release (the owner's app) or --channel development"
         check_bundle "$@"
         exit $? ;;
     build) ;;
@@ -57,7 +64,7 @@ esac
 
 REF=develop
 REPLACE=0
-CHANNEL=development
+CHANNEL=""
 PRIORITY=9
 PROOF=0
 while [[ $# -gt 0 ]]; do
@@ -73,6 +80,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 case "$CHANNEL" in
+    "") usage "name the channel: --channel release for the owner's app (app.fabric.mac, \"Fabric\"), or --channel development for Fabric Dev (app.fabric.mac.dev); nothing was built" ;;
     release) SCRATCH="$SOURCE/.build/b" ;;
     development) SCRATCH="$SOURCE/.build/b-development" ;;
     *) usage "unknown channel $CHANNEL" ;;
@@ -139,6 +147,7 @@ APP="$PLACE/Fabric.app"
     else
         echo "Fabric preview ($CHANNEL channel) for the owner, built $(date '+%Y-%m-%d %H:%M %Z')."
     fi
+    echo "channel: $CHANNEL ($(plutil -extract CFBundleDisplayName raw -o - "$APP/Contents/Info.plist"), $(plutil -extract CFBundleIdentifier raw -o - "$APP/Contents/Info.plist"))"
     echo "commit:  $COMMIT"
     echo "subject: $(git -C "$SOURCE" log -1 --format=%s)"
     echo "bundle:  $(plutil -extract CFBundleIdentifier raw -o - "$APP/Contents/Info.plist")" \
@@ -149,6 +158,9 @@ APP="$PLACE/Fabric.app"
 
 check_bundle "$APP" "$SOURCE" --channel "$CHANNEL"
 CHECKED=$?
+[[ ! -e "$PLACE/HANDOVER.md" ]] || mv -f "$PLACE/HANDOVER.md" "$PLACE/HANDOVER-replaced.md" || fail "cannot keep the earlier HANDOVER.md"
+/usr/bin/python3 -I "$SCRIPT_DIR/preview/handover.py" "$APP" "$CHANNEL" "$COMMIT" "$PLACE/HANDOVER.md" $([[ $PROOF -eq 1 ]] && echo --proof) \
+    || CHECKED=1
 if [[ $PROOF -eq 1 ]]; then
     chmod a-x "$APP/Contents/MacOS/Fabric" "$APP/Contents/Helpers/fabric-mcp"
     "$LSREGISTER" -u "$APP" >/dev/null 2>&1

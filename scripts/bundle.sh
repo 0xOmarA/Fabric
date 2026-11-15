@@ -12,8 +12,10 @@
 #                                                the post-signing checks alone
 #
 # Options:
-#   --channel release|development  the identity of a real bundle (default development, the channel the owner
-#                                  authorised), compiled into it as BuildIdentity's channel (FABRIC_BUILD_CHANNEL in
+#   --channel release|development  the identity of a real bundle, required for one (`assemble` without --suite
+#                                  refuses to start without it: every build the owner has is release, and a bundle
+#                                  of the other channel is another app to macOS, with its own sign-in, device,
+#                                  notification permission and background part), compiled into it as BuildIdentity's channel (FABRIC_BUILD_CHANNEL in
 #                                  the environment of this script's own `swift build`, which Package.swift turns into
 #                                  a compiler setting; no file is rewritten); ignored with --suite:
 #                                  a suite bundle is compiled as the tests channel, the default one, and named by
@@ -77,7 +79,7 @@ if [[ "$COMMAND" == sign || "$COMMAND" == verify ]]; then
     TARGET_APP="$1"; shift
 fi
 
-CHANNEL=development
+CHANNEL=""
 CONFIGURATION=release
 SUITE=""
 TEST_BUNDLE=0
@@ -107,6 +109,10 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
+# The channel as given: a real bundle's assembly needs it named (refused below); the other commands and the suites
+# read development when none is given, as before.
+NAMED_CHANNEL="$CHANNEL"
+[[ -n "$CHANNEL" ]] || CHANNEL=development
 case "$CHANNEL" in release | development) ;; *) usage "unknown channel $CHANNEL" ;; esac
 case "$CONFIGURATION" in debug | release) ;; *) usage "unknown configuration $CONFIGURATION" ;; esac
 case "$SUITE" in "" | gui | platform | keychain | bench) ;; *) usage "unknown suite $SUITE" ;; esac
@@ -139,6 +145,11 @@ if [[ $DEBUGGABLE -eq 1 ]]; then
     esac
     [[ "$DEBUGGABLE_SUITE" == gui && $TEST_BUNDLE -eq 0 && $AUDIT -eq 0 ]] \
         || fail "--debuggable is for gui-suite bundles only: get-task-allow lets any debugger read the process, which no production, unit-test or other suite bundle may carry"
+fi
+# A real bundle (no --suite) is never named by a default channel: one assembled as the wrong channel is another app to
+# macOS (a new sign-in and device on the owner's server, a notification-permission prompt, every message notified twice).
+if [[ "$COMMAND" == assemble && -z "$SUITE" && -z "$NAMED_CHANNEL" ]]; then
+    usage "a real bundle (no --suite) needs its channel named: --channel release for the owner's app (app.fabric.mac, \"Fabric\"), or --channel development for Fabric Dev (app.fabric.mac.dev); nothing was built"
 fi
 
 # resolve_identity: sets SIGNING_SHA1 and SIGNING_NAME from Identity.plist, or refuses the identity.
