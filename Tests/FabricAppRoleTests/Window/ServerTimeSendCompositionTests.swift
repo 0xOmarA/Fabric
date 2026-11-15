@@ -151,6 +151,58 @@ struct ServerTimeSendCompositionTests {
         #expect(sessions.count == 2 && sessions[0] != sessions[1])
     }
 
+    /// A relaunch whose runtime started while its lease acquisition is still at its local work on its own thread, as a
+    /// loaded Mac leaves it (parked at `lease.afterBump`: the generation bumped, the lease not yet handed back): the wait
+    /// for the ownership parks without moving the clock, since no clock move ends that work, and the account is owned
+    /// once it ends. A wait that moved the clock a second at a time without waiting for the work passed its two minutes
+    /// while the thread was still busy and reported the account not owned.
+    @Test func ownershipWaitParksWithoutMovingTheClockWhileTheLeasesLocalWorkRuns() async throws {
+        // Arrange
+        let first = try await Self.launch(.dayBehind)
+        await first.close()
+        let scene = first.scene
+        let pause = CrashPause()
+        let rule = CrashScopeRule(name: "lease.afterBump", match: .every, action: .pause(pause))
+        let milestones = RecordedMilestones(wake: scene.wake)
+
+        // Act
+        let outcome = await CrashPoints.withRules([rule], world: scene.paths.root) { _ in
+            let again = Self.launchAgain(first, recording: milestones)
+            let started = await scene.settleEnding { milestones.index(of: "runtimeStarted") != nil }
+            let boundary = await pause.arrival()
+            let atStart = scene.time.continuous.now.offset
+            let parked = scene.parkedWaits.count
+            let returned = CountWaiters()
+            let waiting = Task {
+                await Self.waitUntilOwned(again, milestones: milestones)
+                _ = returned.increment()
+            }
+            let parkedFirst = await withTaskGroup(of: Bool.self) { group in
+                group.addTask { _ = await scene.parkedWaits.wait(atLeast: parked + 1); return true }
+                group.addTask { _ = await returned.wait(atLeast: 1); return false }
+                let first = await group.next() ?? false
+                group.cancelAll()
+                return first
+            }
+            let moved = scene.time.continuous.now.offset - atStart
+            pause.release()
+            await waiting.value
+            var owned = false
+            if let coordinator = again.composition.process?.runtime.coordinator {
+                owned = await coordinator.runtime(of: again.account.key) != nil
+            }
+            await again.close()
+            return (started: started, boundary: boundary.text, parkedFirst: parkedFirst, moved: moved, owned: owned)
+        }
+
+        // Assert
+        #expect(outcome.started == .held)
+        #expect(outcome.boundary == "lease.afterBump#1")
+        #expect(outcome.parkedFirst)
+        #expect(outcome.moved == .zero)
+        #expect(outcome.owned)
+    }
+
     /// The requests the scene's server answers and their `Date` is shaped on.
     nonisolated static let patterns: [RequestPattern] = [
         RequestPattern(.get, pathPrefix: markerPrefix), RequestPattern(.put, pathPrefix: markerPrefix),
@@ -239,26 +291,45 @@ struct ServerTimeSendCompositionTests {
         return open
     }
 
-    /// The window launched again on `open`'s scene after its run quit, as a person relaunches the app, and owned; what
-    /// the scene waits on when the account is not owned at rest.
+    /// The window launched again on `open`'s scene after its run quit, as a person relaunches the app, and owned
+    /// (`waitUntilOwned(_:milestones:)`).
     static func relaunch(_ open: OpenWindow) async -> OpenWindow {
-        let milestones = RecordedMilestones()
+        let milestones = RecordedMilestones(wake: open.scene.wake)
+        let again = launchAgain(open, recording: milestones)
+        await waitUntilOwned(again, milestones: milestones)
+        return again
+    }
+
+    /// The window launched again on `open`'s scene after its run quit, recording its milestones in `milestones` (made
+    /// with the scene's wake, so the scene's waits see them), not yet owned.
+    static func launchAgain(_ open: OpenWindow, recording milestones: RecordedMilestones) -> OpenWindow {
         let composition = open.scene.composition(recording: milestones)
         let run = open.scene.launch(composition)
-        let again = OpenWindow(scene: open.scene, composition: composition, run: run, account: open.account, rooms: open.rooms)
+        return OpenWindow(scene: open.scene, composition: composition, run: run, account: open.account, rooms: open.rooms)
+    }
+
+    /// Returns once the relaunched `open` owns its account. Each wait settles until it does, so the lease's local work on
+    /// a thread of its own (the lock, the generation bump), which no clock move ends, is waited for however long it
+    /// takes; only a rest short of the ownership moves the clock, a second at a time, at most two minutes: what the scene
+    /// waits on when the account is not owned at rest.
+    static func waitUntilOwned(_ open: OpenWindow, milestones: RecordedMilestones) async {
+        let composition = open.composition
         let account = open.account.key
+        let isOwned = { () async -> Bool in
+            guard milestones.index(of: "runtimeStarted") != nil, let coordinator = composition.process?.runtime.coordinator else {
+                return false
+            }
+            return await coordinator.runtime(of: account) != nil
+        }
         var owned = false
         for _ in 0..<120 where !owned {
-            _ = await open.scene.settleEnding { milestones.index(of: "runtimeStarted") != nil }
-            if let coordinator = composition.process?.runtime.coordinator {
-                owned = await coordinator.runtime(of: account) != nil
-            }
+            _ = await open.scene.settleEnding(untilAsync: isOwned)
+            owned = await isOwned()
             if !owned {
                 await open.scene.time.advance(by: .seconds(1))
             }
         }
         #expect(owned, "not owned after a relaunch (phase \(composition.phase), runtime started \(milestones.index(of: "runtimeStarted") != nil)): \(open.scene.time.report)")
-        return again
     }
 
     /// Submits a text message into `target` as the composer does and returns its transaction.
