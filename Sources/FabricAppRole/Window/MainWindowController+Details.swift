@@ -300,6 +300,8 @@ extension MainWindowController {
             [weak self] command in
             self?.handleDetails(command, room: room)
         }
+        let toasts = Self.toastSchedule(on: tasks, time: parts.time)
+        sheet.schedule = { duration, fire in toasts(duration, fire) }
         let height = window?.frame.height ?? DetailsMetrics.sheetMaxHeight + DetailsMetrics.sheetWindowMargin
         let sheetWindow = sheet.makeWindow(windowHeight: height)
         _ = sheet.view

@@ -311,5 +311,98 @@ struct DetailsMembersPointerTests {
         return (points, colours)
     }
 
-}
 
+    /// Records the titles of the menu items chosen.
+    final class Chosen: NSObject {
+        /// The titles, in order.
+        var titles: [String] = []
+
+        /// An item was chosen.
+        @objc func choose(_ sender: NSMenuItem) {
+            titles.append(sender.title)
+        }
+    }
+
+    /// A member menu for `user` like the window's: Message, a separator and Role › with Admin and Member, choosing into
+    /// `chosen`.
+    static func menu(for user: UserId, into chosen: Chosen) -> NSMenu {
+        let menu = NSMenu()
+        let message = NSMenuItem(title: "Message \(user.rawValue)", action: #selector(Chosen.choose(_:)), keyEquivalent: "")
+        message.target = chosen
+        menu.addItem(message)
+        menu.addItem(.separator())
+        let roles = NSMenu()
+        for title in ["Admin", "Member"] {
+            let item = NSMenuItem(title: title, action: #selector(Chosen.choose(_:)), keyEquivalent: "")
+            item.target = chosen
+            roles.addItem(item)
+        }
+        let role = NSMenuItem(title: "Role", action: nil, keyEquivalent: "")
+        role.submenu = roles
+        menu.addItem(role)
+        return menu
+    }
+
+    /// A key-down of `characters` with `modifiers` in `window`, as the keyboard delivers it to the focused list.
+    static func key(_ characters: String, code: UInt16, modifiers: NSEvent.ModifierFlags = [], in window: NSWindow) throws -> NSEvent {
+        try #require(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code))
+    }
+
+    /// With a member selected in the focused list, Control-Return and the menu key, handed to the list as the keyboard
+    /// hands them, open that member's menu under the row's ⋯; plain Return still opens the person page.
+    @Test func controlReturnAndTheMenuKeyOpenTheSelectedMembersMenu() throws {
+        // Arrange
+        let shown = try Self.shown(members: 6)
+        var sent: [DetailsCommand] = []
+        let view = DetailsMembersView { sent.append($0) }
+        view.show(try Self.content(members: 6))
+        view.frame = shown.view.frame
+        shown.window.contentView?.replaceSubview(shown.view, with: view)
+        view.layoutSubtreeIfNeeded()
+        let chosen = Chosen()
+        view.memberMenu = { Self.menu(for: $0, into: chosen) }
+        var presented: [(menu: NSMenu, view: NSView)] = []
+        view.present = { menu, _, under in presented.append((menu, under)) }
+
+        // Act
+        view.table.selectRowIndexes(IndexSet(integer: 3), byExtendingSelection: false)
+        view.table.enumerateAvailableRowViews { rowView, _ in rowView.isEmphasized = true }
+        view.table.keyDown(with: try Self.key("\r", code: 36, modifiers: [.control], in: shown.window))
+        let more = Self.cell(3, in: view)?.more
+        view.table.selectRowIndexes(IndexSet(integer: 4), byExtendingSelection: false)
+        view.table.keyDown(with: try Self.key(String(Character(UnicodeScalar(NSMenuFunctionKey)!)), code: 110, in: shown.window))
+        view.table.keyDown(with: try Self.key("\r", code: 36, in: shown.window))
+        shown.window.close()
+
+        // Assert
+        #expect(presented.map { $0.menu.items.first?.title } == ["Message @m1:example.org", "Message @m2:example.org"])
+        #expect(presented.first?.view === more && more?.isHidden == false)
+        #expect(sent == [.member(try UserId("@m2:example.org"))])
+    }
+
+    /// Each member row offers its menu's items to VoiceOver as actions, a submenu's items named after it ("Role, Admin");
+    /// performing one chooses that item; the row's name and role stay what they were.
+    @Test func eachMemberRowOffersItsMenuAsVoiceOverActions() throws {
+        // Arrange
+        let shown = try Self.shown(members: 6)
+        let view = shown.view
+        let chosen = Chosen()
+        view.memberMenu = { Self.menu(for: $0, into: chosen) }
+        let cell = try #require(Self.cell(3, in: view))
+        let target = try #require(cell.subviews.compactMap { $0 as? RowPressTarget }.first)
+
+        // Act
+        let actions = target.accessibilityCustomActions() ?? []
+        let performed = actions.first { $0.name == "Role, Admin" }?.handler?()
+        shown.window.close()
+
+        // Assert
+        #expect(actions.map(\.name) == ["Message @m1:example.org", "Role, Admin", "Role, Member"])
+        #expect(performed == true)
+        #expect(chosen.titles == ["Admin"])
+        #expect(target.accessibilityRole() == .cell && target.accessibilityLabel()?.hasPrefix("Member 1") == true)
+    }
+}

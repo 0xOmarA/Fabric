@@ -3501,8 +3501,9 @@ decryption) are begun where their work runs and ended.
 
 ### 7.6 Export and tests (contract; PN implements export, ES the menu item)
 
-- "Export Logs…" collects the subsystem's entries from `OSLogStore.local()`
-  (earlier and crashed instances included for admin users), falling back to
+- "Export Logs…" collects the subsystem's entries of the bundle's own processes
+  from `OSLogStore.local()` (earlier and crashed instances included for admin
+  users), falling back to
   the running app's and agent's per-process stores (PN 1.14), and scans the
   text for recovery-key-shaped and token-shaped strings and printed byte arrays
   (16 or more numbers separated by commas) before writing.

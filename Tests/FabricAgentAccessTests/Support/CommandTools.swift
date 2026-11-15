@@ -262,6 +262,8 @@ enum ProbeTool<Marker: ProbeMarker>: CommandTool {
     static var scope: ScopeRule<Input> { .readAndSend }
     static var actionClass: ActionClass { Marker.actionClass }
     static var effect: ToolEffect { .command(.adds) }
+    /// The framework probes plan every production kind, so they declare every effect; `OthersSeeTests` checks the rule.
+    static var othersSee: Set<VisibleEffect> { Set(VisibleEffect.allCases) }
 
     /// The plan its argument names.
     static func plan(_ input: Input, _ context: CommandContext) async throws(ToolError) -> CommandPlan<ProbeOutcome> {

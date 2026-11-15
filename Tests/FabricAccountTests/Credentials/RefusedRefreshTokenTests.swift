@@ -15,7 +15,9 @@ struct RefusedRefreshTokenTests {
     /// The proactive refresh at half-life is refused. Afterwards nothing sends a refresh token again: not this owner's
     /// next due check, not a second owner over the same store (another process, as the agent taking over), not its
     /// start-up replay, not the rejection of the access token, which ends the session softly instead. One refresh
-    /// request in all, the stored pair has no refresh token, and the account is active until that rejection.
+    /// request in all, the stored pair has no refresh token and is marked `refused`, the account is active until that
+    /// rejection, and the second owner ends it as `refreshTokenExpired`, the cause the first one saw, although it never
+    /// saw the refusal itself.
     @Test(arguments: RefusalAnswer.allCases)
     func aRefusedRefreshTokenIsNeverSentAgainByAnyOwner(_ answer: RefusalAnswer) async throws {
         // Arrange
@@ -41,14 +43,14 @@ struct RefusedRefreshTokenTests {
         #expect(refused == .attempted(.retryLater(answer.failure)))
         #expect(afterTheRefusal == 1)
         #expect(row.refresh == .notIssued)
-        #expect(row.refreshState == .idle)
+        #expect(row.refreshState == .refused)
         #expect(row.access == AccessToken("access-0"))
         #expect(dueAgain == .notDue)
         #expect(prepared == .unchanged)
         #expect(dueForTheNextOwner == .notDue)
         #expect(stageWhileUsable == .active)
-        #expect(rejected == .ended(.softLoggedOut(.serverRequested)))
-        #expect(stage == .softLoggedOut(.serverRequested))
+        #expect(rejected == .ended(.softLoggedOut(.refreshTokenExpired)))
+        #expect(stage == .softLoggedOut(.refreshTokenExpired))
         #expect(fixture.sender.requests(.refresh).count - afterTheRefusal == 0)
     }
 }

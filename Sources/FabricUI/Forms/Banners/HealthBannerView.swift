@@ -13,7 +13,7 @@ package protocol BannerActions {
 ///
 /// ```swift
 /// let host = HealthBannerView(actions: appActions)
-/// host.show(HealthCard.of(.session(.softLoggedOut), wording: wording))
+/// host.show(HealthCard.of(.session(.softLoggedOut(.serverRequested)), wording: wording))
 /// ```
 package final class HealthBannerView: NSView {
     /// The card shown, if any.
