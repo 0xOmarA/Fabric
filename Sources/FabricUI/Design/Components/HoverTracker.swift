@@ -181,6 +181,10 @@ nonisolated package enum HoverContainerKind: Sendable, Equatable {
     case filesGrid
     /// A card of the details sheet or the profile panel: its pressable rows.
     case detailsCard
+    /// Browse Public Rooms' list of rooms.
+    case directory
+    /// The space browser's groups of rooms.
+    case spaceBrowser
 }
 
 /// The kinds of element a hover may be on, named in the trace (never what the element shows).

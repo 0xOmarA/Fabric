@@ -198,7 +198,13 @@ package final class PromptSheet: FormSheetController {
             confirmButton = button
             buttons = [button]
         }
-        show(FormSheetView(width: Self.width, title: title, body: body, buttons: buttons, closeLabel: closeLabel), firstResponder: firstField)
+        // Slack's dialog opens with its green primary button focused, drawn with Slack's focus ring (`states/048`,
+        // `states/051`); a field takes the keyboard instead where the sheet has one, and a red action never opens focused,
+        // as Return never presses it.
+        if let confirm = confirmButton, confirm.style == .green {
+            confirm.ringFollowsFocus = true
+        }
+        show(FormSheetView(width: Self.width, title: title, body: body, buttons: buttons, closeLabel: closeLabel), firstResponder: openingResponder)
         // The sheet's window takes this title, which names it for VoiceOver (`SheetWindow`).
         self.title = title
         if case .message = kind {
@@ -208,6 +214,11 @@ package final class PromptSheet: FormSheetController {
             // Slack's one-button alert has no close × (`states/058`); Escape still closes it as OK does.
             sheet?.close.isHidden = true
         }
+    }
+
+    /// What takes the keyboard when the sheet shows: the field asked for, else the green primary button.
+    private var openingResponder: NSView? {
+        firstField ?? confirmButton.flatMap { $0.style == .green ? $0 : nil }
     }
 
     /// The field that takes the focus when the sheet shows.
@@ -298,8 +309,9 @@ package final class PromptSheet: FormSheetController {
             window.standardWindowButton(button)?.isHidden = true
         }
         window.isReleasedWhenClosed = false
-        // The view loads before this window exists, so the field asked for focus takes it when the sheet begins.
-        window.initialFirstResponder = firstField
+        // The view loads before this window exists, so the field asked for focus, or the green primary button, takes it
+        // when the sheet begins.
+        window.initialFirstResponder = openingResponder
         return window
     }
 }
