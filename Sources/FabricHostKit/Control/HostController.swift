@@ -72,18 +72,28 @@ struct HostController: Sendable {
 
     /// Handles one line: parses it, carries it out, writes its answer.
     func handle(line: String) async {
+        await reply(to: line)()
+    }
+
+    /// Parses `line` and carries it out; returns the writing of its answer, which the control loop calls once it
+    /// stopped counting the line (`ControlLoop`). The answer is made here, so what it states (`exchangesInFlight`
+    /// included) is what the line saw.
+    func reply(to line: String) async -> @Sendable () -> Void {
+        let output = output
         let request: ControlRequest
         do {
             request = try ControlRequest.parse(line)
         } catch {
-            output.failure(error.id, error.failure, exchangesInFlight: environment.exchanges.current)
-            return
+            let (id, failure, exchanges) = (error.id, error.failure, environment.exchanges.current)
+            return { output.failure(id, failure, exchangesInFlight: exchanges) }
         }
         do {
             let result = try await carryOut(request)
-            output.answer(request.id, result, exchangesInFlight: environment.exchanges.current)
+            let exchanges = environment.exchanges.current
+            return { output.answer(request.id, result, exchangesInFlight: exchanges) }
         } catch {
-            output.failure(request.id, error, exchangesInFlight: environment.exchanges.current)
+            let exchanges = environment.exchanges.current
+            return { output.failure(request.id, error, exchangesInFlight: exchanges) }
         }
     }
 
