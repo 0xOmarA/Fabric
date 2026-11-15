@@ -645,8 +645,6 @@ struct AgentsPane: View {
     let model: AgentsPaneModel
     /// The chosen set-up target.
     @State private var target = 0
-    /// The display options' contrast.
-    @Environment(\.fabricContrast) private var contrast
 
     /// The pane.
     var body: some View {
@@ -747,7 +745,8 @@ struct AgentsPane: View {
         }
     }
 
-    /// One app: its name over its status, the chosen row tinted. The row is a button whose one action chooses it, so a
+    /// One app: its name over its status, the chosen row tinted, the row under the pointer in `rowHover` with the
+    /// pointing hand (`PrefsCardRow`). The row is a button whose one action chooses it, so a
     /// click, VoiceOver's press and Full Keyboard Access's Space all choose it the same way, and the pane works without
     /// the notice that names a request (AA 4.4 step 7). VoiceOver reads it as the app's name and status, selected when
     /// it is the chosen row.
@@ -764,12 +763,7 @@ struct AgentsPane: View {
             }
             .padding(.vertical, 8)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(chosen ? Color(nsColor: FabricColor.color(.fixed(.selectedCardTint), contrast: contrast)) : .clear)
-                    .padding(.horizontal, -6).padding(.vertical, 2)
-            )
-            .contentShape(Rectangle())
+            .prefsCardRow(chosen: chosen)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(AgentsCopy.rowLabel(app))
