@@ -1200,6 +1200,21 @@
 /* VoiceOver's name for the Mentions view's list. */
 "mentionsListLabel" = "Mentions";
 
+/* The Mentions list's end line while the server may hold older mentions it has not listed yet (DESIGN.md 3.5.6). */
+"mentionsOlderNotLoaded" = "Older mentions on the server aren't loaded yet.";
+
+/* The Mentions list's end line while a page of older mentions loads from the server (DESIGN.md 3.5.6). */
+"mentionsOlderLoading" = "Loading older mentions…";
+
+/* The Mentions list's end line once the server has listed every mention it keeps (DESIGN.md 3.5.6). */
+"mentionsOlderNone" = "No older mentions.";
+
+/* The Mentions list's end line after older mentions failed to load from the server (DESIGN.md 3.5.6). */
+"mentionsOlderFailed" = "Older mentions couldn't be loaded from the server.";
+
+/* The button under the Mentions list's end line that asks the server for older mentions again. */
+"mentionsOlderRetry" = "Try Again";
+
 /* A Mentions row's context line: the conversation's name and the message's time. */
 /* @args room:text, time:text */
 "mentionsContext" = "%1$@ · %2$@";
