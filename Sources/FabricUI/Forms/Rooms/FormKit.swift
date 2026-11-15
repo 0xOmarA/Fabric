@@ -347,7 +347,7 @@ package class FormButton: NSButton, PointerHoverable {
         guard ringFollowsFocus else {
             return
         }
-        if let window {
+        if let window = FormKit.window(of: self) {
             focusObservation = window.observe(\.firstResponder, options: []) { [weak self] _, _ in
                 MainActor.assumeIsolated { self?.updateFocusRing() }
             }
@@ -355,15 +355,14 @@ package class FormButton: NSButton, PointerHoverable {
         updateFocusRing()
     }
 
-    /// The ring shows while the button holds the keyboard or nothing else in its window does: another control that takes
-    /// the keyboard, or text being typed, has it otherwise.
+    /// The ring shows while the button holds the keyboard or nothing else in its window does: another view holding it
+    /// (another control, or the field editor of text being typed) takes the ring off; the window itself holding it does not.
     private func updateFocusRing() {
         guard ringFollowsFocus else {
             return
         }
-        let responder = window?.firstResponder as? NSView
-        let elsewhere = responder.map { $0 !== self && ($0 is NSText || $0.canBecomeKeyView) } ?? false
-        drawsFocusRing = !elsewhere
+        let responder = FormKit.window(of: self)?.firstResponder as? NSView
+        drawsFocusRing = responder == nil || responder === self
     }
 
     /// The title's width plus the padding, at the style's height; a plain button is square.
