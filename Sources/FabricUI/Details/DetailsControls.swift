@@ -7,6 +7,8 @@ package import AppKit
 package final class DetailsCheckbox: NSButton {
     /// The square's side.
     package static let side: CGFloat = 14
+    /// The pointing hand where a click on the box acts.
+    package let pointerHand = PointerHand()
 
     /// Whether it is checked.
     package var isOn: Bool {
@@ -28,6 +30,23 @@ package final class DetailsCheckbox: NSButton {
         focusRingType = .exterior
         setVoiceOverRole(.checkBox)
         setVoiceOverLabel(label)
+        pointerHand.install(on: self)
+    }
+
+    /// The square the box draws in.
+    private var box: CGRect {
+        CGRect(x: 0, y: (bounds.height - Self.side) / 2, width: Self.side, height: Self.side)
+    }
+
+    /// The focus ring follows the rounded square: the box draws itself with no title or image, so AppKit has no shape of
+    /// its own for it.
+    override package func drawFocusRingMask() {
+        NSBezierPath(roundedRect: box, xRadius: 3, yRadius: 3).fill()
+    }
+
+    /// The ring's bounds.
+    override package var focusRingMaskBounds: NSRect {
+        box
     }
 
     /// Checkboxes are built in code only.
@@ -38,7 +57,7 @@ package final class DetailsCheckbox: NSButton {
     /// The square and, while on, the check.
     override package func draw(_ dirtyRect: NSRect) {
         let appearance = DesignAppearance(effectiveAppearance)
-        let box = CGRect(x: 0, y: (bounds.height - Self.side) / 2, width: Self.side, height: Self.side)
+        let box = self.box
         if isOn {
             FabricColor.resolved(.checkboxOn, in: appearance).color.setFill()
             NSBezierPath(roundedRect: box, xRadius: 3, yRadius: 3).fill()
@@ -98,6 +117,21 @@ package final class DetailsSelectBox: NSButton {
     private let chevron = NSImageView()
     /// The outline.
     private let edge = InsideEdgeLayer()
+    /// The pointing hand where a click on the box acts.
+    package let pointerHand = PointerHand()
+    /// Whether the box shows pressed: while its menu is open, as a pop-up button does.
+    package private(set) var isPressed = false {
+        didSet {
+            if isPressed != oldValue {
+                applyFill()
+            }
+        }
+    }
+    /// Shows the menu under the box and returns once it closed: `NSMenu.popUp`; a test records the call instead, as no
+    /// test runs a menu's tracking loop.
+    package var present: @MainActor (NSMenu, CGPoint, NSView) -> Void = { menu, point, view in
+        menu.popUp(positioning: nil, at: point, in: view)
+    }
 
     /// A box showing `choice` that opens `choices`, read by VoiceOver as `label`.
     package init(choice: String, choices: NSMenu, label: String) {
@@ -117,6 +151,7 @@ package final class DetailsSelectBox: NSButton {
         action = #selector(open(_:))
         setVoiceOverRole(.popUpButton)
         setVoiceOverLabel(label)
+        pointerHand.install(on: self)
     }
 
     /// Boxes are built in code only.
@@ -145,9 +180,34 @@ package final class DetailsSelectBox: NSButton {
         chevron.contentTintColor = FabricColor.resolved(.bodyText, in: appearance).color
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        layer?.backgroundColor = FabricColor.resolved(.cardBackground, in: appearance).color.cgColor
         edge.place(in: bounds, radius: 4, width: 1, colour: FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
         CATransaction.commit()
+        fillLayer()
+    }
+
+    /// The fill: `cardBackground`, and C67's pressed fill while the menu is open.
+    private func fillLayer() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer?.backgroundColor = ContentButtonLook.fill(of: .outlined, in: isPressed ? .pressed : .rest, appearance: DesignAppearance(effectiveAppearance))?.cgColor
+        CATransaction.commit()
+    }
+
+    /// The pressed look came or went: only the fill changes.
+    private func applyFill() {
+        HoverWork.lookChanges += 1
+        fillLayer()
+    }
+
+    /// The focus ring follows the rounded box: its words and chevron are subviews, so AppKit has no shape of its own for
+    /// it.
+    override package func drawFocusRingMask() {
+        NSBezierPath(roundedRect: bounds, xRadius: 4, yRadius: 4).fill()
+    }
+
+    /// The ring's bounds.
+    override package var focusRingMaskBounds: NSRect {
+        bounds
     }
 
     /// Colours follow the appearance.
@@ -156,9 +216,11 @@ package final class DetailsSelectBox: NSButton {
         needsLayout = true
     }
 
-    /// Opens the menu under the box.
+    /// Opens the menu under the box, the box pressed while it is open.
     @objc private func open(_ sender: Any?) {
-        choices.popUp(positioning: nil, at: CGPoint(x: 0, y: isFlipped ? bounds.maxY + 4 : -4), in: self)
+        isPressed = true
+        present(choices, CGPoint(x: 0, y: isFlipped ? bounds.maxY + 4 : -4), self)
+        isPressed = false
     }
 
     /// The words shown, for VoiceOver.

@@ -25,7 +25,7 @@ package final class DetailsCallSplitButton: NSView {
     /// The call segment.
     package let call: DetailsPillButton
     /// The chevron segment, which opens the call menu.
-    package let chevron = NSButton()
+    package let chevron = DetailsSplitChevron()
     /// The state drawn.
     package private(set) var item: CallToolbarItem
     /// Pops the call menu up under the chevron.
@@ -47,10 +47,6 @@ package final class DetailsCallSplitButton: NSView {
         layer?.masksToBounds = true
         layer?.addSublayer(divider)
         layer?.addSublayer(edge)
-        chevron.isBordered = false
-        chevron.title = ""
-        chevron.imagePosition = .imageOnly
-        chevron.image = FabricSymbol.image(SymbolUse(.chevronDown, 9, .semibold))
         chevron.toolTip = L10n.headerCallOptions()
         chevron.setVoiceOverLabel(L10n.headerCallOptions())
         chevron.target = self
@@ -136,5 +132,87 @@ package final class DetailsCallSplitButton: NSView {
     /// The chevron: the call menu under it.
     @objc private func chevronClicked(_ sender: NSButton) {
         onMenu?(sender)
+    }
+}
+
+/// The call split button's chevron segment: `chevron.down` with no fill at rest, `rowHover` while hovered where a click
+/// reaches it and a step darker while pressed (C35's header buttons, C67's plain look), the pointing hand over it while it
+/// is enabled; a disabled chevron shows neither. Only its layer's fill changes on a hover or a press.
+package final class DetailsSplitChevron: NSButton, PointerHoverable {
+    /// The hover: only where the pointer is over the segment and a click there would reach it.
+    private let pointerHover = PointerHover(activity: .activeInActiveApp)
+    /// The pointing hand where a click on the segment acts.
+    package let pointerHand = PointerHand()
+    /// Whether the pointer is over the segment.
+    package private(set) var isHovered = false {
+        didSet {
+            if isHovered != oldValue {
+                applyFill()
+            }
+        }
+    }
+    /// Whether the mouse is down on the segment.
+    package private(set) var isPressed = false {
+        didSet {
+            if isPressed != oldValue {
+                applyFill()
+            }
+        }
+    }
+
+    /// A chevron segment.
+    init() {
+        super.init(frame: .zero)
+        isBordered = false
+        title = ""
+        imagePosition = .imageOnly
+        image = FabricSymbol.image(SymbolUse(.chevronDown, 9, .semibold))
+        wantsLayer = true
+        pointerHover.install(on: self)
+        pointerHand.install(on: self)
+    }
+
+    /// Built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The state the segment draws: pressed over hovered over rest; a disabled segment stays at rest.
+    package var lookState: ContentButtonState {
+        guard isEnabled else {
+            return .rest
+        }
+        return isPressed ? .pressed : isHovered ? .hovered : .rest
+    }
+
+    /// Shows or drops the hover look as the pointer hover changed.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        isHovered = hovered
+    }
+
+    /// The cell's tracking highlights or unhighlights the segment: the pressed look follows.
+    override package func highlight(_ flag: Bool) {
+        super.highlight(flag)
+        isPressed = flag
+    }
+
+    /// A segment turned off drops its look.
+    override package var isEnabled: Bool {
+        didSet { applyFill() }
+    }
+
+    /// The fill follows the appearance.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyFill()
+    }
+
+    /// Sets the layer's fill for the state.
+    private func applyFill() {
+        HoverWork.lookChanges += 1
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer?.backgroundColor = ContentButtonLook.fill(of: .plain, in: lookState, appearance: DesignAppearance(effectiveAppearance))?.cgColor
+        CATransaction.commit()
     }
 }

@@ -1425,7 +1425,7 @@ package enum DetailsPlan {
             list.append(.note(L10n.detailsSharedNone()))
         }
         if more {
-            list.append(.action(title: L10n.detailsShowMore(), symbol: nil, isDestructive: false, command: .showMore))
+            list.append(.link(title: L10n.detailsShowMore(), command: .showMore))
         }
         var cards = [DetailsCard(rows: list)]
         switch caption {
@@ -1434,7 +1434,7 @@ package enum DetailsPlan {
         case .serverDidNotList:
             cards.append(
                 DetailsCard(rows: [
-                    .note(L10n.detailsSharedServerFailed()), .action(title: L10n.detailsTryAgain(), symbol: nil, isDestructive: false, command: .tryAgain),
+                    .note(L10n.detailsSharedServerFailed()), .button(title: L10n.detailsTryAgain(), command: .tryAgain),
                 ]))
         }
         return cards

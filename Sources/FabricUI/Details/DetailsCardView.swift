@@ -1,4 +1,7 @@
 package import AppKit
+internal import FabricCore
+internal import FabricPresentation
+package import FabricRuntime
 internal import FabricStrings
 
 /// The details' geometry (DESIGN.md 3.13.2, 3.13.3, 3.13.5), one place for every number the sheet, the panel and their
@@ -232,9 +235,24 @@ package final class DetailsCardView: NSView {
     private let edge = InsideEdgeLayer()
     /// The separators between rows.
     private var separators: [CALayer] = []
+    /// The card's one hover, on the shared tracker (`HoverTracker`, one per container): the index of the pressable row
+    /// (a disclosure, an action, a conversation row) a click at the pointer would reach, or none where anything else
+    /// takes the click (a control in a row, another card, a sheet or a menu over it).
+    package let hover: HoverTracker<Int>
+    /// The pointing hand over the hovered row, through the system cursor or a test's recorder.
+    package let cursor = PointerCursor()
+    /// The clip view's scrolling, followed so a row moving under a still pointer takes the hover.
+    private var scrolling: NotificationObservation?
+    /// The clip view followed.
+    private weak var clip: NSClipView?
 
-    /// A card view of `card` drawn in `style`, its controls sending `command`.
-    package init(card: DetailsCard, style: Style = .card, command: @escaping @MainActor (DetailsCommand) -> Void) {
+    /// A card view of `card` drawn in `style`, its controls sending `command`; `clock` paces the hover's trace (the
+    /// system's continuous clock unless a caller holds the window's).
+    package init(
+        card: DetailsCard, style: Style = .card, clock: any InstantClock = TimeSourceInstantClock(.system),
+        command: @escaping @MainActor (DetailsCommand) -> Void
+    ) {
+        hover = HoverTracker(container: .detailsCard, clock: clock)
         self.card = card
         self.style = style
         rowViews = card.rows.map { DetailsRowView(row: $0, command: command) }
@@ -260,6 +278,37 @@ package final class DetailsCardView: NSView {
             surface.addSubview(view)
         }
         setAccessibilityElement(false)
+        hover.element = { [weak self] point in self?.pressableRow(at: point) }
+        hover.elementKind = { $0 == nil ? .none : .row }
+        hover.changed = { [weak self] old, new in self?.showHover(from: old, to: new) }
+        hover.install(on: self)
+    }
+
+    /// The index of the pressable row a click at `point` (window coordinates) would reach: one hit test of the window.
+    private func pressableRow(at point: CGPoint) -> Int? {
+        guard case .view(let hit) = windowHit(at: point) else {
+            return nil
+        }
+        return rowViews.firstIndex { hit.isDescendant(of: $0) }.flatMap { rowViews[$0].rowCommand == nil ? nil : $0 }
+    }
+
+    /// Moves the look from row `old` to row `new`, and the hand with it.
+    private func showHover(from old: Int?, to new: Int?) {
+        if let old, rowViews.indices.contains(old) {
+            rowViews[old].showHover(false)
+        }
+        if let new, rowViews.indices.contains(new) {
+            rowViews[new].showHover(true)
+            cursor.follow(.pointingHand)
+        } else {
+            cursor.leave()
+        }
+    }
+
+    /// The tracker's area follows the card's visible bounds.
+    override package func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        hover.install(on: self)
     }
 
     /// Cards are built in code only.
@@ -340,6 +389,30 @@ package final class DetailsCardView: NSView {
         edge.place(in: surface.bounds, radius: DetailsMetrics.cardRadius, width: 1, colour: FabricColor.resolved(.hairline, in: appearance).color.cgColor)
         CATransaction.commit()
         caption?.textColor = FabricColor.resolved(.metaText, in: appearance).color
+        hover.recompute(.layout)
+    }
+
+    /// The hover follows the clip view the card scrolls in, so a row moving under a still pointer takes the hover.
+    override package func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        follow(enclosingScrollView?.contentView)
+    }
+
+    /// Follows `clip`'s scrolling: the tracker decides again on each scroll.
+    private func follow(_ clip: NSClipView?) {
+        guard clip !== self.clip || (clip != nil && scrolling == nil) else {
+            return
+        }
+        self.clip = clip
+        scrolling = nil
+        guard let clip else {
+            return
+        }
+        clip.postsBoundsChangedNotifications = true
+        scrolling = NotificationObservation(center: .default, names: [NSView.boundsDidChangeNotification], object: clip, delivery: .duringPost) {
+            [weak self] in
+            self?.hover.recompute(.scroll)
+        }
     }
 
     /// A section's rows stacked with no lines between them and no surface, the hairline across its top.
@@ -358,6 +431,7 @@ package final class DetailsCardView: NSView {
         separators.append(line)
         surface.layer?.backgroundColor = nil
         edge.isHidden = true
+        hover.recompute(.layout)
     }
 
     /// Colours follow the appearance.
@@ -384,12 +458,34 @@ package final class DetailsRowView: NSView {
     private let symbol: NSImageView?
     /// The leading avatar of the Name row.
     private let avatar: AvatarView?
-    /// The trailing link of a label row.
-    package let link: NSButton?
+    /// The trailing link of a label row ("Edit", "Copy link"), or a link row's link (Show More): the shared link button,
+    /// underlined while hovered, with the pointing hand.
+    package let link: ContentLinkButton?
+    /// A button row's small outlined button (Try Again).
+    package let button: ContentButton?
     /// The checkbox of a switch row, before its line, as Slack's channel details set a checkbox.
     package let checkbox: DetailsCheckbox?
     /// The select box of the notification level row and of a row of choices, under the row's label.
     package let select: DetailsSelectBox?
+    /// The topic's web links, one control each over where the value draws it, in the value's order.
+    package let topicLinks: [DetailsTopicLink]
+    /// "Link copied" beside Copy link after a click on it, until it leaves.
+    package private(set) var copiedBubble: DetailsCopiedBubble?
+    /// Schedules the bubble's departure: a sleep on the main actor; a test fires it itself.
+    package var schedule: @MainActor (Duration, @escaping @MainActor () -> Void) -> Void = { duration, fire in
+        Task { @MainActor in
+            try? await Task.sleep(for: duration)
+            fire()
+        }
+    }
+    /// How long "Link copied" stays.
+    package static let copiedOnScreen: Duration = .milliseconds(1_500)
+    /// Whether the pointer is over the pressable row where a click reaches it, as its card's hover decides.
+    package private(set) var isHovered = false
+    /// Whether the mouse is down on the pressable row.
+    package private(set) var isPressed = false
+    /// The topic links hovered or pressed, by index, which the value underlines.
+    private var underlinedLinks: Set<Int> = []
     /// The row's side insets: a card's 20 pt, or the profile's own inset in a section.
     var inset = DetailsMetrics.rowInset {
         didSet { needsLayout = true }
@@ -406,9 +502,11 @@ package final class DetailsRowView: NSView {
         var subtitle: NSTextField?
         var symbol: NSImageView?
         var avatar: AvatarView?
-        var link: NSButton?
+        var link: ContentLinkButton?
+        var button: ContentButton?
         var checkbox: DetailsCheckbox?
         var select: DetailsSelectBox?
+        var topicLinks: [DetailsTopicLink] = []
         switch row {
         case .label(let label):
             title = detailsLabel(label.label, font: DetailsType.label)
@@ -419,11 +517,20 @@ package final class DetailsRowView: NSView {
                 avatar = view
             }
             if let linked = label.link {
-                let button = NSButton(title: linked.title, target: nil, action: nil)
-                button.isBordered = false
-                button.setVoiceOverRole(.link)
-                link = button
+                link = ContentLinkButton(title: linked.title, font: DetailsType.link)
             }
+            if label.linksActive, !label.isPlaceholder {
+                let value = label.value as NSString
+                topicLinks = Self.webLinks(in: label.value).map { range, address in
+                    DetailsTopicLink(address: address, text: value.substring(with: range))
+                }
+            }
+        case .link(let text, _):
+            title = Self.hiddenTitle()
+            link = ContentLinkButton(title: text, font: DetailsType.row)
+        case .button(let text, _):
+            title = Self.hiddenTitle()
+            button = ContentButton(title: text, style: .smallOutlined)
         case .toggle(let text, let isOn, let which):
             // Slack's checkbox form (`channel-header/043`): the setting's name in 15 pt Bold, then the checkbox and
             // the sentence saying what it does.
@@ -475,16 +582,29 @@ package final class DetailsRowView: NSView {
         self.symbol = symbol
         self.avatar = avatar
         self.link = link
+        self.button = button
         self.checkbox = checkbox
         self.select = select
+        self.topicLinks = topicLinks
         super.init(frame: CGRect(x: 0, y: 0, width: 512, height: DetailsMetrics.row))
-        for view in [avatar, symbol, title, detail, subtitle, link, checkbox, select] as [NSView?] {
+        for view in [avatar, symbol, title, detail, subtitle, link, button, checkbox, select] as [NSView?] {
             if let view {
                 addSubview(view)
             }
         }
+        for (index, topicLink) in topicLinks.enumerated() {
+            addSubview(topicLink)
+            topicLink.target = self
+            topicLink.action = #selector(topicLinkClicked(_:))
+            topicLink.lookChanged = { [weak self] in self?.underline(index, $0) }
+        }
+        if rowCommand != nil {
+            wantsLayer = true
+        }
         link?.target = self
         link?.action = #selector(linkClicked(_:))
+        button?.target = self
+        button?.action = #selector(buttonClicked(_:))
         checkbox?.target = self
         checkbox?.action = #selector(toggled(_:))
         for item in select?.choices.items ?? [] where !item.isSeparatorItem {
@@ -502,6 +622,13 @@ package final class DetailsRowView: NSView {
     /// Top-left coordinates.
     override package var isFlipped: Bool {
         true
+    }
+
+    /// The empty, hidden title of a row whose control carries its words (a link row, a button row).
+    private static func hiddenTitle() -> NSTextField {
+        let title = detailsLabel("", font: DetailsType.row)
+        title.isHidden = true
+        return title
     }
 
     /// A 17 pt leading symbol, as Slack's action rows lead with theirs.
@@ -544,7 +671,7 @@ package final class DetailsRowView: NSView {
             title.hideFromVoiceOver()
             detail?.hideFromVoiceOver()
             checkbox?.setAccessibilityHelp(detail?.stringValue)
-        case .notificationLevel, .choice:
+        case .notificationLevel, .choice, .link, .button:
             title.hideFromVoiceOver()
         case .note:
             break
@@ -574,9 +701,9 @@ package final class DetailsRowView: NSView {
         case .note:
             let textHeight = title.sizeThatFits(CGSize(width: max(width - 2 * inset, 40), height: .greatestFiniteMagnitude)).height
             return (textHeight + 2 * DetailsMetrics.labelRowPadding).rounded(.up)
-        case .conversation:
+        case .conversation, .link:
             return DetailsMetrics.conversationRow
-        case .disclosure, .staticValue, .action:
+        case .disclosure, .staticValue, .action, .button:
             return DetailsMetrics.row
         }
     }
@@ -647,6 +774,17 @@ package final class DetailsRowView: NSView {
                 let linkAscender = DetailsType.link.ascender
                 link.frame = CGRect(
                     x: trailing - size.width.rounded(.up), y: (baseline - linkAscender).rounded(), width: size.width.rounded(.up), height: linkHeight)
+            }
+            placeTopicLinks()
+        case .link:
+            if let link {
+                let size = link.intrinsicContentSize
+                link.frame = CGRect(x: inset, y: ((height - size.height) / 2).rounded(), width: min(size.width, max(width - 2 * inset, 0)), height: size.height)
+            }
+        case .button:
+            if let button {
+                let size = button.intrinsicContentSize
+                button.frame = CGRect(x: inset, y: ((height - size.height) / 2).rounded(), width: size.width, height: size.height)
             }
         case .toggle:
             let line = DetailsMetrics.rowLine
@@ -721,19 +859,7 @@ package final class DetailsRowView: NSView {
             let valueInk = label.isPlaceholder ? ink(.metaText) : ink(.bodyText)
             detail?.textColor = valueInk
             if let detail {
-                // The value in its ink on Slack's 22 pt lines: the topic's links in `link`, a room's `#` or padlock first.
-                let value: NSAttributedString
-                if label.linksActive, !label.isPlaceholder {
-                    value = Self.emphasised(Self.linked(label.value, font: DetailsType.row, ink: ink(.bodyText), link: ink(.link)), label.emphasis)
-                } else if let glyph = label.valueGlyph {
-                    value = Self.leading(glyph, value: label.value, ink: ink(.bodyText))
-                } else {
-                    value = NSAttributedString(string: label.value, attributes: [.font: DetailsType.row, .foregroundColor: valueInk])
-                }
-                detail.attributedStringValue = DetailsType.lined(value, font: DetailsType.row)
-            }
-            if let link, let linked = label.link {
-                link.attributedTitle = NSAttributedString(string: linked.title, attributes: [.font: DetailsType.link, .foregroundColor: ink(.link)])
+                detail.attributedStringValue = value(of: label, in: appearance)
             }
         case .action(_, _, let isDestructive, _):
             // Slack's action rows are in the body's ink ("Change to a public channel"), red where they destroy.
@@ -745,9 +871,48 @@ package final class DetailsRowView: NSView {
             title.textColor = ink(.metaText)
         case .toggle:
             detail?.textColor = ink(.bodyText)
-        case .notificationLevel, .choice, .conversation:
+        case .notificationLevel, .choice, .conversation, .link, .button:
             break
         }
+    }
+
+    /// A label row's value in its ink on Slack's 22 pt lines: the topic's links in `link`, the hovered or pressed one
+    /// underlined (DESIGN 3.22.2), a room's `#` or padlock first.
+    private func value(of label: DetailsLabelRow, in appearance: DesignAppearance) -> NSAttributedString {
+        func ink(_ role: ColourRole) -> NSColor {
+            FabricColor.resolved(role, in: appearance).color
+        }
+        let value: NSAttributedString
+        if label.linksActive, !label.isPlaceholder {
+            let linked = NSMutableAttributedString(
+                attributedString: Self.emphasised(Self.linked(label.value, font: DetailsType.row, ink: ink(.bodyText), link: ink(.link)), label.emphasis))
+            let ranges = Self.webLinks(in: label.value).map(\.0)
+            for index in underlinedLinks where ranges.indices.contains(index) {
+                linked.addAttribute(.underlineStyle, value: NSUnderlineStyle.single.rawValue, range: ranges[index])
+            }
+            value = linked
+        } else if let glyph = label.valueGlyph {
+            value = Self.leading(glyph, value: label.value, ink: ink(.bodyText))
+        } else {
+            let valueInk = label.isPlaceholder ? ink(.metaText) : ink(.bodyText)
+            value = NSAttributedString(string: label.value, attributes: [.font: DetailsType.row, .foregroundColor: valueInk])
+        }
+        return DetailsType.lined(value, font: DetailsType.row)
+    }
+
+    /// Underlines topic link `index` while it is hovered or pressed, and drops the underline after: the value draws
+    /// again, and nothing is laid out.
+    private func underline(_ index: Int, _ on: Bool) {
+        guard on != underlinedLinks.contains(index), case .label(let label) = row, let detail else {
+            return
+        }
+        if on {
+            underlinedLinks.insert(index)
+        } else {
+            underlinedLinks.remove(index)
+        }
+        HoverWork.lookChanges += 1
+        detail.attributedStringValue = value(of: label, in: DesignAppearance(effectiveAppearance))
     }
 
     /// `value` after `glyph`, as Slack's "Channel name" sets a channel's `#` or padlock 5 pt before its name: the `#` is
@@ -823,38 +988,47 @@ package final class DetailsRowView: NSView {
         }
     }
 
-    /// The topic's links where they are drawn, in the row's coordinates, each with its address: none for a row whose
-    /// links are not active.
-    package var linkRects: [(rect: CGRect, address: String)] {
+    /// The topic's links where the value draws them, in the row's coordinates, each with its address and its lines: the
+    /// value's own attributed string (its 22 pt lines, its bold and italic runs) laid out at the value's width, as the
+    /// field draws it, and cut at the field's last shown line. None for a row whose links are not active.
+    private var topicLinkLines: [(address: String, rects: [CGRect])] {
         guard case .label(let label) = row, label.linksActive, !label.isPlaceholder, let detail else {
             return []
         }
         let links = Self.webLinks(in: label.value)
-        guard !links.isEmpty else {
+        guard !links.isEmpty, detail.bounds.width > 0 else {
             return []
         }
-        let storage = NSTextStorage(attributedString: Self.linked(label.value, font: DetailsType.row, ink: FabricColor.color(.bodyText), link: FabricColor.color(.link)))
+        let storage = NSTextStorage(attributedString: detail.attributedStringValue)
         let manager = NSLayoutManager()
-        let container = NSTextContainer(size: CGSize(width: detail.frame.width, height: .greatestFiniteMagnitude))
+        let container = NSTextContainer(size: CGSize(width: detail.bounds.width, height: .greatestFiniteMagnitude))
         container.lineFragmentPadding = 2
         manager.addTextContainer(container)
         storage.addLayoutManager(manager)
         manager.ensureLayout(for: container)
-        return links.flatMap { range, address in
-            // One rectangle per line the link runs over: its glyphs' boxes joined line by line.
+        let shown = detail.bounds
+        return links.map { range, address in
+            // One rectangle per line the link runs over: its glyphs' boxes (each its line's height) joined line by line.
             var lines: [(top: CGFloat, rect: CGRect)] = []
             let first = manager.glyphIndexForCharacter(at: range.location)
             let last = manager.glyphIndexForCharacter(at: range.location + max(range.length - 1, 0))
             for glyph in first...max(first, last) {
                 let box = manager.boundingRect(forGlyphRange: NSRange(location: glyph, length: 1), in: container)
-                if let index = lines.firstIndex(where: { $0.top == box.minY }) {
+                if let index = lines.firstIndex(where: { $0.rect.minY <= box.midY && box.midY <= $0.rect.maxY }) {
                     lines[index].rect = lines[index].rect.union(box)
                 } else {
                     lines.append((box.minY, box))
                 }
             }
-            return lines.map { (rect: $0.rect.offsetBy(dx: detail.frame.minX, dy: detail.frame.minY), address: address) }
+            let rects = lines.map(\.rect).filter { $0.maxY <= shown.maxY + 0.5 }.map { detail.convert($0, to: self) }
+            return (address, rects)
         }
+    }
+
+    /// The topic's links where they are drawn, in the row's coordinates, each with its address: none for a row whose
+    /// links are not active.
+    package var linkRects: [(rect: CGRect, address: String)] {
+        topicLinkLines.flatMap { link in link.rects.map { (rect: $0, address: link.address) } }
     }
 
     /// The address of the topic link at `point`, in the row's coordinates; nil off a link.
@@ -862,20 +1036,18 @@ package final class DetailsRowView: NSView {
         linkRects.first { $0.rect.insetBy(dx: -2, dy: -2).contains(point) }?.address
     }
 
-    /// A click on the topic's value is the row's, not its label's, so the row opens the link under it.
-    override package func hitTest(_ point: NSPoint) -> NSView? {
-        let hit = super.hitTest(point)
-        if let detail, hit === detail, case .label(let label) = row, label.linksActive {
-            return self
-        }
-        return hit
-    }
-
-    /// The pointing hand over the topic's links.
-    override package func resetCursorRects() {
-        super.resetCursorRects()
-        for link in linkRects {
-            addCursorRect(link.rect, cursor: .pointingHand)
+    /// Lays each topic link's control over the lines its link draws on; a link past the value's last shown line hides.
+    private func placeTopicLinks() {
+        let lines = topicLinkLines
+        for (index, control) in topicLinks.enumerated() {
+            let rects = lines.indices.contains(index) ? lines[index].rects : []
+            control.isHidden = rects.isEmpty
+            guard let first = rects.first else {
+                continue
+            }
+            control.frame = rects.dropFirst().reduce(first) { $0.union($1) }.integral
+            control.rects = rects.map { control.convert($0, from: self) }
+            control.rowRects = rects
         }
     }
 
@@ -885,18 +1057,83 @@ package final class DetailsRowView: NSView {
         needsLayout = true
     }
 
-    /// A click on a disclosure or action row sends its command, and one on a topic's link opens the link; a static row
-    /// does nothing.
-    override package func mouseUp(with event: NSEvent) {
-        if let address = link(at: convert(event.locationInWindow, from: nil)) {
-            command(.openLink(address))
+    /// The row shows or drops its hover, as its card's hover decides: `rowHover` on the row, and the pressed fill while
+    /// the mouse is down on it (C67's plain look). Only the layer's fill changes: nothing lays out.
+    package func showHover(_ on: Bool) {
+        guard on != isHovered else {
             return
         }
+        isHovered = on
+        applyLook()
+    }
+
+    /// The state the row draws: pressed over hovered over rest.
+    package var lookState: ContentButtonState {
+        isPressed ? .pressed : isHovered ? .hovered : .rest
+    }
+
+    /// Fills the row's layer for its state.
+    private func applyLook() {
+        HoverWork.lookChanges += 1
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer?.backgroundColor = ContentButtonLook.fill(of: .plain, in: lookState, appearance: DesignAppearance(effectiveAppearance))?.cgColor
+        CATransaction.commit()
+    }
+
+    /// A pressable row (a disclosure, an action, a conversation) is a stop of the key-view loop while Keyboard Navigation
+    /// is on, as the window's buttons are (3.13.18).
+    override package var acceptsFirstResponder: Bool {
+        rowCommand != nil && ShellWindow.keyboardNavigation(for: self)
+    }
+
+    /// See `acceptsFirstResponder`.
+    override package var canBecomeKeyView: Bool {
+        rowCommand != nil && !isHiddenOrHasHiddenAncestor && ShellWindow.keyboardNavigation(for: self)
+    }
+
+    /// The focus ring: the row's rounded rect, inside the card's clip.
+    override package func drawFocusRingMask() {
+        NSBezierPath(roundedRect: focusRingMaskBounds, xRadius: 6, yRadius: 6).fill()
+    }
+
+    /// The ring's bounds: the row less 3 pt on each side, so the card's rounded clip keeps all of it.
+    override package var focusRingMaskBounds: NSRect {
+        bounds.insetBy(dx: 3, dy: 3)
+    }
+
+    /// Space and Return press a focused pressable row.
+    override package func keyDown(with event: NSEvent) {
+        if let action = rowCommand, let key = event.charactersIgnoringModifiers, [" ", "\r", "\u{3}"].contains(key) {
+            command(action)
+            return
+        }
+        super.keyDown(with: event)
+    }
+
+    /// The mouse went down on a pressable row: it shows pressed until the mouse comes up.
+    override package func mouseDown(with event: NSEvent) {
+        guard rowCommand != nil else {
+            super.mouseDown(with: event)
+            return
+        }
+        isPressed = true
+        applyLook()
+    }
+
+    /// A click on a disclosure, action or conversation row sends its command when the mouse comes up over it; a static
+    /// row does nothing.
+    override package func mouseUp(with event: NSEvent) {
         guard let action = rowCommand else {
             super.mouseUp(with: event)
             return
         }
-        command(action)
+        let wasPressed = isPressed
+        isPressed = false
+        applyLook()
+        if wasPressed, bounds.contains(convert(event.locationInWindow, from: nil)) {
+            command(action)
+        }
     }
 
     /// VoiceOver's press on a disclosure or action row.
@@ -914,14 +1151,59 @@ package final class DetailsRowView: NSView {
         case .disclosure(let disclosure): disclosure.command
         case .action(_, _, _, let action): action
         case .conversation(let conversation): conversation.command
-        case .label, .toggle, .notificationLevel, .staticValue, .choice, .note: nil
+        case .label, .toggle, .notificationLevel, .staticValue, .choice, .note, .link, .button: nil
         }
     }
 
-    /// The label row's link.
+    /// The label row's link or the link row's: its command; Copy link then shows "Link copied" beside it.
     @objc private func linkClicked(_ sender: NSButton) {
-        if case .label(let label) = row, let linked = label.link {
-            command(linked.command)
+        let linked: DetailsCommand? =
+            switch row {
+            case .label(let label): label.link?.command
+            case .link(_, let action): action
+            default: nil
+            }
+        guard let linked else {
+            return
+        }
+        command(linked)
+        if linked == .copyLink {
+            showCopied()
+        }
+    }
+
+    /// The button row's button.
+    @objc private func buttonClicked(_ sender: NSButton) {
+        if case .button(_, let action) = row {
+            command(action)
+        }
+    }
+
+    /// A topic link: opens its address, as a clicked link of a message opens.
+    @objc private func topicLinkClicked(_ sender: DetailsTopicLink) {
+        command(.openLink(sender.address))
+    }
+
+    /// Shows "Link copied" (C70's words for Copy Link) before the link for `copiedOnScreen`, as Slack confirms a copied
+    /// link beside it (`channel-header/040`), and announces it to VoiceOver; a second copy replaces the first. It shows in
+    /// the sheet, where the copy happened: C70's toast sits over the conversation card, which the sheet covers.
+    private func showCopied() {
+        copiedBubble?.removeFromSuperview()
+        guard let link else {
+            return
+        }
+        let bubble = DetailsCopiedBubble(text: L10n.designToastLinkCopied())
+        let size = bubble.fittingSize
+        bubble.frame = CGRect(x: link.frame.minX - 8 - size.width, y: (link.frame.midY - size.height / 2).rounded(), width: size.width, height: size.height)
+        addSubview(bubble)
+        copiedBubble = bubble
+        SystemAccessibilityPoster().announce(bubble.text, priority: .medium, from: link)
+        schedule(Self.copiedOnScreen) { [weak self, weak bubble] in
+            guard let self, let bubble, self.copiedBubble === bubble else {
+                return
+            }
+            bubble.removeFromSuperview()
+            self.copiedBubble = nil
         }
     }
 
@@ -994,5 +1276,166 @@ package enum DetailsNotificationMenuBuilder {
         case .everyMessage: .bellBadge
         case .hidden: .bellSlash
         }
+    }
+}
+
+/// One web link of a topic (DESIGN 3.13.2's "links active", 3.22.2's links): a control laid over where the value draws
+/// the link, taking clicks only on the link's own lines (2 pt round them), underlining it while hovered or pressed (the
+/// row draws the underline), with the pointing hand, a stop of the key-view loop while Keyboard Navigation is on, its
+/// focus ring on the link's lines, and the first click while Fabric's window is not the active one, as links take it. It
+/// draws nothing itself; VoiceOver reads it as a link named by its words.
+package final class DetailsTopicLink: KeyStopButton, PointerHoverable {
+    /// The address it opens.
+    package let address: String
+    /// The link's lines, in the control's coordinates.
+    package internal(set) var rects: [CGRect] = []
+    /// The same lines in the row's coordinates, where a hit test's point arrives.
+    package internal(set) var rowRects: [CGRect] = []
+    /// Whether the pointer is over the link where a click reaches it.
+    package private(set) var isHovered = false {
+        didSet { lookChanged(isUnderlined) }
+    }
+    /// Whether the mouse is down on it.
+    package private(set) var isPressed = false {
+        didSet { lookChanged(isUnderlined) }
+    }
+    /// Hears whether the link is to be underlined.
+    var lookChanged: (Bool) -> Void = { _ in }
+    /// The hover.
+    private let pointerHover = PointerHover(activity: .activeAlways)
+
+    /// A link to `address`, drawn as `text`.
+    init(address: String, text: String) {
+        self.address = address
+        super.init(frame: .zero)
+        isBordered = false
+        title = ""
+        setButtonType(.momentaryChange)
+        setVoiceOverRole(.link)
+        setVoiceOverLabel(text)
+        pointerHover.install(on: self)
+    }
+
+    /// Built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Whether the row underlines the link: while hovered or pressed.
+    package var isUnderlined: Bool {
+        isHovered || isPressed
+    }
+
+    /// Shows or drops the underline as the pointer hover changed.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        if hovered != isHovered {
+            isHovered = hovered
+        }
+    }
+
+    /// Only the link's own lines take a click.
+    override package func hitTest(_ point: NSPoint) -> NSView? {
+        guard !isHidden else {
+            return nil
+        }
+        return rowRects.contains { $0.insetBy(dx: -2, dy: -2).contains(point) } ? self : nil
+    }
+
+    /// A link acts on the first click even while Fabric's window is not the active one.
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
+    }
+
+    /// The mouse went down on the link: it shows pressed until the mouse comes up.
+    override package func mouseDown(with event: NSEvent) {
+        isPressed = true
+    }
+
+    /// The mouse came up: the link opens when it is still over it.
+    override package func mouseUp(with event: NSEvent) {
+        guard isPressed else {
+            return
+        }
+        isPressed = false
+        let point = convert(event.locationInWindow, from: nil)
+        if rects.contains(where: { $0.insetBy(dx: -2, dy: -2).contains(point) }) {
+            performClick(nil)
+        }
+    }
+
+    /// The value draws the link; the control draws nothing.
+    override package func draw(_ dirtyRect: NSRect) {}
+
+    /// The focus ring follows the link's lines.
+    override package func drawFocusRingMask() {
+        for rect in rects {
+            NSBezierPath(roundedRect: rect, xRadius: 2, yRadius: 2).fill()
+        }
+    }
+
+    /// The ring's bounds: every line of the link.
+    override package var focusRingMaskBounds: NSRect {
+        rects.dropFirst().reduce(rects.first ?? .zero) { $0.union($1) }
+    }
+}
+
+/// "Link copied" beside a details link after it copied (Slack's confirmation beside Copy link, `channel-header/040`): 13 pt
+/// Semibold in `bodyText` on an opaque `floatingPillOpaque` capsule with a 1 pt `hairline`, as C70's toast draws without
+/// glass, taking no click and no focus.
+package final class DetailsCopiedBubble: NSView {
+    /// The words.
+    package let text: String
+    /// The words' view.
+    private let label: NSTextField
+    /// The edge.
+    private let edge = InsideEdgeLayer()
+
+    /// A bubble reading `text`.
+    init(text: String) {
+        self.text = text
+        label = detailsLabel(text, font: FabricFont.font(size: 13, weight: .semibold, design: .standard))
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.addSublayer(edge)
+        addSubview(label)
+        label.hideFromVoiceOver()
+        setAccessibilityElement(false)
+    }
+
+    /// Built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The words with 10 pt each side, 24 pt tall.
+    override package var fittingSize: NSSize {
+        label.sizeToFit()
+        return NSSize(width: (label.frame.width + 20).rounded(.up), height: 24)
+    }
+
+    /// The bubble takes no click.
+    override package func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+
+    /// The words centred, the capsule and its colours.
+    override package func layout() {
+        super.layout()
+        let appearance = DesignAppearance(effectiveAppearance)
+        label.sizeToFit()
+        label.frame.origin = CGPoint(x: ((bounds.width - label.frame.width) / 2).rounded(), y: ((bounds.height - label.frame.height) / 2).rounded())
+        label.textColor = FabricColor.resolved(.bodyText, in: appearance).color
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer?.cornerRadius = bounds.height / 2
+        layer?.backgroundColor = FabricColor.resolved(.floatingPillOpaque, in: appearance).color.cgColor
+        edge.place(in: bounds, radius: bounds.height / 2, width: 1, colour: FabricColor.resolved(.hairline, in: appearance).color.cgColor)
+        CATransaction.commit()
+    }
+
+    /// Colours follow the appearance.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        needsLayout = true
     }
 }
