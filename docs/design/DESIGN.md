@@ -9541,7 +9541,14 @@ autocomplete panel reuses). Check: `MaterialAudit` and the 5.5 lint find no `NSV
      revision 2. A click or Return opens the conversation as the window's conversation, closes the panel and clears
      the field.
   The first row is selected when the text changes. In a scoped search (Find in Conversation) only the query row shows.
-- ↑ and ↓ move the selection; Return acts on it. A click outside closes the panel and keeps the text.
+- ↑ and ↓ move the selection; Return acts on it. A click outside closes the panel and keeps the text. Where Recent
+  Photos offers Show More, ↓ from the last conversation stops on it (a 2 pt `focusRing` edge round the link) before the
+  photos, and Return there grows the section and puts the keyboard on the first photo.
+- Pointer (`search/007`): the row under the pointer becomes the selected row, so Return acts on what the pointer chose;
+  rows rebuilt under a resting pointer (typing) keep the keyboard's selection, and a scroll under it selects the row now
+  under it. Rows and Recent Photos show the pointing hand; each photo's tooltip is its VoiceOver label ("Photo from Ava
+  Chen"). Show More is the shared link: underlined under the pointer, the hand, the first click. The hover goes through
+  the shared tracker (`HoverTracker`) and selecting a row this way opens and sends nothing.
 - Checks: `searchSuggestionsShowRecentsAndPhotos` (kept); `parsedAddressRowComesFirst`;
   `conversationSuggestionsFollowEachKeystroke`; `fiveThousandRoomSuggestionQueryStaysWithinItsWorkCount` (SEARCH-07 in
   decision 18's form: the name-index query over 5,000 rooms reads at most a fixed number of statement steps, counted
@@ -9654,6 +9661,13 @@ autocomplete panel reuses). Check: `MaterialAudit` and the 5.5 lint find no `NSV
   `serverOnlyHitShowsOnServerInMetaAndVoiceOver` (kept: the chip and the label); `serverHitBoldsItsHighlights` (kept);
   `roomNameChangeResultRendersAsSystemLine` (kept); `conversationResultsListOnlyJoinedAndInvited`;
   `coverageNoteFollowsScopeAndIndexing`; renders of the results card per tab, scoped and unscoped.
+- Pointer: the card or row under the pointer (a message card, a conversation or document row) takes `rowHover` with the
+  pointing hand, the chosen one keeping its tint; a photo or video tile shows the hand and its file's name as a
+  tooltip. The hover goes through the shared tracker (`HoverTracker`), so after a scroll under a resting pointer the
+  result now under it is the one lit, and it is a look only: it chooses and opens nothing, so a result only looked at
+  sends nothing. A conversation or document row the arrows or a click chose shows `selectedCardTint`, as a chosen card
+  does. Show All is the shared link (underlined under the pointer, the hand, the first click); the outlined buttons
+  (the server row's, Try Again) take `rowHover` under the pointer and the hand.
 
 #### 3.6.4 Server search
 
@@ -9734,7 +9748,8 @@ of results with a server page.
   inside the card beside the results, Escape follows 3.0's innermost-surface rule there; once that card has nothing
   left to close, Escape moves focus to the results list.
 - Keyboard: the results list is in the key-view loop; ↑ ↓ move through cards and rows and choose them; the server row
-  is reached by the arrows like any result; ← → move between tabs when the tab row has focus; Tab moves among field,
+  is reached by the arrows like any result, and so is the unavailable state's row: its button shows a 2 pt `focusRing`
+  edge and Return presses it (Search Older Messages on the Server, or Try Again); ← → move between tabs when the tab row has focus; Tab moves among field,
   scope control, tabs, list and the card beside it.
 - VoiceOver: the panel is a list with section headings; its result count is announced after typing stops for 1 s (on
   the injected clock in tests). The results are a list with group headings; "25 results" is announced when the card
