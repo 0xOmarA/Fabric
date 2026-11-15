@@ -525,6 +525,9 @@
 /* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error file_not_prepared). */
 "agentsReasonFileNotPrepared" = "the file was not ready";
 
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error other_server_not_allowed: a Read Only app's lookup would have made the user's server contact another server). */
+"agentsReasonOtherServerNotAllowed" = "it would have reached another server";
+
 /* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error result_too_large). */
 "agentsReasonResultTooLarge" = "the answer was too large";
 

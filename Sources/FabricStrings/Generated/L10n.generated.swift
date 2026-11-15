@@ -474,6 +474,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error file_not_prepared).
     case agentsReasonFileNotPrepared
 
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error other_server_not_allowed: a Read Only app's lookup would have made the user's server contact another server).
+    case agentsReasonOtherServerNotAllowed
+
     /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error result_too_large).
     case agentsReasonResultTooLarge
 
@@ -5215,6 +5218,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .agentsReasonFileNotPrepared:
             L10nTemplate(segments: [
                 .literal("the file was not ready"),
+            ])
+        case .agentsReasonOtherServerNotAllowed:
+            L10nTemplate(segments: [
+                .literal("it would have reached another server"),
             ])
         case .agentsReasonResultTooLarge:
             L10nTemplate(segments: [
@@ -12785,6 +12792,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func agentsReasonFileNotPrepared(resolver: L10nResolver = .main) -> String {
         resolver.render(.agentsReasonFileNotPrepared, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error other_server_not_allowed: a Read Only app's lookup would have made the user's server contact another server).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonOtherServerNotAllowed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonOtherServerNotAllowed, arguments: [])
     }
 
     /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error result_too_large).
