@@ -1,3 +1,4 @@
+import FabricAppRole
 import FabricCore
 import FabricCrypto
 import FabricE2EE
@@ -61,8 +62,8 @@ struct OwnDeviceSecretsCapabilityTests {
             let held = try await Self.heldSelfSigning(app)
 
             // Assert
-            let text = try #require(phoneGot)
-            #expect(try Ed25519PrivateKey(seed: try ConstantTime.decodeBase64(text)).publicKey.bytes == held)
+            #expect(phoneGot != nil)
+            #expect(phoneGot == held)
             #expect(tabletGot == nil)
         }
     }
@@ -83,19 +84,19 @@ struct OwnDeviceSecretsCapabilityTests {
     }
 
     /// The requests the Mac refused.
-    private static func refused(_ app: CapabilityApp) async throws -> Int {
+    private static func refused(_ app: CapabilityApp) async throws -> Int64 {
         let readers = try app.session.surface.readers
-        return try await readers.read { snapshot throws(StoreFailure) in try IncomingRequestStore.count(in: .refused, in: snapshot) }.value
+        return try await readers.read { snapshot throws(StoreFailure) -> Int64 in try IncomingRequestStore.count(in: .refused, in: snapshot) }.value
     }
 
-    /// The public key of the self-signing key the Mac holds.
-    private static func heldSelfSigning(_ app: CapabilityApp) async throws -> [UInt8]? {
+    /// The self-signing key the Mac holds, as `m.secret.send` carries it (its seed, unpadded Base64).
+    private static func heldSelfSigning(_ app: CapabilityApp) async throws -> String? {
         let readers = try app.session.surface.readers
-        return try await readers.read { snapshot throws(StoreFailure) -> [UInt8]? in
+        return try await readers.read { snapshot throws(StoreFailure) -> String? in
             guard case .found(let key) = try PrivateKeyStore.key(.selfSigning, in: snapshot) else {
                 return nil
             }
-            return key.publicKey
+            return key.material.secret.withSecretBytes { Base64.encode($0) }
         }.value
     }
 }
