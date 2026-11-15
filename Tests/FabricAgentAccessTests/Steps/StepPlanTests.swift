@@ -61,6 +61,9 @@ struct StepPlanTests {
         #expect(outcome.state == "waiting")
         #expect(outcome.value(at: "waiting") == "for_you_in_fabric")
         #expect(outcome.value(at: "needs_you_in_fabric") == true)
+        // The answer says, truthfully, that it waits for the user's approval, and when it lapses with nothing done.
+        #expect(outcome.value(at: "approval", "state") == "waiting_for_approval")
+        #expect(outcome.value(at: "approval", "expires_at") == rows.first.map { .number(JSONNumber($0.expiresAt.milliseconds)) })
         #expect(rows.map(\.state) == [.pending])
         #expect(outcome.handle == rows.first.map { OperationHandle($0.command).text })
         #expect(await world.index.entries.count == 1)
@@ -186,6 +189,7 @@ struct StepPlanTests {
 
         // Assert
         #expect(read.state == "cancelled")
+        #expect(read.value(at: "approval", "state") == "refused_by_user")
         #expect(world.alice.submitted.isEmpty)
         #expect(await world.steps.store.all.map(\.state) == [.refused])
         await world.finish()
@@ -310,6 +314,7 @@ struct StepPlanTests {
 
         // Assert
         #expect(read.state == "cancelled")
+        #expect(read.value(at: "approval", "state") == "approval_timed_out")
         #expect(await world.steps.store.all.map(\.state) == [.expired])
         #expect(world.alice.submitted.isEmpty)
         await world.finish()

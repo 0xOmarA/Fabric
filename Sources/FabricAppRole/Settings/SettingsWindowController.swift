@@ -682,6 +682,10 @@ package final class SettingsPanes {
             change { parts, _ in await parts.setScope(client, scope) }
         case .setPushes(let client, let pushes):
             change { parts, _ in await parts.setPushes(client, pushes) }
+        case .setAsk(let client, let kind, let on):
+            change { parts, _ in await parts.setAsk(client, kind, on) }
+        case .answerStep(let step, let account, let allow):
+            answerStep(step, account: account, allow: allow)
         case .ask(let confirmation):
             showAgents {
                 $0.confirming = confirmation
@@ -881,6 +885,7 @@ package final class SettingsPanes {
             let access = await parts.access()
             let listed = await accounts().accounts ?? self?.rows ?? []
             let apps = await parts.apps(listed)
+            let steps = await parts.steps(listed)
             let started = await parts.agentStarted()
             guard let self, agentReads == read else {
                 return
@@ -888,10 +893,29 @@ package final class SettingsPanes {
             showAgents {
                 $0.access = access
                 $0.apps = apps
+                $0.steps = steps
                 if started {
                     $0.agentNotStarted = false
                 }
             }
+        }
+    }
+
+    /// Allow or Don't Allow on an ask (AA 4.7): the answer is recorded with its MAC; the card then reads the asks again,
+    /// so an answered one leaves it, and says so when the answer could not be written.
+    private func answerStep(_ step: String, account: String, allow: Bool) {
+        guard let key = try? AccountKey(account) else {
+            return
+        }
+        let parts = window.agents
+        showAgents { $0.stepAnswerFailed = false }
+        tasks.spawn { [weak self] in
+            let kept = await parts.answerStep(step, key, allow)
+            guard let self else {
+                return
+            }
+            showAgents { $0.stepAnswerFailed = !kept }
+            readAgents()
         }
     }
 

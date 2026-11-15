@@ -17273,6 +17273,14 @@ directory is a Slack product and is not drawn; the layout is 3.24's.
       Apps you approve can read your conversations and, if you allow it, send messages as you, also while
       Fabric is closed. Messages they read leave this Mac.
   ─────────────────────────────────────────────────────────────────────────────────
+  Waiting for your approval                                                          only while an ask is open
+  These apps want to do something other people will see. Nothing happens until you allow it.
+  Claude Code wants to rename a conversation.
+  Conversation     Plans
+  New value        Q4 plans
+  If you don't answer by Nov 16, 2026 at 6:40 PM, nothing happens.
+  [ Don't Allow ]  [ Allow ]
+  ─────────────────────────────────────────────────────────────────────────────────
   Set up
   [ Claude Code                ⌄ ]  [ Copy Setup ]
   Uses <this bundle's helper path>
@@ -17287,7 +17295,7 @@ directory is a Slack product and is not drawn; the layout is 3.24's.
   Access           [ Read and Send ⌄ ]
   Accounts         [✓] Ava Chen   [ ] Include accounts I add later
   Encrypted conversations   [✓] Include encrypted conversations
-  Sending          [ ] Ask before messaging someone new  …
+  Sending          [✓] Ask before messaging someone new  … (six ask options, each on)
   Live events      [ ] Push events into Claude Code sessions …
   Needs you        Sign-in confirmation for Claude Code's request          [ Open… ]
   Last used        Connected now
@@ -17296,6 +17304,12 @@ directory is a Slack product and is not drawn; the layout is 3.24's.
   Forget
   [ Forget All Apps… ]
 ```
+
+The ask card ("Waiting for your approval", AA 4.7) is the step sheet: it shows only while a program waits for an
+answer, one block per ask, oldest first: the sentence with the app's measured name, the labelled rows (people and
+conversations), the preview of what would be sent or changed, when the ask lapses, and Don't Allow and Allow as
+[C69] push buttons. A step's notice opens the pane on it. No Slack pattern [R]: Slack has no such card; the layout is
+3.24's.
 
 The drawing compresses the selected app's rows; each is a [C69] row of the kind named below, stacked as 3.24 lays
 rows out.
@@ -17335,8 +17349,11 @@ rows out.
     - For an approved app, value and control rows in this order: "Signed by" (a value row: team name and ID, or
       "Unsigned program" with the path and the caution glyph); "Access" (a pop-up row: Read Only, Read and Send);
       "Accounts" (one checkbox per account plus "Include accounts I add later", off); "Encrypted conversations" (the
-      checkbox "Include encrypted conversations", on); "Sending", shown only with Read and Send (checkboxes "Ask before
-      messaging someone new", off; "Ask before joining conversations", off; "Ask before sending files from this Mac",
+      checkbox "Include encrypted conversations", on); "Sending", shown only with Read and Send (the six ask checkboxes,
+      each on by default: "Ask before messaging someone new", "Ask before creating conversations", "Ask before joining
+      conversations", "Ask before answering invitations", "Ask before renaming conversations", "Ask before changing your
+      display name", with the help line "Each is something other people see. While one is on, the app waits until you
+      allow it in Fabric."; a click writes that one choice into every grant the app holds; "Ask before sending files from this Mac",
       on, shown only while the catalog offers a tool that takes files, so not in the first release; "Notify me when it
       sends", on); "Live events", shown only for Claude Code's measured identity (checkboxes "Push events into Claude
       Code sessions", off, and "Include names and message text", off, a dependent row of the first); "Needs you" (one
@@ -17376,9 +17393,8 @@ rows out.
   application (Claude Desktop), no checkbox, and the secondary line "Other programs on this Mac that start “Claude” in
   the background get this access too."; the Access pop-up (Read Only selected) with its description, generated from the
   action classes the catalog offers (AA 4.2); one checkbox per account; "Include encrypted conversations"; while the
-  Access pop-up is Read and Send, the two confirmations as visible checkboxes, "Ask before messaging someone new" and
-  "Ask before joining conversations", both off (owner decision 17), so a user who wants them turns them on while
-  approving; a footnote that is always shown: "Messages this app reads, including encrypted ones, are sent to the app
+  Access pop-up is Read and Send, the six ask options as visible checkboxes, each on (the lead's decision of 2026-11-15:
+  asking first is the default; a user who trusts the app turns a kind off while approving or later in its section); a footnote that is always shown: "Messages this app reads, including encrypted ones, are sent to the app
   and the AI service it uses, and may be stored there. Anything people write in your conversations can try to steer
   it." Buttons in HIG order: Don't Allow (default button, also Escape) and Allow, so Return never grants. Allow is a
   plain button, never `primaryGreen`. Checks: `approvalSheetDefaultsToReadOnlyAndReturnNeverGrants`,

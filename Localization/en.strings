@@ -385,6 +385,30 @@
 /* Agent activity result: the action waits for the user. */
 "agentsResultWaiting" = "Waiting for you";
 
+/* Agent activity result: the app's action is not finished yet (queued until the server can be reached, or still running). */
+"agentsResultInProgress" = "In progress";
+
+/* Agent activity result: Fabric asked the user to approve the app's action and nobody has answered yet. */
+"agentsResultAsked" = "Waiting for your approval";
+
+/* Agent activity result: the app's operation was cancelled. */
+"agentsResultCancelled" = "Cancelled";
+
+/* Agent activity result: the user refused an action the app asked to do, so it was not done. */
+"agentsResultNotDoneRefused" = "Not done: you refused it";
+
+/* Agent activity result: nobody answered the app's request in time, so it was not done. */
+"agentsResultNotDoneTimedOut" = "Not done: not answered in time";
+
+/* Agent activity result: the app withdrew its request before the user answered, so it was not done. */
+"agentsResultNotDoneWithdrawn" = "Not done: withdrawn before you answered";
+
+/* Agent activity entry: the user allowed an action the app asked to do. */
+"agentsResultAllowedByYou" = "Allowed by you";
+
+/* Agent activity entry: the user refused an action the app asked to do. */
+"agentsResultRefusedByYou" = "Refused by you";
+
 /* Agent activity result: the action failed, with what happened in plain words (an agentsReason string). */
 /* @args reason:text */
 "agentsResultFailed" = "Failed: %1$@";

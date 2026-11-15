@@ -26,12 +26,15 @@ package struct StepServices: Sendable {
     let serverClock: any AccessServerClock
     /// The legacy URL elicitations each session sent, by `elicitationId`.
     let elicitations: StepElicitations
+    /// What seals each new step's display for the app's ask card; `nil` writes none.
+    let displays: StepDisplaySealer?
 
     /// Services from their parts.
     package init(
         store: any StepStore, answers: any StepAnswerReading, grants: any StepGrantReading, serverClock: any AccessServerClock,
-        elicitations: StepElicitations
+        elicitations: StepElicitations, displays: StepDisplaySealer? = nil
     ) {
+        self.displays = displays
         self.store = store
         self.answers = answers
         self.grants = grants
@@ -44,6 +47,8 @@ package struct StepServices: Sendable {
 package protocol StepStore: Sendable {
     /// Inserts `row` unless its id exists; the row now stored for the id.
     func insertStep(_ row: AccessStepRow) async throws(StoreFailure) -> AccessStepRow
+    /// Inserts `row` with its sealed display for the app's ask card.
+    func insertStep(_ row: AccessStepRow, display: SealedBlob?) async throws(StoreFailure) -> AccessStepRow
     /// The row of `id`.
     func step(_ id: StepID) async throws(StoreFailure) -> AccessStepRow?
     /// The row whose step-derived command is `command`.
@@ -57,10 +62,22 @@ package protocol StepStore: Sendable {
 }
 
 /// `agent.sqlite`'s `access_step` rows are the production step store.
+extension StepStore {
+    /// A store with no displays inserts the row alone.
+    package func insertStep(_ row: AccessStepRow, display: SealedBlob?) async throws(StoreFailure) -> AccessStepRow {
+        try await insertStep(row)
+    }
+}
+
 extension AgentStatusStore: StepStore {
     /// Inserts the row.
     package func insertStep(_ row: AccessStepRow) async throws(StoreFailure) -> AccessStepRow {
         try await insertAccessStep(row)
+    }
+
+    /// Inserts the row and its display.
+    package func insertStep(_ row: AccessStepRow, display: SealedBlob?) async throws(StoreFailure) -> AccessStepRow {
+        try await insertAccessStep(row, display: display)
     }
 
     /// The row of `id`.
@@ -249,5 +266,69 @@ package actor StepElicitations {
     /// How many change feeds are held, over every connection.
     package nonisolated var heldFeedCount: Int {
         feeds.count
+    }
+}
+
+/// Seals what the app's ask card shows of a new step (agent access 4.7, `StepDisplay`): the app's name, the step's
+/// sentence and rows, and the prepared command's preview through its kind's registration, with the command's own content
+/// (the message, the new name) where the preview shows it, under the account's sealing key for the step's id.
+package struct StepDisplaySealer: Sendable {
+    /// The accounts' sealing keys.
+    private let sealing: any AccountSealingSource
+    /// The kinds the previews are read with.
+    private let kinds: RegisteredKinds
+
+    /// A sealer under `sealing`'s keys, previewing with `kinds`.
+    package init(sealing: any AccountSealingSource, kinds: RegisteredKinds) {
+        self.sealing = sealing
+        self.kinds = kinds
+    }
+
+    /// The sealed display of `body` for step `id` of `account`, asked by `clientName`; `nil` when it cannot be sealed
+    /// (the step is still stored and answered as before; the card then says what it cannot show).
+    func sealed(_ body: StepBody, id: StepID, account: AccountKey, clientName: String) -> SealedBlob? {
+        let display = StepDisplay(clientName: clientName, step: body.step, preview: [], stepLine: nil)
+        var shown = display
+        if case .submit(let submission) = body.action, body.step.preparedCommand == .shown,
+            let document = try? JSONDocument.parse(submission.command.payload.encoded()),
+            case .preview(let preview) = kinds.preview(ofPrepared: submission.command.kind, payload: document.root)
+        {
+            let rows = preview.rows.map { row -> StepDisplayRow in
+                switch row.value {
+                case .conversation(let room): StepDisplayRow(label: row.label, value: .conversation(room))
+                case .person(let user): StepDisplayRow(label: row.label, value: .person(user))
+                case .fabric(let text): StepDisplayRow(label: row.label, value: .text(text))
+                case .messageContent: StepDisplayRow(label: row.label, value: .text(Self.content(of: submission.command.payload)))
+                }
+            }
+            let line: String? =
+                switch preview.stepLine {
+                case .none: nil
+                case .line(let text): text
+                }
+            shown = StepDisplay(clientName: clientName, step: body.step, preview: rows, stepLine: line)
+        }
+        let keys = AccessKeyring(account: account, source: sealing)
+        return try? keys.seal(shown.jsonValue().encoded(), column: .stepDisplay, rowKey: Array(id.hex.utf8))
+    }
+
+    /// The command's own content as text: a message's or first message's body, a conversation's new name, a profile
+    /// field's new value; empty when the payload holds none of them.
+    static func content(of payload: JSONValue) -> String {
+        let paths: [[JSONKey]] = [["content", "body"], ["message", "content", "body"], ["content", "name"], ["value"], ["operation", "value"]]
+        for path in paths {
+            var value: JSONValue? = payload
+            for key in path {
+                guard case .object(let object)? = value else {
+                    value = nil
+                    break
+                }
+                value = object[key]
+            }
+            if case .string(let text)? = value {
+                return text
+            }
+        }
+        return ""
     }
 }

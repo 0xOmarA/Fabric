@@ -65,8 +65,18 @@ nonisolated package enum AgentsCopy {
     package static let includeEncrypted = "Include encrypted conversations"
     /// The confirmation before a first message to someone new (AA 4.2), shown under Read and Send.
     package static let askNewPeople = "Ask before messaging someone new"
+    /// The confirmation before a room or a chat is created (AA 4.2), shown under Read and Send.
+    package static let askCreating = "Ask before creating conversations"
     /// The confirmation before a join (AA 4.2), shown under Read and Send.
     package static let askJoining = "Ask before joining conversations"
+    /// The confirmation before an invitation is accepted or declined (AA 4.2), shown under Read and Send.
+    package static let askInvitations = "Ask before answering invitations"
+    /// The confirmation before a conversation is renamed (AA 4.2), shown under Read and Send.
+    package static let askRenaming = "Ask before renaming conversations"
+    /// The confirmation before the display name changes (AA 4.2), shown under Read and Send.
+    package static let askDisplayName = "Ask before changing your display name"
+    /// What the ask options mean, under them.
+    package static let asksHelp = "Each is something other people see. While one is on, the app waits until you allow it in Fabric."
     /// The Claude Code channel's option (AA 4.2, 8.7), off by default and shown only for Claude Code.
     package static let pushEvents = "Push events into Claude Code sessions"
     /// What the channel option needs and when it takes effect (AA 3.9, 16).
@@ -261,6 +271,35 @@ nonisolated package enum AgentPushes: Sendable, Hashable {
     case withNamesAndText
 }
 
+/// One kind of action an app with Read and Send asks the person about first (AA 4.2): each is something other people
+/// see, and each is on unless the person turns it off for that app.
+nonisolated package enum AgentAsk: String, Sendable, Hashable, CaseIterable {
+    /// Messaging a person the person has no chat with.
+    case newPeople
+    /// Creating a room or a chat.
+    case creating
+    /// Joining a conversation.
+    case joining
+    /// Accepting or declining an invitation.
+    case invitations
+    /// Renaming a conversation.
+    case renaming
+    /// Changing the person's display name.
+    case displayName
+
+    /// The checkbox's title.
+    package var title: String {
+        switch self {
+        case .newPeople: AgentsCopy.askNewPeople
+        case .creating: AgentsCopy.askCreating
+        case .joining: AgentsCopy.askJoining
+        case .invitations: AgentsCopy.askInvitations
+        case .renaming: AgentsCopy.askRenaming
+        case .displayName: AgentsCopy.askDisplayName
+        }
+    }
+}
+
 /// The access an approved app holds, as the selected app's Access pop-up shows it (AA 4.2).
 nonisolated package enum AgentScope: Sendable, Hashable {
     /// Read Only.
@@ -286,15 +325,20 @@ nonisolated package struct AgentAppDetail: Sendable, Hashable {
     /// What its channel is pushed, for Claude Code holding a verified grant; `nil` for any other app, which shows no
     /// push option (owner decision 15).
     package let pushes: AgentPushes?
+    /// The kinds of action it does not ask about first, shown as unticked ask options while it holds Read and Send.
+    package let notAsked: Set<AgentAsk>
 
     /// A detail of its parts.
-    package init(signer: String, scope: AgentScope?, accounts: [String], approved: Date?, lastUsed: Date?, pushes: AgentPushes? = nil) {
+    package init(
+        signer: String, scope: AgentScope?, accounts: [String], approved: Date?, lastUsed: Date?, pushes: AgentPushes? = nil, notAsked: Set<AgentAsk> = []
+    ) {
         self.signer = signer
         self.scope = scope
         self.accounts = accounts
         self.approved = approved
         self.lastUsed = lastUsed
         self.pushes = pushes
+        self.notAsked = notAsked
     }
 }
 
@@ -354,13 +398,19 @@ nonisolated package struct AgentsFacts: Sendable, Equatable {
     package var changeFailed: Bool
     /// The activity sheet shown now, `nil` while none is.
     package var activity: AgentActivityFacts?
+    /// The asks waiting for the person's answer (AA 4.7), oldest first.
+    package var steps: [AgentPendingStep]
+    /// Whether the last answer to an ask could not be written.
+    package var stepAnswerFailed: Bool
 
     /// Facts of their parts.
     package init(
         access: AgentAccessState, accessWriteFailed: Bool = false, apps: AgentAppsState, selectedRequest: String? = nil, helperPath: String,
         approval: AgentApproval? = nil, approvalFailed: Bool = false, agentNotStarted: Bool = false, confirming: AgentsConfirmation? = nil,
-        changeFailed: Bool = false, activity: AgentActivityFacts? = nil
+        changeFailed: Bool = false, activity: AgentActivityFacts? = nil, steps: [AgentPendingStep] = [], stepAnswerFailed: Bool = false
     ) {
+        self.steps = steps
+        self.stepAnswerFailed = stepAnswerFailed
         self.access = access
         self.accessWriteFailed = accessWriteFailed
         self.apps = apps
@@ -429,6 +479,10 @@ nonisolated package enum AgentsAction: Sendable, Hashable {
     case setScope(String, AgentScope)
     /// The push options of an approved Claude Code app, by its key (AA 4.2, 8.7): every grant it holds pushes so.
     case setPushes(String, AgentPushes)
+    /// One ask option of an approved app, by its key (AA 4.2): every grant it holds asks about that kind, or not.
+    case setAsk(String, AgentAsk, Bool)
+    /// Allow (`allow`) or Don't Allow on the ask with this step id (hex) on the account with this key (AA 4.7).
+    case answerStep(String, account: String, allow: Bool)
     /// Shows the alert of a destructive change (Remove…, Clear History…, Forget All Apps…).
     case ask(AgentsConfirmation)
     /// The alert's destructive button: writes the change, only while that alert is the one shown.
@@ -547,12 +601,11 @@ nonisolated package struct AgentApproval: Sendable, Hashable {
     }
 
     /// The sheet's starting choice (AA 4.5): for a request, Read Only, every account on, encrypted conversations
-    /// included, both confirmations off, files asked and nothing acknowledged, so Allow alone never grants more than
-    /// reading; for a review of new abilities, the app's grants as they are, nothing acknowledged.
+    /// included, every ask on, files asked and nothing acknowledged, so Allow alone never grants more than reading; for
+    /// a review of new abilities, the app's grants as they are, nothing acknowledged.
     package var initialChoice: AgentApprovalChoice {
         reviewedChoice
-            ?? AgentApprovalChoice(
-                readAndSend: false, accounts: Set(accounts.map(\.id)), includeEncrypted: true, askNewPeople: false, askJoining: false, understood: false)
+            ?? AgentApprovalChoice(readAndSend: false, accounts: Set(accounts.map(\.id)), includeEncrypted: true, notAsked: [], understood: false)
     }
 }
 
@@ -578,10 +631,8 @@ nonisolated package struct AgentApprovalChoice: Sendable, Hashable {
     package var accounts: Set<String>
     /// "Include encrypted conversations".
     package var includeEncrypted: Bool
-    /// "Ask before messaging someone new" (only under Read and Send).
-    package var askNewPeople: Bool
-    /// "Ask before joining conversations" (only under Read and Send).
-    package var askJoining: Bool
+    /// The ask options turned off (only under Read and Send); every other kind asks first.
+    package var notAsked: Set<AgentAsk>
     /// "I understand".
     package var understood: Bool
     /// "Ask before sending files from this Mac" (only while the catalog offers a tool that takes files at the scope).
@@ -589,13 +640,12 @@ nonisolated package struct AgentApprovalChoice: Sendable, Hashable {
 
     /// A choice of its parts; files are asked unless `askFiles` says otherwise.
     package init(
-        readAndSend: Bool, accounts: Set<String>, includeEncrypted: Bool, askNewPeople: Bool, askJoining: Bool, understood: Bool, askFiles: Bool = true
+        readAndSend: Bool, accounts: Set<String>, includeEncrypted: Bool, notAsked: Set<AgentAsk> = [], understood: Bool, askFiles: Bool = true
     ) {
         self.readAndSend = readAndSend
         self.accounts = accounts
         self.includeEncrypted = includeEncrypted
-        self.askNewPeople = askNewPeople
-        self.askJoining = askJoining
+        self.notAsked = notAsked
         self.understood = understood
         self.askFiles = askFiles
     }
@@ -666,6 +716,10 @@ struct AgentsPane: View {
                 }
             }
             Group {
+                if !facts.steps.isEmpty {
+                    PrefsSectionDivider()
+                    AgentStepsSection(steps: facts.steps, failed: facts.stepAnswerFailed, perform: model.perform)
+                }
                 PrefsSectionDivider()
                 PrefsSection(AgentsCopy.setUp) {
                     HStack(alignment: .center, spacing: 8) {
@@ -890,8 +944,18 @@ package struct AgentApprovalSheet: View {
                 }
                 PrefsCheckboxRow(AgentsCopy.includeEncrypted, isOn: binding(current, \.includeEncrypted))
                 if current.readAndSend {
-                    PrefsCheckboxRow(AgentsCopy.askNewPeople, isOn: binding(current, \.askNewPeople))
-                    PrefsCheckboxRow(AgentsCopy.askJoining, isOn: binding(current, \.askJoining))
+                    ForEach(AgentAsk.allCases, id: \.self) { kind in
+                        PrefsCheckboxRow(kind.title, isOn: Binding(get: { !current.notAsked.contains(kind) }, set: { on in
+                            var next = current
+                            if on {
+                                next.notAsked.remove(kind)
+                            } else {
+                                next.notAsked.insert(kind)
+                            }
+                            choice = next
+                        }))
+                    }
+                    PrefsText(AgentsCopy.asksHelp, role: .prefsHelp, colour: .fixed(.metaText))
                 }
                 if approval.offersFileQuestion(for: current) {
                     PrefsCheckboxRow(AgentsCopy.askFiles, isOn: binding(current, \.askFiles))

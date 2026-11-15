@@ -291,7 +291,8 @@ struct AccessRecordingTests {
         #expect(world.calls.refusals.flatMap { $0.map(\.code) } == ["client_not_approved"])
         #expect(rows.map(\.tool) == ["probe_converse", "no_arguments", "probe_converse"])
         #expect(rows.map(\.counting) == [.listed, .counted, .listed])
-        #expect(rows.map(\.outcome) == [.refused(code: "scope_insufficient"), .counted, .succeeded])
+        // The submitted command answered `queued` (no wait), so its row says it is in progress, never Done before it is.
+        #expect(rows.map(\.outcome) == [.refused(code: "scope_insufficient"), .counted, .inProgress])
         #expect(rows[2].facts.account == AccessWorld.aliceKey)
         #expect(rows[2].facts.operation == submitted)
         await world.finish()
