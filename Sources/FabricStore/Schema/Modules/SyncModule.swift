@@ -13,7 +13,11 @@
 package enum SyncModule: SchemaModule {
     /// `sync`.
     package static let id = SchemaModuleID.sync
-    /// Version 10: version 9 with the server time each user stopped being ignored at (`unignored_user`, DC 9.9), so a
+    /// Version 11: version 10 with the rooms this account expects encrypted before their `m.room.encryption` is seen
+    /// (`room_expected_encryption`, `room_creation_invitee`, DC 9.4): a room it created with encryption in
+    /// `initial_state` or was invited to with encryption in the stripped state, and the users the creation invited, so a
+    /// sync answered while the server was still creating the room never confirms it unencrypted and a first message
+    /// waits for the whole creation. Version 10: version 9 with the server time each user stopped being ignored at (`unignored_user`, DC 9.9), so a
     /// message they sent while ignored never notifies however it reaches the store later. Version 9: version 8 with the refusals of the account's requests to join (`refused_knock`, DC 9.1): a `leave`
     /// another user sent over the account's `knock`, recorded when the leave is applied, so a refusal whose event states
     /// no `unsigned.prev_content` still reads as one. Version 8 added agent access's arrival journal (`access_arrival`,
@@ -25,11 +29,13 @@ package enum SyncModule: SchemaModule {
     /// Version 3 added the rooms held after a removal or a ban (`held_room`), the index of user tags (`room_user_tag`),
     /// and the room-list sort key that carries the tag's `order` after the section (DC 10.5), whose rewrite
     /// `room_list_rekey` drives.
-    package static let currentVersion = SchemaVersion.tenth
-    /// Every build reads version 10 (an older build never queries `unignored_user`): an older build reads `room_list_entry` only in `sort_key` order, which version 3's
+    package static let currentVersion = SchemaVersion.eleventh
+    /// Every build reads version 11 (an older build never queries `room_expected_encryption`, `room_creation_invitee` or
+    /// `unignored_user`): an older build reads `room_list_entry` only in `sort_key` order, which version 3's
     /// layout keeps a total order, never queries the new tables, and reads `presence_outbox` by named columns.
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build writes version 10: an older build records no unignore, so a message withheld while its sender was
+    /// Every build writes version 11: an older build records no expected encryption, so a room it creates is protected
+    /// only once its encryption event is seen, as before; an older build records no unignore, so a message withheld while its sender was
     /// ignored and placed by that build later may notify as it did before; an older build records no refusal and never ends one, so a refusal it applies without
     /// `prev_content` reads as a plain leave, and a record it fails to end is read only while the room's own member event
     /// is still a leave another user sent that states no previous membership; an older build writes no arrival (agent
@@ -43,6 +49,7 @@ package enum SyncModule: SchemaModule {
     /// The tables of DC 3.2 to 3.5, in section order.
     package static let creation: [StaticString] =
         SyncTables.positionAndRooms + SyncTables.eventsAndTimeline + SyncTables.localState + SyncTables.projections + versionEight + versionNine + versionTen
+        + versionEleven
     /// Version 1 to 2: the two guest tables, created empty (schema only; DC 9.10). Version 2 to 3: the held-room,
     /// user-tag and rekey tables; every stored sort key takes the new layout at once with "no order" after its section
     /// byte (so the list never mixes layouts and stays in activity order meanwhile), and every listed room is named in
@@ -150,6 +157,22 @@ package enum SyncModule: SchemaModule {
         MigrationStep(from: .seventh, statements: versionEight, followUp: .schemaOnly),
         MigrationStep(from: .eighth, statements: versionNine, followUp: .schemaOnly),
         MigrationStep(from: .ninth, statements: versionTen, followUp: .schemaOnly),
+        MigrationStep(from: .tenth, statements: versionEleven, followUp: .schemaOnly),
+    ]
+
+    /// What version 11 adds (DC 9.4, `ExpectedEncryption`): one row per room the account expects encrypted before its
+    /// `m.room.encryption` is seen (`source`: `ExpectedEncryptionSource`), never removed, so no snapshot, gap fill, state
+    /// reset or state endpoint ever confirms such a room unencrypted; and one row per user a room's creation invited,
+    /// whose member event a first message into the room waits for, so its key is shared with them.
+    private static let versionEleven: [StaticString] = [
+        "CREATE TABLE room_expected_encryption (room_nid INTEGER PRIMARY KEY, source INTEGER NOT NULL) STRICT",
+        """
+        CREATE TABLE room_creation_invitee (
+          room_nid  INTEGER NOT NULL,
+          user_nid  INTEGER NOT NULL,
+          PRIMARY KEY (room_nid, user_nid)
+        ) STRICT, WITHOUT ROWID
+        """,
     ]
 
     /// What version 10 adds: one row per user the account stopped ignoring, with the server time of the sync response

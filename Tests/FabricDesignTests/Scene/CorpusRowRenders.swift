@@ -285,8 +285,9 @@ enum RowContent: Sendable {
         case .blockedSend:
             return CorpusSceneRenders.drawn([DesignCorpus.blockedText, L10n.timelineNotSent()], in: output)
         case .reactionsAndReplies:
-            let labels = RenderedTranscript.labels(in: sidecar)
-            let reactions = Self.toolbarReactions.map { L10n.a11yReaction(key: $0.key, count: $0.count) }
+            // Each reaction's who-reacted sentence (C49), read without the isolates around its names and reaction.
+            let labels = RenderedTranscript.labels(in: sidecar).map { String($0.unicodeScalars.filter { !(0x2066...0x2069).contains($0.value) }.map(Character.init)) }
+            let reactions = Self.toolbarReactions.map { "reacted with \(EmojiNames.reaction($0.key))" }
             let replies = L10n.a11yThreadReplies(count: 4)
             var problems: [String] = []
             if !labels.contains(where: { label in reactions.allSatisfy(label.contains) }) {

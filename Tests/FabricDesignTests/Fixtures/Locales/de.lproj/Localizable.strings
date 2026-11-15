@@ -6,8 +6,7 @@
 */
 "a11yListSectionExpanded" = "%1$@, %2$d Unterhaltungen, ausgeklappt";
 "a11yMentionCount" = "%1$d Erwähnungen";
-"a11yReactions" = "Reaktionen: %1$@";
-"a11yReaction" = "%1$@ %2$d";
+"a11yReaction" = "%1$@, %2$d";
 "a11yUnreadCount" = "%1$@ ungelesen";
 "a11yUnreadOnly" = "Nur ungelesene";
 "a11yUnreadQuiet" = "ungelesene Nachrichten";

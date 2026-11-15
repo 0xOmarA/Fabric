@@ -9,7 +9,8 @@ internal import os
 /// Every source of an observation (a state key written by a sync, a valid event in a timeline, a snapshot
 /// without the key, a redaction, the state endpoint's answer, Fabric's own room creation) goes through
 /// `observe`, which reads the row, applies `RoomEncryption.observing(_:)` and writes the result in the same
-/// transaction, so the stored value only ever takes the transitions of DC 9.4.
+/// transaction, so the stored value only ever takes the transitions of DC 9.4. A room the account expects encrypted
+/// (`ExpectedEncryption`) is never confirmed unencrypted, by any source.
 ///
 /// ```swift
 /// let change = try RoomEncryptionStore.observe(.confirmedAbsent(ref), room: room, nid: nid, in: &txn)
@@ -36,6 +37,16 @@ package enum RoomEncryptionStore {
     ) throws(StoreFailure) -> EncryptionChange {
         let row = try txn.query(EncryptionRowQuery.byRoom, Parameters(nid)).first
         let current = try row.map { stored throws(StoreFailure) in try decode(stored) } ?? .unknown
+        if case .confirmedAbsent = observation, try ExpectedEncryption.isExpected(nid, in: txn) {
+            switch current {
+            case .unknown, .unencrypted:
+                // A room the account created encrypted or was invited to encrypted: a source without its event shows a
+                // creation still in progress, or a server that dropped it; either way it never makes the room plaintext.
+                return .unchanged(current)
+            case .encrypted:
+                break
+            }
+        }
         let next = current.observing(observation)
         if case .encrypted(let settings, _) = current, case .validEvent(let seen) = observation, seen.algorithm != settings.algorithm {
             Log.sync.notice(

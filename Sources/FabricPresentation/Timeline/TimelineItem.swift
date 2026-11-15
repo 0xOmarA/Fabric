@@ -413,6 +413,21 @@ nonisolated package struct ReactionItem: Sendable, Hashable {
     package let count: Int64
     /// Whether the account reacted with it.
     package let own: OwnReactionMark
+    /// Who else reacted with it, as the timeline names them (DESIGN.md C49's tooltip).
+    package var reactors: ReactorNames = .notRead
+}
+
+/// The people other than the account who reacted with one key, named as the timeline names senders in the room: the
+/// earliest first, at most `shownLimit`, read in the snapshot of the row (DESIGN.md C49's tooltip and VoiceOver label).
+nonisolated package enum ReactorNames: Sendable, Hashable {
+    /// The row was not read with its reactors; the pill says how many reacted.
+    case notRead
+    /// The first reactors other than the account, at most `shownLimit`; ignored senders are left out, as the count
+    /// leaves them out.
+    case named([SenderLabel])
+
+    /// The most reactors a pill names.
+    package static let shownLimit = 3
 }
 
 /// Whether the account reacted, with what taking the reaction back acts on (DC 8.4).
