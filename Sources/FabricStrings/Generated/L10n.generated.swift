@@ -4347,6 +4347,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Said when Location was chosen and the message could not be saved to be sent.
     case locationNotRecorded
 
+    /// The letter after a received location's degrees of latitude north of the equator, in its card and its VoiceOver label ("51.5008° N").
+    case locationLatitudeNorth
+
+    /// The letter after a received location's degrees of latitude south of the equator, in its card and its VoiceOver label ("51.5008° S").
+    case locationLatitudeSouth
+
+    /// The letter after a received location's degrees of longitude east of Greenwich, in its card and its VoiceOver label ("51.5008° E").
+    case locationLongitudeEast
+
+    /// The letter after a received location's degrees of longitude west of Greenwich, in its card and its VoiceOver label ("51.5008° W").
+    case locationLongitudeWest
+
+    /// How far off a received location may be, after its coordinates in its card and its VoiceOver label.
+    case locationAccuracy
+
+    /// A received location's VoiceOver label after the sender and time; the argument is the sender's description of the place.
+    case a11yLocation
+
+    /// The button on a received location's card, its message menu item and its VoiceOver action: shows the place in the Maps app.
+    case actionOpenInMaps
+
+    /// Tooltip and VoiceOver help of a location card's Open in Maps button.
+    case timelineOpenInMapsHelp
+
     /// The message menu's item on a picture, video, audio or file message: saves its original to a place the user chooses.
     case actionSaveToFile
 
@@ -10692,6 +10716,41 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .locationNotRecorded:
             L10nTemplate(segments: [
                 .literal("Fabric couldn't save your location's message. Try again."),
+            ])
+        case .locationLatitudeNorth:
+            L10nTemplate(segments: [
+                .literal("N"),
+            ])
+        case .locationLatitudeSouth:
+            L10nTemplate(segments: [
+                .literal("S"),
+            ])
+        case .locationLongitudeEast:
+            L10nTemplate(segments: [
+                .literal("E"),
+            ])
+        case .locationLongitudeWest:
+            L10nTemplate(segments: [
+                .literal("W"),
+            ])
+        case .locationAccuracy:
+            L10nTemplate(segments: [
+                .literal("within "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" m"),
+            ])
+        case .a11yLocation:
+            L10nTemplate(segments: [
+                .literal("Location: "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .actionOpenInMaps:
+            L10nTemplate(segments: [
+                .literal("Open in Maps"),
+            ])
+        case .timelineOpenInMapsHelp:
+            L10nTemplate(segments: [
+                .literal("Shows this place in the Maps app. Nothing is looked up until you choose this."),
             ])
         case .actionSaveToFile:
             L10nTemplate(segments: [
@@ -23096,6 +23155,72 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func locationNotRecorded(resolver: L10nResolver = .main) -> String {
         resolver.render(.locationNotRecorded, arguments: [])
+    }
+
+    /// The letter after a received location's degrees of latitude north of the equator, in its card and its VoiceOver label ("51.5008° N").
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationLatitudeNorth(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationLatitudeNorth, arguments: [])
+    }
+
+    /// The letter after a received location's degrees of latitude south of the equator, in its card and its VoiceOver label ("51.5008° S").
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationLatitudeSouth(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationLatitudeSouth, arguments: [])
+    }
+
+    /// The letter after a received location's degrees of longitude east of Greenwich, in its card and its VoiceOver label ("51.5008° E").
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationLongitudeEast(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationLongitudeEast, arguments: [])
+    }
+
+    /// The letter after a received location's degrees of longitude west of Greenwich, in its card and its VoiceOver label ("51.5008° W").
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationLongitudeWest(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationLongitudeWest, arguments: [])
+    }
+
+    /// How far off a received location may be, after its coordinates in its card and its VoiceOver label.
+    ///
+    /// - Parameters:
+    ///   - metres: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationAccuracy(metres: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationAccuracy, arguments: [.integer(metres)])
+    }
+
+    /// A received location's VoiceOver label after the sender and time; the argument is the sender's description of the place.
+    ///
+    /// - Parameters:
+    ///   - place: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yLocation(place: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yLocation, arguments: [.user(place)])
+    }
+
+    /// The button on a received location's card, its message menu item and its VoiceOver action: shows the place in the Maps app.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionOpenInMaps(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionOpenInMaps, arguments: [])
+    }
+
+    /// Tooltip and VoiceOver help of a location card's Open in Maps button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineOpenInMapsHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineOpenInMapsHelp, arguments: [])
     }
 
     /// The message menu's item on a picture, video, audio or file message: saves its original to a place the user chooses.

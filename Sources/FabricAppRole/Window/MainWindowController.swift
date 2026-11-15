@@ -477,6 +477,9 @@ package final class MainWindowController: NSWindowController {
         pane.navigate = { [weak self] resolution in
             self?.open(resolution)
         }
+        pane.openExternal = { [weak self] url in
+            self?.openExternal(url)
+        }
         pane.showPerson = { [weak self] user, timeline in
             self?.statistics.navigations += 1
             self?.showProfile(user, of: timeline.account, in: timeline.room)

@@ -2,6 +2,7 @@ import AppKit
 import FabricAppRole
 import FabricCore
 import FabricJSON
+import FabricPresentation
 import FabricProtocol
 import FabricRuntime
 import FabricTestHarness
@@ -154,6 +155,51 @@ struct LocationCapabilityTests {
             #expect(!inReadOnly.contains("Location"))
         }
     }
+
+    /// Bob sends two locations over tuwunel: one at 51.50081, -0.12472 within 35 m described "Meeting point", one whose
+    /// `geo_uri` is past the pole. Alice's row of the first reads the description and the position, offers Open in Maps,
+    /// and opens nothing until she chooses it; then the opener gets one Apple Maps link with the position and the
+    /// description. The second row reads the description alone and offers no Open in Maps.
+    ///
+    /// Breakage (2026-11-15, the row before its card): the label read "Bob, time, Location" and the actions held no Open
+    /// in Maps, so the first expectation on the label failed.
+    @Test func receivedLocationReadsItsPlaceAndPositionAndOpensMapsOnlyWhenChosen() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let room = try await bob.createRoom(named: "Meet", members: [alice])
+            let app = try await scenario.launchApp(location: Self.source)
+            _ = try await app.signIn(alice)
+            try await app.open(room)
+            let place: JSONValue = ["msgtype": "m.location", "body": "Meeting point", "geo_uri": "geo:51.50081,-0.12472;u=35"]
+            let nowhere: JSONValue = ["msgtype": "m.location", "body": "Nowhere", "geo_uri": "geo:91,0"]
+            let shown = try await scenario.server.sendEvent(type: "m.room.message", content: place, to: room, as: bob.account)
+            let absurd = try await scenario.server.sendEvent(type: "m.room.message", content: nowhere, to: room, as: bob.account)
+            try await app.settle("both locations shown") { (try? app.shownItem(shown)) != nil && (try? app.shownItem(absurd)) != nil }
+            let locale = try app.window.timeline.environment.locale
+            let english = Locale(identifier: "en_US")
+            guard case .location(let item) = try app.shownItem(shown)?.content, let position = LocationCard(item) else {
+                throw CapabilityFailure.noForm("a location card on Bob's first location")
+            }
+
+            // Act
+            let label = try app.rowView(of: shown, in: .conversation).accessibilityLabel() ?? ""
+            let absurdLabel = try app.rowView(of: absurd, in: .conversation).accessibilityLabel() ?? ""
+            let openedBefore = app.openedInBrowser
+            try await app.perform(.openInMaps, on: shown)
+
+            // Assert
+            #expect(label.contains("Location: \u{2068}Meeting point\u{2069}, " + position.coordinates(locale: locale) + ", within 35 m"))
+            #expect(position.coordinates(locale: english) == "51.5008° N, 0.1247° W")
+            #expect(app.offeredActions(on: shown).contains("Open in Maps"))
+            #expect(openedBefore.isEmpty)
+            #expect(app.openedInBrowser.map(\.absoluteString).allSatisfy { $0.hasPrefix("maps://?ll=51.50081,-0.12472&q=Meeting%20point&spn=") })
+            #expect(app.openedInBrowser.count == 1)
+            #expect(absurdLabel.hasSuffix("Location: \u{2068}Nowhere\u{2069}"))
+            #expect(!app.offeredActions(on: absurd).contains("Open in Maps"))
+        }
+    }
 }
 
 /// A location message as nio received it.
@@ -184,9 +230,15 @@ extension CapabilityCounterpart {
 
 extension CapabilityApp {
     /// Chooses Location in the shown room's composer's Add menu.
+    /// The menu read is the one the + carries, filled as AppKit fills it before showing it, which is also the menu the
+    /// acceptance driver's in-app backend reads in a test copy.
     func chooseLocation() async throws {
         let surface = try window.pane.composerSurface
-        let menu = surface.addMenu()
+        guard let menu = surface.plusButton.menu else {
+            throw CapabilityFailure.noForm("the menu the composer's + carries")
+        }
+        menu.delegate?.menuNeedsUpdate?(menu)
+        menu.update()
         guard let index = menu.items.firstIndex(where: { $0.title == "Location" }) else {
             throw CapabilityFailure.noForm("the Add menu's Location (\(menu.items.map(\.title)))")
         }

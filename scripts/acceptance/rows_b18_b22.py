@@ -4,6 +4,7 @@ user sends over the server's API."""
 from __future__ import annotations
 
 import json
+import re
 import secrets
 import uuid
 from typing import Any, Dict, List, Optional
@@ -61,28 +62,53 @@ class Verdicts:
 
 
 LATITUDE, LONGITUDE = "51.50081", "-0.12472"
+# The coordinates as the card writes them for the copy's locale: four decimals, the hemisphere in words; the decimal
+# separator is the locale's (a full stop, a comma or the Arabic one).
+POSITION = re.compile(r"51[.,\u066b]5008° N, 0[.,\u066b]1247° W, within 35 m")
+# The position the test copy reads instead of Core Location (`FABRIC_SUITE_LOCATION`, SuiteLocationChoice): no prompt.
+OWN_FIX = ("25.2854", "51.531", "20")
+
+
+def custom_actions(node: Dict[str, Any]) -> List[str]:
+    """The custom actions Accessibility lists for `node`, whole ("Name:…" and what follows)."""
+    return list(node.get("actions", []))
+
+
+def action_names(node: Dict[str, Any]) -> List[str]:
+    return [a.split("\n")[0].removeprefix("Name:") for a in custom_actions(node)]
+
+
+def opened_links(t: Row) -> List[str]:
+    """What the copy's stand-in opener received (`RecordedLinkOpener`: one line per link in its data root); nothing opens."""
+    file = t.root / "opened-links.txt"
+    return file.read_text().splitlines() if file.exists() else []
 
 
 @row("B18", "Location messages", unlocked=True)
 def b18(t: Row) -> None:
     """Receiving: bob sends an `m.location` (spec `instant_messaging`, `m.location`: `body` describes the place,
-    `geo_uri` locates it) over the API. The window must show it as a location: a row the window identifies as a
-    location, that reads the sender's description of the place, and that shows the position or offers to open it.
-    Sending: the app must offer to send a location; the composer's controls are searched for one."""
+    `geo_uri` locates it) and one whose `geo_uri` is past the pole, over the API. The first row must read as a location
+    with the sender's description and the position (the coordinates and the accuracy, DESIGN C42) and offer Open in
+    Maps, which hands an Apple Maps link to the copy's stand-in opener only when performed; the second must read the
+    description alone and offer no Open in Maps. Sending: the composer's + carries the Add menu, read in the app (a
+    test copy is never frontmost); its Location reads the copy's fixed position (`FABRIC_SUITE_LOCATION`, never Core
+    Location), shows the sheet, and Send Location puts alice's `m.location` with that position on the server."""
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
-    app = t.launch(agent=False)
+    app = t.launch(agent=False, extra_env={"FABRIC_SUITE_LOCATION": ",".join(OWN_FIX)})
     steps.sign_in(t, app, server, alice)
     room_name = f"Location room {secrets.token_hex(2)}"
     steps.open_room(t, app, alice, bob, room_name)
     place = f"Meeting point {secrets.token_hex(3)}"
+    nowhere = f"Nowhere {secrets.token_hex(3)}"
     geo = f"geo:{LATITUDE},{LONGITUDE};u=35"
     event = send_content(bob, t.room, {"msgtype": "m.location", "body": place, "geo_uri": geo})
     stored = server_event(bob, t.room, event)["content"]
     t.check(stored.get("msgtype") == "m.location" and stored.get("geo_uri") == geo,
             f"the server holds bob's location {event} with geo_uri {stored.get('geo_uri')}")
+    send_content(bob, t.room, {"msgtype": "m.location", "body": nowhere, "geo_uri": "geo:91,0"})
     verdicts = Verdicts(t)
-    # A trailing text message marks when the location has been through sync: the window shows rows in order.
+    # A trailing text message marks when the locations have been through sync: the window shows rows in order.
     marker = f"after the location {secrets.token_hex(3)}"
     bob.send_text(t.room, marker)
     wait_row(t, app, marker, 30)
@@ -91,28 +117,60 @@ def b18(t: Row) -> None:
     # Timeline rows are cells labelled "sender, time, text"; the room list's cells carry the room's name.
     cells = [n for n in nodes if n["role"] == "AXCell" and ", " in n["description"] and room_name not in n["description"]]
     t.note("rows of the conversation: " + " / ".join(f"“{n['description']}”" for n in cells))
-    # bob sent the location just before the marker, so its row is the one right above the marker's.
+    # bob sent the location, then the absurd one, just before the marker: the two rows right above the marker's.
     after = next((i for i, n in enumerate(cells) if marker in n["description"]), 0)
-    location_rows = cells[after - 1:after] if after else []
-    verdicts.check(bool(location_rows) and location_rows[0]["description"].endswith(", Location"),
-                   "the window identifies bob's message as a location: the row above the marker reads "
-                   f"“{location_rows[0]['description'] if location_rows else '-'}”")
-    labels = " ".join(n["description"] for n in location_rows)
-    verdicts.check(place in labels,
-                   f"the location row reads the sender's description of the place, “{place}”, to Accessibility "
-                   "(the row draws it)")
-    actions = [a.split("\n")[0].removeprefix("Name:") for n in location_rows for a in n["actions"]]
-    position_shown = any(LATITUDE in text for text in app.texts())
-    open_offered = any(word in a.lower() for a in actions for word in ("map", "open", "location", "directions"))
-    verdicts.check(position_shown or open_offered,
-                   "the location row shows the position (the geo URI's coordinates) or offers to open it in a map "
-                   f"(its actions: {sorted(set(actions))})")
-    send_controls = [n for n in nodes if n["role"] in ("AXButton", "AXMenuItem", "AXMenuButton", "AXPopUpButton")
-                     and "location" in " ".join(n.get(k, "") for k in ("title", "description", "identifier"))
-                     .replace(room_name, "").lower()]
-    verdicts.check(bool(send_controls), "the conversation offers a control to send a location (found: "
-                   f"{[n.get('description') or n.get('title') for n in send_controls]}; the composer's Add menu offers "
-                   "Photos and Files only, ComposerSurfaceView.addMenu)")
+    location = cells[after - 2] if after >= 2 else None
+    absurd = cells[after - 1] if after >= 1 else None
+    label = location["description"] if location else "-"
+    verdicts.check(location is not None and "Location: " in label,
+                   f"the window identifies bob's message as a location: the row reads “{label}”")
+    verdicts.check(place in label, f"the location row reads the sender's description of the place, “{place}”, to "
+                   "Accessibility (the row draws it)")
+    verdicts.check(bool(POSITION.search(label)), "the location row reads the position its card shows (the geo URI's "
+                   f"coordinates for the locale and its accuracy, “51.5008° N, 0.1247° W, within 35 m”): “{label}”")
+    names = action_names(location) if location else []
+    verdicts.check("Open in Maps" in names, f"the location row offers Open in Maps (its actions: {sorted(set(names))})")
+    before = opened_links(t)
+    verdicts.check(not before, f"nothing was opened before Open in Maps was chosen ({before})")
+    open_maps = next((a for a in (custom_actions(location) if location else []) if a.startswith("Name:Open in Maps")), None)
+    if location and open_maps:
+        app.ax("action", f"path={location['path']}", open_maps, check=False)
+        expected = f"maps://?ll={LATITUDE},{LONGITUDE}&q={quote(place)}&spn="
+        try:
+            links = t.wait("the stand-in opener to receive Open in Maps' link", lambda: opened_links(t) or None, 10)
+        except Fail:
+            links = []
+        verdicts.check(len(links) == 1 and links[0].startswith(expected),
+                       f"Open in Maps handed one Apple Maps link with the position and the description to the opener: "
+                       f"{links} (expected one starting “{expected}”)")
+    absurd_label = absurd["description"] if absurd else "-"
+    absurd_names = action_names(absurd) if absurd else []
+    verdicts.check(nowhere in absurd_label and "°" not in absurd_label and "Open in Maps" not in absurd_names,
+                   f"the location whose geo URI is past the pole reads its description alone, with no position and no "
+                   f"Open in Maps: “{absurd_label}”, actions {sorted(set(absurd_names))}")
+    # Sending: the + carries the Add menu, which the in-app driver reads without showing it.
+    plus = "role=AXButton;exact=Add"
+    items = [i["title"] for i in app.in_app_menu_items(plus, "the composer's Add menu")
+             if i.get("title") and not i.get("hidden") and i.get("enabled", True)]
+    verdicts.check("Location" in items, f"the composer's Add menu offers Location (its items: {items})")
+    if "Location" in items:
+        app.in_app_menu(plus, "Location", "the composer's Add menu")
+        app.wait_for("the Location sheet's Send Location", 15, role="AXButton", exact="Send Location")
+        app.press("role=AXButton;exact=Send Location")
+        lat, lon, accuracy = OWN_FIX
+        own_geo = f"geo:{lat},{lon};u={accuracy}"
+
+        def sent() -> Optional[Dict[str, Any]]:
+            return next((e for e in bob.messages(t.room) if e.get("sender") == alice.user_id
+                         and e.get("content", {}).get("msgtype") == "m.location"), None)
+
+        try:
+            mine = t.wait("alice's location on the server", sent, 20)
+        except Fail:
+            mine = None
+        verdicts.check(bool(mine) and mine["content"].get("geo_uri") == own_geo,
+                       f"Send Location put alice's m.location on the server with the copy's position {own_geo}: "
+                       f"{mine['content'] if mine else 'none'}")
     verdicts.finish()
 
 

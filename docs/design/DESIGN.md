@@ -4696,15 +4696,26 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   `square.and.arrow.down` save button at the trailing end. Click plays
   inline.
 - Location (`m.location`): a card like the file card with `location.fill`
-  in a 40 pt tile, the event's `body` in `fileCardTitle`, under it the
-  coordinates from `geo_uri` in `fileCardDetail`, formatted for the locale
-  ("37.7749° N, 122.4194° W"), and a small "Open in Maps" button that hands
-  `NSWorkspace` an Apple Maps URL built from the `geo:` URI (latitude and
-  longitude as `ll`, the `u=` uncertainty as the span, the description as
-  the label), only when clicked. No map snapshot, so nothing leaves for a
-  third party. A `geo_uri` that does not parse shows the description alone.
-  VoiceOver: "Location: <body>", with Open in Maps as an action. Received
-  content: never gated.
+  in a 40 pt tile (`fileTileGeneric`), the event's `body` on one line in
+  `fileCardTitle` ("Location" when empty), under it the coordinates from
+  `geo_uri` in `fileCardDetail`, four decimals formatted for the locale with
+  the hemisphere ("37.7749° N, 122.4194° W"), then " · within 35 m" when
+  the URI has `u=` (rounded up), and "Open in Maps" in the link colour at
+  the card's trailing end (the row's inline action) that hands the window's
+  opener (`NSWorkspace` in the shipping app, a recorder in tests and test
+  copies) an Apple Maps `maps:` URL built from the `geo:` URI (latitude and
+  longitude as `ll`, the `u=` uncertainty as the span `spn`, the
+  description as the label `q`), only when chosen. Open in Maps is also the
+  row's first VoiceOver action and a message menu item (with Save to
+  File…). No map snapshot and no place look-up, so nothing leaves for a
+  third party. The `geo_uri` is read strictly (`GeoURI(reading:)`: RFC 5870's
+  grammar, WGS-84 only, coordinates in range, an uncertainty no wider than
+  half the equator); one that does not read is shown as text: the
+  description alone in the one-line body, with no coordinates and no Open
+  in Maps. VoiceOver: "Location: <body>, <coordinates>, within <n> m" (the
+  description alone for a `geo_uri` that does not read). Received content:
+  never gated. Checks: `LocationCardTests`, `GeoURIReadingTests`,
+  `receivedLocationReadsItsPlaceAndPositionAndOpensMapsOnlyWhenChosen`.
 - Link previews (unencrypted rooms only, ES 1.5.8, a privacy rule; D28:
   Fabric draws them, never `LPLinkView`, so heights are measured off the
   main thread): a card under the body, up to 420 pt wide,
@@ -6258,7 +6269,10 @@ of the message's More actions menu [C65].
   Photos…, Stickers, Files…, Location, Poll, in that order and nothing else
   (no canvas, workflow, clip or app items). The menu keeps the macOS 27
   default image visibility (D54: only the message menu and the header's ⋯
-  menu show symbols).
+  menu show symbols). The + also carries the same menu as its own `menu`,
+  filled from the same gating each time it opens, so a right click on the +
+  shows it and the acceptance driver's in-app backend, which reads only a
+  menu a control carries (`MenuCapture`), reaches its items.
 - Add menu gating (CR-W14-22): each item is shown only where the room lets
   the user send the event type it produces, as `RoomCapabilities.send(_:)`
   answers (DC 9.7, the W2.6 repair, with the room version's power rules, the
