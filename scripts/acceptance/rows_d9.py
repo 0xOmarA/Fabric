@@ -29,6 +29,7 @@ from typing import Any, Dict, List, Optional
 import kit
 import matrix
 import rows_d3 as d3
+import rows_d4 as d4
 import rows_d7 as d7
 import steps
 from kit import Row, row
@@ -246,9 +247,14 @@ def d9(t: Row) -> None:
     sentence = next(w for w in words if NO_BACKUP_KEY in w)
     t.check(took < 20 and "recovery key" in sentence,
             f"{took:.1f} s after the phone's last key the sheet says “{sentence}” (it no longer waits for the backup key)")
-    t.check(t.wait("the server to list the Mac signed by alice's self-signing key",
-                   lambda: d7.signed_by_self_signing_key(alice, alice.user_id, mac) or None, 60),
-            f"alice's /keys/query lists the Mac {mac} signed by her self-signing key")
+    # The signature itself, checked with vodozemac under the published self-signing key (rows_d4.identity), not only a
+    # signature labelled with that key's ID.
+    vodozemac = d4.Oracle(t)
+    signed = t.wait("the server to list the Mac signed by alice's self-signing key, the signature valid",
+                    lambda: (lambda s: s if s["devices"][mac]["signed"] else None)(
+                        d4.identity(vodozemac, alice, alice.user_id, [mac])), 60, interval=1)
+    t.check(bool(signed), f"alice's /keys/query lists the Mac {mac} signed by her self-signing key "
+                          f"{d4.short(signed['self_signing'])}; vodozemac accepts the signature over its device keys")
     d3.press_in_sheet(t, app, "Done")
     t.wait("Settings to say “This Mac is verified.”", lambda: "This Mac is verified." in d7.settings_texts(app) or None, 60)
     t.note("Settings › Privacy & security says “This Mac is verified.”")
