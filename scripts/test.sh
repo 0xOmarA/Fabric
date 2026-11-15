@@ -111,7 +111,7 @@
 #                the filter already narrows it. Not part of `all`, since the whole matrix renders for minutes
 #                (DESIGN.md 5.1)
 #   all          every suite above except design, after `scripts/lint.sh` over the whole tree (every rule but L6
-#                before the build; L6 on the symbol graphs of the build right after it). `report` is not part of it
+#                and L48 before the build; L6 and L48 on the symbol graphs and modules of the build right after it). `report` is not part of it
 #   cost         each test's own duration: the named suite, or every suite of `all` but
 #                lint, each run serially; `cost design` measures one shard of the design suite (`--shard NAME`, the
 #                scene shard when none is named), the figure DESIGN.md 5.1 asks for; each run serially (`--no-parallel`, so SwiftPM runs one bundle after another and one test at a
@@ -1444,8 +1444,8 @@ MCP_SDK_VERSION="$("$FABRIC_PYTHON" -c 'import importlib.metadata as m; print(m.
 "$FABRIC_PYTHON" -I "$SCRIPT_DIR/mcp-spec.py" "$TOOLS/mcp-spec" || fail "the pinned MCP schemas are not available in $TOOLS/mcp-spec"
 "$SCRIPT_DIR/fetch-webrtc.sh" || fail "WebRTC is not available"
 
-# A run that lints and then builds lints in two halves: every rule but L6 before the build (seconds, so a finding
-# stops the run before minutes of compiling), and L6 right after the build, on the symbol graphs that build wrote
+# A run that lints and then builds lints in two halves: every rule but L6 and L48 before the build (seconds, so a finding
+# stops the run before minutes of compiling), and L6 and L48 right after the build, on the symbol graphs that build wrote
 # LINT_AFTER_BUILD says the second half is due.
 LINT_AFTER_BUILD=0
 LINT_SECONDS=""
@@ -1453,7 +1453,7 @@ LINT_SECONDS=""
 case "$SUITE" in
     all)
         lint_started="$(runner_clock "lint start")"
-        "$SCRIPT_DIR/lint.sh" --skip-rules L6 || fail "lint failed"
+        "$SCRIPT_DIR/lint.sh" --skip-rules L6,L48 || fail "lint failed"
         LINT_SECONDS=$(($(runner_clock "lint end") - lint_started))
         LINT_AFTER_BUILD=1 ;;
     lint)
@@ -1541,10 +1541,11 @@ if [[ "$SUITE" != report ]]; then
     export FABRIC_HOST_BIN="$BIN_PATH/FabricHost"
 fi
 
-# The second half of the run's lint (see section 1): L6 on the symbol graphs the build above just wrote.
+# The second half of the run's lint (see section 1): L6 and L48 on the symbol graphs the build above just wrote (L48
+# also compiles against that build's modules).
 if [[ $LINT_AFTER_BUILD -eq 1 ]]; then
     lint_started="$(runner_clock "lint start")"
-    "$SCRIPT_DIR/lint.sh" --rules L6 --symbol-graphs "$SYMBOL_GRAPHS" || fail "lint failed (L6)"
+    "$SCRIPT_DIR/lint.sh" --rules L6,L48 --symbol-graphs "$SYMBOL_GRAPHS" || fail "lint failed (L6, L48)"
     LINT_SECONDS=$((${LINT_SECONDS:-0} + $(runner_clock "lint end") - lint_started))
 fi
 

@@ -1,0 +1,339 @@
+{
+ "metadata": {
+  "formatVersion": {
+   "major": 0,
+   "minor": 6,
+   "patch": 0
+  },
+  "generator": "fixture"
+ },
+ "module": {
+  "name": "FabricKey"
+ },
+ "symbols": [
+  {
+   "kind": {
+    "identifier": "swift.struct"
+   },
+   "identifier": {
+    "precise": "s:9FabricKey7RoomKeyV",
+    "interfaceLanguage": "swift"
+   },
+   "pathComponents": [
+    "RoomKey"
+   ],
+   "accessLevel": "package",
+   "declarationFragments": [
+    {
+     "kind": "keyword",
+     "spelling": "struct"
+    }
+   ],
+   "location": {
+    "uri": "file://@ROOT@/Sources/FabricKey/Keys.swift",
+    "position": {
+     "line": 2,
+     "character": 4
+    }
+   }
+  },
+  {
+   "kind": {
+    "identifier": "swift.property"
+   },
+   "identifier": {
+    "precise": "s:9FabricKey7RoomKeyV5bytesvp",
+    "interfaceLanguage": "swift"
+   },
+   "pathComponents": [
+    "RoomKey",
+    "bytes"
+   ],
+   "accessLevel": "package",
+   "declarationFragments": [
+    {
+     "kind": "keyword",
+     "spelling": "let"
+    },
+    {
+     "kind": "text",
+     "spelling": " bytes: "
+    },
+    {
+     "kind": "typeIdentifier",
+     "spelling": "SecretBytes",
+     "preciseIdentifier": "s:10FabricCore11SecretBytesV"
+    }
+   ],
+   "location": {
+    "uri": "file://@ROOT@/Sources/FabricKey/Keys.swift",
+    "position": {
+     "line": 3,
+     "character": 4
+    }
+   }
+  },
+  {
+   "kind": {
+    "identifier": "swift.struct"
+   },
+   "identifier": {
+    "precise": "s:9FabricKey6BundleV",
+    "interfaceLanguage": "swift"
+   },
+   "pathComponents": [
+    "Bundle"
+   ],
+   "accessLevel": "private",
+   "declarationFragments": [
+    {
+     "kind": "keyword",
+     "spelling": "struct"
+    }
+   ],
+   "location": {
+    "uri": "file://@ROOT@/Sources/FabricKey/Keys.swift",
+    "position": {
+     "line": 6,
+     "character": 4
+    }
+   }
+  },
+  {
+   "kind": {
+    "identifier": "swift.property"
+   },
+   "identifier": {
+    "precise": "s:9FabricKey6BundleV4keysvp",
+    "interfaceLanguage": "swift"
+   },
+   "pathComponents": [
+    "Bundle",
+    "keys"
+   ],
+   "accessLevel": "package",
+   "declarationFragments": [
+    {
+     "kind": "keyword",
+     "spelling": "var"
+    },
+    {
+     "kind": "text",
+     "spelling": " keys: ["
+    },
+    {
+     "kind": "typeIdentifier",
+     "spelling": "RoomKey",
+     "preciseIdentifier": "s:9FabricKey7RoomKeyV"
+    },
+    {
+     "kind": "text",
+     "spelling": "]?"
+    }
+   ],
+   "location": {
+    "uri": "file://@ROOT@/Sources/FabricKey/Keys.swift",
+    "position": {
+     "line": 7,
+     "character": 4
+    }
+   }
+  },
+  {
+   "kind": {
+    "identifier": "swift.struct"
+   },
+   "identifier": {
+    "precise": "s:9FabricKey4NoteV",
+    "interfaceLanguage": "swift"
+   },
+   "pathComponents": [
+    "Note"
+   ],
+   "accessLevel": "package",
+   "declarationFragments": [
+    {
+     "kind": "keyword",
+     "spelling": "struct"
+    }
+   ],
+   "location": {
+    "uri": "file://@ROOT@/Sources/FabricKey/Keys.swift",
+    "position": {
+     "line": 10,
+     "character": 4
+    }
+   }
+  },
+  {
+   "kind": {
+    "identifier": "swift.property"
+   },
+   "identifier": {
+    "precise": "s:9FabricKey4NoteV3keyvp",
+    "interfaceLanguage": "swift"
+   },
+   "pathComponents": [
+    "Note",
+    "key"
+   ],
+   "accessLevel": "package",
+   "declarationFragments": [
+    {
+     "kind": "keyword",
+     "spelling": "var"
+    },
+    {
+     "kind": "text",
+     "spelling": " key: "
+    },
+    {
+     "kind": "typeIdentifier",
+     "spelling": "RoomKey",
+     "preciseIdentifier": "s:9FabricKey7RoomKeyV"
+    },
+    {
+     "kind": "text",
+     "spelling": " { "
+    },
+    {
+     "kind": "keyword",
+     "spelling": "get"
+    },
+    {
+     "kind": "text",
+     "spelling": " }"
+    }
+   ],
+   "location": {
+    "uri": "file://@ROOT@/Sources/FabricKey/Keys.swift",
+    "position": {
+     "line": 11,
+     "character": 4
+    }
+   }
+  },
+  {
+   "kind": {
+    "identifier": "swift.class"
+   },
+   "identifier": {
+    "precise": "s:9FabricKey10ControllerC",
+    "interfaceLanguage": "swift"
+   },
+   "pathComponents": [
+    "Controller"
+   ],
+   "accessLevel": "package",
+   "declarationFragments": [
+    {
+     "kind": "keyword",
+     "spelling": "class"
+    }
+   ],
+   "location": {
+    "uri": "file://@ROOT@/Sources/FabricKey/Keys.swift",
+    "position": {
+     "line": 14,
+     "character": 4
+    }
+   }
+  },
+  {
+   "kind": {
+    "identifier": "swift.property"
+   },
+   "identifier": {
+    "precise": "s:9FabricKey10ControllerC3keyvp",
+    "interfaceLanguage": "swift"
+   },
+   "pathComponents": [
+    "Controller",
+    "key"
+   ],
+   "accessLevel": "package",
+   "declarationFragments": [
+    {
+     "kind": "keyword",
+     "spelling": "let"
+    },
+    {
+     "kind": "text",
+     "spelling": " key: "
+    },
+    {
+     "kind": "typeIdentifier",
+     "spelling": "RoomKey",
+     "preciseIdentifier": "s:9FabricKey7RoomKeyV"
+    }
+   ],
+   "location": {
+    "uri": "file://@ROOT@/Sources/FabricKey/Keys.swift",
+    "position": {
+     "line": 15,
+     "character": 4
+    }
+   }
+  },
+  {
+   "kind": {
+    "identifier": "swift.extension"
+   },
+   "identifier": {
+    "precise": "s:e:s:9FabricKey6BundleV",
+    "interfaceLanguage": "swift"
+   },
+   "pathComponents": [
+    "Bundle"
+   ],
+   "accessLevel": "private"
+  }
+ ],
+ "relationships": [
+  {
+   "kind": "memberOf",
+   "source": "s:9FabricKey7RoomKeyV5bytesvp",
+   "target": "s:9FabricKey7RoomKeyV"
+  },
+  {
+   "kind": "memberOf",
+   "source": "s:9FabricKey6BundleV4keysvp",
+   "target": "s:9FabricKey6BundleV"
+  },
+  {
+   "kind": "memberOf",
+   "source": "s:9FabricKey4NoteV3keyvp",
+   "target": "s:9FabricKey4NoteV"
+  },
+  {
+   "kind": "memberOf",
+   "source": "s:9FabricKey10ControllerC3keyvp",
+   "target": "s:9FabricKey10ControllerC"
+  },
+  {
+   "kind": "conformsTo",
+   "source": "s:9FabricKey4NoteV",
+   "target": "s:s23CustomStringConvertibleP"
+  },
+  {
+   "kind": "inheritsFrom",
+   "source": "s:9FabricKey10ControllerC",
+   "target": "c:objc(cs)NSObject"
+  },
+  {
+   "kind": "conformsTo",
+   "source": "s:9FabricKey10ControllerC",
+   "target": "s:s23CustomStringConvertibleP"
+  },
+  {
+   "kind": "extensionTo",
+   "source": "s:e:s:9FabricKey6BundleV",
+   "target": "s:9FabricKey6BundleV"
+  },
+  {
+   "kind": "conformsTo",
+   "source": "s:e:s:9FabricKey6BundleV",
+   "target": "s:s23CustomStringConvertibleP"
+  }
+ ]
+}

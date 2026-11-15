@@ -18,7 +18,8 @@
 # imported stops the compiler before it checks anything else, so its wrappers fail as unexpected and the run is
 # repeated once without that module's file, which keeps every other verdict exact.
 #
-# Usage: scripts/check-unloggable.sh [--table FILE | --symbol-graphs DIR] [--modules-dir DIR]... [--package-name NAME]
+# Usage: scripts/check-unloggable.sh [--table FILE | --symbol-graphs DIR [--graphs-only]] [--modules-dir DIR]...
+#                                    [--package-name NAME]
 #
 # FABRIC_SCRATCH_PATH selects the SwiftPM build folder, as for scripts/test.sh.
 #
@@ -33,6 +34,13 @@
 #                        it (CustomStringConvertible, CustomDebugStringConvertible, LosslessStringConvertible,
 #                        TextOutputStreamable, Encodable, PublicLogValue, a `description` of an NSObject subclass). A
 #                        new type that holds a key fails here until it is unloggable; nobody has to add it to a list.
+#   --sources-root DIR   the folder whose Sources the graphs' locations are under (default: this repository; lint
+#                        passes its --root, a fixture's copy in lint's tests)
+#   --graphs-only        judge every holder by its conformances in the graphs and compile nothing: lint's own fixtures,
+#                        which have graphs and no modules (lint L48 passes it only for a root without Package.swift)
+#
+# Every failure names the type and, when the table came from the graphs, its declaration (`(<file>:<line>)`), which
+# lint L48 reports the finding at.
 #   --modules-dir DIR    a folder holding compiled .swiftmodule files, given once per folder: the table's modules and
 #                        FabricCore, whose facade every snippet logs through (default: the SwiftPM build of the
 #                        table's modules and FabricCore)
@@ -66,12 +74,16 @@ TEST_SUPPORT='^(FabricTest|FabricMCPTesting$|FabricAgentAccessFixtures$|FabricHo
 
 TABLE_FILE=""
 GRAPHS_DIR=""
+GRAPHS_ONLY=0
+SOURCES_ROOT="$REPO_ROOT"
 MODULES_DIRS=()
 PACKAGE_NAME="$(basename "$REPO_ROOT" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9_]/_/g')"
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --table) TABLE_FILE="$2"; shift 2 ;;
         --symbol-graphs) GRAPHS_DIR="$2"; shift 2 ;;
+        --graphs-only) GRAPHS_ONLY=1; shift ;;
+        --sources-root) SOURCES_ROOT="$(cd "$2" && pwd -P)" || exit 64; shift 2 ;;
         --modules-dir) MODULES_DIRS+=("$2"); shift 2 ;;
         --package-name) PACKAGE_NAME="$2"; shift 2 ;;
         *) echo "check-unloggable: unknown argument $1" >&2; exit 64 ;;
@@ -79,6 +91,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 [[ -n "$TABLE_FILE" && -n "$GRAPHS_DIR" ]] && { echo "check-unloggable: --table and --symbol-graphs exclude each other" >&2; exit 64; }
+[[ -n "$TABLE_FILE" && $GRAPHS_ONLY == 1 ]] && { echo "check-unloggable: --graphs-only needs the table from the graphs" >&2; exit 64; }
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/fabric-unloggable.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
@@ -94,7 +107,7 @@ else
     GRAPHS_DIR="${GRAPHS_DIR:-$REPO_ROOT/.build/symbolgraphs}"
     GRAPHS=("$GRAPHS_DIR"/*.symbols.json)
     [[ -f "${GRAPHS[0]}" ]] || { echo "check-unloggable: no symbol graph in $GRAPHS_DIR; build the package in debug first" >&2; exit 1; }
-    jq -r -s --arg sources "file://$REPO_ROOT/Sources" --arg skip "$TEST_SUPPORT" -f "$SCRIPT_DIR/lib/secret-holders.jq" \
+    jq -r -s --arg sources "file://$SOURCES_ROOT/Sources" --arg skip "$TEST_SUPPORT" -f "$SCRIPT_DIR/lib/secret-holders.jq" \
         "${GRAPHS[@]}" >"$WORK/holders.tsv" || { echo "check-unloggable: reading the symbol graphs failed" >&2; exit 1; }
     # The derivation proves nothing unless it found the root every key lives in.
     awk -F'\t' '$1 == "FabricCore" && $2 == "SecretBytes" { found = 1 } END { exit !found }' "$WORK/holders.tsv" || {
@@ -103,9 +116,13 @@ else
     }
     echo "check-unloggable: $(wc -l <"$WORK/holders.tsv" | tr -d ' ') types hold a secret ($(awk -F'\t' '$3 == "named"' "$WORK/holders.tsv" | wc -l | tr -d ' ') checked by the compiler)" >&2
     while IFS=$'\t' read -r module type naming prints location kind; do
-        [[ "$naming" == unnamed ]] || continue
+        [[ "$naming" == unnamed || $GRAPHS_ONLY == 1 ]] || continue
         if [[ "$prints" == - ]]; then
-            echo "check-unloggable: $module.$type is unloggable (not nameable outside its file; no printable conformance)" >&2
+            if [[ "$naming" == unnamed ]]; then
+                echo "check-unloggable: $module.$type is unloggable (not nameable outside its file; no printable conformance)" >&2
+            else
+                echo "check-unloggable: $module.$type is unloggable (no printable conformance; not compiled)" >&2
+            fi
         else
             echo "check-unloggable: $module.$type ($location) holds a secret and conforms to $prints" >&2
             STATUS=1
@@ -114,6 +131,9 @@ else
     # Objective-C subclasses with no printable conformance of their own: a logger prints NSObject's `description`,
     # the class name and an address, and nothing the object holds.
     awk -F'\t' '$3 == "named" && $4 == "-" && $6 == "objc" { print $1, $2 }' "$WORK/holders.tsv" >"$WORK/objc.txt"
+    if [[ $GRAPHS_ONLY == 1 ]]; then
+        exit $STATUS
+    fi
     TABLE="$(echo "$DEFAULT_TABLE"; awk -F'\t' '$3 == "named" { print $1, $2 }' "$WORK/holders.tsv")"
 fi
 TABLE="$(echo "$TABLE" | sed -E 's/#.*//' | awk 'NF > 0' | awk '{ for (i = 2; i <= NF; i++) types[$1] = types[$1] " " $i } END { for (m in types) print m types[m] }' | sort)"
@@ -255,6 +275,12 @@ errors_of() {
     done
 }
 
+# where_declared MODULE TYPE: ` (<file>:<line>)` of a type the graphs listed, nothing for one of the hand table.
+where_declared() {
+    [[ -f "$WORK/holders.tsv" ]] || return 0
+    awk -F'\t' -v m="$1" -v t="$2" '$1 == m && $2 == t { printf " (%s)", $5; exit }' "$WORK/holders.tsv"
+}
+
 # The verdict of each wrapper from the errors on its lines: unexpected when its declaration carries an error (the type
 # is missing) or a logging line carries an error other than the conformance complaint; compiling when a logging line
 # carries no error; unloggable only when both logging lines carry the complaint.
@@ -277,9 +303,9 @@ while read -r module type; do
         errors="$(errors_of "$module" "$type" "$part")"
         if [[ -z "$errors" ]]; then
             if [[ "$part" == logger ]]; then
-                echo "check-unloggable: $module.$type compiles inside a logger" >&2
+                echo "check-unloggable: $module.$type$(where_declared "$module" "$type") compiles inside a logger" >&2
             else
-                echo "check-unloggable: $module.$type compiles inside Log" >&2
+                echo "check-unloggable: $module.$type$(where_declared "$module" "$type") compiles inside Log" >&2
             fi
             unloggable=0
         elif ! echo "$errors" | grep -qF "requires that '$type' conform to"; then
