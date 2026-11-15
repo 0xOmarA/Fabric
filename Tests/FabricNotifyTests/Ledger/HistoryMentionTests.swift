@@ -186,6 +186,41 @@ struct HistoryMentionTests {
         await fixture.release()
     }
 
+    /// History from before the user joined holds no mention of them, as a server pushes nothing to them from then: a
+    /// mention before their invite, and one between invite and join, are not recorded, one after the join is. Where the
+    /// nearest own member event stored after a mention is a change of display name while joined, the user was joined
+    /// already, and the mention is recorded.
+    @Test func historyBeforeTheUserJoinedHoldsNoMention() async throws {
+        // Arrange
+        let fixture = try await LedgerFixture.make()
+        let renamed = try RoomId("!renamed:example.org")
+        try await fixture.createRoom(Self.room, members: [Self.bob])
+        try await fixture.createRoom(renamed, members: [Self.bob])
+
+        // Act
+        try await fixture.sync(
+            Self.room,
+            [
+                .text("$beforeInvite", from: Self.bob, "ask her", mentions: [LedgerFixture.me]), .member("$invite", user: LedgerFixture.me, "invite"),
+                .text("$invited", from: Self.bob, "are you coming?", mentions: [LedgerFixture.me]),
+                .member("$join", user: LedgerFixture.me, "join", previous: "invite"),
+                .text("$joined", from: Self.bob, "welcome", mentions: [LedgerFixture.me]),
+            ],
+            limited: true, origin: LedgerOrigins.initialSkeleton())
+        try await fixture.sync(
+            renamed,
+            [
+                .text("$earlier", from: Self.bob, "a while ago", mentions: [LedgerFixture.me]),
+                .member("$rename", user: LedgerFixture.me, "join", previous: "join", name: "New name"),
+            ],
+            limited: true, origin: LedgerOrigins.initialSkeleton())
+        let stored = try await fixture.historyRows()
+
+        // Assert
+        #expect(stored.sorted() == ["$earlier highlight", "$joined highlight"])
+        await fixture.release()
+    }
+
     /// A conversation the user left records no mention found in its history: there is nowhere to open it.
     @Test func aConversationTheUserLeftRecordsNothing() async throws {
         // Arrange

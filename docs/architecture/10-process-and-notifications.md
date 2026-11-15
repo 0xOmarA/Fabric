@@ -1402,11 +1402,16 @@ decrypted late (a key from the backup, a keys file or another device) that has
 no candidate. A server never lists a mention inside an encrypted message, so
 this is how one older than the sign-in reaches the Mentions list. Its decision
 is the provisional one when undetermined, since nothing re-evaluates history.
-Only a highlight in a joined room is recorded, as a `highlight` record and
+Only a highlight in a joined room, sent while the user was joined, is
+recorded (the user's own member events placed nearest the message in its
+sequence say so; with none stored around it the join lies earlier, in history
+not loaded here; an event stored without a place in any timeline is left
+out), as a `highlight` record and
 nothing else: no candidate, no presentation, no count, no receipt. A record the
 history already holds (this device's decision, or the server's list) is kept
 as it is. The cost is one placement or candidate lookup and one evaluation per
-such message, on the writer, and an insert per mention; no request is made. The table is kept apart from
+such message, on the writer, and two seeks and an insert per mention; no
+request is made. The table is kept apart from
 `notify_presented`, whose terminal rows the prune removes, so a mention
 outlives its notification. FabricNotify's `NotificationHistory` reads the
 highlight records only: newest first by `origin_ts` then `record_id`, one page

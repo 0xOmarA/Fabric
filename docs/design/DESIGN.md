@@ -9285,7 +9285,8 @@ pane, in Slack's Activity slot.
   mentions this Mac finds in older messages as it reads them (history loaded
   by scrolling back or by a gap's fill, a jump to an older message, and
   messages decrypted late by a key from the backup, a keys file or another
-  device), decided by the push rules as a new message is, listed by time and
+  device), decided by the push rules as a new message is (nothing from before
+  the person joined the conversation counts), listed by time and
   opening as any row does, never notifying, counting or sending a receipt. A
   server cannot see inside an encrypted message, so this is the only way a
   mention in older encrypted history is listed. The list
