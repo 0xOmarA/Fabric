@@ -16,7 +16,7 @@ import Testing
 #if DEBUG
 /// No secret a whole encrypted session held reaches a log line, at any level, private values included (requirement 8,
 /// "Logging"; backbone 7.3), through the app as it ships against tuwunel and Synapse: the run-time half of what
-/// `KeyHoldersUnloggableTests` proves at compile time, for the values themselves, whatever type carried them.
+/// lint L48 (`scripts/check-unloggable.sh`) proves at compile time, for the values themselves, whatever type carried them.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RunSecretsLogCapabilityTests {
@@ -63,7 +63,7 @@ struct RunSecretsLogCapabilityTests {
                 let answer = try await bob.sendText("Then we close the quarter", to: room)
                 try await app.settle("Bob's message readable") { (try? app.shownMessages().contains { $0.event == answer }) == true }
                 let backedUp = try await Self.backedUp(atLeast: 2, by: app, of: alice, on: scenario.server)
-                let changed = try await app.perform(.changeRecoveryKey(.passphrase(Passphrase(recoveryPassphrase))), password: alice.password)
+                let changed = try await app.perform(.changeRecoveryKey(.passphrase(Passphrase(recoveryPassphrase))))
                 let exported = try await app.perform(.exportKeys(destination: exportFile, passphrase: Passphrase(exportPassphrase)))
                 let imported = try await app.perform(.importKeys(source: exportFile, passphrase: Passphrase(exportPassphrase)))
                 let mac = try app.device
@@ -73,6 +73,7 @@ struct RunSecretsLogCapabilityTests {
                 try await app.settle(sheet: "the accept sent") { $0 == .negotiating }
                 try await sas.sendKey()
                 try await app.settle(sheet: "the numbers shown") { if case .comparing = $0 { true } else { false } }
+                _ = try await sas.numbers()
                 try await sas.sendMac([("ed25519:\(bob.device.rawValue)", try await bob.deviceKey()), ("ed25519:\(bobIdentity.master)", bobIdentity.master)])
                 try await app.settleTheirMac(on: sheet)
                 await app.press(.confirmSas, on: sheet)
