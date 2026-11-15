@@ -105,10 +105,6 @@ package struct SynapseOptions: Sendable, Hashable {
         case .refused: break
         case .allowed, .allowedWithOperator: options.guests = .allowed
         }
-        switch configuration.presence {
-        case .kept: options.presence = .enabled
-        case .switchedOff: options.presence = .disabled
-        }
         self = options
     }
 }

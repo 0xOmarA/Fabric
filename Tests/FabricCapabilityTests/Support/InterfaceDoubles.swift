@@ -7,7 +7,6 @@ import FabricPlatform
 import FabricPresentation
 import FabricProtocol
 import FabricRichText
-import FabricRuntime
 import FabricUI
 import FabricVoIP
 import QuartzCore
@@ -543,56 +542,6 @@ struct FixedHost: HostIdentitySource {
     /// A fixed boot session.
     func bootSession() throws(HostIdentityError) -> BootSessionUUID {
         try BootSessionUUID(bytes: Array(repeating: 0x51, count: 16))
-    }
-}
-
-/// The time since the last input in the session, a second until the test moves it: the user is at the Mac until a
-/// test says they left it.
-final class SessionInput: InputIdleSource {
-    /// The idle time, behind the lock.
-    private let idle = Mutex(Duration.seconds(1))
-
-    /// The idle time now.
-    func idleNow() -> Duration {
-        idle.withLock { $0 }
-    }
-
-    /// The last input is `ago` old from now on.
-    func lastInput(_ ago: Duration) {
-        idle.withLock { $0 = ago }
-    }
-}
-
-/// Where a capability app's operating-system events come from.
-enum SessionEventSource: Sendable {
-    /// None: the stream ends at once, as most tests need nothing of the session.
-    case none
-    /// A `PostedSystemEvents` the test posts a lock, an unlock, sleep and wake to.
-    case posted
-}
-
-/// The operating system's session events as a test posts them: a lock, an unlock, sleep and wake reach the app's
-/// runtime as `WorkspaceSystemEvents` delivers them, and nothing else does.
-final class PostedSystemEvents: SystemEvents {
-    /// The streams handed out.
-    private let subscribers = Mutex<[TrackedStream<SystemEvent>.Continuation]>([])
-
-    /// A source that has posted nothing.
-    init() {}
-
-    /// The events from now on.
-    func events() -> TrackedStream<SystemEvent> {
-        let pair = TrackedStream<SystemEvent>.makeStream()
-        let continuation = pair.continuation
-        subscribers.withLock { $0.append(continuation) }
-        return pair.stream
-    }
-
-    /// Delivers `event` to every subscriber.
-    func post(_ event: SystemEvent) {
-        for subscriber in subscribers.withLock({ $0 }) {
-            subscriber.yield(event)
-        }
     }
 }
 

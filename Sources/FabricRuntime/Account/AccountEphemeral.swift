@@ -120,13 +120,13 @@ package struct AccountPresenceReads: Sendable {
         self.coordinator = coordinator
     }
 
-    /// Reads `user`'s presence through the current lease, joining a read of theirs under way unless `joining` asks anew.
-    package func refresh(_ user: UserId, joining: PresenceReadJoining = .joiningAnyUnderWay) async -> AccountPresenceRead {
+    /// Reads `user`'s presence through the current lease.
+    package func refresh(_ user: UserId) async -> AccountPresenceRead {
         guard let runtime = await coordinator.runtime(of: account) else {
             return .notOwnedHere
         }
         switch runtime.presenceReads {
-        case .composed(let reads): return .read(await reads.refresh(user, joining: joining))
+        case .composed(let reads): return .read(await reads.refresh(user))
         case .notOffered: return .notOffered
         }
     }
