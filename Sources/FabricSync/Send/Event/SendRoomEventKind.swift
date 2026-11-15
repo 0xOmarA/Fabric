@@ -235,4 +235,6 @@ package enum SendResponse: Sendable {
     case duplicateAnnotation
     /// The server refused a media ID, the file's upload or the `PUT` for a limit, kept as the item's failure (CR-W6-16).
     case refused(SendFailure)
+    /// Nothing was sent: the bytes were in clear and the room is encrypted or expected encrypted (`ClearSendGuard`).
+    case clearRefused
 }
