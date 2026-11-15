@@ -2,6 +2,46 @@ internal import FabricStrings
 
 /// The texts of the gallery and the media viewers (ES 1.5, 1.8.1), read through the generated `L10n` functions.
 nonisolated enum MediaStrings {
+    /// The Files tab's name.
+    static var filesTab: String { L10n.headerTabFiles() }
+    /// The VoiceOver name of the Files tab's switch.
+    static var fileKinds: String { L10n.filesTabKinds() }
+    /// The Files tab's segment of photos and videos.
+    static var photosAndVideos: String { L10n.filesTabPhotosAndVideos() }
+    /// The Files tab's segment of documents.
+    static var documents: String { L10n.filesTabDocuments() }
+    /// The Files tab's filter button.
+    static var filter: String { L10n.filesTabFilter() }
+    /// The filter menu's Photos.
+    static var filterPhotos: String { L10n.filesTabFilterPhotos() }
+    /// The filter menu's Videos.
+    static var filterVisualVideos: String { L10n.filesTabFilterVideos() }
+    /// The filter menu's All.
+    static var filterVisualAll: String { L10n.filesTabFilterAll() }
+    /// The count of `count` photos.
+    static func photoCount(_ count: Int) -> String { L10n.filesTabPhotoCount(count: count) }
+    /// The count of `count` videos.
+    static func videoCount(_ count: Int) -> String { L10n.filesTabVideoCount(count: count) }
+    /// The count of `count` photos and videos.
+    static func itemCount(_ count: Int) -> String { L10n.filesTabItemCount(count: count) }
+    /// The count of `count` documents.
+    static func documentCount(_ count: Int) -> String { L10n.filesTabDocumentCount(count: count) }
+    /// The empty Photos & Videos title.
+    static var noPhotos: String { L10n.filesTabNoPhotos() }
+    /// The empty Photos & Videos body.
+    static var noPhotosBody: String { L10n.filesTabNoPhotosBody() }
+    /// The empty Documents title.
+    static var noDocuments: String { L10n.filesTabNoDocuments() }
+    /// The empty Documents body.
+    static var noDocumentsBody: String { L10n.filesTabNoDocumentsBody() }
+    /// The failed state's title.
+    static var filesReadFailed: String { L10n.filesTabReadFailed() }
+    /// The failed state's body.
+    static var filesReadFailedBody: String { L10n.filesTabReadFailedBody() }
+    /// The failed state's button.
+    static var tryAgain: String { L10n.filesTabTryAgain() }
+    /// A document row's second line.
+    static func documentLine(sender: String, day: String) -> String { L10n.filesTabDocumentLine(sender: sender, day: day) }
     /// The title of a room's media gallery window.
     static var galleryTitle: String { L10n.galleryTitle() }
     /// The gallery filter that shows every kind.

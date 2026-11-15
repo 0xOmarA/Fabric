@@ -116,8 +116,8 @@ struct AgentOperationStatusTests {
     /// 6.3 says (each compared with a literal JSON object): every `MembershipCommand` value once its intent succeeded
     /// (an own join at once, the room row already showing it), naming the user or the target and the membership it
     /// leads to; a state change once the room's state holds the event the server returned; a message and an attachment
-    /// once sent; a new direct chat once created and joined; a history fill once its intent succeeded; a send's cancel
-    /// and a withdrawal once imported.
+    /// once sent; a new direct chat once created and joined; a history fill once its intent succeeded; a cancel of a
+    /// queued send once imported (the import cancelled it), and a withdrawal once imported.
     @Test(arguments: RegisteredValue.allCases)
     func everyRegisteredValueHasStatusSuccessAndPreview(_ value: RegisteredValue) async throws {
         // Arrange
@@ -317,8 +317,11 @@ enum NonOwnerCase: String, CaseIterable, Sendable, CustomTestStringConvertible {
     case openDMRefused
     /// A new direct chat whose creation gave up: the shared reason, not the kind's `not_permitted`.
     case openDMGaveUp
-    /// A send's cancel.
+    /// A send's cancel while the send is still queued: the import cancels it.
     case cancelOutgoing
+    /// A send's cancel once the send is no longer in the queue (its message came back from the server, or it was sent
+    /// or cancelled already): the import cancels nothing, so the cancel came too late.
+    case cancelTooLate
     /// A history fill of a gap the store no longer holds: the fill finds nothing to page and succeeds.
     case fillHistorySucceeds
     /// A history fill that gave up: its intent is handed back and removed, and its kept end reads the shared reason.
@@ -356,6 +359,7 @@ enum NonOwnerCase: String, CaseIterable, Sendable, CustomTestStringConvertible {
         case .openDMRefused: return [.found(.queued), .found(.running(.unmeasured)), .found(.failed(.registered(OpenDMCommand.failureReasons[0])))]
         case .openDMGaveUp: return [.found(.queued), .found(.running(.unmeasured)), .found(.failed(.terminal(.gaveUp)))]
         case .cancelOutgoing: return [.found(.queued), .found(.succeeded(RegisteredSuccess(kind: CancelOutgoingCommand.kind, success: RoomSuccess(room: room))))]
+        case .cancelTooLate: return [.found(.queued), .found(.failed(.registered(CancelOutgoingCommand.tooLate)))]
         case .fillHistorySucceeds:
             return [.found(.queued), .found(.running(.unmeasured)), .found(.succeeded(RegisteredSuccess(kind: FillHistoryCommand.kind, success: RoomSuccess(room: room))))]
         case .fillHistoryGaveUp: return [.found(.queued), .found(.running(.unmeasured)), .found(.failed(.terminal(.gaveUp)))]
@@ -374,7 +378,7 @@ enum NonOwnerCase: String, CaseIterable, Sendable, CustomTestStringConvertible {
             case .sendRefused: harness.server.refuse(1, with: .forbidden, status: 403)
             case .sendRefusedOtherwise: harness.server.refuse(1, with: .tooLarge, status: 413)
             case .sendSucceeds, .setStateSucceeds, .setStateRefused, .inviteSucceeds, .inviteRefused, .kickOfANonMember, .kickRefused, .membershipGaveUp,
-                .openDMSucceeds, .openDMRefused, .openDMGaveUp, .cancelOutgoing, .fillHistorySucceeds, .fillHistoryGaveUp:
+                .openDMSucceeds, .openDMRefused, .openDMGaveUp, .cancelOutgoing, .cancelTooLate, .fillHistorySucceeds, .fillHistoryGaveUp:
                 break
             }
             let send = SendRoomEventCommand(room: room, transaction: try TransactionId("fixed"), eventType: try EventType("m.room.message"), content: SendHarness.content("hi"))
@@ -442,6 +446,11 @@ enum NonOwnerCase: String, CaseIterable, Sendable, CustomTestStringConvertible {
             let id = try await agent.submit(OpenDMCommand(user: carol), lane: .independent, through: harness)
             return try await failing(agent, id, OpenDMCommand.kind, harness, reason: .gaveUp)
         case .cancelOutgoing:
+            let queued = try SendHarness.text("cancel me")
+            _ = try await harness.submit(queued)
+            let id = try await agent.submit(CancelOutgoingCommand(room: room, item: queued.transaction), lane: lane, through: harness)
+            return try await steps(agent, id, CancelOutgoingCommand.kind, harness, count: 1) { _ in _ = try await harness.importer.importPending() }
+        case .cancelTooLate:
             let id = try await agent.submit(CancelOutgoingCommand(room: room, item: .generate()), lane: lane, through: harness)
             return try await steps(agent, id, CancelOutgoingCommand.kind, harness, count: 1) { _ in _ = try await harness.importer.importPending() }
         case .fillHistorySucceeds:
@@ -601,8 +610,13 @@ enum RegisteredValue: String, CaseIterable, Sendable, CustomTestStringConvertibl
     private static let message = SendRoomEventCommand(
         room: SendHarness.room, transaction: try! TransactionId("value"), eventType: try! EventType("m.room.message"), content: SendHarness.content("hi"))
 
-    /// The cancel, for its case.
-    private static let cancel = CancelOutgoingCommand(room: SendHarness.room, item: try! TransactionId("absent"))
+    /// The cancel, for its case: of `cancelled`, a send the owner queued before (a cancel of an item no longer in the
+    /// queue is declined, `too_late_to_cancel`, and never succeeds).
+    private static let cancel = CancelOutgoingCommand(room: SendHarness.room, item: cancelled.transaction)
+
+    /// The queued send the cancel case cancels.
+    private static let cancelled = SendRoomEventCommand(
+        room: SendHarness.room, transaction: try! TransactionId("cancelled"), eventType: try! EventType("m.room.message"), content: SendHarness.content("never sent"))
 
     /// The direct chat, for its case.
     private static let directChat = OpenDMCommand(user: AgentOperationStatusTests.carol)
@@ -715,6 +729,7 @@ enum RegisteredValue: String, CaseIterable, Sendable, CustomTestStringConvertibl
         case .fillHistory:
             return try await agent.submit(Self.fill, lane: .independent, through: harness)
         case .join, .leave, .knock, .forget, .invite, .kick, .ban, .unban, .topic, .powerLevels, .cancelOutgoing:
+            _ = try await harness.submit(Self.cancelled)
             return try await agent.submit(Self.cancel, lane: lane, through: harness)
         }
     }

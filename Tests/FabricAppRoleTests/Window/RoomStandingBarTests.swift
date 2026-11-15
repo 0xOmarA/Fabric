@@ -11,7 +11,7 @@ struct RoomStandingBarTests {
     /// no button centres its line and hides both buttons.
     @Test func barIs44Or64PointsWithDeclineBeforeAccept() {
         // Arrange
-        let bar = RoomStandingBar(actions: RoomStandingActions(accept: {}, decline: {}))
+        let bar = RoomStandingBar(actions: RoomStandingActions(accept: { _ in }, decline: {}))
         bar.show(StandingBarContent(line: AppCopy.invitedLine, buttons: [.accept, .decline]))
 
         // Act

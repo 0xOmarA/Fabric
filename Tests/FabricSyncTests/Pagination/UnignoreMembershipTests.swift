@@ -1,5 +1,6 @@
 import FabricAPI
 import FabricCore
+import FabricJSON
 import FabricStore
 import FabricSync
 import FabricTestTime
@@ -94,9 +95,61 @@ struct UnignoreMembershipTests {
     /// A membership question about every candidate.
     static let payload = UnignoreMembershipPayload(intent: IntentID.random(), user: bob, candidates: candidates)
 
-    /// The kind over `server`, on `time`'s clocks.
-    static func kind(_ server: AdminServer, time: ManualTimeSource = ManualTimeSource()) -> UnignoreMembershipKind {
+    /// The stored versions record a server that advertises v1.15 and lists MSC2666's stable-path flag, as Synapse does:
+    /// one `/mutual_rooms` list, and `/versions` is not asked again.
+    @Test func theStableFlagInTheStoredVersionsIsFollowedWithoutAskingAgain() async throws {
+        // Arrange
+        let server = AdminServer()
+        server.script(GetMutualRooms.self, always: .json(#"{"joined":["!r3:example.org"],"count":1}"#))
+        let stored = Self.recorded(["v1.15"], flags: [MutualRoomsRoute.stableFlag.rawValue: true])
+
+        // Act
+        let answer = try await Self.kind(server, versions: stored).runRemote(.list, Self.payload, trace: .random())
+
+        // Assert
+        #expect(answer == .shared([try RoomId("!r3:example.org")]))
+        #expect(server.count(of: GetVersions.self) == 0)
+        #expect(server.count(of: GetMutualRooms.self) == 1)
+        #expect(server.count(of: GetRoomStateWithKey.self) == 0)
+    }
+
+    /// The route follows v1.19 or the stable-path flag; the unstable-path flag alone, a false flag or neither is not served.
+    @Test func theRouteFollowsTheVersionOrTheStableFlag() throws {
+        // Arrange
+        let stable = MutualRoomsRoute.stableFlag.rawValue
+        let offers = [
+            SupportedVersions(versions: ["v1.19"]), Self.versions(["v1.12"], flags: [stable: true]), Self.versions(["v1.12"], flags: [stable: false]),
+            Self.versions(["v1.12"], flags: ["uk.half-shot.msc2666.query_mutual_rooms": true]), SupportedVersions(versions: ["v1.18"]),
+        ]
+
+        // Act
+        let routes = offers.map(MutualRoomsRoute.init)
+
+        // Assert
+        #expect(routes == [.served, .served, .notServed, .notServed, .notServed])
+    }
+
+    /// `versions` with `flags` as `unstable_features`.
+    static func versions(_ versions: [String], flags: [String: Bool]) -> SupportedVersions {
+        let members = flags.sorted { $0.key < $1.key }.map { JSONObject.Member(key: JSONKey($0.key), value: .bool($0.value)) }
+        let document = JSONValue.object(JSONObject(members: [
+            JSONObject.Member(key: "versions", value: .array(versions.map { .string($0) })),
+            JSONObject.Member(key: "unstable_features", value: .object(JSONObject(members: members))),
+        ]))
+        return try! SupportedVersions(json: try! JSONDocument.parse(document.encoded()).root)
+    }
+
+    /// Stored versions recording `versions` with `flags`.
+    static func recorded(_ versions: [String], flags: [String: Bool]) -> AdvertisedVersions {
+        AdvertisedVersions(knowledge: .known(Self.versions(versions, flags: flags)))
+    }
+
+    /// The kind over `server`, on `time`'s clocks, reading the stored `versions` (none by default, so `/versions` is asked).
+    static func kind(
+        _ server: AdminServer, time: ManualTimeSource = ManualTimeSource(), versions: AdvertisedVersions = .unknown
+    ) -> UnignoreMembershipKind {
         UnignoreMembershipKind(
-            sender: server, account: try! AccountKey("00112233445566778899aabbccddeeff"), kinds: IntentKindRegistry(), time: time.timeSource)
+            sender: server, account: try! AccountKey("00112233445566778899aabbccddeeff"), kinds: IntentKindRegistry(), time: time.timeSource,
+            versions: versions)
     }
 }

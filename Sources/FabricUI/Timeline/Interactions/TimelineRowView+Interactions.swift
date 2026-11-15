@@ -21,7 +21,7 @@ extension TimelineRowView {
         }
         if interactive, let header, !header.reactions.isEmpty {
             pills.isHidden = false
-            pills.show(header.reactions, gating: ReactionGating.of(configuration.context), hovering: hovering)
+            pills.show(header.reactions, gating: ReactionGating.of(configuration.context), hovering: hovering, locale: configuration.context.locale)
         } else {
             pills.isHidden = true
             pills.show([], gating: ReactionGating.of(configuration.context), hovering: false)

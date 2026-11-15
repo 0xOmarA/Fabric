@@ -185,6 +185,10 @@ final class ScriptedPrompts: WindowPrompting {
     var linkAddress: String?
     /// The selections Add Link was asked with, in order.
     private(set) var linkTexts: [String] = []
+    /// The description the user writes in the Location sheet before sending; nil cancels it.
+    var locationDescription: String?
+    /// The positions the Location sheet showed, in order.
+    private(set) var locationPreviews: [LocationPreview] = []
     /// The questions asked, in order.
     private(set) var confirmations: [Confirmation] = []
     /// The messages the window told the user, in order.
@@ -303,6 +307,13 @@ final class ScriptedPrompts: WindowPrompting {
         dateLimits.append(latest)
         dateCalendars.append(calendar)
         answer(date)
+        return .gone
+    }
+
+    /// Records the position and sends it with `locationDescription`, or cancels.
+    func confirmLocation(_ position: LocationPreview, on window: NSWindow?, answer: @escaping @MainActor (LocationAnswer) -> Void) -> ShownPrompt {
+        locationPreviews.append(position)
+        answer(locationDescription.map { .send(description: $0) } ?? .cancelled)
         return .gone
     }
 

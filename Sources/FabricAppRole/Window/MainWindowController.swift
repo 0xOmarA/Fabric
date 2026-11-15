@@ -214,9 +214,9 @@ package final class MainWindowController: NSWindowController {
     package let recentReactions = RecentReactions()
     /// The follower of the shown account's `m.recent_emoji`, which fills `recentReactions`.
     package private(set) var recentEmoji: AccountRecentEmoji?
-    /// Whether the launch's first frame is drawn: the recent emoji are read only after it, so their read never delays
-    /// the launch (ES 1.9, ES-B1's fixed list of statements before the first frame).
-    private var launchFrameShown = false
+    /// Whether the launch's first frame is drawn: the recent emoji and the unreadable rows' remedies are read only after
+    /// it, so their reads never delay the launch (ES 1.9, ES-B1's fixed list of statements before the first frame).
+    private(set) var launchFrameShown = false
     /// The automatic download limit the timeline and the galleries fetch under (Settings › Media).
     package let downloadLimit: AutomaticDownloadLimit
     /// The shell's own responder of the menu bar.
@@ -645,11 +645,24 @@ package final class MainWindowController: NSWindowController {
         if case .hidden = toolbar.state {
             toolbar.apply(.shown)
         }
+        followCallCapability(of: session)
+        session.callPeerChanged = { [weak self, weak session] in
+            guard let self, let session, self.session === session else {
+                return
+            }
+            self.refreshShell()
+        }
         session.shownChanged = { [weak self, weak session] in
             guard let self, let session, self.session === session else {
                 return
             }
             self.followShownConversation()
+        }
+        session.composing.isPreview = { [weak self, weak session] _ in
+            guard let self, let session, self.session === session else {
+                return false
+            }
+            return self.publisher.showsSearchPreview
         }
         session.calls.changed = { [weak self] in
             self?.refreshShell()
@@ -713,11 +726,13 @@ package final class MainWindowController: NSWindowController {
     }
 
     /// The launch's first frame is drawn (the composition says so once, as it starts the sessions' watching): the shown
-    /// account's recent emoji are read and followed from now on, and every account shown later at once.
+    /// account's recent emoji and its unreadable rows' remedies are read and followed from now on, and every account
+    /// shown later at once.
     package func launchFrameDrawn() {
         launchFrameShown = true
         if let session {
             followRecentEmoji(of: session)
+            followUndecryptableRemedies(of: session)
         }
     }
 

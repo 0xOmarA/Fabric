@@ -10,8 +10,8 @@ import Testing
 /// goes through the split view's delegate (`constrainSplitPosition`) and then the items' own limits as the split view
 /// sets the position; a window resize goes through the items' constraints. The list pane is never narrower than 200 pt
 /// in either view (Slack's sidebar stops shrinking), the right card (a thread or a profile) stays within 320 to 520 pt
-/// and the conversation card keeps 400 pt. As the window narrows the right card closes first, then the list pane
-/// collapses, and widening brings them back in the other order; the window's own minimum is the space column, the rail
+/// and the conversation card keeps 400 pt. As the window narrows the right card takes the conversation card's place
+/// first, then the list pane collapses, and widening brings them back in the other order; the window's own minimum is the rail
 /// and the conversation card at its minimum, narrow enough to share a 14-inch screen side by side (756 pt).
 @MainActor
 @Suite(.serialized, .scratchDirectory)
@@ -40,8 +40,8 @@ struct ShellPaneLimitsTests {
 
     /// Narrowing the window from 1440 pt to its minimum, 10 pt at a time, and widening it back, with the list pane shown
     /// in either view and with the right card open, never leaves the list pane shown narrower than 200 pt, the
-    /// conversation card narrower than 400 pt or the right card outside 320 to 520 pt; the right card closes before the
-    /// list pane collapses, and both are back at 1440 pt.
+    /// conversation card narrower than 400 pt or the right card outside 320 to 520 pt; the right card never closes: it
+    /// takes the conversation card's place before the list pane collapses, and is back beside it at 1440 pt.
     @Test(arguments: [(ListPaneWidthKind.home, false), (.home, true), (.directMessages, false), (.directMessages, true)])
     func windowResizeNeverSqueezesAPane(view: ListPaneWidthKind, rightCard: Bool) throws {
         // Arrange
@@ -62,8 +62,11 @@ struct ShellPaneLimitsTests {
             window.setContentSize(NSSize(width: width, height: 800))
             window.layoutIfNeeded()
             faults += Self.faults(of: split, at: width)
-            if split.listCollapse == .narrowWindow, !split.rightCardItem.isCollapsed {
-                faults.append("\(Int(width)): the list pane collapsed while the right card stayed open")
+            if split.listCollapse == .narrowWindow, !split.rightCardItem.isCollapsed, !split.rightCardStacked {
+                faults.append("\(Int(width)): the list pane collapsed while the right card stayed beside the conversation")
+            }
+            if rightCard, split.rightCardItem.isCollapsed {
+                faults.append("\(Int(width)): the right card closed")
             }
         }
         let back = (list: !split.listItem.isCollapsed, right: !split.rightCardItem.isCollapsed)
@@ -98,7 +101,7 @@ struct ShellPaneLimitsTests {
         #expect(split.conversationItem.viewController.view.frame.width >= 400)
     }
 
-    /// The window's minimum content width is the space column, the rail and the conversation card at its 400 pt, which
+    /// The window's minimum content width is the rail, which holds the spaces, and the conversation card at its 400 pt, which
     /// leaves Fabric room to share a 14-inch MacBook's screen side by side with another app (756 pt).
     @Test func windowMinimumIsTheRailAndTheConversation() throws {
         // Arrange
@@ -109,7 +112,7 @@ struct ShellPaneLimitsTests {
         let minimum = window.contentMinSize.width
 
         // Assert
-        #expect(minimum == FabricMetric[.railSwitcherWidth] + FabricMetric[.railWidth] + MainSplitViewController.contentMinimum)
+        #expect(minimum == FabricMetric[.railWidth] + MainSplitViewController.contentMinimum)
         #expect(minimum <= 756)
     }
 
@@ -135,11 +138,14 @@ struct ShellPaneLimitsTests {
             faults.append("\(Int(width)): the list pane is \(list) wide")
         }
         let conversation = split.conversationItem.viewController.view.frame.width
-        if conversation < 400 - 0.5 {
+        if !split.conversationItem.isCollapsed, conversation < 400 - 0.5 {
             faults.append("\(Int(width)): the conversation card is \(conversation) wide")
         }
         let right = split.rightCardItem.viewController.view.frame.width
-        if !split.rightCardItem.isCollapsed, right < 320 - 0.5 || right > 520 + 0.5 {
+        if !split.rightCardItem.isCollapsed, split.rightCardStacked, !split.conversationItem.isCollapsed || right < 400 - 0.5 {
+            faults.append("\(Int(width)): the stacked right card is \(right) wide")
+        }
+        if !split.rightCardItem.isCollapsed, !split.rightCardStacked, right < 320 - 0.5 || right > 520 + 0.5 {
             faults.append("\(Int(width)): the right card is \(right) wide")
         }
         return faults

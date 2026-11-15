@@ -72,7 +72,7 @@ package actor PaginationController {
             return await fillThread(gap, target: target)
         case .threadStart(let room, let root, let target):
             return await startThread(root, in: room, target: target)
-        case .visibleGap, .notificationGapFill, .unreadGap, .searchBackfill:
+        case .visibleGap, .visibleGapReadingDown, .notificationGapFill, .unreadGap, .searchBackfill:
             break
         }
         let target: GapTarget?
@@ -96,7 +96,7 @@ package actor PaginationController {
         if let retry = retries[target.gap], exchange.now < retry.at {
             return .failing(target.gap, retry.failure)
         }
-        let key = PaginationKey(room: target.room, direction: target.plan.direction)
+        let key = PaginationKey(room: target.room, direction: target.plan(preferring: DemandProfile.direction(of: demand)).direction)
         guard case .leading = flights.lead(key) else {
             return await TrackedContinuation.wait { resumer in
                 flights.wait(for: key, resumer)
@@ -249,6 +249,19 @@ package actor PaginationController {
         }
     }
 
+    /// The person's Try Again on a gap whose last request failed: the gap's retry instant in this process is forgotten, so
+    /// the next demand asks the server at once. The retry policy keeps demands that nobody asked for from looping; it never
+    /// makes a person who asked wait out its delay with nothing sent.
+    package func forgetRetryWait(of gap: GapID) {
+        retries[gap] = nil
+    }
+
+    /// The person's Try Again on a thread gap whose last `/relations` request failed, as `forgetRetryWait(of:)` does for a
+    /// room gap.
+    package func forgetThreadRetryWait(of gap: ThreadGapID) {
+        threadRetries[gap] = nil
+    }
+
     /// The user's retry of a gap shown as "history unavailable here": the gap is `idle` with no attempts again
     /// (DC 7.4), and its retry instant is forgotten.
     package func resetUnavailable(_ gap: GapID) async throws(StoreFailure) {
@@ -350,7 +363,7 @@ package actor PaginationController {
         var tally = PageTally()
         var current = first
         while true {
-            let plan = current.plan
+            let plan = current.plan(preferring: profile.direction)
             guard let from = plan.from else {
                 return settle(key, .paged(tally.report(.gapClosed)))
             }
@@ -440,7 +453,7 @@ package actor PaginationController {
     /// The gap a demand pages into, read in one snapshot.
     private static func target(of demand: PaginationDemand, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> GapTarget? {
         switch demand {
-        case .visibleGap(let gap, _), .notificationGapFill(let gap): try GapTargets.read(gap, in: snapshot)
+        case .visibleGap(let gap, _), .visibleGapReadingDown(let gap, _), .notificationGapFill(let gap): try GapTargets.read(gap, in: snapshot)
         case .unreadGap(let room): try GapTargets.newestInMain(of: room, in: snapshot)
         case .searchBackfill(let room): try GapTargets.oldestInMain(of: room, in: snapshot)
         case .focus, .focusDate, .threadGap, .threadStart: nil
@@ -528,12 +541,15 @@ private struct DemandProfile {
     let priority: RequestPriority
     /// The rows a `visibleGap` demand wants, or the demand's other stopping rule.
     let goal: DemandGoal
+    /// The direction the demand pages a gap in when the gap has the token for it.
+    let direction: PaginationDirection
 
     /// The profile of `demand` in `room`.
     init(_ demand: PaginationDemand, room: RoomId) {
         switch demand {
-        case .visibleGap(_, let target):
-            self.init(purpose: .visibleGap(room), size: .visible, priority: .visible, goal: .visibleRows(target.count))
+        case .visibleGap(_, let target), .visibleGapReadingDown(_, let target):
+            self.init(
+                purpose: .visibleGap(room), size: .visible, priority: .visible, goal: .visibleRows(target.count), direction: Self.direction(of: demand))
         case .notificationGapFill:
             self.init(purpose: .notificationGapFill, size: .gapFill, priority: .prefetch, goal: .onePage)
         case .unreadGap:
@@ -546,11 +562,21 @@ private struct DemandProfile {
     }
 
     /// A profile from its parts.
-    private init(purpose: PaginationPurpose, size: PageSize, priority: RequestPriority, goal: DemandGoal) {
+    private init(purpose: PaginationPurpose, size: PageSize, priority: RequestPriority, goal: DemandGoal, direction: PaginationDirection = .backward) {
         self.purpose = purpose
         self.size = size
         self.priority = priority
         self.goal = goal
+        self.direction = direction
+    }
+
+    /// The direction `demand` pages its gap in: forward for a gap the reader comes to reading down, backward for every
+    /// other.
+    static func direction(of demand: PaginationDemand) -> PaginationDirection {
+        switch demand {
+        case .visibleGapReadingDown: .forward
+        case .visibleGap, .notificationGapFill, .unreadGap, .searchBackfill, .focus, .focusDate, .threadGap, .threadStart: .backward
+        }
     }
 
     /// Why the demand stops after a merged page that left the gap open, if it does.

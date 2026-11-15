@@ -17,11 +17,15 @@ internal import os
 /// (EI 1.24), and for a room created inside a space, the space's `m.space.child` edit that lists it (DC 9.6, 13;
 /// CR-W12-98), each in the transaction that records the room, so none is lost to a quit or a form that stopped
 /// waiting; then it waits until sync placed the user's join in the store (DC 9.4: the creation's observation step).
+/// A room created with `m.room.encryption` in `initial_state` is recorded as expected encrypted in that same
+/// transaction, before anything is queued into it (`ExpectedEncryption`), so neither a sync answered while the server
+/// was still creating the room nor a quit before the first sync lets a message into it go out in clear.
 /// The request's send waits for the same join and for the room's encryption and members before it leaves
-/// (DC 12.4), so it is sent only into a direct chat confirmed in room state (element-web#23819). The join of a room
-/// Fabric created carries the room's `m.room.create`, so it is a complete snapshot (D24): once the handle resolves,
-/// the encryption set in `initial_state`, the full member list and the history visibility are all known, and a
-/// first message sent at once is encrypted for the invitee (C35). Nothing is assumed before sync shows it. The
+/// (DC 12.4), so it is sent only into a direct chat confirmed in room state (element-web#23819). A server writes the
+/// creator's join before the `initial_state` events and the invitations after them, so the join alone does not make
+/// the room's state complete: a message into a room created encrypted also waits until its `m.room.encryption` and the
+/// member event of every user the creation invited are stored (`SendGate`), and is then encrypted for the invitee
+/// (C35). The
 /// intent is kept for display after success, so the producer reads the created room from it
 /// (`RoomCreations.room(of:in:)`) after its handle resolved.
 struct RoomCreationSteps: Sendable {
@@ -55,6 +59,10 @@ struct RoomCreationSteps: Sendable {
         guard case .settle = step, case .created(let room) = payload.stage else {
             return .failed(.localFault)
         }
+        if Self.asksEncryption(payload.request) {
+            try ExpectedEncryption.expect(
+                room, nid: try txn.intern(room), source: .createdWithInitialState, invitees: payload.request.invite ?? [], in: &txn)
+        }
         switch payload.purpose {
         case .room:
             if let message = payload.firstMessage {
@@ -82,6 +90,17 @@ struct RoomCreationSteps: Sendable {
                 try VerificationRoomSends.requestType, content: content, send: .request(to: user), room: room, creator: sends, in: &txn)
         }
         return .awaitObservation(.settle, payload)
+    }
+
+    /// Whether `request` creates the room encrypted: an `m.room.encryption` with state key `""` in `initial_state` that
+    /// names an algorithm.
+    static func asksEncryption(_ request: CreateRoomRequest) -> Bool {
+        (request.initialState ?? []).contains { state in
+            guard state.type == "m.room.encryption", (state.stateKey ?? "").isEmpty, case .string = state.content["algorithm"] else {
+                return false
+            }
+            return true
+        }
     }
 
     /// Queues the `m.direct` edit listing `room` for `user`; false when the edit cannot be built.

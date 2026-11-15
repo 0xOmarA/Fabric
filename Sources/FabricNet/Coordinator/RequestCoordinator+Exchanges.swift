@@ -3,7 +3,7 @@ import FabricCore
 import Foundation
 
 /// Steps 5 and 6 of admission and the transport (ES 1.3.1): join an identical read in flight or take a
-/// slot, start the exchange, and wait for it under its deadlines.
+/// slot, pass the task's `RequestStartGate`, start the exchange, and wait for it under its deadlines.
 extension RequestCoordinator {
     /// Runs one exchange of `request` with `authorization` as attempt `attempt`, returning what happened on
     /// the wire, how long it took and whether this caller records it. `breaker` is how the request passed
@@ -35,6 +35,12 @@ extension RequestCoordinator {
         if case .singleFlight(let key) = request.sharing, let joined = inFlight.join(key) {
             slots.release(grant)
             return await wait(on: joined, role: .joined)
+        }
+        // The last moment before a byte of the request may be written: a request held at admission or for its slot
+        // never passed it. A gate that refuses (the step that owns the request was cancelled) stops it here.
+        if let gate = RequestStartGate.current, await !gate() {
+            slots.release(grant)
+            throw .cancelled
         }
         let exchange = start(request, url: url, authorization: authorization, trace: trace, grant: grant, breaker: breaker)
         return await wait(on: ExchangeAttachment(exchange: exchange, ticket: exchange.attach()), role: .leader)

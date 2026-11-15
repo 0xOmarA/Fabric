@@ -49,6 +49,44 @@ struct HealthCompositionTests {
         #expect(slotted === window.windowHealth.card)
     }
 
+    /// While the shown account's store was written by a newer version of Fabric (the board's `readOnly` storage
+    /// problem), the open room shows the reason in place of the message box, since nothing typed could be sent; once
+    /// the problem clears, the message box is back. The test reports the problem from the session source, which nothing
+    /// clears by itself: the account, still starting, ends its ownership and custody checks with clears of their own
+    /// sources (in the real case ownership is refused and reports the problem itself, and no start follows to clear it).
+    @Test func aStoreANewerVersionWroteReplacesTheMessageBoxWithTheReason() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1)
+        let board = try #require(open.composition.process?.environment.board)
+        let window = try #require(open.composition.window)
+        open.session.open(open.rooms[0], origin: .keyboard)
+        await open.scene.settle { window.pane.standing == .composer }
+
+        // Act
+        let health = open.session.health
+        await board.report(.problem(.storageUnavailable(.readOnly(.third))), from: .session, account: open.account.key)
+        _ = await open.scene.rest()
+        await open.scene.time.advance(by: DeliveryNoticeHold.settle)
+        await open.scene.settle { health.tiers.card == .storage(.unavailable(.readOnly(.third))) }
+        await open.scene.settle { window.pane.standingBar?.shown.line == AppCopy.newerStoreLine }
+        let whileNewer = window.pane.standing
+        let bannerSaw = open.session.health.storeIsNewer
+        let boardHeld = await board.problems(of: open.account.key)
+        let tiersShown = health.tiers
+        await board.report(.clear, from: .session, account: open.account.key)
+        _ = await open.scene.rest()
+        await open.scene.time.advance(by: DeliveryNoticeHold.settle + .seconds(5))
+        await open.scene.settle { health.tiers.card == nil }
+        await open.scene.settle { window.pane.standing == .composer }
+        let afterwards = window.pane.standing
+        await open.close()
+
+        // Assert
+        #expect(bannerSaw, "the board holds \(boardHeld); the banner's tiers \(tiersShown)")
+        #expect(whileNewer == .bar(StandingBarContent(line: AppCopy.newerStoreLine, buttons: [])))
+        #expect(afterwards == .composer)
+    }
+
     /// The owner's flip-flop through the composed window (his release build, 2026-11-13): 40 times the board's catch-up
     /// turns to a slow link and back a millisecond later, at intervals from 0.13 s to 30 s as his answers came. The board
     /// flips every time; the window draws no catch-up line at any point and VoiceOver is told nothing.

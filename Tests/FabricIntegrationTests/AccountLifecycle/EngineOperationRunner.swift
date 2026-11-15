@@ -79,7 +79,7 @@ struct EngineOperationRunner: DepartureRunner {
         do {
             switch try await store.write({ txn throws(StoreFailure) in try control.withdraw(ticket.id, in: &txn) }) {
             case .cancelled: return .removed
-            case .bytesFrozen, .alreadySettled, .notThisBuild: return .tooLate
+            case .bytesFrozen, .attemptInFlight, .alreadySettled, .notThisBuild: return .tooLate
             case .noRow: return .noIntent
             }
         } catch {
