@@ -54,7 +54,7 @@ package enum SymbolAudit {
         "line.3.horizontal.decrease.circle.fill", "link", "list.bullet", "list.number", "location", "location.fill",
         "lock", "lock.fill", "magnifyingglass", "megaphone", "message", "message.badge", "message.badge.filled.fill",
         "message.fill", "mic.fill", "mic.slash.fill", "music.note", "nosign", "number", "paintbrush", "paperplane.fill", "pencil",
-        "person.2", "person.badge.minus", "person.badge.plus", "person.badge.shield.checkmark", "person.crop.circle",
+        "person.2", "person.badge.minus", "person.badge.plus", "person.badge.shield.checkmark",
         "person.crop.circle.badge.exclamationmark", "person.crop.circle.badge.plus", "person.fill", "phone",
         "phone.arrow.down.left", "phone.down.fill", "photo.fill", "photo.on.rectangle",
         "pin", "pin.fill", "pin.slash", "play.fill", "plus", "plus.circle", "qrcode", "qrcode.viewfinder",

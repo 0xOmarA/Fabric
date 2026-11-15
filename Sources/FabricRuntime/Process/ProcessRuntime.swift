@@ -72,12 +72,19 @@ package actor ProcessRuntime {
     /// of the account set that commits after the first read of it and whose `accountsChanged` comes before the helper
     /// that follows the signals has started would otherwise be lost, and the account would get no ownership loop until
     /// the next change or safety pass (BB 2.5).
+    ///
+    /// Only what ownership needs first stands in front of the account loop, each a local step of a few milliseconds: the
+    /// subscriptions, the creation recovery (no account is acquired while a creation an earlier process left may still
+    /// be undone), the prefix sweep (it removes only notifications of accounts no process may own, before any owner
+    /// posts) and the permission read. The sweep of ended processes' decrypted files lists the whole temporary folder,
+    /// which takes seconds on a busy Mac with tens of thousands of entries; it runs beside the loop at background
+    /// priority, since it deletes only the folders of processes that no longer run, never this one's, and nothing waits
+    /// for it. Run in front, a sign-in during it left the new account unowned and its window waiting until it ended.
     package func run() async {
         let subscriptions = SignalSubscriptions(environment.signals)
         await recoverCreations()
         let helpers = await helpers(subscriptions)
         await prefixSweep()
-        Self.sweepPlaintext(environment.temporary)
         _ = await environment.authorization.read(.processStart)
         await withTrackedTaskGroup(in: environment.time.activity, of: ProcessChild.self) { group in
             for helper in helpers {
@@ -86,9 +93,21 @@ package actor ProcessRuntime {
                     return .helper
                 }
             }
+            let (start, temporary) = (environment.plaintextSweep, environment.temporary)
+            group.addTask("process.plaintextSweep", priority: .background) {
+                await start.wait()
+                if !Task.isCancelled {
+                    Self.sweepPlaintext(temporary)
+                }
+                return .helper
+            }
             var running: Set<AccountKey> = []
             var retry = AccountSetRetry()
-            while case .running = quitting {
+            var shownFailure: String?
+            // A cancelled task ends the loop: every wait below returns at once in it, so a loop that went on would read
+            // the account set again and again without waiting (2026-11-13: an abandoned test app's loop read and logged
+            // an unreadable registry 299,648 times in two minutes).
+            while case .running = quitting, !Task.isCancelled {
                 let generation = accountsChanged.generation
                 let read = await accountSet()
                 await showRetirements(after: read)
@@ -101,9 +120,7 @@ package actor ProcessRuntime {
                     }
                 }
                 let wake = retry.wake(after: read, jitter: .random())
-                if case .unreadable(let failure) = read {
-                    Self.logUnreadable(failure, wake: wake)
-                }
+                shownFailure = Self.logReadingChange(read, wake: wake, shown: shownFailure)
                 await waitForAccountChange(since: generation, wake: wake)
             }
             while !running.isEmpty, let child = await group.next() {
@@ -376,9 +393,26 @@ package actor ProcessRuntime {
         }
     }
 
+    /// Logs a change in whether the account set can be read, once per change: the first failed read and every failure
+    /// that differs from the one logged last, and the first read that succeeds after them. A failure that stays the same
+    /// is not news, so a registry that stays unreadable logs once however often it is read again. Returns the failure
+    /// now shown, none once a read succeeded.
+    private static func logReadingChange(_ read: AccountSetRead, wake: AccountSetWake, shown: String?) -> String? {
+        guard case .unreadable(let failure) = read else {
+            if shown != nil {
+                Log.ownership.notice("the registry can be read again")
+            }
+            return nil
+        }
+        let described = String(describing: failure)
+        if described != shown {
+            logUnreadable(described, wake: wake)
+        }
+        return described
+    }
+
     /// Logs a failed read of the account set and when it is read again.
-    private static func logUnreadable(_ failure: RegistryFailure, wake: AccountSetWake) {
-        let failure = String(describing: failure)
+    private static func logUnreadable(_ failure: String, wake: AccountSetWake) {
         switch wake {
         case .onChangeOrAfter(let delay):
             Log.ownership.error(

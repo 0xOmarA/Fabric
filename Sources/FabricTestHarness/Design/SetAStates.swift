@@ -19,11 +19,11 @@ package enum SetAStates {
         StateTableKeys(section: "3.3.5", states: [
             "no-account", "first-sync", "no-conversation-selected", "new-message", "store-cannot-open", "account-locked", "offline",
             "right-card-open", "narrow-window-below-1100-pt", "narrow-window-below-980-pt", "wide-window", "list-pane-collapsed",
-            "list-pane-icon-only", "inactive-window",
+            "inactive-window",
         ]),
         StateTableKeys(section: "3.4.4", states: [
             "read", "unread-with-alerts-on", "unread-with-alerts-hidden", "alerts-hidden-read", "invitation", "knocked", "selected",
-            "selected-window-not-key", "hover", "typing", "not-delivered", "degraded", "leaving", "held", "new-message", "keyboard-focus",
+            "selected-window-not-key", "hover", "typing", "not-delivered", "degraded", "leaving", "held", "keyboard-focus",
         ]),
         StateTableKeys(section: "3.4.9", states: [
             "loading", "empty-account", "empty-filter-or-scope", "offline", "degraded-room", "not-delivered", "unencrypted-unverified",

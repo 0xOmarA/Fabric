@@ -1,4 +1,4 @@
-"""G. Calls, against the aiortc call peer (`callpeer.py`) over the row's own tuwunel.
+"""G. Calls, against the aiortc call peer (`callpeer.py`) over the row's own homeserver (tuwunel or Synapse).
 
 G1 to G5 need no notification and run on the instance's own identity; the call parts that need a delivered notification
 (an incoming call's ring, the missed call of one nobody answered) are G6, a notification row, which reads the test
@@ -24,7 +24,7 @@ import kit
 import matrix
 import notify
 import steps
-from kit import Row, row
+from kit import Fail, Row, row
 
 
 def sign_in(t: Row, app: kit.App, server: kit.Server, alice: matrix.User) -> None:
@@ -39,8 +39,13 @@ def call_room(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User) -> str
 
 
 def place_from_header(t: Row, app: kit.App) -> None:
-    """Presses the conversation header's call button, as a person starts a voice call."""
-    app.wait_for("the header's call button", 20, role="AXButton", label="Start Voice Call with")
+    """Presses the conversation header's call button once it can be pressed, as a person starts a voice call. Right after
+    a conversation opens the button is drawn disabled until the app has read who the call would go to; a person sees
+    it greyed and waits, so the row waits for it to be enabled too."""
+    def enabled() -> Optional[dict]:
+        button = app.find(role="AXButton", label="Start Voice Call with")
+        return button if button and button.get("enabled") else None
+    t.wait("the header's call button to be enabled", enabled, 20)
     app.press("role=AXButton;label=Start Voice Call with")
 
 
@@ -201,13 +206,20 @@ class TurnStub:
         self.sock.close()
 
 
+def turn_settings(t: Row, uri: str, secret: str, lifetime: int) -> List[str]:
+    """The settings that make the run's homeserver hand out TURN at `uri`, signed with the shared `secret`, the
+    credentials living `lifetime` seconds, each in the server's own words: tuwunel's TOML keys, Synapse's YAML ones."""
+    if t.instance.homeserver == "synapse":
+        return [f'turn_uris: ["{uri}"]', f'turn_shared_secret: "{secret}"', f"turn_user_lifetime: {lifetime}s"]
+    return [f'turn_uris = ["{uri}"]', f'turn_secret = "{secret}"', f"turn_ttl = {lifetime}"]
+
+
 @row("G4", "TURN servers from the homeserver", unlocked=True)
 def g4(t: Row) -> None:
     port = t.instance.port_base + 9
     stub = TurnStub(port)
     t.cleanups.append(stub.stop)
-    server = t.server(extra_config=[f'turn_uris = ["turn:127.0.0.1:{port}?transport=udp"]', 'turn_secret = "acceptance-turn"',
-                             "turn_ttl = 86400"])
+    server = t.server(extra_config=turn_settings(t, f"turn:127.0.0.1:{port}?transport=udp", "acceptance-turn", 86400))
     alice, bob = server.register("alice"), server.register("bob")
     issued = alice.call("GET", "/_matrix/client/v3/voip/turnServer")
     peer = callpeer.start(t, server, bob, auto_answer=True)
@@ -240,8 +252,17 @@ def g5(t: Row) -> None:
     t.wait("aiortc to hear Fabric", lambda: peer.matching("audio_heard"), 30)
     # More pops its menu up in a menu-tracking loop, so the press is answered with kAXErrorCannotComplete although it
     # opened the menu; the menu item found next is the check.
-    app.ax("press", "role=AXButton;id=more", check=False)
-    app.wait_for("Show Keypad in the more menu", 10, role="AXMenuItem", exact="Show Keypad")
+    more = app.ax("press", "role=AXButton;id=more", check=False)
+    try:
+        app.wait_for("Show Keypad in the more menu", 10, role="AXMenuItem", exact="Show Keypad")
+    except Fail as failure:
+        # What the call window showed instead, for the write-up: the press's answer, the More button, the menu's items.
+        tree = app.tree()
+        items = [n.get("title") for n in tree if n["role"] == "AXMenuItem" and n.get("title")]
+        button = next((n for n in tree if n["role"] == "AXButton" and n.get("identifier") == "more"), None)
+        raise Fail(f"{failure}; the More press answered {more.returncode} ({more.stderr.strip()[:160]!r}); the More button: "
+                   f"{'none' if button is None else 'enabled' if button.get('enabled') else 'disabled'}; menu items shown: "
+                   f"{items or 'none'}") from None
     app.press("role=AXMenuItem;exact=Show Keypad")
     app.wait_for("the keypad", 10, role="AXGroup", label="keypad")
     for key in "1#5":

@@ -26,27 +26,38 @@ package import FabricStore
 package enum E2EEModule: SchemaModule {
     /// `e2ee`.
     package static let id = SchemaModuleID.e2ee
-    /// Version 3: version 2 with `sharing_policy_account` and `sharing_policy_room` (EI 1.18, A44); version 2 added
-    /// `held_signature_refusal` and `retired_salvage` (PLAN W12.5).
-    package static let currentVersion = SchemaVersion.third
-    /// Every build reads version 3: its additions are tables an older build never queries.
+    /// Version 6: version 5 with `backup_keys_mark` (the etag and count of the backup's keys as the last version read saw
+    /// them). Version 5 added `import_held_copy` (an imported key file's sessions whose owner is not known yet, sealed).
+    /// Version 4 added `backup_held_copy` and `backup_fetch_asked` (the backup's copies of sessions whose owner is not
+    /// known yet, and the sessions an on-demand fetch already asked for); version 3 added
+    /// `sharing_policy_account` and `sharing_policy_room` (EI 1.18, A44); version 2 added `held_signature_refusal` and
+    /// `retired_salvage` (PLAN W12.5).
+    package static let currentVersion = SchemaVersion.sixth
+    /// Every build that knows version 6 reads it (the account store is fenced: an older build fails `schemaTooNew`,
+    /// opens the store read-only and waits for a newer build, backbone 3.8).
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build writes version 3: no row of an earlier version changes meaning (backbone 3.8 raises the floor only
-    /// for that).
+    /// Every build that knows version 6 writes it: no row of an earlier version changes meaning (backbone 3.8 raises the
+    /// floor only for that).
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of EI 1.5, module `e2ee`, in section order.
     package static let creation: [StaticString] =
         E2EETables.olm + E2EETables.devicesAndTrust + E2EETables.megolm + E2EETables.decryption
         + E2EETables.requestsAndVerification + E2EETables.backupAndJournal + E2EETables.salvageAndHeldSignatures
-        + E2EETables.sharingPolicy
+        + E2EETables.sharingPolicy + E2EETables.heldBackupCopies + E2EETables.heldImportCopies + E2EETables.backupKeysMark
     /// FabricAccount's `account`: EI reads and writes `identity_binding` (the custody watermark and gate, and
     /// `device_since` on the first sync batch that carries the server's time), so a store without it would fail there.
     package static let requires = [IdentityBindingStore.accountModule]
     /// Version 1 to 2: the two tables of the held-pin refusals and the salvage; version 2 to 3: the two tables of the
-    /// sharing policy; each created empty (schema only).
+    /// sharing policy; each created empty (schema only). Version 3 to 4: the held backup copies' two tables, and the
+    /// restore made to run again over the rooms it finished (`E2EETables.heldBackupCopiesStep`). Version 4 to 5: the held
+    /// import copies' table, created empty. Version 5 to 6: the backup keys' mark, created empty (the next version read
+    /// fills it, and the first mark is never taken for a change).
     package static let steps: [MigrationStep] = [
         MigrationStep(from: .first, statements: E2EETables.salvageAndHeldSignatures, followUp: .schemaOnly),
         MigrationStep(from: .second, statements: E2EETables.sharingPolicy, followUp: .schemaOnly),
+        MigrationStep(from: .third, statements: E2EETables.heldBackupCopiesStep, followUp: .schemaOnly),
+        MigrationStep(from: .fourth, statements: E2EETables.heldImportCopies, followUp: .schemaOnly),
+        MigrationStep(from: .fifth, statements: E2EETables.backupKeysMark, followUp: .schemaOnly),
     ]
 }
 

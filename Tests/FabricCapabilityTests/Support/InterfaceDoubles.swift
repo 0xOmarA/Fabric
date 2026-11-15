@@ -181,12 +181,14 @@ final class RecordedBrowser: WebAuthSessionStarting {
 final class ScriptedPrompts: WindowPrompting {
     /// The answer to confirmations.
     var confirmation = PromptAnswer.confirmed
-    /// The answer to the person prompt (New Message's "To:").
-    var person = PersonAnswer.cancelled
     /// The address the user types into the composer's Add Link, keeping the words the prompt starts with; nil cancels.
     var linkAddress: String?
     /// The selections Add Link was asked with, in order.
     private(set) var linkTexts: [String] = []
+    /// The description the user writes in the Location sheet before sending; nil cancels it.
+    var locationDescription: String?
+    /// The positions the Location sheet showed, in order.
+    private(set) var locationPreviews: [LocationPreview] = []
     /// The questions asked, in order.
     private(set) var confirmations: [Confirmation] = []
     /// The messages the window told the user, in order.
@@ -308,9 +310,10 @@ final class ScriptedPrompts: WindowPrompting {
         return .gone
     }
 
-    /// Answers the person prompt with `person`.
-    func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) -> ShownPrompt {
-        answer(person)
+    /// Records the position and sends it with `locationDescription`, or cancels.
+    func confirmLocation(_ position: LocationPreview, on window: NSWindow?, answer: @escaping @MainActor (LocationAnswer) -> Void) -> ShownPrompt {
+        locationPreviews.append(position)
+        answer(locationDescription.map { .send(description: $0) } ?? .cancelled)
         return .gone
     }
 

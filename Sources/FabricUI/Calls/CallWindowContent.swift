@@ -34,9 +34,15 @@ nonisolated package struct CallWindowContent: Sendable, Equatable {
     package let controls: [CallControlState]
     /// The more menu's hold item, where the call can renegotiate.
     package let holdItem: HoldItem?
-    /// Whether the more menu offers Show Keypad: the call is connected, nobody holds it, and its audio carries telephone
-    /// tones because the peer negotiated them (spec "DTMF"). A peer that cannot receive tones is never offered a keypad.
-    package let offersKeypad: Bool
+    /// Whether the call is where a keypad may be offered: connected, and nobody holds it.
+    package let keypadAllowed: Bool
+    /// Whether the call's audio carries telephone tones, as its media last reported (spec "DTMF").
+    package let keypadReported: KeypadAvailability
+    /// Whether the more menu offers Show Keypad by the last report: the call allows a keypad and its audio carries
+    /// telephone tones because the peer negotiated them. A peer that cannot receive tones is never offered a keypad.
+    package var offersKeypad: Bool {
+        keypadAllowed && keypadReported == .available
+    }
     /// The ended window's actions: Close, then Call Back where a call can be placed.
     package let endedActions: [CallControlState]
 
@@ -59,11 +65,12 @@ nonisolated package struct CallWindowContent: Sendable, Equatable {
         tiles = Self.tiles(of: facts)
         controls = Self.controls(of: facts)
         holdItem = Self.holdItem(of: facts)
-        offersKeypad =
+        keypadAllowed =
             switch facts.stage {
-            case .connected: streams.keypad == .available && streams.hold == .none
+            case .connected: streams.hold == .none
             case .preparing, .calling, .incoming, .answering, .connecting, .reconnecting, .ended: false
             }
+        keypadReported = streams.keypad
         switch facts.stage {
         case .ended:
             endedActions =
@@ -345,14 +352,7 @@ nonisolated package struct HoldItem: Sendable, Equatable {
 nonisolated package enum CallDurationText {
     /// The text of `duration`, rounded down to the second.
     package static func text(_ duration: Duration) -> String {
-        let total = max(0, Int(duration.components.seconds))
-        let hours = total / 3600
-        let minutes = (total % 3600) / 60
-        let seconds = total % 60
-        guard hours > 0 else {
-            return "\(minutes):\(twoDigits(seconds))"
-        }
-        return "\(hours):\(twoDigits(minutes)):\(twoDigits(seconds))"
+        ClockText.text(wholeSeconds: duration.components.seconds)
     }
 
     /// `duration` in words for VoiceOver, rounded down to the second: "12 minutes, 4 seconds", "1 hour, 2 minutes, 9
@@ -361,11 +361,6 @@ nonisolated package enum CallDurationText {
         let total = max(0, duration.components.seconds)
         let whole = Duration.seconds(total)
         return whole.formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide, zeroValueUnits: .hide).locale(locale))
-    }
-
-    /// `value` with a leading zero under ten.
-    private static func twoDigits(_ value: Int) -> String {
-        value < 10 ? "0\(value)" : "\(value)"
     }
 }
 

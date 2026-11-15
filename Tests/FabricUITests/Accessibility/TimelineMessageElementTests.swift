@@ -44,7 +44,8 @@ struct TimelineMessageElementTests {
     /// A message with a link and a reaction, and a thread root with one reply: the table does not answer its row views
     /// as its children (AppKit then lists its own rows to an assistive application; a table answering its row views
     /// listed none out of process); each loaded row has a cell view that is no element, holding the message's element; the element reads the row's label, lists each action once, and has the
-    /// link, the reaction pill and the replies bar as its children, each pointing back at it; pressing them and
+    /// link (enabled, so a client presses it), the reaction pill and the replies bar as its children, each pointing back at
+    /// it; pressing them and
     /// performing Reply in Thread reach the app, the thread only after the press or action has answered (opening it
     /// changes the window, and an answer given after that reads as failed outside the process). The link is the same element each time it is asked for: an assistive
     /// application in another process reads a child after the call that listed it returned, and an element made anew
@@ -82,7 +83,7 @@ struct TimelineMessageElementTests {
         let parts = (linkedElement.accessibilityChildren() ?? []).compactMap { $0 as? any NSAccessibilityProtocol }
         let link = parts.first { $0.accessibilityRole() == .link }
         let linkAskedAgain = (linkedElement.accessibilityChildren() ?? []).first { ($0 as? any NSAccessibilityProtocol)?.accessibilityRole() == .link }
-        let pill = parts.first { $0.accessibilityRole() == .button && $0.accessibilityLabel()?.contains("👍") == true }
+        let pill = parts.first { $0.accessibilityRole() == .button && $0.accessibilityLabel()?.contains("Thumbs Up") == true }
         let rootParts = (rootElement.accessibilityChildren() ?? []).compactMap { $0 as? any NSAccessibilityProtocol }
         let bar = rootParts.first { $0 is RepliesBarView }
         let linkPressed = link?.accessibilityPerformPress() ?? false
@@ -103,7 +104,7 @@ struct TimelineMessageElementTests {
         #expect(linkedElement.isAccessibilityElement() && linkedElement.accessibilityRole() == .cell)
         #expect(label == linked.row.accessibilityLabel() && label?.contains("site link") == true)
         #expect(actions == (linked.row.accessibilityCustomActions() ?? []).map(\.name) && Set(actions).count == actions.count && actions.contains("Reply in Thread"))
-        #expect(link?.accessibilityLabel() == "site link")
+        #expect(link?.accessibilityLabel() == "site link" && link?.isAccessibilityEnabled() == true)
         #expect(link != nil && (linkAskedAgain as AnyObject?) === (link as AnyObject?))
         #expect(parts.allSatisfy { ($0.accessibilityParent() as AnyObject?) === linkedElement })
         #expect(rootParts.allSatisfy { ($0.accessibilityParent() as AnyObject?) === rootElement })

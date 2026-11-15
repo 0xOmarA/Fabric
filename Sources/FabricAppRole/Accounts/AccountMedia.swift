@@ -60,7 +60,7 @@ nonisolated package struct AccountMedia: Sendable {
         let paths = environment.paths.account(account.key)
         let temporary = TemporaryPlaintextArea(
             root: environment.temporary.url, processID: ProcessInfo.processInfo.processIdentifier, listing: environment.temporary.listing)
-        let cache = DiskMediaCache(directory: paths.mediaCache, census: environment.resources)
+        let cache = DiskMediaCache(directory: paths.mediaCache, census: environment.resources, listing: environment.temporary.listing)
         census = environment.resources
         self.cache = cache
         self.temporary = temporary

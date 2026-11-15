@@ -97,7 +97,10 @@ package final class TimelineRowView: NSTableRowView {
     }
     /// Whether the table holds keyboard focus, which decides whether the selected row shows a focus ring.
     package var tableKeyboardFocus = RowFocus.unfocused {
-        didSet { needsDisplay = true }
+        didSet {
+            needsDisplay = true
+            needsLayout = true
+        }
     }
     /// The jump flash of a search result opened at this row (3.6.5), if it is that row.
     package private(set) var jumpFlash: JumpFlashPhase?
@@ -412,6 +415,14 @@ package final class TimelineRowView: NSTableRowView {
         !avatar.isHidden
     }
 
+    /// Whether the row draws itself highlighted now: its fill or its keyboard focus ring, as its layer shows them (tests
+    /// read what is drawn, not the row's state).
+    package var drawsHighlight: Bool {
+        updateLayer()
+        let fill = layer?.backgroundColor.map { $0.alpha > 0 } ?? false
+        return fill || (layer?.borderWidth ?? 0) > 0
+    }
+
     /// The run's avatar's frame in the row while it shows (tests click it).
     package var avatarFrame: NSRect? {
         avatar.isHidden ? nil : avatar.frame
@@ -428,6 +439,25 @@ package final class TimelineRowView: NSTableRowView {
             return nil
         }
         return convert(pill.bounds, from: pill)
+    }
+
+    /// Every reaction pill's frame in the row while pills show, in order, display pills included (tests rest the pointer
+    /// on them and read the tooltip the window's hit test finds there).
+    package var pillFrames: [NSRect] {
+        guard !pills.isHidden else {
+            return []
+        }
+        return pills.pills.map { convert($0.bounds, from: $0) }
+    }
+
+    /// The tooltip the pointer finds resting at `point` (window coordinates): the one the reaction pill whose rectangle
+    /// holds the point answers, as AppKit finds a tooltip by the views' tooltip rectangles, not by the hit test (the
+    /// table takes the hit test of its rows' parts); nil where no pill of this row lies.
+    package func pillToolTip(at point: CGPoint) -> String? {
+        guard !pills.isHidden else {
+            return nil
+        }
+        return pills.toolTip(at: pills.convert(point, from: nil))
     }
 
     /// What the run's avatar shows (tests read it): the sender's photo once decoded, else their default avatar.
@@ -561,7 +591,7 @@ package final class TimelineRowView: NSTableRowView {
             lines.frame = bounds
             lines.bounds = NSRect(origin: .zero, size: bounds.size)
         }
-        let reveal: RowReveal = isSelected ? .revealed : hovered
+        let reveal: RowReveal = isSelected && tableKeyboardFocus == .focused ? .revealed : hovered
         var drawing = TimelineRowLines.drawing(for: item, width: width, height: bounds.height, context: configuration.context, reveal: reveal, thread: thread)
         let nameRowEnd = drawing.lines.filter { $0.style == .sender || $0.style == .secondary }.map(\.frame.maxX).max() ?? TimelineRowMetrics.textLeading
         // A rich reply's context follows the time, and the badge slot follows the context (`contextToBadge`), so the
@@ -635,10 +665,13 @@ package final class TimelineRowView: NSTableRowView {
         applyThreadBar()
     }
 
-    /// Draws hover and selection as `rowHover` across the row, and the keyboard focus ring (DESIGN C40).
+    /// Draws hover as `rowHover` across the row, and the message the arrow keys chose with `rowHover` and the keyboard
+    /// focus ring while the table holds keyboard focus (DESIGN C40).
     package override func updateLayer() {
         let focused = isSelected && tableKeyboardFocus == .focused
-        let highlighted = (hovering && rowTakesHover) || isSelected
+        // A selection draws only while the table holds keyboard focus: one left when focus moved elsewhere shows
+        // nothing, so no message stays highlighted without the person knowing why (owner, 2026-11-13).
+        let highlighted = (hovering && rowTakesHover) || focused
         effectiveAppearance.performAsCurrentDrawingAppearance {
             layer?.backgroundColor = highlighted ? FabricColor.color(.rowHover).cgColor : NSColor.clear.cgColor
             layer?.borderColor = FabricColor.color(.focusRing).cgColor

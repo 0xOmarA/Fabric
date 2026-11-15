@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricCore
 package import FabricPresentation
+package import FabricRuntime
 package import FabricUI
 internal import FabricRichText
 internal import FabricStrings
@@ -33,9 +34,10 @@ package protocol WindowPrompting: AnyObject {
     /// Asks on `window` whether to delete the message `preview` shows: Slack's "Delete message" modal (DESIGN.md C68).
     @discardableResult
     func confirmDelete(_ preview: MessagePreview, on window: NSWindow?, answer: @escaping @MainActor (PromptAnswer) -> Void) -> ShownPrompt
-    /// Asks on `window` for the Matrix ID of the person to write to and calls `answer` once.
+    /// Shows on `window` the position Location is about to send, with a field for its description, and calls `answer`
+    /// once: nothing is sent unless the user confirms.
     @discardableResult
-    func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) -> ShownPrompt
+    func confirmLocation(_ position: LocationPreview, on window: NSWindow?, answer: @escaping @MainActor (LocationAnswer) -> Void) -> ShownPrompt
     /// Asks on `window` for a link's words, starting as `text`, and its address (the composer's Add Link) and calls
     /// `answer` once.
     @discardableResult
@@ -271,14 +273,6 @@ nonisolated package enum DateAnswer: Sendable, Equatable {
     case cancelled
 }
 
-/// The person File › New Message writes to.
-nonisolated package enum PersonAnswer: Sendable, Equatable {
-    /// This user.
-    case person(UserId)
-    /// The user cancelled.
-    case cancelled
-}
-
 /// The running app's questions: Slack's own confirm dialogs (`PromptSheet`) as sheets on the window, never the system's
 /// alert; the reaction choice as Slack's emoji picker anchored to the control it came from (`EmojiPicker`); the delete
 /// question as Slack's "Delete message" modal (`DeleteMessageModal`), Escape cancelling each. Without a window nothing
@@ -504,38 +498,6 @@ package final class SheetPrompts: WindowPrompting {
         _ = sheet.view
         return begin(sheet, on: window) { _ in }
     }
-
-    /// A sheet with one field for the Matrix ID; text that is not a Matrix ID keeps the sheet open and asks again in its
-    /// detail, and dismissing the prompt takes the sheet down.
-    @discardableResult
-    package func askForPerson(on window: NSWindow?, answer: @escaping @MainActor (PersonAnswer) -> Void) -> ShownPrompt {
-        guard let window else {
-            answer(.cancelled)
-            return .gone
-        }
-        let field = FormTextBox(placeholder: AppCopy.newMessagePlaceholder)
-        let sheet = PromptSheet(
-            question: PromptQuestion(title: AppCopy.newMessageQuestion, detail: AppCopy.newMessageDetail, confirm: AppCopy.newMessageConfirm, cancel: AppCopy.cancel),
-            field: field)
-        _ = sheet.view
-        sheet.confirms = { sheet in
-            guard case .person = PersonEntry.read(field.field.stringValue) else {
-                sheet.showDetail(AppCopy.newMessageInvalid)
-                return false
-            }
-            return true
-        }
-        field.onReturn = { [weak sheet] in
-            sheet?.confirmButton?.performClick(nil)
-        }
-        return begin(sheet, on: window) { response in
-            guard response == .alertFirstButtonReturn, case .person(let user) = PersonEntry.read(field.field.stringValue) else {
-                answer(.cancelled)
-                return
-            }
-            answer(.person(user))
-        }
-    }
 }
 
 /// The composer's Add Link as Slack asks it.
@@ -577,23 +539,58 @@ extension SheetPrompts {
     }
 }
 
-/// Reads what the user typed as the person of New Message.
-nonisolated package enum PersonEntry {
-    /// The Matrix ID in `text` (surrounding spaces ignored), or that it is not one.
-    package static func read(_ text: String) -> PersonEntryReading {
-        guard let user = try? UserId(text.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-            return .notAMatrixID
+/// The composer's Location as a sheet that waits for the user.
+extension SheetPrompts {
+    /// The Location sheet on `window`: the position and how far off it may be, a Description field with the focus, and
+    /// Send Location; Return in the field sends.
+    @discardableResult
+    package func confirmLocation(_ position: LocationPreview, on window: NSWindow?, answer: @escaping @MainActor (LocationAnswer) -> Void) -> ShownPrompt {
+        guard let window else {
+            answer(.cancelled)
+            return .gone
         }
-        return .person(user)
+        let description = FormTextBox(placeholder: L10n.locationDescriptionPlaceholder())
+        let sheet = PromptSheet(
+            question: PromptQuestion(
+                title: L10n.locationConfirmTitle(), detail: L10n.locationConfirmDetail(coordinates: position.coordinates, metres: position.metres),
+                confirm: L10n.locationSend(), cancel: AppCopy.cancel),
+            fields: [(L10n.locationDescription(), description)])
+        _ = sheet.view
+        description.onReturn = { [weak sheet] in
+            sheet?.confirmButton?.performClick(nil)
+        }
+        return begin(sheet, on: window) { response in
+            answer(response == .alertFirstButtonReturn ? .send(description: description.field.stringValue) : .cancelled)
+        }
     }
 }
 
-/// What the typed text of New Message names.
-nonisolated package enum PersonEntryReading: Sendable, Equatable {
-    /// This user.
-    case person(UserId)
-    /// The text is not a Matrix ID; the sheet asks again.
-    case notAMatrixID
+/// The position the Location sheet shows before anything is sent.
+nonisolated package struct LocationPreview: Sendable, Equatable {
+    /// The coordinates as the message's `geo:` URI writes them, "51.5007, -0.1246".
+    package let coordinates: String
+    /// How many metres the position may be off, rounded up.
+    package let metres: Int
+
+    /// The preview of `fix`.
+    package init(_ fix: LocationFix) {
+        coordinates = "\(Self.degrees(fix.latitude)), \(Self.degrees(fix.longitude))"
+        metres = Int(fix.accuracy.rounded(.up))
+    }
+
+    /// `value` with at most five decimals and no trailing zeros, as RFC 5870 coordinates are written.
+    private static func degrees(_ value: Double) -> String {
+        let rounded = (value * 100_000).rounded() / 100_000
+        return rounded == rounded.rounded() ? String(Int(rounded)) : String(rounded)
+    }
+}
+
+/// The user's answer to the Location sheet.
+nonisolated package enum LocationAnswer: Sendable, Equatable {
+    /// Send the position, with this description (empty for none).
+    case send(description: String)
+    /// Send nothing.
+    case cancelled
 }
 
 /// The prompt of a picker or modal that answers later, filled in once it is made.

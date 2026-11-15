@@ -16,6 +16,8 @@ import FabricJSON
 ///   event, as a `shared` room (the model's default) shows a former or later member its whole history; anyone else gets
 ///   403 `M_FORBIDDEN`. `state` (the lazy-loaded members tuwunel adds) is not given; a client reads members from the room's
 ///   state it already holds.
+/// - `GET /rooms/{roomId}/context/{eventId}` gives an event with the events around it in the same tokens
+///   (`context(_:eventId:_:by:)`).
 /// - `POST /rooms/{roomId}/receipt/{receiptType}/{eventId}` records the user's receipt of that type and thread (the
 ///   body's `thread_id`, absent for an unthreaded one) at the server's clock, replacing the user's earlier one of the
 ///   type and thread (spec: a threaded receipt is kept apart from the unthreaded one and from other threads'), at a
@@ -59,6 +61,32 @@ extension ModelState {
             members.append(ModelMember("end", .string("m\(next)")))
         }
         return .ok(.members(members))
+    }
+
+    /// `GET /rooms/{roomId}/context/{eventId}`: the event with up to half of `limit` (10 when absent, as tuwunel's
+    /// default) of the events before it, newest first, and the rest after it, oldest first, in the tokens of
+    /// `messages`: `start` pages backwards from just before the oldest event given, `end` forwards from the newest. An
+    /// event the room does not hold is 404 `M_NOT_FOUND`; who may read is as for `/messages`. `state` is not given.
+    func context(_ room: String, eventId: String, _ request: ModelRequest, by device: DeviceRef) throws(ModelRefusal) -> ServerResponse {
+        guard let record = rooms[room], record.maySeeState(device.user) else {
+            throw .forbidden("You don't have permission to view this room.")
+        }
+        guard let index = record.events.firstIndex(where: { $0.eventId == eventId }) else {
+            return .matrixError(status: 404, errcode: "M_NOT_FOUND", message: "Event not found.")
+        }
+        let limit = max(request.query("limit").flatMap { Int($0) } ?? 10, 0)
+        let beforeCount = limit / 2
+        let before = Array(record.events[max(index - beforeCount, 0)..<index])
+        let after = Array(record.events[(index + 1)...].prefix(limit - before.count))
+        let oldest = before.first ?? record.events[index]
+        let newest = after.last ?? record.events[index]
+        return .ok(
+            .members([
+                ModelMember("event", record.events[index].clientEvent(for: device.user, in: room)),
+                ModelMember("events_before", .array(before.reversed().map { $0.clientEvent(for: device.user, in: room) })),
+                ModelMember("events_after", .array(after.map { $0.clientEvent(for: device.user, in: room) })),
+                ModelMember("start", .string("m\(oldest.position &- 1)")), ModelMember("end", .string("m\(newest.position)")),
+            ]))
     }
 
     /// `POST /rooms/{roomId}/receipt/{receiptType}/{eventId}`, of the thread `thread` (the body's `thread_id`, absent

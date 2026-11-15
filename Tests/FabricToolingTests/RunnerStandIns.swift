@@ -72,6 +72,11 @@ import Foundation
 /// `ignoring-term`, fires its parent watchdog with `SIGUSR1` (the alarm, so no test waits for a clock) and then blocks
 /// for good opening the FIFO `FAKE_SWIFT_HANG_BLOCK`, which nothing ever writes.
 ///
+/// With `FAKE_SWIFT_STARVES` naming a file that holds a count, `swift test` is a test process the machine starved while
+/// the count lasts: it lowers the count, writes the stall watch's verdict file (`FABRIC_STALL_VERDICT`) with the word
+/// `FAKE_SWIFT_VERDICT` (`starved` unless set) and then hangs as `FAKE_SWIFT_HANGS` says; once the count is spent it is
+/// an ordinary `swift test` whose stream is `FAKE_SWIFT_RERUN_EVENTS`, the runner's rerun of the unfinished tests.
+///
 /// With `FAKE_SWIFT_TICKS` set to a count, `swift test` drives its watchdog's ticks (the watchdog's
 /// `FABRIC_WATCHDOG_TICKS` FIFO): it first appends to `TICK_MASK_LOG` one line naming which of SIGALRM, SIGUSR1,
 /// SIGTERM, SIGINT and SIGHUP it started with blocked (`ALRM`, `USR1`, ... separated by spaces; an empty line for
@@ -189,7 +194,7 @@ struct RunnerStandIns {
             try FileManager.default.copyItem(at: Tooling.script(name), to: scripts.appending(path: name))
         }
         try FileManager.default.createDirectory(at: scripts.appending(path: "lib"), withIntermediateDirectories: true)
-        for name in ["lib/swift-flags.sh", "lib/platform-driver.sh", "lib/run-ended.py"] {
+        for name in ["lib/swift-flags.sh", "lib/platform-driver.sh", "lib/run-ended.py", "lib/starved-rerun.py"] {
             try FileManager.default.copyItem(at: Tooling.script(name), to: scripts.appending(path: name))
         }
         let swiftLog = scratch.appending(path: "swift.log")
@@ -268,6 +273,18 @@ struct RunnerStandIns {
                     echo "$acknowledgement" >> "$TICK_LOG"
                 done
                 exec 3<&-
+            fi
+            if [[ "$1" == test && -n "${FAKE_SWIFT_STARVES-}" ]]; then
+                left="$(cat "$FAKE_SWIFT_STARVES")"
+                if [[ "$left" -gt 0 ]]; then
+                    echo "$((left - 1))" > "$FAKE_SWIFT_STARVES"
+                    verdict="${FAKE_SWIFT_VERDICT:-starved}"
+                    { echo "$verdict"; echo "test process stall: $verdict: 3 threads could run; the machine's load was 300.0 on 16 processors"
+                      echo "test process stall: tests started and not ended"; echo; } > "$FABRIC_STALL_VERDICT"
+                else
+                    FAKE_SWIFT_HANGS=""
+                    FAKE_SWIFT_EVENTS="$FAKE_SWIFT_RERUN_EVENTS"
+                fi
             fi
             if [[ "$1" == test && -n "${FAKE_SWIFT_HANGS-}" ]]; then
                 echo "$$" >> "$HANG_LOG"

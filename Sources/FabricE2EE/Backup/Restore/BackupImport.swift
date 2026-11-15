@@ -6,8 +6,8 @@ internal import os
 /// job and the on-demand fetch alike.
 ///
 /// Each session has its own outcome: a refused copy is counted and recorded on the events waiting for it
-/// (`backupCopyUnusable`); a copy whose sender the store cannot name is counted and left
-/// (`SessionAttribution`); every other copy goes through the inbound merge with provenance `backup(version)`,
+/// (`backupCopyUnusable`); a copy whose owner the store cannot name yet is held (`HeldBackupCopies`) until the first
+/// message that asks for its session names its sender, and is never dropped for that reason; every other copy goes through the inbound merge with provenance `backup(version)`,
 /// where it is stored, improves the held copy, or is skipped as a worse copy. A copy the merge stored or
 /// improved is the backup's own copy and is marked as held by that version, so it is never uploaded back. The
 /// waiting events of every merged session then decrypt within the transaction's 200-event budget.
@@ -34,7 +34,12 @@ struct BackupImport {
                 Log.backup.notice("a backed-up session is unusable (\(cases: failure))")
             case .copy(let decoded):
                 guard let copy = try attribution.inboundCopy(decoded, room: room, provenance: .backup(version), in: txn) else {
-                    counts.unattributable += 1
+                    if decoded.claimedEd25519 != nil {
+                        try HeldBackupCopies.hold(restored.session, version: version, room: room, data: restored.data, in: &txn)
+                        counts.held += 1
+                    } else {
+                        counts.unattributable += 1
+                    }
                     continue
                 }
                 switch try decryption.merge(copy, waiting: &waiting, in: &txn) {
@@ -63,6 +68,8 @@ struct BackupImportCounts: Sendable, Equatable {
     var skipped: Int64 = 0
     /// Copies refused: unusable, or contradicting the held session.
     var rejected: Int64 = 0
-    /// Copies whose sender the store cannot name.
+    /// Copies whose owner the store cannot name yet, held for the first message that names it.
+    var held: Int64 = 0
+    /// Copies that name no signing key, so no message can bind them to a sender (the spec requires the key).
     var unattributable: Int64 = 0
 }

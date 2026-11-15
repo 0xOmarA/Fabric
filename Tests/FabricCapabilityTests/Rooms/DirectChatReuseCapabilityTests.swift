@@ -16,13 +16,15 @@ import Testing
 /// invitations); the window shows the chat it chose.
 ///
 /// Breakage (recorded 2026-11-13): with the window's `openDirectMessage` recording `sync.openDM` without looking for
-/// the existing chat, File › New Message and a profile's Message each made a second room with Bob and invited him to it,
-/// so the reuse tests rest with the new room shown instead of the old one.
+/// the existing chat, a profile's Message made a second room with Bob and invited him to it, and with New Message's
+/// lookup (`RoomLinks.conversation`) answering none, New Message did too: the reuse tests rest with the new room shown
+/// instead of the old one.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct DirectChatReuseCapabilityTests {
-    /// Alice has a chat with Bob, looks at another room, and starts New Message to Bob again: the window shows the chat
-    /// she has, and tuwunel and Bob's nio show nothing new (no room, no invitation, `m.direct` as it was).
+    /// Alice has a chat with Bob, looks at another room, and starts New Message to Bob again: as soon as Bob is in "To:"
+    /// the card shows that chat's history under the pane, and the message she sends goes into it; tuwunel and Bob's nio
+    /// show nothing new before or after (no room, no invitation, `m.direct` as it was), and the pane became the chat.
     @Test func newMessageToSomeoneWithAChatOpensItAndCreatesNothing() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
@@ -31,16 +33,27 @@ struct DirectChatReuseCapabilityTests {
             try await app.open(elsewhere)
             let joinedBefore = try await scenario.server.joinedRooms(of: alice)
             let directBefore = try await scenario.server.directChats(of: alice)
+            let session = try app.session
+            let window = try app.window
 
             // Act
-            let shown = try await app.startDirectMessage(with: bob.user)
+            let pane = try await app.openNewMessage()
+            try await app.choose(bob.user, in: pane)
+            try await app.settle("the chat's history under the pane") { session.shownRoom == chat && window.newMessage != nil && window.pane.composer != nil }
+            let joinedWhileChosen = try await scenario.server.joinedRooms(of: alice)
+            let composer = try await app.composerUnderNewMessage()
+            await app.send("Back again", from: composer)
+            try await app.settle("the pane became the chat") {
+                window.newMessage == nil && ((try? app.shownMessages())?.contains { $0.text == "Back again" } ?? false)
+            }
 
             // Assert
+            #expect(joinedWhileChosen.count == joinedBefore.count)
             #expect(try await scenario.server.joinedRooms(of: alice).sorted { $0.rawValue < $1.rawValue } == joinedBefore.sorted { $0.rawValue < $1.rawValue })
             #expect(try await scenario.server.directChats(of: alice) == directBefore)
             #expect(directBefore[bob.user.rawValue] == [chat])
             #expect(try await bob.invitedRooms().isEmpty)
-            #expect(shown == chat)
+            #expect(session.shownRoom == chat)
         }
     }
 

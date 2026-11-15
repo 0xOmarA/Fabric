@@ -15,15 +15,15 @@ import Testing
 /// The owner's first hour (EI 1.22), through the app as it ships against real tuwunel: Alice signs in on a new Mac
 /// while her phone, another client, holds the keys of the conversation's history, and verifies the Mac minutes later.
 /// The phone is a nio client with EI's drivers and the sync engine's key-delivery commands
-/// (`Tests/Peers/sync/ext_sync_keys.py`, nio's own forwarding), and it behaves as a client does: it leaves the
-/// requests of the unverified Mac unanswered, and answers those that come once it has signed the Mac.
+/// (`Tests/Peers/sync/ext_sync_keys.py`, nio's own forwarding), and it behaves as a client does: it answers only a
+/// device it has verified. So the unverified Mac asks nothing, and asks once the phone has signed it.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct KeyReRequestCapabilityTests {
-    /// Bob's messages from before the Mac stay unreadable while the phone ignores the Mac's first requests; once the
-    /// phone signs the Mac, the Mac asks again by itself, a new request per session, the phone answers them, and the
-    /// messages become readable without any new event arriving.
-    @Test func verifyingTheMacAsksTheOtherDeviceAgainAndOpensTheHistory() async throws {
+    /// Bob's messages from before the Mac say why they cannot be read, and the unverified Mac sends no request; once the
+    /// phone signs the Mac, the Mac asks by itself, one request per session, the messages say their key is being asked
+    /// for, the phone answers, and they become readable without any new event arriving.
+    @Test func verifyingTheMacAsksTheOtherDeviceAndOpensTheHistory() async throws {
         try await SecurityPeers.run { scenario, peers in
             // Arrange
             let bob = try await peers.person(prefix: "bob")
@@ -41,26 +41,29 @@ struct KeyReRequestCapabilityTests {
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
             try await app.open(room)
-            try await app.settle("the history unreadable on the Mac") { (try? Set(app.shownUndecryptable()).isSuperset(of: sent)) == true }
-            try await app.settle("the Mac's first request opened", untilAsync: { await app.keyRequests().count == 1 })
+            try await app.settle("the history says why it cannot be read") {
+                sent.allSatisfy { event in
+                    if case .undecryptable(_, .sentBeforeThisDevice) = (try? app.shownItem(event))?.content { true } else { false }
+                }
+            }
             try await app.server.timeline.advance(by: .seconds(11))
-            try await app.settle("the Mac's first requests sent", untilAsync: {
-                let rows = await app.keyRequests()
-                return rows.count == 1 && rows.allSatisfy { $0.state == .sent }
-            })
-            let first = Set(await app.keyRequests().map(\.requestID))
-            try await phone.sync()
+            let unverifiedRequests = await app.keyRequests()
+            let unverifiedLabel = try app.rowView(of: sent[0], in: .conversation).accessibilityLabel() ?? ""
 
             // Act
             let mac = try app.device
+            try await phone.sync()
             _ = try await phone.nio.peer.send("ext_ei_verify_sign_device", ["device_id": .string(mac.rawValue)])
-            try await app.settle("the Mac asks again after its verification", untilAsync: {
-                let rows = await app.keyRequests()
-                return !rows.isEmpty && Set(rows.map(\.requestID)).isDisjoint(with: first)
-            })
+            try await app.settle("the Mac asks after its verification", untilAsync: { await app.keyRequests().count == 1 })
+            try await app.settle("the messages say their key is being asked for") {
+                sent.allSatisfy { event in
+                    if case .undecryptable(_, .askingOtherDevices) = (try? app.shownItem(event))?.content { true } else { false }
+                }
+            }
+            let askingLabel = try app.rowView(of: sent[0], in: .conversation).accessibilityLabel() ?? ""
             try await app.server.timeline.advance(by: .seconds(11))
-            try await app.settle("the new requests sent", untilAsync: { await app.keyRequests().allSatisfy { $0.state == .sent } })
-            let again = await app.keyRequests()
+            try await app.settle("the request sent", untilAsync: { await app.keyRequests().allSatisfy { $0.state == .sent } })
+            let asked = await app.keyRequests()
             let answered = try await phone.nio.peer.send("ext_sync_answer_key_requests", ["expect": 1])
             try await app.settle("the history readable on the Mac") {
                 let shown = (try? app.shownMessages()) ?? []
@@ -68,17 +71,20 @@ struct KeyReRequestCapabilityTests {
             }
 
             // Assert
-            #expect(first.count == 1, "one request for the one session of Bob's three messages")
-            #expect(again.count == 1)
-            #expect(try answered.decode(Int.self, at: "answered") == again.count)
+            #expect(unverifiedRequests.isEmpty, "the unverified Mac asks nothing")
+            #expect(unverifiedLabel.contains("Sent before you signed in on this Mac"))
+            #expect(!unverifiedLabel.contains("Asking your other devices"))
+            #expect(askingLabel.contains("Asking your other devices for this message's key…"))
+            #expect(asked.count == 1, "one request for the one session of Bob's three messages")
+            #expect(try answered.decode(Int.self, at: "answered") == asked.count)
             #expect(try app.shownMessages().filter { sent.contains($0.event) }.map(\.text) == bodies)
         }
     }
 
-    /// While the Mac asks the phone for the key of Bob's messages, each of them says so ("Asking your other devices for
-    /// this message's key…"), from the moment the request opens until two minutes after it went out; the phone never
-    /// answers the unverified Mac, so the messages then say again why they cannot be read, and the request stays sent,
-    /// so an answer that comes later is still taken.
+    /// Once the phone has verified the Mac, each of Bob's messages says its key is being asked for ("Asking your other
+    /// devices for this message's key…") until two minutes after the request went out; the phone never answers it here,
+    /// so the messages then say again why they cannot be read, and the request stays sent, so an answer that comes later
+    /// is still taken.
     @Test func theMessagesSayTheKeyIsAskedForUntilTheRequestGoesUnanswered() async throws {
         try await SecurityPeers.run { scenario, peers in
             // Arrange
@@ -93,6 +99,12 @@ struct KeyReRequestCapabilityTests {
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
             try await app.open(room)
+            try await app.settle("the message unreadable") {
+                if case .undecryptable = (try? app.shownItem(event))?.content { true } else { false }
+            }
+            let mac = try app.device
+            try await phone.sync()
+            _ = try await phone.nio.peer.send("ext_ei_verify_sign_device", ["device_id": .string(mac.rawValue)])
 
             // Act
             try await app.settle("the message says its key is being asked for while the request waits to go out") {
@@ -101,7 +113,6 @@ struct KeyReRequestCapabilityTests {
             let waitingLabel = try app.rowView(of: event, in: .conversation).accessibilityLabel() ?? ""
             try await app.server.timeline.advance(by: .seconds(11))
             try await app.settle("the request sent", untilAsync: { await app.keyRequests().map(\.state) == [.sent] })
-            try await phone.sync()
             let sentContent = try app.shownItem(event)?.content
             try await app.server.timeline.advance(by: RequestKeyKind.answerWait + .seconds(1))
             try await app.settle("the message says why it cannot be read again") {

@@ -17,11 +17,15 @@ internal import os
 /// (EI 1.24), and for a room created inside a space, the space's `m.space.child` edit that lists it (DC 9.6, 13;
 /// CR-W12-98), each in the transaction that records the room, so none is lost to a quit or a form that stopped
 /// waiting; then it waits until sync placed the user's join in the store (DC 9.4: the creation's observation step).
+/// A room created with `m.room.encryption` in `initial_state` is recorded as expected encrypted in that same
+/// transaction, before anything is queued into it (`ExpectedEncryption`), so neither a sync answered while the server
+/// was still creating the room nor a quit before the first sync lets a message into it go out in clear.
 /// The request's send waits for the same join and for the room's encryption and members before it leaves
-/// (DC 12.4), so it is sent only into a direct chat confirmed in room state (element-web#23819). The join of a room
-/// Fabric created carries the room's `m.room.create`, so it is a complete snapshot (D24): once the handle resolves,
-/// the encryption set in `initial_state`, the full member list and the history visibility are all known, and a
-/// first message sent at once is encrypted for the invitee (C35). Nothing is assumed before sync shows it. The
+/// (DC 12.4), so it is sent only into a direct chat confirmed in room state (element-web#23819). A server writes the
+/// creator's join before the `initial_state` events and the invitations after them, so the join alone does not make
+/// the room's state complete: a message into a room created encrypted also waits until its `m.room.encryption` and the
+/// member event of every user the creation invited are stored (`SendGate`), and is then encrypted for the invitee
+/// (C35). The
 /// intent is kept for display after success, so the producer reads the created room from it
 /// (`RoomCreations.room(of:in:)`) after its handle resolved.
 struct RoomCreationSteps: Sendable {
@@ -55,12 +59,21 @@ struct RoomCreationSteps: Sendable {
         guard case .settle = step, case .created(let room) = payload.stage else {
             return .failed(.localFault)
         }
+        if Self.asksEncryption(payload.request) {
+            try ExpectedEncryption.expect(
+                room, nid: try txn.intern(room), source: .createdWithInitialState, invitees: payload.request.invite ?? [], in: &txn)
+        }
         switch payload.purpose {
         case .room:
-            break
+            if let message = payload.firstMessage {
+                try FirstMessageSends(creator: sends).queue(message, in: room, in: &txn)
+            }
         case .roomInSpace(let space):
             guard try placeChild(room, in: space, in: &txn) else {
                 return .failed(.localFault)
+            }
+            if let message = payload.firstMessage {
+                try FirstMessageSends(creator: sends).queue(message, in: room, in: &txn)
             }
         case .direct(let user):
             guard try listDirect(user, room: room, in: &txn) else {
@@ -77,6 +90,17 @@ struct RoomCreationSteps: Sendable {
                 try VerificationRoomSends.requestType, content: content, send: .request(to: user), room: room, creator: sends, in: &txn)
         }
         return .awaitObservation(.settle, payload)
+    }
+
+    /// Whether `request` creates the room encrypted: an `m.room.encryption` with state key `""` in `initial_state` that
+    /// names an algorithm.
+    static func asksEncryption(_ request: CreateRoomRequest) -> Bool {
+        (request.initialState ?? []).contains { state in
+            guard state.type == "m.room.encryption", (state.stateKey ?? "").isEmpty, case .string = state.content["algorithm"] else {
+                return false
+            }
+            return true
+        }
     }
 
     /// Queues the `m.direct` edit listing `room` for `user`; false when the edit cannot be built.
@@ -283,7 +307,8 @@ package enum RoomCreationStage: Sendable, Hashable {
 ///
 /// JSON form `{"request", "key", "thirdParty"?, "purpose", "message"?, "room": null | id}`. The stored request never holds
 /// an `invite_3pid`: its objects carry an identity token, so they are built from `thirdParty` when the request is made.
-/// `message` is a direct chat's first message (`OpenDMCommand` version 2), which `settle` queues.
+/// `message` is the room's first message (a direct chat's, `OpenDMCommand` version 2, or a group's from New Message,
+/// `CreateRoomCommand` version 3), which `settle` queues.
 package struct RoomCreationPayload: IntentPayload {
     /// The request, its `creation_content` carrying the key, without `invite_3pid`.
     package let request: CreateRoomRequest
@@ -295,7 +320,7 @@ package struct RoomCreationPayload: IntentPayload {
     package let purpose: RoomCreationPurpose
     /// Whether the room exists yet.
     package let stage: RoomCreationStage
-    /// A direct chat's first message, queued once the room exists.
+    /// The room's first message, queued once the room exists.
     package let firstMessage: FirstMessage?
 
     /// A new creation of `request` for `purpose` with a fresh key in its `creation_content`, inviting `thirdParty` by

@@ -87,7 +87,7 @@ struct RoomUpgradeCapabilityTests {
             let mark = try await scenario.proxy.logMark()
 
             // Act
-            let first = await upgrades.goToSuccessor(from: old, access: .member)
+            let first = await upgrades.goToSuccessor(from: old, access: .member, mayJoin: true)
             let carried = try await UpgradeSteps.favouriteEditQueued(for: successor, after: first, in: scenario)
             try await scenario.proxy.release(name: UpgradeSteps.tagsHold)
             let joins = try await UpgradeSteps.joinQueries(since: mark, in: scenario)
@@ -95,8 +95,8 @@ struct RoomUpgradeCapabilityTests {
                 try UpgradeSteps.holdsCreate(of: successor, in: snapshot) ? true : nil
             }
             let secondMark = try await scenario.proxy.logMark()
-            let second = await upgrades.goToSuccessor(from: old, access: .member)
-            let back = await upgrades.goToPredecessor(from: successor, access: .member)
+            let second = await upgrades.goToSuccessor(from: old, access: .member, mayJoin: true)
+            let back = await upgrades.goToPredecessor(from: successor, access: .member, mayJoin: true)
             let later = try await UpgradeSteps.joinQueries(since: secondMark, in: scenario)
 
             // Assert

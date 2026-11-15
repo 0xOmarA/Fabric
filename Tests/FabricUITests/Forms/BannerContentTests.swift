@@ -131,7 +131,7 @@ struct BannerContentTests {
         let banners: [HealthBanner] = [
             .storage(.unavailable(.full)), .storage(.integrity(.keyMissing(.itemAbsent))), .session(.softLoggedOut), .session(.deviceRevoked),
             .session(.retired(.storeMissing)), .session(.restricted(.locked)), .session(.unsupportedStage), .offline, .ownershipBlocked,
-            .sealingKeyWaiting(.interactionRequired), .identityChanged(change),
+            .sealingKeyWaiting(.interactionRequired), .openingAccount, .identityChanged(change),
         ]
 
         // Act
@@ -141,9 +141,9 @@ struct BannerContentTests {
         #expect(
             contents.map(\.button) == [
                 .showSettings(.storage), .showSettings(.storage), .reauthenticate, .reviewRetiredSession, .reviewRetiredSession, nil, nil, nil, nil, nil,
-                .showSettings(.privacyAndSecurity),
+                nil, .showSettings(.privacyAndSecurity),
             ])
-        #expect(contents.map(\.severity.isWaiting) == [false, false, false, false, false, false, false, true, true, true, false])
+        #expect(contents.map(\.severity.isWaiting) == [false, false, false, false, false, false, false, true, true, true, true, false])
         #expect(Set(banners.map { BannerCopy.text(of: $0) }).count == banners.count)
     }
 

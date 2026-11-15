@@ -17,8 +17,8 @@ nonisolated package enum SecurityCompletion: Sendable, Equatable {
     case backupKeyAccepted
     /// Room keys were written to the file.
     case exported(sessions: Int)
-    /// Room keys were read from the file.
-    case imported(sessions: Int)
+    /// The key file was read to its end: what became of each of its sessions.
+    case imported(KeyImportCounts)
     /// A verification flow was started.
     case verificationStarted(FlowID)
     /// The user is no longer marked verified.
@@ -43,6 +43,9 @@ nonisolated package enum SecurityRefusal: Sendable, Equatable {
     case keyFileRejected
     /// The account has no cross-signing identity, which the action needs.
     case noIdentity
+    /// This Mac's new cross-signing identity was not published within the wait Set Up Recovery gives it
+    /// (`SecurityGateway.identityWait`): recovery protects that identity's keys, so it cannot be made before them.
+    case identityStillPublishing
     /// The account is not offered the action (a guest's cross-signing, recovery and backup, ES 1.4.7); nothing ran.
     case needsFullAccount(AccountAction)
 }

@@ -1,9 +1,11 @@
 # Allowlist of lint L21 (docs/TESTING.md section 3). One `path:symbol  # reason` per line; an entry that lifts
 # no finding is itself a finding.
 Sources/FabricTestScratchTesting/ReportRun.swift:ReportFigure  # opt-in report suite: the .reportRun trait runs *ReportTests only under scripts/test.sh report
+Tests/FabricAppRoleTests/Quit/QuitChildProcess.swift:childQuits  # child-process entry: runs only inside the child its parent test starts
+Tests/FabricAppRoleTests/Quit/QuitPathTests.swift:quitAlwaysAnswers  # opt-in gui suite: AppKit attaches a sheet only through the window server
 Tests/FabricDesignTests/Scene/LocaleRenders.swift:childRendersItsLocale  # child-process entry: runs only inside the child its parent test starts
-Tests/FabricDesignTests/Scene/ShellRightToLeftRenders.swift:childRendersTheShellRightToLeft  # child-process entry: runs only inside the child its parent test starts
 Tests/FabricDesignTests/Scene/ShellRightToLeftRenders.swift:childPlacesTheRingMirrorOverTheListPane  # child-process entry: runs only inside the child its parent test starts
+Tests/FabricDesignTests/Scene/ShellRightToLeftRenders.swift:childRendersTheShellRightToLeft  # child-process entry: runs only inside the child its parent test starts
 Tests/FabricIntegrationTests/Crash/Support/ParityChild.swift:childRunsItsWorkloadUntilItsParentKillsIt  # child-process entry: runs only inside the child its parent test starts
 Tests/FabricPlatformTests/Support/PlatformChildProcess.swift:childEchoesTheSignalsItReceives  # child-process entry: runs only inside the child its parent test starts
 Tests/FabricRuntimeTests/CryptoState/EISchemaFixtureTests.swift:missingEIFixturesAreGeneratedOnRequest  # generator the owner runs by hand to write missing fixtures; no gating test
@@ -25,7 +27,6 @@ Tests/FabricToolingTests/AgentPlistEnvironmentTests.swift:MallocSpaceEfficient  
 Tests/FabricToolingTests/LintMeasurementRuleTests.swift:FABRIC_QUIET  # lint's own test of L21 names the marker in the finding it expects
 Tests/FabricToolingTests/RunnerPreflightTests.swift:FABRIC_PROXY_PROFILE  # proves that scripts/test.sh refuses the variable before anything runs
 Tests/FabricUITests/Design/ComponentGalleryTests.swift:galleryRendersIntoTheRenderFolder  # generator the owner runs by hand (FABRIC_DESIGN_RENDERS) to write the gallery renders; no gating test
+Tests/FabricUITests/RoomList/SidebarHoverTests.swift:hoverChangesAreTracedByKindAtMostFourLinesASecond  # build-configuration gate, not an environment one: runs in every debug run, skipped by name in a release build, which has no LogTap
 Tests/Platform/Glass/GlassShellChecks.swift:GlassShell  # opt-in platform suite: GlassScreenCheck skips as not granted, never asking, while the driver lacks Screen Recording (product owner 2026-11-09)
 Tests/Platform/PlatformChecks.swift:PlatformChecks  # opt-in platform suite (scripts/test.sh platform --opt-in)
-Tests/FabricAppRoleTests/Quit/QuitChildProcess.swift:childQuits  # child-process entry: runs only inside the child its parent test starts
-Tests/FabricAppRoleTests/Quit/QuitPathTests.swift:quitAlwaysAnswers  # opt-in gui suite: AppKit attaches a sheet only through the window server

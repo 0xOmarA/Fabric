@@ -1560,14 +1560,38 @@
 /* Line in place of the message box in a conversation another member replaced with a new one. */
 "standingReplacedLine" = "This conversation was replaced by a new one. The conversation continues there.";
 
-/* Button beside that line that joins the new conversation where needed and opens it. */
+/* Button beside that line that opens the new conversation, which the user is already in; it sends nothing. */
 "standingGoToNewRoom" = "Go to New Room";
+
+/* Button beside that line that joins the new conversation, which the user is not in yet, and opens it. */
+"standingJoinNewRoom" = "Join New Room";
+
+/* Tooltip and VoiceOver help of Join New Room: the join is seen by the people in the new conversation. */
+"standingJoinNewRoomHelp" = "Joins the new conversation. The people there will see you join.";
 
 /* Line in a conversation's details when it replaced an earlier conversation (a room upgrade). */
 "detailsContinuesEarlier" = "This conversation continues an earlier one, which still holds the messages from before.";
 
-/* Action in a conversation's details that opens the earlier conversation it replaced, joining it if needed. */
+/* Action in a conversation's details that opens the earlier conversation it replaced, which the user is already in; it sends nothing. */
 "detailsGoToEarlierConversation" = "Go to Earlier Conversation";
+
+/* Action in a conversation's details that joins the earlier conversation it replaced, which the user is not in, and opens it. */
+"detailsJoinEarlierConversation" = "Join Earlier Conversation";
+
+/* Tooltip and VoiceOver help of Join Earlier Conversation: the join is seen by the people in the earlier conversation. */
+"detailsJoinEarlierConversationHelp" = "Joins the earlier conversation. The people there will see you join.";
+
+/* Line in a conversation's details, in place of Join Earlier Conversation, when the user is banned from the earlier conversation. */
+"detailsEarlierBanned" = "You were banned from the earlier conversation, so you can't join it.";
+
+/* Line in a conversation's details, in place of Join Earlier Conversation, when the earlier conversation needs an invitation. */
+"detailsEarlierNeedsInvitation" = "You need an invitation to join the earlier conversation.";
+
+/* Line in a conversation's details, in place of Join Earlier Conversation, when the user's server can't join the earlier conversation. */
+"detailsEarlierUnreachable" = "Your server can't join the earlier conversation.";
+
+/* Line in a conversation's details, in place of Join Earlier Conversation, when the user is a guest and the earlier conversation doesn't allow guests. */
+"detailsEarlierGuestsNotAllowed" = "The earlier conversation doesn't allow guests.";
 
 /* Line in place of the message box in a replaced conversation whose new conversation needs an invitation. */
 "standingReplacedInviteOnly" = "This conversation was replaced by a new one, which you need an invitation to join.";
@@ -1657,6 +1681,68 @@
 /* The conversation header's Files tab. */
 "headerTabFiles" = "Files";
 
+/* VoiceOver name of the Files tab's switch between Photos & Videos and Documents. */
+"filesTabKinds" = "File Types";
+
+/* The Files tab's segment of photos and videos. */
+"filesTabPhotosAndVideos" = "Photos & Videos";
+
+/* The Files tab's segment of documents and audio. */
+"filesTabDocuments" = "Documents";
+
+/* Tooltip and VoiceOver label of the Files tab's filter button, whose menu picks Photos, Videos or All. */
+"filesTabFilter" = "Filter";
+
+/* The Files tab's filter menu item that shows photos only. */
+"filesTabFilterPhotos" = "Photos";
+
+/* The Files tab's filter menu item that shows videos only. */
+"filesTabFilterVideos" = "Videos";
+
+/* The Files tab's filter menu item that shows photos and videos. */
+"filesTabFilterAll" = "All";
+
+/* The Files tab's count while it shows photos only. */
+/* @args count:int */
+"filesTabPhotoCount" = "%1$d Photos";
+
+/* The Files tab's count while it shows videos only. */
+/* @args count:int */
+"filesTabVideoCount" = "%1$d Videos";
+
+/* The Files tab's count while it shows photos and videos. */
+/* @args count:int */
+"filesTabItemCount" = "%1$d Items";
+
+/* The Files tab's count while it shows documents. */
+/* @args count:int */
+"filesTabDocumentCount" = "%1$d Documents";
+
+/* Title of the Files tab's empty Photos & Videos segment. */
+"filesTabNoPhotos" = "No Photos";
+
+/* Body of the Files tab's empty Photos & Videos segment. */
+"filesTabNoPhotosBody" = "Photos and videos shared here appear here.";
+
+/* Title of the Files tab's empty Documents segment. */
+"filesTabNoDocuments" = "No Documents";
+
+/* Body of the Files tab's empty Documents segment. */
+"filesTabNoDocumentsBody" = "Documents shared here appear here.";
+
+/* Title of the Files tab when its files could not be read. */
+"filesTabReadFailed" = "Couldn't Load Files";
+
+/* Body of the Files tab when its files could not be read. */
+"filesTabReadFailedBody" = "Fabric couldn't read this conversation's files.";
+
+/* Button of the Files tab's failed state that reads the files again. */
+"filesTabTryAgain" = "Try Again";
+
+/* The second line of a document row in the Files tab: who shared it and the day. */
+/* @args sender:text, day:text */
+"filesTabDocumentLine" = "%1$@ · %2$@";
+
 /* Accessibility label of the conversation header. */
 "headerLabel" = "Conversation header";
 
@@ -1684,8 +1770,8 @@
 /* Tooltip of the conversation header's title button, which opens the conversation's details. */
 "headerDetailsTooltip" = "Conversation Details ⌥⌘I";
 
-/* Tooltip and accessibility label of the header's bell, which hides or shows the conversation's alerts. */
-"headerAlerts" = "Alerts";
+/* Tooltip and accessibility label of the header's bell, which opens the conversation's notification level menu. */
+"headerAlerts" = "Notifications";
 
 /* Tooltip and accessibility label of the header's magnifying glass, which finds in the conversation. */
 "headerFind" = "Find in Conversation ⌥⌘F";
@@ -1699,6 +1785,9 @@
 
 /* The "Not encrypted" badge after a conversation's name in its header. */
 "headerNotEncrypted" = "Not encrypted";
+
+/* Tooltip of the header's "Not encrypted" badge. */
+"headerNotEncryptedTooltip" = "Messages here aren't end-to-end encrypted.";
 
 /* The header menu's first item, which opens the conversation's details (View > Show Details). */
 "headerConversationDetails" = "Conversation Details…";
@@ -2212,10 +2301,10 @@
 "firstRunRecoveryTitle" = "Enter your recovery key";
 
 /* First run's recovery key page: what to type, what a recovery key looks like and where it came from, and what an exported keys file is (the owner brought one here, 2026-11-13). Also Settings' Enter Recovery Key sheet. */
-"firstRunRecoveryBody" = "Your recovery key is 48 characters in groups of four, shown when recovery was set up on another device (in Element: Recovery or Security Key). You can type the passphrase chosen for it instead. An exported keys file is something else: import it in Settings › Privacy & Security › Import Keys.";
+"firstRunRecoveryBody" = "Your recovery key is 48 characters in groups of four, shown when recovery was set up on another device (in Element: Recovery or Security Key). You can type the passphrase chosen for it instead. An exported keys file is something else: import it in Settings › Privacy & security › Import Keys.";
 
 /* Under a recovery key field, after an exported keys file was pasted or typed into it: it is not a recovery key, and where it goes. */
-"recoveryEntryExportedKeys" = "This is an exported keys file, not a recovery key. To read your older messages, import it in Settings › Privacy & Security › Import Keys with the passphrase you chose when you exported it.";
+"recoveryEntryExportedKeys" = "This is an exported keys file, not a recovery key. To read your older messages, import it in Settings › Privacy & security › Import Keys with the passphrase you chose when you exported it.";
 
 /* Under a recovery key field, after something far longer than a recovery key or passphrase was pasted into it: nothing was taken. */
 /* @args count:int */
@@ -2233,8 +2322,11 @@
 /* First run's Keep Your Messages Safe page while the recovery key is being made. */
 "firstRunMakingKey" = "Making your recovery key…";
 
+/* First run's Keep Your Messages Safe page while Set Up Recovery waits for this Mac's new encryption keys, which right after a new account's sign-in are still being published. */
+"firstRunWaitingForKeys" = "Setting up this Mac's encryption keys…";
+
 /* First run's Keep Your Messages Safe page when the recovery key could not be made. */
-"firstRunKeyFailed" = "Fabric couldn't set up recovery. You can set it up later in Settings › Privacy & Security.";
+"firstRunKeyFailed" = "Fabric couldn't set up recovery. You can set it up later in Settings › Privacy & security.";
 
 /* The Back button of a first-run page. */
 "firstRunBack" = "Back";
@@ -2262,6 +2354,15 @@
 
 /* Timeline row of an encrypted message sent before this Mac signed in, with no copy of its key here. */
 "timelineUndecryptableBeforeThisDevice" = "Sent before you signed in on this Mac. Verify this Mac or enter your recovery key to read it.";
+
+/* Timeline row of an encrypted message sent before this Mac signed in, on a Mac not verified yet, in an account without key storage: verifying this Mac is what can bring its key. */
+"timelineUndecryptableBeforeThisDeviceVerify" = "Sent before you signed in on this Mac. Verify this Mac to read it.";
+
+/* Timeline row of an encrypted message sent before this Mac signed in, on a verified Mac of an account with key storage: the recovery key opens the key backup. */
+"timelineUndecryptableBeforeThisDeviceRecovery" = "Sent before you signed in on this Mac. Enter your recovery key in Settings › Privacy & security to read it.";
+
+/* Timeline row of an encrypted message sent before this Mac signed in, where nothing the user can do now would bring its key (or what would is not known yet). */
+"timelineUndecryptableBeforeThisDeviceOnly" = "Sent before you signed in on this Mac.";
 
 /* Timeline row of an encrypted message sent before the user joined. */
 "timelineUndecryptableBeforeJoin" = "Sent before you joined, so you can't read it.";
@@ -2293,11 +2394,17 @@
 /* Timeline row of an encrypted message whose key Fabric is asking the user's other signed-in devices for. */
 "timelineUndecryptableAsking" = "Asking your other devices for this message's key…";
 
+/* Timeline row of an encrypted message whose key Fabric is asking the user's other devices for, in an account with key storage, whose recovery key restores it at once. */
+"timelineUndecryptableAskingOrRecovery" = "Asking your other devices for this message's key… You can also enter your recovery key in Settings › Privacy & security.";
+
 /* Timeline row of an encrypted message whose key backup copy cannot be used. */
 "timelineUndecryptableBackupUnusable" = "Your key backup's copy of this key can't be used. Enter your recovery key to try again.";
 
 /* Timeline row of an encrypted message whose key this Mac holds only from a later message on. */
-"timelineUndecryptableLaterKeyOnly" = "This Mac has the key only for later messages. Your key backup may have this one.";
+"timelineUndecryptableLaterKeyOnly" = "This Mac has the key only for later messages. Enter your recovery key in Settings › Privacy & security to restore it from your key backup.";
+
+/* Timeline row of an encrypted message whose key this Mac holds only from a later message on, in an account without key storage. */
+"timelineUndecryptableLaterKeyOnlyBare" = "This Mac has the key only for later messages.";
 
 /* Timeline row of an encrypted message while Fabric repairs the encrypted channel with the sender's device. */
 "timelineUndecryptableRepairing" = "Fabric is repairing the secure connection with the sender's device.";
@@ -2333,11 +2440,11 @@
 /* @args name:user */
 "a11yAuthenticityIdentityChanged" = "%1$@'s identity has changed since this message was sent.";
 
-/* The link on a message this Mac cannot decrypt that opens Settings › Privacy & Security, where the user verifies this Mac or enters the recovery key; also its VoiceOver action. */
+/* The link on a message this Mac cannot decrypt that opens Settings › Privacy & security, where the user verifies this Mac or enters the recovery key; also its VoiceOver action. */
 "timelineEncryptionSettings" = "Encryption Settings…";
 
 /* Help of Encryption Settings… on a message this Mac cannot decrypt. */
-"timelineEncryptionSettingsHelp" = "Open Privacy & Security to verify this Mac or enter your recovery key.";
+"timelineEncryptionSettingsHelp" = "Open Privacy & security to verify this Mac or enter your recovery key.";
 
 /* Timeline row of an event Fabric cannot show. */
 "timelineUnsupported" = "Unsupported or invalid event";
@@ -2625,6 +2732,21 @@
 
 /* Gap row button that loads the missing history. */
 "timelineGapLoad" = "Load missing messages";
+
+/* Transcript line while a linked message (a permalink, a search result, a notification) is being fetched. */
+"timelineJumpLoading" = "Loading the linked message…";
+
+/* Transcript line when the server has no linked message with that ID in the conversation. */
+"timelineJumpNotFound" = "The linked message couldn't be found. It may have been deleted.";
+
+/* Transcript line when the server does not let the account see the linked message. */
+"timelineJumpForbidden" = "You don't have access to the linked message.";
+
+/* Transcript line when fetching the linked message failed (offline, server error, timeout); its button tries again. */
+"timelineJumpFailed" = "The linked message couldn't be loaded.";
+
+/* Button under the linked-message line that asks for the message again. */
+"timelineJumpTryAgain" = "Try Again";
 
 /* Accessibility label of the timeline table. */
 "timelineLabel" = "Messages";
@@ -2981,13 +3103,16 @@
 /* Part of a message's VoiceOver label when the message was edited. */
 "a11yEdited" = "edited";
 
-/* One reaction in a message's VoiceOver label: the reaction and how many reacted with it. */
-/* @args key:text, count:int */
-"a11yReaction" = "%1$@ %2$d";
+/* A reaction pill's VoiceOver label: the reaction's name and how many reacted with it (DESIGN.md C49, "Party Popper, 3"). */
+/* @args reaction:text, count:int */
+"a11yReaction" = "%1$@, %2$d";
 
-/* The reactions part of a message's VoiceOver label: the list of reactions. */
-/* @args list:text */
-"a11yReactions" = "reactions: %1$@";
+/* The reactions part of a message's VoiceOver label: one sentence per reaction, each saying who reacted with it (DESIGN.md C49, "Alice reacted with Red Heart; 3 people reacted with Thumbs Up"), joined by semicolons. */
+/* @args first:text, rest:text */
+"a11yReactionsJoined" = "%1$@; %2$@";
+
+/* The VoiceOver help of a reaction pill the account may take back (DESIGN.md C49). */
+"a11yRemovesYourReaction" = "Removes your reaction";
 
 /* The thread part of a message's label: how many replies its thread has. */
 /* @args count:int */
@@ -3059,6 +3184,9 @@
 /* @args key:text */
 "actionsReactWith" = "React with %1$@";
 
+/* Said when an emoji the person chose for a message could not be saved to be sent. */
+"reactionNotRecorded" = "Fabric couldn't add your reaction. Try again.";
+
 /* A tooltip line under a hover bar action: the action with its key equivalent (DESIGN.md C51). */
 /* @args action:text, keys:text */
 "actionsTooltipWithKeys" = "%1$@  %2$@";
@@ -3097,6 +3225,17 @@
 
 /* A reaction pill's tooltip line when the account may take its reaction back (DESIGN.md C49). */
 "actionsClickToRemove" = "Click to remove your reaction";
+
+/* The end of a reaction pill's list of reactors after three names: how many more reacted (DESIGN.md C49, "Ava Chen, Ben Ortiz, Cy Park and 4 others"). */
+/* @args count:int */
+"actionsReactorOthers" = "%1$d others";
+
+/* A reaction pill's tooltip line when the account reacted and may not take its reaction back in this conversation (DESIGN.md C49). */
+"actionsCantRemoveReactions" = "You can't remove your reactions in this conversation.";
+
+/* A reaction that is text and not an emoji, named in a tooltip or by VoiceOver: the text in quotes (DESIGN.md C49). */
+/* @args key:text */
+"reactionTextKey" = "“%1$@”";
 
 /* The tooltip of a reaction pill when the names are not known: how many reacted (DESIGN.md C49). */
 /* @args count:int, reaction:text */
@@ -3360,8 +3499,12 @@
 "roomPreviewInvitation" = "%1$@ invited you";
 
 /* Part of a room's VoiceOver label: how many mentions are unread. */
-/* @args count:text */
-"a11yMentionCount" = "%1$@ mentions";
+/* @args count:int */
+"a11yMentionCount" = "%1$d mentions";
+
+/* Part of a room's VoiceOver label: at least how many mentions are unread, when the count is only a lower bound. */
+/* @args count:int */
+"a11yMentionCountAtLeast" = "%1$d+ mentions";
 
 /* Part of a room's VoiceOver label: how many messages are unread. */
 /* @args count:text */
@@ -4459,9 +4602,6 @@
 /* Placeholder of New Message's people field while no one is chosen. */
 "newMessageToPlaceholder" = "Name or Matrix ID";
 
-/* New Message's button that starts the conversation with the chosen people. */
-"newMessageStartChat" = "Start Chat";
-
 /* Line under New Message's To row when Start Chat is pressed with no one chosen. */
 "newMessageNobodyChosen" = "Choose who to write to by name or Matrix ID.";
 
@@ -4506,8 +4646,30 @@
 /* The composer's Add menu: sends the account's current location to the conversation. */
 "composerAddLocation" = "Location";
 
-/* Said when Location was chosen and macOS does not let Fabric read the location. */
-"locationRefused" = "Fabric can't use your location. Allow it in System Settings › Privacy & Security › Location Services.";
+/* Title of the sheet shown when Location was chosen and macOS does not let Fabric read the location. */
+"locationRefusedTitle" = "Fabric can't use your location";
+
+/* The line under that title: where the user allows it. */
+"locationRefusedDetail" = "Allow Fabric in System Settings › Privacy & Security › Location Services, then choose Location again.";
+
+/* The button of that sheet that opens Location Services in System Settings. */
+"locationOpenSettings" = "Open System Settings";
+
+/* Title of the sheet that shows the position before it is sent. */
+"locationConfirmTitle" = "Send your location?";
+
+/* The line of that sheet with the position; the arguments are the coordinates ("51.5007, -0.1246") and how many metres the position may be off. */
+/* @args coordinates:text, metres:int */
+"locationConfirmDetail" = "%1$@, within %2$d m. Only this position is sent, once.";
+
+/* Label of that sheet's field for the place's description. */
+"locationDescription" = "Description";
+
+/* Placeholder of that field. */
+"locationDescriptionPlaceholder" = "Optional, for example Meeting point";
+
+/* The button of that sheet that sends the position. */
+"locationSend" = "Send Location";
 
 /* Said when Location was chosen and no position could be read. */
 "locationUnavailable" = "Your location isn't available right now.";
@@ -4556,3 +4718,15 @@
 
 /* The composer's upload pill once every byte of the files has gone and the server has not answered yet, in place of the percentage. */
 "composerUploadFinishing" = "Finishing…";
+
+/* Line under New Message's To row while the account is suspended: it cannot start a conversation; the server is the account's. */
+/* @args server:text */
+"newMessageSuspendedLine" = "Your account is suspended, so you can't start a conversation until %1$@ lifts the suspension.";
+
+/* Line of a draft conversation with one person, where its messages would be: what sending the first message does. */
+/* @args name:user */
+"newMessageDraftLineOne" = "You and %1$@ haven't talked yet. Sending your first message invites them to a direct chat.";
+
+/* Line of a draft conversation with several people, where its messages would be: their names as a list ("Ava and Ben"). */
+/* @args names:user */
+"newMessageDraftLineGroup" = "You, %1$@ haven't talked as a group yet. Sending your first message creates the conversation and invites them.";

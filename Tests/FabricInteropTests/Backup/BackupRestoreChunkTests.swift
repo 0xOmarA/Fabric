@@ -65,9 +65,15 @@ struct BackupRestoreChunkTests {
 enum FabricBackedUpSessions {
     /// `count` new sessions encrypted for `key`, each claimed by `sender`.
     static func make(_ count: Int, sender: CoreKeys, key: BackupPrivateKey) throws -> MadeSessions {
+        try make(count, senders: { _ in sender }, key: key)
+    }
+
+    /// `count` new sessions encrypted for `key`, the session at each index claimed by `senders(index)`.
+    static func make(_ count: Int, senders: (Int) throws -> CoreKeys, key: BackupPrivateKey) throws -> MadeSessions {
         var sessions: [JSONObject.Member] = []
         var ids: [String] = []
-        for _ in 0..<count {
+        for index in 0..<count {
+            let sender = try senders(index)
             let inbound = Megolm.inbound(fromOutbound: try Megolm.newOutbound())
             let exported = try Megolm.export(inbound, at: inbound.firstKnownIndex)
             let plaintext: JSONValue = [

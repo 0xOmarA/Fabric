@@ -17,7 +17,11 @@ test processes' own streams into the call's stream path, stopped swift test and 
 the file (JSON: `intervalSeconds`, `stoppedWith`, `processes`, `journal`). The journal is the pending-wait registry
 the test processes appended to (FabricTestHarness `PendingWaits`, one JSON line per wait that began, `wait`, and
 per wait that ended, `done`, each with its `process`). Every unfinished test of a stopped call is a hang work item
-that lists the waits still pending for it; waits of no unfinished test are listed with the call. Nothing retries.
+that lists the waits still pending for it; waits of no unfinished test are listed with the call. A stopped call whose
+test process starved (the file's `starved`: the stall watch's verdict line and `rerun`, the label of the call that ran
+its unfinished tests once more, scripts/lib/starved-rerun.py) is no hang and no failure when it has a rerun: its
+unfinished tests are judged by the rerun, and the report's first line says STARVED. One that starved with no rerun
+(the rerun starved too) fails the run.
 
 The optional seventh field says when the call started, so a suite's total in the report is the time its calls took
 together: calls that ran at once (the unit suite's bundles) count their common time
@@ -28,7 +32,7 @@ A run fails on:
   - an issue that counts as a failure recorded outside any test (with no test ID, or against a suite);
   - a missing stream, an unreadable line, a stream without a run, or fewer ended than started events (a test, case or
     run that started and never ended: the test process crashed or was killed);
-  - a call the no-progress watchdog stopped (a hang);
+  - a call the no-progress watchdog stopped (a hang), unless it starved and its unfinished tests ran again;
   - a `swift test` call that exited non-zero, or whose xUnit report names more failed tests than its stream;
   - in `cost` mode only: a test or case whose own duration is over its class ceiling (scripts/test-classes.txt), or a
     measured test that no row of that file classifies.
@@ -281,13 +285,13 @@ class Stream:
         started_open = sorted(
             record.identity for record in self.tests.values()
             if any(pairing.unfinished() for pairing in list(record.runs.values()) + list(record.cases.values())))
-        if self.runs.unfinished() or started_open:
+        if (self.runs.unfinished() or started_open) and self.ran_again is None:
             self.problems.append(
                 f"the test process ended before the run finished: {len(started_open)} tests started and not ended"
                 + (f" ({', '.join(started_open)})" if started_open else "")
                 + f"; {self.runs.unfinished()} of {len(self.runs.starts)} test runs started and never ended")
         for suite, pairing in sorted(self.suites.items()):
-            if pairing.unfinished():
+            if pairing.unfinished() and self.ran_again is None:
                 self.problems.append(f"the suite {suite} started and never ended")
 
     def read_hang(self) -> None:
@@ -301,13 +305,28 @@ class Stream:
             interval, signal, processes = stop["intervalSeconds"], stop["stoppedWith"], stop["processes"]
         except (OSError, ValueError, KeyError, TypeError) as error:
             raise InputError(f"cannot read the watchdog's file {self.hang_path}: {error}") from error
+        starved = stop.get("starved") if isinstance(stop.get("starved"), dict) else None
         self.hang = {
             "intervalSeconds": interval, "stoppedWith": signal, "processes": processes,
-            "pendingWaits": pending_waits(stop.get("journal")),
+            "pendingWaits": pending_waits(stop.get("journal")), "starved": starved,
         }
+        if starved is not None and starved.get("rerun"):
+            return
+        if starved is not None:
+            self.problems.append(
+                f"STARVED again: no test ended for {interval} s while the Mac had no processor to give "
+                f"({starved.get('verdict') or 'no verdict line'}); this was the one rerun, so its unfinished tests "
+                "are not judged")
+            return
         self.problems.append(
             f"HANG: no test ended for {interval} s, so the watchdog stopped swift test ({processes} processes) with "
             f"{signal}; nothing retries, and every unfinished test is a hang work item with its pending waits")
+
+    @property
+    def ran_again(self) -> str | None:
+        """The label of the call that ran this starved call's unfinished tests once more, or None."""
+        starved = (self.hang or {}).get("starved") or {}
+        return starved.get("rerun") or None
 
     def waits_of(self, record: "TestRecord") -> list[str]:
         """What the journal still held for `record` when the watchdog stopped the call."""
@@ -502,7 +521,7 @@ class Report:
             stream.read()
             for problem in stream.problems:
                 self.failures.append(f"{stream.label}: {problem}")
-            if stream.status != 0:
+            if stream.status != 0 and stream.ran_again is None:
                 self.failures.append(f"{stream.label}: swift test exited {stream.status}")
             for issue in stream.loose_issues:
                 self.failures.append(f"{stream.label}: an issue outside any test: {issue}")
@@ -513,10 +532,28 @@ class Report:
             if reported is not None and reported > failed_in_stream:
                 self.failures.append(
                     f"{stream.label}: the xUnit report names {reported} failed tests, the event stream {failed_in_stream}")
+        self.judge_reruns()
+
+    def judge_reruns(self) -> None:
+        """Every unfinished test of a starved call that ran again has a record in its rerun's stream, so none goes
+        unjudged."""
+        by_label = {stream.label: stream for stream in self.streams}
+        for stream in self.streams:
+            rerun = stream.ran_again
+            if rerun is None:
+                continue
+            judged = {record.identity for record in by_label[rerun].tests.values()} if rerun in by_label else set()
+            for record in sorted(stream.tests.values(), key=lambda item: item.identity):
+                if record.outcome() == "unfinished" and record.identity not in judged:
+                    self.failures.append(
+                        f"UNJUDGED {record.identity} ({stream.label}): starved, and its rerun {rerun} has no record of it")
 
     def judge_test(self, stream: Stream, record: TestRecord) -> int:
         """Judges one test of one stream; returns 1 when it failed."""
         outcome = record.outcome()
+        if outcome == "unfinished" and stream.ran_again is not None:
+            # Starved, not failed: the rerun judges it.
+            outcome = f"ran again in {stream.ran_again}"
         test_class = self.classes.class_of(record.identity)
         entry = {
             "id": record.identity, "fullID": record.test_id, "suite": stream.label, "file": record.file,
@@ -615,6 +652,16 @@ class Report:
     def markdown(self) -> str:
         """build/test-report.md."""
         lines = [f"# Test report ({self.mode})", ""]
+        for stream in self.streams:
+            starved = (stream.hang or {}).get("starved")
+            if starved is not None:
+                rerun = starved.get("rerun")
+                lines.append(
+                    f"STARVED, NOT A TEST FAILURE: {stream.label} stopped while the Mac had no processor to give it "
+                    f"({starved.get('verdict') or 'no verdict line'}); "
+                    + (f"its unfinished tests ran again once, as {rerun}, which judges them." if rerun
+                       else "it was the one rerun, so its unfinished tests are not judged and the run fails."))
+                lines.append("")
         lines.append("Result: **FAILED**" if self.failures else "Result: passed")
         lines.append("")
         if self.mode == "run":
@@ -646,7 +693,7 @@ class Report:
                 for wait in test.get("pendingWaits", []):
                     lines.append(f"  - awaits {wait}")
             lines.append("")
-        stopped = [stream for stream in self.streams if stream.hang is not None]
+        stopped = [stream for stream in self.streams if stream.hang is not None and stream.hang.get("starved") is None]
         if stopped:
             lines += ["## Hangs: calls the no-progress watchdog stopped", ""]
             for stream in stopped:

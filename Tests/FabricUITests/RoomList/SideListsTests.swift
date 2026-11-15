@@ -66,10 +66,11 @@ struct SideListsTests {
         await store.release()
     }
 
-    /// Space tiles are Slack's workspace switcher tiles (shell/020): 32 pt at radius 8, each centred in its 52 pt pitch
-    /// (tops 10 pt and 62 pt into the region), a space without a photo showing Slack's workspace initials ("Fabric
-    /// Design" reads "FD") on the hue its room ID picks, and a space with a photo asking the avatar source for it at
-    /// twice the tile's side and showing it once it is decoded; the chosen tile's 2 pt ring lies 2 pt outside it.
+    /// Space tiles in the rail under the tabs (the owner's word of 2026-11-13): 32 pt at radius 8, each centred in its
+    /// 44 pt pitch (tops 6 pt and 50 pt into the region), a space without a photo showing Slack's workspace initials
+    /// ("Fabric Design" reads "FD") on the hue its room ID picks, and a space with a photo asking the avatar source for it
+    /// at twice the tile's side and showing it once it is decoded; the chosen tile sits on the chosen tab's 36 pt plate,
+    /// 2 pt outside it.
     @Test func spaceTilesAreSlacksWorkspaceTilesWithTheirPhotos() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -100,8 +101,8 @@ struct SideListsTests {
         designTile.layoutSubtreeIfNeeded()
 
         // Assert
-        #expect(rail.tiles.map(\.frame.size) == [CGSize(width: 36, height: 36), CGSize(width: 36, height: 36)])
-        #expect(rail.tiles.map(\.frame.minY) == [8, 60])
+        #expect(rail.tiles.map(\.frame.size) == [CGSize(width: 32, height: 32), CGSize(width: 32, height: 32)])
+        #expect(rail.tiles.map(\.frame.minY) == [6, 50])
         #expect(rail.tiles.allSatisfy { $0.layer?.cornerRadius == 8 })
         #expect(designTile.spaceFace == .initials(.initials("FD")))
         var tileFill: CGColor?
@@ -113,7 +114,7 @@ struct SideListsTests {
         #expect(photoTile.faceFill == nil && photoTile.drawnInitials == nil)
         #expect(beforePhoto == .initials(.initials("R")))
         #expect(avatars.asked.count == 1 && photoTile.spaceFace == .photo)
-        #expect(designTile.ringBounds == designTile.bounds.insetBy(dx: -4, dy: -4) && photoTile.ringBounds == nil)
+        #expect(designTile.plateBounds == designTile.bounds.insetBy(dx: -2, dy: -2) && photoTile.plateBounds == nil)
         window.close()
         await store.release()
     }
@@ -167,10 +168,10 @@ struct SideListsTests {
         await store.release()
     }
 
-    /// The space region fills the space column in whole pitches only, so no tile is ever cut at rest: from the column's
-    /// top, its first tile 8 pt down, level with the account tile, to at most 12 pt above the column's foot; a scroll
-    /// that ends mid-tile settles on the nearest whole pitch, or on the end of the document when that is nearer; the
-    /// fades reach the half gap between tiles, so at rest they lie over no tile.
+    /// The space region holds whole pitches only, so no tile is ever cut at rest: from the region's top under the
+    /// hairline, its first tile half a gap (6 pt) down, to at most its foot; a scroll that ends mid-tile settles on the
+    /// nearest whole pitch, or on the end of the document when that is nearer; the fades reach the half gap between
+    /// tiles, so at rest they lie over no tile.
     @Test func spaceRegionHoldsWholeTilesAndSettlesOnThem() {
         // Arrange
         let columnHeight: CGFloat = 860
@@ -181,11 +182,11 @@ struct SideListsTests {
 
         // Assert
         #expect(region.lowerBound == 0)
-        #expect((region.upperBound - region.lowerBound).truncatingRemainder(dividingBy: 52) == 0)
-        #expect(region.upperBound <= columnHeight - 12 && region.upperBound + 52 > columnHeight - 12)
-        #expect(region.lowerBound + RailSpaceLayout.tileTop(at: 0) == FabricMetric[.railAccountTop])
-        #expect(settled == [0, 52, 52, 52, 480])
-        #expect(RailSpaceLayout.fadeReach == 8)
+        #expect((region.upperBound - region.lowerBound).truncatingRemainder(dividingBy: 44) == 0)
+        #expect(region.upperBound <= columnHeight && region.upperBound + 44 > columnHeight)
+        #expect(region.lowerBound + RailSpaceLayout.tileTop(at: 0) == FabricMetric[.railSpaceTop])
+        #expect(settled == [0, 44, 44, 88, 480])
+        #expect(RailSpaceLayout.fadeReach == 6)
     }
 
     /// Slack's workspace initials name a space tile: the first letter or digit of the name's first two words, uppercased;
@@ -205,6 +206,126 @@ struct SideListsTests {
             .initials("FD"), .initials("R"), .initials("S4"), .emoji("🚀"), .initials("BF"), .initials("X"), .initials("S10"), .initials("S11"),
             .initials("S12"),
         ])
+    }
+
+    /// The rail's Mentions count (DESIGN.md 3.5.3) never holds up the first frame: the region's first frame shows the
+    /// spaces while the count is still unknown, its query not yet started; at the frames after it the count arrives,
+    /// counting the rooms with a mention and leaving out the one whose alerts are hidden.
+    @Test func mentionsCountArrivesAfterTheFirstFrameWithoutHoldingItUp() async throws {
+        // Arrange
+        let store = try await ListsStore.make()
+        let id = { (name: String) in try RoomId("!\(name):example.org") }
+        let space = try id("space"), m1 = try id("m1"), m2 = try id("m2"), q1 = try id("q1"), plain = try id("plain")
+        let alice = [ListsStore.alice]
+        try await store.joinAll(
+            [m1, m2, q1, plain].map { ListsRoom(room: $0, name: $0.rawValue, members: alice) } + [
+                ListsRoom(room: space, name: "Space", kind: .space, children: [m1])
+            ])
+        try await store.syncGlobalAccountData(
+            type: "m.push_rules", content: #"{"global":{"room":[{"rule_id":"!q1:example.org","default":false,"enabled":true,"actions":[]}]}}"#)
+        let mention = #"{"msgtype":"m.text","body":"look","m.mentions":{"user_ids":["@me:example.org"]}}"#
+        try await store.sync([
+            ListsMessage("$m1", in: m1, from: ListsStore.alice, type: "m.room.message", content: mention, at: 1_700_000_100_000),
+            ListsMessage("$m2", in: m2, from: ListsStore.alice, type: "m.room.message", content: mention, at: 1_700_000_100_000),
+            ListsMessage("$q1", in: q1, from: ListsStore.alice, type: "m.room.message", content: mention, at: 1_700_000_100_000),
+            ListsMessage("$p1", in: plain, body: "plain"),
+        ])
+        let frames = HandFrameSource()
+        let scheduler = FrameScheduler(source: frames)
+        let rail = SpacesRailViewController(
+            scheduler: scheduler, reader: store.readers, feed: store.feed, locale: Locale(identifier: "en_US_POSIX"), account: ListsStore.me, choose: { _ in })
+        var heard: [Int?] = []
+        rail.mentionedRoomsChanged = { heard.append($0) }
+        let window = Self.window(for: rail)
+
+        // Act
+        await frames.run { rail.displayed.count == 1 }
+        let atFirstFrame = (spaces: rail.displayed.map(\.id), count: rail.mentionedRooms, heard: heard)
+        await frames.run { rail.mentionedRooms != nil && scheduler.state == .paused }
+        let afterwards = rail.mentionedRooms
+        window.close()
+        await store.release()
+
+        // Assert
+        #expect(atFirstFrame.spaces == [space])
+        #expect(atFirstFrame.count == nil && atFirstFrame.heard.isEmpty)
+        #expect(afterwards == 2)
+        #expect(heard == [2])
+    }
+
+    /// The foot of the rail's space region (the lead's decision of 2026-11-13): while more spaces follow than fit, the
+    /// region runs down to just above the + circle and the next tile shows cut at that edge, under the bottom fade, so
+    /// the column reads as scrolling; a click just above +, on the hidden part of the cut tile, opens no space; scrolled
+    /// to the end, the last tile is whole and clear of +. While every space fits, no tile is cut and no fade shows.
+    @Test func spaceRegionShowsTheNextTileCutAboveThePlusWhileMoreFollow() async throws {
+        // Arrange
+        let (many, manyStore) = try await Self.railWithSpaces(14)
+        let (few, fewStore) = try await Self.railWithSpaces(3)
+
+        // Act
+        let rail = many.rail
+        let region = many.spaces.scrollingView
+        let top = rail.spaceRegion.frame.minY + region.frame.minY
+        let bottom = rail.spaceRegion.frame.minY + region.frame.maxY
+        let plusTop = rail.createTile.frame.minY
+        let frames = many.spaces.tiles.map { $0.convert($0.bounds, to: rail) }
+        let cut = frames.filter { $0.minY < bottom && $0.maxY > bottom }
+        let fadeShown = !rail.bottomFade.isHidden
+        let pressed = [CGPoint(x: 36, y: bottom + 2), CGPoint(x: 36, y: plusTop - 2)].map { point -> NSView? in
+            rail.hitTest(rail.convert(point, to: many.window.contentView))
+        }
+        let spaceUnder = pressed.contains { view in
+            guard let tile = view as? RailTileButton, case .space = tile.kind else {
+                return false
+            }
+            return true
+        }
+        let clip = region.contentView
+        let maximum = (region.documentView?.frame.height ?? 0) - clip.bounds.height
+        clip.scroll(to: NSPoint(x: 0, y: maximum))
+        region.reflectScrolledClipView(clip)
+        many.spaces.settle()
+        let last = many.spaces.tiles.last.map { $0.convert($0.bounds, to: rail) } ?? .zero
+        let fewFrames = few.spaces.tiles.map { $0.convert($0.bounds, to: few.rail) }
+        let fewBottom = few.rail.spaceRegion.frame.minY + few.spaces.scrollingView.frame.maxY
+        let fewFades = (few.rail.topFade.isHidden, few.rail.bottomFade.isHidden)
+        many.window.close()
+        few.window.close()
+        await manyStore.release()
+        await fewStore.release()
+
+        // Assert
+        #expect(bottom == plusTop - FabricMetric[.railSpaceFade], "region \(top)...\(bottom), + at \(plusTop)")
+        #expect(cut.count == 1, "\(frames)")
+        #expect(fadeShown)
+        #expect(!spaceUnder, "\(pressed.map { $0.map { "\(type(of: $0))" } ?? "none" })")
+        #expect(last.minY >= top && last.maxY <= bottom && last.maxY < plusTop, "\(last) in \(top)...\(bottom), + at \(plusTop)")
+        #expect(fewFrames.count == 3 && fewFrames.allSatisfy { $0.maxY <= fewBottom })
+        #expect(fewFades == (true, true))
+    }
+
+    /// A rail of the window's height (860 pt) hosting `count` top-level spaces of a store, laid out after their frame.
+    static func railWithSpaces(_ count: Int) async throws -> ((rail: RailView, spaces: SpacesRailViewController, window: NSWindow), ListsStore) {
+        let store = try await ListsStore.make()
+        let spaces = try (0..<count).map { try RoomId("!space\($0):example.org") }
+        try await store.joinAll(spaces.enumerated().map { ListsRoom(room: $1, name: "Space \($0)", kind: .space) })
+        let frames = HandFrameSource()
+        let scheduler = FrameScheduler(source: frames)
+        let controller = SpacesRailViewController(scheduler: scheduler, reader: store.readers, feed: store.feed, locale: Locale(identifier: "en_US_POSIX"), choose: { _ in })
+        _ = NSApplication.shared
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 72, height: 860), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let rail = RailView()
+        rail.frame = CGRect(x: 0, y: 0, width: 72, height: 860)
+        window.contentView?.addSubview(rail)
+        rail.hasSpaces = true
+        rail.showSpaces(controller)
+        await frames.run { controller.displayed.count == count && scheduler.state == .paused }
+        rail.needsLayout = true
+        rail.layoutSubtreeIfNeeded()
+        rail.spaceRegion.layoutSubtreeIfNeeded()
+        controller.view.layoutSubtreeIfNeeded()
+        return ((rail, controller, window), store)
     }
 
     /// A space tile marks its rooms as Slack's workspace switcher marks a workspace (DESIGN.md 3.5.3, shell/020): the
@@ -256,8 +377,8 @@ struct SideListsTests {
         // Assert
         #expect(marks == [.mentions(2), .dot, SpaceTileMark.none, SpaceTileMark.none])
         #expect(count == 2)
-        #expect(dot.map { ($0.width, $0.midX) } .map { $0 == (7, 36 + 1.25) } == true)
-        #expect(dot.map { abs(abs($0.midY - (tileOf(dots)?.isFlipped == true ? 0 : 36)) - 1.75) < 0.01 } == true)
+        #expect(dot.map { ($0.width, $0.midX) } .map { $0 == (7, 32 + 1.25) } == true)
+        #expect(dot.map { abs(abs($0.midY - (tileOf(dots)?.isFlipped == true ? 0 : 32)) - 1.75) < 0.01 } == true)
         #expect(bare.0 == nil && bare.1 == nil)
         #expect(!rebuilt && tileOf(quiet)?.markDotFrame != nil)
         window.close()
@@ -295,7 +416,7 @@ struct SideListsTests {
         runs.start()
         let entries = try await readers.read { snapshot throws(StoreFailure) in try definition.read(parameters, in: snapshot) }.value
         let counted = runs.stop()
-        let marks = spaces.map { space in entries.spaces.first { $0.space == space }?.mark }
+        let marks = spaces.map { space in entries.first { $0.space == space }?.mark }
         let unreadRuns = counted.filter { $0.key.contains("CROSS JOIN space_closure AS c") }.map(\.value.runs)
         let ruleRuns = counted.filter { $0.key.contains("FROM account_data") }.map(\.value.runs)
         let spaceRuns = counted.filter { $0.key.contains("WHERE s.kind = 2") }.map(\.value.runs)
@@ -320,12 +441,12 @@ struct SideListsTests {
         let frames = HandFrameSource()
         let scheduler = FrameScheduler(source: frames)
         let rail = SpacesRailViewController(scheduler: scheduler, reader: store.readers, feed: store.feed, locale: Locale(identifier: "en_US_POSIX"), choose: { _ in })
-        let window = Self.window(for: rail, size: NSSize(width: 72, height: 208))
+        let window = Self.window(for: rail, size: NSSize(width: 72, height: 176))
         await frames.run { rail.displayed.count == 10 && scheduler.state == .paused }
         window.layoutIfNeeded()
         let region = rail.scrollingView
         let clip = region.contentView
-        let whole = { (offset: CGFloat) in offset.truncatingRemainder(dividingBy: 52) == 0 }
+        let whole = { (offset: CGFloat) in offset.truncatingRemainder(dividingBy: 44) == 0 }
         let shown = { (index: Int) -> Bool in
             let tile = rail.tiles[index]
             return clip.bounds.contains(clip.convert(tile.frame, from: clip.documentView))
@@ -351,10 +472,10 @@ struct SideListsTests {
 
         // Assert
         #expect(duringLive == 70)
-        #expect(afterLive == 52)
-        #expect(afterWheel == 104)
+        #expect(afterLive == 88)
+        #expect(afterWheel == 132)
         #expect(whole(afterFocus) && focused)
-        #expect(whole(afterChoosing) && chosen && afterChoosing == 6 * 52)
+        #expect(whole(afterChoosing) && chosen && afterChoosing == 6 * 44)
         window.close()
         await store.release()
     }

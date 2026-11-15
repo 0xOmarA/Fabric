@@ -356,6 +356,11 @@ struct OwnerParts: Sendable {
                 Self.supervised(supervisor) {
                     BackupDecisionLoop(writer: writer, readers: readers, feed: feed, own: own, context: { Self.plainContext(time) })
                 })
+            loops.append(
+                Self.supervised(supervisor) {
+                    BackupFetchRetriesLoop(
+                        retries: BackupFetchRetries(creator: IntentCreator(kinds: kinds), writer: writer, readers: readers, feed: feed, time: time))
+                })
         case .guest:
             break
         }

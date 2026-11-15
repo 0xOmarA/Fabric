@@ -75,13 +75,13 @@ package final class GalleryViewController: NSViewController {
     override package func loadView() {
         let root = NSView(frame: NSRect(x: 0, y: 0, width: 720, height: 520))
         root.setAccessibilityLabel(MediaStrings.galleryTitle)
-        filterBar.segmentCount = GalleryFilter.allCases.count
-        for (index, filter) in GalleryFilter.allCases.enumerated() {
+        filterBar.segmentCount = GalleryFilter.windowFilters.count
+        for (index, filter) in GalleryFilter.windowFilters.enumerated() {
             filterBar.setLabel(filter.label, forSegment: index)
         }
         filterBar.segmentStyle = .texturedRounded
         filterBar.trackingMode = .selectOne
-        filterBar.selectedSegment = GalleryFilter.allCases.firstIndex(of: model.filter) ?? 0
+        filterBar.selectedSegment = GalleryFilter.windowFilters.firstIndex(of: model.filter) ?? 0
         filterBar.target = self
         filterBar.action = #selector(filterChanged)
         filterBar.setVoiceOverLabel(MediaStrings.galleryTitle)
@@ -143,7 +143,7 @@ package final class GalleryViewController: NSViewController {
 
     /// Asks the model to list another set of kinds.
     @objc private func filterChanged() {
-        let filters = GalleryFilter.allCases
+        let filters = GalleryFilter.windowFilters
         guard filters.indices.contains(filterBar.selectedSegment) else {
             return
         }
