@@ -306,6 +306,31 @@ def transcript_shown_of_or_none(app: kit.App, room: str, texts: List[str], ancho
         return list(texts)
 
 
+# MARK: Settings
+
+
+def settings_row(app: kit.App, name: str) -> Optional[str]:
+    """The path, in one fresh read, of the Settings sections' row whose element reads `name` at its start (an account
+    row reads its user ID, a pane row its pane's name); None while the list or the row is not drawn. Rows are found by
+    what they read, never by their place, which changes whenever the list or the window gains a view."""
+    tree = app.tree()
+    listing = next((n for n in tree if n["role"] == "AXList" and n.get("description") == "Settings sections"), None)
+    if listing is None:
+        return None
+    for row in (n for n in tree if n["role"] == "AXRow" and n["path"].rsplit("/", 1)[0] == listing["path"]):
+        inside = [n for n in tree if n["path"].startswith(row["path"] + "/")]
+        if any(any((n.get(k) or "").startswith(name) or (name.startswith("@") and name in (n.get(k) or ""))
+                   for k in ("title", "description", "value")) for n in [row] + inside):
+            return row["path"]
+    return None
+
+
+def select_settings_row(t: kit.Row, app: kit.App, name: str, timeout: float = 20) -> None:
+    """Selects the Settings sections' row that reads `name` (`settings_row`)."""
+    path = t.wait(f"the Settings row that reads “{name}”", lambda: settings_row(app, name), timeout)
+    app.select(f"path={path}")
+
+
 # MARK: Absence
 
 

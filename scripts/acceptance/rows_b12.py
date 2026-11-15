@@ -265,15 +265,13 @@ class Scene:
 
 
 def privacy_settings(t: Row, app: App) -> None:
-    """Fabric › Settings… › Privacy & Security, its Blocked people card shown. The pane list's rows carry no label
-    through Accessibility (a defect of its own, see the defect file), so the pane is chosen by its place in the list's
-    fixed order (the account, Add Account…, the hairline, then Notifications … Privacy & Security, the fifth pane) and
-    known by the card it shows."""
+    """Fabric › Settings… › Privacy & Security, its Blocked people card shown. The pane's row is found by the name it
+    reads, never by its place in the list, which changes whenever the list gains a row."""
     if steps.shows_anywhere(app, "Blocked people"):
         return
     app.menu("Fabric/Settings…")
-    panes = app.wait_for("the Settings window's pane list", 30, role="AXList", label="Settings sections")
-    app.select(f"path={panes['path']}/7/0")
+    app.wait_for("the Settings window's pane list", 30, role="AXList", label="Settings sections")
+    steps.select_settings_row(t, app, "Privacy & security")
     steps.wait_shows_anywhere(t, app, "Blocked people", timeout=20)
 
 

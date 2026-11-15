@@ -315,8 +315,8 @@ def open_account_settings(t: Row, app: kit.App) -> None:
     app.menu(f"{name}/Settings…")
     try:
         sections = app.wait_for("the Settings window's list of sections", 20, role="AXList", label="Settings sections")
-        # The list's rows expose no label (see the defect file), so the account, its first row, is chosen by place.
-        app.select(f"path={sections['path']}/0")
+        # The account's row, found by what it reads (its Matrix ID, the only row with an @), never by its place.
+        steps.select_settings_row(t, app, "@")
         tab = app.wait_for("the account's Account information tab", 20, label="Account information")
         if tab["role"] in ("AXRadioButton", "AXButton", "AXTab"):
             app.press(f"path={tab['path']}")

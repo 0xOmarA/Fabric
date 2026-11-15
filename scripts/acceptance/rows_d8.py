@@ -548,14 +548,23 @@ def main_composer(app: kit.App) -> Optional[Dict[str, Any]]:
                  and not (card and n["path"].startswith(card["path"] + "/"))), None)
 
 
+def nth_of(app: kit.App, match: Callable[[Dict[str, Any]], bool], chosen: Dict[str, Any]) -> int:
+    """`chosen`'s place, from 1, among the elements `match` picks in tree order, for a query's `nth`: the driver then
+    finds it by role and name at the moment it acts, never by a path read earlier that a newly drawn view shifts (D8's
+    “before the first sync”, 2026-11-16: the composer's path from one read named nothing at the next)."""
+    found = [n for n in app.tree() if match(n)]
+    return next((i for i, n in enumerate(found, 1) if n["path"] == chosen["path"]), 1)
+
+
 def send(app: kit.App, text: str) -> None:
     composer = app.row.wait("the conversation's composer", lambda: main_composer(app), 30)
-    app.set(f"path={composer['path']}", text)
+    is_composer = lambda n: n["role"] == "AXTextArea" and n.get("identifier") == "composer"  # noqa: E731
+    app.set(f"role=AXTextArea;id=composer;nth={nth_of(app, is_composer, composer)}", text)
     card = thread_card(app)
+    is_send = lambda n: n["role"] == "AXButton" and "Send" in (n.get("title"), n.get("description"))  # noqa: E731
     button = app.row.wait("the composer's Send button", lambda: next(
-        (n for n in app.tree() if n["role"] == "AXButton" and (n.get("title") == "Send" or n.get("description") == "Send")
-         and not (card and n["path"].startswith(card["path"] + "/"))), None), 15)
-    app.press(f"path={button['path']}")
+        (n for n in app.tree() if is_send(n) and not (card and n["path"].startswith(card["path"] + "/"))), None), 15)
+    app.press(f"role=AXButton;exact=Send;nth={nth_of(app, is_send, button)}")
 
 
 def custom_action(node: Dict[str, Any], name: str) -> Optional[str]:
@@ -1067,7 +1076,7 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
             words = [n.get("value") or n.get("title") for n in app.tree() if n["path"].startswith(sheet["path"] + "/")
                      and (n.get("value") or n.get("title"))]
             t.note(f"before Quit a sheet showed “{' '.join(words)}”; pressed its OK")
-            app.ax("press", f"path={sheet['path']}/1", check=False)
+            app.ax("press", f"role=AXButton;exact=OK;within={sheet['path']}", check=False)
         app.quit()
         proxy.hold_sync()
         words = f"before the first sync {tag()}"

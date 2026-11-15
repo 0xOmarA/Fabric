@@ -558,15 +558,15 @@ PHOTO = "role=AXButton;exact=Profile photo"
 
 
 def open_account_information(t: Row, app: kit.App, user: matrix.User) -> None:
-    """Settings…, then the account's row, then its Account information tab, which shows the Name field. The
-    sidebar's rows carry no label through Accessibility (a defect, recorded), so the account's row is chosen by its
-    place: the list holds the account rows first."""
+    """Settings…, then the account's row (found by the user ID it reads, never by its place), then its Account
+    information tab, which shows the Name field."""
     act(app, "menu", "Fabric/Settings…")
     listing = app.wait_for("the Settings window's list of sections", 20, role="AXList", label="Settings sections")
     rows = [n for n in app.tree() if n["path"].startswith(listing["path"] + "/") and n["role"] == "AXRow"]
     t.note(f"the Settings sidebar lists {len(rows)} rows, of which "
            f"{sum(1 for n in rows if n.get('title') or n.get('description'))} carry a label")
-    act(app, "select", f"path={listing['path']}/0")
+    row = t.wait(f"the Settings row of {user.user_id}", lambda: steps.settings_row(app, user.user_id), 20)
+    act(app, "select", f"path={row}")
     app.wait_for(f"the account pane of {user.user_id}", 20, role="AXStaticText", label=user.user_id)
     act(app, "press", "role=AXButton;exact=Account information")
     app.wait_for("Account information's Name field", 20, role="AXTextField", exact="Name")
