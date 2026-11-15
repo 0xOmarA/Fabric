@@ -831,6 +831,12 @@ private final class FormRadioMark: NSButton {
         nil
     }
 
+    /// A first click from another app only brings the window forward, as the Settings window's marks do; the radio lives
+    /// in sheets, which show only on an active window.
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        false
+    }
+
     /// The ring's bounds: the mark's.
     override var focusRingMaskBounds: NSRect {
         bounds
