@@ -27,8 +27,11 @@ struct RefreshOrderIntegrationTests {
 
     /// tuwunel rotates the pair and its answer is held at the listener for 45 s of the coordinator's clock, past the 30 s
     /// a request waits for its first byte: Fabric waits for it (a token answer waits 120 s) instead of giving it up and
-    /// resending the spent refresh token, which tuwunel would take for a stolen one and remove the device for. One token
-    /// request reaches tuwunel, the pair it answered is committed, and the device still answers `whoami`.
+    /// resending the spent refresh token, which tuwunel's own code takes for a stolen one outside its reuse grace and
+    /// removes the device for. One token request reaches tuwunel, the pair it answered is committed, and the device still
+    /// answers `whoami`. The count of token requests is the oracle: with a 30 s wait the spent token went out a second time
+    /// once the first exchange ended (2026-11-15), and the tuwunel of this harness answered that reuse 200 instead of
+    /// removing the device, so the device alone would not show it.
     @Test func aSlowRefreshAnswerIsWaitedForAndItsRefreshTokenNeverSentTwice() async throws {
         try await SessionFixture.with(tokens: Self.noGrace) { fixture in
             // Arrange
