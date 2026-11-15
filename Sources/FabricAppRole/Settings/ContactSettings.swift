@@ -43,6 +43,13 @@ package final class ContactSettings {
     let parts: ContactParts
     /// The account's addresses as last read.
     package private(set) var contacts = ContactList.notLoaded
+    /// The order of the reads of the list: Settings opening and each change read it, and a read that lands after a later
+    /// one landed is dropped, so an address just added or removed never comes back as it was. A read that lands first is
+    /// shown, so a caller that awaited a refresh reads its answer.
+    private var contactsReads = ReadOrder()
+    /// Runs once the list was read and before it lands (`reload`); nothing in the app. Tests hold a read here, as a slow
+    /// server would, and let a later read land first.
+    package var contactsRead: @MainActor () async -> Void = {}
     /// Whether the user may add and remove addresses, as last read.
     package private(set) var changes = AccountActionOffer.unknown
     /// Whether "Let people find me" is offered, as last read.
@@ -235,18 +242,25 @@ package final class ContactSettings {
         }
     }
 
-    /// Reads the list again.
+    /// Reads the list again. Reads may land in any order: one that lands after a later one landed is dropped.
     private func reload() async {
+        let reading = contactsReads.begin()
         guard case .member = parts.access() else {
             contacts = .notLoaded
             changed()
             return
         }
+        let read: ContactList
         do throws(NetworkFailure) {
-            contacts = .loaded(try await parts.reads.contacts(trace: TraceID.random()))
+            read = .loaded(try await parts.reads.contacts(trace: TraceID.random()))
         } catch {
-            contacts = .failed(ContactRefusal(error))
+            read = .failed(ContactRefusal(error))
         }
+        await contactsRead()
+        guard contactsReads.admits(reading) else {
+            return
+        }
+        contacts = read
         changed()
     }
 
