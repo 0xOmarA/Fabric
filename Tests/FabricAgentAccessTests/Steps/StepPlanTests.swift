@@ -46,8 +46,8 @@ struct StepPlanTests {
         try #require(StepSealer.open(row, keys: try await FixedKeys().keys(for: row.account)))
     }
 
-    /// A step plan answers the operation waiting for the user in Fabric, stores one pending step and an index row, and
-    /// submits nothing.
+    /// A step plan answers the operation waiting for the user in Fabric, saying truthfully that it waits for approval and
+    /// when it lapses with nothing done, stores one pending step and an index row, and submits nothing.
     @Test func stepPlanStoresItsStepAndSubmitsNothing() async throws {
         // Arrange
         let world = CommandWorld()
@@ -61,7 +61,6 @@ struct StepPlanTests {
         #expect(outcome.state == "waiting")
         #expect(outcome.value(at: "waiting") == "for_you_in_fabric")
         #expect(outcome.value(at: "needs_you_in_fabric") == true)
-        // The answer says, truthfully, that it waits for the user's approval, and when it lapses with nothing done.
         #expect(outcome.value(at: "approval", "state") == "waiting_for_approval")
         #expect(outcome.value(at: "approval", "expires_at") == rows.first.map { .number(JSONNumber($0.expiresAt.milliseconds)) })
         #expect(rows.map(\.state) == [.pending])

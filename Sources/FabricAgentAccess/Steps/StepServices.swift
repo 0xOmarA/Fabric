@@ -61,7 +61,7 @@ package protocol StepStore: Sendable {
     func moveStep(_ id: StepID, from: Set<StepState>, to state: StepState) async throws(StoreFailure) -> Bool
 }
 
-/// `agent.sqlite`'s `access_step` rows are the production step store.
+/// A store with no displays (a test's) inserts the row alone.
 extension StepStore {
     /// A store with no displays inserts the row alone.
     package func insertStep(_ row: AccessStepRow, display: SealedBlob?) async throws(StoreFailure) -> AccessStepRow {
@@ -69,6 +69,7 @@ extension StepStore {
     }
 }
 
+/// `agent.sqlite`'s `access_step` rows are the production step store.
 extension AgentStatusStore: StepStore {
     /// Inserts the row.
     package func insertStep(_ row: AccessStepRow) async throws(StoreFailure) -> AccessStepRow {

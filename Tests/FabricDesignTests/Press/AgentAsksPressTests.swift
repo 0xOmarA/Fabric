@@ -46,7 +46,7 @@ struct AgentAsksPressTests {
                 id: Int64(index), at: nil, app: "Claude Code", account: "@ava:example.org", action: "Read Messages", conversation: "Room \(index)",
                 result: "Done")
         }
-        var facts = AgentsFacts(access: .known(true), apps: .listed([]), helperPath: "/tmp/fabric-mcp")
+        var facts = AgentsFacts(access: .known(true), apps: .listed([]), helperPath: DesignScene.agentHelperPath)
         facts.activity = AgentActivityFacts(filter: nil, apps: [], rows: .listed(entries, more: false))
         let window = Self.window(AgentActivitySheet(model: AgentsPaneModel(facts: facts) { _ in }))
 

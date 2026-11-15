@@ -271,7 +271,8 @@ struct AccessRecordingTests {
 
     /// AA-T10's activity leg: a refusal at each step records exactly one row (an unapproved client's counted, account-
     /// less, through the refusal counts; a scope refusal listed), a successful read is counted, and a submitted command
-    /// is listed with its account and operation.
+    /// is listed with its account and operation, in progress: it answered `queued` (no wait), and a row never says Done
+    /// before the operation is.
     @Test func everyCallRecordsOneActivityRow() async throws {
         // Arrange
         let world = CommandWorld()
@@ -291,7 +292,6 @@ struct AccessRecordingTests {
         #expect(world.calls.refusals.flatMap { $0.map(\.code) } == ["client_not_approved"])
         #expect(rows.map(\.tool) == ["probe_converse", "no_arguments", "probe_converse"])
         #expect(rows.map(\.counting) == [.listed, .counted, .listed])
-        // The submitted command answered `queued` (no wait), so its row says it is in progress, never Done before it is.
         #expect(rows.map(\.outcome) == [.refused(code: "scope_insufficient"), .counted, .inProgress])
         #expect(rows[2].facts.account == AccessWorld.aliceKey)
         #expect(rows[2].facts.operation == submitted)
