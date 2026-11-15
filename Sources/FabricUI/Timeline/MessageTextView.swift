@@ -769,20 +769,19 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
             let made = prepared.interactiveRegions.compactMap { region -> (InteractiveRegion, TextRegionElement)? in
                 switch region.target {
                 case .link, .mention:
-                    return (region, TextRegionElement(label: prepared.text(in: region.range), target: region.target, view: self))
+                    let rect = region.rects.reduce(NSRect.null) { $0.union($1.cgRect) }
+                    return (region, TextRegionElement(label: prepared.text(in: region.range), target: region.target, rect: rect, view: self))
                 case .spoiler, .disclosure:
                     return nil
                 }
             }
             regions = (prepared, made)
         }
-        let elements = regions?.elements ?? []
-        for (region, element) in elements {
-            let bounds = region.rects.reduce(NSRect.null) { $0.union($1.cgRect) }
+        let elements = regions?.elements.map(\.1) ?? []
+        for element in elements {
             element.setAccessibilityParent(parent)
-            element.setAccessibilityFrameInParentSpace(convert(bounds, to: parent))
         }
-        return elements.map(\.1)
+        return elements
     }
 
     /// Writes the plain text and RTF of `range` to `pasteboard`.
@@ -819,17 +818,31 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
 package nonisolated final class TextRegionElement: NSAccessibilityElement {
     /// The target pressed.
     package let target: RegionTarget
+    /// Where the text draws it, in the view's own coordinates.
+    package let rect: NSRect
     /// The view that activates it.
     private weak var view: MessageTextView?
 
-    /// An element for `target` showing `label`; `regionElements` gives it its parent and frame.
-    init(label: String, target: RegionTarget, view: MessageTextView) {
+    /// An element for `target` showing `label`, drawn at `rect` of `view`; `regionElements` gives it its parent.
+    init(label: String, target: RegionTarget, rect: NSRect, view: MessageTextView) {
         self.target = target
+        self.rect = rect
         self.view = view
         super.init()
         setAccessibilityElement(true)
         setAccessibilityRole(.link)
         setAccessibilityLabel(label)
+    }
+
+    /// The link's frame on the screen, where the text draws it now (`ViewDrawnFrame`). A frame handed over in the
+    /// parent's space when the parent's children were read stayed where the message was then, and was read from the
+    /// flipped parent's bottom: a click at its middle after later messages pushed the message up met something else.
+    override package func accessibilityFrame() -> NSRect {
+        let view = view
+        let rect = rect
+        return MainActor.assumeIsolated {
+            ViewDrawnFrame.onScreen(rect, of: view)
+        }
     }
 
     /// Enabled: an element of the app's own (no view) answers false by default, which VoiceOver reads as "dimmed" and a

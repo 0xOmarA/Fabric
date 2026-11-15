@@ -107,7 +107,7 @@ struct MessageContextMenuTests {
         linked.linkPasteboard = pasteboard
         let middle = { (rect: NSRect?, view: NSView) -> NSPoint? in rect.map { view.convert(NSPoint(x: $0.midX, y: $0.midY), to: nil) } }
         let link = try #require(linked.textView.regionElements(parent: linked).first)
-        let linkFrame = linked.convert(link.accessibilityFrameInParentSpace(), to: nil)
+        let linkFrame = window.window.convertFromScreen(link.accessibilityFrame())
         let places: [(String, NSPoint?, TimelineRowView)] = [
             ("text", linked.textFrames.last.map { linked.convert(NSPoint(x: $0.minX + 6, y: $0.midY), to: nil) }, linked),
             ("empty area", linked.convert(NSPoint(x: linked.bounds.maxX - 24, y: linked.bounds.midY), to: nil), linked),

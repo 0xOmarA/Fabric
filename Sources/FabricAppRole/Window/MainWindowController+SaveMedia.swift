@@ -15,10 +15,15 @@ extension MainWindowController {
     /// Asks where to save `item` of `timeline`'s account, then fetches its original and writes it there; a fetch or a
     /// write that fails is said.
     func saveMedia(_ item: MediaItem, in timeline: TimelineKey) {
-        guard let session, session.surface.key == timeline.account else {
+        saveMedia(GalleryEntry(item), account: timeline.account)
+    }
+
+    /// Asks where to save `entry` of `account` (a message row's, or the Files tab's), then fetches its original and
+    /// writes it there; a fetch or a write that fails is said.
+    func saveMedia(_ entry: GalleryEntry, account: AccountKey) {
+        guard let session, session.surface.key == account else {
             return
         }
-        let entry = GalleryEntry(item)
         let opener = session.mediaOpener
         let ui = session.ui
         parts.chooser.chooseExportDestination(suggestedName: entry.saveName, on: window) { [weak self, weak ui] destination in

@@ -179,6 +179,8 @@ nonisolated package enum HoverContainerKind: Sendable, Equatable {
     case timeline
     /// The Files tab's grid of tiles and document rows.
     case filesGrid
+    /// A card of the details sheet or the profile panel: its pressable rows.
+    case detailsCard
     /// Browse Public Rooms' list of rooms.
     case directory
     /// The space browser's groups of rooms.

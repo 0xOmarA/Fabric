@@ -191,6 +191,12 @@ nonisolated package enum DetailsRow: Sendable, Hashable {
     case note(String)
     /// A 32 pt conversation row: its 20 pt avatar and name; a click does its command.
     case conversation(DetailsConversationRow)
+    /// A 32 pt row holding one link in `link` at the row's inset, underlined while hovered (C41): Show More at the end of
+    /// a list the server pages (3.13.11).
+    case link(title: String, command: DetailsCommand)
+    /// A 54 pt row holding one small outlined button (C67) at the row's inset: Try Again after the server did not answer
+    /// (3.13.11).
+    case button(title: String, command: DetailsCommand)
 
     /// Whether the row is a subtitle row (3.13.2): a disclosure with a subtitle.
     var subtitle: String? {

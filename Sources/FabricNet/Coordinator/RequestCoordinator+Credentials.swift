@@ -69,7 +69,7 @@ extension RequestCoordinator {
         case .identityToken:
             throw .localFault(.misroutedRequest)
         case .optionalToken:
-            switch await configuration.credentials.current(for: account) {
+            switch await configuration.credentials.usable(for: account) {
             case .token(let token, let generation, .member):
                 return GrantedAuthorization(header: .bearer(token), used: .token(generation))
             case .token(let token, let generation, .guest):
@@ -123,7 +123,7 @@ extension RequestCoordinator {
     {
         var changes = configuration.credentials.generationChanges(account).makeAsyncIterator()
         while true {
-            switch await configuration.credentials.current(for: account) {
+            switch await configuration.credentials.usable(for: account) {
             case .token(let token, let generation, .member):
                 return GrantedAuthorization(header: .bearer(token), used: .token(generation))
             case .token(let token, let generation, .guest):

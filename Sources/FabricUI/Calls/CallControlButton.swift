@@ -8,7 +8,7 @@ package import AppKit
 /// and whether a press works without rebuilding the button, which keeps keyboard focus on a mute button while its state
 /// changes. The button draws nothing of its own over glass: the circle (`CallControlCircle`) or the capsule
 /// (`CallGlassButton`) around it draws the glyph, the words and the glass.
-package class CallControlButton: NSButton {
+package class CallControlButton: CallPressableButton {
     /// The control the button stands for.
     package let control: CallControl
     /// What happens when the button is pressed.
@@ -53,5 +53,56 @@ package class CallControlButton: NSButton {
     /// Forwards a press.
     @objc private func pressed() {
         onPress(control)
+    }
+}
+
+/// A button of the call window that shows the pointing hand while a click on it acts (`PointerHand`, the lead's rule of
+/// 2026-11-13) and tells the shape around it when AppKit holds it pressed, which AppKit does through the cell's highlight
+/// while it tracks a click with the pointer inside the button, so the shape draws the pressed fill (DESIGN.md 3.25.4).
+/// It draws no hover look: Slack's huddle toolbar draws none (`huddles/024`, `huddles/029`).
+package class CallPressableButton: NSButton {
+    /// The pointing hand over the button while it is enabled.
+    package let pointerHand = PointerHand()
+    /// Hears each change of the pressed state.
+    var onPressedChange: () -> Void = {}
+
+    /// A button with the hand installed.
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        pointerHand.install(on: self)
+        (cell as? CallPressableCell)?.changed = { [weak self] in
+            self?.onPressedChange()
+        }
+    }
+
+    /// Buttons are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The cell that reports the highlight.
+    override package class var cellClass: AnyClass? {
+        get { CallPressableCell.self }
+        set {}
+    }
+
+    /// Whether AppKit holds the button pressed now.
+    package var isPressed: Bool {
+        cell?.isHighlighted == true
+    }
+}
+
+/// The cell of a `CallPressableButton`: tells the button when its highlight changes.
+final class CallPressableCell: NSButtonCell {
+    /// Hears each change of the highlight.
+    var changed: (() -> Void)?
+
+    /// The highlight AppKit sets while it tracks a click.
+    override var isHighlighted: Bool {
+        didSet {
+            if isHighlighted != oldValue {
+                changed?()
+            }
+        }
     }
 }

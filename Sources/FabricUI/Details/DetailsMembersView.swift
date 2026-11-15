@@ -1,5 +1,5 @@
 package import AppKit
-internal import FabricCore
+package import FabricCore
 internal import FabricPresentation
 internal import FabricStrings
 
@@ -10,7 +10,9 @@ internal import FabricStrings
 /// Slack's member list sets them on one line (the status message is the row's tooltip and VoiceOver reads it), the role
 /// trailing; hover adds the `rowHover` fill and the 26 pt ⋯ button, the
 /// role moving before it, as the pointer moves over a row (a tracking area over the visible rows, and again as the list
-/// scrolls under a still pointer). A click or Return on a member sends `.member`. Members' photos come from `avatars`
+/// scrolls under a still pointer), with the pointing hand; the row the keyboard selected shows the same fill and its ⋯.
+/// The ⋯ and a right-click on a member open the member menu `memberMenu` builds. A click or Return on a member sends
+/// `.member`. Members' photos come from `avatars`
 /// as their rows appear. A long list is paged: when a row within `pagingMargin` of the last loaded one appears and more
 /// follow, the view asks `onNearEnd` once for the next page.
 ///
@@ -54,6 +56,16 @@ package final class DetailsMembersView: NSView {
     private var scrollObservation: NotificationObservation?
     /// What a row asks.
     private let command: @MainActor (DetailsCommand) -> Void
+    /// The member menu of a member (3.13.5), built by the window when a member's ⋯ or a right-click on the member asks for
+    /// it; nil, or a builder answering nil, offers none, and the ⋯ then opens the person page.
+    package var memberMenu: (@MainActor (UserId) -> NSMenu?)?
+    /// Shows the ⋯'s menu under it and returns once the menu closed: `NSMenu.popUp`; a test records the call instead, as
+    /// no test runs a menu's tracking loop.
+    package var present: @MainActor (NSMenu, CGPoint, NSView) -> Void = { menu, point, view in
+        menu.popUp(positioning: nil, at: point, in: view)
+    }
+    /// The pointing hand over a hovered row, through the system cursor or a test's recorder.
+    package let cursor = PointerCursor()
 
     /// An empty Members tab whose rows send `command`.
     package init(command: @escaping @MainActor (DetailsCommand) -> Void) {
@@ -185,6 +197,7 @@ package final class DetailsMembersView: NSView {
     override package func mouseExited(with event: NSEvent) {
         pointer = nil
         showHover(atRow: nil)
+        cursor.leave()
     }
 
     /// The list scrolled under the still pointer: the hover moves to the row now under it.
@@ -203,11 +216,16 @@ package final class DetailsMembersView: NSView {
         let row = table.row(at: convert(point, to: table))
         guard inside, rows.indices.contains(row) else {
             showHover(atRow: nil)
+            cursor.leave()
             return
         }
         switch rows[row] {
-        case .member, .addPeople: showHover(atRow: row)
-        case .header, .loadingAll, .pendingInvite: showHover(atRow: nil)
+        case .member, .addPeople:
+            showHover(atRow: row)
+            cursor.follow(.pointingHand)
+        case .header, .loadingAll, .pendingInvite:
+            showHover(atRow: nil)
+            cursor.leave()
         }
     }
 
@@ -338,6 +356,8 @@ extension DetailsMembersView: NSTableViewDataSource, NSTableViewDelegate {
             let cell = DetailsMemberCell(member: member) { [weak self] in
                 self?.command(.member(member.id))
             }
+            cell.memberMenu = { [weak self] in self?.memberMenu?(member.id) }
+            cell.present = { [weak self] menu, point, view in self?.present(menu, point, view) }
             cell.pressTarget.press = { [weak self] in
                 self?.command(.member(member.id))
                 return self != nil
@@ -408,16 +428,38 @@ extension DetailsMembersView {
     }
 }
 
-/// A member row's background: the `rowHover` fill while hovered, inset 8 pt with radius 8.
+/// A member row's background: the `rowHover` fill while hovered, and while the keyboard selected the row in the focused
+/// list (3.13.18: arrows move through the rows), inset 12 pt with radius 8; a keyboard-selected member shows its ⋯.
 final class DetailsMemberRowView: NSTableRowView {
     /// Whether the row is hovered.
     var isHovered = false {
         didSet { needsDisplay = true }
     }
 
+    /// Whether the keyboard's selection is on the row: selected in the list while the list has focus.
+    var isFocused: Bool {
+        isSelected && isEmphasized
+    }
+
+    /// The selection moved onto or off the row: its fill and its ⋯ follow.
+    override var isSelected: Bool {
+        didSet { focusChanged() }
+    }
+
+    /// The list took or lost focus: the selected row's fill and ⋯ follow.
+    override var isEmphasized: Bool {
+        didSet { focusChanged() }
+    }
+
+    /// Draws the fill again and shows or hides the member's ⋯.
+    private func focusChanged() {
+        needsDisplay = true
+        (numberOfColumns > 0 ? view(atColumn: 0) as? DetailsMemberCell : nil)?.isFocused = isFocused
+    }
+
     /// The hover fill.
     override func drawBackground(in dirtyRect: NSRect) {
-        guard isHovered else {
+        guard isHovered || isFocused else {
             return
         }
         let appearance = DesignAppearance(effectiveAppearance)
@@ -545,8 +587,22 @@ final class DetailsMemberCell: NSView {
     var isHovered = false {
         didSet { needsLayout = true }
     }
-    /// What the ⋯ does.
+    /// Whether the keyboard's selection is on the row: the ⋯ shows, as it does on hover (3.13.18).
+    var isFocused = false {
+        didSet {
+            if isFocused != oldValue {
+                needsLayout = true
+            }
+        }
+    }
+    /// What the ⋯ does when no member menu is offered: the person page.
     private let openMenu: @MainActor () -> Void
+    /// The member menu, built when the ⋯ or a right-click asks for it; nil where none is offered.
+    var memberMenu: @MainActor () -> NSMenu? = { nil }
+    /// Shows the ⋯'s menu under it (`NSMenu.popUp`).
+    var present: @MainActor (NSMenu, CGPoint, NSView) -> Void = { _, _, _ in }
+    /// The area over the seal after a verified member's name, carrying its tooltip ("Ava Chen is verified", 3.14.5).
+    let sealTip = NSView()
     /// The element VoiceOver reads and presses for the member (`RowPressTarget`): its press opens the member, as a click
     /// does; the ⋯ beside it is a button of its own.
     let pressTarget = RowPressTarget()
@@ -566,9 +622,10 @@ final class DetailsMemberCell: NSView {
         more.target = self
         more.action = #selector(moreClicked(_:))
         requestButtons.onAnswer = { [weak self] approve in self?.answer(approve) }
-        for view in [avatar, name, role, more, requestButtons] as [NSView] {
+        for view in [avatar, name, role, more, requestButtons, sealTip] as [NSView] {
             addSubview(view)
         }
+        sealTip.setAccessibilityElement(false)
         pressTarget.install(in: self)
         pressTarget.role = .cell
         pressTarget.read = { [weak self] in self?.spoken }
@@ -594,6 +651,7 @@ final class DetailsMemberCell: NSView {
         requestButtons.show(member.answers, name: member.name)
         more.setVoiceOverLabel(L10n.detailsMemberMore(name: UserText(member.name)))
         more.toolTip = more.accessibilityLabel()
+        sealTip.toolTip = member.isVerified ? L10n.trustPersonVerified(name: UserText(member.name)) : nil
         spoken = ([member.name] + (member.isYou ? [L10n.detailsYou()] : []) + (member.isVerified ? [L10n.detailsVerified()] : []) + member.spokenDetail
             + [member.role].compactMap { $0 }).joined(separator: ", ")
     }
@@ -608,9 +666,18 @@ final class DetailsMemberCell: NSView {
         true
     }
 
-    /// The ⋯ button.
+    /// The ⋯ button: the member menu under it, or the person page where no menu is offered.
     @objc private func moreClicked(_ sender: Any?) {
-        openMenu()
+        guard let menu = memberMenu() else {
+            openMenu()
+            return
+        }
+        present(menu, CGPoint(x: 0, y: more.isFlipped ? more.bounds.maxY + 4 : -4), more)
+    }
+
+    /// A right-click (or a control-click) on the member opens the member menu (3.13.5).
+    override func menu(for event: NSEvent) -> NSMenu? {
+        memberMenu()
     }
 
     /// Shows the member's photo in place of the monogram.
@@ -673,9 +740,10 @@ final class DetailsMemberCell: NSView {
         let inset = DetailsMetrics.sideInset
         let side = DetailsMetrics.memberAvatar
         avatar.frame = CGRect(x: inset, y: (bounds.height - side) / 2, width: side, height: side)
-        more.isHidden = !isHovered
+        let showsMore = isHovered || isFocused
+        more.isHidden = !showsMore
         var trailing = bounds.width - inset
-        if isHovered {
+        if showsMore {
             let moreSide = DetailsMetrics.memberMore
             more.frame = CGRect(x: trailing - moreSide, y: (bounds.height - moreSide) / 2, width: moreSide, height: moreSide)
             trailing = more.frame.minX - 10
@@ -693,6 +761,25 @@ final class DetailsMemberCell: NSView {
         name.sizeToFit()
         let width = max(trailing - leading, 0)
         name.frame = CGRect(x: leading, y: ((bounds.height - name.frame.height) / 2).rounded(), width: min(name.frame.width, width), height: name.frame.height)
+        placeSealTip()
+    }
+
+    /// Lays the seal's tooltip area over the seal the name draws (the name's words, "(you)" and a space before it); none
+    /// for a person not verified or a seal cut off by a short row.
+    private func placeSealTip() {
+        guard member.isVerified else {
+            sealTip.isHidden = true
+            return
+        }
+        var before = member.name
+        if member.isYou {
+            before += " \(L10n.detailsYou())"
+        }
+        let width = NSAttributedString(string: before + " ", attributes: [.font: DetailsType.memberName]).size().width
+        // A label's words start 2 pt in (its line fragment padding).
+        let seal = CGRect(x: name.frame.minX + 2 + width, y: name.frame.minY, width: 14, height: name.frame.height).integral
+        sealTip.isHidden = seal.maxX > name.frame.maxX + 0.5
+        sealTip.frame = seal
     }
 
     /// Colours follow the appearance.

@@ -72,7 +72,7 @@ package struct SyncLivenessModel: Sendable, Equatable {
         let kind: WatchedRequestKind =
             switch profile {
             case .computed: .computed
-            case .longPoll, .standard, .transfer, .discovery: .other
+            case .longPoll, .standard, .transfer, .discovery, .tokenRotation: .other
             }
         phase = .awaitingFirstByte(
             WaitingRequest(kind: kind, startedAt: now, firstByteDeadline: profile.firstByteDeadline, idleDeadline: profile.idleDeadline))

@@ -296,7 +296,8 @@ struct CredentialRefreshIntegrationTests {
 
     /// 503, an HTML 502 and a connection dropped after forwarding at the token endpoint never end the session:
     /// the first two are `retryLater` with the session `active` and the tokens kept; the dropped answer is
-    /// resent at once with the same refresh token and tuwunel's grace reissues it (C58, R1-P12).
+    /// resent at once with the same refresh token and tuwunel's grace reissues it (C58, R1-P12). Each attempt comes
+    /// after the pause the failure before it set: 2 s, then 4 s on the owner's clock.
     @Test func tokenEndpointTransientFailuresNeverEndSession() async throws {
         try await SessionFixture.with(tokens: .shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .seconds(86_400), expiredRefresh: .softLogout)) {
             fixture in
@@ -309,11 +310,13 @@ struct CredentialRefreshIntegrationTests {
             // Act
             let unavailable = await refresher.refresh(after: .initial)
             let stageAfter503 = try await fixture.stage()
+            await fixture.ownerClocks.advance(by: .seconds(2))
             _ = try await fixture.proxy.addRule(
                 token, .replace(ReplacementResponse(status: 502, body: .text("<html>Bad Gateway</html>"), contentType: "text/html"), forward: .never),
                 times: 1)
             let badGateway = await refresher.refresh(after: .initial)
             let rowAfterFailures = try await fixture.row()
+            await fixture.ownerClocks.advance(by: .seconds(4))
             _ = try await fixture.proxy.addRule(token, .dropAfterForward, times: 1)
             let dropped = await refresher.refresh(after: .initial)
             let owner = await fixture.whoami()

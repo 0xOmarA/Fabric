@@ -110,8 +110,6 @@ package final class AccountSession {
     /// Whether the account's server searches: once it answered a search as not searching, every later search of the
     /// account offers no server search until Fabric relaunches (DESIGN.md 3.6.4).
     package let serverSearchSupport = ServerSearchSupport()
-    /// The gallery windows open, by room.
-    package var galleries: [RoomId: GalleryWindowController] = [:]
     /// Everything the window shows for the account outside its main content, which goes when the account leaves (3.19):
     /// every window, sheet, alert and late presentation of the account shows through it. A session is made once the
     /// registry listed its account, so it is admitted to the window's scopes (`AccountScopes.admit(_:)`) live.
@@ -522,7 +520,7 @@ package final class AccountSession {
 
     /// The account's Forward… reach, made at its first use and kept for every timeline after it; none once the
     /// followers stopped.
-    private func forwardReach() -> ForwardReachModel? {
+    package func forwardReach() -> ForwardReachModel? {
         guard !stopped else {
             return nil
         }
