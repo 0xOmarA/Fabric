@@ -3077,7 +3077,7 @@ For readers of citations to revision 2's 2.9:
 | `loadingDelay` | 0.15 s | nothing is drawn, then skeletons (3.0) |
 | `pendingDelay` | 2 s | a send waits this long before its row shows "Sending…" [S12] |
 | `offlineDelay` | 3 s | the offline health line appears this long after the condition starts; every other line at once |
-| `controlsHide` | 3 s pointer idle, then hide | call controls |
+| `controlsHide` | 3 s pointer idle, then fade `standard` | call controls |
 
 | Event | Motion | Reduce Motion |
 |-------|--------|---------------|
@@ -17815,10 +17815,14 @@ Audio window (Slack's mini window, `huddles/031`, `huddles/032`):
 Controls hiding (video window only):
 
 - After `controlsHide` (3 s without pointer movement over the window, on the call's clock) the control row, the name
-  capsule, the size button and the bands hide at once and the stage fills the window; pointer movement over the window,
-  also while another app is active, brings them back at once and starts the 3 s again. While they show, a movement only
-  notes the time: nothing is laid out or drawn. No fade is drawn yet. They stay while VoiceOver or Full Keyboard Access
-  runs or a menu or the keypad is open; when the menu or the keypad closes the 3 s start again.
+  capsule, the size button, the status pill and the scrims (the bands) fade out over `standard` (0.25 s, eased out),
+  then hide and the stage fills the window; pointer movement over the window, also while another app is active, brings
+  them back over `quick` (0.15 s, eased out) and starts the 3 s again, also in the middle of a fade-out, from the
+  opacity it had reached. A control that is fading out takes no click; one that is fading in takes it at once. Each
+  frame of a fade sets the layers' opacity only: nothing is laid out until the controls hide at the end of a fade-out
+  or show at the start of a fade-in. While they show, a movement only notes the time. With Reduce Motion there is no
+  fade: they hide and come back at once. They stay while VoiceOver or Full Keyboard Access runs or a menu or the keypad
+  is open; when the menu or the keypad closes the 3 s start again.
 - The tiles and the share preview's "Sharing Screen" capsule stay.
 - A failure text shows the name capsule for its 3 s even while the controls are hidden (3.25.5).
 - Check: `CallControlsHidingTests` (on the injected clock).
