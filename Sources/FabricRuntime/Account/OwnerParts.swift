@@ -56,6 +56,9 @@ struct OwnerParts: Sendable {
     let importWakeups: TrackedFanOut<Void>
     /// The drain's wakeups.
     let drainWakeups: TrackedFanOut<Void>
+    /// The recoveries that end the drain's backoffs (the path returned or changed, the Mac woke), each followed by a
+    /// wakeup (`followRecoveries(_:)`).
+    let drainRecoveries: RecoveryRequests
     /// The proactive refresh timer's moments.
     let refreshMoments: TrackedFanOut<RefreshMoment>
     /// The watch that announces the first sync segment of the lease and of every wake into `refreshMoments`; its first
@@ -175,7 +178,7 @@ struct OwnerParts: Sendable {
                 inbox: inbox, writer: writer, handlers: assembly.handlers, time: environment.time,
                 context: environment.attention.workContexts),
             importTrigger: trigger, importWakeups: TrackedFanOut(buffering: .bufferingNewest(1)),
-            drainWakeups: TrackedFanOut(buffering: .bufferingNewest(1)), refreshMoments: moments,
+            drainWakeups: TrackedFanOut(buffering: .bufferingNewest(1)), drainRecoveries: RecoveryRequests(), refreshMoments: moments,
             firstSegments: FirstSegmentWatch(feed: feed, moments: moments),
             conditions: AccountWorkConditions(process: conditions, generation: CredentialEpoch(0)),
             processConditions: conditions, crashLoop: crashLoop, ephemeral: ephemeral, presenceReads: presenceReads)
@@ -320,6 +323,7 @@ struct OwnerParts: Sendable {
         let contexts = environment.attention.workContexts
         let role = context.role.drainRole
         let drainWakeups = drainWakeups
+        let drainRecoveries = drainRecoveries
         let own = context.own
         let facts = factsParts
         let restrictions = context.restrictions
@@ -335,7 +339,10 @@ struct OwnerParts: Sendable {
                 }
             },
             Self.supervised(supervisor) {
-                DrainLoop(drain: { JobDrain(writer: writer, readers: readers, jobs: jobs, role: role, time: time, context: contexts) }, wakeups: drainWakeups)
+                DrainLoop(
+                    drain: {
+                        JobDrain(writer: writer, readers: readers, jobs: jobs, role: role, time: time, context: contexts, recoveries: drainRecoveries)
+                    }, wakeups: drainWakeups)
             },
             Self.supervised(supervisor) { ServerFactsLoop(parts: facts) },
             Self.supervised(supervisor) {

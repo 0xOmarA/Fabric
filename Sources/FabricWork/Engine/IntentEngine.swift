@@ -347,7 +347,7 @@ package actor IntentEngine {
                 guard case .waitingForCredentials(let observed, let action) = activity, observed != epoch else { return nil }
                 return action
             }
-        case .condition(.wake):
+        case .condition(.wake), .condition(.networkChanged):
             return await resetAttempts(.recovery)
         case .poke:
             break
@@ -361,6 +361,7 @@ package actor IntentEngine {
     ) -> LoopProgress {
         tracking[id]?.origin = completion.remoteOrigin
         tracking[id]?.stepStop = nil
+        tracking[id]?.connectionWait = false
         switch completion {
         case .advanced, .awaitingObservation:
             tracking[id]?.activity = .due(.runStep)
@@ -381,6 +382,7 @@ package actor IntentEngine {
             let next = (tracking[id]?.localAttempt ?? .first).next
             tracking[id]?.localAttempt = next
             startTimer(id, after: backoff, then: action, mailbox: mailbox, group: &group)
+            tracking[id]?.connectionWait = true
         case .waitForCredentials(let epoch, let action):
             tracking[id]?.activity =
                 credentials == epoch ? .waitingForCredentials(after: epoch, then: action) : .due(action)
