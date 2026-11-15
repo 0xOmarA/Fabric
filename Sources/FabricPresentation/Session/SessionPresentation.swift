@@ -20,8 +20,8 @@ nonisolated package enum SessionPresentation: Sendable, Equatable {
     /// a waiting state with no sign-in prompt; data untouched (C56, C99).
     case credentialsUnavailable(Unavailability)
     /// `soft_logout: true`, or a definitive refresh failure: re-authenticate as the same user and device, every
-    /// sign-in method offered, store and keys kept (A5).
-    case softLoggedOut
+    /// sign-in method offered, store and keys kept (A5). The cause is the registry's, so the sentence can say why.
+    case softLoggedOut(SoftLogoutCause)
     /// `M_USER_LOCKED` or `M_USER_SUSPENDED`; work parks, nothing is deleted.
     case restricted(AccountRestriction)
     /// The server destroyed the device: EI's `retired(.deviceRevoked)`. The store is kept read-only and
@@ -43,7 +43,7 @@ nonisolated package enum SessionPresentation: Sendable, Equatable {
     package init(_ facts: SessionFacts) {
         switch facts.stage {
         case .creating(let step): self = .signingIn(step)
-        case .softLoggedOut: self = .softLoggedOut
+        case .softLoggedOut(let cause): self = .softLoggedOut(cause)
         case .retired(.deviceRevoked): self = .deviceRevoked
         case .retired(let reason): self = .retired(reason)
         case .loggingOut(let step): self = .signingOut(LogoutProgress(step: step))

@@ -185,6 +185,10 @@ nonisolated package enum HoverContainerKind: Sendable, Equatable {
     case directory
     /// The space browser's groups of rooms.
     case spaceBrowser
+    /// Search's results list.
+    case searchResults
+    /// Search's suggestions panel.
+    case searchSuggestions
 }
 
 /// The kinds of element a hover may be on, named in the trace (never what the element shows).

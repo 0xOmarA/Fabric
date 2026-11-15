@@ -19,7 +19,7 @@ struct RenameConversationToolTests {
     func renameReachesBobThenIsAlreadyDoneAndIsRefusedWithoutPower(owner: MCPOwner) async throws {
         try await MCPScenario.with(owner: owner) { kit in
             // Arrange
-            let client = try await kit.client(.readAndSend)
+            let client = try await kit.client(.readAndSend, asks: .nothing)
             let room = try kit.scratchRoom()
             let name = "Renamed by the agent"
             let arguments: JSONObject = ["conversation": .string(room.rawValue), "name": .string(name)]
@@ -55,7 +55,7 @@ struct RenameConversationToolTests {
     @Test func renameLosingPowerAfterTheCheckFailsAndFreesTheRoom() async throws {
         try await MCPScenario.with { kit in
             // Arrange
-            let client = try await kit.client(.readAndSend)
+            let client = try await kit.client(.readAndSend, asks: .nothing)
             let room = try kit.scratchRoom()
             try await kit.refuseAtOwner(.put, path: "^/_matrix/client/v3/rooms/[^/]+/state/m\\.room\\.name/?$", status: 403, code: "M_FORBIDDEN")
 
