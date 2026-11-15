@@ -292,6 +292,27 @@ def bodies_from(reader: matrix.User, room: str, sender: str) -> List[str]:
             if e.get("sender") == sender and e.get("type") == "m.room.message"]
 
 
+# Seconds a send is left to settle before its copies are counted: a second copy the app makes (a resend after a lost
+# answer) arrives after the first.
+SETTLE_S = 15
+
+
+def settled_events(t: Row, reader: matrix.User, room: str, sender: str, before: set) -> List[Dict[str, Any]]:
+    """`sender`'s events in `room` that are not in `before` (event ids), read once `SETTLE_S` seconds have passed with
+    no new one arriving, so a late second copy is counted."""
+    def new() -> List[Dict[str, Any]]:
+        return [e for e in events(reader, room) if e.get("sender") == sender and e.get("event_id") not in before
+                and e.get("type") not in ("m.room.member", "m.reaction")]
+    seen = new()
+    quiet = time.monotonic()
+    while time.monotonic() - quiet < SETTLE_S:
+        time.sleep(1)
+        now = new()
+        if len(now) != len(seen):
+            seen, quiet = now, time.monotonic()
+    return seen
+
+
 def initial_sync(user: matrix.User) -> Dict[str, Any]:
     return user.call("GET", "/_matrix/client/v3/sync?timeout=0")
 
@@ -630,11 +651,12 @@ def f3(t: Row) -> None:
         sent_handle.append(report["operation"])
         event_id = (report.get("outcome") or {}).get("event_id")
         t.wait("the message on the server", lambda: text in bodies_from(bob, plain, alice.user_id), 60)
-        # Room for a second copy to land before counting.
+        # Room for a second copy to land before counting: the proxy's own repeat answered, then SETTLE_S quiet seconds
+        # for one the app makes.
         t.wait("any copy the proxy made to be answered", lambda: not proxy.duplicated or all(
             d["status"] for d in proxy.duplicated), 30)
-        copies = [e for e in events(bob, plain) if e.get("sender") == alice.user_id
-                  and e.get("content", {}).get("body") == text]
+        copies = [e for e in settled_events(t, bob, plain, alice.user_id, set())
+                  if e.get("content", {}).get("body") == text]
         if len(copies) != 1 or copies[0]["event_id"] != event_id:
             raise Fail(f"the server holds “{text}” {len(copies)} times ({[c['event_id'] for c in copies]}); the "
                        f"operation's outcome names {event_id}" + (f"; the proxy repeated {proxy.duplicated}"
