@@ -767,9 +767,10 @@ package final class SettingsEditSheet: FormSheetController {
             avatar.translatesAutoresizingMaskIntoConstraints = false
             let photo = NSView()
             photo.translatesAutoresizingMaskIntoConstraints = false
-            let editPhoto = FormKit.button(FormsCopy.edit, style: .smallOutlined, height: 22)
+            let editPhoto = RoomPhotoEditButton.make()
             editPhoto.target = self
             editPhoto.action = #selector(editPhotoPressed(_:))
+            editPhoto.choosePhoto = { [weak self] in self?.choosePhotoChosen() }
             editPhotoButton = editPhoto
             photo.addSubview(avatar)
             photo.addSubview(editPhoto)

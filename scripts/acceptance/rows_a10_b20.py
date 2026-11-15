@@ -752,5 +752,10 @@ def b20_body(t: Row, server: kit.Server, proxy: TokenProxy) -> None:
                lambda: not bob.call("GET", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/state/m.room.member/{me}"
                                     ).get("avatar_url"), 30,
                "alice's member event in the room, read by bob, carries no picture")
+        # What a person then sees: a photo with nothing to remove, so its actions offer Choose Photo alone.
+        expect("the profile photo to stop offering Remove Photo after it was removed",
+               lambda: (lambda found: found and not any(a.startswith("Name:Remove Photo\n") for a in found))(
+                   photo_actions(app)), 20,
+               "after Remove Photo the profile photo offers Choose Photo and no Remove Photo: it shows no picture")
     if problems:
         raise Fail(" | ".join(problems))

@@ -1,10 +1,18 @@
-"""B7. Scroll back to the beginning of a room, jump to a date, open a permalink."""
+"""B7. Scroll back to the beginning of a room, jump to a date, open a permalink.
+
+Jump to a date: Conversation › Jump to Date… in a room whose first sync held only its newest messages. The calendar
+opens on today and offers no later day, so the row keeps today and presses Jump: the transcript must then show the first
+message sent on or after the start of today in the Mac's time zone, which the row reads from the server (its
+`/timestamp_to_event` and `/messages`), and not the newest. The server holds nothing new after a jump; the window is
+the only side that changes.
+"""
 
 from __future__ import annotations
 
 import json
 import secrets
 import time
+from datetime import datetime
 import urllib.parse
 import uuid
 from typing import Dict, List, Optional
@@ -18,6 +26,11 @@ from kit import Row, row
 HISTORY = 300
 # The transcript's first row once the start of the room is loaded (L10n timelineRoomStart).
 ROOM_START = "Beginning of the conversation"
+# The Jump to Date sheet's words (L10n jumpToDateTitle, jumpToDateConfirm, jumpToDateCalendar, jumpToDateNothingAfter).
+JUMP_MENU = "Conversation/Jump to Date…"
+JUMP_BUTTON = "Jump"
+JUMP_CALENDAR = "Day to jump to"
+JUMP_NOTHING = "There are no messages on or after that day."
 
 
 def seeded_room(t: Row, owner: matrix.User, member: matrix.User, name: str, prefix: str) -> Dict[str, object]:
@@ -129,15 +142,17 @@ def b7(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
     tag = secrets.token_hex(2)
-    names = {key: f"{key.title()} {tag}" for key in ("history", "vault", "links")}
+    names = {key: f"{key.title()} {tag}" for key in ("history", "vault", "links", "calendar")}
     history = seeded_room(t, bob, alice, names["history"], f"history {tag}")
     vault = seeded_room(t, bob, alice, names["vault"], f"vault {tag}")
+    calendar = seeded_room(t, bob, alice, names["calendar"], f"calendar {tag}")
     links = bob.create_room(names["links"], invite=[alice.user_id])
     alice.join(links)
     app = t.launch(agent=False)
     steps.sign_in(t, app, server, alice)
     try:
         scroll_back(t, app, bob, tag, names, history)
+        jump_to_date(t, app, alice, tag, names, calendar)
         open_permalink(t, app, bob, tag, names, vault, links)
     except kit.Fail as failure:
         raise kit.Fail(f"{failure} (the window's tree then: {dump_tree(t, app, 'failure')})") from None
@@ -223,3 +238,54 @@ def open_permalink(t: Row, app: kit.App, bob: matrix.User, tag: str, names: Dict
     t.check(max(shown) < HISTORY,
             f"pressing the link “{link.get('description') or link.get('title')}” showed “{vault_body}” "
             f"{time.monotonic() - started:.1f} s later, with vault messages {span(shown)} around it, not the newest")
+
+
+def start_of_today() -> int:
+    """The start of today in this Mac's time zone, the test copy's, in milliseconds since the epoch."""
+    now = datetime.now().astimezone()
+    return int(now.replace(hour=0, minute=0, second=0, microsecond=0).timestamp() * 1000)
+
+
+def jump_to_date(t: Row, app: kit.App, alice: matrix.User, tag: str, names: Dict[str, str],
+                 calendar: Dict[str, object]) -> None:
+    """Conversation › Jump to Date… on today, in a room the window opened at its newest messages."""
+    room = calendar["room"]
+    prefix = f"calendar {tag}"
+    day = start_of_today()
+    answer = alice.call("GET", f"/_matrix/client/v1/rooms/{matrix.quote(room)}/timestamp_to_event?ts={day}&dir=f")
+    today = [e for e in oldest_events(alice, room)
+             if e.get("type") == "m.room.message" and e.get("origin_server_ts", 0) >= day]
+    if not today:
+        raise kit.Fail(f"the server holds no message of “{names['calendar']}” sent today: the row ran across midnight; "
+                       f"run it again")
+    first = today[0]
+    target = numbers_in([first["content"]["body"]], prefix)[0]
+    t.note(f"the server's /timestamp_to_event for the start of today ({day}) names {answer.get('event_id')}; the first "
+           f"message on or after it is “{first['content']['body']}” ({first['event_id']})")
+    open_room(t, app, names["calendar"])
+    t.wait(f"the newest messages of “{names['calendar']}” in the transcript",
+           lambda: numbers_in(transcript_texts(app), prefix), 60)
+    opened = numbers_in(transcript_texts(app), prefix)
+    t.check(target not in opened and min(opened) > target,
+            f"before the jump the transcript shows calendar {span(opened)}, not “{first['content']['body']}”")
+    app.menu(JUMP_MENU)
+    app.wait_for("the Jump to date sheet's Jump", 20, role="AXButton", exact=JUMP_BUTTON)
+    picker = next((n for n in app.tree() if JUMP_CALENDAR in (n.get("title"), n.get("description"))), None)
+    t.note(f"{JUMP_MENU.replace('/', ' › ')} opened its sheet; the calendar “{JUMP_CALENDAR}” reads "
+           f"{picker.get('value') if picker else 'nothing (no element found)'!r} ({picker['role'] if picker else '-'}); "
+           f"it opens on today and offers no later day, so the row keeps today")
+    started = time.monotonic()
+    app.press(f"role=AXButton;exact={JUMP_BUTTON}")
+
+    def landed() -> bool:
+        if steps.shows(app, JUMP_NOTHING):
+            raise kit.Fail(f"the window said “{JUMP_NOTHING}” although the server holds "
+                           f"“{first['content']['body']}” sent today")
+        return target in numbers_in(transcript_texts(app), prefix)
+
+    t.wait(f"the transcript to show “{first['content']['body']}” after Jump", landed, 30)
+    shown = numbers_in(transcript_texts(app), prefix)
+    t.check(max(shown) < len(calendar["bodies"]),
+            f"Jump showed “{first['content']['body']}”, the first message of today, "
+            f"{time.monotonic() - started:.1f} s after the press, with calendar messages {span(shown)} around it, not "
+            f"the newest")
