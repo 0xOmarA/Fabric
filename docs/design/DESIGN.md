@@ -17795,8 +17795,10 @@ Audio window (Slack's mini window, `huddles/031`, `huddles/032`):
   Now, the docked bar's Leave) take their fill 24 percent darker. While its menu is open, More (also while the keypad
   below it is open) and the microphone's and the camera's chevron segment take the `callControlOn` fill with the glyph
   in `callControlOnGlyph` on that segment alone, as Slack's open overflow and chevron do (`huddles/025`, `huddles/023`);
-  on a segment already drawn on, the open menu darkens it by the pressed step instead. Every control, the chevrons and
-  the title show the pointing hand. A participant tile and a small camera tile name the person in a tooltip, as
+  on a segment already drawn on, the open menu darkens it by the pressed step instead. Every control, the chevrons,
+  the title, the size button, the keypad's keys and the docked bar's Show Call Window show the pointing hand; the
+  control row lies over the whole stage and passes a click outside its controls to what lies under it, so the size
+  button and the title take theirs. A participant tile and a small camera tile name the person in a tooltip, as
   Slack's tiles do (`huddles/020`); the share tiles show their words and have none; VoiceOver reads the name once, as
   the tile's label. Check: `CallPressedLookTests`.
 - End: an 84 x 44 pt glass capsule (`NSButton`, `bezelStyle = .glass`, `borderShape = .capsule`), `bezelColor =

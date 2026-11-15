@@ -61,7 +61,7 @@ package final class CallViewController: NSViewController {
     /// The title.
     private let titleView = CallTitleView()
     /// The size button at the title band's trailing end.
-    package let sizeButton = NSButton(title: "", target: nil, action: nil)
+    package let sizeButton = CallPressableButton(frame: .zero)
     /// The size button's side.
     static let sizeButtonSide: CGFloat = 28
     /// The size glyph's centre from the large window's trailing edge (`huddles/013`: 32 pt).
@@ -82,8 +82,8 @@ package final class CallViewController: NSViewController {
     private var participantTiles: [CallParticipantTile.Role: CallParticipantTile] = [:]
     /// The small tiles of a screen share, by kind.
     private var tiles: [CallTile: CallTileView] = [:]
-    /// The control row: the controls and Leave.
-    private let row = NSView()
+    /// The control row: the controls and Leave, laid over the whole stage.
+    private let row = CallOverlayView()
     /// The controls, by control.
     private var circles: [CallControl: CallControlCircle] = [:]
     /// Leave.
@@ -94,8 +94,8 @@ package final class CallViewController: NSViewController {
     private let endedAvatar = AvatarView(side: CallWindowLayout.avatar, surface: .card)
     /// The ended window's reason.
     private let endedReason = NSTextField(labelWithString: "")
-    /// The ended window's buttons.
-    private let endedRow = NSView()
+    /// The ended window's buttons, laid over the whole stage.
+    private let endedRow = CallOverlayView()
     /// The ended window's Close and Call Back.
     private var endedButtons: [CallControl: CallFlatButton] = [:]
     /// The media session whose pictures are attached.
@@ -442,6 +442,7 @@ package final class CallViewController: NSViewController {
         titleView.onPress = { [weak self] in
             self?.openConversation()
         }
+        sizeButton.title = ""
         sizeButton.isBordered = false
         sizeButton.imagePosition = .imageOnly
         sizeButton.target = self
@@ -1280,3 +1281,13 @@ struct ChromeFade: Equatable {
     }
 }
 
+/// A layer of the stage that spans all of it and holds controls (the control row, the ended window's buttons): a click
+/// reaches one of its controls, or else what lies under it, never the layer itself. As a plain view it took every click
+/// on the stage outside its controls, the size button's and the title's included.
+final class CallOverlayView: NSView {
+    /// The control under `point`, or nothing, so the click goes to what lies under the layer.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return hit === self ? nil : hit
+    }
+}
