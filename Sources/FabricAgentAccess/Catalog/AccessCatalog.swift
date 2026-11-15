@@ -165,7 +165,7 @@ package struct AccessCatalog: Sendable {
         guard tool.name.isValid else {
             throw .invalidName(tool.name)
         }
-        guard !tool.description.isEmpty, tool.description.count <= ToolDescription.maximumCharacters else {
+        guard !tool.authoredDescription.isEmpty, tool.authoredDescription.count <= ToolDescription.maximumCharacters else {
             throw .descriptionLength(tool.name)
         }
         guard !tool.title.isEmpty else {

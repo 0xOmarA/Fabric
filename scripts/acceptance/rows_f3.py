@@ -224,9 +224,12 @@ class Answer:
 class Tools:
     """The approved client, one call per tool, each call kept for the evidence."""
 
-    def __init__(self, t: Row, client: Any, client_error: Optional[type] = None):
+    def __init__(self, t: Row, client: Any, client_error: Optional[type] = None, answer_ask: Optional[Any] = None):
         self.t = t
         self.client = client
+        # Answers an ask in the app's window (Settings › Agents' ask card): a program asks before it does what other
+        # people see, by default, so a write that waits for approval is allowed there, as the person would.
+        self.answer_ask = answer_ask
         # The client's own error for a call the SDK reported as failed (a protocol error), which is the call's answer.
         self.client_error = client_error
         self.calls: List[Answer] = []
@@ -255,7 +258,15 @@ class Tools:
         answer = self.ok(name, **arguments)
         report = answer
         deadline = time.monotonic() + timeout
+        asked = False
         while report.get("state") in ("queued", "running", "waiting"):
+            approval = report.get("approval") or {}
+            if approval.get("state") == "waiting_for_approval" and not asked:
+                if self.answer_ask is None:
+                    raise Fail(f"{name}({shown(arguments)}) waits for the user's approval and the row cannot answer it")
+                self.t.note(f"{name} waited for approval (lapses at {approval.get('expires_at')}); allowing it in the window")
+                self.answer_ask()
+                asked = True
             if time.monotonic() > deadline:
                 raise Fail(f"{name}({shown(arguments)}) was still {report.get('state')} after {timeout:g} s "
                            f"({report.brief()})")
@@ -409,7 +420,7 @@ def f3(t: Row) -> None:
     # F3_APPROVE="Read and Send" approves that scope in the sheet itself and skips the Read Only part.
     approve_scope = os.environ.get("F3_APPROVE", "Read Only")
     mcp_client.approve(t, app, client, approve_scope)
-    tools = Tools(t, client, getattr(mcp_client, "ClientError", None))
+    tools = Tools(t, client, getattr(mcp_client, "ClientError", None), answer_ask=lambda: mcp_client.answer_ask(t, app))
     scope = {"access": "read" if approve_scope == "Read Only" else "read_and_send"}  # what list_accounts must say
     failures: List[str] = []
 

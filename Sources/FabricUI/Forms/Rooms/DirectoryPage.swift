@@ -5,6 +5,7 @@ internal import FabricAPI
 package import FabricPresentation
 package import FabricProtocol
 internal import FabricRichText
+internal import FabricRuntime
 
 /// The glyph a join rule wears (DESIGN.md 2.8): `number` for a public room (and for a chunk without a rule, which the
 /// spec reads as public), `lock` for every other rule.
@@ -58,8 +59,8 @@ package final class DirectoryPageController: NSViewController {
     package private(set) var searchBox: FormTextBox?
     /// The rows' column.
     private let column = FormKit.column([], spacing: 12)
-    /// The hovered row's room.
-    private var hovered: RoomId?
+    /// The rows' one hover (3.16.1: `rowHover` on the row under the pointer, and its Join or Ask to Join green).
+    package let hover = RoomRowsHover(container: .directory)
     /// Follows the model.
     private var follower: FormFollower?
     /// The state last drawn.
@@ -106,6 +107,7 @@ package final class DirectoryPageController: NSViewController {
             root.addSubview(view)
         }
         let clip = scroll.contentView
+        hover.follow(scroll)
         NSLayoutConstraint.activate([
             header.topAnchor.constraint(equalTo: root.topAnchor),
             header.leadingAnchor.constraint(equalTo: root.leadingAnchor),
@@ -159,6 +161,12 @@ package final class DirectoryPageController: NSViewController {
     override package func updateViewConstraints() {
         follower?.update()
         super.updateViewConstraints()
+    }
+
+    /// Decides the rows' hover again for the laid-out rows.
+    override package func viewDidLayout() {
+        super.viewDidLayout()
+        hover.laidOut()
     }
 
     /// The header: the title row and, for a full account, the search row, over a hairline.
@@ -258,12 +266,16 @@ package final class DirectoryPageController: NSViewController {
         drawn = state
         column.arrangedSubviews.forEach { $0.removeFromSuperview() }
         var views: [NSView] = []
+        var hoverable: [any RoomRowsHoverable] = []
+        defer { hover.show(hoverable) }
         if state.activity == .searching && state.rooms.isEmpty {
             views.append(Self.container(rows: (0..<6).map { _ in SkeletonRowView() }))
         } else if !state.rooms.isEmpty {
-            var rows: [NSView] = state.rooms.map { room in
+            let roomRows = state.rooms.map { room in
                 DirectoryRows.row(room: room, offer: model.offer(for: room), joining: state.activity == .joining(room.id), page: self)
             }
+            hoverable = roomRows
+            var rows: [NSView] = roomRows
             if state.activity == .loadingMore {
                 rows += (0..<3).map { _ in SkeletonRowView() }
             }
@@ -469,9 +481,14 @@ package struct RoomRowContent {
     package let caption: String?
     /// The trailing buttons and indicators, leading to trailing.
     package let trailing: [NSView]
+    /// The trailing buttons that turn green while the row is hovered: the outcome's Join, Ask to Join or Ask Again.
+    package let litWithRow: [FormButton]
 
     /// Content of its parts.
-    package init(id: String, name: String, glyph: SymbolName, memberCount: Int, topic: String?, joined: Bool, caption: String?, trailing: [NSView]) {
+    package init(
+        id: String, name: String, glyph: SymbolName, memberCount: Int, topic: String?, joined: Bool, caption: String?, trailing: [NSView],
+        litWithRow: [FormButton] = []
+    ) {
         self.id = id
         self.name = name
         self.glyph = glyph
@@ -480,19 +497,30 @@ package struct RoomRowContent {
         self.joined = joined
         self.caption = caption
         self.trailing = trailing
+        self.litWithRow = litWithRow
     }
 }
 
 /// One room row (3.16.1): a 36 pt rounded-square avatar, the join-rule glyph and the name in 14 pt Bold, a 13 pt
 /// `metaText` line with Joined, the member count and the topic, a 12.5 pt caption line when the outcome has one, and
-/// the buttons at the trailing end; `rowHover` while hovered. 64 pt, 82 pt with a caption.
-package final class RoomRowView: FormSurfaceView {
+/// the buttons at the trailing end. While its page's hover (`RoomRowsHover`) puts the pointer on it, it fills
+/// `rowHover` and its outcome button (Join, Ask to Join, Ask Again) turns green. 64 pt, 82 pt with a caption. A click
+/// on the row itself does nothing, so it keeps the arrow; its buttons show the hand.
+package final class RoomRowView: FormSurfaceView, RoomRowsHoverable {
     /// The titles of the row's trailing buttons, leading first (tests and diagnostics).
     package let trailingTitles: [String]
+    /// What the page's hover knows the row by: its room.
+    package let hoverElement: RoomRowsHover.Element
+    /// The buttons that turn green while the row is hovered.
+    package let litWithRow: [FormButton]
+    /// Whether the row shows its hover.
+    package private(set) var isHovered = false
 
     /// A row showing `content`.
     package init(_ content: RoomRowContent) {
         trailingTitles = content.trailing.compactMap { ($0 as? NSButton)?.title }.filter { !$0.isEmpty }
+        hoverElement = .room(content.id)
+        litWithRow = content.litWithRow
         super.init(fill: nil, edge: nil, radius: 0)
         let glyph = FormKit.symbol(content.glyph, size: 12.5, weight: .semibold, ink: .metaText)
         glyph.hideFromVoiceOver()
@@ -534,7 +562,6 @@ package final class RoomRowView: FormSurfaceView {
             end.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -16),
             end.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self))
         setAccessibilityElement(true)
         setAccessibilityRole(.row)
         let kind = content.glyph == .number ? "public room" : "private room"
@@ -546,14 +573,15 @@ package final class RoomRowView: FormSurfaceView {
         nil
     }
 
-    /// Hover fills the row.
-    override package func mouseEntered(with event: NSEvent) {
-        fill = .rowHover
-    }
-
-    /// Hover ends.
-    override package func mouseExited(with event: NSEvent) {
-        fill = nil
+    /// Fills the row `rowHover` and turns its outcome button green, or drops both.
+    package func showHover(_ on: Bool) {
+        guard on != isHovered else {
+            return
+        }
+        isHovered = on
+        HoverWork.lookChanges += 1
+        fill = on ? .rowHover : nil
+        litWithRow.forEach { $0.litByRow = on }
     }
 
     /// An outlined row button, 28 pt.
@@ -583,6 +611,7 @@ private enum DirectoryRows {
     static func row(room: PublicRoomSummary, offer: DirectoryOffer, joining: Bool, page: DirectoryPageController) -> RoomRowView {
         let name = room.name?.revealForDisplay() ?? room.alias?.rawValue ?? room.id.rawValue
         var trailing: [NSView] = []
+        var lit: [FormButton] = []
         if room.worldReadable, page.openPreview != nil {
             trailing.append(button(FormsCopy.view, kind: .view, room: room, page: page))
         }
@@ -594,10 +623,10 @@ private enum DirectoryRows {
             trailing.append(spinner)
         } else {
             switch offer {
-            case .join: trailing.append(button(FormsCopy.join, kind: .join, room: room, page: page))
-            case .askToJoin: trailing.append(button(FormsCopy.askToJoin, kind: .askToJoin, room: room, page: page))
+            case .join: lit.append(button(FormsCopy.join, kind: .join, room: room, page: page))
+            case .askToJoin: lit.append(button(FormsCopy.askToJoin, kind: .askToJoin, room: room, page: page))
             case .requestSent: trailing.append(button(FormsCopy.cancelRequest, kind: .cancelRequest, room: room, page: page))
-            case .requestNotAccepted: trailing.append(button(FormsCopy.askAgain, kind: .askToJoin, room: room, page: page))
+            case .requestNotAccepted: lit.append(button(FormsCopy.askAgain, kind: .askToJoin, room: room, page: page))
             case .needsFullAccount(.knock), .guestsNotAllowed:
                 if page.createAccount != nil {
                     trailing.append(button(FormsCopy.createAccount, kind: .createAccount, room: room, page: page))
@@ -608,7 +637,7 @@ private enum DirectoryRows {
         return RoomRowView(
             RoomRowContent(
                 id: room.id.rawValue, name: name, glyph: JoinRuleGlyph.of(room.joinRule), memberCount: room.memberCount,
-                topic: room.topic?.revealForDisplay(), joined: offer == .joined, caption: caption(offer), trailing: trailing))
+                topic: room.topic?.revealForDisplay(), joined: offer == .joined, caption: caption(offer), trailing: trailing + lit, litWithRow: lit))
     }
 
     /// The caption of line 3, nil where the outcome has none.
@@ -698,11 +727,17 @@ package final class HairlineView: FormSurfaceView {
 
 /// Slack's outlined filter chip (`channel-management/040`): 28 pt, radius 6, a 1 pt `controlEdge`, 10 pt side
 /// padding, the label in 13 pt Semibold `bodyText` and a 9 pt `chevron.down` 6 pt after it; hover fills it with
-/// `rowHover` and a click opens its menu under it. Slack's chip has no system control, so it is Fabric's own view; its
-/// menu is a system `NSMenu`.
-package final class FilterChip: FormSurfaceView {
+/// `rowHover` where a click would reach it (`PointerHover`) and the pointing hand shows there, and a click opens its menu
+/// under it. Slack's chip has no system control, so it is Fabric's own view; its menu is a system `NSMenu`.
+package final class FilterChip: FormSurfaceView, PointerHoverable {
     /// The label.
     package let label: NSTextField
+    /// The hover: only where the pointer is over the chip and a click there would reach it.
+    private let pointerHover = PointerHover(activity: .activeInActiveApp)
+    /// The pointing hand over the chip while it has a menu to open.
+    package let pointerHand = PointerHand()
+    /// Whether the chip shows its hover.
+    package private(set) var isHovered = false
 
     /// A chip reading `title`.
     package init(title: String) {
@@ -718,7 +753,8 @@ package final class FilterChip: FormSurfaceView {
             row.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
             row.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self))
+        pointerHover.install(on: self)
+        pointerHand.install(on: self) { [weak self] in self?.menu != nil }
         setAccessibilityElement(true)
         setAccessibilityRole(.popUpButton)
         setAccessibilityLabel(title)
@@ -729,14 +765,10 @@ package final class FilterChip: FormSurfaceView {
         nil
     }
 
-    /// Hover fills the chip.
-    override package func mouseEntered(with event: NSEvent) {
-        fill = .rowHover
-    }
-
-    /// Hover ends.
-    override package func mouseExited(with event: NSEvent) {
-        fill = .cardBackground
+    /// Hover fills the chip; it ends with the pointer leaving or something lying over the chip.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        isHovered = hovered
+        fill = hovered ? .rowHover : .cardBackground
     }
 
     /// A click opens the menu under the chip.
@@ -750,5 +782,112 @@ private final class FlippedDocumentView: NSView {
     /// Top-left coordinates.
     override var isFlipped: Bool {
         true
+    }
+}
+
+/// A view of a page of room rows that its page's hover lights: a room row or a space browser's group header.
+@MainActor
+package protocol RoomRowsHoverable: HoverLook {
+    /// What the page's hover knows the view by.
+    var hoverElement: RoomRowsHover.Element { get }
+}
+
+/// The hover of a page of room rows (Browse Public Rooms 3.16.1, the space browser 3.16.3): one `HoverTracker` over the
+/// page's scroll view, never a tracking area per row. On every move, exit, scroll and relayout it decides which one row
+/// or group header is under the pointer where a click there would reach the page (none under a card, a popover or the
+/// band lying over it), and only that one shows its hover: a row its `rowHover` and its Join or Ask to Join green, a
+/// group header its pill. A redraw of the rows forgets the hover, and the next layout lights the row then under the
+/// pointer.
+@MainActor
+package final class RoomRowsHover {
+    /// What a page's hover can be on.
+    package enum Element: Hashable, Sendable {
+        /// The row of the room of this ID.
+        case room(String)
+        /// The group header of the space of this name (the space browser's).
+        case group(String)
+    }
+
+    /// The tracker.
+    package let tracker: HoverTracker<Element>
+    /// The page's scroll view, the container.
+    private weak var scroll: NSScrollView?
+    /// The views the rows' draw last made, by element.
+    private var views: [Element: any RoomRowsHoverable] = [:]
+    /// Follows the scroll view's clip view scrolling.
+    private var scrollObservation: NotificationObservation?
+
+    /// The hover of a page of `kind`; its trace counts lines on the system's clock, which only paces the log.
+    package init(container kind: HoverContainerKind) {
+        tracker = HoverTracker(container: kind, clock: TimeSourceInstantClock(.system))
+        tracker.element = { [weak self] point in self?.element(at: point) }
+        tracker.elementKind = { element in
+            switch element {
+            case .room: .row
+            case .group: .header
+            case nil: .none
+            }
+        }
+        tracker.changed = { [weak self] old, new in
+            guard let self else {
+                return
+            }
+            if let old {
+                self.views[old]?.showHover(false)
+            }
+            if let new {
+                self.views[new]?.showHover(true)
+            }
+        }
+    }
+
+    /// The view the hover is on now, nil when none.
+    package var hovered: (any RoomRowsHoverable)? {
+        tracker.current.flatMap { views[$0] }
+    }
+
+    /// Follows `scroll`, the page's scroll view: its scrolling decides the hover again.
+    func follow(_ scroll: NSScrollView) {
+        self.scroll = scroll
+        scroll.contentView.postsBoundsChangedNotifications = true
+        scrollObservation = NotificationObservation(
+            center: .default, names: [NSView.boundsDidChangeNotification], object: scroll.contentView, delivery: .duringPost
+        ) { [weak self] in
+            self?.tracker.recompute(.scroll)
+        }
+    }
+
+    /// The rows were drawn again as `views`: the old ones' hover is forgotten (they left the page), and the layout that
+    /// follows lights the one under the pointer.
+    func show(_ views: [any RoomRowsHoverable]) {
+        tracker.forget()
+        self.views = Dictionary(views.map { ($0.hoverElement, $0) }, uniquingKeysWith: { first, _ in first })
+    }
+
+    /// The page laid out: the tracking area follows the scroll view and the hover is decided again.
+    func laidOut() {
+        if let scroll {
+            tracker.install(on: scroll)
+        }
+        tracker.recompute(.layout)
+    }
+
+    /// The row or group header under `point` (window coordinates): where the window's hit test lands inside the scroll
+    /// view, the drawn view holding what it hits; nil where it lands on anything else.
+    private func element(at point: CGPoint) -> Element? {
+        guard let scroll else {
+            return nil
+        }
+        switch scroll.windowHit(at: point) {
+        case .view(let hit):
+            guard hit.isDescendant(of: scroll) else {
+                return nil
+            }
+            return views.first { hit.isDescendant(of: $0.value) }?.key
+        case .nothing:
+            return nil
+        case .outsideWindow:
+            return views.first { $0.value.convert($0.value.bounds, to: nil).contains(point) }?.key
+        }
     }
 }

@@ -29,7 +29,7 @@ struct UntrustedTextGenericTests {
             // Arrange
             let hostile = HostileIdentifiers.fresh()
             let plain = kit.world.plainRoom
-            let client = try await kit.client(.readAndSend, era: era)
+            let client = try await kit.client(.readAndSend, era: era, asks: .nothing)
             let app = try #require(kit.runningApp)
             try await face.apply(to: app.listener)
             let rewrites = hostile.rewrites(of: plain, inviting: kit.world.alice.user.userID, sentBy: kit.world.bob.userID, under: face)
@@ -66,7 +66,7 @@ struct UntrustedTextGenericTests {
         try GenericCaseSlots.required()
         try await MCPScenario.with(catalog: .withFixturesSeeding(.untrustedTextInError), world: [.untrustedMarkers]) { kit in
             // Arrange
-            let client = try await kit.client(.readAndSend, era: .modern)
+            let client = try await kit.client(.readAndSend, era: .modern, asks: .nothing)
             let unset = ToolCase("fixture_whoami", arguments: ["from_server": .literal(true)])
 
             // Act

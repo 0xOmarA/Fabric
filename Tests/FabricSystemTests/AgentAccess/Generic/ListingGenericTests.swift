@@ -41,7 +41,7 @@ struct ListingGenericTests {
             try GenericCaseSlots.required()
             let catalog = try AccessCatalog(entries: AccessCatalog.productionEntries + FixtureCatalog.entries)
             let admitted = catalog.descriptors.filter { $0.baseScope <= scope.accessScope }
-            let client = try await kit.client(scope, era: era)
+            let client = try await kit.client(scope, era: era, asks: .nothing)
 
             // Act
             let first = try await client.listing()
@@ -74,7 +74,7 @@ struct ListingGenericTests {
             try GenericCaseSlots.required()
             let catalog = try AccessCatalog(entries: AccessCatalog.productionEntries + FixtureCatalog.entries)
             let scoped = catalog.descriptors.filter { $0.baseScope <= .readAndSend }
-            let client = try await kit.client(.readAndSend, era: era, consented: condition.consented)
+            let client = try await kit.client(.readAndSend, era: era, consented: condition.consented, asks: .nothing)
             try await condition.arrange(kit)
 
             // Act

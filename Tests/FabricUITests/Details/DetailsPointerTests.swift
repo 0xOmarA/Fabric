@@ -385,6 +385,52 @@ struct DetailsPointerTests {
         #expect(edit.acceptsFirstMouse(for: nil) && copy.acceptsFirstMouse(for: nil))
     }
 
+    /// Copy link pressed from the keyboard (no pointer near it): "Link copied" shows and leaves by itself when C70's time
+    /// is up on the window's clock; pressed again with the pointer resting on the link, it stays past its time while the
+    /// pointer is there and leaves once the pointer leaves.
+    @Test func linkCopiedLeavesWhenItsTimeIsUpOrThePointerLeaves() throws {
+        // Arrange
+        let card = DetailsCard(rows: [
+            .label(DetailsLabelRow(label: "Name", value: "Design Review", link: DetailsLink(title: "Edit", command: .editName))),
+            .label(DetailsLabelRow(label: "Address", value: "#design:example.org", link: DetailsLink(title: "Copy link", command: .copyLink))),
+        ])
+        let shown = Self.cardsWindow([card])
+        var departures: [(after: Duration, fire: @MainActor () -> Void)] = []
+        shown.views[0].schedule = { after, fire in
+            departures.append((after, fire))
+            return ToastDeparture {}
+        }
+        let address = shown.views[0].rowViews[1]
+        let copy = try #require(address.link)
+        let edit = try #require(shown.views[0].rowViews[0].link)
+        copy.pointerHand.cursor.show = { _ in }
+        edit.pointerHand.cursor.show = { _ in }
+        let path = PointerPath(window: shown.window)
+        Self.follow(path, in: shown.views)
+
+        // Act
+        copy.performClick(nil)
+        let shownByKey = address.copiedBubble != nil
+        departures.last?.fire()
+        let afterTime = address.copiedBubble
+        path.move(to: Self.middle(of: copy))
+        path.press(at: Self.middle(of: copy))
+        let shownByPointer = address.copiedBubble != nil
+        departures.last?.fire()
+        let afterTimeUnderPointer = address.copiedBubble != nil
+        path.move(to: Self.middle(of: edit))
+        let afterLeaving = address.copiedBubble
+        shown.window.close()
+
+        // Assert
+        #expect(departures.map(\.after) == [ToastView.onScreen, ToastView.onScreen])
+        #expect(shownByKey)
+        #expect(afterTime == nil, "the time is up and no pointer holds it")
+        #expect(shownByPointer)
+        #expect(afterTimeUnderPointer, "the pointer on the link holds it past its time")
+        #expect(afterLeaving == nil)
+    }
+
     /// Shared conversations' Show More is a link (underlined on hover, first click) and Try Again a small outlined button;
     /// each sends its command.
     @Test func showMoreIsALinkAndTryAgainAButton() throws {

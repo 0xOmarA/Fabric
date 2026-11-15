@@ -100,7 +100,7 @@ extension MainWindowController {
                     }
                     self.askLevel(
                         of: .user(user), title: L10n.roomAdminChangeRoleQuestion(name: UserText(name)), detail: L10n.roomAdminRoleDetail(), choices: choices,
-                        current: level, tab: tab, room: room, session: session)
+                        current: level, own: permissions.ownPower, tab: tab, room: room, session: session)
                 }
             }
         }
@@ -132,18 +132,31 @@ extension MainWindowController {
         return true
     }
 
-    /// Asks which of `choices` `target` takes, then sets it.
+    /// Asks which of `choices` `target` takes, then sets it; a person's role that the account could not undo itself
+    /// (`own`, the account's power: the same level as its own, or its own lowered) is asked about first
+    /// (`confirmLevelChange`).
     private func askLevel(
-        of target: PermissionTarget, title: String, detail: String, choices: [RoomAdminChoice], current: Int64, tab: RoomSettingsTabController,
-        room: RoomId, session: AccountSession
+        of target: PermissionTarget, title: String, detail: String, choices: [RoomAdminChoice], current: Int64, own: EffectivePower? = nil,
+        tab: RoomSettingsTabController, room: RoomId, session: AccountSession
     ) {
         let question = Confirmation(message: title, detail: detail, confirmTitle: FormsCopy.saveChanges)
         session.ui.chooseOption(question, options: choices.map(\.title), selected: choices.firstIndex { $0.level == current }, on: window) {
-            [weak self] answer in
-            guard case .chosen(let index) = answer, choices.indices.contains(index), choices[index].level != current, let self else {
+            [weak self, weak tab, weak session] answer in
+            guard case .chosen(let index) = answer, choices.indices.contains(index), choices[index].level != current, let self, let tab, let session
+            else {
                 return
             }
-            self.setLevel(of: target, to: choices[index].level, tab: tab, room: room, session: session)
+            let choice = choices[index]
+            guard case .user(let user) = target, let own else {
+                self.setLevel(of: target, to: choice.level, tab: tab, room: room, session: session)
+                return
+            }
+            self.confirmLevelChange(of: user, to: choice, own: own, in: session, on: self.window) { [weak self, weak tab, weak session] in
+                guard let self, let tab, let session else {
+                    return
+                }
+                self.setLevel(of: target, to: choice.level, tab: tab, room: room, session: session)
+            }
         }
     }
 
@@ -161,7 +174,8 @@ extension MainWindowController {
             let choices = RoomAdminWords.roleChoices(levels: levels).filter { $0.level > levels.usersDefault && Self.allows(permissions, .user(user), $0.level) }
             self.askLevel(
                 of: .user(user), title: L10n.roomAdminChangeRoleQuestion(name: UserText(self.memberName(of: user))), detail: L10n.roomAdminRoleDetail(),
-                choices: choices, current: permissions.explicitUsers[user] ?? levels.usersDefault, tab: tab, room: room, session: session)
+                choices: choices, current: permissions.explicitUsers[user] ?? levels.usersDefault, own: permissions.ownPower, tab: tab, room: room,
+                session: session)
         }
     }
 
@@ -274,8 +288,19 @@ extension MainWindowController {
 
     /// Runs `change`, follows it to the server's answer, says a refusal or failure, and reads the cards again.
     private func settle(tab: RoomSettingsTabController, room: RoomId, session: AccountSession, _ change: @escaping @MainActor () async -> AdminEditOutcome) {
+        runAdminEdit(change, in: session) { [weak self, weak tab, weak session] in
+            guard let self, let tab, let session else {
+                return
+            }
+            self.loadRoomAdmin(into: tab, room: room, session: session)
+        }
+    }
+
+    /// Runs the room edit `change` for `session`'s account, follows it until the server took it, says a refusal or a
+    /// failure in the window, then runs `done`. Holds neither the session nor a card: `done` decides what it keeps.
+    func runAdminEdit(_ change: @escaping @MainActor () async -> AdminEditOutcome, in session: AccountSession, then done: @escaping @MainActor () -> Void) {
         let admin = session.surface.admin.roomSettings
-        session.ui.spawn { [weak self, weak tab, weak session] ui in
+        session.ui.spawn { [weak self] ui in
             let outcome = await change()
             let end: CommandEnd
             switch outcome {
@@ -283,7 +308,7 @@ extension MainWindowController {
             case .refused: end = .failed(.storage)
             case .failed(let failure): end = .failed(failure)
             }
-            guard let self, let tab, let session else {
+            guard let self else {
                 return
             }
             switch (outcome, end) {
@@ -291,8 +316,48 @@ extension MainWindowController {
             case (_, .failed(let failure)): ui.inform(RoomAdminCopy.failure(failure), on: self.window)
             case (_, .accepted), (_, .withdrawn), (_, .stoppedWaiting): break
             }
-            self.loadRoomAdmin(into: tab, room: room, session: session)
+            done()
         }
+    }
+
+    /// Runs `apply`, which gives `user` the role `choice`, once the person agreed to what it does to their own standing
+    /// (3.13.5): giving someone the account's own level, or lowering the account's own, is a change the account cannot
+    /// undo itself, so it is asked about first, with the role's name on the button; any other change runs at once. The one
+    /// question of the member menu's Role › and of Room Settings' Roles card. Cancel changes nothing.
+    func confirmLevelChange(
+        of user: UserId, to choice: RoomAdminChoice, own: EffectivePower, in session: AccountSession, on window: NSWindow?,
+        then apply: @escaping @MainActor () -> Void
+    ) {
+        let question: Confirmation
+        switch RoomAdminWords.ownLevelEffect(giving: choice.level, to: user, account: session.surface.account.userId, own: own) {
+        case .none:
+            apply()
+            return
+        case .sharesOwnLevel:
+            question = Confirmation(
+                message: L10n.roomAdminSameLevelQuestion(), detail: L10n.roomAdminSameLevelDetail(name: UserText(memberName(of: user))),
+                confirmTitle: L10n.roomAdminSameLevelConfirm(role: choice.title))
+        case .lowersOwnLevel:
+            question = Confirmation(
+                message: L10n.roomAdminLowerOwnQuestion(), detail: L10n.roomAdminLowerOwnDetail(role: choice.title),
+                confirmTitle: L10n.roomAdminLowerOwnConfirm())
+        }
+        session.ui.confirm(question, on: window) { answer in
+            guard case .confirmed = answer else {
+                return
+            }
+            apply()
+        }
+    }
+
+    /// Gives `user` the power level `level` in `room`: the role change of Room Settings' Roles card and of the member
+    /// menu's Role ›, judged again by the room's rules as it is queued. The member list's role moves on the echo.
+    func setRole(of user: UserId, to level: Int64, in room: RoomId) {
+        guard let session, let level = try? PowerLevel(level) else {
+            return
+        }
+        let admin = session.surface.admin.roomSettings
+        runAdminEdit({ await admin.setLevel(.user(user), to: level, in: room) }, in: session) {}
     }
 
     /// A card titled `title` of `rows`, each Edit, Change, Remove or Add of it running the next of `handlers` in order.
@@ -389,6 +454,19 @@ enum RoomAdminWords {
         ]
     }
 
+    /// What giving `user` `level` does to the account's own standing (`account`, with power `own`), which the account
+    /// could not undo itself: another person at exactly the account's level can no longer be lowered by it, and the account
+    /// cannot raise its own level again. A version 12 creator stands above every level, so neither applies to one.
+    static func ownLevelEffect(giving level: Int64, to user: UserId, account: UserId, own: EffectivePower) -> OwnLevelEffect {
+        guard case .level(let ownLevel) = own else {
+            return .none
+        }
+        if user == account {
+            return level < ownLevel ? .lowersOwnLevel : .none
+        }
+        return level == ownLevel ? .sharesOwnLevel : .none
+    }
+
     /// Admin, Moderator, Member.
     static func roleChoices(levels: RoomPowerLevels) -> [RoomAdminChoice] {
         [
@@ -417,4 +495,14 @@ enum RoomAdminWords {
         default: L10n.roomAdminCustomLevel(level: Int(clamping: level))
         }
     }
+}
+
+/// What a role change does to the account's own standing in the room (`RoomAdminWords.ownLevelEffect`).
+enum OwnLevelEffect: Equatable {
+    /// Nothing the account could not undo.
+    case none
+    /// Another person gets the account's own level, so the account can no longer lower them.
+    case sharesOwnLevel
+    /// The account lowers its own level, which it cannot raise again itself.
+    case lowersOwnLevel
 }

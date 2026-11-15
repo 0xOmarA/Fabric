@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricPresentation
 package import FabricCore
+package import FabricRuntime
 internal import FabricStrings
 
 /// The suggestions panel ([C63], DESIGN.md 3.6.2): dropped from the toolbar's search field as Slack's is, its leading
@@ -12,6 +13,13 @@ internal import FabricStrings
 ///
 /// The panel is a view over the window's content, above the cards, so it never becomes key: the field keeps focus and
 /// ↑, ↓, Return and Escape reach the panel through the field's `doCommand(by:)`.
+///
+/// The pointer: the row under it becomes the selected row, as Slack's panel selects the row the pointer is over
+/// (`search/007`), through the shared tracker (`HoverTracker`), so Return then acts on what the pointer chose; a row the
+/// panel rebuilds under a resting pointer (typing) keeps the keyboard's selection, and a scroll under it selects the
+/// row now under it. Rows and photos show the pointing hand. Choosing a row this way opens nothing and sends nothing.
+/// Show More is the shared link (underlined under the pointer, the hand, the first click) and a stop of the arrows
+/// between the last conversation and the photos, where Return grows the section.
 package final class SearchSuggestionsView: NSView {
     /// A row's height.
     package static let rowHeight: CGFloat = 32
@@ -58,9 +66,20 @@ package final class SearchSuggestionsView: NSView {
     package var photoClicked: (SearchPhoto) -> Void = { _ in }
     /// The Recent Photo the keyboard is on, by its place among the shown photos; nil while the keyboard is on the rows.
     package private(set) var photoFocus: Int?
+    /// Whether the keyboard is on Show More.
+    package private(set) var showMoreFocused = false
+    /// The panel's hover: the row or photo under the pointer.
+    package let hover: HoverTracker<SuggestionHoverTarget>
+    /// The pointer's shape over the panel: the pointing hand over a row or a photo.
+    package let pointerCursor = PointerCursor()
+    /// Whether the panel is deciding the hover again for rows it just rebuilt, which keep the keyboard's selection.
+    private var rebuilding = false
+    /// Follows the rows' scrolling, which moves rows under a resting pointer.
+    private var scrollObservation: NotificationObservation?
 
-    /// An empty panel.
-    package init() {
+    /// An empty panel whose hover's trace counts its lines on `clock`.
+    package init(clock: any InstantClock = TimeSourceInstantClock(.system)) {
+        hover = HoverTracker(container: .searchSuggestions, clock: clock)
         super.init(frame: CGRect(x: 0, y: 0, width: Self.minimumWidth, height: 100))
         identifier = SearchIdentifier.suggestions
         wantsLayer = true
@@ -85,6 +104,59 @@ package final class SearchSuggestionsView: NSView {
         setAccessibilityRole(.list)
         setAccessibilityLabel(L10n.searchSuggestionsLabel())
         refreshColours()
+        hover.element = { [weak self] point in self?.hoverTarget(at: point) }
+        hover.elementKind = { target in
+            switch target {
+            case .none: .none
+            case .row: .row
+            case .photo: .fileItem
+            }
+        }
+        hover.changed = { [weak self] _, target in self?.hoverChanged(to: target) }
+        scroller.contentView.postsBoundsChangedNotifications = true
+        scrollObservation = NotificationObservation(
+            center: .default, names: [NSView.boundsDidChangeNotification], object: scroller.contentView, delivery: .duringPost
+        ) { [weak self] in
+            self?.hover.recompute(.scroll)
+        }
+    }
+
+    /// The row or photo a click at `point` (window coordinates) would reach: the selectable row there, or a Recent
+    /// Photo's tile, when the window's hit test lands in the panel's rows.
+    private func hoverTarget(at point: CGPoint) -> SuggestionHoverTarget? {
+        switch rowsView.windowHit(at: point) {
+        case .view(let hit):
+            guard hit.isDescendant(of: rowsView) else {
+                return nil
+            }
+        case .nothing:
+            return nil
+        case .outsideWindow:
+            break
+        }
+        if let row = selectable.first(where: { $0.bounds.contains($0.convert(point, from: nil)) }) {
+            return .row(ObjectIdentifier(row))
+        }
+        if let photosRow, let index = photosRow.tileIndex(at: photosRow.convert(point, from: nil)) {
+            return .photo(photosRow.photos[index].event)
+        }
+        return nil
+    }
+
+    /// The hover moved to `target`: a row the pointer came over becomes the selected row (unless the rows were just
+    /// rebuilt under a resting pointer), and the hand shows over a row or a photo.
+    private func hoverChanged(to target: SuggestionHoverTarget?) {
+        if target == nil {
+            pointerCursor.leave()
+        } else {
+            pointerCursor.follow(.pointingHand)
+        }
+        guard !rebuilding, case .row(let id) = target, let index = selectable.firstIndex(where: { ObjectIdentifier($0) == id }) else {
+            return
+        }
+        focusShowMore(false)
+        focusPhoto(nil)
+        select(index)
     }
 
     /// Panels are built in code only.
@@ -116,9 +188,11 @@ package final class SearchSuggestionsView: NSView {
     /// Shows `content` with the row at `selection` selected.
     package func show(_ content: SearchSuggestionsContent, selection: Int) {
         let keptFocus = content == self.content ? photoFocus : nil
+        let keptShowMore = content == self.content && showMoreFocused
         self.content = content
         self.selection = selection
         photoFocus = nil
+        showMoreFocused = false
         rows.forEach { $0.removeFromSuperview() }
         rows = []
         selectable = []
@@ -127,6 +201,7 @@ package final class SearchSuggestionsView: NSView {
         switch content {
         case .hidden:
             isHidden = true
+            rebuilt()
             return
         case .recents(let recents, let photos, _):
             if !recents.isEmpty {
@@ -142,6 +217,10 @@ package final class SearchSuggestionsView: NSView {
                     self?.showMore()
                 }
                 showMoreLink = header.trailingLink
+                if keptShowMore, let link = header.trailingLink as? ContentLinkButton {
+                    showMoreFocused = true
+                    SuggestionHeaderView.showFocus(true, on: link)
+                }
                 add(header)
                 let row = SuggestionPhotosView(photos: photos, pictures: pictures)
                 row.pressed = { [weak self] photo in
@@ -166,8 +245,35 @@ package final class SearchSuggestionsView: NSView {
             }
         }
         isHidden = rows.isEmpty
-        select(photoFocus == nil ? selection : -1)
+        select(photoFocus == nil && !showMoreFocused ? selection : -1)
         needsLayout = true
+        layoutSubtreeIfNeeded()
+        rebuilt()
+    }
+
+    /// Decides the hover again for the rows just built under a pointer that may not have moved, keeping the keyboard's
+    /// selection.
+    private func rebuilt() {
+        rebuilding = true
+        hover.recompute(.layout)
+        rebuilding = false
+    }
+
+    /// Puts the keyboard on Show More, the rows and the photos losing it, or takes it off; false where none shows.
+    @discardableResult
+    package func focusShowMore(_ on: Bool) -> Bool {
+        guard let link = showMoreLink as? ContentLinkButton else {
+            showMoreFocused = false
+            return false
+        }
+        showMoreFocused = on
+        SuggestionHeaderView.showFocus(on, on: link)
+        if on {
+            photoFocus = nil
+            photosRow?.focused = nil
+            select(-1)
+        }
+        return true
     }
 
     /// Puts the keyboard on the shown photo at `index`, the rows losing their selection; nil puts it back on the rows.
@@ -179,6 +285,10 @@ package final class SearchSuggestionsView: NSView {
         }
         guard let photosRow, photosRow.photos.indices.contains(index) else {
             return
+        }
+        if showMoreFocused, let link = showMoreLink as? ContentLinkButton {
+            showMoreFocused = false
+            SuggestionHeaderView.showFocus(false, on: link)
         }
         photoFocus = index
         photosRow.focused = index
@@ -206,6 +316,7 @@ package final class SearchSuggestionsView: NSView {
             row.frame = CGRect(x: 0, y: y, width: width, height: row.frame.height)
             y += row.frame.height
         }
+        hover.install(on: scroller)
     }
 
     /// Colours follow the appearance.
@@ -240,12 +351,22 @@ package final class SearchSuggestionsView: NSView {
     }
 }
 
+/// What the suggestions panel's hover is on: a selectable row (its view, which the panel builds anew for new content)
+/// or a Recent Photo.
+nonisolated package enum SuggestionHoverTarget: Hashable, Sendable {
+    /// A selectable row.
+    case row(ObjectIdentifier)
+    /// A Recent Photo, by its event.
+    case photo(EventId)
+}
+
 /// A section header of the panel: 12 pt Semibold `metaText`, 24 pt tall, with a trailing link where one is offered.
 final class SuggestionHeaderView: NSView {
     /// The title.
     private let title = searchLabel(FabricFont.font(size: 12, weight: .semibold, design: .standard))
-    /// The trailing link (Show More), a borderless button in 12 pt Semibold `link`.
-    private let link = NSButton(title: "", target: nil, action: nil)
+    /// The trailing link (Show More): the shared link in 12 pt Semibold `link`, underlined under the pointer, with the
+    /// pointing hand and the first click.
+    private let link: ContentLinkButton
     /// Called when the link is clicked.
     var linkPressed: () -> Void = {}
 
@@ -256,13 +377,11 @@ final class SuggestionHeaderView: NSView {
 
     /// A header titled `title` with `trailing` as its link.
     init(title text: String, trailing: String?) {
+        link = ContentLinkButton(title: trailing ?? "", font: FabricFont.font(size: 12, weight: .semibold, design: .standard))
         super.init(frame: CGRect(x: 0, y: 0, width: 560, height: SearchSuggestionsView.headerHeight))
         title.stringValue = text
         title.textColor = FabricColor.color(.metaText)
-        link.isBordered = false
-        link.attributedTitle = NSAttributedString(
-            string: trailing ?? "", attributes: [.font: FabricFont.font(size: 12, weight: .semibold, design: .standard), .foregroundColor: FabricColor.color(.link)])
-        link.alignment = .right
+        link.wantsLayer = true
         link.isHidden = trailing == nil
         link.target = self
         link.action = #selector(pressLink(_:))
@@ -294,6 +413,16 @@ final class SuggestionHeaderView: NSView {
     /// The link's action.
     @objc private func pressLink(_ sender: NSButton) {
         linkPressed()
+    }
+
+    /// Draws the keyboard's 2 pt `focusRing` edge round `link` while the arrows are on it, as a Recent Photo's tile
+    /// shows it, since the field keeps the window's focus.
+    static func showFocus(_ on: Bool, on link: ContentLinkButton) {
+        link.layer?.cornerRadius = 3
+        link.layer?.borderWidth = on ? 2 : 0
+        link.effectiveAppearance.performAsCurrentDrawingAppearance {
+            link.layer?.borderColor = FabricColor.color(.focusRing).cgColor
+        }
     }
 }
 
@@ -474,6 +603,7 @@ package final class SuggestionPhotosView: NSView {
             tile.setAccessibilityElement(true)
             tile.setAccessibilityRole(.image)
             tile.setAccessibilityLabel(L10n.searchPhotoFrom(sender: UserText(photo.sender.name)))
+            tile.toolTip = L10n.searchPhotoFrom(sender: UserText(photo.sender.name))
             tile.onPress = { [weak self] in
                 self?.pressed(photo)
             }
@@ -511,6 +641,11 @@ package final class SuggestionPhotosView: NSView {
             return
         }
         tiles[index].0.layer?.contents = picture
+    }
+
+    /// The index of the tile at `point` (the row's coordinates), if one is there.
+    package func tileIndex(at point: CGPoint) -> Int? {
+        tiles.firstIndex { $0.0.frame.contains(point) }
     }
 
     /// Clicks `photo`, as a click on its tile does (tests).
