@@ -141,7 +141,8 @@ extension MainWindowController {
         }
         let model = PinnedListModel(
             room: room, own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), reader: surface.readers,
-            feed: surface.feed, scheduler: scheduler, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale), events: surface.events)
+            feed: surface.feed, scheduler: scheduler, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale), events: surface.events,
+            clock: parts.time.continuous)
         shownPins = ShownPins(account: surface.key, model: model)
         header.pinCount = nil
         followPinCount(of: model)

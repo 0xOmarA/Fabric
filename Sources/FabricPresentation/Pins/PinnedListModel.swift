@@ -15,7 +15,9 @@ internal import Observation
 /// room an active notice are left out; a pin that cannot be decrypted yet is listed as the transcript shows such a
 /// message. A pin the store lacks is resolving until the account's event loader (`EventFetching`, the look-up a
 /// quoted reply's target and a thread's missing root take, `GET /rooms/{roomId}/event/{eventId}`) stored it or
-/// remembered that the server will not give it; the fetch's commit reads the list again.
+/// remembered that the server will not give it; the fetch's commit reads the list again. The fetches run in
+/// `MissingEventFetches`, which tries one that could not be answered again at the best-effort backoff, so a pin is never
+/// left resolving for good and never asked for in a flood.
 ///
 /// Reading the list sends nothing another person can see: it reads the store and fetches events by ID.
 ///
@@ -29,26 +31,21 @@ package final class PinnedListModel: Observable {
     package let room: RoomId
     /// The live query.
     private let query: LiveQuery<PinnedListDefinition>
-    /// Where pins the store lacks are fetched by ID.
-    private let events: any EventFetching
+    /// The fetches of the pins the store lacks.
+    private let fetches: MissingEventFetches
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
-    /// The fetches of missing pins.
-    private let tasks: ModelTasks
     /// What the list shows.
     private var stored: PinnedListContent = .loading
-    /// The pins whose fetch by ID this model asked for and that have not answered yet.
-    private var fetching: Set<EventId> = []
 
     /// The pins of `room`, read through `reader` as `own`'s account sees them, fetching the ones the store lacks
-    /// through `events`.
+    /// through `events`, waiting between a failed fetch's tries on `clock`.
     package init(
         room: RoomId, own: OwnDevice, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling, formatter: TimeFormatter,
-        events: any EventFetching
+        events: any EventFetching, clock: any Clock<Duration>
     ) {
-        tasks = ModelTasks(census: feed.census)
         self.room = room
-        self.events = events
+        fetches = MissingEventFetches(events: events, clock: clock, census: feed.census)
         query = LiveQuery(
             definition: PinnedListDefinition(own: own), parameters: PinnedListParameters(room: room, formatter: formatter), reader: reader, feed: feed,
             scheduler: scheduler)
@@ -65,7 +62,7 @@ package final class PinnedListModel: Observable {
 
     /// The tasks the model owns (tests check none outlives it).
     package var runningTasks: Int {
-        tasks.count + query.runningTasks
+        fetches.runningTasks + query.runningTasks
     }
 
     /// The store version the shown list was read at (tests wait for the read a commit asked for).
@@ -95,22 +92,17 @@ package final class PinnedListModel: Observable {
         }
     }
 
-    /// Asks the loader for every resolving pin whose fetch this model has not asked for already; the event arrives as a
-    /// commit, which reads the list again.
+    /// Hands the resolving pins to the fetches, which start what is new and stop what is no longer listed.
     private func fetchMissing(_ pins: [PinnedListItem]) {
-        for pin in pins where !fetching.contains(pin.event) {
-            guard case .resolving = pin else {
-                continue
-            }
-            fetching.insert(pin.event)
-            let events = events
-            let room = room
-            let event = pin.event
-            tasks.spawn { [weak self] in
-                _ = await events.fetch(event, in: room)
-                self?.fetching.remove(event)
-            }
-        }
+        fetches.want(
+            Set(pins.compactMap { pin in
+                if case .resolving(let event) = pin { PinnedEventReference(room: room, event: event) } else { nil }
+            }))
+    }
+
+    /// How many fetches of missing pins were asked of the loader, retries included (tests).
+    package var fetchesAsked: Int {
+        fetches.asked
     }
 }
 

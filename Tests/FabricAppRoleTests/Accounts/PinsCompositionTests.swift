@@ -8,6 +8,7 @@ import FabricProtocol
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Observation
 import Testing
 
@@ -211,6 +212,69 @@ struct PinsCompositionTests {
         #expect(current.notices.first == Self.activeLimitNotice)
         #expect(current.missing.isEmpty)
         #expect(fetches == 1)
+    }
+
+    /// The notices room pins a notice whose fetch by ID the server never answers, so the request stays held. A later
+    /// `/sync` pins a second notice its timeline carries: the watcher shows it while the first fetch is still held,
+    /// because no read waits on a fetch. Before the fix the watcher awaited each fetch inside its read loop, so the held
+    /// request kept it from ever reading the second notice (the failure of develop 995b2b89a's full check).
+    @Test func aHeldFetchOfOneMissingPinDoesNotHoldBackTheNextNotice() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.noticesSync(timeline: Self.welcomeMessage))
+        }
+        let notices = open.session.serverNotices
+        let second = try EventId("$second:fabric.test")
+        await open.scene.settle { open.scene.transport.count(.get, Self.limitEventPath) == 1 }
+
+        // Act
+        open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.secondNoticeSync)
+        await open.scene.settle { notices.current.notices.contains { $0.event == second } }
+        let current = notices.current
+        let fetches = open.scene.transport.count(.get, Self.limitEventPath)
+        await open.close()
+
+        // Assert
+        #expect(current.notices.map(\.event) == [second])
+        #expect(current.missing.map(\.event) == [try EventId("$limit:fabric.test")])
+        #expect(fetches == 1)
+    }
+
+    /// The fetch of a pinned notice the store lacks fails (503). The watcher does not leave it missing for good: once the
+    /// best-effort backoff has passed on the process's clock it asks again, the server now answers, and the notice shows,
+    /// after a handful of requests, never a flood. Before the fix the failed fetch's commit brought one more read whose
+    /// fetch the loader answered from its retry instant, without a request or a commit, and nothing ever asked again.
+    @Test func aFailedFetchOfAMissingPinIsTriedAgainAtTheBackoff() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.noticesSync(timeline: Self.welcomeMessage))
+            scene.transport.answer(.get, Self.limitEventPath, status: 503, body: #"{"errcode":"M_UNKNOWN","error":"busy"}"#)
+        }
+        let notices = open.session.serverNotices
+        await open.scene.settle { open.scene.transport.count(.get, Self.limitEventPath) >= 1 }
+        _ = await open.scene.rest()
+        let whileFailing = notices.current
+        let failedRequests = open.scene.transport.count(.get, Self.limitEventPath)
+
+        // Act
+        open.scene.transport.answer(.get, Self.limitEventPath, status: 200, body: Self.limitEventJSON)
+        var advanced = 0
+        while notices.current.notices.isEmpty, advanced < 8 {
+            await open.scene.time.advance(by: .seconds(2))
+            _ = await open.scene.rest()
+            advanced += 1
+        }
+        let current = notices.current
+        let requests = open.scene.transport.count(.get, Self.limitEventPath)
+        await open.close()
+
+        // Assert
+        #expect(whileFailing.notices.isEmpty)
+        #expect(whileFailing.missing.map(\.event) == [try EventId("$limit:fabric.test")])
+        #expect(current.notices == [Self.activeLimitNotice])
+        #expect(current.missing.isEmpty)
+        #expect(requests > failedRequests)
+        #expect(requests <= failedRequests + 3, "\(requests) requests after \(failedRequests) failed ones")
     }
 
     /// Power levels giving the account 50, the state default the pinned list needs.
