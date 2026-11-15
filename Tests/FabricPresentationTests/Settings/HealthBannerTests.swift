@@ -20,7 +20,7 @@ struct HealthBannerTests {
         let approval = DeliveryHealth.degraded(.loginItemNeedsApproval)
 
         // Act
-        let all = HealthBanner.select(BannerFacts(session: .softLoggedOut, delivery: approval, connectivity: offline, identity: .verified, now: now))
+        let all = HealthBanner.select(BannerFacts(session: .softLoggedOut(.serverRequested), delivery: approval, connectivity: offline, identity: .verified, now: now))
         let agent = HealthBanner.select(BannerFacts(session: .active, delivery: approval, connectivity: offline, identity: .verified, now: now))
         let late = HealthBanner.select(BannerFacts(session: .active, delivery: .healthy, connectivity: offline, identity: .verified, now: now))
         let early = HealthBanner.select(BannerFacts(session: .active, delivery: .healthy, connectivity: justOffline, identity: .verified, now: now))
@@ -30,8 +30,8 @@ struct HealthBannerTests {
             BannerFacts(session: .credentialsUnavailable(.locked), delivery: .healthy, connectivity: .online, identity: .verified, now: now))
 
         // Assert
-        #expect(all == .banner(.session(.softLoggedOut)))
-        #expect(HealthBanner.session(.softLoggedOut).action == .reauthenticate)
+        #expect(all == .banner(.session(.softLoggedOut(.serverRequested))))
+        #expect(HealthBanner.session(.softLoggedOut(.serverRequested)).action == .reauthenticate)
         #expect(agent == .banner(.delivery(.loginItemNeedsApproval)))
         #expect(HealthBanner.delivery(.loginItemNeedsApproval).action == .openSettings(.notifications))
         #expect(late == .banner(.offline))

@@ -129,6 +129,150 @@ import Testing
         #expect(expired.isEmpty)
         #expect(sender.requests == 3)
     }
+
+    /// A call being set up while the fetch cannot finish (the app's requests carry no token until it has taken the
+    /// account over from the agent, or the homeserver does not answer) waits for it `setupPatience` and no longer, then
+    /// goes on with no servers; the fetch goes on, and the call after it uses what the fetch brought without asking
+    /// again.
+    @Test func callSetupWaitsForTheFetchAtMostThePatience() async {
+        // Arrange
+        let clock = ManualClock()
+        let server = HeldTurnServer(answers: [.servers(uris: ["turn:192.0.2.1"], ttl: 600)])
+        let cache = TurnCredentialCache(sender: server, account: TurnFixture.account, time: TurnFixture.time(clock))
+        let returned = ReturnFlag()
+        let setup = clock.activity.root("test.callSetup") {
+            let servers = await cache.iceServers()
+            returned.set()
+            return servers
+        }
+        await clock.activity.quiescent()
+
+        // Act
+        await clock.advance(by: TurnCredentialCache.setupPatience - .milliseconds(1))
+        let returnedEarly = returned.isSet
+        await clock.advance(by: .milliseconds(1))
+        let returnedAtPatience = returned.isSet
+        server.release()
+        await clock.activity.quiescent()
+        let first = await setup.value
+        let second = await cache.iceServers()
+
+        // Assert
+        #expect(!returnedEarly, "the call went on before the patience")
+        #expect(returnedAtPatience, "the call still waited for the fetch at the end of the patience")
+        #expect(first.isEmpty)
+        #expect(second.map { $0.uris.map(\.description) } == [["turn:192.0.2.1"]])
+        #expect(server.requests == 1)
+    }
+
+    /// A ring starts the fetch and returns at once, whatever the fetch waits for: the call intake that tells the cache of
+    /// a ring never waits behind it, so a hangup or another call after the ring is not held back.
+    @Test func aRingStartsTheFetchWithoutWaitingForIt() async {
+        // Arrange
+        let clock = ManualClock()
+        let server = HeldTurnServer(answers: [.servers(uris: ["turn:192.0.2.1"], ttl: 600)])
+        let cache = TurnCredentialCache(sender: server, account: TurnFixture.account, time: TurnFixture.time(clock))
+        let returned = ReturnFlag()
+
+        // Act
+        let ring = clock.activity.root("test.ring") {
+            await cache.ringArrived()
+            returned.set()
+        }
+        await clock.activity.quiescent()
+        let returnedWhileHeld = returned.isSet
+        let whileHeld = await cache.state
+        let asked = server.requests
+        server.release()
+        await clock.activity.quiescent()
+        await ring.value
+        let fetched = await cache.state
+
+        // Assert
+        #expect(returnedWhileHeld, "the ring waited for the fetch")
+        #expect(whileHeld == .empty)
+        #expect(asked == 1)
+        #expect(fetched != .empty)
+        #expect(server.requests == 1)
+    }
+}
+
+/// A homeserver whose `/voip/turnServer` answers wait until the test releases them, then answer from a script; each wait
+/// is a tracked one, so the clock's activity rests while the answer is held.
+final class HeldTurnServer: RequestSender {
+    /// The answers once released.
+    private let script: ScriptedTurnServer
+    /// The requests waiting, and whether the answers were released.
+    private let held = Mutex(HeldRequests())
+
+    /// A server answering with `answers` in order once released.
+    init(answers: [ScriptedTurnServer.Answer]) {
+        script = ScriptedTurnServer(answers: answers)
+    }
+
+    /// How many requests arrived.
+    var requests: Int {
+        held.withLock { $0.arrived }
+    }
+
+    /// Lets every held request and every later one answer.
+    func release() {
+        let waiting = held.withLock { held -> [TrackedResumer<Void, Never>] in
+            held.released = true
+            defer { held.waiting = [] }
+            return held.waiting
+        }
+        waiting.forEach { $0.resume(returning: ()) }
+    }
+
+    /// Holds the request until released, then answers from the script.
+    func send<E: Endpoint>(_ endpoint: E, scope: RequestScope, options: SendOptions) async throws(NetworkFailure) -> Received<E.Response> {
+        await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
+            let now = held.withLock { held -> Bool in
+                held.arrived += 1
+                guard !held.released else {
+                    return true
+                }
+                held.waiting.append(resumer)
+                return false
+            }
+            if now {
+                resumer.resume(returning: ())
+            }
+        }
+        return try await script.send(endpoint, scope: scope, options: options)
+    }
+
+    /// The same answer path.
+    func read<E: ReadEndpoint>(_ endpoint: E, scope: RequestScope, options: ReadOptions) async throws(NetworkFailure) -> Received<E.Response> {
+        try await send(endpoint, scope: scope, options: options.base)
+    }
+}
+
+/// Whether a call returned, read by the test while the call may still run.
+final class ReturnFlag: Sendable {
+    /// The flag.
+    private let state = Mutex(false)
+
+    /// Whether the call returned.
+    var isSet: Bool {
+        state.withLock { $0 }
+    }
+
+    /// The call returned.
+    func set() {
+        state.withLock { $0 = true }
+    }
+}
+
+/// The requests a `HeldTurnServer` holds.
+private struct HeldRequests: Sendable {
+    /// How many arrived.
+    var arrived = 0
+    /// Whether they answer now.
+    var released = false
+    /// The held ones.
+    var waiting: [TrackedResumer<Void, Never>] = []
 }
 
 /// One URI validation example.

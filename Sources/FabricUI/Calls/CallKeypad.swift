@@ -68,8 +68,12 @@ package final class CallKeypadController: NSViewController {
     }
 
     /// One key: its character, large and in digits of one width, with an identifier a test finds whatever the language.
-    private func makeKey(_ tone: DialTone) -> NSButton {
-        let key = NSButton(title: String(tone.character), target: self, action: #selector(keyPressed(_:)))
+    private func makeKey(_ tone: DialTone) -> CallPressableButton {
+        // A call control: the pointing hand over it, and the system bezel's own pressed look.
+        let key = CallPressableButton(frame: .zero)
+        key.title = String(tone.character)
+        key.target = self
+        key.action = #selector(keyPressed(_:))
         key.bezelStyle = .regularSquare
         key.font = CallType.keypadKey
         key.translatesAutoresizingMaskIntoConstraints = false

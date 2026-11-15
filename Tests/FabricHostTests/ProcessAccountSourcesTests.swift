@@ -147,7 +147,7 @@ struct ProcessAccountSourcesTests {
     ])
     func verifiedGrantMapsItsOptionsToTheRoomFilter(_ mapping: GrantMapping) throws {
         // Arrange
-        let options = GrantOptions(encrypted: mapping.encrypted, newPeople: .dontAsk, joining: .dontAsk, files: mapping.files, sends: .notify, pushes: .off)
+        let options = GrantOptions(encrypted: mapping.encrypted, asks: .everything, files: mapping.files, sends: .notify, pushes: .off)
         let verified = VerifiedGrant(
             client: SourcesWorld.client, account: try AccountKey("dddddddddddddddddddddddddddddddd"), generation: 3,
             body: GrantBody(scope: .read, options: options, consentedClasses: [], grantedAt: nil))

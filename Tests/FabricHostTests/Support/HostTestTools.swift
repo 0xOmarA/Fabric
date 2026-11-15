@@ -153,6 +153,8 @@ enum QuotaProbe: CommandTool {
     static let scope = ScopeRule<Input>.readAndSend
     static let actionClass = ActionClass.profile
     static let effect = ToolEffect.command(.replaces)
+    /// It plans a display-name edit, which everyone sees (`OthersSee`).
+    static let othersSee: Set<VisibleEffect> = [.changesDisplayName]
     static let rate = AccessRateClass.send
 
     /// A display-name edit.

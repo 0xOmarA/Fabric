@@ -80,3 +80,59 @@ enum FirstContactStep {
         }
     }
 }
+
+/// The `decline_invitation` step (agent access 4.2, 4.7, 15.11): with the grant's "Ask before answering invitations"
+/// on, a `respond_to_invite` that declines waits for the user's Allow in Fabric's step sheet: "{client} wants to decline
+/// an invitation for you.", the labelled rows Conversation and, when the invitation names its sender, Invited by, the
+/// prepared command shown; confirm Allow. Nothing reaches the server before Allow, and Don't Allow ends the operation
+/// `cancelled`.
+enum DeclineInvitationStep {
+    /// The step for declining the invitation to `room`, naming `invitedBy` when known.
+    static func step(room: RoomId, invitedBy: UserId?) throws(ToolError) -> FabricStep {
+        var rows = [StepRow(label: .conversation, value: .room(room))]
+        if let invitedBy {
+            rows.append(StepRow(label: .invitedBy, value: .user(invitedBy)))
+        }
+        do {
+            return try FabricStep(
+                kind: try StepKindName("decline_invitation"), template: try StepTemplate("{client} wants to decline an invitation for you."), slots: [.client],
+                rows: rows, preparedCommand: .shown, confirm: .allow, confirmStyle: .standard)
+        } catch {
+            throw .internalFault(FaultReference.logged("the decline-invitation step's fixed parts did not build"))
+        }
+    }
+}
+
+/// The `rename_conversation` step (agent access 4.2, 4.7, 15.14): with the grant's "Ask before renaming conversations"
+/// on, a rename waits for the user's Allow in Fabric's step sheet: "{client} wants to rename a conversation.", the
+/// conversation in a labelled row and the prepared command shown, so the sheet shows the new name; confirm Allow.
+/// Nothing reaches the server before Allow, and Don't Allow ends the operation `cancelled`.
+enum RenameStep {
+    /// The step for renaming `room`.
+    static func step(room: RoomId) throws(ToolError) -> FabricStep {
+        do {
+            return try FabricStep(
+                kind: try StepKindName("rename_conversation"), template: try StepTemplate("{client} wants to rename a conversation."), slots: [.client],
+                rows: [StepRow(label: .conversation, value: .room(room))], preparedCommand: .shown, confirm: .allow, confirmStyle: .standard)
+        } catch {
+            throw .internalFault(FaultReference.logged("the rename step's fixed parts did not build"))
+        }
+    }
+}
+
+/// The `display_name` step (agent access 4.2, 4.7): with the grant's "Ask before changing your display name" on, a
+/// `set_display_name` waits for the user's Allow in Fabric's step sheet: "{client} wants to change your display name on
+/// {account}.", the prepared command shown, so the sheet shows the new name; confirm Allow. Nothing reaches the server
+/// before Allow, and Don't Allow ends the operation `cancelled`.
+enum DisplayNameStep {
+    /// The step for the account's display name.
+    static func step() throws(ToolError) -> FabricStep {
+        do {
+            return try FabricStep(
+                kind: try StepKindName("display_name"), template: try StepTemplate("{client} wants to change your display name on {account}."),
+                slots: [.client, .account], rows: [], preparedCommand: .shown, confirm: .allow, confirmStyle: .standard)
+        } catch {
+            throw .internalFault(FaultReference.logged("the display-name step's fixed parts did not build"))
+        }
+    }
+}
