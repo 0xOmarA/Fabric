@@ -7,6 +7,7 @@ import FabricStrings
 import FabricTestScratchTesting
 import FabricTestTime
 import Foundation
+import Synchronization
 import Testing
 
 @testable import FabricUI
@@ -215,9 +216,15 @@ struct SearchPointerTests {
 }
 
 /// Whether `FlakySearch` fails.
-final class FlakySearchSwitch: @unchecked Sendable {
+final class FlakySearchSwitch: Sendable {
     /// Whether the next first page fails.
-    var fails = false
+    private let failing = Mutex(false)
+
+    /// Whether the next first page fails.
+    var fails: Bool {
+        get { failing.withLock { $0 } }
+        set { failing.withLock { $0 = newValue } }
+    }
 }
 
 /// A search whose first page fails while its switch says so.
