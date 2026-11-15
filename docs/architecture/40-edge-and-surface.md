@@ -748,7 +748,12 @@ in the anonymous scope, without a token (1.2.4, EI 1.9). The job runs in the run
 refreshes the four documents on ownership acquisition and on wake when the
 last refresh is older than 1 hour of awake time; the app additionally refreshes
 every 6 hours of awake time, the agent never on a timer (backbone 9.1 agent idle
-rule; `ServerFactsSchedule`); the requests are idempotent reads, and a refresh
+rule; `ServerFactsSchedule`). In either role, a refresh that left a fact unknown
+because its read failed for a reason that may pass (no network, a 5xx, a 429, a
+timeout, an undecodable body, a rejected token; `FactsSettlement`) is followed by
+another after 2 s, 4 s, 8 s and so on of awake time, capped at 600 s
+(`ServerFactsSchedule.retryDelay`, the best-effort backoff without jitter), until
+a refresh settles every fact; the requests are idempotent reads, and a refresh
 that changed anything is recorded by one fenced transaction (origin
 `edge.serverFacts`) that writes the `edge` module's one-row table
 `server_facts` (`singleton`, `document`: the `ServerFacts` JSON) and marks

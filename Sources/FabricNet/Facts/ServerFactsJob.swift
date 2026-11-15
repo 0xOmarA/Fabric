@@ -63,7 +63,8 @@ package struct ServerFactsJob: Sendable {
             return fetched
         }
         let merged = fetched.merged(into: previous)
-        return ServerFactsUpdate(values: merged, change: merged == previous ? .unchanged : .changed)
+        return ServerFactsUpdate(
+            values: merged, change: merged == previous ? .unchanged : .changed, settlement: fetched.settlement(of: merged))
     }
 
     /// One read, its failure kept as a value.
@@ -87,6 +88,19 @@ package struct ServerFactsJob: Sendable {
             return .confirmedAbsent
         case (.failed, _):
             return previous
+        }
+    }
+
+    /// Whether `failure` may pass by itself, so a read that failed with it is worth asking again: no network path or
+    /// connection, an answer lost after sending, a rate limit, a 5xx, a body that did not decode (a captive network's
+    /// page), or a token about to be refreshed. A definitive refusal, an ended session, a Fabric bug and a cancellation
+    /// are not.
+    static func passes(_ failure: NetworkFailure) -> Bool {
+        switch failure.failureClass {
+        case .connectivity, .outcomeUnknown, .rateLimited, .serverTransient, .protocolViolation, .credentialsRejected:
+            true
+        case .storageTransient, .storageFull, .sessionEnded, .needsUser, .permanent, .ownershipLost, .storageFatal, .localFault, nil:
+            false
         }
     }
 }
@@ -131,6 +145,29 @@ private struct FetchedFacts {
             capabilities: Self.merge(capabilities, into: previous.capabilities),
             mediaConfig: Self.merge(mediaConfig, into: previous.mediaConfig),
             authMetadata: Self.merge(authMetadata, into: previous.authMetadata))
+    }
+
+    /// `.awaitingRetry` when a document this refresh read failed for a reason that may pass (`ServerFactsJob.passes`) and
+    /// `merged` still does not know it; `.settled` otherwise, also when a failed read kept a value known before.
+    func settlement(of merged: ServerFactValues) -> FactsSettlement {
+        let waiting = [
+            Self.waits(versions, merged: merged.versions), Self.waits(capabilities, merged: merged.capabilities),
+            Self.waits(mediaConfig, merged: merged.mediaConfig), Self.waits(authMetadata, merged: merged.authMetadata),
+        ]
+        return waiting.contains(true) ? .awaitingRetry : .settled
+    }
+
+    /// Whether `fetch` failed for a passing reason and left its fact without a value.
+    private static func waits<Value: Sendable>(_ fetch: FactFetch<Value>?, merged: Knowledge<Value>) -> Bool {
+        guard case .failed(let failure)? = fetch else {
+            return false
+        }
+        switch merged {
+        case .known, .confirmedAbsent:
+            return false
+        case .unknown, .unavailable:
+            return ServerFactsJob.passes(failure)
+        }
     }
 
     /// `ServerFactsJob.merge` for a fetch that may not have happened.
@@ -188,6 +225,8 @@ package struct ServerFactsUpdate: Sendable, Equatable {
     package let values: ServerFactValues
     /// Whether anything differs from what was known, so an unchanged refresh writes nothing.
     package let change: FactsChange
+    /// Whether a fact the account still does not know failed for a reason that may pass, so the owner asks again soon.
+    package let settlement: FactsSettlement
 
     /// The persisted form, stamped with the commit that records it.
     package func facts(refreshedAt commit: CommitSeq) -> ServerFacts {
@@ -195,6 +234,14 @@ package struct ServerFactsUpdate: Sendable, Equatable {
             versions: values.versions, capabilities: values.capabilities, mediaConfig: values.mediaConfig,
             authMetadata: values.authMetadata, refreshedAt: commit)
     }
+}
+
+/// Whether a refresh left a fact unknown that is worth asking again (`ServerFactsSchedule.retryDelay`).
+package enum FactsSettlement: Sendable, Equatable {
+    /// Every fact read is known, confirmed absent, or was refused for good.
+    case settled
+    /// A fact the account does not know yet failed for a reason that may pass (no network, 5xx, 429, a timeout).
+    case awaitingRetry
 }
 
 /// Whether a refresh changed the facts.
