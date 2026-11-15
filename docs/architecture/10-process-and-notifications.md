@@ -338,7 +338,22 @@ ownership acquisition (1.13), and again when either preference or the account se
 changes. It follows agent access 2.3's standing table (CR-W12-52): the agent is
 wanted while background delivery is on and an initialised account exists, and
 otherwise serves while `AgentAccessPreference` is `.on`; it is not wanted only
-when both preferences say so:
+when both preferences say so.
+
+An older copy never runs it when a newer copy already moved the Mac's data past
+what it understands (`NewerStoreCheck`, FabricRuntime): before the app opens any
+store, it reads every file's catalog on a read-only connection (each account's
+store and inbox under `accounts/`, `registry.sqlite`, `agent.sqlite`,
+`ui.sqlite`), and when one is a file this build may not write (an account store
+with a module newer than this build or unknown to it, or any file whose floor
+excludes this build), the app registers and replaces nothing, opens no store,
+writes no file and shows the store page with "This is an older version of
+Fabric. Your account was opened by a newer one. Open the newer Fabric." and
+Quit. The background part registered stays the newest one that ran. Builds made
+before this check (the owner's builds 1 to 6) still take the item in step 4 and
+their agent then waits on `schemaTooNew`; the next launch of the newer copy finds
+the stamp naming the older copy and takes the item back in step 4, and its log
+names whose background part it replaced (`RegistrationTakeover`).
 
 | Step | Action |
 |------|--------|

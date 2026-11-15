@@ -54,6 +54,11 @@ nonisolated package enum AppCopy {
     package static let dockAccountsUnreadable = "Can't read the list of accounts right now"
     /// The store page's button, which opens Settings › Storage.
     package static let openStorageSettings = "Open Storage Settings…"
+    /// The store page of a copy of Fabric older than the Mac's data (`NewerStoreCheck`): a newer copy already changed the
+    /// account's data, so this one changes nothing and asks to be quit.
+    package static let olderVersion = "This is an older version of Fabric. Your account was opened by a newer one. Open the newer Fabric."
+    /// The older-version page's one button, which quits Fabric.
+    package static let quit = "Quit"
     /// The pane while the process could not be composed.
     package static let startupFailed = "Fabric couldn't open its data. Your data is unchanged. Export Logs from the Help menu to report this."
     /// The sidebar while the room list loads.

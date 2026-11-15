@@ -149,6 +149,8 @@ package actor AgentRegistrar {
             let before = try await registerAfterStamp(replacing: .nothing)
             return try await verifyRegistration(freshAfter: before, as: live)
         case .enabled where stamp != .present(own):
+            Log.platform.notice(
+                "the background part registered is \(RegistrationTakeover(stamp: stamp, own: self.own).name, privacy: .public): this copy registers its own in its place")
             let before = try await registerAfterStamp(replacing: .previousItem)
             return try await verifyRegistration(freshAfter: before, as: live)
         case .enabled:
@@ -417,4 +419,44 @@ private enum Verification {
     case verified(AgentInstance)
     /// None within the bound.
     case noLiveAgent
+}
+
+/// Whose background part step 4 replaces, as its log line names it: after an older copy took the item (opened from the
+/// Desktop after this one), the next launch of this copy says that it puts its own back.
+package enum RegistrationTakeover: Sendable, Equatable {
+    /// No stamp names the item's copy.
+    case unstamped
+    /// Another build's copy at another path (an older or newer copy kept elsewhere).
+    case anotherCopy
+    /// Another build at this path (this bundle was replaced in place).
+    case anotherBuildHere
+    /// This build at another path (this bundle was moved).
+    case thisBuildMoved
+    /// This very copy: step 4 does not run for it.
+    case thisCopy
+
+    /// What `stamp` names, seen from the copy `own`.
+    package init(stamp: StampReading, own: RegistrationStamp) {
+        guard case .present(let named) = stamp else {
+            self = .unstamped
+            return
+        }
+        switch (named.build == own.build, named.path == own.path) {
+        case (false, false): self = .anotherCopy
+        case (false, true): self = .anotherBuildHere
+        case (true, false): self = .thisBuildMoved
+        case (true, true): self = .thisCopy
+        }
+    }
+
+    /// The words of the log line.
+    var name: String {
+        switch self {
+        case .unstamped: "one no stamp names"
+        case .anotherCopy: "another copy's, of another build at another path"
+        case .anotherBuildHere: "another build's, at this copy's path"
+        case .thisBuildMoved: "this build's, at another path"
+        case .thisCopy: "this copy's"
+        }
+    }
 }
