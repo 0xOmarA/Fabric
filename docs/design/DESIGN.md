@@ -9281,7 +9281,14 @@ pane, in Slack's Activity slot.
   filters are kept for when the user returns to Home. [S28]'s check follows
   this: "Mentions chosen with Unread, People and Tags off" becomes "the
   Mentions view, account-wide".
-- Older mentions: the records start when this Mac signed in, so the list
+- Older mentions: the records start when this Mac signed in, plus the
+  mentions this Mac finds in older messages as it reads them (history loaded
+  by scrolling back or by a gap's fill, a jump to an older message, and
+  messages decrypted late by a key from the backup, a keys file or another
+  device), decided by the push rules as a new message is, listed by time and
+  opening as any row does, never notifying, counting or sending a receipt. A
+  server cannot see inside an encrypted message, so this is the only way a
+  mention in older encrypted history is listed. The list
   ends in a line that says what the server may still hold, in 12 pt
   `listMeta`, centred in a 52 pt row. When it comes into view the list asks
   the server's notifications list (`GET /notifications?only=highlight`) for
@@ -9292,12 +9299,16 @@ pane, in Slack's Activity slot.
   loads, "Older mentions on the server aren't loaded yet." while more wait,
   and "No older mentions." once the server has none; a failed page says
   "Older mentions couldn't be loaded from the server." with Try Again under
-  it. Listing sends nothing another person sees and marks nothing read.
+  it. Once the server has none, or keeps no list, while a joined encrypted
+  conversation has older messages not loaded here or a message not decrypted
+  here, the line says "Older encrypted messages are checked for mentions once
+  this Mac can read them." instead, and "No Mentions" does not show. Listing sends nothing another person sees and marks nothing read.
 - Gating fact: none from the server or the room; the records are made on
   this Mac, so every account has the view, guests and servers of every
   version included. A server without the notifications list (404 or
-  `M_UNRECOGNIZED`) gets no end line: the list ends at its last row, or at
-  the empty state, and shows no error.
+  `M_UNRECOGNIZED`) gets no end line, unless encrypted history is still to be
+  read here (above): the list ends at its last row, or at the empty state,
+  and shows no error.
 - Empty, once the server has nothing older either: [C38 Empty, loading and locked states]'s list empty state at the top of the pane: `at`, "No
   Mentions" and "Messages that mention you appear here." Loading: no
   placeholder, because the records are on this Mac and the first page is a
