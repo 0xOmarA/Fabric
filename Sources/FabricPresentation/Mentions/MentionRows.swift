@@ -303,6 +303,16 @@ nonisolated package struct MentionRow: Sendable, Identifiable, Equatable {
     package let event: ReferencedEvent
     /// Where choosing the row goes: the message, in its timeline.
     package let destination: Destination
+
+    /// A row from its parts.
+    package init(id: EventId, room: RoomId, roomName: RoomDisplayName?, time: String, event: ReferencedEvent, destination: Destination) {
+        self.id = id
+        self.room = room
+        self.roomName = roomName
+        self.time = time
+        self.event = event
+        self.destination = destination
+    }
 }
 
 /// What the builder produces.

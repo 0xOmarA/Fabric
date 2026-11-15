@@ -3,9 +3,10 @@ import FabricAppRole
 import FabricCore
 import FabricE2EE
 import FabricNotify
-import FabricPresentation
+@testable import FabricPresentation
 import FabricRuntime
 import FabricTestScratchTesting
+import FabricUI
 import Foundation
 import Synchronization
 import Testing
@@ -89,6 +90,33 @@ struct MentionsEndLineTests {
         #expect(ended.asked == 1)
     }
 
+    /// A mention this Mac cannot decrypt reads as its row in the conversation reads, the remedy the window gives the
+    /// timeline included: for an unverified Mac with key storage, "verify this Mac or enter your recovery key", not the
+    /// bare sentence a row without the window's remedies would say.
+    @Test func anUnreadableMentionSaysWhatItsTimelineRowSays() throws {
+        // Arrange
+        let list = MentionsListViewController(scheduler: NoMentionFrames(), locale: Locale(identifier: "en_US")) { _ in }
+        let event = try EventId("$sealed:example.org")
+        let room = try RoomId("!secret:example.org")
+        let header = EventHeader(
+            event: event, sender: try UserId("@bob:example.org"), senderLabel: .named(UserText("Bob")), authorship: .others,
+            timestamp: ServerInstant(milliseconds: 1_700_000_000_000), time: "09:00", edit: .unedited, reactions: [], thread: .none,
+            authenticity: .notEncrypted)
+        let row = MentionRow(
+            id: event, room: room, roomName: nil, time: "09:00", event: .shown(.undecryptable(header, .sentBeforeThisDevice)),
+            destination: .event(try AccountKey("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"), room, event, .main))
+        let remedies = UndecryptableRemedies(thisMac: .unverified, keyStorage: true)
+
+        // Act
+        list.undecryptableRemedies = remedies
+        let words = list.words(of: row)
+
+        // Assert
+        #expect(words.body == UndecryptableText.sentence(of: .sentBeforeThisDevice, remedies: remedies))
+        #expect(words.body != UndecryptableText.sentence(of: .sentBeforeThisDevice))
+        #expect(words.sender == "Bob")
+    }
+
     /// A Mentions list of the window's account asking `server`, in a window of its own that is never ordered on screen.
     static func host(over open: OpenWindow, asking server: HeldOlderMentions) -> (MentionsListViewController, NSWindow) {
         let surface = open.session.surface
@@ -131,4 +159,10 @@ final class HeldOlderMentions: OlderMentionsRequesting {
             }
         }
     }
+}
+
+/// A scheduler that never runs a frame: the test reads the list's words, which need none.
+private final class NoMentionFrames: FrameScheduling {
+    /// Never runs the client.
+    func requestFrame(for client: any FrameClient) {}
 }
