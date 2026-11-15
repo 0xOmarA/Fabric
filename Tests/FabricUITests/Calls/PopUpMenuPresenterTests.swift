@@ -26,6 +26,25 @@ struct PopUpMenuPresenterTests {
         #expect(duringTheCall.isEmpty)
         #expect(opened.titles == ["More"])
     }
+
+    /// The caller hears that the menu closed once the pop-up returned, which it does when the menu has closed, and not
+    /// before: never during the call that asked for the menu.
+    @Test func theCallerHearsTheMenuCloseOnceThePopUpReturned() async {
+        // Arrange
+        let opened = OpenedMenus()
+        let presenter = PopUpMenuPresenter { menu, _ in opened.titles.append(menu.title) }
+
+        // Act
+        presenter.show(NSMenu(title: "More"), below: NSView()) { opened.titles.append("closed") }
+        let duringTheCall = opened.titles
+        await withCheckedContinuation { (turn: CheckedContinuation<Void, Never>) in
+            DispatchQueue.main.async { turn.resume() }
+        }
+
+        // Assert
+        #expect(duringTheCall.isEmpty)
+        #expect(opened.titles == ["More", "closed"])
+    }
 }
 
 /// The menus a presenter opened.

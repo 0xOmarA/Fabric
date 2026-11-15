@@ -123,6 +123,20 @@ package final class CallViewController: NSViewController {
     private var visibility = WindowVisibility.hidden
     /// Whether the large window's bands, controls and title show (3.25.4's controls hiding).
     package private(set) var controlsShown = true
+    /// The controls whose menu is open now: More's, the microphone's and the camera's chevron's.
+    private var openMenus: Set<CallControl> = []
+    /// When the pointer last moved over the window, or the window last appeared, a menu closed or the size changed: the
+    /// controls hide `controlsHide` after it.
+    private var lastStir: ClockReading?
+    /// Whether a task waits for the controls' `controlsHide`.
+    private var waitingToHide = false
+    /// How long the large window's controls stay with no pointer movement (3.25.4, `controlsHide`).
+    package static let controlsHide = Duration.seconds(3)
+    /// Whether VoiceOver or Full Keyboard Access runs now: the controls then never hide (3.25.4), as a person who
+    /// reaches them by keyboard or by VoiceOver must find them.
+    package var assistiveTechnologyRuns: () -> Bool = {
+        NSWorkspace.shared.isVoiceOverEnabled || NSApplication.shared.isFullKeyboardAccessEnabled
+    }
     /// The size the user chose with the size button for the rest of the call; nil follows the call's media.
     package private(set) var chosenSize: CallWindowSize?
     /// The stage's frame as laid out last.
@@ -344,6 +358,7 @@ package final class CallViewController: NSViewController {
         popover.delegate = self
         self.keypad = keypad
         keypadPopover = popover
+        showOpenMenus()
         let anchor: NSView = circles[.more]?.button ?? stage
         if FormKit.window(of: anchor) != nil {
             popover.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .maxY)
@@ -358,8 +373,13 @@ package final class CallViewController: NSViewController {
 
     /// Forgets the closed keypad; tones already pressed are still sent.
     private func forgetKeypad() {
+        let wasOpen = keypad != nil
         keypadPopover = nil
         keypad = nil
+        if wasOpen {
+            showOpenMenus()
+            stir()
+        }
     }
 
     /// Queues a pressed tone and starts the task that sends the queue in order, unless one runs.
@@ -457,6 +477,9 @@ package final class CallViewController: NSViewController {
         participantTiles.values.forEach(stage.addSubview)
         tiles.values.forEach(stage.addSubview)
         [heldLabel, statusPill, endedAvatar, endedReason, titleView, sizeButton, row, endedRow].forEach(stage.addSubview)
+        stage.onPointerMoved = { [weak self] in
+            self?.pointerMoved()
+        }
         view = stage
         show(content)
     }
@@ -466,6 +489,7 @@ package final class CallViewController: NSViewController {
         super.viewDidAppear()
         visibility = .visible
         sampleQuality()
+        stir()
     }
 
     /// Stops quality sampling when the window goes away.
@@ -500,6 +524,8 @@ package final class CallViewController: NSViewController {
     /// Switches the window between its large and small size for the rest of the call, as the title's size button does.
     package func toggleSize() {
         chosenSize = windowSize == .large ? .small : .large
+        controlsShown = true
+        stir()
         if isViewLoaded {
             show(content)
         }
@@ -546,7 +572,7 @@ package final class CallViewController: NSViewController {
                 guard let self, let anchor = self.circles[.more]?.button else {
                     return
                 }
-                self.menus.show(self.makeMoreMenu(keypad: keypad), below: anchor)
+                self.present(self.makeMoreMenu(keypad: keypad), below: anchor, for: .more)
             }
         case .close:
             closeWindow()
@@ -560,7 +586,82 @@ package final class CallViewController: NSViewController {
         guard let anchor = circles[control]?.chevron else {
             return
         }
-        menus.show(control == .microphone ? deviceMenu.makeMicrophoneMenu() : deviceMenu.makeMenu(), below: anchor)
+        present(control == .microphone ? deviceMenu.makeMicrophoneMenu() : deviceMenu.makeMenu(), below: anchor, for: control)
+    }
+
+    /// Opens `menu` below `anchor` for `control`, which shows it open until it closes; the controls stay meanwhile.
+    private func present(_ menu: NSMenu, below anchor: NSView, for control: CallControl) {
+        openMenus.insert(control)
+        showOpenMenus()
+        menus.show(menu, below: anchor) { [weak self] in
+            self?.menuClosed(for: control)
+        }
+    }
+
+    /// The menu of `control` closed: the control no longer shows it open, and the controls' 3 s start again.
+    private func menuClosed(for control: CallControl) {
+        openMenus.remove(control)
+        showOpenMenus()
+        stir()
+    }
+
+    /// More shows its open look while its menu or the keypad below it is open, a chevron while its device menu is.
+    private func showOpenMenus() {
+        circles[.more]?.setOpen(openMenus.contains(.more) || keypad != nil, .main)
+        circles[.microphone]?.setOpen(openMenus.contains(.microphone), .chevron)
+        circles[.camera]?.setOpen(openMenus.contains(.camera), .chevron)
+    }
+
+    /// Whether the large window's controls stay whatever the pointer does: a menu or the keypad is open, or VoiceOver
+    /// or Full Keyboard Access runs (3.25.4).
+    package var controlsHeld: Bool {
+        !openMenus.isEmpty || keypad != nil || assistiveTechnologyRuns()
+    }
+
+    /// The pointer moved over the window: hidden controls come back, and their 3 s start again. While the controls
+    /// show, this only notes the time: nothing is laid out or drawn.
+    package func pointerMoved() {
+        if !controlsShown {
+            setControlsShown(true)
+        }
+        stir()
+    }
+
+    /// Starts the controls' 3 s again from now, and the task that waits for them unless one waits already; without a
+    /// clock the controls stay.
+    private func stir() {
+        guard let clock, let activity else {
+            return
+        }
+        lastStir = clock.now
+        guard !waitingToHide else {
+            return
+        }
+        waitingToHide = true
+        tasks.spawn(tracked: activity, "calls.controlsHide") { [weak self] in
+            while let due = self?.hideDue, clock.now < due {
+                do {
+                    try await clock.sleep(until: due)
+                } catch {
+                    return
+                }
+            }
+            self?.stillEnded()
+        }
+    }
+
+    /// When the controls hide unless something stirs them first.
+    private var hideDue: ClockReading? {
+        lastStir?.advanced(by: Self.controlsHide)
+    }
+
+    /// The pointer stayed still for `controlsHide`: the large window's controls hide unless they are held.
+    private func stillEnded() {
+        waitingToHide = false
+        guard windowSize == .large, content.layout != .ended, controlsShown, !controlsHeld else {
+            return
+        }
+        setControlsShown(false)
     }
 
     /// The share the screen share control asked for ended: the control is enabled again, and a refusal by the system's
@@ -946,11 +1047,25 @@ package final class CallViewController: NSViewController {
 final class CallStageView: NSView {
     /// Lays the stage's parts out.
     var onLayout: () -> Void = {}
+    /// Hears the pointer move over the window, entering it included (3.25.4's controls hiding).
+    var onPointerMoved: () -> Void = {}
 
-    /// A layer-backed stage.
+    /// A layer-backed stage that follows the pointer over all of itself, also while another app is active, as the call
+    /// window floats over it.
     init() {
         super.init(frame: .zero)
         wantsLayer = true
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+
+    /// The pointer moved over the window.
+    override func mouseMoved(with event: NSEvent) {
+        onPointerMoved()
+    }
+
+    /// The pointer came over the window.
+    override func mouseEntered(with event: NSEvent) {
+        onPointerMoved()
     }
 
     /// Views are built in code only.
