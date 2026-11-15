@@ -333,6 +333,7 @@ extension MainWindowController {
             }
             sheet.members.onNearEnd = { [weak feed] in feed?.loadMore() }
             sheet.members.onFind = { [weak feed] text in feed?.find(text) }
+            sheet.members.memberMenu = { [weak self] user in self?.memberMenu(of: user, in: room) }
             feed.presence = Self.memberPresence(in: session)
             feed.verified = { [weak self] in
                 let trust = self?.peopleTrust
@@ -1425,7 +1426,7 @@ package enum DetailsPlan {
             list.append(.note(L10n.detailsSharedNone()))
         }
         if more {
-            list.append(.action(title: L10n.detailsShowMore(), symbol: nil, isDestructive: false, command: .showMore))
+            list.append(.link(title: L10n.detailsShowMore(), command: .showMore))
         }
         var cards = [DetailsCard(rows: list)]
         switch caption {
@@ -1434,7 +1435,7 @@ package enum DetailsPlan {
         case .serverDidNotList:
             cards.append(
                 DetailsCard(rows: [
-                    .note(L10n.detailsSharedServerFailed()), .action(title: L10n.detailsTryAgain(), symbol: nil, isDestructive: false, command: .tryAgain),
+                    .note(L10n.detailsSharedServerFailed()), .button(title: L10n.detailsTryAgain(), command: .tryAgain),
                 ]))
         }
         return cards
