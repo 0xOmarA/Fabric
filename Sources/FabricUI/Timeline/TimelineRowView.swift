@@ -257,9 +257,11 @@ package final class TimelineRowView: NSTableRowView {
         focusRing.layer?.cornerCurve = .continuous
     }
 
-    /// The focus ring's stroke, its inset from the row and its corner radius (C40).
+    /// The focus ring's stroke (C40).
     static let focusRingWidth: CGFloat = 2
+    /// The focus ring's inset from the row's edges (C40).
     static let focusRingInset: CGFloat = 2
+    /// The focus ring's corner radius (C40).
     static let focusRingRadius: CGFloat = 6
     /// The keyboard selection bar's width (C40).
     static let selectionBarWidth: CGFloat = 2
