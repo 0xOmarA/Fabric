@@ -1396,7 +1396,7 @@ failed or was blocked (DESIGN 3.12, 3.8.5).
 
 **Fabric today.** ES 1.8.2's inspector for thread, members, room info and
 search results; `MemberListViewController` ("Loading all members" while
-partial); the gallery window (`GalleryViewController`); the room settings,
+partial); the room settings,
 invite and report sheets. ⌥⌘I is Room Info.
 
 **Slack counterpart.** DESIGN.md 3.13 holds the look and placement; the Slack patterns behind it:
@@ -1544,8 +1544,8 @@ Matrix rows added between Messages' own rows, in an order that keeps
 Messages' order for the rows they share.
 
 **Changes to ES/code.** Search results and the thread timeline leave the
-inspector (sections 6 and 9). The gallery becomes a Details section with "See
-All" opening the gallery window.
+inspector (sections 6 and 9). The gallery became the conversation header's
+Files tab (DESIGN.md 3.26.4); there is no gallery window.
 
 ## 14. Encryption, verification and unverified devices
 
@@ -2424,8 +2424,8 @@ iPhone's Phone and FaceTime apps.
 ## 26. Media viewing and gallery
 
 **Fabric today.** `QuickLookPresenter` (QLPreviewView in a Fabric window,
-CR-W11-2), `AVMediaViewer`, `GalleryViewController` (filter bar, grid,
-"search older messages" control), safe file names, save panel, drag-out with
+CR-W11-2), `AVMediaViewer`, the header's Files tab (`FilesTabViewController`:
+switch and filter, grid and rows, Load More), safe file names, save panel, drag-out with
 file promises, Copy Image.
 
 **Slack counterpart.** DESIGN.md 3.26 holds the look and placement; the Slack patterns behind it:

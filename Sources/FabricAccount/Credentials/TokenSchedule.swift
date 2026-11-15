@@ -4,9 +4,10 @@ package import FabricCore
 /// R2-PERFORMANCE-06): persisted as `credentials.refresh_due_at` and `expires_at`, both on the homeserver's
 /// clock, so whichever process owns the account next can act on it.
 ///
-/// A token whose answer stated no lifetime, or whose issue instant on the homeserver clock is unknown (the
-/// answer had no `Date` header and this process had seen none), has no schedule and is refreshed only at its
-/// first rejection, after the stable-path hold.
+/// A token whose answer stated no lifetime has no schedule and is refreshed only at its first rejection, after the
+/// stable-path hold. An answer without a readable `Date` is no such case: the account's clock then reads the Mac's as a
+/// stand-in (`ServerClockEstimate`), so the token is scheduled as issued when its answer arrived; only a clock that can
+/// stand in for nothing (a test's) leaves the issue instant unknown.
 ///
 /// ```swift
 /// switch TokenSchedule(lifetime: tokens.lifetime, issuedAt: tokens.issuedAt) {

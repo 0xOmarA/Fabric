@@ -175,8 +175,6 @@ nonisolated package enum AppCopy {
     package static let reportUser = "Report User…"
     /// Room Info's button that opens the invite form.
     package static let invitePeople = "Invite People…"
-    /// Room Info's button that opens the room's gallery.
-    package static let mediaAndFiles = "Media and Files"
     /// Room Info's button that opens the report form.
     package static let reportRoom = "Report Room…"
     /// Room Info's button that opens the space explorer.

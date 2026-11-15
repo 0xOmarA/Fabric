@@ -69,6 +69,12 @@ package enum CredentialsRecord {
         try txn.execute(CredentialsStateUpdate.state, RefreshState.inFlight, effect: .bookkeeping)
     }
 
+    /// Forgets the stored refresh token after the server refused it (401 or 403, EI 1.10): that token can never succeed,
+    /// so whichever process owns the account next reads a pair without one and never sends it; nothing is in flight.
+    static func forgetRefreshToken(in txn: inout WriteTransaction) throws(StoreFailure) {
+        try txn.execute(CredentialsRefreshForget.forget, RefreshState.idle, effect: .bookkeeping)
+    }
+
     /// Stores a new pair at `generation` with `refresh_state = idle` and its schedule (EI 1.10 step 3). A pair
     /// whose answer carried no refresh token keeps `kept`, the refresh token it was refreshed with.
     static func rotate(
@@ -266,6 +272,21 @@ private enum CredentialsStateUpdate: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE credentials SET refresh_state = ? WHERE id = 1" }
+
+    /// `account`.
+    var module: SchemaModuleID { .account }
+}
+
+/// Clears `refresh_token` and sets `refresh_state`.
+private enum CredentialsRefreshForget: StoreStatement {
+    /// The refresh token and its state.
+    case forget
+
+    /// The new state.
+    typealias Bindings = RefreshState
+
+    /// The SQL.
+    var sql: StaticString { "UPDATE credentials SET refresh_token = NULL, refresh_state = ? WHERE id = 1" }
 
     /// `account`.
     var module: SchemaModuleID { .account }

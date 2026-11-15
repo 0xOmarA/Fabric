@@ -76,8 +76,8 @@ package struct AccountContext: Sendable {
         self.role = role
         store = StoreLocation(root: environment.paths, account: account.key)
         sealing = environment.custodian.sealingKey(for: account.key)
-        let clock = ObservedHomeserverClock(time: environment.time)
         let estimate = ServerClockEstimate(time: environment.time)
+        let clock = ObservedHomeserverClock(sharing: estimate)
         environment.serverClocks.register(estimate, for: account.key)
         homeserverClock = clock
         arrivals = ArrivalJournal(recording: ArrivalRecording(.off), clock: clock)
