@@ -3127,6 +3127,9 @@
 /* Part of a message's VoiceOver label when the message was edited. */
 "a11yEdited" = "edited";
 
+/* The end of a picture message's VoiceOver label while its picture has not arrived and the row shows the placeholder: "bob, 4:34 PM, Photo, loading". */
+"a11yPictureLoading" = "loading";
+
 /* A reaction pill's VoiceOver label: the reaction's name and how many reacted with it (DESIGN.md C49, "Party Popper, 3"). */
 /* @args reaction:text, count:int */
 "a11yReaction" = "%1$@, %2$d";

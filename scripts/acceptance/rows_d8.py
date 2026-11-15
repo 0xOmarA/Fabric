@@ -820,35 +820,21 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
     def react() -> str:
         perform(t, app, theirs, "React")
         t.wait("the emoji picker", lambda: app.find(label="Search all emoji"), 15)
-        app.set("role=AXTextField;label=Search all emoji", "👍")
-        choice = next((n for n in app.tree() if n["role"] in ("AXButton", "AXCell", "AXImage", "AXStaticText")
-                       and ("👍" in (n.get("description", "") + n.get("title", ""))
-                            or "thumbs up" in n.get("description", "").lower())), None)
-        if choice:
-            app.press(f"path={choice['path']}")
-            how = f"the picker's {choice['role']} “{choice.get('description') or choice.get('title')}”"
-        else:
-            # The picker's grid exposes no element to Accessibility (its 1,584 cells: no role, name or action;
-            # b16-b17.md entry D6), so the row types the emoji in its search field and confirms it (AXConfirm, what
-            # Return does there). Pressing the grid's cell waits for that fix.
-            app.ax("action", "role=AXTextField;label=Search all emoji", "AXConfirm", check=False)
-            how = "AXConfirm in the picker's search field (its grid has no Accessibility elements)"
+        # The picker searches the emoji's names, as Slack's does; the grid then shows Thumbs Up first, and each emoji is a
+        # button named by its name that a press chooses.
+        app.set("role=AXTextField;label=Search all emoji", "thumbs up")
+        choice = t.wait("the picker's button “thumbs up sign”", lambda: next(
+            (n for n in app.tree() if n["role"] == "AXButton" and n.get("description", "").lower() == "thumbs up sign"),
+            None), 10)
+        app.press(f"path={choice['path']}")
+        how = f"the picker's {choice['role']} “{choice.get('description')}”, pressed"
         event = wait_new(t, bob, room, alice.user_id, known, f"the reaction after {how}")
         relation = event.get("content", {}).get("m.relates_to", {})
         opened = bob1.wait_decrypt(t, room, event, "the reaction: nio decrypts it") \
             if event["type"] == "m.room.encrypted" else {}
         return f"{how}: {event['event_id']} is {event['type']}, clear m.relates_to {json.dumps(relation, ensure_ascii=False)}" \
                f", decrypting to {opened.get('type')}"
-    def reaction() -> str:
-        try:
-            return react()
-        except Fail as failure:
-            if "its grid has no Accessibility elements" in str(failure):
-                raise Pending("the emoji picker's cells have no Accessibility elements and AXConfirm in its search "
-                              "field chooses nothing (messages.md entry 5, b16-b17.md D6); waits for branch "
-                              "ax-press-gaps") from None
-            raise
-    parts.run("reaction", reaction)
+    parts.run("reaction", react)
 
     def delete() -> str:
         doomed = f"to be deleted {tag()}"
