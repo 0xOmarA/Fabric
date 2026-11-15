@@ -2549,9 +2549,17 @@ the `access` parameter, without a default, and `PreviewSkip.guestAccount`):
 | `encrypted` or `unknown` | never request (the URL would leak to the homeserver) |
 | `unencrypted` | request when the setting "Link previews in unencrypted rooms" is on (default on) and the room has not turned them off; first URL of the message only; never URLs inside code |
 
-Fetches use `preview_url` (authenticated), visible priority, negative caching;
-the preview block is inserted below the message through the anchored update;
-a failure renders nothing and never affects the message (MEDIA-08).
+Fetches use `preview_url` (authenticated), visible priority, negative caching:
+an answer (a preview, an answer with nothing to show, a refusal) is kept for an
+hour, a failure that may pass (no network, no answer, a 429, a 5xx;
+`LinkPreviewOutcome.mayPass`) only for 2 s, 4 s, 8 s and so on, capped at 600 s
+(the best-effort backoff, or the server's longer rate-limit delay), and a
+network change ends that pause. A row whose link failed that way asks again
+after the same backoff while it is within one screen of the viewport, and when
+it next comes near if the backoff passed away from it
+(`TimelineLinkPreviews`); the preview block is inserted below the message
+through the anchored update; a failure renders nothing and never affects the
+message (MEDIA-08).
 
 #### 1.5.9 File names, saving, copying, dragging
 
