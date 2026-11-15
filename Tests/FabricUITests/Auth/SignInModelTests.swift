@@ -63,13 +63,14 @@ struct SignInModelTests {
     }
 
     /// An empty field is reported without any request.
-    @Test func emptyServerFieldShowsTheEntryProblemWithoutARequest() {
+    @Test func emptyServerFieldShowsTheEntryProblemWithoutARequest() async {
         // Arrange
         let backend = ScriptedSignInBackend(ScriptedSignInBackend.Script())
         let model = SignInModel(backend: backend, accounts: ScriptedAccountCompletion(.success(Self.account)), deviceName: nil, time: ManualTimeSource().timeSource)
 
         // Act
         model.submitServer("   ")
+        await model.settled()
 
         // Assert
         #expect(model.state == .askingServer(.entry(.empty)))
@@ -696,6 +697,7 @@ struct SignInModelTests {
 
         // Act
         harness.model.signIn(code: " \n\t ")
+        await harness.model.settled()
 
         // Assert
         #expect(harness.model.state == .choosing(Self.shown(profile), nil))
