@@ -8,7 +8,7 @@ import FabricTestHarness
 import FabricTestTime
 import Foundation
 
-/// Alice's `/sync` against tuwunel, applied to her store the way DC's batch applier does it for joined rooms
+/// Alice's `/sync` against tuwunel (or another server `fetch` reaches), applied to her store the way DC's batch applier does it for joined rooms
 /// (DC 6.4 step 5, backbone 2.7), so pagination and repair meet real tokens, real gaps and real quarantines
 /// before the sync engine of W6.1 exists.
 ///
@@ -20,8 +20,12 @@ import Foundation
 /// W5.2's requests. This is test scaffolding, not the sync engine: no to-device, no filters beyond the
 /// timeline limit, one segment per response.
 actor SyncDriver {
-    /// The server and Alice.
-    private let net: NetFixture
+    /// Where each `/sync` is answered: Alice's `/sync` with the given query, as the server's JSON.
+    private let fetch: @Sendable ([String: String]) async throws -> JSONDocument
+    /// Alice.
+    private let me: UserId
+    /// The clocks the commits are stamped with.
+    private let time: TimeSource
     /// The store's writer.
     private let writer: FencedWriter
     /// The quarantine write.
@@ -33,7 +37,22 @@ actor SyncDriver {
 
     /// A driver applying Alice's sync to `writer`'s store.
     init(net: NetFixture, writer: FencedWriter, quarantine: QuarantineWrite) {
-        self.net = net
+        self.init(
+            me: net.alice.userID, time: net.clocks.timeSource, writer: writer, quarantine: quarantine,
+            fetch: { query in
+                try await net.server.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/sync", query: query), as: net.alice)
+                    .requiring(status: 200..<300, path: "sync").document()
+            })
+    }
+
+    /// A driver applying `me`'s sync, answered by `fetch`, to `writer`'s store, its commits stamped on `time`.
+    init(
+        me: UserId, time: TimeSource, writer: FencedWriter, quarantine: QuarantineWrite,
+        fetch: @escaping @Sendable ([String: String]) async throws -> JSONDocument
+    ) {
+        self.fetch = fetch
+        self.me = me
+        self.time = time
         self.writer = writer
         self.quarantine = quarantine
     }
@@ -51,18 +70,16 @@ actor SyncDriver {
         if let since {
             query["since"] = since
         }
-        let response = try await net.server.request(RawAdminRequest(method: .get, path: "/_matrix/client/v3/sync", query: query), as: net.alice)
-            .requiring(status: 200..<300, path: "sync")
-        let document = try response.document()
+        let document = try await fetch(query)
         let root = document.root
         let nextBatch = try root.decode(String.self, at: "next_batch")
         let rooms = try Self.joinedRooms(root, limit: try TimelineLimit(limit), initial: since == nil)
         let edges = SyncEdges(since: since, nextBatch: nextBatch)
         let kind: SyncBatchKind = since == nil ? .skeleton(.initialLogin) : .incremental(.unobserved)
         let failing = self.failing
-        let me = net.alice.userID
+        let me = self.me
         let quarantine = self.quarantine
-        let now = net.clocks.timeSource.continuousNow
+        let now = time.continuousNow
         let applied = try await writer.write(
             .syncBatch(.random(), kind, .final(index: 0), position: try SyncPositionDigest(bytes: Array(repeating: 0, count: 32))),
             context: CommitContext(attention: .none, now: now, receivedAt: now)

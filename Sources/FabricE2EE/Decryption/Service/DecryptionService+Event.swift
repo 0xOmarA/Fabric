@@ -30,6 +30,12 @@ extension DecryptionService {
                 return try record(.invalid(.malformedCiphertext), session: session, for: target, in: &txn)
             }
             guard let stored = try source.session(named: session, in: txn) else {
+                if try bindHeldBackupCopy(of: session, for: target, in: &txn) {
+                    return try decrypt(event, in: room, prepared: nil, source: .lookUp, txn: &txn)
+                }
+                if try bindHeldImportCopy(of: session, for: target, in: &txn) {
+                    return try decrypt(event, in: room, prepared: nil, source: .lookUp, txn: &txn)
+                }
                 return try undecryptable(session: session, ciphertext: ciphertext, held: .absent, for: target, in: &txn)
             }
             let outcome: PreDecryptedOutcome =
@@ -92,16 +98,91 @@ extension DecryptionService {
         return .decrypted
     }
 
+    /// Binds the backup's held copy of `session` (`HeldBackupCopies`), whose owner the restore could not name, to this
+    /// message's sender and stores it: the first message that asks for the session names its owner, as a message
+    /// already waiting at restore time does (`SessionAttribution`). The copy is stored with provenance `backup`, so the
+    /// message shows the backup's shield; later messages of the session from anyone else are refused as for any
+    /// session (`SenderVerdict`). A copy filed under another room, of a version this Mac holds no key for, or that no
+    /// longer decrypts is not bound. Returns whether the session is now stored.
+    private func bindHeldBackupCopy(of session: FabricCore.MegolmSessionId, for target: DecryptionTarget, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> Bool
+    {
+        guard let held = try HeldBackupCopies.copy(of: session, in: txn), held.room == target.roomNid else {
+            return false
+        }
+        let state = try BackupStateStore.current(in: txn)
+        guard let version = state.known, version.version == held.version, let key = try BackupKeys.openingKey(for: version, in: txn) else {
+            return false
+        }
+        guard case .copy(let decoded) = BackupSessionDecryption.decrypt(held.data, filedAs: session, with: key), let claimed = decoded.claimedEd25519
+        else {
+            try HeldBackupCopies.drop(session, in: &txn)
+            return false
+        }
+        let copy = InboundCopy(
+            state: decoded.state, room: target.roomNid, sender: InboundSender(curve: decoded.senderKey, user: target.sender, claimedEd25519: claimed),
+            provenance: .backup(held.version), sharedHistory: decoded.sharedHistory)
+        var waiting = WaitingSessions()
+        let merged = try merge(copy, waiting: &waiting, in: &txn)
+        try HeldBackupCopies.drop(session, in: &txn)
+        switch merged {
+        case .stored, .improved:
+            try BackupEligibility.markRestored(session, generation: state.generation, in: &txn)
+            Log.backup.info("a held backup copy was bound to the first message of its session")
+            return true
+        case .authenticated, .unchanged:
+            return true
+        case .rejected:
+            return false
+        }
+    }
+
+    /// Binds the held copy of `session` from an imported key file (`HeldImportCopies`), whose owner the import could not
+    /// name, to this message's sender and stores it with provenance `imported(keyExport)`, as `bindHeldBackupCopy` does
+    /// for the backup's: the message shows the import's shield, and later messages of the session from anyone else are
+    /// refused (`SenderVerdict`). A copy filed under another room is not bound. Returns whether the session is now stored.
+    private func bindHeldImportCopy(of session: FabricCore.MegolmSessionId, for target: DecryptionTarget, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> Bool
+    {
+        guard let held = try HeldImportCopies.copy(of: session, in: txn), held.room == target.roomNid else {
+            return false
+        }
+        let copy = InboundCopy(
+            state: held.state, room: target.roomNid,
+            sender: InboundSender(curve: held.senderKey, user: target.sender, claimedEd25519: held.claimed),
+            provenance: .imported(.keyExport), sharedHistory: held.sharedHistory)
+        var waiting = WaitingSessions()
+        let merged = try merge(copy, waiting: &waiting, in: &txn)
+        try HeldImportCopies.drop(session, in: &txn)
+        switch merged {
+        case .stored, .improved, .authenticated, .unchanged:
+            Log.backup.info("a held imported key was bound to the first message of its session")
+            return true
+        case .rejected:
+            return false
+        }
+    }
+
     /// Classifies an event whose session copy is absent or starts too late, records the reason, and requests the
     /// key where a request can help (EI 1.22).
     private func undecryptable(
         session: FabricCore.MegolmSessionId, ciphertext: MegolmCiphertext, held: HeldSession, for target: DecryptionTarget,
         in txn: inout WriteTransaction
     ) throws(StoreFailure) -> EventDecryptionOutcome {
-        let facts = try UTDFactsReader.facts(
+        var facts = try UTDFactsReader.facts(
             for: target.event, room: target.room, session: session, ciphertext: ciphertext, held: held, sources: sources,
             in: txn)
-        let reason = UTDClassifier.classify(facts)
+        var reason = UTDClassifier.classify(facts)
+        // The backup may hold the key the restore did not bring (its room was restored before, or another device added
+        // the key since): one on-demand fetch per session and backup version asks, and the message waits for it.
+        if case .noUsableBackup = facts.backup, Self.backupCanHelp(reason),
+            try BackupFetches(creator: requests.creator).ensureOnce(session, room: target.room, in: &txn)
+        {
+            facts = try UTDFactsReader.facts(
+                for: target.event, room: target.room, session: session, ciphertext: ciphertext, held: held, sources: sources,
+                in: txn)
+            reason = UTDClassifier.classify(facts)
+        }
         switch (reason, facts.backup) {
         case (.keyNotYetReceived, .noUsableBackup), (.sentBeforeThisDevice, .noUsableBackup),
             (.ratchetedPastIndex, .noUsableBackup):
@@ -110,6 +191,17 @@ extension DecryptionService {
             break
         }
         return try record(reason, session: session, for: target, in: &txn)
+    }
+
+    /// Whether the backup can hold the key of a message undecryptable for `reason`: its key never arrived, it predates
+    /// this device, or the held copy starts too late.
+    private static func backupCanHelp(_ reason: UndecryptableReason) -> Bool {
+        switch reason {
+        case .keyNotYetReceived, .sentBeforeThisDevice, .ratchetedPastIndex: true
+        case .sentBeforeJoin, .withheld, .awaitingBackup, .backupCopyUnusable, .olmChannelBroken, .duplicateIndex, .invalid, .unsupportedAlgorithm,
+            .askingOtherDevices, .unknown:
+            false
+        }
     }
 
     /// Records `reason` for the target.

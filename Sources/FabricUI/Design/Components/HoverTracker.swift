@@ -177,6 +177,8 @@ nonisolated package enum HoverContainerKind: Sendable, Equatable {
     case sidebar
     /// A conversation's or thread's transcript.
     case timeline
+    /// The Files tab's grid of tiles and document rows.
+    case filesGrid
 }
 
 /// The kinds of element a hover may be on, named in the trace (never what the element shows).
@@ -199,6 +201,8 @@ nonisolated package enum HoverElementKind: Sendable, Equatable {
     case link
     /// A link preview card.
     case previewCard
+    /// A tile or a document row of the Files tab.
+    case fileItem
 }
 
 /// The owner of a tracker's tracking area: it hands the area's moves, enters and exits to the tracker.

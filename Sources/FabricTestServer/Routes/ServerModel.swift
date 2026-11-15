@@ -420,6 +420,9 @@ package final class ServerModel: Sendable {
                 if request.matches(["rooms", nil, "messages"]) {
                     return .answer(.response(try state.messages(segments[1], request, by: try device())))
                 }
+                if request.matches(["rooms", nil, "context", nil]) {
+                    return .answer(.response(try state.context(segments[1], eventId: segments[3], request, by: try device())))
+                }
                 if request.matches(["rooms", nil, "state", nil]) || request.matches(["rooms", nil, "state", nil, nil]) {
                     return .answer(
                         .response(

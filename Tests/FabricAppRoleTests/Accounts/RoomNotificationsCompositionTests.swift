@@ -1,3 +1,4 @@
+import AppKit
 import FabricAPI
 import FabricAccount
 import FabricAppRole
@@ -148,6 +149,55 @@ struct RoomNotificationsCompositionTests {
         #expect(after?.setting == .allMessages)
         #expect(after?.alertsHidden == false)
         #expect(after?.defaultLevel == .mentionsAndKeywordsOnly)
+    }
+
+    /// The header's bell opens the notification level menu (3.7.2, 3.13.4), never Hide Alerts' toggle: pressed in the
+    /// window, it routes to the menu, which reads the default level checked, Notify for all new posts only over a
+    /// mentions-only default, and Hide alerts last, each with its subtitle. Choosing Hide alerts there writes the room's
+    /// override as the details sheet's menu does; once the echo arrives the bell shows `bell.slash` and its menu checks
+    /// Hide alerts. The menu is read where the press routes it, without popping it.
+    @Test func theBellOpensTheNotificationLevelMenuAndItsChoiceWritesTheRule() async throws {
+        // Arrange
+        let mute = Self.muteRule
+        let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
+            Self.script(scene.transport, before: Self.ruleset(), after: Self.ruleset(override: [mute]), put: Self.overridePath)
+        }
+        await open.waitUntilOwned()
+        await open.openRoom(Self.room)
+        let before = try await open.session.surface.notifications.state(of: Self.room)
+        let header = open.window.header
+        await open.scene.settle { open.window.notificationLevelMenu() != nil }
+        var shown: [NSMenu] = []
+        header.presentMenu = { menu, _ in shown.append(menu) }
+
+        // Act
+        header.bell.performClick(nil)
+        let menu = try #require(shown.first)
+        let titles = menu.items.map(\.title)
+        let subtitles = menu.items.map(\.subtitle)
+        let checked = menu.items.filter { $0.state == .on }.map(\.title)
+        let hide = try #require(menu.items.firstIndex { $0.title == "Hide alerts" })
+        menu.performActionForItem(at: hide)
+        let write = await open.scene.transport.firstWrite(under: Self.rulesPath)
+        let after = try await Self.state(in: open, afterEchoOf: write, to: Self.overridePath, ruleset: Self.ruleset(override: [mute]))
+        await open.scene.settle { header.content?.alerts == .hidden }
+        let bellAfter = header.content?.alerts
+        let checkedAfter = open.window.notificationLevelMenu()?.items.filter { $0.state == .on }.map(\.title)
+        let puts = open.scene.transport.requests(.put, Self.overridePath)
+        await open.close()
+
+        // Assert
+        let defaultTitle = before.defaultLevel == .everyMessage ? "Use default (All new posts)" : "Use default (Mentions and keywords)"
+        let expected = [defaultTitle] + (before.defaultLevel == .everyMessage ? [] : ["Notify for all new posts"]) + ["Hide alerts"]
+        #expect(titles == expected)
+        #expect(subtitles.allSatisfy { !($0 ?? "").isEmpty })
+        #expect(checked == [defaultTitle])
+        #expect(header.bell.toolTip == "Notifications")
+        #expect(write?.path == Self.overridePath)
+        #expect(puts.count == 1)
+        #expect(after?.alertsHidden == true)
+        #expect(bellAfter == .hidden)
+        #expect(checkedAfter == ["Hide alerts"])
     }
 
     /// Scripts the server before and after the write `PUT put`: `/sync` and the ruleset answer `before` until the

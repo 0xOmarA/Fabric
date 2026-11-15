@@ -69,6 +69,8 @@ package final class FirstRunController: NSViewController {
     private var recoveryKey = ""
     /// The refusal under the recovery key field, after a key that did not verify this Mac.
     private var refusal: String?
+    /// Whether Set Up Recovery waits for this Mac's encryption keys, which the making-key page then names.
+    package private(set) var waitsForKeys = false
 
     /// First run of `plan`, from its first page.
     package init(plan: FirstRunPlan, appIcon: NSImage?, options: DisplayOptionsSource) {
@@ -217,6 +219,18 @@ package final class FirstRunController: NSViewController {
         redraw()
     }
 
+    /// Whether Set Up Recovery waits for this Mac's encryption keys: while it does, Keep Your Messages Safe says so instead
+    /// of only looking busy.
+    package func setUpWaitsForKeys(_ waiting: Bool) {
+        guard waitsForKeys != waiting else {
+            return
+        }
+        waitsForKeys = waiting
+        if stage == .makingKey {
+            redraw()
+        }
+    }
+
     /// The recovery key was made: Keep Your Messages Safe shows it.
     package func recoveryKeyMade(_ key: String) {
         guard step == .keepSafe else {
@@ -298,7 +312,7 @@ package final class FirstRunController: NSViewController {
                     trailing: SetupFooterButton(L10n.bannerSetUpRecovery(), action: .makeRecoveryKey)))
         case (.keepSafe, .makingKey):
             return SetupPage(
-                layout: .step, header: .none, kicker: base.kicker, title: base.title, body: base.body, parts: [.notice(.status(L10n.firstRunMakingKey()))],
+                layout: .step, header: .none, kicker: base.kicker, title: base.title, body: base.body, parts: [.notice(.status(waitsForKeys ? L10n.firstRunWaitingForKeys() : L10n.firstRunMakingKey()))],
                 footer: SetupFooter(leading: SetupFooterButton(SetupCopy.later, action: .skipStep)), isBusy: true)
         case (.keepSafe, .keyFailed):
             return SetupPage(

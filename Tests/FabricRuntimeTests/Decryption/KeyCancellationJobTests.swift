@@ -154,7 +154,9 @@ struct KeyCancellationJobTests {
         #expect(request.requestID != owed.requestID)
     }
 
-    /// `count` sessions that stay unreadable, a cross-signed own device to ask, and one request per session sent.
+    /// `count` sessions that stay unreadable, a cross-signed own device to ask, this device cross-signed by the same
+    /// identity (an own device answers only a verified one, so an unverified device opens no request), and one request per
+    /// session sent.
     static func sentRequests(_ count: Int, in unit: DecryptionUnit) async throws -> [FabricCore.MegolmSessionId] {
         let bob = try UserId("@bob:fabric.test")
         var sessions: [FabricCore.MegolmSessionId] = []
@@ -168,11 +170,12 @@ struct KeyCancellationJobTests {
         let own = unit.unit.own
         let identity = try UnitCrossSigning.create(for: own.user)
         let phone = try identity.deviceKeys(try DeviceId("PHONE"), secrets: try OlmAccountSecrets.generate(), crossSigned: true)
+        let mac = try identity.deviceKeys(own.device, secrets: try OlmAccountSecrets.generate(), crossSigned: true)
         let requests = KeyRequests(device: own, creator: unit.creator, policy: .ownDevices)
         let room = unit.room
         let all = sessions
         try await unit.write { txn throws(StoreFailure) in
-            try identity.install([phone], in: &txn)
+            try identity.install([phone, mac], in: &txn)
             let roomNid = try txn.intern(room)
             for session in all {
                 try requests.ensure(session, room: room, roomNid: roomNid, in: &txn)

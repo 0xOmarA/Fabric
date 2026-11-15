@@ -82,6 +82,9 @@ struct ReferenceModel {
                 let updated = gap
                 mutateItems(of: mainTag) { $0[countBefore] = .gap(updated) }
             } else if case .boundary = splicedFirst {
+            } else if previousLast == nil, events.first == 0, entries.first?.origin == .unknown {
+                // A first batch that starts with the room's creation has nothing before it, `prev_batch` or not.
+                mutateItems(of: mainTag) { $0.insert(.boundary(.roomStart), at: 0) }
             } else if let prevBatch {
                 recordGap(in: mainTag, after: previousLastIndex, backward: prevBatch, forward: forward, cause: cause)
             } else if previousLast?.gapTag != nil || events.isEmpty {
@@ -173,6 +176,10 @@ struct ReferenceModel {
             if let location = locate(gap: gapTag) {
                 mutateItems(of: tag) { $0.remove(at: location.index) }
             }
+        case (false, .backward, .some, _) where site.index == 0 && events.first == 0
+            && sequences[site.sequence].items.indices.contains(1) && sequences[site.sequence].items[1].event == 0:
+            // The page placed the room's creation right after the gap: nothing is older, whatever `end` says.
+            mutateItems(of: tag) { $0[site.index] = .boundary(.roomStart) }
         case (false, .backward, .some(let end), _):
             gap.backward = end
             let updated = gap

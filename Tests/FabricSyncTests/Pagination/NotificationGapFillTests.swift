@@ -74,9 +74,9 @@ struct NotificationGapFillTests {
         #expect(outcome.timeline.gapsPlaced.count == 1)
         #expect(sealed.shape.main.suffix(2) == [.event(50), .gap(ShapeGap(backward: 61, forward: 51, cause: .quarantined))])
         #expect(appended.shape.main.suffix(6) == [.event(50), .gap(ShapeGap(backward: 61, forward: 51, cause: .limitedSync))] + (61...64).map(ShapeItem.event))
-        #expect(appended.gaps.count == 2)
+        #expect(appended.gaps.count == 1)
         #expect(fill == .removed || fill == .succeeded)
-        #expect(filled.shape.main == [.gap(ShapeGap(backward: 0, forward: nil, cause: .limitedSync))] + (0...64).map(ShapeItem.event))
+        #expect(filled.shape.main == [.boundary(.roomStart)] + (0...64).map(ShapeItem.event))
         #expect(await fixture.server.requests(.messages).map(\.target).allSatisfy { $0.contains("from=t61") && $0.contains("to=t51") })
         guard case .degraded(let record) = health, case .quarantined(let row) = quarantineRow else {
             Issue.record("room not degraded or not quarantined: \(health) \(quarantineRow)")

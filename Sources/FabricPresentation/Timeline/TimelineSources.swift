@@ -15,15 +15,29 @@ nonisolated package protocol PaginationRequesting: Sendable {
     func paginate(_ demand: PaginationDemand) async -> PaginationResult
     /// Returns once this process owns the account, at once when it does, or when the calling task is cancelled.
     func untilOwned() async
+    /// The person's Try Again on `gap` after its last request failed: the next demand for it asks the server at once
+    /// instead of waiting out the retry policy's delay.
+    func retryNow(_ gap: HistoryGap) async
 }
 
 extension PaginationRequesting {
     /// A source that is always the owner's (a controller, a stand-in) never waits.
     package func untilOwned() async {}
+
+    /// A source with no retry delays has nothing to forget.
+    package func retryNow(_ gap: HistoryGap) async {}
 }
 
 /// The account's pagination controller serves timelines.
-extension PaginationController: PaginationRequesting {}
+extension PaginationController: PaginationRequesting {
+    /// Forgets `gap`'s retry instant.
+    package func retryNow(_ gap: HistoryGap) async {
+        switch gap {
+        case .room(let room): forgetRetryWait(of: room)
+        case .thread(let thread): forgetThreadRetryWait(of: thread)
+        }
+    }
+}
 
 /// Where a timeline reads the room's outgoing items (DC 7.7, 12.3): this process's submissions, unimported inbox
 /// rows and the store's `outgoing` rows, merged by transaction (`OutgoingRepository`).

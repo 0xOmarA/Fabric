@@ -136,7 +136,10 @@ struct HostReceipts: ReceiptSink {
                 case .main: .main
                 case .thread(let root): .thread(root: root)
                 }
-            let receipt = await resolver.receiptKind(of: target.account)
+            // The host stands in for the app's receipt sink (`InboxReceipts`), which decides the type when the read is made:
+            // a host shows no conversation's switch, so every conversation reads as never turned and the account's choice
+            // decides, private when it cannot be read (`ReceiptKindRule`). The type travels with the held read.
+            let receipt = ReceiptKindRule.kind(conversation: .untouched, account: await resolver.receiptKind(of: target.account))
             let mark = MarkReadCommand(room: target.event.room, event: target.event.event, thread: thread, receipt: receipt, evidence: target.evidence)
             await submit(mark, account: target.account)
             output.event("receipt", Self.describe(target.account, target.event))

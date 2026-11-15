@@ -1149,6 +1149,11 @@ CREATE TABLE intent_watch (              -- scopes an awaitingObservation intent
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX intent_watch_scope ON intent_watch (scope, kind);
 
+CREATE TABLE intent_transmission (      -- version 3: whether a request of a frozen intent may have left (backbone 4.4)
+  intent_id  BLOB    PRIMARY KEY,
+  state      INTEGER NOT NULL CHECK (state IN (0, 1))  -- 0 clear: nothing left; 1 armed: a request started, not ended
+) STRICT, WITHOUT ROWID;                 -- no row: a request may have reached the server, or nothing is frozen
+
 CREATE TABLE job_mark (                  -- durable work marks of deferred jobs not owning a dedicated table
   job       TEXT    NOT NULL,            -- JobName
   item      BLOB    NOT NULL,            -- job-defined key
@@ -2128,8 +2133,8 @@ Algorithm for batch B (oldest first) at a site:
 
 | Site | The gap (or live-end continuity) is closed when | Otherwise |
 |------|-------------------------------------------------|-----------|
-| `liveEnd` | `evidence == .streamContinuous`, or B contains the newest event `main` had before this batch; a gap left after that event (the trailing gap of a spliced island) is then deleted, since B reaches the live end | Insert a gap immediately after `main`'s previous last item (before B's first placed event, or before the oldest item of a spliced island) with `backward_token = prevBatch` (or, when an island was spliced, the island's own older backward token, which sits next to its oldest event), `forward_token = since` if the room was continuous else absent, `cause = limitedSync` (or `suspectedSkip` when the flag was `notLimited` or `absent` but B held `requestedLimit` events); `live_gap_seq + 1`. If `prev_batch` is absent (the spec's "no earlier events are available") no gap is created: when `main`'s last item is already a gap (a quarantine gap), that gap stays the live-end gap and B follows it; otherwise a `roomStart` boundary when B starts with `m.room.create`, else `visibilityLimit`, unless the room was continuous, in which case the gap gets only the forward token. |
-| `gap(G, .backward)` | B contains any event of the run older than G (overlap), or `bound == .toBounded` and `end` is absent | G stays older than B's oldest placed event with `backward_token = end`; if `end` is absent without a `to` bound: `roomStart` boundary when no older run exists, `visibilityLimit` when one does |
+| `liveEnd` | `evidence == .streamContinuous`, or B contains the newest event `main` had before this batch; a gap left after that event (the trailing gap of a spliced island) is then deleted, since B reaches the live end | Insert a gap immediately after `main`'s previous last item (before B's first placed event, or before the oldest item of a spliced island) with `backward_token = prevBatch` (or, when an island was spliced, the island's own older backward token, which sits next to its oldest event), `forward_token = since` if the room was continuous else absent, `cause = limitedSync` (or `suspectedSkip` when the flag was `notLimited` or `absent` but B held `requestedLimit` events); `live_gap_seq + 1`. If `prev_batch` is absent (the spec's "no earlier events are available") no gap is created: when `main`'s last item is already a gap (a quarantine gap), that gap stays the live-end gap and B follows it; otherwise a `roomStart` boundary when B starts with `m.room.create`, else `visibilityLimit`, unless the room was continuous, in which case the gap gets only the forward token. When `main` holds nothing yet and B starts with `m.room.create`, a `roomStart` boundary goes there even with a `prev_batch` (tuwunel sends one): nothing is older than the room's creation. |
+| `gap(G, .backward)` | B contains any event of the run older than G (overlap), or `bound == .toBounded` and `end` is absent | G stays older than B's oldest placed event with `backward_token = end`; if `end` is absent without a `to` bound: `roomStart` boundary when no older run exists, `visibilityLimit` when one does. A backward page that placed `m.room.create` right after G, with nothing older than G, makes G a `roomStart` boundary whatever `end` says (tuwunel gives the page that holds the creation an `end`; take-over page back, 2026-11-15) |
 | `gap(G, .forward)` | B contains any event of the run newer than G, or `bound == .toBounded` and `end` is absent | G stays newer than B's newest placed event with `forward_token = end` |
 | `island` | B overlaps an existing sequence (then step 3) | New island with gaps on both sides: backward token = `start`, forward token = `end` of `/context` |
 
@@ -2746,10 +2751,20 @@ package enum RoomEncryption: Sendable, Equatable {
 | Valid `m.room.encryption` (any source, including the timeline) | `encrypted` | `encrypted` | unchanged (settings of the first event kept; a later event with a different algorithm is ignored for sending and logged) |
 | Complete snapshot without the key, or `GET /state/m.room.encryption/` answered 404 | `unencrypted` | `unencrypted` | `encrypted(downgrade: .encryptionStateMissingOrInvalid)` |
 | Invalid `m.room.encryption` content, redaction of it | `unknown` | `unknown` | `encrypted(downgrade: ...)` |
-| Fabric created the room with encryption in `initial_state` | `encrypted` once observed in sync (the create intent's observation step), never assumed before | | |
+| Fabric created the room with encryption in `initial_state`, or joined it by an invitation whose state shows encryption | expected encrypted from the transaction that queues the creation or records the invitation, with the people invited: no snapshot, gap fill, state reset or 404 writes `unencrypted` for such a room, and its state counts as complete only with the encryption event and a member event for every invited person | | |
+
+(Until 2026-11-15 the last row read "`encrypted` once observed in sync, never
+assumed before". A sync answered between the creator's join and the
+encryption event then wrote `unencrypted` from a partial state, and the first
+message queued at creation went out in clear.)
 
 A send never chooses plaintext unless the state is `unencrypted`; `unknown`
-makes the send intent fetch the state event first (C86). The decision itself
+makes the send intent fetch the state event first (C86). A send into a room
+expected encrypted waits for that complete state, asks the state endpoint
+once, and ends "not sent" at its normal bound; it is never planned in clear.
+The last check before a room event or a plain upload reaches the network
+refuses cleartext for a room that is encrypted, expected encrypted, or whose
+store cannot be read; redactions stay clear, as servers must read them. The decision itself
 is EI's single function (`EncryptionService`), fed by `RoomFactsSource`.
 
 ### 9.5 DMs

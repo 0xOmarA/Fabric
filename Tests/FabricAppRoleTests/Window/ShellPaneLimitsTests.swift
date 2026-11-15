@@ -11,7 +11,7 @@ import Testing
 /// sets the position; a window resize goes through the items' constraints. The list pane is never narrower than 200 pt
 /// in either view (Slack's sidebar stops shrinking), the right card (a thread or a profile) stays within 320 to 520 pt
 /// and the conversation card keeps 400 pt. As the window narrows the right card takes the conversation card's place
-/// first, then the list pane collapses, and widening brings them back in the other order; the window's own minimum is the space column, the rail
+/// first, then the list pane collapses, and widening brings them back in the other order; the window's own minimum is the rail
 /// and the conversation card at its minimum, narrow enough to share a 14-inch screen side by side (756 pt).
 @MainActor
 @Suite(.serialized, .scratchDirectory)
@@ -101,7 +101,7 @@ struct ShellPaneLimitsTests {
         #expect(split.conversationItem.viewController.view.frame.width >= 400)
     }
 
-    /// The window's minimum content width is the space column, the rail and the conversation card at its 400 pt, which
+    /// The window's minimum content width is the rail, which holds the spaces, and the conversation card at its 400 pt, which
     /// leaves Fabric room to share a 14-inch MacBook's screen side by side with another app (756 pt).
     @Test func windowMinimumIsTheRailAndTheConversation() throws {
         // Arrange
@@ -112,7 +112,7 @@ struct ShellPaneLimitsTests {
         let minimum = window.contentMinSize.width
 
         // Assert
-        #expect(minimum == FabricMetric[.railSwitcherWidth] + FabricMetric[.railWidth] + MainSplitViewController.contentMinimum)
+        #expect(minimum == FabricMetric[.railWidth] + MainSplitViewController.contentMinimum)
         #expect(minimum <= 756)
     }
 

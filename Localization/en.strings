@@ -1681,6 +1681,68 @@
 /* The conversation header's Files tab. */
 "headerTabFiles" = "Files";
 
+/* VoiceOver name of the Files tab's switch between Photos & Videos and Documents. */
+"filesTabKinds" = "File Types";
+
+/* The Files tab's segment of photos and videos. */
+"filesTabPhotosAndVideos" = "Photos & Videos";
+
+/* The Files tab's segment of documents and audio. */
+"filesTabDocuments" = "Documents";
+
+/* Tooltip and VoiceOver label of the Files tab's filter button, whose menu picks Photos, Videos or All. */
+"filesTabFilter" = "Filter";
+
+/* The Files tab's filter menu item that shows photos only. */
+"filesTabFilterPhotos" = "Photos";
+
+/* The Files tab's filter menu item that shows videos only. */
+"filesTabFilterVideos" = "Videos";
+
+/* The Files tab's filter menu item that shows photos and videos. */
+"filesTabFilterAll" = "All";
+
+/* The Files tab's count while it shows photos only. */
+/* @args count:int */
+"filesTabPhotoCount" = "%1$d Photos";
+
+/* The Files tab's count while it shows videos only. */
+/* @args count:int */
+"filesTabVideoCount" = "%1$d Videos";
+
+/* The Files tab's count while it shows photos and videos. */
+/* @args count:int */
+"filesTabItemCount" = "%1$d Items";
+
+/* The Files tab's count while it shows documents. */
+/* @args count:int */
+"filesTabDocumentCount" = "%1$d Documents";
+
+/* Title of the Files tab's empty Photos & Videos segment. */
+"filesTabNoPhotos" = "No Photos";
+
+/* Body of the Files tab's empty Photos & Videos segment. */
+"filesTabNoPhotosBody" = "Photos and videos shared here appear here.";
+
+/* Title of the Files tab's empty Documents segment. */
+"filesTabNoDocuments" = "No Documents";
+
+/* Body of the Files tab's empty Documents segment. */
+"filesTabNoDocumentsBody" = "Documents shared here appear here.";
+
+/* Title of the Files tab when its files could not be read. */
+"filesTabReadFailed" = "Couldn't Load Files";
+
+/* Body of the Files tab when its files could not be read. */
+"filesTabReadFailedBody" = "Fabric couldn't read this conversation's files.";
+
+/* Button of the Files tab's failed state that reads the files again. */
+"filesTabTryAgain" = "Try Again";
+
+/* The second line of a document row in the Files tab: who shared it and the day. */
+/* @args sender:text, day:text */
+"filesTabDocumentLine" = "%1$@ · %2$@";
+
 /* Accessibility label of the conversation header. */
 "headerLabel" = "Conversation header";
 
@@ -1708,8 +1770,8 @@
 /* Tooltip of the conversation header's title button, which opens the conversation's details. */
 "headerDetailsTooltip" = "Conversation Details ⌥⌘I";
 
-/* Tooltip and accessibility label of the header's bell, which hides or shows the conversation's alerts. */
-"headerAlerts" = "Alerts";
+/* Tooltip and accessibility label of the header's bell, which opens the conversation's notification level menu. */
+"headerAlerts" = "Notifications";
 
 /* Tooltip and accessibility label of the header's magnifying glass, which finds in the conversation. */
 "headerFind" = "Find in Conversation ⌥⌘F";
@@ -1723,6 +1785,9 @@
 
 /* The "Not encrypted" badge after a conversation's name in its header. */
 "headerNotEncrypted" = "Not encrypted";
+
+/* Tooltip of the header's "Not encrypted" badge. */
+"headerNotEncryptedTooltip" = "Messages here aren't end-to-end encrypted.";
 
 /* The header menu's first item, which opens the conversation's details (View > Show Details). */
 "headerConversationDetails" = "Conversation Details…";
@@ -2257,6 +2322,9 @@
 /* First run's Keep Your Messages Safe page while the recovery key is being made. */
 "firstRunMakingKey" = "Making your recovery key…";
 
+/* First run's Keep Your Messages Safe page while Set Up Recovery waits for this Mac's new encryption keys, which right after a new account's sign-in are still being published. */
+"firstRunWaitingForKeys" = "Setting up this Mac's encryption keys…";
+
 /* First run's Keep Your Messages Safe page when the recovery key could not be made. */
 "firstRunKeyFailed" = "Fabric couldn't set up recovery. You can set it up later in Settings › Privacy & security.";
 
@@ -2665,6 +2733,21 @@
 /* Gap row button that loads the missing history. */
 "timelineGapLoad" = "Load missing messages";
 
+/* Transcript line while a linked message (a permalink, a search result, a notification) is being fetched. */
+"timelineJumpLoading" = "Loading the linked message…";
+
+/* Transcript line when the server has no linked message with that ID in the conversation. */
+"timelineJumpNotFound" = "The linked message couldn't be found. It may have been deleted.";
+
+/* Transcript line when the server does not let the account see the linked message. */
+"timelineJumpForbidden" = "You don't have access to the linked message.";
+
+/* Transcript line when fetching the linked message failed (offline, server error, timeout); its button tries again. */
+"timelineJumpFailed" = "The linked message couldn't be loaded.";
+
+/* Button under the linked-message line that asks for the message again. */
+"timelineJumpTryAgain" = "Try Again";
+
 /* Accessibility label of the timeline table. */
 "timelineLabel" = "Messages";
 
@@ -3020,13 +3103,16 @@
 /* Part of a message's VoiceOver label when the message was edited. */
 "a11yEdited" = "edited";
 
-/* One reaction in a message's VoiceOver label: the reaction and how many reacted with it. */
-/* @args key:text, count:int */
-"a11yReaction" = "%1$@ %2$d";
+/* A reaction pill's VoiceOver label: the reaction's name and how many reacted with it (DESIGN.md C49, "Party Popper, 3"). */
+/* @args reaction:text, count:int */
+"a11yReaction" = "%1$@, %2$d";
 
-/* The reactions part of a message's VoiceOver label: the list of reactions. */
-/* @args list:text */
-"a11yReactions" = "reactions: %1$@";
+/* The reactions part of a message's VoiceOver label: one sentence per reaction, each saying who reacted with it (DESIGN.md C49, "Alice reacted with Red Heart; 3 people reacted with Thumbs Up"), joined by semicolons. */
+/* @args first:text, rest:text */
+"a11yReactionsJoined" = "%1$@; %2$@";
+
+/* The VoiceOver help of a reaction pill the account may take back (DESIGN.md C49). */
+"a11yRemovesYourReaction" = "Removes your reaction";
 
 /* The thread part of a message's label: how many replies its thread has. */
 /* @args count:int */
@@ -3139,6 +3225,17 @@
 
 /* A reaction pill's tooltip line when the account may take its reaction back (DESIGN.md C49). */
 "actionsClickToRemove" = "Click to remove your reaction";
+
+/* The end of a reaction pill's list of reactors after three names: how many more reacted (DESIGN.md C49, "Ava Chen, Ben Ortiz, Cy Park and 4 others"). */
+/* @args count:int */
+"actionsReactorOthers" = "%1$d others";
+
+/* A reaction pill's tooltip line when the account reacted and may not take its reaction back in this conversation (DESIGN.md C49). */
+"actionsCantRemoveReactions" = "You can't remove your reactions in this conversation.";
+
+/* A reaction that is text and not an emoji, named in a tooltip or by VoiceOver: the text in quotes (DESIGN.md C49). */
+/* @args key:text */
+"reactionTextKey" = "“%1$@”";
 
 /* The tooltip of a reaction pill when the names are not known: how many reacted (DESIGN.md C49). */
 /* @args count:int, reaction:text */

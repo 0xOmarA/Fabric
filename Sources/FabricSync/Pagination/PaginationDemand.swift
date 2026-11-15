@@ -6,6 +6,10 @@ package import FabricStore
 package enum PaginationDemand: Sendable, Equatable {
     /// A visible gap in an open timeline, until this many rows that render were added or the budget ends.
     case visibleGap(GapID, targetVisibleItems: VisibleItemTarget)
+    /// A visible gap the reader comes to reading down, below the rows they read: paged forward from its older side when
+    /// it has a forward token, so the rows arrive right after what they read, otherwise backward as `visibleGap`; until
+    /// this many rows that render were added or the budget ends.
+    case visibleGapReadingDown(GapID, targetVisibleItems: VisibleItemTarget)
     /// One page into this gap for a `sync.notificationGapFill` intent (PN 1.7.7); the intent itself runs its
     /// pages through the same exchange, and this demand serves a caller that holds the gap's ID.
     case notificationGapFill(GapID)

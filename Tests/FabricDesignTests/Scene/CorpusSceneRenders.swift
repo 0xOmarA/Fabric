@@ -101,8 +101,8 @@ struct CorpusSceneRenders {
         }
     }
 
-    /// Row 19's notifications fact: a scene whose presenter reports the permission denied selects the notifications tier,
-    /// and the main window draws it as Slack's permission banner along its foot (`states/038`), light and dark: "Notifications
+    /// Row 19's notifications fact: a scene whose presenter reports the permission denied selects the notifications tier
+    /// once the fact has held `DeliveryNoticeHold.settle`, and the main window draws it as Slack's permission banner along its foot (`states/038`), light and dark: "Notifications
     /// are off for Fabric." and its "Turn on notifications" link are drawn with ink in their frames. Each render is written
     /// beside Slack's banner: its permission banner in light (`states/038`), its foot banner in dark (`dark-extra/004`).
     @Test
@@ -114,6 +114,12 @@ struct CorpusSceneRenders {
         // Act
         let run = try await DesignScene.run(cloning: .signedIn, presenter: .denied) { scene, corpus in
             let session = corpus.session
+            let board = try #require(scene.composition.process?.environment.board)
+            let key = session.surface.key
+            try await scene.settle("the denied permission on the board", untilAsync: {
+                await board.health(of: key) == .degraded(.notificationsNotAuthorized(.denied))
+            })
+            await scene.advance(by: DeliveryNoticeHold.settle)
             try await scene.settle("the notifications tier") { session.health.selection == expected }
             let banner = try #require(NotificationsBannerContent.of(.notificationsNotAuthorized(.denied)))
             var outputs: [RenderOutput] = []
@@ -142,7 +148,7 @@ struct CorpusSceneRenders {
 
     /// Row 19's catch-up as the window draws it: a clone of the catch-up template, whose Mac was closed while Release Bot
     /// posted 3,204 messages into Status Feed, launches with its syncs held, and its list reads catching up from the
-    /// freshness board: the list pane's foot draws one waiting footer line [C36] with ink in its frame, its sentence
+    /// freshness board; once the board's catch-up has held `DeliveryNoticeHold.settle`, the list pane's foot draws one waiting footer line [C36] with ink in its frame, its sentence
     /// whole (wrapped, never cut) and no status line of the pane's own beside it (`SidebarLook.catchUpProblems`), light
     /// and dark. Then the held sync brings the catch-up and the list reads live.
     @Test
@@ -154,6 +160,10 @@ struct CorpusSceneRenders {
         let run = try await DesignScene.run(cloning: .catchUp, launch: .shown) { scene, corpus in
             let list = corpus.session.listModel
             scene.renderedFreshness = .catchingUp
+            let board = try #require(scene.composition.process?.environment.board)
+            let key = corpus.session.surface.key
+            try await scene.settle("the catch-up on the board", untilAsync: { await board.catchUp(of: key) != nil })
+            await scene.advance(by: DeliveryNoticeHold.settle)
             var outputs: [RenderOutput] = []
             for appearance in RenderSet.a.appearances {
                 let key = try RenderKey(surface: "s4", state: "row-19-catch-up", appearance: appearance)
@@ -249,20 +259,25 @@ struct CorpusSceneRenders {
     }
 
     /// What a render of row 20's account fails to draw at scale: `atScale` list rows of its rooms, and `atScale` rail
-    /// space tiles inside the window, each with ink in its frame. The rail lays out every tile; the render draws those
-    /// inside the window.
+    /// space tiles whole inside the rail's space region, each with ink in its frame. The rail lays out every tile; the
+    /// region shows those inside its visible part, and the tiles below it (cut at its foot, or beyond) are scrolled to.
     static func atScale(in output: RenderOutput) -> [String] {
         var problems: [String] = []
         let rooms = RenderedTranscript.listRows(in: output.sidecar).filter { $0.contains("Room ") }
         if rooms.count < atScale {
             problems.append("\(rooms.count) room rows in \(RenderedTranscript.listRows(in: output.sidecar))")
         }
-        let height = Double(output.criticPixels.height / output.criticPixels.scale)
+        guard let region = output.sidecar.views.first(where: { $0.visibility == .shown && $0.identifier == ShellIdentifier.spaceRegion.rawValue })?.frame
+        else {
+            problems.append("no space region is shown")
+            return problems
+        }
         let tiles = output.sidecar.views.filter { view in
-            view.visibility == .shown && (view.identifier ?? "").contains(GeometryPart.railSpace.rawValue) && view.frame.y >= 0 && view.frame.maxY <= height
+            view.visibility == .shown && (view.identifier ?? "").contains(GeometryPart.railSpace.rawValue) && view.frame.y >= region.y
+                && view.frame.y + view.frame.height <= region.y + region.height
         }
         if tiles.count < atScale {
-            problems.append("\(tiles.count) space tiles in the window")
+            problems.append("\(tiles.count) space tiles whole in the space region \(region)")
         }
         for tile in tiles where InkMeasure.colours(in: tile.frame, of: output.criticPixels) <= 2 {
             problems.append("the space tile at \(tile.frame) is blank")

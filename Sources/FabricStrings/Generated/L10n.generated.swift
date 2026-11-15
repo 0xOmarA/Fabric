@@ -1596,6 +1596,63 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The conversation header's Files tab.
     case headerTabFiles
 
+    /// VoiceOver name of the Files tab's switch between Photos & Videos and Documents.
+    case filesTabKinds
+
+    /// The Files tab's segment of photos and videos.
+    case filesTabPhotosAndVideos
+
+    /// The Files tab's segment of documents and audio.
+    case filesTabDocuments
+
+    /// Tooltip and VoiceOver label of the Files tab's filter button, whose menu picks Photos, Videos or All.
+    case filesTabFilter
+
+    /// The Files tab's filter menu item that shows photos only.
+    case filesTabFilterPhotos
+
+    /// The Files tab's filter menu item that shows videos only.
+    case filesTabFilterVideos
+
+    /// The Files tab's filter menu item that shows photos and videos.
+    case filesTabFilterAll
+
+    /// The Files tab's count while it shows photos only.
+    case filesTabPhotoCount
+
+    /// The Files tab's count while it shows videos only.
+    case filesTabVideoCount
+
+    /// The Files tab's count while it shows photos and videos.
+    case filesTabItemCount
+
+    /// The Files tab's count while it shows documents.
+    case filesTabDocumentCount
+
+    /// Title of the Files tab's empty Photos & Videos segment.
+    case filesTabNoPhotos
+
+    /// Body of the Files tab's empty Photos & Videos segment.
+    case filesTabNoPhotosBody
+
+    /// Title of the Files tab's empty Documents segment.
+    case filesTabNoDocuments
+
+    /// Body of the Files tab's empty Documents segment.
+    case filesTabNoDocumentsBody
+
+    /// Title of the Files tab when its files could not be read.
+    case filesTabReadFailed
+
+    /// Body of the Files tab when its files could not be read.
+    case filesTabReadFailedBody
+
+    /// Button of the Files tab's failed state that reads the files again.
+    case filesTabTryAgain
+
+    /// The second line of a document row in the Files tab: who shared it and the day.
+    case filesTabDocumentLine
+
     /// Accessibility label of the conversation header.
     case headerLabel
 
@@ -1623,7 +1680,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Tooltip of the conversation header's title button, which opens the conversation's details.
     case headerDetailsTooltip
 
-    /// Tooltip and accessibility label of the header's bell, which hides or shows the conversation's alerts.
+    /// Tooltip and accessibility label of the header's bell, which opens the conversation's notification level menu.
     case headerAlerts
 
     /// Tooltip and accessibility label of the header's magnifying glass, which finds in the conversation.
@@ -1637,6 +1694,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The "Not encrypted" badge after a conversation's name in its header.
     case headerNotEncrypted
+
+    /// Tooltip of the header's "Not encrypted" badge.
+    case headerNotEncryptedTooltip
 
     /// The header menu's first item, which opens the conversation's details (View > Show Details).
     case headerConversationDetails
@@ -2130,6 +2190,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// First run's Keep Your Messages Safe page while the recovery key is being made.
     case firstRunMakingKey
 
+    /// First run's Keep Your Messages Safe page while Set Up Recovery waits for this Mac's new encryption keys, which right after a new account's sign-in are still being published.
+    case firstRunWaitingForKeys
+
     /// First run's Keep Your Messages Safe page when the recovery key could not be made.
     case firstRunKeyFailed
 
@@ -2508,6 +2571,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Gap row button that loads the missing history.
     case timelineGapLoad
 
+    /// Transcript line while a linked message (a permalink, a search result, a notification) is being fetched.
+    case timelineJumpLoading
+
+    /// Transcript line when the server has no linked message with that ID in the conversation.
+    case timelineJumpNotFound
+
+    /// Transcript line when the server does not let the account see the linked message.
+    case timelineJumpForbidden
+
+    /// Transcript line when fetching the linked message failed (offline, server error, timeout); its button tries again.
+    case timelineJumpFailed
+
+    /// Button under the linked-message line that asks for the message again.
+    case timelineJumpTryAgain
+
     /// Accessibility label of the timeline table.
     case timelineLabel
 
@@ -2796,11 +2874,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Part of a message's VoiceOver label when the message was edited.
     case a11yEdited
 
-    /// One reaction in a message's VoiceOver label: the reaction and how many reacted with it.
+    /// A reaction pill's VoiceOver label: the reaction's name and how many reacted with it (DESIGN.md C49, "Party Popper, 3").
     case a11yReaction
 
-    /// The reactions part of a message's VoiceOver label: the list of reactions.
-    case a11yReactions
+    /// The reactions part of a message's VoiceOver label: one sentence per reaction, each saying who reacted with it (DESIGN.md C49, "Alice reacted with Red Heart; 3 people reacted with Thumbs Up"), joined by semicolons.
+    case a11yReactionsJoined
+
+    /// The VoiceOver help of a reaction pill the account may take back (DESIGN.md C49).
+    case a11yRemovesYourReaction
 
     /// The thread part of a message's label: how many replies its thread has.
     case a11yThreadReplies
@@ -2900,6 +2981,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// A reaction pill's tooltip line when the account may take its reaction back (DESIGN.md C49).
     case actionsClickToRemove
+
+    /// The end of a reaction pill's list of reactors after three names: how many more reacted (DESIGN.md C49, "Ava Chen, Ben Ortiz, Cy Park and 4 others").
+    case actionsReactorOthers
+
+    /// A reaction pill's tooltip line when the account reacted and may not take its reaction back in this conversation (DESIGN.md C49).
+    case actionsCantRemoveReactions
+
+    /// A reaction that is text and not an emoji, named in a tooltip or by VoiceOver: the text in quotes (DESIGN.md C49).
+    case reactionTextKey
 
     /// The tooltip of a reaction pill when the names are not known: how many reacted (DESIGN.md C49).
     case actionsPeopleReactedWith
@@ -6508,6 +6598,88 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Files"),
             ])
+        case .filesTabKinds:
+            L10nTemplate(segments: [
+                .literal("File Types"),
+            ])
+        case .filesTabPhotosAndVideos:
+            L10nTemplate(segments: [
+                .literal("Photos & Videos"),
+            ])
+        case .filesTabDocuments:
+            L10nTemplate(segments: [
+                .literal("Documents"),
+            ])
+        case .filesTabFilter:
+            L10nTemplate(segments: [
+                .literal("Filter"),
+            ])
+        case .filesTabFilterPhotos:
+            L10nTemplate(segments: [
+                .literal("Photos"),
+            ])
+        case .filesTabFilterVideos:
+            L10nTemplate(segments: [
+                .literal("Videos"),
+            ])
+        case .filesTabFilterAll:
+            L10nTemplate(segments: [
+                .literal("All"),
+            ])
+        case .filesTabPhotoCount:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" Photos"),
+            ])
+        case .filesTabVideoCount:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" Videos"),
+            ])
+        case .filesTabItemCount:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" Items"),
+            ])
+        case .filesTabDocumentCount:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" Documents"),
+            ])
+        case .filesTabNoPhotos:
+            L10nTemplate(segments: [
+                .literal("No Photos"),
+            ])
+        case .filesTabNoPhotosBody:
+            L10nTemplate(segments: [
+                .literal("Photos and videos shared here appear here."),
+            ])
+        case .filesTabNoDocuments:
+            L10nTemplate(segments: [
+                .literal("No Documents"),
+            ])
+        case .filesTabNoDocumentsBody:
+            L10nTemplate(segments: [
+                .literal("Documents shared here appear here."),
+            ])
+        case .filesTabReadFailed:
+            L10nTemplate(segments: [
+                .literal("Couldn't Load Files"),
+            ])
+        case .filesTabReadFailedBody:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't read this conversation's files."),
+            ])
+        case .filesTabTryAgain:
+            L10nTemplate(segments: [
+                .literal("Try Again"),
+            ])
+        case .filesTabDocumentLine:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" · "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
         case .headerLabel:
             L10nTemplate(segments: [
                 .literal("Conversation header"),
@@ -6546,7 +6718,7 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .headerAlerts:
             L10nTemplate(segments: [
-                .literal("Alerts"),
+                .literal("Notifications"),
             ])
         case .headerFind:
             L10nTemplate(segments: [
@@ -6564,6 +6736,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .headerNotEncrypted:
             L10nTemplate(segments: [
                 .literal("Not encrypted"),
+            ])
+        case .headerNotEncryptedTooltip:
+            L10nTemplate(segments: [
+                .literal("Messages here aren't end-to-end encrypted."),
             ])
         case .headerConversationDetails:
             L10nTemplate(segments: [
@@ -7278,6 +7454,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Making your recovery key…"),
             ])
+        case .firstRunWaitingForKeys:
+            L10nTemplate(segments: [
+                .literal("Setting up this Mac's encryption keys…"),
+            ])
         case .firstRunKeyFailed:
             L10nTemplate(segments: [
                 .literal("Fabric couldn't set up recovery. You can set it up later in Settings › Privacy & security."),
@@ -7838,6 +8018,26 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Load missing messages"),
             ])
+        case .timelineJumpLoading:
+            L10nTemplate(segments: [
+                .literal("Loading the linked message…"),
+            ])
+        case .timelineJumpNotFound:
+            L10nTemplate(segments: [
+                .literal("The linked message couldn't be found. It may have been deleted."),
+            ])
+        case .timelineJumpForbidden:
+            L10nTemplate(segments: [
+                .literal("You don't have access to the linked message."),
+            ])
+        case .timelineJumpFailed:
+            L10nTemplate(segments: [
+                .literal("The linked message couldn't be loaded."),
+            ])
+        case .timelineJumpTryAgain:
+            L10nTemplate(segments: [
+                .literal("Try Again"),
+            ])
         case .timelineLabel:
             L10nTemplate(segments: [
                 .literal("Messages"),
@@ -8317,13 +8517,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .a11yReaction:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" "),
+                .literal(", "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
             ])
-        case .a11yReactions:
+        case .a11yReactionsJoined:
             L10nTemplate(segments: [
-                .literal("reactions: "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("; "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .a11yRemovesYourReaction:
+            L10nTemplate(segments: [
+                .literal("Removes your reaction"),
             ])
         case .a11yThreadReplies:
             L10nTemplate(segments: [
@@ -8474,6 +8679,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .actionsClickToRemove:
             L10nTemplate(segments: [
                 .literal("Click to remove your reaction"),
+            ])
+        case .actionsReactorOthers:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" others"),
+            ])
+        case .actionsCantRemoveReactions:
+            L10nTemplate(segments: [
+                .literal("You can't remove your reactions in this conversation."),
+            ])
+        case .reactionTextKey:
+            L10nTemplate(segments: [
+                .literal("“"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("”"),
             ])
         case .actionsPeopleReactedWith:
             L10nTemplate(segments: [
@@ -10532,6 +10752,42 @@ package enum L10nKey: String, CaseIterable, Sendable {
                         .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
                         .literal(" other"),
                     ]))
+        case .filesTabPhotoCount:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" Photo"),
+                    ]))
+        case .filesTabVideoCount:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" Video"),
+                    ]))
+        case .filesTabItemCount:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" Item"),
+                    ]))
+        case .filesTabDocumentCount:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" Document"),
+                    ]))
         case .headerMemberCount:
             L10nPluralForms(
                 selector: .p1,
@@ -10703,6 +10959,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
                     L10nTemplate(segments: [
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                         .literal(" year ago"),
+                    ]))
+        case .actionsReactorOthers:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" other"),
                     ]))
         case .actionsPeopleReactedWith:
             L10nPluralForms(
@@ -15129,6 +15394,164 @@ package enum L10n {
         resolver.render(.headerTabFiles, arguments: [])
     }
 
+    /// VoiceOver name of the Files tab's switch between Photos & Videos and Documents.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabKinds(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabKinds, arguments: [])
+    }
+
+    /// The Files tab's segment of photos and videos.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabPhotosAndVideos(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabPhotosAndVideos, arguments: [])
+    }
+
+    /// The Files tab's segment of documents and audio.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabDocuments(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabDocuments, arguments: [])
+    }
+
+    /// Tooltip and VoiceOver label of the Files tab's filter button, whose menu picks Photos, Videos or All.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabFilter(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabFilter, arguments: [])
+    }
+
+    /// The Files tab's filter menu item that shows photos only.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabFilterPhotos(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabFilterPhotos, arguments: [])
+    }
+
+    /// The Files tab's filter menu item that shows videos only.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabFilterVideos(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabFilterVideos, arguments: [])
+    }
+
+    /// The Files tab's filter menu item that shows photos and videos.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabFilterAll(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabFilterAll, arguments: [])
+    }
+
+    /// The Files tab's count while it shows photos only.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabPhotoCount(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabPhotoCount, arguments: [.integer(count)])
+    }
+
+    /// The Files tab's count while it shows videos only.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabVideoCount(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabVideoCount, arguments: [.integer(count)])
+    }
+
+    /// The Files tab's count while it shows photos and videos.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabItemCount(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabItemCount, arguments: [.integer(count)])
+    }
+
+    /// The Files tab's count while it shows documents.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabDocumentCount(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabDocumentCount, arguments: [.integer(count)])
+    }
+
+    /// Title of the Files tab's empty Photos & Videos segment.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabNoPhotos(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabNoPhotos, arguments: [])
+    }
+
+    /// Body of the Files tab's empty Photos & Videos segment.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabNoPhotosBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabNoPhotosBody, arguments: [])
+    }
+
+    /// Title of the Files tab's empty Documents segment.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabNoDocuments(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabNoDocuments, arguments: [])
+    }
+
+    /// Body of the Files tab's empty Documents segment.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabNoDocumentsBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabNoDocumentsBody, arguments: [])
+    }
+
+    /// Title of the Files tab when its files could not be read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabReadFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabReadFailed, arguments: [])
+    }
+
+    /// Body of the Files tab when its files could not be read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabReadFailedBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabReadFailedBody, arguments: [])
+    }
+
+    /// Button of the Files tab's failed state that reads the files again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabTryAgain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabTryAgain, arguments: [])
+    }
+
+    /// The second line of a document row in the Files tab: who shared it and the day.
+    ///
+    /// - Parameters:
+    ///   - sender: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - day: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabDocumentLine(sender: String, day: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabDocumentLine, arguments: [.plain(sender), .plain(day)])
+    }
+
     /// Accessibility label of the conversation header.
     ///
     /// - Parameters:
@@ -15201,7 +15624,7 @@ package enum L10n {
         resolver.render(.headerDetailsTooltip, arguments: [])
     }
 
-    /// Tooltip and accessibility label of the header's bell, which hides or shows the conversation's alerts.
+    /// Tooltip and accessibility label of the header's bell, which opens the conversation's notification level menu.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
@@ -15240,6 +15663,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func headerNotEncrypted(resolver: L10nResolver = .main) -> String {
         resolver.render(.headerNotEncrypted, arguments: [])
+    }
+
+    /// Tooltip of the header's "Not encrypted" badge.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func headerNotEncryptedTooltip(resolver: L10nResolver = .main) -> String {
+        resolver.render(.headerNotEncryptedTooltip, arguments: [])
     }
 
     /// The header menu's first item, which opens the conversation's details (View > Show Details).
@@ -16598,6 +17029,14 @@ package enum L10n {
         resolver.render(.firstRunMakingKey, arguments: [])
     }
 
+    /// First run's Keep Your Messages Safe page while Set Up Recovery waits for this Mac's new encryption keys, which right after a new account's sign-in are still being published.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func firstRunWaitingForKeys(resolver: L10nResolver = .main) -> String {
+        resolver.render(.firstRunWaitingForKeys, arguments: [])
+    }
+
     /// First run's Keep Your Messages Safe page when the recovery key could not be made.
     ///
     /// - Parameters:
@@ -17641,6 +18080,46 @@ package enum L10n {
         resolver.render(.timelineGapLoad, arguments: [])
     }
 
+    /// Transcript line while a linked message (a permalink, a search result, a notification) is being fetched.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineJumpLoading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineJumpLoading, arguments: [])
+    }
+
+    /// Transcript line when the server has no linked message with that ID in the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineJumpNotFound(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineJumpNotFound, arguments: [])
+    }
+
+    /// Transcript line when the server does not let the account see the linked message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineJumpForbidden(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineJumpForbidden, arguments: [])
+    }
+
+    /// Transcript line when fetching the linked message failed (offline, server error, timeout); its button tries again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineJumpFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineJumpFailed, arguments: [])
+    }
+
+    /// Button under the linked-message line that asks for the message again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineJumpTryAgain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineJumpTryAgain, arguments: [])
+    }
+
     /// Accessibility label of the timeline table.
     ///
     /// - Parameters:
@@ -18491,23 +18970,32 @@ package enum L10n {
         resolver.render(.a11yEdited, arguments: [])
     }
 
-    /// One reaction in a message's VoiceOver label: the reaction and how many reacted with it.
+    /// A reaction pill's VoiceOver label: the reaction's name and how many reacted with it (DESIGN.md C49, "Party Popper, 3").
     ///
     /// - Parameters:
-    ///   - key: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - reaction: Text for `%1$@`, isolated for bidirectional rendering.
     ///   - count: The integer for `%2$d`.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func a11yReaction(key: String, count: Int, resolver: L10nResolver = .main) -> String {
-        resolver.render(.a11yReaction, arguments: [.plain(key), .integer(count)])
+    package static func a11yReaction(reaction: String, count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yReaction, arguments: [.plain(reaction), .integer(count)])
     }
 
-    /// The reactions part of a message's VoiceOver label: the list of reactions.
+    /// The reactions part of a message's VoiceOver label: one sentence per reaction, each saying who reacted with it (DESIGN.md C49, "Alice reacted with Red Heart; 3 people reacted with Thumbs Up"), joined by semicolons.
     ///
     /// - Parameters:
-    ///   - list: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - first: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - rest: Text for `%2$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func a11yReactions(list: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(.a11yReactions, arguments: [.plain(list)])
+    package static func a11yReactionsJoined(first: String, rest: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yReactionsJoined, arguments: [.plain(first), .plain(rest)])
+    }
+
+    /// The VoiceOver help of a reaction pill the account may take back (DESIGN.md C49).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yRemovesYourReaction(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yRemovesYourReaction, arguments: [])
     }
 
     /// The thread part of a message's label: how many replies its thread has.
@@ -18788,6 +19276,32 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionsClickToRemove(resolver: L10nResolver = .main) -> String {
         resolver.render(.actionsClickToRemove, arguments: [])
+    }
+
+    /// The end of a reaction pill's list of reactors after three names: how many more reacted (DESIGN.md C49, "Ava Chen, Ben Ortiz, Cy Park and 4 others").
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsReactorOthers(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsReactorOthers, arguments: [.integer(count)])
+    }
+
+    /// A reaction pill's tooltip line when the account reacted and may not take its reaction back in this conversation (DESIGN.md C49).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsCantRemoveReactions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsCantRemoveReactions, arguments: [])
+    }
+
+    /// A reaction that is text and not an emoji, named in a tooltip or by VoiceOver: the text in quotes (DESIGN.md C49).
+    ///
+    /// - Parameters:
+    ///   - key: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func reactionTextKey(key: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.reactionTextKey, arguments: [.plain(key)])
     }
 
     /// The tooltip of a reaction pill when the names are not known: how many reacted (DESIGN.md C49).

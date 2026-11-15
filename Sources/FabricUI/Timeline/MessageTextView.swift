@@ -436,7 +436,7 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         switch target {
         case .spoiler(let spoiler):
             reveal(spoiler)
-        case .disclosure(let block) where tryToPerform(#selector(TimelineViewController.toggleDetails(_:)), with: DetailsBlockClick(block: block, text: self)):
+        case .disclosure(let block) where tryToPerform(#selector(TimelineViewController.toggleDetailsBlock(_:)), with: DetailsBlockClick(block: block, text: self)):
             return
         case .link, .mention, .disclosure:
             onActivate(target)
@@ -701,14 +701,16 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         activate(target)
     }
 
-    /// Copies the selection as plain text and RTF.
+    /// Where Copy writes: the general pasteboard; tests give one of their own and never touch the person's clipboard.
+    package var copyPasteboard = NSPasteboard.general
+
+    /// Copies the selection as plain text.
     @objc package func copy(_ sender: Any?) {
         guard let prepared, case .range(let range) = selection else {
             return
         }
-        let pasteboard = NSPasteboard.general
-        pasteboard.clearContents()
-        _ = writeSelection(of: prepared, range: range, to: pasteboard)
+        copyPasteboard.clearContents()
+        _ = writeSelection(of: prepared, range: range, to: copyPasteboard)
     }
 
     /// Shows the dictionary definition of the selection (Look Up, force click or Control-Command-D).
@@ -716,8 +718,21 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         guard let prepared, case .range(let range) = selection, let first = prepared.selectionRects(for: range).first else {
             return
         }
-        let substring = prepared.attributedString.attributedSubstring(from: NSRange(range.utf16Range))
-        showDefinition(for: substring, at: CGPoint(x: first.x, y: first.maxY))
+        showDefinition(for: lookUpText(of: prepared, range: range), at: CGPoint(x: first.x, y: first.maxY))
+    }
+
+    /// The text Look Up is handed for `range`: its plain text with no attribute of Core Text's, which AppKit's text system
+    /// cannot read (a `CTParagraphStyle` under the paragraph style key ended the app on Copy, owner 2026-11-14).
+    package func lookUpText(of prepared: PreparedText, range: FabricTextLayout.TextRange) -> NSAttributedString {
+        NSAttributedString(string: prepared.text(in: range))
+    }
+
+    /// The text Look Up is handed for the current selection, if there is one (tests).
+    package var lookUpTextOfSelection: NSAttributedString? {
+        guard let prepared, case .range(let range) = selection else {
+            return nil
+        }
+        return lookUpText(of: prepared, range: range)
     }
 
     /// Offers the selection to the Services menu as text.
@@ -771,14 +786,14 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     }
 
     /// Writes the plain text and RTF of `range` to `pasteboard`.
+    /// Writes the plain text of `range` to `pasteboard`, and nothing richer.
+    ///
+    /// The prepared text is Core Text's: its paragraph styles are `CTParagraphStyle`s under the key AppKit reads as
+    /// `NSParagraphStyle`, and it carries colours as `CGColor`s and run delegates. AppKit's RTF writer, handed it, threw on
+    /// the paragraph style and ended the app on every Copy of a selection (owner, 2026-11-14). A rich form needs a string
+    /// built afresh from AppKit's own attributes; until then a copy is its plain text.
     private func writeSelection(of prepared: PreparedText, range: FabricTextLayout.TextRange, to pasteboard: NSPasteboard) -> Bool {
-        let plain = prepared.text(in: range)
-        let rich = prepared.attributedString.attributedSubstring(from: NSRange(range.utf16Range))
-        var written = pasteboard.setString(plain, forType: .string)
-        if let rtf = rich.rtf(from: NSRange(location: 0, length: rich.length), documentAttributes: [:]) {
-            written = pasteboard.setData(rtf, forType: .rtf) || written
-        }
-        return written
+        pasteboard.setString(prepared.text(in: range), forType: .string)
     }
 
     /// Whether a click lands on a spoiler already revealed, which then selects text instead.

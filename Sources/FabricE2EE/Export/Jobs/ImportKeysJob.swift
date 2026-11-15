@@ -12,7 +12,11 @@ internal import os
 /// further chunk reads the file forward in 256 KiB pieces through `KeyExportDecryptor` until it holds 500
 /// sessions, decodes the first 500 each independently with its own outcome, and merges them in one transaction
 /// with provenance `imported(.keyExport)` (EI 1.21), so their waiting events decrypt within the budget and the
-/// sessions become eligible for backup upload. A piece holds about 360 sessions of the usual size (about 730
+/// sessions become eligible for backup upload. A session whose owner the store cannot name yet (its creating device
+/// is one the store does not list) is held, sealed, until the first message of its session names its sender
+/// (`HeldImportCopies`); nothing the file holds is dropped without being counted, and the outcome counts every session:
+/// imported, held, already on this Mac, or refused with its reason (`KeyImportCounts`). Importing the same file again
+/// adds nothing: every session is already on this Mac, stored or held, and no copy replaces one that starts earlier. A piece holds about 360 sessions of the usual size (about 730
 /// bytes each in the armoured file), and the decryptor yields the sessions of the piece holding the footer only
 /// when the file's end is read, so the sessions beyond the 500 are carried to the next chunk rather than merged
 /// with them: a transaction never merges more than 500. Memory stays bounded by one piece and one batch whatever
@@ -82,21 +86,30 @@ package struct ImportKeysJob: DeferredJob {
         guard case .batch(let batch) = chunk else {
             return .progressed(processed: 0)
         }
-        var counts = KeyImportCounts(undecodable: batch.undecodable)
+        var counts = KeyImportCounts()
+        counts.refused = batch.refused
         var waiting = WaitingSessions()
         var attribution = SessionAttribution()
         for decoded in batch.copies {
-            guard
-                let copy = try attribution.inboundCopy(
-                    decoded.copy, room: try txn.intern(decoded.room), provenance: .imported(.keyExport), in: txn)
-            else {
-                counts.unattributable += 1
+            let room = try txn.intern(decoded.room)
+            guard let copy = try attribution.inboundCopy(decoded.copy, room: room, provenance: .imported(.keyExport), in: txn) else {
+                guard let claimed = decoded.copy.claimedEd25519 else {
+                    counts.refused.noSigningKey += 1
+                    continue
+                }
+                switch try HeldImportCopies.hold(decoded.copy, claimed: claimed, room: room, in: &txn) {
+                case .held: counts.held += 1
+                case .alreadyHeld: counts.alreadyHere += 1
+                }
                 continue
             }
             switch try decryption.merge(copy, waiting: &waiting, in: &txn) {
-            case .stored, .improved, .authenticated: counts.imported += 1
-            case .unchanged: counts.skipped += 1
-            case .rejected: counts.rejected += 1
+            case .stored, .improved:
+                counts.imported += 1
+                try HeldImportCopies.drop(decoded.copy.session, in: &txn)
+            case .authenticated: counts.imported += 1
+            case .unchanged: counts.alreadyHere += 1
+            case .rejected: counts.refused.contradicting += 1
             }
         }
         _ = try decryption.decryptWaiting(waiting, in: &txn)
@@ -113,8 +126,9 @@ package struct ImportKeysJob: DeferredJob {
         if case .last = batch.position {
             work.close()
             imports.finish(batch.ticket, with: .imported(totals))
+            let refused = totals.refused
             Log.backup.info(
-                "key import finished: \(totals.imported, privacy: .public) imported, \(totals.skipped, privacy: .public) already held, \(totals.rejected + totals.undecodable, privacy: .public) refused, \(totals.unattributable, privacy: .public) without a known sender"
+                "key import finished: \(totals.imported, privacy: .public) imported, \(totals.held, privacy: .public) held for their first message, \(totals.alreadyHere, privacy: .public) already here, \(refused.total, privacy: .public) refused (\(refused.unreadable, privacy: .public) unreadable, \(refused.unsupportedAlgorithm, privacy: .public) unsupported, \(refused.invalidSigningKey, privacy: .public) invalid signing key, \(refused.noSigningKey, privacy: .public) no signing key, \(refused.contradicting, privacy: .public) contradicting)"
             )
         }
     }
@@ -141,8 +155,8 @@ package struct KeyImportBatch: Sendable, CustomReflectable {
     let ticket: KeyTransferTicket
     /// The decoded copies with their rooms.
     let copies: [RoomSessionKeyCopy]
-    /// Elements that did not decode as a session.
-    let undecodable: Int
+    /// Elements refused before any merge, by reason.
+    let refused: KeyImportRefusals
     /// Whether the file's sessions end with these.
     let position: BatchPosition
 
@@ -168,32 +182,58 @@ package enum KeyImportFailure: Error, Sendable, Equatable {
     case fileChanged
 }
 
-/// The per-session outcomes of an import.
+/// The per-session outcomes of an import: every session of the file is in exactly one count.
 package struct KeyImportCounts: Sendable, Equatable {
-    /// Sessions stored, or improving or authenticating the held copy.
+    /// Sessions stored, or improving or authenticating the copy this Mac held.
     package var imported = 0
-    /// Sessions no better than the held copy.
-    package var skipped = 0
-    /// Sessions contradicting the held session.
-    package var rejected = 0
-    /// Elements that did not decode as a session.
-    package var undecodable = 0
-    /// Sessions whose sender the store cannot name.
-    package var unattributable = 0
+    /// Sessions whose owner is not known yet, held until a message of theirs names it (`HeldImportCopies`).
+    package var held = 0
+    /// Sessions this Mac already had as well or better, stored or held.
+    package var alreadyHere = 0
+    /// Sessions refused, by reason.
+    package var refused = KeyImportRefusals()
 
-    /// Counts starting with `undecodable` elements.
-    init(undecodable: Int = 0) {
-        self.undecodable = undecodable
-    }
+    /// No session yet.
+    package init() {}
 
     /// The sum of two counts.
     static func + (lhs: Self, rhs: Self) -> Self {
         var sum = lhs
         sum.imported += rhs.imported
-        sum.skipped += rhs.skipped
-        sum.rejected += rhs.rejected
-        sum.undecodable += rhs.undecodable
-        sum.unattributable += rhs.unattributable
+        sum.held += rhs.held
+        sum.alreadyHere += rhs.alreadyHere
+        sum.refused = sum.refused + rhs.refused
+        return sum
+    }
+}
+
+/// The sessions of an import that were refused, by reason.
+package struct KeyImportRefusals: Sendable, Equatable {
+    /// Elements that are not a session, or whose key does not parse or is another session than the one it is filed under.
+    package var unreadable = 0
+    /// Sessions of an algorithm other than `m.megolm.v1.aes-sha2`.
+    package var unsupportedAlgorithm = 0
+    /// Sessions naming a signing key for their creating device that is not an Ed25519 key.
+    package var invalidSigningKey = 0
+    /// Sessions naming no signing key, which no message could bind to a sender (the spec requires the key).
+    package var noSigningKey = 0
+    /// Sessions contradicting the session this Mac holds under the same ID (two sessions under one ID is forgery).
+    package var contradicting = 0
+
+    /// None.
+    package init() {}
+
+    /// Every refused session.
+    package var total: Int { unreadable + unsupportedAlgorithm + invalidSigningKey + noSigningKey + contradicting }
+
+    /// The sum of two counts.
+    static func + (lhs: Self, rhs: Self) -> Self {
+        var sum = lhs
+        sum.unreadable += rhs.unreadable
+        sum.unsupportedAlgorithm += rhs.unsupportedAlgorithm
+        sum.invalidSigningKey += rhs.invalidSigningKey
+        sum.noSigningKey += rhs.noSigningKey
+        sum.contradicting += rhs.contradicting
         return sum
     }
 }
@@ -352,18 +392,23 @@ private final class ImportWork: Sendable {
         }
     }
 
-    /// Decodes each element independently.
+    /// Decodes each element independently, counting each refusal by its reason.
     private static func decode(_ elements: [KeyExportElement], ticket: KeyTransferTicket, position: BatchPosition) -> KeyImportBatch {
         var copies: [RoomSessionKeyCopy] = []
-        var undecodable = 0
+        var refused = KeyImportRefusals()
         for element in elements {
-            guard case .session(let bytes) = element, case .success(let copy) = SessionKeyCoding.exportCopy(bytes) else {
-                undecodable += 1
+            guard case .session(let bytes) = element else {
+                refused.unreadable += 1
                 continue
             }
-            copies.append(copy)
+            switch SessionKeyCoding.exportCopy(bytes) {
+            case .success(let copy): copies.append(copy)
+            case .failure(.unsupportedAlgorithm): refused.unsupportedAlgorithm += 1
+            case .failure(.invalidClaimedKey): refused.invalidSigningKey += 1
+            case .failure(.malformed), .failure(.malformedKey), .failure(.sessionMismatch): refused.unreadable += 1
+            }
         }
-        return KeyImportBatch(ticket: ticket, copies: copies, undecodable: undecodable, position: position)
+        return KeyImportBatch(ticket: ticket, copies: copies, refused: refused, position: position)
     }
 }
 
@@ -385,7 +430,7 @@ private struct ImportHolding: Sendable, Equatable {
 
     /// What `current` holds: its decryptor's buffers, its carried sessions and its pending batch.
     init(_ current: ActiveImport) {
-        let pending = current.pending.map { $0.batch.copies.count &+ $0.batch.undecodable } ?? 0
+        let pending = current.pending.map { $0.batch.copies.count &+ $0.batch.refused.total } ?? 0
         self.init(readerBytes: current.pass.bufferedBytes, sessions: current.carried.count &+ pending)
     }
 }
