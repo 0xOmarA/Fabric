@@ -33,7 +33,7 @@ struct AgentApprovalsTests {
     /// Allow at Read and Send with Ava checked, Bea unchecked and encrypted conversations left out, over a catalog that
     /// offers reading, conversing and membership: Ava's grant consents to exactly those three classes (none of the
     /// profile, room settings, moderation, security or account classes the scope would also admit), its options exclude
-    /// encrypted conversations and ask before messaging someone new, and Bea, on whom the request also verified, gets
+    /// encrypted conversations and ask about everything but joining, and Bea, on whom the request also verified, gets
     /// no grant.
     @Test func allowConsentsToWhatThePublishedCatalogOffersOnTheCheckedAccountsOnly() async throws {
         // Arrange
@@ -43,7 +43,7 @@ struct AgentApprovalsTests {
             CatalogSummaryTool(name: "join_conversation", title: "Join Conversation", classes: [.membership], files: .noFiles, kind: .command),
         ])
         let choice = AgentApprovalChoice(
-            readAndSend: true, accounts: [Self.ava.rawValue], includeEncrypted: false, askNewPeople: true, askJoining: false, understood: true)
+            readAndSend: true, accounts: [Self.ava.rawValue], includeEncrypted: false, notAsked: [.joining], understood: true)
 
         // Act
         let kept = await world.approvals.allow(Self.code, choice, accounts: [Self.ava, Self.bea])
@@ -56,8 +56,8 @@ struct AgentApprovalsTests {
         #expect(body.scope == .readAndSend)
         #expect(body.consentedClasses == [.read, .converse, .membership])
         #expect(body.options.encrypted == .excluded)
-        #expect(body.options.newPeople == .ask)
-        #expect(body.options.joining == .dontAsk)
+        #expect(body.options.asks == AskChoices(notAsked: [.joining]))
+        #expect(body.options.asks[.newPeople] == .ask)
     }
 
     /// The sheet's sentence for each scope is generated from the classes the published catalog offers there: over a
@@ -91,7 +91,7 @@ struct AgentApprovalsTests {
         // Arrange
         let world = try await ApprovalWorld.make(publishing: nil)
         let choice = AgentApprovalChoice(
-            readAndSend: true, accounts: [Self.ava.rawValue, Self.bea.rawValue], includeEncrypted: true, askNewPeople: false, askJoining: false,
+            readAndSend: true, accounts: [Self.ava.rawValue, Self.bea.rawValue], includeEncrypted: true, notAsked: [],
             understood: true)
 
         // Act
@@ -124,7 +124,7 @@ struct AgentAnswerRulesTests {
         // Arrange
         let world = try await ApprovalWorld.make(publishing: Self.sending)
         let unacknowledged = AgentApprovalChoice(
-            readAndSend: true, accounts: [AgentApprovalsTests.ava.rawValue], includeEncrypted: true, askNewPeople: false, askJoining: false, understood: false)
+            readAndSend: true, accounts: [AgentApprovalsTests.ava.rawValue], includeEncrypted: true, notAsked: [], understood: false)
         var noAccount = unacknowledged
         noAccount.accounts = []
         noAccount.understood = true
@@ -155,7 +155,7 @@ struct AgentAnswerRulesTests {
             displayName: "Claude", iconPath: "/Applications/Claude.app")
         let world = try await ApprovalWorld.make(publishing: Self.sending, identity: desktop)
         let choice = AgentApprovalChoice(
-            readAndSend: false, accounts: [AgentApprovalsTests.ava.rawValue], includeEncrypted: true, askNewPeople: false, askJoining: false, understood: false)
+            readAndSend: false, accounts: [AgentApprovalsTests.ava.rawValue], includeEncrypted: true, notAsked: [], understood: false)
 
         // Act
         let kept = await world.approvals.allow(AgentApprovalsTests.code, choice, accounts: [AgentApprovalsTests.ava])
@@ -170,7 +170,7 @@ struct AgentAnswerRulesTests {
         // Arrange
         let world = try await ApprovalWorld.make(publishing: Self.sending)
         let choice = AgentApprovalChoice(
-            readAndSend: false, accounts: [AgentApprovalsTests.ava.rawValue], includeEncrypted: true, askNewPeople: false, askJoining: false, understood: true)
+            readAndSend: false, accounts: [AgentApprovalsTests.ava.rawValue], includeEncrypted: true, notAsked: [], understood: true)
         let keys = [AgentApprovalsTests.ava, AgentApprovalsTests.bea]
         let allowed = await world.approvals.allow(AgentApprovalsTests.code, choice, accounts: keys)
 
@@ -230,7 +230,7 @@ struct AgentAnswerRulesTests {
             CatalogSummaryTool(name: "send_message", title: "Send Message", classes: [.converse], files: .noFiles, kind: .command),
         ])
         let choice = AgentApprovalChoice(
-            readAndSend: true, accounts: [AgentApprovalsTests.ava.rawValue], includeEncrypted: true, askNewPeople: false, askJoining: false, understood: true,
+            readAndSend: true, accounts: [AgentApprovalsTests.ava.rawValue], includeEncrypted: true, notAsked: [], understood: true,
             askFiles: false)
 
         // Act
@@ -264,7 +264,7 @@ struct AgentAnswerRulesTests {
         // Arrange
         let world = try await ApprovalWorld.make(publishing: Self.sending)
         let choice = AgentApprovalChoice(
-            readAndSend: true, accounts: [AgentApprovalsTests.ava.rawValue], includeEncrypted: true, askNewPeople: false, askJoining: false, understood: true)
+            readAndSend: true, accounts: [AgentApprovalsTests.ava.rawValue], includeEncrypted: true, notAsked: [], understood: true)
         _ = await world.approvals.allow(AgentApprovalsTests.code, choice, accounts: [AgentApprovalsTests.ava])
         let reader = AgentAppsReader(agentStore: world.store, paths: world.paths, anchor: world.anchor, sealing: world.sealing)
         let approved = await reader.apps(for: [AgentApprovalsTests.ava])

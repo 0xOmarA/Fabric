@@ -7,7 +7,10 @@ package import OSLog
 /// there are (MEM-09).
 ///
 /// For an administrator `OSLogStore.local()` holds every process of the subsystem, the agent and earlier and crashed
-/// app instances included (`allProcesses`). Otherwise only the process's own store can be read (`thisProcess`): the
+/// app instances included (`allProcesses`); the export keeps the entries of the bundle's own executables (`processes`),
+/// since a test build shares its subsystem with every test executable on the Mac (measured 2026-11-15: 577,000 entries
+/// of other test processes in an hour against 407 of the bundle's, and an export of a test copy took over five minutes
+/// for a million lines that were not its own). Otherwise only the process's own store can be read (`thisProcess`): the
 /// app exports its own entries, the agent writes its own to the path the app's request names (after
 /// `logExportRequested`), and `LogExportMerge` merges the files by timestamp. `exportRecent` tries the first and falls
 /// back to the second, reporting which one it wrote.
@@ -25,11 +28,25 @@ package struct OSLogExporter: Sendable {
 
     /// The subsystem exported.
     package let subsystem: String
+    /// The process names an export of every process keeps (`bundleProcesses` by default).
+    package let processes: [String]
 
-    /// An exporter of `subsystem` (Fabric's by default; a test's own in tests).
-    package init(subsystem: String = BuildIdentity.bundleIdentifier) {
+    /// An exporter of `subsystem` (Fabric's by default; a test's own in tests) whose export of every process keeps the
+    /// entries of `processes`.
+    package init(subsystem: String = BuildIdentity.bundleIdentifier, processes: [String] = OSLogExporter.bundleProcesses) {
         self.subsystem = subsystem
+        self.processes = processes
     }
+
+    /// The names of the bundle's processes: this process's, which the app and the agent share (one executable), and the
+    /// bundled `fabric-mcp` helper's.
+    package static var bundleProcesses: [String] {
+        let own = ProcessInfo.processInfo.processName
+        return own == bridgeProcess ? [own] : [own, bridgeProcess]
+    }
+
+    /// The process name of the bundled helper (`Contents/Helpers/fabric-mcp`).
+    static let bridgeProcess = "fabric-mcp"
 
     /// The last 24 hours from every process if the store allows it, otherwise from this process.
     @concurrent package func exportRecent(to destination: URL) async throws(LogExportError) -> LogExportSummary {
@@ -55,7 +72,7 @@ package struct OSLogExporter: Sendable {
         let store = try Self.store(scope)
         let entries: AnySequence<OSLogEntry>
         do {
-            entries = try store.getEntries(at: store.position(date: start), matching: predicate)
+            entries = try store.getEntries(at: store.position(date: start), matching: predicate(scope))
         } catch {
             throw .readFailed
         }
@@ -65,10 +82,14 @@ package struct OSLogExporter: Sendable {
         }
     }
 
-    /// The store query's filter: entries whose subsystem is exactly `subsystem`, which is passed as an argument, so no
-    /// character of it is read as predicate syntax.
-    package var predicate: NSPredicate {
-        NSPredicate(format: "subsystem == %@", subsystem)
+    /// The store query's filter for `scope`: entries whose subsystem is exactly `subsystem`, and in an export of every
+    /// process only those of `processes`, each passed as an argument, so no character of them is read as predicate
+    /// syntax. The store applies it before it makes an entry, so the entries of other processes cost next to nothing.
+    package func predicate(_ scope: LogScope) -> NSPredicate {
+        switch scope {
+        case .allProcesses: NSPredicate(format: "subsystem == %@ AND process IN %@", subsystem, processes)
+        case .thisProcess, .thisProcessAndAgent: NSPredicate(format: "subsystem == %@", subsystem)
+        }
     }
 
     /// The store of `scope`.
@@ -245,21 +266,36 @@ enum LogExportLine {
         return fields.joined(separator: "\t") + "\n"
     }
 
-    /// `text` with backslashes, tabs and line breaks escaped.
+    /// `text` with backslashes, tabs and line breaks escaped. The four are ASCII, one byte each in UTF-8 and never part
+    /// of another character's bytes, so the text is escaped byte by byte (a CR LF pair becomes `\r\n`), and a text
+    /// holding none of them, nearly every one, is returned as it is.
     static func escape(_ text: String) -> String {
-        var escaped = ""
-        escaped.reserveCapacity(text.utf8.count)
-        for character in text {
-            switch character {
-            case "\\": escaped += "\\\\"
-            case "\t": escaped += "\\t"
-            case "\n": escaped += "\\n"
-            case "\r": escaped += "\\r"
-            case "\r\n": escaped += "\\r\\n"
-            default: escaped.append(character)
+        let utf8 = text.utf8
+        guard utf8.contains(where: { escaped($0) != nil }) else {
+            return text
+        }
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(utf8.count + 16)
+        for byte in utf8 {
+            if let letter = escaped(byte) {
+                bytes.append(UInt8(ascii: "\\"))
+                bytes.append(letter)
+            } else {
+                bytes.append(byte)
             }
         }
-        return escaped
+        return String(decoding: bytes, as: UTF8.self)
+    }
+
+    /// The letter after the backslash that stands for `byte`, or nil when `byte` stays as it is.
+    private static func escaped(_ byte: UInt8) -> UInt8? {
+        switch byte {
+        case UInt8(ascii: "\\"): UInt8(ascii: "\\")
+        case UInt8(ascii: "\t"): UInt8(ascii: "t")
+        case UInt8(ascii: "\n"): UInt8(ascii: "n")
+        case UInt8(ascii: "\r"): UInt8(ascii: "r")
+        default: nil
+        }
     }
 }
 

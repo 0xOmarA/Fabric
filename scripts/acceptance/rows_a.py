@@ -376,7 +376,8 @@ def a13(t: Row) -> None:
             f"{agent}, listed: {sorted(listed)}): a quit addressed to Fabric, a Finder or Dock open and the Dock's tile reach "
             f"only the app")
     sent = time.monotonic()
-    t.quit_event(app.pid)
+    path = t.quit_event(app.pid)
+    t.note(QUIT_PATHS[path])
     t.wait("the app to quit on the quit event", lambda: not app.alive(), 20)
     t.check(t.agent_pid() == agent and kit.alive(agent),
             f"a quit event sent to the app, as `tell application id \u2026 to quit` sends it, quit the app "
@@ -387,7 +388,7 @@ def a13(t: Row) -> None:
     second = t.launch()
     t.wait("the relaunched app to hold the account store", lambda: set(t.store_writers()) == {second.pid}, 30)
     sent = time.monotonic()
-    t.quit_event(second.pid, logout=True)
+    t.note(QUIT_PATHS[t.quit_event(second.pid, logout=True)] + " (with loginwindow's log-out reason)")
     t.signal(agent, signal.SIGTERM)
     t.wait("the app to end at the log out", lambda: not second.alive(), 10)
     app_ended = time.monotonic() - sent
@@ -397,6 +398,16 @@ def a13(t: Row) -> None:
             f"at a log out, loginwindow's quit event ended the app {app_ended:.1f} s and launchd's SIGTERM ended the agent "
             f"{agent_ended:.1f} s after they were sent, without a question (launchd starts the agent again, since no log "
             f"out happened)")
+
+
+# What each path of `Row.quit_event` is, for the evidence: neither can ask the person at the Mac for consent.
+QUIT_PATHS = {
+    kit.Row.QUIT_OUTSIDE: "the quit event came from the runner's driver: macOS said it needed no Automation consent "
+                          "(asked without prompting), and it was sent with kAEDoNotPromptForUserConsent",
+    kit.Row.QUIT_SELF: "the quit event came from the app to its own process through its in-app driver socket: the runner's "
+                       "driver would have needed Automation consent (checked without prompting; nothing sent), an event "
+                       "to one's own process needs none, and it was sent with kAEDoNotPromptForUserConsent",
+}
 
 
 def launchservices_apps(identifier: str) -> set:
