@@ -239,6 +239,7 @@ extension DetailsRowView {
     }
 }
 
+/// How a SwiftUI control of Fabric answers the first click from another app.
 extension View {
     /// A SwiftUI control in Fabric's windows (Settings and its sheets, Report): AppKit's `NSHostingView` answers
     /// `acceptsFirstMouse(for:)` with true at a SwiftUI `Button`, so a button acts on the first click from another app as

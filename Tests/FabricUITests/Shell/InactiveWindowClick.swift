@@ -52,7 +52,7 @@ enum InactiveWindowClick {
     /// A real left mouse-down at `point` (window coordinates) of `window`.
     static func mouseDown(at point: CGPoint, in window: NSWindow?, type: NSEvent.EventType = .leftMouseDown) -> NSEvent? {
         NSEvent.mouseEvent(
-            with: type, location: point, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window?.windowNumber ?? 0,
+            with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: window?.windowNumber ?? 0,
             context: nil, eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0)
     }
 
