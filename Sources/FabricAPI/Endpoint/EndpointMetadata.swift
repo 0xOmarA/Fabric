@@ -86,6 +86,11 @@ package enum TimeoutProfile: Sendable, Hashable {
     case transfer
     /// Discovery and login probes: 30 s first byte, cancellable by the user (A9).
     case discovery
+    /// An answer that carries a pair of tokens in exchange for a single-use one (`POST /refresh`, an OAuth token
+    /// endpoint): first byte 120 s, idle 30 s. Once the server has answered, the token sent is spent; resending it is
+    /// tolerated only within the server's reuse grace (tuwunel's default is 15 s, and a reuse after it removes the
+    /// device), so a slow answer is waited for instead of being given up after 30 s and the token resent (EI 1.10).
+    case tokenRotation
 }
 
 /// How a request's first-byte deadline follows from its profile; the one place the numbers of
@@ -96,6 +101,8 @@ extension TimeoutProfile {
         switch self {
         case .standard, .discovery:
             .seconds(30)
+        case .tokenRotation:
+            .seconds(120)
         case .longPoll(let serverTimeout, let attempt):
             Self.longPollDeadline(serverTimeout: serverTimeout, attempt: attempt)
         case .computed(let attempt):
@@ -108,7 +115,7 @@ extension TimeoutProfile {
     /// The longest the connection may stay silent once bytes flow.
     package var idleDeadline: Duration {
         switch self {
-        case .standard, .discovery:
+        case .standard, .discovery, .tokenRotation:
             .seconds(30)
         case .longPoll, .computed, .transfer:
             .seconds(60)

@@ -39,6 +39,14 @@ package enum RefreshPreparation: Sendable, Equatable {
     case attempted(RefreshOutcome)
 }
 
+/// What `TokenRefresher.refreshIfExpired(_:)` found before a request carried the stored token.
+package enum ExpiryCheck: Sendable, Equatable {
+    /// The token read is not known to be expired (or is no longer the stored one): send with what the caller reads.
+    case usable
+    /// It was past its lifetime; a refresh ran (or the pause after a failed one answered) with this outcome.
+    case attempted(RefreshOutcome)
+}
+
 /// What `TokenRefresher.refreshIfDue()` did.
 package enum ProactiveAttempt: Sendable, Equatable {
     /// The token is not due (or cannot be refreshed); nothing was sent.

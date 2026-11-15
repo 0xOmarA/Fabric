@@ -28,7 +28,7 @@ import wave
 import zlib
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import matrix
 import steps
@@ -223,11 +223,13 @@ def plain(words: str) -> str:
 
 def media_rows(app: App, sender: str, label: str) -> List[Dict[str, Any]]:
     """The timeline rows from `sender` (its display name starts with it; tuwunel adds a suffix) whose label ends with
-    `label`, the row's one-line media summary: "bob 💕, 3:25 AM, Photo"."""
+    `label`, the row's one-line media summary: "bob 💕, 3:25 AM, Photo", or "…, Photo, loading" while a picture has
+    not been drawn."""
     found = []
     for node in app.tree():
         words = plain(node.get("description") or "")
-        if node["role"] == "AXCell" and words.startswith(sender) and words.endswith(", " + label):
+        if node["role"] == "AXCell" and words.startswith(sender) and (words.endswith(", " + label)
+                                                                      or words.endswith(", " + label + ", loading")):
             found.append(node)
     return found
 
@@ -376,15 +378,28 @@ def run_c2(t: Row, server: Any, proxy: CountingProxy) -> None:
         else:
             findings.check(False, "the thumbnail request carried no access token")
     # Drawn or placeholder: what Accessibility tells about the image row.
+    # The row says "loading" until the thumbnail is decoded and drawn, then lists the picture as an image named by its
+    # description (the event's body, here the file name); the read waits for the drawing, which follows the answer.
     image_row = rows.get("image")
     if image_row is not None:
-        exposed = [n for n in app.tree() if n["path"].startswith(image_row["path"] + "/")]
-        pictures = [n for n in exposed if n["role"] == "AXImage"]
-        findings.check(bool(pictures),
-                       "the image row exposes the drawn picture to Accessibility (an AXImage child), so a drawn "
-                       f"image can be told from its placeholder; the row's children: "
-                       f"{[(n['role'], n.get('description')) for n in exposed] or 'none'}, its label “"
-                       f"{image_row.get('description')}”")
+        def drawn() -> Optional[Tuple[Dict[str, Any], Dict[str, Any]]]:
+            tree = app.tree()
+            row_now = next((n for n in tree if n["path"] == image_row["path"]), image_row)
+            picture = next((n for n in tree if n["path"].startswith(image_row["path"] + "/") and n["role"] == "AXImage"),
+                           None)
+            return (row_now, picture) if picture else None
+        try:
+            row_now, picture = t.wait("the image row to list its drawn picture as an AXImage", drawn, 20)
+            findings.check(picture.get("description") == image.name and "loading" not in row_now.get("description", ""),
+                           f"the image row exposes the drawn picture to Accessibility: an AXImage “"
+                           f"{picture.get('description')}” (expected “{image.name}”) at {picture.get('frame')}, and the "
+                           f"row's label “{row_now.get('description')}” no longer says loading")
+        except Fail as failure:
+            exposed = [n for n in app.tree() if n["path"].startswith(image_row["path"] + "/")]
+            findings.check(False, f"{failure}: the image row exposes the drawn picture to Accessibility (an AXImage "
+                                  f"child), so a drawn image can be told from its placeholder; the row's children: "
+                                  f"{[(n['role'], n.get('description')) for n in exposed] or 'none'}, its label “"
+                                  f"{image_row.get('description')}”")
 
     # Checked after the reads above, which take seconds: an original fetched for the inline view would show by now.
     originals = proxy.requests(download_path)

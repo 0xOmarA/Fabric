@@ -71,6 +71,30 @@ struct ObservedHomeserverClockTests {
         #expect(afterSetBack == .macStandIn(Self.macStart))
     }
 
+    /// Once the Mac's clock stands in, setting it back an hour or forward a day moves nothing: the stand-in goes on with
+    /// the continuous clock from where the Mac's clock stood at the first undated answer. (It used to stop while the Mac's
+    /// clock was behind, so no token came due for as long as the clock had been set back, and to jump with it forward.)
+    @Test func standInMovesWithTheContinuousClockWhateverTheMacsClockIsSetTo() async {
+        // Arrange
+        let mac = MacReadings(Self.macStart)
+        let time = ManualTimeSource()
+        let source = TimeSource(continuous: time.continuous, suspending: time.suspending, activity: time.activity, mac: mac.clock)
+        let clock = ObservedHomeserverClock(time: source)
+        clock.observeUndated()
+
+        // Act
+        mac.set(Self.macStart.advanced(by: .seconds(-3_600)))
+        await time.advance(by: .seconds(5))
+        let afterSetBack = clock.reading()
+        mac.set(Self.macStart.advanced(by: .seconds(86_400)))
+        await time.advance(by: .seconds(5))
+        let afterSetForward = clock.reading()
+
+        // Assert
+        #expect(afterSetBack == .macStandIn(Self.macStart.advanced(by: .seconds(5))))
+        #expect(afterSetForward == .macStandIn(Self.macStart.advanced(by: .seconds(10))))
+    }
+
     /// A clock made without a Mac clock never stands in.
     @Test func clockWithoutAMacClockStaysUnknown() {
         // Arrange

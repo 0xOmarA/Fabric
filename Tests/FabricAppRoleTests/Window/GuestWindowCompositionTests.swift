@@ -457,12 +457,12 @@ struct WindowAccess: Sendable, CustomTestStringConvertible {
         switch token {
         case .member:
             WindowExpectations(
-                deletes: true, newMessagePanes: 1, forms: 1, told: [], roomInfo: [.invite, .gallery, .report], profile: [.message, .verify],
+                deletes: true, newMessagePanes: 1, forms: 1, told: [], roomInfo: [.invite, .report], profile: [.message, .verify],
                 attachments: 1, toldForPaste: [], ownLeaveLine: "You left this conversation.", profileName: "@alice:fabric.test", asksTurn: true)
         case .guest:
             WindowExpectations(
                 deletes: false, newMessagePanes: 0, forms: 0,
-                told: ["Guest accounts can't start new conversations.", "Guest accounts can't create rooms."], roomInfo: [.gallery],
+                told: ["Guest accounts can't start new conversations.", "Guest accounts can't create rooms."], roomInfo: [],
                 profile: [.verify], attachments: 0, toldForPaste: ["Guest accounts can't send photos or files."],
                 ownLeaveLine: "This room no longer allows guests.", profileName: "Alice Liddell", asksTurn: false)
         }

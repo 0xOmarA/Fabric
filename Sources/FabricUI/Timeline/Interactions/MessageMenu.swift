@@ -30,7 +30,7 @@ nonisolated package enum MessageMenu {
     /// The groups of `actions`, in the menu's order; empty groups are left out.
     package static func groups(of actions: [TimelineRowAction]) -> [[Entry]] {
         let order: [[TimelineRowAction]] = [
-            [.showMessage, .openEncryptionSettings], [.edit], [.react, .replyInThread, .reply, .forward], [.saveToFile], [.copyLink, .copy], [.pin, .unpin],
+            [.showMessage, .openEncryptionSettings], [.edit], [.react, .replyInThread, .reply, .forward], [.openInMaps, .saveToFile], [.copyLink, .copy], [.pin, .unpin],
             [.viewSource], [.report], [.cancelUpload], [.delete],
         ]
         return order.map { group in group.filter(actions.contains).map(entry) }.filter { !$0.isEmpty }
@@ -59,6 +59,7 @@ nonisolated package enum MessageMenu {
             Entry(action: action, title: L10n.timelineEncryptionSettings(), symbol: .checkmarkShield, key: "", modifiers: [], destructive: false)
         case .cancelUpload: Entry(action: action, title: L10n.actionCancelUpload(), symbol: .xmark, key: "", modifiers: [], destructive: true)
         case .saveToFile: Entry(action: action, title: L10n.actionSaveToFile(), symbol: .squareAndArrowDown, key: "", modifiers: [], destructive: false)
+        case .openInMaps: Entry(action: action, title: L10n.actionOpenInMaps(), symbol: .locationFill, key: "", modifiers: [], destructive: false)
         case .open:
             // Opening is a double click or Space on the row, as in Slack, never a menu item; VoiceOver offers it.
             Entry(action: action, title: L10n.actionOpen(), symbol: .eye, key: "", modifiers: [], destructive: false)
