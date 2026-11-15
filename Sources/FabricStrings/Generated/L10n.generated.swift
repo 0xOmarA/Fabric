@@ -2190,6 +2190,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// First run's Keep Your Messages Safe page while the recovery key is being made.
     case firstRunMakingKey
 
+    /// First run's Keep Your Messages Safe page while Set Up Recovery waits for this Mac's new encryption keys, which right after a new account's sign-in are still being published.
+    case firstRunWaitingForKeys
+
     /// First run's Keep Your Messages Safe page when the recovery key could not be made.
     case firstRunKeyFailed
 
@@ -7438,6 +7441,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .firstRunMakingKey:
             L10nTemplate(segments: [
                 .literal("Making your recovery key…"),
+            ])
+        case .firstRunWaitingForKeys:
+            L10nTemplate(segments: [
+                .literal("Setting up this Mac's encryption keys…"),
             ])
         case .firstRunKeyFailed:
             L10nTemplate(segments: [
@@ -16979,6 +16986,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func firstRunMakingKey(resolver: L10nResolver = .main) -> String {
         resolver.render(.firstRunMakingKey, arguments: [])
+    }
+
+    /// First run's Keep Your Messages Safe page while Set Up Recovery waits for this Mac's new encryption keys, which right after a new account's sign-in are still being published.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func firstRunWaitingForKeys(resolver: L10nResolver = .main) -> String {
+        resolver.render(.firstRunWaitingForKeys, arguments: [])
     }
 
     /// First run's Keep Your Messages Safe page when the recovery key could not be made.

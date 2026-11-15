@@ -303,7 +303,7 @@ struct ImportBatchShape: Sendable, CustomTestStringConvertible {
 /// A key import's outcome in the terms the tests compare: sessions imported and refused, or the failure and what
 /// was merged before it.
 enum ImportResult: Equatable {
-    /// Finished: imported sessions, and those skipped, rejected, undecodable or without a known sender.
+    /// Finished: imported sessions, and those already on this Mac or refused for any reason.
     case imported(sessions: Int, refused: Int)
     /// Stopped with `failure` after merging `merged` sessions, every merge counted (imported or refused).
     case failed(KeyImportFailure, merged: Int)
@@ -312,9 +312,9 @@ enum ImportResult: Equatable {
     init(_ outcome: KeyImportOutcome) {
         switch outcome {
         case .imported(let counts):
-            self = .imported(sessions: counts.imported, refused: counts.skipped + counts.rejected + counts.undecodable + counts.unattributable)
+            self = .imported(sessions: counts.imported, refused: counts.alreadyHere + counts.refused.total)
         case .failed(let failure, let counts):
-            self = .failed(failure, merged: counts.imported + counts.skipped + counts.rejected + counts.undecodable + counts.unattributable)
+            self = .failed(failure, merged: counts.imported + counts.held + counts.alreadyHere + counts.refused.total)
         }
     }
 }

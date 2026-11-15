@@ -94,6 +94,13 @@ package final class FirstRunCoordinator: FirstRunHandling {
         if identity == .verified {
             controller.thisMacVerified()
         }
+        // Set Up Recovery waits until this Mac's identity is published (`SecurityGateway`); while there is none yet, the
+        // page names that wait.
+        if case .running(.setUpRecovery) = state {
+            controller.setUpWaitsForKeys(identity == .noIdentity || identity == .loading)
+        } else {
+            controller.setUpWaitsForKeys(false)
+        }
         finish(state, on: controller)
     }
 

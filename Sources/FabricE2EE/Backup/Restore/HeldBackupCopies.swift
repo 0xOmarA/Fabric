@@ -45,6 +45,15 @@ enum HeldBackupCopies {
         try txn.execute(HeldCopyDelete.bySession, session.rawValue, effect: .bookkeeping)
     }
 
+    /// Drops the copies, and the record of fetches asked, of every version but `version` (all of them when nil): called
+    /// when the store records a new current version or that none exists. A copy opens only with the key of its own
+    /// version and binds only while that version is current, so a copy of another version would never be read again.
+    /// The held copies are therefore at most one per session of the current backup version.
+    static func keepOnly(_ version: BackupVersion?, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try txn.execute(HeldCopyPrune.otherVersions, Parameters(version?.rawValue), effect: .bookkeeping)
+        try txn.execute(AskedPrune.otherVersions, Parameters(version?.rawValue), effect: .bookkeeping)
+    }
+
     /// How many copies are held (tests and diagnostics).
     static func count<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> Int64 {
         try source.query(HeldCopyCount.all, NoBindings()).first ?? 0
@@ -142,6 +151,36 @@ private enum HeldCopyCount: StoreQuery {
 
     /// The SQL.
     var sql: StaticString { "SELECT count(*) FROM backup_held_copy" }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Drops the copies of every version but one.
+private enum HeldCopyPrune: StoreStatement {
+    /// Every version but the bound one, or all when it is NULL.
+    case otherVersions
+
+    /// The version kept, if any.
+    typealias Bindings = Parameters<String?>
+
+    /// The SQL.
+    var sql: StaticString { "DELETE FROM backup_held_copy WHERE ?1 IS NULL OR version <> ?1" }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Drops the fetches asked of every version but one.
+private enum AskedPrune: StoreStatement {
+    /// Every version but the bound one, or all when it is NULL.
+    case otherVersions
+
+    /// The version kept, if any.
+    typealias Bindings = Parameters<String?>
+
+    /// The SQL.
+    var sql: StaticString { "DELETE FROM backup_fetch_asked WHERE ?1 IS NULL OR version <> ?1" }
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }

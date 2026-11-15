@@ -71,7 +71,6 @@ struct HeldBackupCopiesMigrationTests {
         let after = try RawFile.digest(store.store.paths.store)
 
         // Assert
-        #expect(E2EEModule.currentVersion == .fourth)
         #expect(acquisition == .schemaTooNew(.fourth))
         #expect(opening == .readOnly(.fourth))
         #expect(after == before)

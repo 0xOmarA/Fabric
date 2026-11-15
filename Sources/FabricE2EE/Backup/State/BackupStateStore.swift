@@ -58,6 +58,11 @@ package enum BackupStateStore {
                     before.preference),
                 effect: Self.effect)
         }
+        switch (change, read) {
+        case (.newVersion, .known(let version)): try HeldBackupCopies.keepOnly(version.version, in: &txn)
+        case (.noVersion, _): try HeldBackupCopies.keepOnly(nil, in: &txn)
+        case (.sameVersion, _), (.newVersion, .confirmedAbsent): break
+        }
         return change
     }
 
