@@ -417,6 +417,29 @@ def export_lines(path: Path) -> List[List[str]]:
     return [line.split("\t") for line in path.read_text(errors="replace").splitlines() if line]
 
 
+def export_contents(path: Path) -> str:
+    """What an exported file holds, in a sentence: its lines, the time they span, and for each of its tab-separated
+    fields with few distinct values (the process, the category, the level) how many lines carry each value, so the row
+    says what is in the file and not only what is not."""
+    rows = export_lines(path)
+    if not rows:
+        return "no line"
+    width = max(len(r) for r in rows)
+    parts = [f"{len(rows)} lines of {width} tab-separated fields, from {rows[0][0][:23]} to {rows[-1][0][:23]}"]
+    for index in range(1, width):
+        values: Dict[str, int] = {}
+        for r in rows:
+            if index < len(r):
+                values[r[index]] = values.get(r[index], 0) + 1
+        if 1 < len(values) <= 30 or (len(values) == 1 and index < width - 1):
+            top = sorted(values.items(), key=lambda kv: -kv[1])[:8]
+            parts.append(f"field {index + 1}: " + ", ".join(f"{k or '(empty)'} {n}" for k, n in top)
+                         + (f" and {len(values) - 8} more" if len(values) > 8 else ""))
+    masked = sum(1 for r in rows if "<private>" in r[-1])
+    parts.append(f"{masked} lines print a value as <private>")
+    return "; ".join(parts)
+
+
 # MARK: The unified log
 
 
@@ -690,6 +713,7 @@ def j2(t: Row) -> None:
 
     leaks: List[str] = []
     lines = exported.read_text(errors="replace").splitlines()
+    t.note(f"what the exported file holds: {export_contents(exported)}")
     for number, line in enumerate(lines, 1):
         for what, form in scan.find(line):
             leaks.append(f"export line {number}: {what} ({form}): {line[:200]}")

@@ -231,6 +231,7 @@ extension SuiteFramesChoice {
         switch self {
         case .display: DisplayLinkFrames()
         case .timer: TimerFrames(time: time)
+        case .watchedDisplay: WatchedDisplayLinkFrames()
         }
     }
 
@@ -239,6 +240,7 @@ extension SuiteFramesChoice {
         switch self {
         case .display: "the display link"
         case .timer: "a timer (suite setting)"
+        case .watchedDisplay: "the display link, every refresh timed (suite setting)"
         }
     }
 }
