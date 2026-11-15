@@ -177,6 +177,12 @@ package final class AccountSession {
     /// The conversation last kept as the selection the next launch opens on (written to `ui.sqlite` after its draft is
     /// restored); a search result shown beside the results is never kept.
     package private(set) var keptSelection: RoomId?
+    /// The number of the latest conversation kept as the selection: each open restores its draft before writing it, so
+    /// an earlier open whose draft read was slower writes nothing once a later one started.
+    private var keptSelectionWriting = 0
+    /// Runs once a shown conversation's draft was restored and before it is written as the kept selection; nothing in
+    /// the app. Tests hold one here, as a slow draft read would, and let a later open write first.
+    package var selectionKeeping: @MainActor (RoomId) async -> Void = { _ in }
     /// The standing bar's Accept and Decline, each followed to its end: a root of their own, apart from `tasks`, whose
     /// lifetime listener (`followServerFacts()`) never returns, so a caller can wait for every answer of the bar to have
     /// ended (`standingActionsSettled()`), whichever way it ended.
@@ -810,10 +816,17 @@ package final class AccountSession {
         let kept: RoomId? = preview ? nil : room
         if let kept {
             keptSelection = kept
+            keptSelectionWriting += 1
         }
-        tasks.spawn {
+        let writing = keptSelectionWriting
+        let keeping = selectionKeeping
+        tasks.spawn { [weak self] in
             await composer.restoreDraft()
             guard let kept else {
+                return
+            }
+            await keeping(kept)
+            if let self, self.keptSelectionWriting != writing {
                 return
             }
             do {
