@@ -49,6 +49,26 @@ struct FilesTabActionsTests {
         return tab
     }
 
+    /// The encrypted document `plan.txt` holding `original`, and the ciphertext the server serves for it.
+    static func encryptedPlan() throws -> (SceneMessage, [UInt8]) {
+        var sink = MemoryAttachmentSink()
+        let encryption = try AttachmentCipher.encrypt(source: MemoryByteSource(data: original), into: &sink)
+        let file =
+            #"{"url":"mxc://fabric.test/plan","key":{"kty":"oct","key_ops":["encrypt","decrypt"],"alg":"A256CTR","k":"\#(encryption.key.revealJWKKey())","ext":true},"iv":"\#(encryption.ivBase64)","hashes":{"sha256":"\#(encryption.sha256Base64)"},"v":"v2"}"#
+        let message = FilesTabCompositionTests.message(
+            "$plan:fabric.test", #"{"msgtype":"m.file","body":"plan.txt","file":\#(file),"info":{"mimetype":"text/plain","size":\#(original.count)}}"#,
+            at: 300)
+        return (message, sink.bytes)
+    }
+
+    /// The document `deck.pdf`, which carries its own thumbnail of `size` bytes.
+    static func deck(thumbnailSize size: Int) -> SceneMessage {
+        FilesTabCompositionTests.message(
+            "$deck:fabric.test",
+            #"{"msgtype":"m.file","body":"deck.pdf","url":"mxc://fabric.test/deck","info":{"mimetype":"application/pdf","size":99999,"thumbnail_url":"mxc://fabric.test/deckthumb","thumbnail_info":{"mimetype":"image/png","w":8,"h":6,"size":\#(size)}}}"#,
+            at: 300)
+    }
+
     /// The files of `area`'s folder holding the original's bytes.
     static func copies(in area: TemporaryPlaintextArea) -> [URL] {
         let names = (try? FileManager.default.contentsOfDirectory(atPath: area.directory.path(percentEncoded: false))) ?? []
@@ -68,14 +88,7 @@ struct FilesTabActionsTests {
     /// the save ended, and the server was asked for the ciphertext only.
     @Test func saveWritesTheDecryptedOriginalWhereThePanelChoseAndKeepsNoCopy() async throws {
         // Arrange
-        var sink = MemoryAttachmentSink()
-        let encryption = try AttachmentCipher.encrypt(source: MemoryByteSource(data: Self.original), into: &sink)
-        let ciphertext = sink.bytes
-        let file =
-            #"{"url":"mxc://fabric.test/plan","key":{"kty":"oct","key_ops":["encrypt","decrypt"],"alg":"A256CTR","k":"\#(encryption.key.revealJWKKey())","ext":true},"iv":"\#(encryption.ivBase64)","hashes":{"sha256":"\#(encryption.sha256Base64)"},"v":"v2"}"#
-        let message = FilesTabCompositionTests.message(
-            "$plan:fabric.test", #"{"msgtype":"m.file","body":"plan.txt","file":\#(file),"info":{"mimetype":"text/plain","size":\#(Self.original.count)}}"#,
-            at: 300)
+        let (message, ciphertext) = try Self.encryptedPlan()
         let open = try await OpenWindow.launch(rooms: 1, extra: [message]) { scene, _ in
             scene.transport.answer(.get, pathPrefix: "/_matrix/client/v1/media/download/fabric.test/plan", status: 200, bytes: ciphertext)
             scene.transport.answer(.get, pathPrefix: "/_matrix/media/v3/download/fabric.test/plan", status: 200, bytes: ciphertext)
@@ -242,10 +255,7 @@ struct FilesTabActionsTests {
     @Test func documentRowDrawsTheMessagesThumbnailOrTheGlyph() async throws {
         // Arrange
         let png = try Self.png()
-        let withThumbnail = FilesTabCompositionTests.message(
-            "$deck:fabric.test",
-            #"{"msgtype":"m.file","body":"deck.pdf","url":"mxc://fabric.test/deck","info":{"mimetype":"application/pdf","size":99999,"thumbnail_url":"mxc://fabric.test/deckthumb","thumbnail_info":{"mimetype":"image/png","w":4,"h":3,"size":\#(png.count)}}}"#,
-            at: 300)
+        let withThumbnail = Self.deck(thumbnailSize: png.count)
         let open = try await OpenWindow.launch(rooms: 1, extra: [withThumbnail, FilesTabCompositionTests.media[2]]) { scene, _ in
             for prefix in ["/_matrix/client/v1/media/", "/_matrix/media/v3/"] {
                 for kind in ["download", "thumbnail"] {
