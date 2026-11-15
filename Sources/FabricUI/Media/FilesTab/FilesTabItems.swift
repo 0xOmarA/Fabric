@@ -29,8 +29,14 @@ class FilesThumbnailItem: NSCollectionViewItem {
             }
         }
     }
-    /// Whether the grid's hover is on the item (its bar or itself).
+    /// Whether the item's bar shows: the grid's hover is on the item (its bar or itself), or the keyboard focus is.
     private(set) var hovered = false
+    /// The item's menu (⋯ on the bar, a secondary click), built when it opens so it offers what the item can do then.
+    var makeMenu: () -> NSMenu? = { nil }
+    /// The item's menu actions, which VoiceOver offers as the item's actions.
+    var menuActions: () -> [FilesMenuAction] = { [] }
+    /// Does one of the item's menu actions.
+    var onMenuAction: (FilesMenuAction) -> Void = { _ in }
 
     /// The selection draws the selected look.
     override var isSelected: Bool {
@@ -85,6 +91,7 @@ class FilesThumbnailItem: NSCollectionViewItem {
         tasks.cancelAll()
         self.entry = entry
         self.onOpen = onOpen
+        drawsThumbnail = false
         view.setAccessibilityLabel(entry.spokenDescription)
         guard let target = try? TargetPixels(pixels), case .request(let request) = GalleryMediaRequests.thumbnail(of: entry, pixels: target, automaticLimit: limit)
         else {
@@ -107,7 +114,11 @@ class FilesThumbnailItem: NSCollectionViewItem {
             return
         }
         draw(image)
+        drawsThumbnail = true
     }
+
+    /// Whether the item draws a thumbnail it was given, not its kind's symbol or glyph (tests and renders).
+    private(set) var drawsThumbnail = false
 
     /// Draws `image`; each kind of item places it its own way.
     func draw(_ image: CGImage) {}
@@ -134,6 +145,20 @@ class FilesThumbnailItem: NSCollectionViewItem {
             return
         }
         onOpen()
+    }
+
+    /// The item's actions as VoiceOver offers them: the menu's items, each run after the assistive application's call
+    /// has been answered, as a timeline row's actions are.
+    func customActions() -> [NSAccessibilityCustomAction] {
+        guard entry != nil else {
+            return []
+        }
+        return menuActions().map { action in
+            NSAccessibilityCustomAction(name: action.name) { [weak self] in
+                TimelineMessageElement.afterAnswering { self?.onMenuAction(action) }
+                return true
+            }
+        }
     }
 }
 
@@ -364,5 +389,17 @@ private final class FilesItemView: NSView {
     override func accessibilityPerformPress() -> Bool {
         owner?.open()
         return true
+    }
+
+    /// The item's menu actions (Save…, Copy Link, Forward…, Show in Conversation and the rest), for VoiceOver.
+    override func accessibilityCustomActions() -> [NSAccessibilityCustomAction]? {
+        owner?.customActions()
+    }
+
+    /// The item's menu, which a secondary click opens: built when asked, so it offers what the item can do now. Setting
+    /// a menu is ignored; the item's own is always the one.
+    override var menu: NSMenu? {
+        get { owner?.makeMenu() }
+        set {}
     }
 }

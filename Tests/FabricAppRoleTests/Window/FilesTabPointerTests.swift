@@ -1,6 +1,7 @@
 import AppKit
 import FabricAppRole
 import FabricCore
+import FabricPresentation
 import FabricStrings
 import FabricTestScratchTesting
 import FabricUI
@@ -10,13 +11,15 @@ import Testing
 /// The Files tab's pointer behaviour in the production window (DESIGN.md 3.13.8; `channel-header/034`): one hover over
 /// the grid, decided from where the pointer is and what is laid out there (`HoverTracker`), so at most one tile shows
 /// its bar and it is the tile under the pointer, after moves and after scrolls under a resting pointer; the bar's
-/// button under the pointer is the one lit; the pointing hand shows while the hover is on a tile; the selected tile
-/// draws its edge in `accent` while the grid holds the focus. The tests set the tracker's pointer (its seam) and
+/// button under the pointer is the one lit; the pointing hand shows while the hover is on a tile; a document row draws
+/// `rowHover` under the pointer alone and drops it when the pointer leaves; the selected tile draws its edge in `accent`
+/// while the grid holds the focus. The tests set the tracker's pointer (its seam) and
 /// recompute as its tracking area and the clip view's scrolling do, and read what the views draw.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct FilesTabPointerTests {
     /// The pointer, set as the window would report it, and the grid told as its tracking area tells it.
+    @MainActor
     final class Pointer {
         var location: CGPoint?
         let tab: FilesTabViewController
@@ -39,19 +42,32 @@ struct FilesTabPointerTests {
         }
     }
 
-    /// The Files tab of a room of 40 photos, shown and laid out.
-    static func filesTab() async throws -> (OpenWindow, FilesTabViewController) {
-        let open = try await OpenWindow.launch(rooms: 1, extra: (0..<40).map(FilesTabCompositionTests.photo))
+    /// The Files tab of a room of `messages`, shown and laid out once it lists `count` items.
+    static func filesTab(of messages: [SceneMessage]? = nil, count: Int = 40) async throws -> (OpenWindow, FilesTabViewController) {
+        let open = try await OpenWindow.launch(rooms: 1, extra: messages ?? (0..<40).map { FilesTabCompositionTests.photo($0) })
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
         await open.scene.settle { window.header.content?.conversation == open.rooms[0].rawValue }
         let filesTab = try #require(window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabFiles() })
         _ = filesTab.accessibilityPerformPress()
-        await open.scene.settle { window.filesTab?.shownEntries.count == 40 }
+        await open.scene.settle { window.filesTab?.shownEntries.count == count }
         let tab = try #require(window.filesTab)
         window.window?.layoutIfNeeded()
         tab.view.layoutSubtreeIfNeeded()
         return (open, tab)
+    }
+
+    /// The document `doc<index>.pdf`, sent `100 + index` seconds after the scene's base time.
+    static func document(_ index: Int) -> SceneMessage {
+        FilesTabCompositionTests.message(
+            "$doc\(index):fabric.test",
+            #"{"msgtype":"m.file","body":"doc\#(index).pdf","url":"mxc://fabric.test/doc\#(index)","info":{"mimetype":"application/pdf","size":4321}}"#,
+            at: Int64(100 + index))
+    }
+
+    /// The document rows that draw a fill, read from their layers.
+    static func filled(in tab: FilesTabViewController) -> [EventId] {
+        tab.shownEntries.map(\.id).filter { tab.rowFill(of: $0) != nil }
     }
 
     /// The tile the layout puts under `point` (window coordinates), if any.
@@ -153,8 +169,57 @@ struct FilesTabPointerTests {
         #expect(shownTab == .messages)
     }
 
-    /// ⋯'s media menu holds Save…, Copy Image and Open in Quick Look for a photo, and no Copy Image for a document; Open
-    /// in Quick Look opens the tab's items from that one.
+    /// Documents: over five rows, then three scrolls of 40 pt under the resting pointer, then the pointer leaving: after
+    /// every step the one row drawing a fill (`rowHover`) and showing its bar is the row under the pointer, and once the
+    /// pointer has left no row draws one.
+    @Test func documentRowsLightOnlyTheRowUnderThePointer() async throws {
+        // Arrange
+        let (open, tab) = try await Self.filesTab(of: (0..<30).map { Self.document($0) }, count: 0)
+        tab.choose(FilesTabSegment.documents)
+        await open.scene.settle { tab.shownEntries.count == 30 }
+        open.window.window?.layoutIfNeeded()
+        tab.view.layoutSubtreeIfNeeded()
+        let pointer = Pointer(tab)
+        let ids = tab.shownEntries.map(\.id)
+        var steps: [(String, filled: [EventId], lit: [EventId], under: [EventId])] = []
+
+        // Act
+        for id in ids.prefix(5) {
+            guard let frame = tab.windowFrame(of: id) else {
+                continue
+            }
+            let point = CGPoint(x: frame.minX + 60, y: frame.midY)
+            pointer.move(to: point)
+            steps.append(("move", Self.filled(in: tab), tab.litItems, Self.under(point, in: tab)))
+        }
+        let restFrame = try #require(tab.windowFrame(of: ids[2]))
+        let resting = CGPoint(x: restFrame.minX + 60, y: restFrame.midY)
+        pointer.move(to: resting)
+        let scroll = try #require(tab.grid.enclosingScrollView)
+        let clip = scroll.contentView
+        for _ in 1...3 {
+            clip.scroll(to: CGPoint(x: 0, y: clip.bounds.minY + 40))
+            scroll.reflectScrolledClipView(clip)
+            open.window.window?.layoutIfNeeded()
+            steps.append(("scroll", Self.filled(in: tab), tab.litItems, Self.under(resting, in: tab)))
+        }
+        pointer.leave()
+        let filledAfterLeaving = Self.filled(in: tab)
+        let litAfterLeaving = tab.litItems
+        await open.close()
+
+        // Assert
+        let wrong = steps.filter { $0.filled != $0.under || $0.lit != $0.under }
+        #expect(wrong.isEmpty, "steps where the filled or barred rows differ from the row under the pointer: \(wrong)")
+        #expect(steps.allSatisfy { $0.under.count == 1 }, "\(steps)")
+        #expect(Set(steps.filter { $0.0 == "scroll" }.map(\.under)).count > 1, "the scrolls brought other rows under the pointer")
+        #expect(filledAfterLeaving.isEmpty)
+        #expect(litAfterLeaving.isEmpty)
+    }
+
+    /// ⋯'s menu, the item's own menu (a secondary click) and its VoiceOver actions hold the same items: for a photo
+    /// Open in Quick Look, Save…, Copy Image, Copy Link, Forward… (a conversation qualifies) and Show in Conversation;
+    /// for a document the same without Copy Image. Open in Quick Look opens the tab's items from that one.
     @Test func mediaMenuOffersCopyImageOnlyForAnImage() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: FilesTabCompositionTests.media)
@@ -170,7 +235,10 @@ struct FilesTabPointerTests {
         // Act
         let photoMenu = tab.mediaMenu(for: photo)
         let photoItems = photoMenu.items.map(\.title)
-        let quickLook = try #require(photoMenu.items.last)
+        let photoView = try #require(tab.itemView(of: photo.id))
+        let secondaryClick = photoView.menu?.items.map(\.title)
+        let voiceOver = photoView.accessibilityCustomActions()?.map(\.name)
+        let quickLook = try #require(photoMenu.items.first)
         tab.mediaMenuChosen(quickLook)
         await open.scene.settle { !window.statistics.quickLookSeries.isEmpty }
         let series = window.statistics.quickLookSeries.first
@@ -181,8 +249,14 @@ struct FilesTabPointerTests {
         await open.close()
 
         // Assert
-        #expect(photoItems == [L10n.filesTabSave(), L10n.filesTabCopyImage(), L10n.filesTabOpenInQuickLook()])
-        #expect(documentItems == [L10n.filesTabSave(), L10n.filesTabOpenInQuickLook()])
+        let every = [
+            L10n.filesTabOpenInQuickLook(), L10n.filesTabSave(), L10n.filesTabCopyImage(), L10n.actionCopyLink(), L10n.actionsMenuForward(),
+            L10n.filesTabShowInConversation(),
+        ]
+        #expect(photoItems == every)
+        #expect(secondaryClick == every)
+        #expect(voiceOver == every)
+        #expect(documentItems == every.filter { $0 != L10n.filesTabCopyImage() })
         #expect(series?.entries.map(\.id.rawValue) == ["$clip:fabric.test", "$dune:fabric.test", "$beach:fabric.test"])
         #expect(series.map { $0.entries[$0.index].id } == photo.id)
     }

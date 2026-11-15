@@ -84,27 +84,6 @@ struct MediaCompositionTests {
         #expect(open.scene.prompts.informations.count == open.window.statistics.mediaOpenFailures)
     }
 
-    /// Room Info's Media and Files opens the room's gallery, which lists the room's image.
-    @Test func roomInfoOpensTheGalleryOfTheRoomsFiles() async throws {
-        // Arrange
-        let open = try await OpenWindow.launch(rooms: 1, extra: [Self.image("$beach:fabric.test", media: "beach")])
-        open.session.open(open.rooms[0], origin: .keyboard)
-        open.window.showRoomInfo()
-        await open.commandsSettled()
-        let info = try #require(open.window.inspector.shown as? RoomInfoController)
-
-        // Act
-        info.showGallery(nil)
-        let gallery = open.session.galleries[open.rooms[0]]?.galleryViewController
-        await open.scene.settle { gallery?.shownEntries.isEmpty == false }
-        let entries = gallery?.shownEntries.map(\.id) ?? []
-        await open.close()
-
-        // Assert
-        #expect(open.window.statistics.galleriesShown == 1)
-        #expect(entries == [try EventId("$beach:fabric.test")])
-    }
-
     /// A file pasted into the composer is sent with Return: it is staged as ciphertext (never its plaintext) and its
     /// media message is queued as a send.
     @Test func pastedFileIsStagedAsCiphertextAndSentWithReturn() async throws {

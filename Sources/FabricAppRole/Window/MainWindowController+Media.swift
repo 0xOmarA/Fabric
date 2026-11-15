@@ -122,44 +122,6 @@ extension MainWindowController {
         }
     }
 
-    /// The gallery of the shown room in its window (Room Info's Media and Files), one of the account's windows: it
-    /// closes when the account leaves.
-    func showGallery(of room: RoomId) {
-        guard let session else {
-            return
-        }
-        if let open = session.galleries[room] {
-            session.ui.reopen(open)
-            return
-        }
-        let surface = session.surface
-        let ui = session.ui
-        let context = GalleryContext(
-            own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), reader: surface.readers, feed: surface.feed, scheduler: scheduler, pagination: surface.pagination,
-            eviction: surface.media.repository, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale))
-        let gallery = GalleryViewController(
-            model: GalleryModel(context: context, room: room), files: surface.media.repository, viewing: session.viewing, limit: downloadLimit,
-            onOpenFailure: { [weak self, weak ui] failure in
-                if let ui {
-                    self?.mediaOpenFailed(failure, in: ui)
-                }
-            })
-        let shown = PresentationSlot()
-        let controller = GalleryWindowController(room: room, galleryViewController: gallery) { [weak session] room in
-            session?.galleries[room] = nil
-            shown.presentation?.end()
-        }
-        _ = gallery.view
-        shown.presentation = session.ui.open(controller, as: .gallery) { [weak session] in
-            session?.galleries[room] = nil
-        }
-        guard shown.presentation != nil else {
-            return
-        }
-        session.galleries[room] = controller
-        statistics.galleriesShown += 1
-    }
-
     /// Sends `files` to the shown room (the composer's attachment chips, or pasted text sent as a file), one media
     /// message each, in order, each under its planned transaction, placed as the composer's `placement` says (its
     /// thread, or the reply being written); a file that could not be sent tells the user why. Each file whose send is

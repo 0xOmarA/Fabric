@@ -1006,7 +1006,7 @@ extension MainWindowController: DestinationNavigating {
     /// `session`'s account is no longer signed in (signed out or removed, 3.19): its scope is torn down
     /// (`AccountUIScope.tearDown()`), so everything the window showed for it goes at once, its View Source windows, its
     /// form (New Room, Join Room, Invite People, Report, Explore Space, an authentication stage, re-authentication), its
-    /// verification window, its details sheet or profile panel, its galleries, media viewers and call surfaces, the right
+    /// verification window, its details sheet or profile panel, its media viewers and call surfaces, the right
     /// card's content of it, and every question and message on a window it asked; its work in flight is cancelled and
     /// anything it would still show is refused, and the session's own followers stop (`AccountSession.stopFollowing()`). Its Back and Forward history goes, so no Go › Back reaches its
     /// conversations. When the window shows it, its search goes with it (`dropSearch()`, as `showStatus(_:)` drops it):
@@ -1307,8 +1307,6 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var mediaFilesOpened = 0
     /// Media that did not open, with the reason told.
     package var mediaOpenFailures = 0
-    /// Gallery windows opened.
-    package var galleriesShown = 0
     /// Files whose media message was recorded.
     package var filesSent = 0
     /// Locations whose message was recorded.

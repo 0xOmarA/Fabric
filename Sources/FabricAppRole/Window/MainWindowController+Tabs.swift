@@ -102,9 +102,12 @@ extension MainWindowController {
     }
 
     /// The Files tab (DESIGN.md 3.13.8): the shown room's photos, videos and documents from the gallery query, opened
-    /// in Quick Look over the tab's items through the path a message's photo group takes. Showing it reads the store
-    /// and asks for history; the timeline is set aside meanwhile, so no read receipt goes out for the messages its files
-    /// came from.
+    /// in Quick Look over the tab's items through the path a message's photo group takes. An item's Save… goes through
+    /// the save panel as a message's does, Copy Image and Copy Link write the window's pasteboard as the message menu's
+    /// do, Forward… asks for a conversation as the message menu's does and is offered while the account's forward reach
+    /// says one qualifies, and Show in Conversation shows the message as a pin does. Showing it reads the store and asks
+    /// for history; the timeline is set aside meanwhile, so no read receipt goes out for the messages its files came
+    /// from.
     private func showFilesTab() {
         guard let session, let room = session.shownRoom else {
             return
@@ -118,14 +121,15 @@ extension MainWindowController {
         let context = GalleryContext(
             own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: account), reader: surface.readers, feed: surface.feed,
             scheduler: scheduler, pagination: surface.pagination, eviction: surface.media.repository, formatter: formatter)
-        let reach = ForwardReachModel(own: surface.account.userId, reader: surface.readers, feed: surface.feed, scheduler: scheduler)
+        let reach = session.forwardReach()
         let actions = FilesTabActions(
             open: { [weak self] entries, index in self?.openQuickLook(entries, at: index, account: account) },
             save: { [weak self] entry in self?.saveMedia(entry, account: account) },
             forward: { [weak self] entry in self?.forwardEvent(entry.id, in: TimelineKey(account: account, room: room, thread: .main)) },
-            show: { [weak self] entry in self?.showEvent(entry.id, in: room, of: account, thread: .main) },
+            show: { [weak self] entry in self?.showPinnedMessage(entry.id, in: room, of: account) },
             copyImage: { [weak self] entry in self?.copyImage(entry, account: account) },
-            canForward: { reach.current != .unreachable })
+            copyLink: { [weak self] entry in self?.pane.copyLink(to: entry.id, in: room) },
+            canForward: { reach.map { $0.current != .unreachable } ?? false })
         let files = FilesTabViewController(
             model: GalleryModel(context: context, room: room, filter: .photosAndVideos), files: surface.media.repository, limit: downloadLimit,
             formatter: formatter, clock: parts.clock, actions: actions)

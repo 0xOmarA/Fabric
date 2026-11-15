@@ -1,5 +1,6 @@
 package import AppKit
 package import FabricCore
+package import FabricPresentation
 internal import FabricStrings
 
 /// An action of the Files tab's hover bar (`channel-header/034`: download, share, info, more), in the bar's order.
@@ -10,7 +11,7 @@ package enum FilesItemAction: Sendable, Hashable, CaseIterable {
     case forward
     /// Show in Conversation: the message the file came from, in the transcript.
     case showInConversation
-    /// The media menu: Save…, Copy Image (images only), Open in Quick Look.
+    /// The item's menu (`FilesMenuAction`), the same one its secondary click opens.
     case more
 
     /// The action's name, its tooltip and VoiceOver label.
@@ -23,6 +24,11 @@ package enum FilesItemAction: Sendable, Hashable, CaseIterable {
         }
     }
 
+    /// The bar's buttons: Forward… only while `canForward` (a conversation qualifies), the others always.
+    package static func offered(canForward: Bool) -> [FilesItemAction] {
+        allCases.filter { $0 != .forward || canForward }
+    }
+
     /// The action's symbol.
     var symbol: SymbolUse {
         switch self {
@@ -30,6 +36,47 @@ package enum FilesItemAction: Sendable, Hashable, CaseIterable {
         case .forward: SymbolUse(.arrowshapeTurnUpRight, 15)
         case .showInConversation: SymbolUse(.infoCircle, 15)
         case .more: SymbolUse(.ellipsis, 15)
+        }
+    }
+}
+
+/// An item of the Files tab's menu, which ⋯ on the bar and a secondary click on the item open and VoiceOver offers as
+/// the item's actions, in the menu's order: the media menu's items (3.26.3) and the bar's, so nothing on the bar is
+/// reachable by the pointer alone.
+package enum FilesMenuAction: Sendable, Hashable, CaseIterable {
+    /// Open in Quick Look over the tab's items, from this one (3.26.1).
+    case openInQuickLook
+    /// Save… the original through the save panel (3.26.3).
+    case save
+    /// Copy Image: images only (3.26.3).
+    case copyImage
+    /// Copy Link: the message's permalink, as the message menu's Copy Link writes it.
+    case copyLink
+    /// Forward… to another conversation, while one qualifies (3.8.5).
+    case forward
+    /// Show in Conversation: the message the file came from, in the transcript.
+    case showInConversation
+
+    /// The item's title, and the VoiceOver action's name.
+    package var name: String {
+        switch self {
+        case .openInQuickLook: L10n.filesTabOpenInQuickLook()
+        case .save: L10n.filesTabSave()
+        case .copyImage: L10n.filesTabCopyImage()
+        case .copyLink: L10n.actionCopyLink()
+        case .forward: L10n.actionsMenuForward()
+        case .showInConversation: L10n.filesTabShowInConversation()
+        }
+    }
+
+    /// The items offered for an entry of `kind`: Copy Image for an image alone, Forward… only while `canForward`.
+    package static func offered(for kind: MediaKind, canForward: Bool) -> [FilesMenuAction] {
+        allCases.filter { action in
+            switch action {
+            case .copyImage: kind == .image
+            case .forward: canForward
+            case .openInQuickLook, .save, .copyLink, .showInConversation: true
+            }
         }
     }
 }
@@ -68,6 +115,8 @@ package final class FilesItemBar: NSView {
     package private(set) var buttons: [FilesBarButton] = []
     /// Hears a pressed action, with its button to anchor a menu to.
     var onAction: (FilesItemAction, NSView) -> Void = { _, _ in }
+    /// Hears one of the buttons gain or lose the keyboard focus.
+    var onFocusChange: () -> Void = {}
 
     /// An empty bar.
     init() {
@@ -105,6 +154,7 @@ package final class FilesItemBar: NSView {
             let button = FilesBarButton(action: action)
             button.target = self
             button.action = #selector(pressed(_:))
+            button.onFocusChange = { [weak self] in self?.onFocusChange() }
             edge.addSubview(button)
             return button
         }
@@ -160,6 +210,8 @@ private final class FilesBarEdge: NSView {
 package final class FilesBarButton: KeyStopButton {
     /// The action.
     package let barAction: FilesItemAction
+    /// Hears the button gain or lose the keyboard focus.
+    var onFocusChange: () -> Void = {}
     /// Whether the grid's hover is on the button.
     package var lit = false {
         didSet {
@@ -187,6 +239,37 @@ package final class FilesBarButton: KeyStopButton {
     /// Views are built in code only.
     required init?(coder: NSCoder) {
         nil
+    }
+
+    /// Tab and ⇧Tab move along the window's key-view loop from this button. Left to the responder chain they would reach
+    /// the grid around the bar, which moves on from itself, back onto the bar's first button.
+    override package func keyDown(with event: NSEvent) {
+        guard let direction = ShellWindow.tabDirection(of: event), let window = FormKit.window(of: self) else {
+            super.keyDown(with: event)
+            return
+        }
+        switch direction {
+        case .forward: window.selectKeyView(following: self)
+        case .backward: window.selectKeyView(preceding: self)
+        }
+    }
+
+    /// Gains the focus, which keeps its bar shown (`FilesTabViewController`).
+    override package func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        if became {
+            onFocusChange()
+        }
+        return became
+    }
+
+    /// Loses the focus.
+    override package func resignFirstResponder() -> Bool {
+        let resigned = super.resignFirstResponder()
+        if resigned {
+            onFocusChange()
+        }
+        return resigned
     }
 
     /// The plate under the symbol: `rowHover` while lit, `hairline` while pressed.

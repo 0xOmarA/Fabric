@@ -5,10 +5,10 @@ internal import FabricProtocol
 
 /// The requests the gallery and the viewers make of the media repository for one entry (ES 1.5.2).
 ///
-/// Thumbnails never download an original behind the user's back: an entry that carries a sender thumbnail shows
-/// it, an image without one shows the original only when it is small enough for the automatic limit (1 MiB by
-/// default, ES 1.5.6) and declares its size, and everything else shows a symbol. The original of an entry is requested only
-/// when the user opens it, and then regardless of the limits.
+/// Thumbnails never download an original behind the user's back: an image, a video or a file (a document row's
+/// picture) that carries a sender thumbnail shows it, an image without one shows the original only when it is small
+/// enough for the automatic limit (1 MiB by default, ES 1.5.6) and declares its size, and everything else shows a
+/// symbol. The original of an entry is requested only when the user opens it, and then regardless of the limits.
 nonisolated package enum GalleryMediaRequests {
     /// What a cell of `entry` shows while its picture is not decoded; an image without a sender thumbnail is fetched
     /// only up to `automaticLimit` bytes (the automatic download limit, 1 MiB by default).
@@ -16,9 +16,9 @@ nonisolated package enum GalleryMediaRequests {
         of entry: GalleryEntry, pixels: TargetPixels, automaticLimit: Int64 = AutomaticDownloadLimit.standardBytes
     ) -> ThumbnailPlan {
         switch entry.kind {
-        case .image, .video:
+        case .image, .video, .file:
             break
-        case .audio, .file, .sticker:
+        case .audio, .sticker:
             return .symbolOnly
         }
         if let thumbnail = entry.media.info?.thumbnailSource, let key = try? key(for: thumbnail, variant: .senderThumbnail) {

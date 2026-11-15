@@ -3,7 +3,6 @@ package import FabricCore
 internal import FabricMedia
 package import FabricPresentation
 package import FabricRuntime
-internal import FabricStrings
 
 /// The conversation header's Files tab (DESIGN.md 3.13.8, 3.26.4): the conversation's gallery inside the card, in place
 /// of the message list. A 44 pt top row holds the "Photos & Videos | Documents" switch, for Photos & Videos the filter
@@ -12,14 +11,16 @@ internal import FabricStrings
 /// More where the search stopped.
 ///
 /// It draws what `GalleryModel` holds (the gallery query, ES 5.1) and asks it to change the kinds listed and to load
-/// older media. Opening an item hands the tab's items in their shown order and the item's index to `open`, which the
-/// window sends through the same Quick Look path a message's photo group takes. Nothing here sends anything another
+/// older media. Opening an item hands the tab's items in their shown order and the item's index to `actions.open`, which
+/// the window sends through the same Quick Look path a message's photo group takes. The hovered item, or the selected
+/// one while the grid holds the keyboard focus, shows a bar (Save…, Forward…, Show in Conversation, ⋯); ⋯, a secondary
+/// click and VoiceOver's actions offer the item's menu (`FilesMenuAction`), each action only where it can be done. Nothing here sends anything another
 /// person can see: the model reads the store and asks for history, and a tile asks the media repository for its
 /// thumbnail only while it is on screen (the subscription is given back when the tile is reused or leaves).
 ///
 /// ```swift
 /// let tab = FilesTabViewController(model: GalleryModel(context: context, room: room, filter: .photosAndVideos),
-///     files: repository, limit: limit, formatter: formatter, clock: time.continuous) { entries, index in ... }
+///     files: repository, limit: limit, formatter: formatter, clock: clock, actions: actions)
 /// pane.showTabContent(tab)
 /// ```
 package final class FilesTabViewController: NSViewController, NSCollectionViewDelegate {
@@ -48,9 +49,9 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     /// The filter of Photos & Videos.
     package private(set) var visualFilter = FilesTabVisualFilter.all
     /// The switch.
-    package let segments = NSSegmentedControl()
+    package let segments = FilesSegmentedControl()
     /// The filter button of Photos & Videos.
-    package let filterButton = NSButton()
+    package let filterButton = KeyStopButton()
     /// The count.
     package let countLabel = NSTextField(labelWithString: "")
     /// The grid or the rows.
@@ -266,19 +267,23 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         hover.recompute(.layout)
     }
 
-    /// Gives a configured item the hover's answer, the focus, and what its bar's actions do.
+    /// Gives a configured item the bar's answer, the focus, and what its bar, its menu and its VoiceOver actions do.
     private func prepare(_ item: NSCollectionViewItem, for entry: GalleryEntry) {
         guard let item = item as? FilesThumbnailItem else {
             return
         }
         item.focused = grid.focused
         item.bar.onAction = { [weak self] action, anchor in self?.perform(action, on: entry, from: anchor) }
-        item.showHover(hover.current, actions: barActions(for: entry))
+        item.bar.onFocusChange = { [weak self] in self?.focusMoved() }
+        item.makeMenu = { [weak self] in self?.mediaMenu(for: entry) }
+        item.menuActions = { [weak self] in self?.menuActions(for: entry) ?? [] }
+        item.onMenuAction = { [weak self] action in self?.perform(action, on: entry) }
+        item.showHover(barTarget(), actions: barActions(for: entry))
     }
 
     /// The bar's actions for `entry`: Save…, Forward… while a conversation qualifies, Show in Conversation, and ⋯.
     package func barActions(for entry: GalleryEntry) -> [FilesItemAction] {
-        FilesItemAction.allCases.filter { $0 != .forward || actions.canForward() }
+        FilesItemAction.offered(canForward: actions.canForward())
     }
 
     /// The hover's answer under `point` (window coordinates): the item the grid lays out there, or the bar's action
@@ -297,21 +302,63 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         return .item(id)
     }
 
-    /// Shows the hover's look on the loaded item it is on and on no other, and the pointing hand while it is on one.
+    /// Shows the pointing hand while the hover is on an item, and the bars for the hover's new answer.
     private func showHover() {
         if hover.current == nil {
             pointerCursor.leave()
         } else {
             pointerCursor.follow(.pointingHand)
         }
+        showBars()
+    }
+
+    /// Where the one bar the grid shows goes (C51's rule: over the hovered or the keyboard-selected item): the item
+    /// whose bar holds the keyboard focus, so a focused button never hides under it; else the hover's answer; else, while
+    /// the grid holds the focus, its selected item, so the bar's actions are on the Tab key's way.
+    private func barTarget() -> FilesHoverTarget? {
+        let responder = FormKit.window(of: view)?.firstResponder as? NSView
+        if let button = responder as? FilesBarButton,
+            let held = grid.visibleItems().compactMap({ $0 as? FilesThumbnailItem }).first(where: { button.isDescendant(of: $0.bar) })?.entry?.id
+        {
+            return hover.current?.event == held ? hover.current : .item(held)
+        }
+        if let current = hover.current {
+            return current
+        }
+        guard responder === grid, let index = grid.selectionIndexPaths.first?.item, shownEntries.indices.contains(index) else {
+            return nil
+        }
+        return .item(shownEntries[index].id)
+    }
+
+    /// Shows the bar on the loaded item `barTarget()` names and on no other, the button the hover is on lit.
+    private func showBars() {
+        let target = barTarget()
         for item in grid.visibleItems() {
             guard let item = item as? FilesThumbnailItem, let entry = item.entry else {
                 continue
             }
-            if item.showHover(hover.current, actions: barActions(for: entry)) {
+            if item.showHover(target, actions: barActions(for: entry)) {
                 lookChanges += 1
             }
         }
+    }
+
+    /// The keyboard focus moved onto or off the grid or a bar's button: the bars follow now, and again once the window
+    /// has finished moving it (a view resigning the focus is told before its successor takes it).
+    private func focusMoved() {
+        showBars()
+        tasks.onNextTurn { [weak self] in self?.showBars() }
+    }
+
+    /// The selection moved (a click, the arrow keys): the bar follows it while the grid holds the focus.
+    package func collectionView(_ collectionView: NSCollectionView, didSelectItemsAt indexPaths: Set<IndexPath>) {
+        showBars()
+    }
+
+    /// The selection was taken away.
+    package func collectionView(_ collectionView: NSCollectionView, didDeselectItemsAt indexPaths: Set<IndexPath>) {
+        showBars()
     }
 
     /// The loaded item of `id`, if the grid has it.
@@ -349,6 +396,22 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         loaded(id)?.bar.buttons.first { $0.barAction == action }
     }
 
+    /// Whether the loaded item of `id` draws a thumbnail it was given rather than its symbol or the document glyph (tests
+    /// and renders); nil while the grid has not loaded it.
+    package func drawsThumbnail(_ id: EventId) -> Bool? {
+        loaded(id)?.drawsThumbnail
+    }
+
+    /// The item view of `id` as VoiceOver and a secondary click reach it (tests read its actions and menu).
+    package func itemView(of id: EventId) -> NSView? {
+        loaded(id)?.view
+    }
+
+    /// The row fill drawn behind the document row of `id`, nil for none (tests read the layer).
+    package func rowFill(of id: EventId) -> CGColor? {
+        (loaded(id) as? FilesDocumentItem)?.fillColour
+    }
+
     /// The edge drawn around the tile of `id` (tests read the layer).
     package func tileEdge(of id: EventId) -> (colour: CGColor?, width: CGFloat)? {
         guard let tile = loaded(id) as? FilesTileItem else {
@@ -361,50 +424,60 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
     /// none, a move from one item to the next changes two (tests count the cost of a move with it).
     package private(set) var lookChanges = 0
 
-    /// Draws the selected item's edge for the grid holding the focus or not.
+    /// Draws the selected item's edge for the grid holding the focus or not, and moves the bar with the focus.
     private func showFocus(_ focused: Bool) {
         for item in grid.visibleItems() {
             (item as? FilesThumbnailItem)?.focused = focused
         }
+        focusMoved()
     }
 
-    /// Does `action` on `entry`; ⋯ shows the media menu under `anchor`.
+    /// Does the bar's `action` on `entry`; ⋯ shows the item's menu under `anchor`.
     package func perform(_ action: FilesItemAction, on entry: GalleryEntry, from anchor: NSView) {
         switch action {
-        case .save: actions.save(entry)
-        case .forward: actions.forward(entry)
-        case .showInConversation: actions.show(entry)
+        case .save: perform(.save, on: entry)
+        case .forward: perform(.forward, on: entry)
+        case .showInConversation: perform(.showInConversation, on: entry)
         case .more: mediaMenu(for: entry).popUp(positioning: nil, at: CGPoint(x: 0, y: anchor.bounds.maxY + 4), in: anchor)
         }
     }
 
-    /// The media menu of `entry` (3.26.3): Save…, Copy Image for an image only, Open in Quick Look.
+    /// Does the menu's `action` on `entry`, as its item, its bar's button or its VoiceOver action asks.
+    package func perform(_ action: FilesMenuAction, on entry: GalleryEntry) {
+        switch action {
+        case .openInQuickLook: open(entry)
+        case .save: actions.save(entry)
+        case .copyImage: actions.copyImage(entry)
+        case .copyLink: actions.copyLink(entry)
+        case .forward: actions.forward(entry)
+        case .showInConversation: actions.show(entry)
+        }
+    }
+
+    /// The menu's actions for `entry` now: Copy Image for an image alone, Forward… while a conversation qualifies.
+    package func menuActions(for entry: GalleryEntry) -> [FilesMenuAction] {
+        FilesMenuAction.offered(for: entry.kind, canForward: actions.canForward())
+    }
+
+    /// The menu of `entry`, which ⋯ and a secondary click open: Open in Quick Look, Save…, Copy Image for an image, Copy
+    /// Link, Forward… while a conversation qualifies, and Show in Conversation.
     package func mediaMenu(for entry: GalleryEntry) -> NSMenu {
         let menu = NSMenu()
-        var items: [(String, MediaMenuChoice)] = [(L10n.filesTabSave(), .save)]
-        if entry.kind == .image {
-            items.append((L10n.filesTabCopyImage(), .copyImage))
-        }
-        items.append((L10n.filesTabOpenInQuickLook(), .quickLook))
-        for (title, choice) in items {
-            let item = NSMenuItem(title: title, action: #selector(mediaMenuChosen(_:)), keyEquivalent: "")
+        for action in menuActions(for: entry) {
+            let item = NSMenuItem(title: action.name, action: #selector(mediaMenuChosen(_:)), keyEquivalent: "")
             item.target = self
-            item.representedObject = MediaMenuPick(entry: entry, choice: choice)
+            item.representedObject = FilesMenuPick(entry: entry, action: action)
             menu.addItem(item)
         }
         return menu
     }
 
-    /// Takes the media menu's choice.
-    @objc func mediaMenuChosen(_ item: NSMenuItem) {
-        guard let pick = item.representedObject as? MediaMenuPick else {
+    /// Takes the menu's choice.
+    @objc package func mediaMenuChosen(_ item: NSMenuItem) {
+        guard let pick = item.representedObject as? FilesMenuPick else {
             return
         }
-        switch pick.choice {
-        case .save: actions.save(pick.entry)
-        case .copyImage: actions.copyImage(pick.entry)
-        case .quickLook: open(pick.entry)
-        }
+        perform(pick.action, on: pick.entry)
     }
 
     /// The count line, empty until the first read ends.
@@ -625,44 +698,38 @@ package struct FilesTabActions {
     package var show: (GalleryEntry) -> Void
     /// Copy the picture to the pasteboard.
     package var copyImage: (GalleryEntry) -> Void
+    /// Copy the message's permalink to the pasteboard.
+    package var copyLink: (GalleryEntry) -> Void
     /// Whether any conversation qualifies for Forward… now.
     package var canForward: () -> Bool
 
     /// Actions from their parts.
     package init(
         open: @escaping ([GalleryEntry], Int) -> Void, save: @escaping (GalleryEntry) -> Void, forward: @escaping (GalleryEntry) -> Void,
-        show: @escaping (GalleryEntry) -> Void, copyImage: @escaping (GalleryEntry) -> Void, canForward: @escaping () -> Bool
+        show: @escaping (GalleryEntry) -> Void, copyImage: @escaping (GalleryEntry) -> Void, copyLink: @escaping (GalleryEntry) -> Void,
+        canForward: @escaping () -> Bool
     ) {
         self.open = open
         self.save = save
         self.forward = forward
         self.show = show
         self.copyImage = copyImage
+        self.copyLink = copyLink
         self.canForward = canForward
     }
 }
 
-/// A choice of the media menu.
-enum MediaMenuChoice {
-    /// Save….
-    case save
-    /// Copy Image.
-    case copyImage
-    /// Open in Quick Look.
-    case quickLook
-}
-
-/// A media menu item's entry and choice.
-final class MediaMenuPick: NSObject {
+/// A menu item's entry and action.
+final class FilesMenuPick: NSObject {
     /// The entry.
     let entry: GalleryEntry
-    /// The choice.
-    let choice: MediaMenuChoice
+    /// The action.
+    let action: FilesMenuAction
 
-    /// A pick of `choice` on `entry`.
-    init(entry: GalleryEntry, choice: MediaMenuChoice) {
+    /// A pick of `action` on `entry`.
+    init(entry: GalleryEntry, action: FilesMenuAction) {
         self.entry = entry
-        self.choice = choice
+        self.action = action
     }
 }
 
@@ -765,6 +832,20 @@ private final class FilesTabView: NSView {
     override func layout() {
         super.layout()
         owner?.layoutParts(in: bounds)
+    }
+}
+
+/// The "Photos & Videos | Documents" switch, a stop of the key-view loop as the window's buttons are: while it is
+/// enabled and the window's Keyboard Navigation is on (`ShellWindow.keyboardNavigation`), not the Mac's setting alone.
+package final class FilesSegmentedControl: NSSegmentedControl {
+    /// Takes the focus while enabled and Keyboard Navigation is on; a click then leaves the focus where it was.
+    override package var acceptsFirstResponder: Bool {
+        isEnabled && ShellWindow.keyboardNavigation(for: self)
+    }
+
+    /// A stop of the key-view loop while it shows and takes the focus.
+    override package var canBecomeKeyView: Bool {
+        acceptsFirstResponder && !isHiddenOrHasHiddenAncestor
     }
 }
 
