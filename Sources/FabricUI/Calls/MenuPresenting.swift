@@ -5,8 +5,16 @@ package import AppKit
 /// Showing a menu runs the system's menu tracking loop until the user picks or dismisses, so the call window
 /// reaches it through this protocol and a test substitutes a recorder that returns at once.
 package protocol MenuPresenting {
-    /// Opens `menu` below `anchor`.
-    func show(_ menu: NSMenu, below anchor: NSView)
+    /// Opens `menu` below `anchor` and calls `closed` once it has closed, so the control that opened it stops showing it
+    /// open.
+    func show(_ menu: NSMenu, below anchor: NSView, closed: @escaping @MainActor () -> Void)
+}
+
+extension MenuPresenting {
+    /// Opens `menu` below `anchor`, for a caller that draws nothing while it is open.
+    package func show(_ menu: NSMenu, below anchor: NSView) {
+        show(menu, below: anchor) {}
+    }
 }
 
 /// The system's pop-up menu, opened on the main queue's next turn, once the press that asked for it returned.
@@ -31,12 +39,14 @@ package struct PopUpMenuPresenter: MenuPresenting {
         self.pop = pop
     }
 
-    /// Pops the menu up at the lower left corner of `anchor` once the caller, the button's action, has returned.
-    package func show(_ menu: NSMenu, below anchor: NSView) {
+    /// Pops the menu up at the lower left corner of `anchor` once the caller, the button's action, has returned, and
+    /// calls `closed` when the pop-up returns, which it does once the menu has closed.
+    package func show(_ menu: NSMenu, below anchor: NSView, closed: @escaping @MainActor () -> Void) {
         let pop = pop
         DispatchQueue.main.async {
             MainActor.assumeIsolated {
                 pop(menu, anchor)
+                closed()
             }
         }
     }
