@@ -2874,11 +2874,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Part of a message's VoiceOver label when the message was edited.
     case a11yEdited
 
-    /// One reaction in a message's VoiceOver label: the reaction and how many reacted with it.
+    /// A reaction pill's VoiceOver label: the reaction's name and how many reacted with it (DESIGN.md C49, "Party Popper, 3").
     case a11yReaction
 
-    /// The reactions part of a message's VoiceOver label: the list of reactions.
-    case a11yReactions
+    /// The reactions part of a message's VoiceOver label: one sentence per reaction, each saying who reacted with it (DESIGN.md C49, "Alice reacted with Red Heart; 3 people reacted with Thumbs Up"), joined by semicolons.
+    case a11yReactionsJoined
+
+    /// The VoiceOver help of a reaction pill the account may take back (DESIGN.md C49).
+    case a11yRemovesYourReaction
 
     /// The thread part of a message's label: how many replies its thread has.
     case a11yThreadReplies
@@ -2978,6 +2981,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// A reaction pill's tooltip line when the account may take its reaction back (DESIGN.md C49).
     case actionsClickToRemove
+
+    /// The end of a reaction pill's list of reactors after three names: how many more reacted (DESIGN.md C49, "Ava Chen, Ben Ortiz, Cy Park and 4 others").
+    case actionsReactorOthers
+
+    /// A reaction pill's tooltip line when the account reacted and may not take its reaction back in this conversation (DESIGN.md C49).
+    case actionsCantRemoveReactions
+
+    /// A reaction that is text and not an emoji, named in a tooltip or by VoiceOver: the text in quotes (DESIGN.md C49).
+    case reactionTextKey
 
     /// The tooltip of a reaction pill when the names are not known: how many reacted (DESIGN.md C49).
     case actionsPeopleReactedWith
@@ -8505,13 +8517,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .a11yReaction:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" "),
+                .literal(", "),
                 .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
             ])
-        case .a11yReactions:
+        case .a11yReactionsJoined:
             L10nTemplate(segments: [
-                .literal("reactions: "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("; "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .a11yRemovesYourReaction:
+            L10nTemplate(segments: [
+                .literal("Removes your reaction"),
             ])
         case .a11yThreadReplies:
             L10nTemplate(segments: [
@@ -8662,6 +8679,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .actionsClickToRemove:
             L10nTemplate(segments: [
                 .literal("Click to remove your reaction"),
+            ])
+        case .actionsReactorOthers:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" others"),
+            ])
+        case .actionsCantRemoveReactions:
+            L10nTemplate(segments: [
+                .literal("You can't remove your reactions in this conversation."),
+            ])
+        case .reactionTextKey:
+            L10nTemplate(segments: [
+                .literal("“"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("”"),
             ])
         case .actionsPeopleReactedWith:
             L10nTemplate(segments: [
@@ -10927,6 +10959,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
                     L10nTemplate(segments: [
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                         .literal(" year ago"),
+                    ]))
+        case .actionsReactorOthers:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" other"),
                     ]))
         case .actionsPeopleReactedWith:
             L10nPluralForms(
@@ -18929,23 +18970,32 @@ package enum L10n {
         resolver.render(.a11yEdited, arguments: [])
     }
 
-    /// One reaction in a message's VoiceOver label: the reaction and how many reacted with it.
+    /// A reaction pill's VoiceOver label: the reaction's name and how many reacted with it (DESIGN.md C49, "Party Popper, 3").
     ///
     /// - Parameters:
-    ///   - key: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - reaction: Text for `%1$@`, isolated for bidirectional rendering.
     ///   - count: The integer for `%2$d`.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func a11yReaction(key: String, count: Int, resolver: L10nResolver = .main) -> String {
-        resolver.render(.a11yReaction, arguments: [.plain(key), .integer(count)])
+    package static func a11yReaction(reaction: String, count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yReaction, arguments: [.plain(reaction), .integer(count)])
     }
 
-    /// The reactions part of a message's VoiceOver label: the list of reactions.
+    /// The reactions part of a message's VoiceOver label: one sentence per reaction, each saying who reacted with it (DESIGN.md C49, "Alice reacted with Red Heart; 3 people reacted with Thumbs Up"), joined by semicolons.
     ///
     /// - Parameters:
-    ///   - list: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - first: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - rest: Text for `%2$@`, isolated for bidirectional rendering.
     ///   - resolver: The translations to use; the main bundle's by default.
-    package static func a11yReactions(list: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(.a11yReactions, arguments: [.plain(list)])
+    package static func a11yReactionsJoined(first: String, rest: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yReactionsJoined, arguments: [.plain(first), .plain(rest)])
+    }
+
+    /// The VoiceOver help of a reaction pill the account may take back (DESIGN.md C49).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yRemovesYourReaction(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yRemovesYourReaction, arguments: [])
     }
 
     /// The thread part of a message's label: how many replies its thread has.
@@ -19226,6 +19276,32 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func actionsClickToRemove(resolver: L10nResolver = .main) -> String {
         resolver.render(.actionsClickToRemove, arguments: [])
+    }
+
+    /// The end of a reaction pill's list of reactors after three names: how many more reacted (DESIGN.md C49, "Ava Chen, Ben Ortiz, Cy Park and 4 others").
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsReactorOthers(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsReactorOthers, arguments: [.integer(count)])
+    }
+
+    /// A reaction pill's tooltip line when the account reacted and may not take its reaction back in this conversation (DESIGN.md C49).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsCantRemoveReactions(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsCantRemoveReactions, arguments: [])
+    }
+
+    /// A reaction that is text and not an emoji, named in a tooltip or by VoiceOver: the text in quotes (DESIGN.md C49).
+    ///
+    /// - Parameters:
+    ///   - key: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func reactionTextKey(key: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.reactionTextKey, arguments: [.plain(key)])
     }
 
     /// The tooltip of a reaction pill when the names are not known: how many reacted (DESIGN.md C49).

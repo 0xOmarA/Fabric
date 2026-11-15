@@ -441,6 +441,25 @@ package final class TimelineRowView: NSTableRowView {
         return convert(pill.bounds, from: pill)
     }
 
+    /// Every reaction pill's frame in the row while pills show, in order, display pills included (tests rest the pointer
+    /// on them and read the tooltip the window's hit test finds there).
+    package var pillFrames: [NSRect] {
+        guard !pills.isHidden else {
+            return []
+        }
+        return pills.pills.map { convert($0.bounds, from: $0) }
+    }
+
+    /// The tooltip the pointer finds resting at `point` (window coordinates): the one the reaction pill whose rectangle
+    /// holds the point answers, as AppKit finds a tooltip by the views' tooltip rectangles, not by the hit test (the
+    /// table takes the hit test of its rows' parts); nil where no pill of this row lies.
+    package func pillToolTip(at point: CGPoint) -> String? {
+        guard !pills.isHidden else {
+            return nil
+        }
+        return pills.toolTip(at: pills.convert(point, from: nil))
+    }
+
     /// What the run's avatar shows (tests read it): the sender's photo once decoded, else their default avatar.
     package var avatarContent: AvatarContent? {
         avatar.isHidden ? nil : avatar.content

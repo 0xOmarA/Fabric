@@ -439,12 +439,13 @@ def within_picker(app: kit.App, node: Dict[str, Any], outer: Optional[List[float
 
 
 def reaction_pill(app: kit.App, text: str) -> Optional[str]:
-    """The label of the reaction pill under the message showing `text`, when it shows REACTION with a count."""
+    """The label of the reaction pill under the message showing `text`, when it names REACTION with a count ("Thumbs Up,
+    1", DESIGN.md C49)."""
     cell = message_cell(app, text)
     if cell is None:
         return None
     return next((label_of(n) for n in app.tree() if n["path"].startswith(cell["path"] + "/") and n["role"] == "AXButton"
-                 and label_of(n).startswith(REACTION) and any(ch.isdigit() for ch in label_of(n))), None)
+                 and label_of(n).lower().startswith(REACTION_NAME) and any(ch.isdigit() for ch in label_of(n))), None)
 
 
 def reacted(author: Any, room: str, event: str) -> Optional[str]:
