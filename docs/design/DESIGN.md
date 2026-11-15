@@ -16962,7 +16962,9 @@ sections with full-width hairlines and never box a section's contents.
   (below). For a guest the This Mac, Recovery and Key backup slots report nothing and take no space, and Message keys
   stays (3.24.1). This Mac comes first because 3.14's Settings badge for an unverified Mac leads to this pane and must
   land on a row that fixes it; Recovery follows because its repair button is the other one the user may need;
-  exporting keys is a rare manual step and the policy a choice made once.
+  exporting keys is a rare manual step and the policy a choice made once. Import Keys… ends with one line that says the
+  import finished and how many keys it imported, held until a message needs them, and refused, then those already on
+  this Mac when there were any and each reason for a refusal with its count (`SecurityCopy.importFinished`).
 - The group's anatomy, which 3.14.12 leaves to this section: the group's title in `prefsLabel`; 4 pt; the slot's
   view, laid out in the measure (496 pt); 20 pt to the next group. A slot view holds one
   status line in `prefsDescription` (a sentence ending with a period), at most one push button at `.regular` size (24

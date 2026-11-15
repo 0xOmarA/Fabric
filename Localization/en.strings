@@ -2322,6 +2322,9 @@
 /* First run's Keep Your Messages Safe page while the recovery key is being made. */
 "firstRunMakingKey" = "Making your recovery key…";
 
+/* First run's Keep Your Messages Safe page while Set Up Recovery waits for this Mac's new encryption keys, which right after a new account's sign-in are still being published. */
+"firstRunWaitingForKeys" = "Setting up this Mac's encryption keys…";
+
 /* First run's Keep Your Messages Safe page when the recovery key could not be made. */
 "firstRunKeyFailed" = "Fabric couldn't set up recovery. You can set it up later in Settings › Privacy & security.";
 

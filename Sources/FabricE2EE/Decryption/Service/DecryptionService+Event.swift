@@ -33,6 +33,9 @@ extension DecryptionService {
                 if try bindHeldBackupCopy(of: session, for: target, in: &txn) {
                     return try decrypt(event, in: room, prepared: nil, source: .lookUp, txn: &txn)
                 }
+                if try bindHeldImportCopy(of: session, for: target, in: &txn) {
+                    return try decrypt(event, in: room, prepared: nil, source: .lookUp, txn: &txn)
+                }
                 return try undecryptable(session: session, ciphertext: ciphertext, held: .absent, for: target, in: &txn)
             }
             let outcome: PreDecryptedOutcome =
@@ -128,6 +131,32 @@ extension DecryptionService {
             Log.backup.info("a held backup copy was bound to the first message of its session")
             return true
         case .authenticated, .unchanged:
+            return true
+        case .rejected:
+            return false
+        }
+    }
+
+    /// Binds the held copy of `session` from an imported key file (`HeldImportCopies`), whose owner the import could not
+    /// name, to this message's sender and stores it with provenance `imported(keyExport)`, as `bindHeldBackupCopy` does
+    /// for the backup's: the message shows the import's shield, and later messages of the session from anyone else are
+    /// refused (`SenderVerdict`). A copy filed under another room is not bound. Returns whether the session is now stored.
+    private func bindHeldImportCopy(of session: FabricCore.MegolmSessionId, for target: DecryptionTarget, in txn: inout WriteTransaction)
+        throws(StoreFailure) -> Bool
+    {
+        guard let held = try HeldImportCopies.copy(of: session, in: txn), held.room == target.roomNid else {
+            return false
+        }
+        let copy = InboundCopy(
+            state: held.state, room: target.roomNid,
+            sender: InboundSender(curve: held.senderKey, user: target.sender, claimedEd25519: held.claimed),
+            provenance: .imported(.keyExport), sharedHistory: held.sharedHistory)
+        var waiting = WaitingSessions()
+        let merged = try merge(copy, waiting: &waiting, in: &txn)
+        try HeldImportCopies.drop(session, in: &txn)
+        switch merged {
+        case .stored, .improved, .authenticated, .unchanged:
+            Log.backup.info("a held imported key was bound to the first message of its session")
             return true
         case .rejected:
             return false

@@ -1,6 +1,7 @@
 internal import FabricPresentation
 internal import FabricE2EE
 internal import FabricCore
+internal import Foundation
 
 /// The sentences of the security pane and its confirmations (ES 1.8.11, EI E7): one exhaustive function per kind of
 /// fact, so a new terminal state of an identity operation cannot appear without a sentence for it.
@@ -113,10 +114,40 @@ nonisolated package enum SecurityCopy {
         case .recoveryUnlocked: "Your recovery key was accepted."
         case .backupKeyAccepted: "Your backup key was accepted. Fabric is restoring your messages from the key backup."
         case .exported(let count): "Exported \(count) room keys."
-        case .imported(let count): "Imported \(count) room keys."
+        case .imported(let counts): importFinished(counts)
         case .verificationStarted: "Verification started. Continue on the other device."
         case .verificationWithdrawn: "Verification withdrawn."
         }
+    }
+
+    /// What a finished import says: that it finished, how many keys it imported, held and refused, those already on this
+    /// Mac when there were any, and each reason for a refusal that occurred.
+    ///
+    ///     Import finished: 9,512 keys imported, 100 held until a message needs them, 23 refused. 30 were already on
+    ///     this Mac. Refused: 10 name no signing key, 8 could not be read, 3 contradict keys this Mac holds, 2 name an
+    ///     invalid signing key.
+    static func importFinished(_ counts: KeyImportCounts) -> String {
+        let refused = counts.refused
+        var text = "Import finished: \(keys(counts.imported)) imported, \(counts.held.formatted()) held until a message needs them, \(refused.total.formatted()) refused."
+        if counts.alreadyHere > 0 {
+            text += " \(counts.alreadyHere.formatted()) \(counts.alreadyHere == 1 ? "was" : "were") already on this Mac."
+        }
+        let reasons = [
+            (refused.noSigningKey, "name no signing key", "names no signing key"),
+            (refused.unreadable, "could not be read", "could not be read"),
+            (refused.contradicting, "contradict keys this Mac holds", "contradicts a key this Mac holds"),
+            (refused.invalidSigningKey, "name an invalid signing key", "names an invalid signing key"),
+            (refused.unsupportedAlgorithm, "use an encryption Fabric does not support", "uses an encryption Fabric does not support"),
+        ].filter { $0.0 > 0 }.map { count, many, one in "\(count.formatted()) \(count == 1 ? one : many)" }
+        if !reasons.isEmpty {
+            text += " Refused: " + reasons.joined(separator: ", ") + "."
+        }
+        return text
+    }
+
+    /// `count` keys, as "1 key" or "9,512 keys".
+    private static func keys(_ count: Int) -> String {
+        "\(count.formatted()) \(count == 1 ? "key" : "keys")"
     }
 
     /// What each terminal state of an identity operation says.

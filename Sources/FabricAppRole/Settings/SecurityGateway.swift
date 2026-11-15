@@ -496,7 +496,7 @@ nonisolated package struct SecurityGateway: SecurityOperating {
         }
         let ticket = runtime.importKeys(request)
         switch await Self.outcome(of: ticket, in: runtime.keyImports) {
-        case .some(.imported(let counts)): return .completed(.imported(sessions: counts.imported))
+        case .some(.imported(let counts)): return .completed(.imported(counts))
         case .some(.failed(.file, _)): return .failed(.file)
         case .some(.failed(.notAnIntactExport, _)): return .refused(.keyFileRejected)
         case .some(.failed): return .failed(.internalFault)

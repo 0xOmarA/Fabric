@@ -17,8 +17,8 @@ nonisolated package enum SecurityCompletion: Sendable, Equatable {
     case backupKeyAccepted
     /// Room keys were written to the file.
     case exported(sessions: Int)
-    /// Room keys were read from the file.
-    case imported(sessions: Int)
+    /// The key file was read to its end: what became of each of its sessions.
+    case imported(KeyImportCounts)
     /// A verification flow was started.
     case verificationStarted(FlowID)
     /// The user is no longer marked verified.
