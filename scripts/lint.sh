@@ -41,6 +41,14 @@
 # prints `lint: read N files once, started K tools` on standard error; K never depends on the number of files.
 set -uo pipefail
 
+# Every build this script makes is the tests channel, the default of every build. Only scripts/bundle.sh names
+# another channel, through FABRIC_BUILD_CHANNEL and FABRIC_BUILD_BENCHMARKS in the environment of its own `swift build`
+# alone; with either set here, the tests would be compiled under a real app's names.
+if [[ -n "${FABRIC_BUILD_CHANNEL+set}${FABRIC_BUILD_BENCHMARKS+set}" ]]; then
+    echo "lint: FABRIC_BUILD_CHANNEL or FABRIC_BUILD_BENCHMARKS is set in the environment; only scripts/bundle.sh sets them, for its own build of a bundle, and a test, check or lint build must be the tests channel: unset them and run again" >&2
+    exit 70
+fi
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)" || exit 70
 ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)" || exit 70
 RULES="all"
