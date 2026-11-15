@@ -1,6 +1,7 @@
 internal import AppKit
 internal import FabricAccount
 internal import FabricCore
+internal import FabricPresentation
 internal import FabricProtocol
 internal import FabricStore
 internal import FabricStrings
@@ -22,10 +23,14 @@ extension MainWindowController {
     func loadRoomAdmin(into tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
         let admin = session.surface.admin.roomSettings
         let upgrader = session.surface.admin.upgrader
+        let readers = session.surface.readers
+        let user = session.surface.account.userId
+        let bannedLimit = details.bannedLimit
         session.ui.spawn { [weak self, weak tab, weak session] _ in
             let permissions = await admin.permissions(of: room)
             let addresses = await admin.addresses(of: room)
             let plan = await upgrader.plan(of: room)
+            let banned = await Self.bannedPeople(of: room, for: user, limit: bannedLimit, readers: readers)
             guard let self, let tab, let session, self.session === session, self.details.room == room else {
                 return
             }
@@ -36,6 +41,9 @@ extension MainWindowController {
             }
             if case .read(.known(let addresses)) = addresses {
                 cards.append(self.addressCard(addresses, actions: actions, tab: tab, room: room, session: session))
+            }
+            if let banned {
+                cards.append(self.bannedCard(banned, actions: actions, tab: tab, room: room))
             }
             if let upgrade = self.upgradeCard(of: room, plan: plan, actions: actions, session: session) {
                 cards.append(upgrade)
@@ -270,6 +278,104 @@ extension MainWindowController {
         }
     }
 
+    // MARK: Banned People
+
+    /// The newest `limit` bans of `room` (3.18.8: the card pages `RoomFacts.bannedMembers`, newest ban first), and
+    /// whether more follow; nil when the store cannot be read.
+    nonisolated static func bannedPeople(of room: RoomId, for user: UserId, limit: Int, readers: ReaderPool) async -> BannedPeople? {
+        do {
+            return try await readers.read { snapshot throws(StoreFailure) -> BannedPeople in
+                let facts = RoomFacts(account: user)
+                var members: [BannedMember] = []
+                var position = BannedPagePosition.first
+                while true {
+                    let page = try facts.bannedMembers(of: room, from: position, size: BannedPageSize(clamping: limit - members.count), in: snapshot)
+                    members += page.members
+                    switch page.continuation {
+                    case .end:
+                        return BannedPeople(members: members, more: false)
+                    case .more(let cursor):
+                        guard members.count < limit else {
+                            return BannedPeople(members: members, more: true)
+                        }
+                        position = .after(cursor)
+                    }
+                }
+            }.value
+        } catch {
+            Log.ui.error("a room's bans could not be read: \(cases: error)")
+            return nil
+        }
+    }
+
+    /// Room Settings › Moderation's Banned People card (3.18.8): each banned person, newest ban first, with the ban's
+    /// reason when it states one and who banned them on which day, and Unban where the room's rules let the account
+    /// lift that ban now (`RoomCapabilities.unban`: the ban and kick levels, and more power than the person); Show More
+    /// while older bans follow; "No one is banned." without any. Unban asks nothing (it can be undone) and goes through
+    /// the window's one moderation path (`moderate`), which reads the rules again and says a refusal; the row leaves
+    /// once the server's member event arrives (`RoomSettingsWatch`). Its handlers hold the window weakly and nothing
+    /// else, as every card's do.
+    private func bannedCard(_ banned: BannedPeople, actions: RoomAdminActions, tab: RoomSettingsTabController, room: RoomId) -> NSView {
+        let capabilities = details.facts?.capabilities
+        let now = TimeFormatter.date(of: parts.echoClock.now())
+        var rows: [SettingsRow] = []
+        var handlers: [@MainActor () -> Void] = []
+        for member in banned.members {
+            let name: String =
+                switch member.name {
+                case .known(let text): text.revealForDisplay()
+                case .notStated: member.user.rawValue
+                }
+            let by = memberName(of: member.bannedBy)
+            let date = TimeFormatter.date(of: member.bannedAt)
+            let shown = Self.banDay(date, now: now, month: .abbreviated)
+            let spokenDay = Self.banDay(date, now: now, month: .wide)
+            var lines: [String] = []
+            let spoken: String
+            switch member.reason {
+            case .stated(let reason):
+                lines.append(reason)
+                spoken = L10n.roomAdminBannedSpokenReason(name: UserText(name), by: UserText(by), date: spokenDay, reason: UserText(reason))
+            case .none:
+                spoken = L10n.roomAdminBannedSpoken(name: UserText(name), by: UserText(by), date: spokenDay)
+            }
+            lines.append(L10n.roomAdminBannedBy(name: UserText(by), date: shown))
+            let mayUnban = capabilities?.unban(member.user) == .allowed
+            rows.append(
+                .person(
+                    SettingsPersonRow(
+                        user: member.user.rawValue, name: name, lines: lines, spoken: spoken,
+                        button: mayUnban ? (L10n.moderationUnbanConfirm(), #selector(RoomAdminActions.fire(_:))) : nil)))
+            if mayUnban {
+                let person = member.user
+                handlers.append { [weak self] in
+                    self?.moderate(person, .unban, reason: UserText(""), in: room)
+                }
+            }
+        }
+        if banned.members.isEmpty {
+            rows.append(.note(L10n.roomAdminNoOneBanned()))
+        }
+        if banned.more {
+            rows.append(.action(symbol: nil, title: L10n.detailsShowMore(), action: #selector(RoomAdminActions.fire(_:))))
+            handlers.append { [weak self, weak tab] in
+                guard let self, let tab, let session = self.session, self.details.room == room else {
+                    return
+                }
+                self.details.bannedLimit += BannedPeople.pageStep
+                self.loadRoomAdmin(into: tab, room: room, session: session)
+            }
+        }
+        return adminCard(L10n.roomAdminBannedTitle(), rows: rows, handlers: handlers, actions: actions)
+    }
+
+    /// The day of a ban as Banned People words it (D18): the month and day this year, with the year before it; the
+    /// month `month` long (abbreviated on screen, wide for VoiceOver).
+    nonisolated static func banDay(_ date: Date, now: Date, month: Date.FormatStyle.Symbol.Month, calendar: Calendar = .autoupdatingCurrent) -> String {
+        let style = Date.FormatStyle(calendar: calendar).month(month).day()
+        return calendar.isDate(date, equalTo: now, toGranularity: .year) ? date.formatted(style) : date.formatted(style.year())
+    }
+
     // MARK: Common
 
     /// Runs `change`, follows it to the server's answer, says a refusal or failure, and reads the cards again.
@@ -340,6 +446,16 @@ final class RoomAdminActions: NSObject {
         }
         handlers[sender.tag]()
     }
+}
+
+/// The bans Banned People shows.
+struct BannedPeople: Sendable {
+    /// How many more bans each Show More lists.
+    static let pageStep = 100
+    /// The banned members, newest ban first.
+    let members: [BannedMember]
+    /// Whether older bans follow.
+    let more: Bool
 }
 
 /// One choice of a level, by its words.

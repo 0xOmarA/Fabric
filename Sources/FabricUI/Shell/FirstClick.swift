@@ -76,11 +76,11 @@ extension DetailsPillButton {
 }
 
 extension FormButton {
-    /// The titles of the form buttons that join a room, ask to, or send (the room preview's and the join sheet's footer
+    /// The titles of the form buttons that join a room, ask to, send or lift a ban (the room preview's and the join sheet's footer
     /// button, the space browser's Join All and its rows', the directory's rows', the request popover's Send Request, the
-    /// Location sheet's Send Location).
+    /// Location sheet's Send Location, Room Settings' Unban on a banned person).
     package static let refusingFirstClick: Set<String> = [
-        FormsCopy.join, FormsCopy.joinAll, FormsCopy.askToJoin, FormsCopy.sendRequest, L10n.locationSend(),
+        FormsCopy.join, FormsCopy.joinAll, FormsCopy.askToJoin, FormsCopy.sendRequest, L10n.locationSend(), L10n.moderationUnbanConfirm(),
     ]
 
     /// A button that joins a room, asks to or sends does not act on the first click; Ask to Join where it only opens

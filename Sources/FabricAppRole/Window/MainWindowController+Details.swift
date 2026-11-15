@@ -73,6 +73,8 @@ package final class WindowDetails {
     /// The memberships of the people whose page or panel opened, as last read: what their menu's Remove, Ban and Unban
     /// follow.
     var memberships: [UserId: Membership] = [:]
+    /// How many bans Room Settings' Banned People lists: one page, and one more for each Show More.
+    var bannedLimit = BannedPeople.pageStep
     /// The Add Conversations page, while it is pushed.
     package internal(set) weak var addPage: DetailsCardsPageView?
     /// The conversations the Add Conversations page offers.
@@ -354,7 +356,15 @@ extension MainWindowController {
         if facts.earlier != nil {
             readEarlierOffer(of: room, in: session)
         }
-        details.settingsWatch = settings.map { RoomSettingsWatch(session: session, room: room, model: $0.model, first: $0.read) }
+        details.settingsWatch = settings.map { form in
+            RoomSettingsWatch(session: session, room: room, model: form.model, first: form.read) {
+                [weak self, weak tab = form.controller as? RoomSettingsTabController, weak session] in
+                guard let self, let session, let tab, self.details.room == room else {
+                    return
+                }
+                self.loadRoomAdmin(into: tab, room: room, session: session)
+            }
+        }
     }
 
     /// The sheet's content for `facts`, with the room's photo once it arrived.
@@ -607,6 +617,7 @@ extension MainWindowController {
         details.earlierOffer = nil
         details.watch = nil
         details.settingsWatch = nil
+        details.bannedLimit = BannedPeople.pageStep
         details.personPage = nil
         details.encryptionPage = nil
         details.shared = nil
@@ -991,7 +1002,8 @@ struct DetailsSettingsForm {
 /// that changed the room's state, and once when it starts (a change may have landed after the form's read), it reads the
 /// room's settings again and hands a reading that differs from the last to the tab's model, which shows it unless it is
 /// saving (`RoomSettingsModel.update`). So a name, topic or rule another member changes shows in the open tab at once,
-/// as it does in the About tab, and the next edit starts from it.
+/// as it does in the About tab, and the next edit starts from it. Each later commit that changed the room's state also
+/// runs `changed`, which reads the window's cards again (a ban or an unban changes Banned People).
 @MainActor
 package final class RoomSettingsWatch {
     /// What the Settings tab shows: the room's state.
@@ -1000,21 +1012,28 @@ package final class RoomSettingsWatch {
     /// The reads.
     private let tasks = ModelTasks()
 
-    /// Follows `room` of `session` for `model`, whose form was built from `first`.
-    init(session: AccountSession, room: RoomId, model: RoomSettingsModel, first: RoomSettings) {
+    /// Follows `room` of `session` for `model`, whose form was built from `first`, running `changed` after each later
+    /// change of the room's state.
+    init(session: AccountSession, room: RoomId, model: RoomSettingsModel, first: RoomSettings, changed: @escaping @MainActor () -> Void = {}) {
         let commits = session.surface.feed.subscribe(Self.kinds)
         let forms = session.surface.forms
         tasks.spawn { [weak model] in
             var last = first
             var wakeups = commits.wakeups.makeAsyncIterator()
             var concerned = true
+            var started = false
             repeat {
                 let records = commits.drain()
-                concerned = concerned || records.contains { ChangeMatch.touches($0.changes, kinds: Self.kinds, room: room) }
+                let touched = records.contains { ChangeMatch.touches($0.changes, kinds: Self.kinds, room: room) }
+                concerned = concerned || touched
                 guard concerned else {
                     continue
                 }
                 concerned = false
+                if started, touched {
+                    changed()
+                }
+                started = true
                 let reading = await forms.currentSettings(of: room)
                 guard !Task.isCancelled, let model else {
                     return
@@ -1119,7 +1138,16 @@ package enum DetailsPlan {
             "m.room.name", "m.room.topic", "m.room.avatar", "m.room.join_rules", "m.room.history_visibility", "m.room.encryption", "m.room.guest_access",
             "m.room.power_levels", "m.room.canonical_alias",
         ]
-        return types.contains { allowed(facts.capabilities, $0) } ? .plain : nil
+        return types.contains { allowed(facts.capabilities, $0) } || mayLiftBans(facts.capabilities) ? .plain : nil
+    }
+
+    /// Whether the user reaches both the `kick` and the `ban` level, which Banned People's Unban needs (3.18.1): judged on
+    /// a person the power levels do not name, so at the room's default.
+    static func mayLiftBans(_ capabilities: RoomCapabilities) -> Bool {
+        guard let anyone = try? UserId("@someone:example.org") else {
+            return false
+        }
+        return capabilities.unban(anyone) == .allowed
     }
 
     /// Whether the user may send state `type` with the empty state key.

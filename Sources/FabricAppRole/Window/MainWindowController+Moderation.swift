@@ -7,6 +7,7 @@ internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
 internal import FabricUI
+internal import FabricWork
 internal import os
 
 /// Remove, Ban and Unban on a person (DESIGN 3.13.3's ⋯ menu, as Slack's member menu offers "Remove from channel"): the
@@ -79,25 +80,44 @@ extension MainWindowController {
                     message: L10n.moderationUnbanQuestion(name: UserText(name)), detail: L10n.moderationUnbanDetail(),
                     confirmTitle: L10n.moderationUnbanConfirm())
             }
-        let surface = session.surface
-        let ui = session.ui
-        ui.askWithReason(question, on: window) { [weak self] answer in
+        session.ui.askWithReason(question, on: window) { [weak self] answer in
             guard case .confirmed(let reason) = answer, let self else {
                 return
             }
-            let slash = RoomSlashCommands(user: surface.account.userId, commands: surface.commands, readers: surface.readers, settings: surface.forms.settings)
-            self.moderations.run { [weak self] in
-                do throws(ModerationFailure) {
-                    try await slash.moderate(user, moderation, reason: UserText(reason), in: room)
-                    self?.details.memberships[user] = moderation == .ban ? .ban : .leave
-                } catch {
-                    switch error {
-                    case .notPermitted(let refused, let denial):
-                        ui.inform(SlashRefusal(command: refused.command, denial: denial, target: .user(user), names: NoMentionNames()).sentence, on: self?.window)
-                    case .notRecorded(let failure):
-                        Log.ui.error("a moderation could not be recorded: \(cases: failure)")
-                        ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
+            self.moderate(user, moderation, reason: UserText(reason), in: room)
+        }
+    }
+
+    /// Submits `moderation` of `user` in `room` with `reason` on the room's lane, through the path `/kick`, `/ban` and
+    /// `/unban` take: the one place every Remove, Ban and Unban of the window goes, the member menu's after its question
+    /// and Room Settings' Banned People's Unban at once (3.18.8: an unban asks nothing). The rules are read from the
+    /// store again first; a refusal, a failure to record it and the server's refusal once it answers are said.
+    func moderate(_ user: UserId, _ moderation: Moderation, reason: UserText, in room: RoomId) {
+        guard let session else {
+            return
+        }
+        let surface = session.surface
+        let ui = session.ui
+        let follower = surface.admin.roomSettings.follower
+        let landed = MemberMembershipLanded(moderation, of: user, in: room, account: surface.account.userId)
+        let slash = RoomSlashCommands(user: surface.account.userId, commands: surface.commands, readers: surface.readers, settings: surface.forms.settings)
+        moderations.run { [weak self] in
+            do throws(ModerationFailure) {
+                let receipt = try await slash.moderate(user, moderation, reason: reason, in: room)
+                self?.details.memberships[user] = moderation == .ban ? .ban : .leave
+                ui.spawn { [weak self] ui in
+                    guard case .failed(let failure) = await follower.end(of: IntentID(receipt.id), shownBy: landed) else {
+                        return
                     }
+                    ui.inform(RoomAdminCopy.failure(failure), on: self?.window)
+                }
+            } catch {
+                switch error {
+                case .notPermitted(let refused, let denial):
+                    ui.inform(SlashRefusal(command: refused.command, denial: denial, target: .user(user), names: NoMentionNames()).sentence, on: self?.window)
+                case .notRecorded(let failure):
+                    Log.ui.error("a moderation could not be recorded: \(cases: failure)")
+                    ui.inform(RoomAdminCopy.failure(.storage), on: self?.window)
                 }
             }
         }
