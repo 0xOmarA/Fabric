@@ -25,6 +25,7 @@ extension MainWindowController {
         session.ui.spawn { [weak self, weak tab, weak session] _ in
             let permissions = await admin.permissions(of: room)
             let addresses = await admin.addresses(of: room)
+            let moderation = await Self.moderationReading(of: room, admin: admin, capabilities: session?.capabilities.current)
             let plan = await upgrader.plan(of: room)
             guard let self, let tab, let session, self.session === session, self.details.room == room else {
                 return
@@ -34,6 +35,7 @@ extension MainWindowController {
             if case .read(.known(let permissions)) = permissions {
                 cards += self.permissionCards(permissions, actions: actions, tab: tab, room: room, session: session)
             }
+            cards += self.moderationCards(moderation, actions: actions, tab: tab, room: room, session: session)
             if case .read(.known(let addresses)) = addresses {
                 cards.append(self.addressCard(addresses, actions: actions, tab: tab, room: room, session: session))
             }
@@ -273,7 +275,7 @@ extension MainWindowController {
     // MARK: Common
 
     /// Runs `change`, follows it to the server's answer, says a refusal or failure, and reads the cards again.
-    private func settle(tab: RoomSettingsTabController, room: RoomId, session: AccountSession, _ change: @escaping @MainActor () async -> AdminEditOutcome) {
+    func settle(tab: RoomSettingsTabController, room: RoomId, session: AccountSession, _ change: @escaping @MainActor () async -> AdminEditOutcome) {
         runAdminEdit(change, in: session) { [weak self, weak tab, weak session] in
             guard let self, let tab, let session else {
                 return
@@ -298,6 +300,7 @@ extension MainWindowController {
                 return
             }
             switch (outcome, end) {
+            case (.refused(.serverACL(.wouldShutOutOwnServer)), _): ui.inform(L10n.roomAdminOwnServerShutOut(), on: self.window)
             case (.refused, _): ui.inform(L10n.roomAdminRefused(), on: self.window)
             case (_, .failed(let failure)): ui.inform(RoomAdminCopy.failure(failure), on: self.window)
             case (_, .accepted), (_, .withdrawn), (_, .stoppedWaiting): break
@@ -317,15 +320,17 @@ extension MainWindowController {
     }
 
     /// A card titled `title` of `rows`, each Edit, Change, Remove or Add of it running the next of `handlers` in order.
-    func adminCard(_ title: String, rows: [SettingsRow], handlers: [@MainActor () -> Void], actions: RoomAdminActions) -> NSView {
-        let card = SettingsCardView(rows: rows, target: actions, readOnly: false)
+    func adminCard(
+        _ title: String, rows: [SettingsRow], handlers: [@MainActor () -> Void], actions: RoomAdminActions, readOnly: Bool = false, footer: NSView? = nil
+    ) -> NSView {
+        let card = SettingsCardView(rows: rows, target: actions, readOnly: readOnly)
         card.setAccessibilityLabel(title)
         let heading = FormKit.label(title, font: FabricFont.font(size: 15, weight: .bold, design: .standard), ink: .bodyText)
         let buttons = Self.buttons(in: card).filter { $0.action == #selector(RoomAdminActions.fire(_:)) }
         for (button, handler) in zip(buttons, handlers) {
             button.tag = actions.add(handler)
         }
-        let column = FormKit.column([heading, card], spacing: 8)
+        let column = FormKit.column([heading, card] + [footer].compactMap(\.self), spacing: 8)
         FormKit.fillWidth(column)
         card.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
         return column

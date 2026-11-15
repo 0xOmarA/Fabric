@@ -56,7 +56,7 @@ struct FirstClickInventoryTests {
         "ComposerTextView": "the message box's text: the click puts the caret in it",
         "ContentButton": "a notice's or state's action, as its notice offers it",
         "ContentLinkButton": "a link inside content, opening it",
-        "DetailsCheckbox": "a details setting's checkbox",
+        "DetailsCheckbox": "decides: a Room Settings switch refuses, a details setting's checkbox takes it",
         "DetailsFindField": "the members page's find field",
         "DetailsHeaderIconButton": "the profile panel's back and close",
         "DetailsPillButton": "decides: Call and a request's Approve and Decline refuse, the other pills take it",
