@@ -722,8 +722,15 @@ def f3(t: Row) -> None:
                 or not all(h and h.get("sender") == alice.user_id for h in held):
             raise Fail(f"the second message_person answered {second.brief()}; the server: rooms with carol "
                        f"{rooms_shared(alice, carol)}, events {[(h or {}).get('type') for h in held]}")
+        # A new chat is encrypted from its first message (MessagePersonToolTests): both events m.room.encrypted, with
+        # no body and neither text anywhere in them.
+        clear = [(h or {}).get("event_id") for h in held if (h or {}).get("type") != "m.room.encrypted"
+                 or "body" in (h or {}).get("content", {}) or first_text in json.dumps(h) or second_text in json.dumps(h)]
+        if clear:
+            raise Fail(f"message_person's messages to carol are not both encrypted: {[(h or {}).get('type') for h in held]}"
+                       f"; in clear or with a body: {clear}")
         return f"created {chat_id} (one invitation to carol, is_direct), then reused it; both messages " \
-               f"{ids} are in it on the server"
+               f"{ids} are in it on the server as m.room.encrypted, neither text in clear"
 
     if writes:
         tool("message_person", new_person)
