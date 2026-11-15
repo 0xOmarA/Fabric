@@ -45,6 +45,26 @@ extension CapabilityCounterpart {
         }
     }
 
+    /// `sendMention(of:named:saying:to:)` as a reply in the thread of `root` (`m.thread`, the fallback `m.in_reply_to` naming
+    /// `root`, `is_falling_back` true, `threading.md`); its event.
+    package func sendMention(of user: UserId, named name: String, saying text: String, inThreadOf root: EventId, to room: RoomId)
+        async throws(HarnessFailure) -> EventId
+    {
+        let link = "https://matrix.to/#/\(user.rawValue)"
+        let content: JSONValue = [
+            "msgtype": "m.text", "body": .string("\(name) \(text)"), "format": "org.matrix.custom.html",
+            "formatted_body": .string("<a href=\"\(link)\">\(name)</a> \(text)"), "m.mentions": ["user_ids": [.string(user.rawValue)]],
+            "m.relates_to": [
+                "rel_type": "m.thread", "event_id": .string(root.rawValue), "is_falling_back": true,
+                "m.in_reply_to": ["event_id": .string(root.rawValue)],
+            ],
+        ]
+        let result = try await nio.peer.send("send_event", ["room": .string(room.rawValue), "type": "m.room.message", "content": content])
+        return try CapabilityServer.decoded("send_event result") { () throws(JSONDecodingError) in
+            try result.decode(EventId.self, at: "event_id")
+        }
+    }
+
     /// Syncs once without waiting and returns what nio holds of `room`'s live signals now.
     package func signals(in room: RoomId) async throws(HarnessFailure) -> CounterpartSignals {
         let seen = try await nio.peer.send("ext_capability_seen", ["room": .string(room.rawValue)])

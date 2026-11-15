@@ -39,6 +39,24 @@ package struct TrustReader: Sendable {
         try TrustGraph.deviceTrust(of: user, device: id, own: device, in: snapshot)
     }
 
+    /// The devices of `user` the server lists that `user` has not cross-signed although they publish an identity
+    /// (`DeviceTrust.notCrossSigned`), in device ID order: the devices the sharing policy withholds room keys from under
+    /// every setting, and whose messages are hidden behind Show Message. A user whose identity changed, or who publishes
+    /// none, has none here (their devices read `ownerIdentityChanged` or `identitylessDevice`); a device the server no
+    /// longer lists, or listed with other keys (C64), is not counted.
+    package func unsignedDevices(of user: UserId, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> [DeviceId] {
+        guard case .interned(let nid) = try snapshot.lookup(user) else {
+            return []
+        }
+        var unsigned: [DeviceId] = []
+        for stored in try DeviceStore.devices(of: nid, in: snapshot) where stored.listing == .listed {
+            if try TrustGraph.deviceTrust(of: stored, owner: user, own: device, in: snapshot) == .notCrossSigned {
+                unsigned.append(stored.id)
+            }
+        }
+        return unsigned
+    }
+
     /// The authenticity of a decrypted event sent by `sender`.
     package func authenticity(of event: DecryptedEvent, sentBy sender: UserId, in snapshot: borrowing ReadTransaction)
         throws(StoreFailure) -> MessageAuthenticity

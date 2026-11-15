@@ -380,8 +380,19 @@ extension MainWindowController {
 
     /// Runs `change`, follows it to the server's answer, says a refusal or failure, and reads the cards again.
     private func settle(tab: RoomSettingsTabController, room: RoomId, session: AccountSession, _ change: @escaping @MainActor () async -> AdminEditOutcome) {
+        runAdminEdit(change, in: session) { [weak self, weak tab, weak session] in
+            guard let self, let tab, let session else {
+                return
+            }
+            self.loadRoomAdmin(into: tab, room: room, session: session)
+        }
+    }
+
+    /// Runs the room edit `change` for `session`'s account, follows it until the server took it, says a refusal or a
+    /// failure in the window, then runs `done`. Holds neither the session nor a card: `done` decides what it keeps.
+    func runAdminEdit(_ change: @escaping @MainActor () async -> AdminEditOutcome, in session: AccountSession, then done: @escaping @MainActor () -> Void) {
         let admin = session.surface.admin.roomSettings
-        session.ui.spawn { [weak self, weak tab, weak session] ui in
+        session.ui.spawn { [weak self] ui in
             let outcome = await change()
             let end: CommandEnd
             switch outcome {
@@ -389,7 +400,7 @@ extension MainWindowController {
             case .refused: end = .failed(.storage)
             case .failed(let failure): end = .failed(failure)
             }
-            guard let self, let tab, let session else {
+            guard let self else {
                 return
             }
             switch (outcome, end) {
@@ -397,8 +408,18 @@ extension MainWindowController {
             case (_, .failed(let failure)): ui.inform(RoomAdminCopy.failure(failure), on: self.window)
             case (_, .accepted), (_, .withdrawn), (_, .stoppedWaiting): break
             }
-            self.loadRoomAdmin(into: tab, room: room, session: session)
+            done()
         }
+    }
+
+    /// Gives `user` the power level `level` in `room`: the role change of Room Settings' Roles card and of the member
+    /// menu's Role ›, judged again by the room's rules as it is queued. The member list's role moves on the echo.
+    func setRole(of user: UserId, to level: Int64, in room: RoomId) {
+        guard let session, let level = try? PowerLevel(level) else {
+            return
+        }
+        let admin = session.surface.admin.roomSettings
+        runAdminEdit({ await admin.setLevel(.user(user), to: level, in: room) }, in: session) {}
     }
 
     /// A card titled `title` of `rows`, each Edit, Change, Remove or Add of it running the next of `handlers` in order.
