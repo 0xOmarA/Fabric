@@ -127,6 +127,37 @@ struct TimelineAssistiveTests {
         #expect(corner.map { abs($0.x - TimelineRowMetrics.textLeading) < 1 } == true, "the card's corner in the row: \(String(describing: corner))")
     }
 
+    /// Each row of the message menu's card says where the card draws it: a client's click at the middle of a row's
+    /// frame lands on that row, the first and the last too, and still does after the card moved. (A frame stored once in
+    /// the flipped card's space was read from its bottom: the middles of the top rows met the bottom rows.)
+    @Test func aClickAtTheMiddleOfAMenuRowsFrameLandsOnThatRow() async throws {
+        // Arrange
+        let scene = try await Self.scene()
+        let window = scene.window
+        let row = try #require(Self.rowView("$words", in: window))
+        _ = try Self.client(of: row).perform("AXShowMenu")
+        await Task { @MainActor in }.value
+        let card = try #require(MenuCard.showing(in: window.window))
+        let landings = { () -> [String] in
+            (card.view.accessibilityChildren() ?? []).compactMap { $0 as? MenuCardElement }.map { element in
+                let point = Self.middle(of: element.accessibilityFrame(), in: window.window)
+                let landed = card.view.item(at: card.view.convert(point, from: nil))
+                return "\(element.index) lands on \(landed.map(String.init) ?? "nothing")"
+            }
+        }
+
+        // Act
+        let first = landings()
+        card.view.setFrameOrigin(NSPoint(x: card.view.frame.minX + 13, y: card.view.frame.minY + 41))
+        let moved = landings()
+        Self.close(scene)
+
+        // Assert
+        #expect(first.count > 2, "\(first)")
+        #expect(first.allSatisfy { $0.hasSuffix("on \($0.split(separator: " ")[0])") }, "\(first)")
+        #expect(moved.allSatisfy { $0.hasSuffix("on \($0.split(separator: " ")[0])") }, "after the card moved: \(moved)")
+    }
+
     /// The day divider has no menu, so it lists no Show Menu and refuses one.
     @Test func aRowWithoutAMenuListsNoShowMenu() async throws {
         // Arrange
