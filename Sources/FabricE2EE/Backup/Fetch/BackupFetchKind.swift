@@ -174,9 +174,10 @@ package struct BackupFetches: Sendable {
     /// Starts the fetch of `session` of `room` once per backup version (`backup_fetch_asked`): for an undecryptable message
     /// whose key the restore did not bring (the restore passed its room, or another device added the key to the backup
     /// later). Nothing starts when the Mac holds no key that opens the current version, or when a fetch of the session
-    /// was started against it before, whatever it answered: a message the backup does not hold, or a refusal, is not
-    /// asked again until the backup's version changes; transient failures are retried by the fetch itself. Returns whether
-    /// a fetch started now.
+    /// was started against it before, whatever it answered; transient failures are retried by the fetch itself. A session
+    /// the backup held no key for is asked again by `BackupFetchRetries` at the pace `BackupFetchPace` sets, so later
+    /// messages of the session never ask twice; a copy the backup holds but that is refused leaves its messages showing
+    /// `backupCopyUnusable`, which nothing asks again for that version. Returns whether a fetch started now.
     @discardableResult
     package func ensureOnce(_ session: MegolmSessionId, room: RoomId, in txn: inout WriteTransaction) throws(StoreFailure) -> Bool {
         let state = try BackupStateStore.current(in: txn)

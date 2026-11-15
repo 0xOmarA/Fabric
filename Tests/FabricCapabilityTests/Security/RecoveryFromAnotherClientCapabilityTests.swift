@@ -111,9 +111,11 @@ struct RecoveryFromAnotherClientCapabilityTests {
         }
     }
 
-    /// After the restore, Alice's other device sends a message and backs up its key, which the Mac never receives from
-    /// the device: the message arrives undecryptable, the on-demand fetch asks the backup for that one session, and the
-    /// message becomes readable without another restore.
+    /// After the restore, Alice's other device backs up a new key and sends a message under it, which the Mac never
+    /// receives from the device: the message arrives undecryptable, the on-demand fetch asks the backup for that one
+    /// session, and the message becomes readable without another restore. The key is in the backup before the message is
+    /// sent, so the first fetch finds it; the order in which the key reaches the backup only after the fetch is the next
+    /// test.
     @Test func aKeyAddedToTheBackupAfterTheRestoreIsFetchedForItsMessage() async throws {
         try await SecurityPeers.run { scenario, peers in
             // Arrange
@@ -131,6 +133,47 @@ struct RecoveryFromAnotherClientCapabilityTests {
 
             // Assert
             #expect(try other.app.shownMessages().map(\.text).contains(later))
+        }
+    }
+
+    /// The order the lead's loaded run hit (2026-11-15): Alice's other device sends a message and backs its key up only
+    /// after the Mac's fetch for that session was answered "no such key" (404), as a device that backs keys up a moment
+    /// after it sends does. The fetch that found nothing is not final: within one step of the retry pace
+    /// (`BackupFetchPace.steps`, the first is one minute) the Mac asks again, finds the key, and the message shows,
+    /// without a relaunch. Each fetch of the session is one `GET /room_keys/keys/{room}/{session}` at tuwunel: 404, then
+    /// 200, and nothing more.
+    @Test func aKeyBackedUpOnlyAfterTheFetchFoundNothingIsFetchedAgain() async throws {
+        try await SecurityPeers.run { scenario, peers in
+            // Arrange
+            let other = try await OtherClientRecovery.setUp(scenario, peers, passphrase: nil, senders: [.unseenDevice])
+            _ = try await other.app.perform(.enterRecovery(.recoveryKey(other.recoveryKey)))
+            try await other.app.settle(identity: "this Mac verified by the recovered identity") { $0 == .verified }
+            try await other.readEveryMessage()
+            let mark = try await other.app.listener.logMark()
+            let later = "Backed up only after this Mac asked"
+            let held = try await other.sendHoldingBackup(later)
+            try await other.app.settle("the fetch of the later message's session answered no such key", untilAsync: {
+                (try? await other.sessionFetches(since: mark))?.contains(404) == true
+            })
+            let shownBeforeUpload = try other.app.shownMessages().map(\.text).contains(later)
+
+            // Act
+            try await other.upload(held)
+            try await other.server.timeline.advance(by: .seconds(60))
+            do {
+                try await other.app.settle("the later message decrypted once its key reached the backup") {
+                    (try? other.app.shownMessages().contains { $0.text == later }) == true
+                }
+            } catch {
+                Issue.record("store \(await other.storeReport()); fetches \((try? await other.sessionFetches(since: mark)) ?? [])")
+                throw error
+            }
+            let fetches = try await other.sessionFetches(since: mark)
+
+            // Assert
+            #expect(!shownBeforeUpload)
+            #expect(try other.app.shownMessages().map(\.text).contains(later))
+            #expect(fetches == [404, 200])
         }
     }
 }
@@ -270,20 +313,47 @@ struct OtherClientRecovery {
     }
 
     /// The other client sends `body` into `room`, encrypted under a new session created by `device` (a device the server
-    /// never listed when nil), and backs that session up; the Mac never receives its key from the device. With `sending`
-    /// false the message is only backed up, and the answer holds its event content.
+    /// never listed when nil), and backs that session up first; the Mac never receives its key from the device. With `sending`
+    /// false the message is only backed up, and the answer holds its event content; with `backingUp` false the message is
+    /// sent and the key is not uploaded, and the answer holds the backup entry and its session.
     @discardableResult
     static func send(
         _ body: String, as device: DeviceId?, room: RoomId, version: String, publicKey: String, through driver: IdentityDriver,
-        sending: Bool = true
+        sending: Bool = true, backingUp: Bool = true
     ) async throws -> JSONView {
         try await driver.send(
             "send_backed_up_message",
             [
                 "room": .string(room.rawValue), "body": .string(body), "version": .string(version), "public_key": .string(publicKey),
                 "device_id": .string(device?.rawValue ?? "UNSEEN"), "sender_device": device.map { .string($0.rawValue) } ?? .null,
-                "send": .bool(sending),
+                "send": .bool(sending), "backup": .bool(backingUp),
             ])
+    }
+
+    /// The other client sends `body` now as a device the server never listed, and holds its key back from the backup.
+    func sendHoldingBackup(_ body: String) async throws -> HeldBackupEntry {
+        try await IdentityDriver.with(account: phone, baseURL: server.tenant.serverURL) { driver in
+            let sent = try await Self.send(
+                body, as: nil, room: room, version: version, publicKey: publicKey, through: driver, backingUp: false)
+            return HeldBackupEntry(session: try sent.decode(String.self, at: "session_id"), entry: try sent.member("entry").value())
+        }
+    }
+
+    /// The other client uploads the key `sendHoldingBackup` held back.
+    func upload(_ held: HeldBackupEntry) async throws {
+        _ = try await IdentityDriver.with(account: phone, baseURL: server.tenant.serverURL) { driver in
+            try await driver.send(
+                "upload_backup_entry",
+                ["room": .string(room.rawValue), "session_id": .string(held.session), "entry": held.entry, "version": .string(version)])
+        }
+    }
+
+    /// The statuses of the Mac's fetches of one session from the backup (`GET /room_keys/keys/{room}/{session}`) since
+    /// `mark`, in order; nil for a request that got no answer.
+    func sessionFetches(since mark: Int) async throws -> [Int?] {
+        try await app.listener.log(since: mark)
+            .filter { $0.method == "GET" && $0.path.hasPrefix("/_matrix/client/v3/room_keys/keys/") && $0.path.split(separator: "/").count == 7 }
+            .map(\.status)
     }
 
     /// Sends the message `setUp` backed up without sending, as Alice's phone, straight at tuwunel.
@@ -343,6 +413,14 @@ struct OtherClientRecovery {
         }.value
         return read ?? "unreadable store"
     }
+}
+
+/// A backup entry the other client made and has not uploaded yet.
+struct HeldBackupEntry: Sendable {
+    /// The session it holds.
+    let session: String
+    /// The entry as `PUT /room_keys/keys` takes it.
+    let entry: JSONValue
 }
 
 /// Reads of the store the recovery tests report when a message stays unreadable.

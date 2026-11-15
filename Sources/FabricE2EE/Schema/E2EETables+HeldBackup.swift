@@ -7,8 +7,8 @@ extension E2EETables {
     /// answered it, still encrypted to the backup's public key, so it holds nothing the server does not hold already.
     /// The key is the session and the version it came from; `room_nid` is the room it was filed under, which the
     /// message must be in. `backup_fetch_asked` records the sessions an on-demand fetch was started for, one per session
-    /// and backup version, so a message the backup does not hold, or a fetch the server refused, is never asked again
-    /// for that version (`BackupFetches.ensureOnce`).
+    /// and backup version, so a message's decryption starts that fetch once (`BackupFetches.ensureOnce`); asking again
+    /// after the backup held nothing is the retry timer's (`BackupFetchRetries`), which reads these rows.
     static let heldBackupCopies: [StaticString] = [
         """
         CREATE TABLE backup_held_copy (
@@ -33,4 +33,21 @@ extension E2EETables {
     /// person: the restore starts from a pending room by itself, and a Mac that holds no backup key restores nothing.
     static let heldBackupCopiesStep: [StaticString] =
         heldBackupCopies + ["UPDATE restore_progress SET state = 1 WHERE state = 2"]
+}
+
+extension E2EETables {
+    /// Added at module version 6: what the last read of the current backup version said of the keys it holds (its `etag`
+    /// and `count`), so a later read that answers another etag or count shows that the backup changed and the sessions a
+    /// fetch found missing are asked again at once (`BackupFetchRetries`). One row, written by every version read that
+    /// names a version; `version` is the version the mark belongs to, so a mark is never compared across versions.
+    static let backupKeysMark: [StaticString] = [
+        """
+        CREATE TABLE backup_keys_mark (
+          id             INTEGER PRIMARY KEY CHECK (id = 1),
+          version        TEXT    NOT NULL,     -- the backup version the read answered
+          etag           TEXT    NOT NULL,     -- its etag, opaque
+          key_count      INTEGER NOT NULL      -- its count of keys
+        ) STRICT
+        """
+    ]
 }

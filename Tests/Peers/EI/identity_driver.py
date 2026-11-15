@@ -164,8 +164,10 @@ class Driver:
     def cmd_send_backed_up_message(self, args):
         """Sends `body` into `room` encrypted under a new Megolm session (vodozemac), as this device, and uploads that
         session's export at index 0 to the backup `version` under `public_key` (spec "Server-side key backups"): a
-        message whose key only the backup holds. With `send` false the message is not sent: its event content is
-        returned, for the test to send once the backup is out of reach."""
+        message whose key only the backup holds. The key is in the backup before the message is sent. With `send` false
+        the message is not sent: its event content is returned, for the test to send once the backup is out of reach.
+        With `backup` false the key is not uploaded: the backup entry is returned, for the test to upload with
+        `upload_backup_entry` at the moment it chooses (a device that backs a key up after it sends the message)."""
         room = args["room"]
         session = vodozemac.GroupSession()
         exported = vodozemac.InboundGroupSession(session.session_key).export_at(0).to_base64()
@@ -184,10 +186,6 @@ class Driver:
             "algorithm": "m.megolm.v1.aes-sha2", "sender_key": sender_key, "ciphertext": message.to_base64(),
             "session_id": session.session_id, "device_id": args.get("device_id", "DRIVER"),
         }
-        sent = None
-        if args.get("send", True):
-            txn = b64(os.urandom(12)).replace("+", "A").replace("/", "B")
-            _, sent = self.request("PUT", f"/_matrix/client/v3/rooms/{urllib.parse.quote(room, safe='')}/send/m.room.encrypted/{txn}", content)
         backed = json.dumps({
             "algorithm": "m.megolm.v1.aes-sha2", "sender_key": sender_key, "session_key": exported,
             "sender_claimed_keys": {"ed25519": claimed}, "forwarding_curve25519_key_chain": [],
@@ -200,11 +198,20 @@ class Driver:
             "first_message_index": 0, "forwarded_count": 0, "is_verified": False,
             "session_data": {"ephemeral": b64(ephemeral), "ciphertext": b64(sealed.ciphertext), "mac": b64(sealed.mac)},
         }
-        version = urllib.parse.quote(args["version"], safe="")
-        self.request("PUT", f"/_matrix/client/v3/room_keys/keys?version={version}", {"rooms": {room: {"sessions": {session.session_id: entry}}}})
-        if sent is None:
+        if args.get("backup", True):
+            self.cmd_upload_backup_entry({"room": room, "session_id": session.session_id, "entry": entry, "version": args["version"]})
+        if not args.get("send", True):
             return {"content": content, "session_id": session.session_id}
-        return {"event_id": sent["event_id"], "session_id": session.session_id}
+        txn = b64(os.urandom(12)).replace("+", "A").replace("/", "B")
+        _, sent = self.request("PUT", f"/_matrix/client/v3/rooms/{urllib.parse.quote(room, safe='')}/send/m.room.encrypted/{txn}", content)
+        return {"event_id": sent["event_id"], "session_id": session.session_id, "entry": entry}
+
+    def cmd_upload_backup_entry(self, args):
+        """Uploads one session's backup `entry` (as `send_backed_up_message` made it) to the backup `version`."""
+        version = urllib.parse.quote(args["version"], safe="")
+        rooms = {args["room"]: {"sessions": {args["session_id"]: args["entry"]}}}
+        self.request("PUT", f"/_matrix/client/v3/room_keys/keys?version={version}", {"rooms": rooms})
+        return {}
 
     def cmd_describe_key(self, args):
         self.request("PUT", self.account_data_path(f"m.secret_storage.key.{args['key_id']}"), args["description"])
