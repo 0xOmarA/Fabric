@@ -84,7 +84,8 @@ package enum PrefsChoiceMark {
 
 /// A choice's mark as an `NSButton` (`.switch` or `.radio`) that draws Slack's mark and no title (a title would draw
 /// as an ellipsis in the 13 pt mark); the title is the button's accessibility label, so VoiceOver reads "Desktop
-/// notifications, checkbox, checked".
+/// notifications, checkbox, checked". The pointing hand shows over it and keyboard focus draws the system's ring round
+/// the mark (`PrefsChoiceMarkButton`).
 struct PrefsChoiceButton: NSViewRepresentable {
     /// Checkbox or radio.
     let kind: PrefsChoiceKind
@@ -96,27 +97,27 @@ struct PrefsChoiceButton: NSViewRepresentable {
     let press: () -> Void
 
     /// The button.
-    func makeNSView(context: Context) -> NSButton {
-        let button = NSButton(title: "", target: context.coordinator, action: #selector(Coordinator.pressed(_:)))
-        button.setButtonType(kind == .checkbox ? .switch : .radio)
-        button.imagePosition = .imageOnly
-        button.isBordered = false
-        button.focusRingType = .none
+    func makeNSView(context: Context) -> PrefsChoiceMarkButton {
+        let button = PrefsChoiceMarkButton(kind: kind)
+        button.target = context.coordinator
+        button.action = #selector(Coordinator.pressed(_:))
         return button
     }
 
-    /// Updates the title, the marks in the environment's contrast and the state.
-    func updateNSView(_ button: NSButton, context: Context) {
+    /// Updates the title, the marks in the environment's contrast and the state. Setting a radio's image makes AppKit's
+    /// cell report a checkbox, so the role is named after the images.
+    func updateNSView(_ button: PrefsChoiceMarkButton, context: Context) {
         let contrast = context.environment.fabricContrast
         button.setVoiceOverLabel(title)
         button.image = PrefsChoiceMark.image(kind, on: false, contrast: contrast)
         button.alternateImage = PrefsChoiceMark.image(kind, on: true, contrast: contrast)
+        button.setVoiceOverRole(kind == .checkbox ? .checkBox : .radioButton)
         button.state = isOn ? .on : .off
         context.coordinator.press = press
     }
 
     /// The mark's size.
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSButton, context: Context) -> CGSize? {
+    func sizeThatFits(_ proposal: ProposedViewSize, nsView: PrefsChoiceMarkButton, context: Context) -> CGSize? {
         CGSize(width: PrefsChoiceMark.side, height: PrefsChoiceMark.side)
     }
 
@@ -143,10 +144,63 @@ struct PrefsChoiceButton: NSViewRepresentable {
     }
 }
 
+/// The mark of a Settings checkbox or radio: a borderless image button that shows the pointing hand where a click on it
+/// acts (`PointerHand`) and, while it has keyboard focus, the system's focus ring round the mark's shape (a 2 pt-radius
+/// square or a circle), since the system's ring round a borderless image button would follow nothing (C69: the keyboard
+/// stays the system's; DESIGN 3.0: every control in the key-view loop shows where focus is).
+final class PrefsChoiceMarkButton: NSButton {
+    /// Checkbox or radio.
+    let kind: PrefsChoiceKind
+    /// The pointing hand.
+    let pointerHand = PointerHand()
+
+    /// A mark of `kind`.
+    init(kind: PrefsChoiceKind) {
+        self.kind = kind
+        super.init(frame: NSRect(x: 0, y: 0, width: PrefsChoiceMark.side, height: PrefsChoiceMark.side))
+        title = ""
+        setButtonType(kind == .checkbox ? .switch : .radio)
+        imagePosition = .imageOnly
+        isBordered = false
+        focusRingType = .exterior
+        pointerHand.install(on: self)
+    }
+
+    /// Marks are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// A first click from another app only brings the window forward: some of these switches change at once what other
+    /// people see (Show when I'm online, Share my time zone, Allow invitations, an address others can find me by), and
+    /// one mark serves every switch (the lead's rule of 2026-11-13 21:44: a first click never does what others see).
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        false
+    }
+
+    /// The ring's shape: the whole mark.
+    override var focusRingMaskBounds: NSRect {
+        bounds
+    }
+
+    /// The mark's shape, which the system draws its focus ring round.
+    override func drawFocusRingMask() {
+        Self.markShape(kind, in: bounds).fill()
+    }
+
+    /// The outline of a mark of `kind` filling `rect`: the checkbox's rounded square or the radio's circle.
+    static func markShape(_ kind: PrefsChoiceKind, in rect: NSRect) -> NSBezierPath {
+        switch kind {
+        case .checkbox: NSBezierPath(roundedRect: rect, xRadius: PrefsChoiceMark.boxRadius, yRadius: PrefsChoiceMark.boxRadius)
+        case .radio: NSBezierPath(ovalIn: rect)
+        }
+    }
+}
+
 /// One choice line (C69): Slack's mark, its title in `prefsBody` 13 pt after it, and an optional help line under the
 /// title in 15/22 `metaText`, as Slack's "Includes external people…" is (`preferences/057`: 15 pt, the label's cap
 /// height, in Slack's secondary ink, which measures #515151 at its darkest). Each text line
-/// is 22 pt tall; clicking the title presses the mark.
+/// is 22 pt tall; clicking the title presses the mark, so the pointing hand shows over the title as over the mark.
 struct PrefsChoiceLine: View {
     /// Checkbox or radio.
     let kind: PrefsChoiceKind
@@ -172,7 +226,7 @@ struct PrefsChoiceLine: View {
                 .frame(width: PrefsChoiceMark.side, height: PrefsChoiceMark.side).padding(.top, PrefsChoiceMark.top)
             VStack(alignment: .leading, spacing: 0) {
                 PrefsText(title, role: .prefsBody, colour: titleColour).padding(.vertical, PrefsChoiceLine.halfLeading)
-                    .contentShape(Rectangle()).onTapGesture { if isEnabled { press() } }.accessibilityHidden(true)
+                    .contentShape(Rectangle()).onTapGesture { if isEnabled { press() } }.prefsPointer().accessibilityHidden(true)
                 if let help {
                     PrefsText(help, role: .prefsDescription, colour: helpColour).padding(.vertical, PrefsChoiceLine.halfLeading)
                 }
@@ -187,8 +241,10 @@ struct PrefsChoiceLine: View {
 /// Slack's select (C69, `preferences/003`'s "Everything"): 36 pt tall, radius 8, a 1 pt `controlEdge` on
 /// `cardBackground`, the chosen item in 15 pt `prefsBody` 12 pt in, a `chevron.down` 12 pt from the trailing edge;
 /// focused, Slack's focus look (`SlackFocus`: a 1 pt `link` edge in a 4 pt halo). An `NSPopUpButton` underneath, so the
-/// menu, the keyboard and VoiceOver are AppKit's.
+/// menu, the keyboard and VoiceOver are AppKit's. The pointing hand shows over it (`PointerHand`).
 package final class PrefsSelectButton: NSPopUpButton {
+    /// The pointing hand while the pointer is over the enabled select.
+    package let pointerHand = PointerHand()
     /// The select's height.
     package static let height: CGFloat = 36
     /// The select's least width.
@@ -210,6 +266,7 @@ package final class PrefsSelectButton: NSPopUpButton {
         isBordered = false
         focusRingType = .none
         font = FabricFont.font(.prefsBody)
+        pointerHand.install(on: self)
     }
 
     /// Not used.
@@ -603,7 +660,8 @@ struct PrefsSecureField: NSViewRepresentable {
 /// A Settings sheet in Slack's dialog idiom (`channel-management/005`, `010`, `033`): Slack's opaque dialog surface
 /// (`cardBackground`, #1A1D21 in dark), 520 pt wide, 28 pt in at the sides and 24 pt at the top and bottom, the title in
 /// 22/28 Black with the close × at the top trailing corner (`xmark` 15 pt Medium in `metaText` on a 28 pt target, its
-/// trailing edge 22 pt in, centred on the title), 20 pt to the body, and the footer's buttons trailing, 12 pt apart,
+/// trailing edge 22 pt in, centred on the title; a `PrefsPlainButtonStyle` plate on hover, as Slack's chip in
+/// `preferences/025`), 20 pt to the body, and the footer's buttons trailing, 12 pt apart,
 /// 24 pt under the body: Slack's 36 pt bordered button, then its green primary. It ignores the safe area, so the title
 /// sits 24 pt under the sheet's top in a window with a titlebar as in a sheet.
 package struct PrefsSheet<Body: View, Footer: View>: View {
@@ -654,7 +712,7 @@ package struct PrefsSheet<Body: View, Footer: View>: View {
                     Image(nsImage: FabricSymbol.image(Self.closeSymbol) ?? NSImage()).renderingMode(.template)
                         .foregroundStyle(colour(.metaText)).frame(width: Self.closeTarget, height: Self.closeTarget).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).accessibilityLabel(PrefsSheetCopy.close).help(PrefsSheetCopy.close)
+                .buttonStyle(PrefsPlainButtonStyle()).accessibilityLabel(PrefsSheetCopy.close).help(PrefsSheetCopy.close)
                 .padding(.trailing, Self.closeInset - 28)
             }
             VStack(alignment: .leading, spacing: 12) { content }.padding(.top, 20)
@@ -691,4 +749,129 @@ nonisolated package enum PrefsSheetWidth {
 nonisolated package enum PrefsSheetCopy {
     /// The close ×'s label and tooltip.
     package static let close = "Close"
+}
+
+/// The Settings window's pointer (the lead's rules of 2026-11-13: SwiftUI's own hover in the Settings window, a hand over
+/// everything a click acts on): a view reports whether the pointer is over it through SwiftUI's `onHover`, and the
+/// pointing hand goes through `PointerCursor`, as the window's AppKit controls show it (`PointerHand`), so a test reads
+/// the shape and never sets the real one. A disabled view is never hovered and shows no hand.
+struct PrefsPointer: ViewModifier {
+    /// Hears whether the pointer is over the enabled view.
+    let hovered: (Bool) -> Void
+    /// Whether the view takes a click.
+    @Environment(\.isEnabled) private var isEnabled
+    /// A test's cursor, or nil for the view's own.
+    @Environment(\.prefsPointerCursor) private var shared
+    /// The view's own cursor.
+    @State private var own = PointerCursor()
+
+    /// The view, hearing the pointer.
+    func body(content: Content) -> some View {
+        content
+            .onHover { inside in
+                let cursor = shared ?? own
+                let over = inside && isEnabled
+                if over {
+                    cursor.follow(.pointingHand)
+                } else {
+                    cursor.leave()
+                }
+                hovered(over)
+            }
+            .onChange(of: isEnabled) { _, enabled in
+                if !enabled {
+                    (shared ?? own).leave()
+                    hovered(false)
+                }
+            }
+    }
+}
+
+/// Settings' SwiftUI views take the pointer through `PrefsPointer`.
+extension View {
+    /// The pointing hand while the pointer is over this enabled view, and `hovered` told whether it is (`PrefsPointer`).
+    func prefsPointer(hovered: @escaping (Bool) -> Void = { _ in }) -> some View {
+        modifier(PrefsPointer(hovered: hovered))
+    }
+}
+
+/// The cursor a test hands Settings' SwiftUI controls.
+extension EnvironmentValues {
+    /// The cursor the Settings window's SwiftUI controls show their pointer through: a test's recorder, or nil for each
+    /// control's own (`PrefsPointer`).
+    @Entry var prefsPointerCursor: PointerCursor? = nil
+}
+
+/// A plain icon button of Settings (the window's and a sheet's close ×, a list card's remove ×; DESIGN 2.11, C67): no
+/// fill at rest, `rowHover` on a radius-6 plate while the pointer is over it and that fill once more while it is pressed
+/// (`ContentButtonLook`'s plain button), the pointing hand over it. The label sets the plate's size.
+struct PrefsPlainButtonStyle: ButtonStyle {
+    /// The plate's corner radius.
+    static let radius: CGFloat = 6
+
+    /// The button: its face in the state the pointer and the mouse put it in.
+    func makeBody(configuration: Configuration) -> some View {
+        PrefsStatefulButton(configuration: configuration) { state, contrast in
+            Self.face(configuration.label, state: state, contrast: contrast)
+        }
+    }
+
+    /// What a plain button showing `label` draws in `state`.
+    static func face<Label: View>(_ label: Label, state: ContentButtonState, contrast: ContrastSetting) -> some View {
+        label
+            .background(RoundedRectangle(cornerRadius: radius, style: .circular).fill(fill(in: state, contrast: contrast)))
+            .contentShape(RoundedRectangle(cornerRadius: radius, style: .circular))
+    }
+
+    /// The plate in `state`: clear at rest.
+    static func fill(in state: ContentButtonState, contrast: ContrastSetting) -> Color {
+        guard state != .rest else {
+            return .clear
+        }
+        return Color(nsColor: PrefsButtonLook.colour(of: .plain, in: state, contrast: contrast))
+    }
+}
+
+/// A Settings button's body that knows whether the pointer is over it (`PrefsPointer`) and whether it is pressed, and
+/// draws `content` for that state: pressed over hovered over rest.
+struct PrefsStatefulButton<Content: View>: View {
+    /// The style's configuration.
+    let configuration: ButtonStyleConfiguration
+    /// The look in a state.
+    let content: (ContentButtonState, ContrastSetting) -> Content
+    /// Whether the pointer is over the enabled button.
+    @State private var hovered = false
+    /// The display options' contrast.
+    @Environment(\.fabricContrast) private var contrast
+
+    /// A body of `configuration` drawn by `content`.
+    init(configuration: ButtonStyleConfiguration, @ViewBuilder content: @escaping (ContentButtonState, ContrastSetting) -> Content) {
+        self.configuration = configuration
+        self.content = content
+    }
+
+    /// The button in its state.
+    var body: some View {
+        content(ContentButtonState.of(pressed: configuration.isPressed, hovered: hovered), contrast).prefsPointer { hovered = $0 }
+    }
+}
+
+/// How a Settings button's state follows the mouse and the pointer.
+extension ContentButtonState {
+    /// The state a Settings button draws: pressed over hovered over rest.
+    static func of(pressed: Bool, hovered: Bool) -> ContentButtonState {
+        pressed ? .pressed : hovered ? .hovered : .rest
+    }
+}
+
+/// The colours of Settings' SwiftUI buttons in each state, from `ContentButtonLook` (the content buttons' rules, so a
+/// Settings button and a window button darken alike), resolved in whichever appearance draws them.
+nonisolated enum PrefsButtonLook {
+    /// `style`'s fill in `state` as a colour that resolves in the appearance it draws in, in `contrast`; clear where the
+    /// style has none.
+    static func colour(of style: ContentButtonStyle, in state: ContentButtonState, contrast: ContrastSetting) -> NSColor {
+        NSColor(name: nil) { appearance in
+            ContentButtonLook.fill(of: style, in: state, appearance: DesignAppearance(appearance, contrast: contrast)) ?? .clear
+        }
+    }
 }

@@ -57,7 +57,8 @@ nonisolated package enum FindMeSheetState: Sendable, Hashable {
     case finishing(address: String)
 }
 
-/// One address of the email and phone card with its find-me box (3.24.2): the box, then the address.
+/// One address of the email and phone card with its find-me box (3.24.2): the box, then the address, truncated in the
+/// middle with the whole address as its tooltip.
 struct FindMeAddressRow: View {
     /// The form.
     let model: AccountFormModel
@@ -77,7 +78,7 @@ struct FindMeAddressRow: View {
             .accessibilityLabel(L10n.findMeBoxLabel(address: address))
             .accessibilityValue(box == .unknown ? L10n.findMeNotChecked() : "")
         } else {
-            PrefsText(address, role: .prefsBody, colour: .fixed(.bodyText)).lineLimit(1).truncationMode(.middle)
+            PrefsText(address, role: .prefsBody, colour: .fixed(.bodyText)).lineLimit(1).truncationMode(.middle).help(address)
         }
     }
 }
