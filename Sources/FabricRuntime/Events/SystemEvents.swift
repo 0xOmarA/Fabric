@@ -1,7 +1,6 @@
 package import FabricCore
 package import FabricNet
 internal import FabricStore
-package import FabricSync
 
 /// Operating-system events the runtime reacts to (PN 1.3.6): declared here, implemented by FabricPlatform's
 /// `WorkspaceSystemEvents` over `NSWorkspace` notifications and one `NWPathMonitor`, and by a test double in
@@ -54,21 +53,6 @@ extension SystemEvent {
         case .path(.satisfied(let interface)): .pathSatisfied(interface)
         case .path(.unsatisfied): .pathUnsatisfied
         case .willSleep, .sessionInactive, .sessionActive, .displaysAsleep, .displaysAwake: nil
-        }
-    }
-}
-
-extension SystemEvent {
-    /// The change of the session this event makes to whether the person is at the Mac (`PresenceAttendance`): a lock or
-    /// a switch of session, sleep, and their ends. Displays that sleep say nothing of their own: the screen locks or the
-    /// input stops too.
-    package var attendanceChange: AttendanceSessionChange? {
-        switch self {
-        case .sessionInactive: .sessionInactive
-        case .sessionActive: .sessionActive
-        case .willSleep: .willSleep
-        case .didWake: .didWake
-        case .displaysAsleep, .displaysAwake, .path: nil
         }
     }
 }

@@ -42,10 +42,6 @@ package struct RuntimeEnvironment: Sendable {
     package let board: HealthBoard
     /// The attention facts (`.none` in the agent).
     package let attention: AttentionSource
-    /// Whether the person is at the Mac, as their presence shows it: judged from `attention`'s input idle time and the
-    /// session's lock and sleep in a role that behaves as the app, `away` throughout in one that behaves as the
-    /// background part (`PresenceAttendance`).
-    package let attendance: PresenceAttendance
     /// The clocks.
     package let time: TimeSource
     /// Stamps every owner's sync receipts with the machine's clock (backbone 2.3, CR-W13-4), so the next owner's first
@@ -134,8 +130,7 @@ package struct RuntimeEnvironment: Sendable {
     /// `registry` unless a test names another source, sync's jitter stays `random` unless a test fixes it, receipts
     /// are stamped with the machine's clock in `host`'s boot session unless a root on a manual clock names its own,
     /// `process` is this process unless a test host rig names a member of its own, and nobody hears the accounts'
-    /// freshness unless the root draws a window (the app passes its board). The app's presence attendance follows the
-    /// Mac's own lock and sleep unless `attendanceSession` says a test copy's stand-in person decides. `resources`
+    /// freshness unless the root draws a window (the app passes its board). `resources`
     /// has no default: the root builds it over `time.activity` and hands the same census to the parts it builds first.
     package init(
         role: RuntimeRole, paths: FabricPaths, network: RuntimeNetwork, registry: AccountRegistry, credentials: CredentialStore,
@@ -149,8 +144,7 @@ package struct RuntimeEnvironment: Sendable {
         creationRecoveries: any CreationRecoveryObserver = NoCreationRecoveryObserver(), syncJitter: SyncJitter = .random,
         machine: MachineStamping = .hostBootSession, process: ProcessIdentity = .current, salvageChunk: SalvageChunkSize = .standard,
         serverClocks: HomeserverClockBook = HomeserverClockBook(), grantPresence: any AgentGrantPresence = NoAgentGrants(),
-        freshness: any FreshnessReporting = NoFreshnessReporting(), plaintextSweep: PlaintextSweepStart = .atLaunch,
-        attendanceSession: AttendanceSession = .followed
+        freshness: any FreshnessReporting = NoFreshnessReporting(), plaintextSweep: PlaintextSweepStart = .atLaunch
     ) {
         self.plaintextSweep = plaintextSweep
         self.serverClocks = serverClocks
@@ -171,10 +165,6 @@ package struct RuntimeEnvironment: Sendable {
         self.authorization = authorization
         self.board = board
         self.attention = attention
-        switch role.behaviour {
-        case .app: attendance = PresenceAttendance(input: attention.idleSource, session: attendanceSession)
-        case .agent: attendance = .fixed(.away)
-        }
         self.time = time
         self.build = build
         self.renderer = renderer

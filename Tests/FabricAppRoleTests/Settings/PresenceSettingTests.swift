@@ -2,7 +2,6 @@ import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricJSON
-import FabricRuntime
 import FabricStore
 @testable import FabricSync
 import FabricTestScratchTesting
@@ -120,7 +119,7 @@ struct PresenceSettingTests {
         let feed = Self.feed(in: scene)
         let reported = ReportedPresence()
         reported.report(status: "On a train", for: user, at: scene.time.timeSource.continuousNow)
-        let reports = OwnPresenceReports(user: user, ephemeral: reported) { _ in .notOwnedHere }
+        let reports = OwnPresenceReports(user: user, ephemeral: reported) {}
         let presence = PresenceSetting(readers: try Self.readers(of: account, in: scene), feed: feed, commands: PresenceInbox(holding: -1), reports: reports)
 
         // Act

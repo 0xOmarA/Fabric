@@ -19,7 +19,6 @@ internal import Synchronization
 ///
 /// ```swift
 /// try await SystemSleep.sleep(until: ContinuousClock.now.advanced(by: .seconds(150)))
-/// try await SystemSleep.sleep(until: ContinuousClock.now.advanced(by: .seconds(30)), leeway: .upTo(.seconds(10)))
 /// ```
 package enum SystemSleep {
     /// The queue every timer fires on; a firing only resumes a continuation.
@@ -28,28 +27,26 @@ package enum SystemSleep {
     private static let armed = Mutex(0)
 
     /// Returns at `deadline`, at once when it has passed; throws `CancellationError` as soon as the task is cancelled.
-    package static func sleep(until deadline: ContinuousClock.Instant, leeway: SleepLeeway = .exact) async throws(CancellationError) {
-        try await sleep(until: deadline, leeway: leeway, timers: .processOnly)
+    package static func sleep(until deadline: ContinuousClock.Instant) async throws(CancellationError) {
+        try await sleep(until: deadline, timers: .processOnly)
     }
 
     /// Returns at `deadline` like `sleep(until:)`, and counts the timer it arms in `timers` too, from arming until it
     /// fires or is cancelled (backbone 6.4, CR-W13-70): the census-scoped count of `OpenedClock.counted(in:)`, which a
     /// test reads as a delta over its own composition while `armedTimers` stays the process-wide figure.
-    package static func sleep(
-        until deadline: ContinuousClock.Instant, leeway: SleepLeeway = .exact, countingIn timers: LiveCounter
-    ) async throws(CancellationError) {
-        try await sleep(until: deadline, leeway: leeway, timers: .alsoIn(timers))
+    package static func sleep(until deadline: ContinuousClock.Instant, countingIn timers: LiveCounter) async throws(CancellationError) {
+        try await sleep(until: deadline, timers: .alsoIn(timers))
     }
 
     /// The sleep, counting its timer process-wide and in `timers`.
-    private static func sleep(until deadline: ContinuousClock.Instant, leeway: SleepLeeway, timers: TimerCounting) async throws(CancellationError) {
+    private static func sleep(until deadline: ContinuousClock.Instant, timers: TimerCounting) async throws(CancellationError) {
         guard !Task.isCancelled else {
             throw CancellationError()
         }
         guard ContinuousClock.now < deadline else {
             return
         }
-        let timer = SleepTimer(deadline: deadline, leeway: leeway, token: ParkToken.current, counting: timers)
+        let timer = SleepTimer(deadline: deadline, token: ParkToken.current, counting: timers)
         do {
             try await withTaskCancellationHandler {
                 try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
@@ -83,8 +80,6 @@ package enum SystemSleep {
 private final class SleepTimer: Sendable {
     /// The instant the sleep ends.
     private let deadline: ContinuousClock.Instant
-    /// How late the timer may fire.
-    private let leeway: SleepLeeway
     /// The sleeping task's tracked slot.
     private let token: ParkToken?
     /// Where the sleep stands.
@@ -93,9 +88,8 @@ private final class SleepTimer: Sendable {
     private let counting: TimerCounting
 
     /// A timer for `deadline` of the task `token` counts, not armed yet, counted in `counting` while armed.
-    init(deadline: ContinuousClock.Instant, leeway: SleepLeeway, token: ParkToken?, counting: TimerCounting) {
+    init(deadline: ContinuousClock.Instant, token: ParkToken?, counting: TimerCounting) {
         self.deadline = deadline
-        self.leeway = leeway
         self.token = token
         self.counting = counting
     }
@@ -112,7 +106,7 @@ private final class SleepTimer: Sendable {
             }
             let source = DispatchSource.makeTimerSource(queue: SystemSleep.timerQueue)
             source.setEventHandler { [weak self] in self?.fire() }
-            source.schedule(wallDeadline: .now() + Self.dispatchInterval(ContinuousClock.now.duration(to: deadline)), leeway: dispatchLeeway)
+            source.schedule(wallDeadline: .now() + Self.dispatchInterval(ContinuousClock.now.duration(to: deadline)))
             source.activate()
             state = .armed(continuation, source)
             SystemSleep.count(1)
@@ -132,7 +126,7 @@ private final class SleepTimer: Sendable {
         guard remaining <= .zero else {
             state.withLock { state in
                 if case .armed(_, let source) = state {
-                    source.schedule(wallDeadline: .now() + Self.dispatchInterval(remaining), leeway: dispatchLeeway)
+                    source.schedule(wallDeadline: .now() + Self.dispatchInterval(remaining))
                 }
             }
             return
@@ -171,14 +165,6 @@ private final class SleepTimer: Sendable {
         SystemSleep.count(-1)
         counting.released()
         continuation.resume(with: result.mapError { $0 as any Error })
-    }
-
-    /// The leeway the dispatch timer is given: the system's default for an exact sleep.
-    private var dispatchLeeway: DispatchTimeInterval {
-        switch leeway {
-        case .exact: .nanoseconds(0)
-        case .upTo(let leeway): Self.dispatchInterval(leeway)
-        }
     }
 
     /// `duration` as a dispatch interval, whole nanoseconds, at least one.

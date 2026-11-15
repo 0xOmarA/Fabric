@@ -55,7 +55,7 @@ package struct OpenedClock: Sendable {
     /// The duration since the clock was opened.
     private let read: @Sendable () -> Duration
     /// Sleeps until the clock reads at least the given duration since it was opened, counting what the census asks.
-    private let sleeper: @Sendable (Duration, SleepLeeway, SleepCounting) async throws(CancellationError) -> Void
+    private let sleeper: @Sendable (Duration, SleepCounting) async throws(CancellationError) -> Void
     /// The activity whose tracked children the races run as.
     private let activity: Activity
     /// Where this clock's sleepers and system timers are counted (backbone 6.4).
@@ -100,29 +100,29 @@ package struct OpenedClock: Sendable {
     /// Sleeps until `deadline`, returning at once when it has passed; throws `CancellationError` when the task is
     /// cancelled first.
     package func sleep(until deadline: ClockReading) async throws(CancellationError) {
-        try await countedSleep(deadline.sinceOrigin, leeway: .exact)
+        try await countedSleep(deadline.sinceOrigin)
     }
 
     /// Sleeps for `duration` from now.
     package func sleep(for duration: Duration) async throws(CancellationError) {
-        try await countedSleep(read() + duration, leeway: .exact)
+        try await countedSleep(read() + duration)
     }
 
     /// Sleeps until the clock reads `reading`, counted as a clock sleeper for as long as the sleep lasts.
-    private func countedSleep(_ reading: Duration, leeway: SleepLeeway) async throws(CancellationError) {
+    private func countedSleep(_ reading: Duration) async throws(CancellationError) {
         switch counting {
         case .uncounted:
-            try await sleeper(reading, leeway, counting)
+            try await sleeper(reading, counting)
         case .counted(let sleepers, _):
             sleepers.opened()
             defer { sleepers.closed() }
-            try await sleeper(reading, leeway, counting)
+            try await sleeper(reading, counting)
         }
     }
 
     /// Waits until `deadline` or until `signal` moves past `generation`, whichever comes first, without parking when
     /// either has already happened. A cancelled task ends the wait with `.cancelled`.
-    package func wait(until deadline: ClockReading, or signal: WakeSignal, since generation: Int, leeway: SleepLeeway = .exact) async -> TimedWake {
+    package func wait(until deadline: ClockReading, or signal: WakeSignal, since generation: Int) async -> TimedWake {
         guard !Task.isCancelled else {
             return .cancelled
         }
@@ -136,7 +136,7 @@ package struct OpenedClock: Sendable {
         return await withTrackedTaskGroup(in: activity, of: TimedWake.self) { group in
             group.addTask("\(label).deadline") { [self] in
                 do {
-                    try await countedSleep(deadline.sinceOrigin, leeway: leeway)
+                    try await sleep(until: deadline)
                     return .deadline
                 } catch {
                     return .cancelled
@@ -153,8 +153,8 @@ package struct OpenedClock: Sendable {
     }
 
     /// Waits for `duration` from now or until `signal` moves past `generation`, whichever comes first.
-    package func wait(for duration: Duration, or signal: WakeSignal, since generation: Int, leeway: SleepLeeway = .exact) async -> TimedWake {
-        await wait(until: now.advanced(by: duration), or: signal, since: generation, leeway: leeway)
+    package func wait(for duration: Duration, or signal: WakeSignal, since generation: Int) async -> TimedWake {
+        await wait(until: now.advanced(by: duration), or: signal, since: generation)
     }
 
     /// Builds the closures over the concrete clock type.
@@ -166,12 +166,12 @@ package struct OpenedClock: Sendable {
             let systemOrigin = system.now
             return OpenedClock(
                 read: { systemOrigin.duration(to: system.now) },
-                sleeper: { reading, leeway, counting throws(CancellationError) in
+                sleeper: { reading, counting throws(CancellationError) in
                     switch counting {
                     case .uncounted:
-                        try await SystemSleep.sleep(until: systemOrigin.advanced(by: reading), leeway: leeway)
+                        try await SystemSleep.sleep(until: systemOrigin.advanced(by: reading))
                     case .counted(_, let timers):
-                        try await SystemSleep.sleep(until: systemOrigin.advanced(by: reading), leeway: leeway, countingIn: timers)
+                        try await SystemSleep.sleep(until: systemOrigin.advanced(by: reading), countingIn: timers)
                     }
                 },
                 activity: activity, counting: .uncounted)
@@ -179,9 +179,9 @@ package struct OpenedClock: Sendable {
         let origin = clock.now
         return OpenedClock(
             read: { origin.duration(to: clock.now) },
-            sleeper: { reading, leeway, _ throws(CancellationError) in
+            sleeper: { reading, _ throws(CancellationError) in
                 do {
-                    try await clock.sleep(until: origin.advanced(by: reading), tolerance: leeway.tolerance)
+                    try await clock.sleep(until: origin.advanced(by: reading), tolerance: nil)
                 } catch {
                     throw CancellationError()
                 }
@@ -192,31 +192,13 @@ package struct OpenedClock: Sendable {
     /// A clock from its closures.
     private init(
         read: @escaping @Sendable () -> Duration,
-        sleeper: @escaping @Sendable (Duration, SleepLeeway, SleepCounting) async throws(CancellationError) -> Void,
+        sleeper: @escaping @Sendable (Duration, SleepCounting) async throws(CancellationError) -> Void,
         activity: Activity, counting: SleepCounting
     ) {
         self.read = read
         self.sleeper = sleeper
         self.activity = activity
         self.counting = counting
-    }
-}
-
-/// How late a sleep may end so the system can wake for several timers at once: a deadline whose exact instant matters
-/// sleeps `exact` (the system's own default leeway); a periodic check that only needs to run now and then gives its
-/// timer room.
-package enum SleepLeeway: Sendable, Equatable {
-    /// The system's default.
-    case exact
-    /// Up to this much after the deadline.
-    case upTo(Duration)
-
-    /// As a clock's sleep tolerance.
-    var tolerance: Duration? {
-        switch self {
-        case .exact: nil
-        case .upTo(let leeway): leeway
-        }
     }
 }
 

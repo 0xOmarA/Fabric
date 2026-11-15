@@ -249,14 +249,12 @@ package final class AccountSession {
         let choice = AccountReceiptChoice(readers: surface.readers, feed: surface.feed)
         receiptChoice = choice
         composing.sendsTyping = { room in Self.sendsTyping(in: room, of: key, conversations: conversations, choice: choice) }
-        serverNotices = AccountServerNotices(readers: surface.readers, feed: surface.feed, events: surface.events)
+        serverNotices = AccountServerNotices(readers: surface.readers, feed: surface.feed, events: surface.events, clock: surface.time.continuous)
         verifications = AccountVerifications(
             device: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), readers: surface.readers,
             feed: surface.feed, commands: surface.commands, time: surface.time)
         let flows = verifications
-        let settings = AccountSettings(surface: surface, context: context.settings, capabilities: capabilities, freshness: services.freshness) { target in
-            await flows.request(target)
-        }
+        let settings = AccountSettings(surface: surface, context: context.settings, capabilities: capabilities) { target in await flows.request(target) }
         self.settings = settings
         alerts = NotificationSettingsBackend(
             user: surface.account.userId, readers: surface.readers, commands: surface.commands, owner: surface.owner,
