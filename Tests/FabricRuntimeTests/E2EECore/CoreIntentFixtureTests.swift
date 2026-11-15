@@ -3,11 +3,13 @@ import FabricCore
 import FabricE2EE
 import FabricJSON
 import FabricStore
+import FabricTestScratchTesting
 import FabricWork
 import Testing
 
 /// Released payloads of the E2EE core's intent kinds decode in this build through the registry's versioned
 /// decoder (backbone 4.2, attack R3-INTEGRITY-10): a row the other role's build wrote still runs here.
+@Suite(.scratchDirectory)
 struct CoreIntentFixtureTests {
     /// One released payload.
     struct Fixture: Sendable, CustomTestStringConvertible {
