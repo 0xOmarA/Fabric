@@ -96,6 +96,7 @@ struct FirstClickInventoryTests {
         "RailTileButton": "the rail's tiles",
         "RoomListRowView": "a conversation list row, opening it",
         "RoomListTableView": "the conversation list",
+        "RoomPhotoEditButton": "decides (a FormButton titled Edit): Name and Photo's Edit, opening the photo's menu",
         "RowLabel": "a conversation list row's label",
         "SearchOutlinedButton": "a search result's button",
         "SearchResultsTableView": "the search results",
