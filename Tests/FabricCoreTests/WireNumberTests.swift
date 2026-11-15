@@ -9,33 +9,52 @@ struct WireNumberTests {
         (Int64.min, 0), (-1, 0), (0, 0), (7, 7), (1_000_000_000, 1_000_000_000), (1_000_000_001, 1_000_000_000), (Int64.max, 1_000_000_000),
     ] as [(Int64, Int64)])
     func countIsClamped(raw: Int64, count: Int64) {
-        #expect(WireNumber.count(raw) == count)
+        // Arrange
+        let sent = raw
+
+        // Act
+        let kept = WireNumber.count(sent)
+
+        // Assert
+        #expect(kept == count)
     }
 
     /// A duration is never negative and never above a century.
     @Test func millisecondsAreClamped() {
-        #expect(WireNumber.milliseconds(.min) == 0)
-        #expect(WireNumber.milliseconds(30_000) == 30_000)
-        #expect(WireNumber.milliseconds(.max) == WireNumber.durationCeiling)
-        #expect(WireNumber.durationCeiling == 100 * 31_557_600_000)
+        // Arrange
+        let sent: [Int64] = [.min, 30_000, .max]
+
+        // Act
+        let kept = sent.map(WireNumber.milliseconds)
+
+        // Assert
+        #expect(kept == [0, 30_000, 100 * 31_557_600_000])
     }
 
     /// Any other integer stays within canonical JSON's range, whose sums of two cannot leave `Int64`.
     @Test func integerStaysInCanonicalJSONRange() {
-        #expect(WireNumber.integer(.max) == (1 << 53) - 1)
-        #expect(WireNumber.integer(.min) == -((1 << 53) - 1))
-        #expect(WireNumber.integer(-12) == -12)
+        // Arrange
+        let sent: [Int64] = [.max, .min, -12]
+
+        // Act
+        let kept = sent.map(WireNumber.integer)
+
+        // Assert
+        #expect(kept == [(1 << 53) - 1, -((1 << 53) - 1), -12])
     }
 
     /// A timestamp inside 1970 to 9999 is kept; outside it is unknown, or pinned to the nearer edge.
     @Test func timestampsOutsideTheWindowAreUnknownOrPinned() {
+        // Arrange
         let last = WireNumber.timestampWindow.upperBound
-        #expect(WireNumber.instant(0) == ServerInstant(milliseconds: 0))
-        #expect(WireNumber.instant(last) == ServerInstant(milliseconds: last))
-        #expect(WireNumber.instant(last + 1) == nil)
-        #expect(WireNumber.instant(-1) == nil)
-        #expect(WireNumber.pinnedInstant(.max) == ServerInstant(milliseconds: last))
-        #expect(WireNumber.pinnedInstant(.min) == ServerInstant(milliseconds: 0))
-        #expect(WireNumber.pinnedInstant(1_700_000_000_000) == ServerInstant(milliseconds: 1_700_000_000_000))
+        let sent: [Int64] = [0, last, last + 1, -1, .max, .min, 1_700_000_000_000]
+
+        // Act
+        let unknownOutside = sent.map { WireNumber.instant($0)?.milliseconds }
+        let pinned = sent.map { WireNumber.pinnedInstant($0).milliseconds }
+
+        // Assert
+        #expect(unknownOutside == [0, last, nil, nil, nil, nil, 1_700_000_000_000])
+        #expect(pinned == [0, last, last, 0, last, 0, 1_700_000_000_000])
     }
 }
