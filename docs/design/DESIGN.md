@@ -5234,6 +5234,15 @@ of the message's More actions menu [C65].
     the message's own on its day; on a later day the day and time, without the year in the current year, as Slack
     writes them ("Delivered Oct 28 at 10:00 AM"). An echo its server has accepted says when the timeline first showed
     it, the time its row shows.
+  - Who cannot read it, on a placed message the account sent whose key this Mac withheld from some people's devices
+    (`withheld_share`, kept past rotation): one row per person and reason under the delivery row, not clickable, with
+    `exclamationmark.shield` and what the user can do under it: "Ava Chen can't read this on a device they haven't
+    verified" over "Ask them to verify their devices. Your next messages will reach them."; "…: their app doesn't use
+    verification" over "To share with them, choose Also people who don't verify in this conversation's details.";
+    "…: you share only with people you've verified" over "Verify them to share your next messages with them.";
+    "…on one of their devices yet" over "Fabric sends the key as soon as it can reach them." At most five people, then
+    "3 more people can't read this on some of their devices". The row in the transcript stays an ordinary sent message:
+    a send never alarms. The account's own devices are not listed (Settings speaks of them).
   - Seen by, on every stored message, the account's own or anyone else's: "Seen by" (not clickable) while the read
     runs, then "Seen by 3", which opens the list of who has read up to or past the message, newest receipt first,
     each with their 20 pt avatar (their photo once decoded, else the default avatar), their name and, right-aligned
@@ -11129,7 +11138,8 @@ goes when its cause goes, when the user edits the text it refers to, or after th
 | Submission failed before leaving (disk full or any submit failure, ES rule 9) | "Fabric couldn't save this message on this Mac, so it wasn't sent. Free some space and press Return again." The text is restored and the echo removed |
 | Forward… on a row of this card sent no copy (3.8.5) | "The message wasn't forwarded because the disk is full." (likewise "because Fabric can't unlock its storage right now", "because of a storage problem"); "The message wasn't forwarded because it was removed or can't be read any more." The text is untouched |
 | A chip larger than the server accepts, after Return | "report.mov is larger than example.org accepts (100 MB). Remove it to send the rest." |
-| Sending paused by trust policy | the pause row ([C60]'s trust-policy state, drawn as this notice row [C56]): "Sending is paused until you verify Ava Chen or choose Send Anyway", with the links Review Devices… and Send Anyway; the field is kept |
+| Sending paused by trust policy | the trust row, drawn as this notice row with `exclamationmark.shield` in `metaText` (3.14.1) in place of the triangle, above every other band, for as long as anyone's identity changed (not only after a send): "Ava Chen's identity changed. Messages you send here wait until you verify them again or choose Send Anyway." ("Ava Chen and Ben Ortiz changed identity.", "3 people here changed identity."), with the link Review Devices…, which opens the first such person's profile; Send Anyway stays on each held message, which names whom it accepts; the field is kept |
+| Someone has devices they have not verified (cross-signed), which never get the conversation's keys | the same trust row, while no identity changed: "Ava Chen has a device they haven't verified, so it can't read what you send here. Ask them to verify it." ("has 2 devices…", "Ava Chen and Ben Ortiz have devices…", "3 people here have devices…"); no link, since only the owner can verify their device. A person who publishes no cross-signing identity is not named here |
 
 Checks: `slashCommandRefusalsShowNoticeAndKeepText`; `slashArgumentErrorsShowNoticeAndKeepText` (each argument row,
 nothing sent); `submitFailureRestoresTheText` (the submitter answers `diskFull`: the text and chips return, the echo
@@ -12619,6 +12629,10 @@ above, and no shield-family symbol appears at those positions. It fails on any r
 | An open request from another of the user's own devices | a tier-2 health line of that account [S20]; the notification [S27] | 3.14.8 |
 | A notified bridged message (`otherUsersDevice`) | the notification body [S27] | "Unconfirmed sender, via Telegram Bridge" on its own line above the preview, as 3.27 words it; the row's shield popover keeps its own text |
 | Own identity changed | the account status card (tier 3) [S20] | never a notice band |
+
+A person of the conversation with a device they have not cross-signed (`DeviceTrust.notCrossSigned`) is not a person
+state: that device can read nothing sent here, so the composer's trust row says who and what to do while it lasts
+(3.11.8), and the menu of each message whose key was withheld from it says so (C48).
 
 Check: `encryptedConversationIsSilent` (render audit over the design corpus: in an encrypted room whose senders are
 all verified or pinned, no shield appears outside the intro line, the header's badge slot is empty, and the

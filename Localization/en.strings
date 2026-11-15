@@ -2653,6 +2653,77 @@
 /* What Send Anyway's question says accepting a verified person's changed identity means (DESIGN 3.12.2). */
 "timelineSendAnywayVerifiedDetail" = "Someone else may be able to read what you send to the new identity. Send Anyway accepts it and removes your verification. To be sure, cancel and verify them again.";
 
+/* The composer's trust row while one person's identity changed: the trust policy holds what the user sends here until they verify the person again or choose Send Anyway (DESIGN 3.11.8, 3.14.6). */
+/* @args person:user */
+"composerTrustIdentityChangedOne" = "%1$@'s identity changed. Messages you send here wait until you verify them again or choose Send Anyway.";
+
+/* The composer's trust row while two people's identities changed (DESIGN 3.11.8, 3.14.6). */
+/* @args first:user, second:user */
+"composerTrustIdentityChangedTwo" = "%1$@ and %2$@ changed identity. Messages you send here wait until you verify them again or choose Send Anyway.";
+
+/* The composer's trust row while three or more people's identities changed (DESIGN 3.11.8, 3.14.6). */
+/* @args count:int */
+"composerTrustIdentityChangedMany" = "%1$d people here changed identity. Messages you send here wait until you verify them again or choose Send Anyway.";
+
+/* The composer's trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72). */
+/* @args person:user */
+"composerTrustUnsignedOne" = "%1$@ has a device they haven't verified, so it can't read what you send here. Ask them to verify it.";
+
+/* The composer's trust row while one person has several devices they have not verified. */
+/* @args person:user, count:int */
+"composerTrustUnsignedOneMany" = "%1$@ has %2$d devices they haven't verified, so those devices can't read what you send here. Ask them to verify the devices.";
+
+/* The composer's trust row while two people have devices they have not verified. */
+/* @args first:user, second:user */
+"composerTrustUnsignedTwo" = "%1$@ and %2$@ have devices they haven't verified, so those devices can't read what you send here. Ask them to verify the devices.";
+
+/* The composer's trust row while three or more people have devices they have not verified. */
+/* @args count:int */
+"composerTrustUnsignedMany" = "%1$d people here have devices they haven't verified, so those devices can't read what you send here. Ask them to verify the devices.";
+
+/* A sent message's menu row naming a person with one device the message's key was withheld from because they have not verified it (DESIGN C48). */
+/* @args person:user */
+"actionsMenuUnreadableUnsignedOne" = "%1$@ can't read this on a device they haven't verified";
+
+/* A sent message's menu row naming a person with several devices the message's key was withheld from because they have not verified them (DESIGN C48). */
+/* @args person:user, count:int */
+"actionsMenuUnreadableUnsignedMany" = "%1$@ can't read this on %2$d devices they haven't verified";
+
+/* What the user can do about a person's unverified devices, under the menu row that names them. */
+"actionsMenuUnreadableUnsignedFix" = "Ask them to verify their devices. Your next messages will reach them.";
+
+/* A sent message's menu row naming a person whose app has no cross-signing identity, whom the account's sharing setting gives no keys (DESIGN C48). */
+/* @args person:user */
+"actionsMenuUnreadableNoVerification" = "%1$@ can't read this: their app doesn't use verification";
+
+/* What the user can do about a person whose app does not use verification, under the menu row that names them. */
+"actionsMenuUnreadableNoVerificationFix" = "To share with them, choose Also people who don't verify in this conversation's details.";
+
+/* A sent message's menu row naming a person the account shares no keys with because it shares only with people it verified (DESIGN C48). */
+/* @args person:user */
+"actionsMenuUnreadableUnverifiedPerson" = "%1$@ can't read this: you share only with people you've verified";
+
+/* What the user can do about a person they have not verified, under the menu row that names them. */
+"actionsMenuUnreadableUnverifiedPersonFix" = "Verify them to share your next messages with them.";
+
+/* A sent message's menu row naming a person with one device the message's key has not reached yet, for want of an encrypted channel (DESIGN C48). */
+/* @args person:user */
+"actionsMenuUnreadableUnreachableOne" = "%1$@ can't read this on one of their devices yet";
+
+/* A sent message's menu row naming a person with several devices the message's key has not reached yet (DESIGN C48). */
+/* @args person:user, count:int */
+"actionsMenuUnreadableUnreachableMany" = "%1$@ can't read this on %2$d of their devices yet";
+
+/* What happens next for devices the key has not reached yet, under the menu row that names them. */
+"actionsMenuUnreadableUnreachableFix" = "Fabric sends the key as soon as it can reach them.";
+
+/* The menu row after the people a sent message's menu names, when one other person cannot read it on some device (DESIGN C48). */
+"actionsMenuUnreadableMoreOne" = "1 more person can't read this on some of their devices";
+
+/* The menu row after the people a sent message's menu names, counting the others who cannot read it on some device (DESIGN C48). */
+/* @args count:int */
+"actionsMenuUnreadableMore" = "%1$d more people can't read this on some of their devices";
+
 /* The fix menu's first line for a message refused because the account reached a limit (DESIGN 3.12.2). */
 /* @args server:text */
 "timelineReasonUserLimit" = "You've reached a limit on your account at %1$@.";

@@ -2502,6 +2502,63 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// What Send Anyway's question says accepting a verified person's changed identity means (DESIGN 3.12.2).
     case timelineSendAnywayVerifiedDetail
 
+    /// The composer's trust row while one person's identity changed: the trust policy holds what the user sends here until they verify the person again or choose Send Anyway (DESIGN 3.11.8, 3.14.6).
+    case composerTrustIdentityChangedOne
+
+    /// The composer's trust row while two people's identities changed (DESIGN 3.11.8, 3.14.6).
+    case composerTrustIdentityChangedTwo
+
+    /// The composer's trust row while three or more people's identities changed (DESIGN 3.11.8, 3.14.6).
+    case composerTrustIdentityChangedMany
+
+    /// The composer's trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72).
+    case composerTrustUnsignedOne
+
+    /// The composer's trust row while one person has several devices they have not verified.
+    case composerTrustUnsignedOneMany
+
+    /// The composer's trust row while two people have devices they have not verified.
+    case composerTrustUnsignedTwo
+
+    /// The composer's trust row while three or more people have devices they have not verified.
+    case composerTrustUnsignedMany
+
+    /// A sent message's menu row naming a person with one device the message's key was withheld from because they have not verified it (DESIGN C48).
+    case actionsMenuUnreadableUnsignedOne
+
+    /// A sent message's menu row naming a person with several devices the message's key was withheld from because they have not verified them (DESIGN C48).
+    case actionsMenuUnreadableUnsignedMany
+
+    /// What the user can do about a person's unverified devices, under the menu row that names them.
+    case actionsMenuUnreadableUnsignedFix
+
+    /// A sent message's menu row naming a person whose app has no cross-signing identity, whom the account's sharing setting gives no keys (DESIGN C48).
+    case actionsMenuUnreadableNoVerification
+
+    /// What the user can do about a person whose app does not use verification, under the menu row that names them.
+    case actionsMenuUnreadableNoVerificationFix
+
+    /// A sent message's menu row naming a person the account shares no keys with because it shares only with people it verified (DESIGN C48).
+    case actionsMenuUnreadableUnverifiedPerson
+
+    /// What the user can do about a person they have not verified, under the menu row that names them.
+    case actionsMenuUnreadableUnverifiedPersonFix
+
+    /// A sent message's menu row naming a person with one device the message's key has not reached yet, for want of an encrypted channel (DESIGN C48).
+    case actionsMenuUnreadableUnreachableOne
+
+    /// A sent message's menu row naming a person with several devices the message's key has not reached yet (DESIGN C48).
+    case actionsMenuUnreadableUnreachableMany
+
+    /// What happens next for devices the key has not reached yet, under the menu row that names them.
+    case actionsMenuUnreadableUnreachableFix
+
+    /// The menu row after the people a sent message's menu names, when one other person cannot read it on some device (DESIGN C48).
+    case actionsMenuUnreadableMoreOne
+
+    /// The menu row after the people a sent message's menu names, counting the others who cannot read it on some device (DESIGN C48).
+    case actionsMenuUnreadableMore
+
     /// The fix menu's first line for a message refused because the account reached a limit (DESIGN 3.12.2).
     case timelineReasonUserLimit
 
@@ -7975,6 +8032,106 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineSendAnywayVerifiedDetail:
             L10nTemplate(segments: [
                 .literal("Someone else may be able to read what you send to the new identity. Send Anyway accepts it and removes your verification. To be sure, cancel and verify them again."),
+            ])
+        case .composerTrustIdentityChangedOne:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s identity changed. Messages you send here wait until you verify them again or choose Send Anyway."),
+            ])
+        case .composerTrustIdentityChangedTwo:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" and "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" changed identity. Messages you send here wait until you verify them again or choose Send Anyway."),
+            ])
+        case .composerTrustIdentityChangedMany:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" people here changed identity. Messages you send here wait until you verify them again or choose Send Anyway."),
+            ])
+        case .composerTrustUnsignedOne:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" has a device they haven't verified, so it can't read what you send here. Ask them to verify it."),
+            ])
+        case .composerTrustUnsignedOneMany:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" has "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(" devices they haven't verified, so those devices can't read what you send here. Ask them to verify the devices."),
+            ])
+        case .composerTrustUnsignedTwo:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" and "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" have devices they haven't verified, so those devices can't read what you send here. Ask them to verify the devices."),
+            ])
+        case .composerTrustUnsignedMany:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" people here have devices they haven't verified, so those devices can't read what you send here. Ask them to verify the devices."),
+            ])
+        case .actionsMenuUnreadableUnsignedOne:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" can't read this on a device they haven't verified"),
+            ])
+        case .actionsMenuUnreadableUnsignedMany:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" can't read this on "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(" devices they haven't verified"),
+            ])
+        case .actionsMenuUnreadableUnsignedFix:
+            L10nTemplate(segments: [
+                .literal("Ask them to verify their devices. Your next messages will reach them."),
+            ])
+        case .actionsMenuUnreadableNoVerification:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" can't read this: their app doesn't use verification"),
+            ])
+        case .actionsMenuUnreadableNoVerificationFix:
+            L10nTemplate(segments: [
+                .literal("To share with them, choose Also people who don't verify in this conversation's details."),
+            ])
+        case .actionsMenuUnreadableUnverifiedPerson:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" can't read this: you share only with people you've verified"),
+            ])
+        case .actionsMenuUnreadableUnverifiedPersonFix:
+            L10nTemplate(segments: [
+                .literal("Verify them to share your next messages with them."),
+            ])
+        case .actionsMenuUnreadableUnreachableOne:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" can't read this on one of their devices yet"),
+            ])
+        case .actionsMenuUnreadableUnreachableMany:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" can't read this on "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(" of their devices yet"),
+            ])
+        case .actionsMenuUnreadableUnreachableFix:
+            L10nTemplate(segments: [
+                .literal("Fabric sends the key as soon as it can reach them."),
+            ])
+        case .actionsMenuUnreadableMoreOne:
+            L10nTemplate(segments: [
+                .literal("1 more person can't read this on some of their devices"),
+            ])
+        case .actionsMenuUnreadableMore:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" more people can't read this on some of their devices"),
             ])
         case .timelineReasonUserLimit:
             L10nTemplate(segments: [
@@ -18042,6 +18199,177 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineSendAnywayVerifiedDetail(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineSendAnywayVerifiedDetail, arguments: [])
+    }
+
+    /// The composer's trust row while one person's identity changed: the trust policy holds what the user sends here until they verify the person again or choose Send Anyway (DESIGN 3.11.8, 3.14.6).
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustIdentityChangedOne(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustIdentityChangedOne, arguments: [.user(person)])
+    }
+
+    /// The composer's trust row while two people's identities changed (DESIGN 3.11.8, 3.14.6).
+    ///
+    /// - Parameters:
+    ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - second: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustIdentityChangedTwo(first: UserText, second: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustIdentityChangedTwo, arguments: [.user(first), .user(second)])
+    }
+
+    /// The composer's trust row while three or more people's identities changed (DESIGN 3.11.8, 3.14.6).
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustIdentityChangedMany(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustIdentityChangedMany, arguments: [.integer(count)])
+    }
+
+    /// The composer's trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72).
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustUnsignedOne(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustUnsignedOne, arguments: [.user(person)])
+    }
+
+    /// The composer's trust row while one person has several devices they have not verified.
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - count: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustUnsignedOneMany(person: UserText, count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustUnsignedOneMany, arguments: [.user(person), .integer(count)])
+    }
+
+    /// The composer's trust row while two people have devices they have not verified.
+    ///
+    /// - Parameters:
+    ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - second: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustUnsignedTwo(first: UserText, second: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustUnsignedTwo, arguments: [.user(first), .user(second)])
+    }
+
+    /// The composer's trust row while three or more people have devices they have not verified.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustUnsignedMany(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustUnsignedMany, arguments: [.integer(count)])
+    }
+
+    /// A sent message's menu row naming a person with one device the message's key was withheld from because they have not verified it (DESIGN C48).
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuUnreadableUnsignedOne(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuUnreadableUnsignedOne, arguments: [.user(person)])
+    }
+
+    /// A sent message's menu row naming a person with several devices the message's key was withheld from because they have not verified them (DESIGN C48).
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - count: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuUnreadableUnsignedMany(person: UserText, count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuUnreadableUnsignedMany, arguments: [.user(person), .integer(count)])
+    }
+
+    /// What the user can do about a person's unverified devices, under the menu row that names them.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuUnreadableUnsignedFix(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuUnreadableUnsignedFix, arguments: [])
+    }
+
+    /// A sent message's menu row naming a person whose app has no cross-signing identity, whom the account's sharing setting gives no keys (DESIGN C48).
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuUnreadableNoVerification(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuUnreadableNoVerification, arguments: [.user(person)])
+    }
+
+    /// What the user can do about a person whose app does not use verification, under the menu row that names them.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuUnreadableNoVerificationFix(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuUnreadableNoVerificationFix, arguments: [])
+    }
+
+    /// A sent message's menu row naming a person the account shares no keys with because it shares only with people it verified (DESIGN C48).
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuUnreadableUnverifiedPerson(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuUnreadableUnverifiedPerson, arguments: [.user(person)])
+    }
+
+    /// What the user can do about a person they have not verified, under the menu row that names them.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuUnreadableUnverifiedPersonFix(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuUnreadableUnverifiedPersonFix, arguments: [])
+    }
+
+    /// A sent message's menu row naming a person with one device the message's key has not reached yet, for want of an encrypted channel (DESIGN C48).
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuUnreadableUnreachableOne(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuUnreadableUnreachableOne, arguments: [.user(person)])
+    }
+
+    /// A sent message's menu row naming a person with several devices the message's key has not reached yet (DESIGN C48).
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - count: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuUnreadableUnreachableMany(person: UserText, count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuUnreadableUnreachableMany, arguments: [.user(person), .integer(count)])
+    }
+
+    /// What happens next for devices the key has not reached yet, under the menu row that names them.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuUnreadableUnreachableFix(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuUnreadableUnreachableFix, arguments: [])
+    }
+
+    /// The menu row after the people a sent message's menu names, when one other person cannot read it on some device (DESIGN C48).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuUnreadableMoreOne(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuUnreadableMoreOne, arguments: [])
+    }
+
+    /// The menu row after the people a sent message's menu names, counting the others who cannot read it on some device (DESIGN C48).
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionsMenuUnreadableMore(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionsMenuUnreadableMore, arguments: [.integer(count)])
     }
 
     /// The fix menu's first line for a message refused because the account reached a limit (DESIGN 3.12.2).
