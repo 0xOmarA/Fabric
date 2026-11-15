@@ -142,6 +142,30 @@ class TokenExpiryTests(unittest.TestCase):
         self.assertIsNone(other)
         self.assertIsNone(anonymous)
 
+    def test_issued_access_tokens_expire_their_lifetime_after_the_answer_that_issued_them(self):
+        # Arrange
+        expiries = TokenExpiries()
+        whoami = "/_matrix/client/v3/account/whoami"
+        expiries.issued(200, json.dumps({"access_token": "before"}).encode(), 0)
+        expiries.expire_issued(60_000, True)
+
+        # Act
+        expiries.issued(200, json.dumps({"access_token": "first", "refresh_token": "r"}).encode(), 1_000)
+        expiries.issued(401, json.dumps({"access_token": "refused"}).encode(), 1_000)
+        expiries.issued(200, b"not json", 1_000)
+        alive = expiries.rejection("GET", whoami, "first", b"", 60_999)
+        expired = expiries.rejection("GET", whoami, "first", b"", 61_000)
+        earlier = expiries.rejection("GET", whoami, "before", b"", 99_000)
+        refused = expiries.rejection("GET", whoami, "refused", b"", 99_000)
+
+        # Assert
+        self.assertIsNone(alive)
+        self.assertEqual((expired["errcode"], expired["soft_logout"]), ("M_UNKNOWN_TOKEN", True))
+        self.assertIsNone(earlier)
+        self.assertIsNone(refused)
+        with self.assertRaises(RuleError):
+            expiries.expire_issued(0, True)
+
     def test_refresh_passes_with_an_expired_access_token_and_fails_with_an_expired_refresh_token(self):
         # Arrange
         expiries = TokenExpiries()

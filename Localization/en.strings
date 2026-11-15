@@ -2416,6 +2416,12 @@
 /* The window's foot banner while the account has no recovery: losing every device would lose its encrypted messages. */
 "bannerRecoveryNotSetUp" = "Recovery isn't set up, so you could lose your encrypted messages if you lose your devices.";
 
+/* The window's banner when the session ended because the server refused to renew it (its refresh token was refused): the person signs in again on the same device. */
+"bannerSessionRenewalStopped" = "The server stopped renewing this session. Sign in again; your messages and keys stay on this Mac.";
+
+/* The window's banner when a guest's upgrade to a full account was interrupted and the guest's session ended with it: the person signs in to finish creating the account. */
+"bannerSessionUpgradeInterrupted" = "Creating your account was interrupted. Sign in to finish it; your messages and keys stay on this Mac.";
+
 /* The link of the foot banner of an account without recovery, which opens the Set Up Recovery sheet. */
 "bannerSetUpRecovery" = "Set Up Recovery…";
 
