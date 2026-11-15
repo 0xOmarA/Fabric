@@ -5375,9 +5375,13 @@ of the message's More actions menu [C65].
   an image-pack key by the pack image's `body`, or else its shortcode
   without colons ("Party Parrot"); any other text key by the text in quotes
   (""+1""). The tooltip, VoiceOver and the reactions popover use the same
-  names.
-- VoiceOver: the reactions are part of the message's label ("Alice reacted
-  with Red Heart; 3 people reacted with Thumbs Up"), not separate stops. The
+  names. The short names are CLDR's, from Unicode's `emoji-test.txt`
+  (`scripts/gen-emoji-names.rb`), matched without variation selectors.
+- VoiceOver: the reactions are part of the message's label, each the
+  tooltip's first line, joined by semicolons ("Alice reacted with Red Heart;
+  Ava Chen, Ben Ortiz, and 2 others reacted with Thumbs Up"; "3 people
+  reacted with Thumbs Up" only where the row was read without its reactors),
+  not separate stops. The
   message gains one custom action per reaction the user may take back
   ("Remove Red Heart Reaction"), one per key of others the user may add
   ("React with Party Popper"), and "Add Reaction…", under the gating above.

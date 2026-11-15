@@ -344,7 +344,7 @@ nonisolated struct EventClassifier {
         var header = EventHeader(
             event: event.id, sender: event.sender, senderLabel: label, authorship: event.sender == account ? .own : .others,
             timestamp: event.timestamp, time: formatter.time(of: event.timestamp), edit: edit,
-            reactions: event.reactions.map(Self.reaction), thread: thread, authenticity: Self.authenticity(of: event),
+            reactions: event.reactions.map { Self.reaction($0, reactors: event.reactors[$0.groupKey]) }, thread: thread, authenticity: Self.authenticity(of: event),
             pendingRedaction: event.pendingRedaction, rooting: event.rooting)
         header.senderAvatar = event.senderAvatar
         header.pinned = event.pinned
@@ -380,15 +380,15 @@ nonisolated struct EventClassifier {
         }
     }
 
-    /// One reaction group as shown.
-    private static func reaction(_ group: ReactionGroup) -> ReactionItem {
+    /// One reaction group as shown, with its first reactors other than the account when the row read them.
+    private static func reaction(_ group: ReactionGroup, reactors: [SenderLabel]?) -> ReactionItem {
         let own: OwnReactionMark =
             switch group.own {
             case .none: .none
             case .confirmed(let annotation): .reacted(annotation)
             case .outgoing(let transaction): .sending(transaction)
             }
-        return ReactionItem(key: group.key, count: group.count, own: own)
+        return ReactionItem(key: group.key, count: group.count, own: own, reactors: reactors.map(ReactorNames.named) ?? .notRead)
     }
 
     /// The replacement content of a confirmed edit, when it carries a valid `m.new_content`. It replaces the

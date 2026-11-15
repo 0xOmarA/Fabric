@@ -88,9 +88,11 @@ package struct TimelineRowDescription {
         case .edited, .editNotDecrypted: parts.append(L10n.a11yEdited())
         case .unedited: break
         }
-        if !header.reactions.isEmpty {
-            let reactions = header.reactions.map { L10n.a11yReaction(key: $0.key, count: Int(clamping: $0.count)) }
-            parts.append(L10n.a11yReactions(list: reactions.formatted(.list(type: .and).locale(context.locale))))
+        // Who reacted with each reaction, as the pills' tooltips say it (C49): "Alice reacted with Red Heart; 3 people
+        // reacted with Thumbs Up".
+        let reactions = header.reactions.map { ReactionWords.whoReacted($0, locale: context.locale) }
+        if let first = reactions.first {
+            parts.append(reactions.dropFirst().reduce(first) { L10n.a11yReactionsJoined(first: $0, rest: $1) })
         }
         if case .root(let replies, _) = header.thread {
             let count = Int(clamping: replies.shownCount)

@@ -17,7 +17,7 @@ struct L10nPluralFormsTests {
     /// forms in `Localization/en.stringsdict` or is listed here.
     private static let readTheSameForEveryCount: Set<L10nKey> = [
         .a11yMentionCountAtLeast,  // "2+ mentions": at least, never singular
-        .a11yReaction,  // "👍 2": the reaction and its count
+        .a11yReaction,  // "Party Popper, 2": the reaction and its count
         .actionsMenuSeenBy,  // "Seen by 2"
         .actionsMenuSeenByMore,  // "and 2 more"
         .actionsRepliesAtLeast,  // "2+ replies": at least, never singular
