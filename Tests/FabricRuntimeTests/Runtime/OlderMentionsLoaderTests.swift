@@ -14,8 +14,9 @@ import Testing
 
 /// The Mentions list's older pages from the server (`AccountRuntime.olderMentionsLoader`, which the app keeps through
 /// `LeaseOlderMentions`): a `GET /notifications?only=highlight` page stores each reported event unplaced and gives a
-/// mention of a listed room a highlight record, in its thread when it is a thread reply; a mention of a room outside the
-/// list gets none, a page reported again adds nothing, an empty page ends the list whatever its token, and a server
+/// mention of a listed room a highlight record, in its thread when it is a thread reply, its room the notification's
+/// (servers send the event without its own); a mention of a room outside the list gets none, nor an event whose own
+/// `room_id` names another room, a page reported again adds nothing, an empty page ends the list whatever its token, and a server
 /// without the endpoint says so.
 @Suite(.scratchDirectory)
 struct OlderMentionsLoaderTests {
@@ -26,8 +27,9 @@ struct OlderMentionsLoaderTests {
     /// A room the account is not in.
     static let elsewhere = try! RoomId("!elsewhere:fabric.test")
 
-    /// The first page holds Bob's mention, his mention in a thread and a mention of a room the account is not in: the
-    /// two of the archive are recorded newest first, the thread reply in its thread, and the request asked for
+    /// The first page holds Bob's mention, his mention in a thread, a mention of a room the account is not in and one
+    /// whose event names that room while its notification names the archive: the two of the archive are recorded newest
+    /// first, the thread reply in its thread, and the request asked for
     /// highlights, 50 at a time, from the newest; the page again adds nothing; an empty page with a token ends the list.
     @Test func aPageOfServerMentionsIsRecordedOnceForListedRooms() async throws {
         // Arrange
@@ -37,6 +39,7 @@ struct OlderMentionsLoaderTests {
             "notifications": .array([
                 Self.notification("$in-thread", in: Self.archive, at: 1_700_000_300_000, thread: "$root"),
                 Self.notification("$stranger", in: Self.elsewhere, at: 1_700_000_250_000),
+                Self.notification("$mislabelled", in: Self.archive, at: 1_700_000_220_000, eventRoom: Self.elsewhere),
                 Self.notification("$plain-mention", in: Self.archive, at: 1_700_000_200_000),
             ]),
         ]
@@ -52,12 +55,13 @@ struct OlderMentionsLoaderTests {
         await unit.end()
 
         // Assert
-        #expect(page == OlderMentionsPage(reported: 3, added: 2, next: .more("page-2")))
-        #expect(again == OlderMentionsPage(reported: 3, added: 0, next: .more("page-2")))
-        #expect(last == OlderMentionsPage(reported: 0, added: 0, next: .end))
+        #expect(Self.counts(page) == OlderMentionsPage(reported: 4, added: 2, next: .more("page-2")))
+        #expect(Self.counts(again) == OlderMentionsPage(reported: 4, added: 0, next: .more("page-2")))
+        #expect(Self.counts(last) == OlderMentionsPage(reported: 0, added: 0, next: .end))
+        #expect(page.version != nil && again.version.map { version in page.version.map { version > $0 } ?? false } == true)
         #expect(recorded == ["$in-thread in $root", "$plain-mention in main"])
-        #expect(queries.first == ["limit=50", "only=highlight"])
-        #expect(queries.last == ["from=page-2", "limit=50", "only=highlight"])
+        #expect(queries.first == ["limit=20", "only=highlight"])
+        #expect(queries.last == ["from=page-2", "limit=20", "only=highlight"])
     }
 
     /// A server without `/notifications` answers 404 `M_UNRECOGNIZED`: the page fails as `unsupported`, not as a network
@@ -81,17 +85,26 @@ struct OlderMentionsLoaderTests {
         #expect(failure == .unsupported)
     }
 
-    /// One notification of `room`: Bob's text mentioning the account at `at`, a reply in `thread` when given.
-    static func notification(_ id: String, in room: RoomId, at: Int64, thread: String? = nil) -> JSONValue {
+    /// `page` without its commit's version.
+    static func counts(_ page: OlderMentionsPage) -> OlderMentionsPage {
+        OlderMentionsPage(reported: page.reported, added: page.added, next: page.next)
+    }
+
+    /// One notification of `room`: Bob's text mentioning the account at `at`, a reply in `thread` when given. Its event
+    /// carries no `room_id`, as Synapse and tuwunel send it, unless `eventRoom` gives one.
+    static func notification(_ id: String, in room: RoomId, at: Int64, thread: String? = nil, eventRoom: RoomId? = nil) -> JSONValue {
         var content: JSONValue = ["msgtype": "m.text", "body": "@alice look", "m.mentions": ["user_ids": [.string(LoaderUnit.alice.rawValue)]]]
         if let thread, case .object(var members) = content {
             members = JSONObject(members: members.members + [JSONObject.Member(key: "m.relates_to", value: ["rel_type": "m.thread", "event_id": .string(thread)])])
             content = .object(members)
         }
-        let event: JSONValue = [
-            "event_id": .string(id), "room_id": room.jsonValue(), "sender": .string(bob.rawValue), "type": "m.room.message",
-            "origin_server_ts": .number(JSONNumber(at)), "content": content,
+        var event: JSONValue = [
+            "event_id": .string(id), "sender": .string(bob.rawValue), "type": "m.room.message", "origin_server_ts": .number(JSONNumber(at)),
+            "content": content,
         ]
+        if let eventRoom, case .object(let members) = event {
+            event = .object(JSONObject(members: members.members + [JSONObject.Member(key: "room_id", value: eventRoom.jsonValue())]))
+        }
         return [
             "actions": ["notify", ["set_tweak": "highlight"]], "event": event, "read": false, "room_id": room.jsonValue(),
             "ts": .number(JSONNumber(at)),

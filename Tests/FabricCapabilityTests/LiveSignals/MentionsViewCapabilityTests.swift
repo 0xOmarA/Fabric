@@ -1,6 +1,7 @@
 import AppKit
 import FabricAppRole
 import FabricCore
+import FabricJSON
 import FabricPresentation
 import FabricTestHarness
 import FabricTestScratchTesting
@@ -61,39 +62,162 @@ struct MentionsViewCapabilityTests {
         }
     }
 
-    /// Bob mentioned Alice before she signed in on this Mac and then wrote 25 more messages, so neither the first sync's
-    /// 20-event window nor this device's notification ledger ever saw the mention: the Mentions list loads it from the
-    /// server's notifications list when its end comes into view, and its end line then says the server holds nothing
-    /// older.
-    @Test(arguments: HomeserverKind.allCases) func aMentionFromBeforeSignInLoadsFromTheServerAtTheListsEnd(on server: HomeserverKind) async throws {
+    /// Mentions from before Alice signed in on this Mac, which neither the first sync's 20-event windows nor this Mac's
+    /// notification records hold: 21 of Bob's mentions in the Archive, then one in the thread of his first, then 21 plain
+    /// messages; then, in an encrypted Secret where Alice's own push rule highlights everything, a message Bob encrypted
+    /// before this Mac existed. Opening the Mentions tab asks the server's notifications list for its newest 20, which
+    /// land newest first; scrolling to the end loads the other three below them, and the next end the server's last,
+    /// empty page, after which the end line says there is nothing older. Listing them sends no receipt, read marker or
+    /// typing notice and leaves the server's highlight counts as they were. The thread reply's row opens its thread at the
+    /// root; the Secret's row, which this Mac cannot decrypt, says what its row in the conversation says.
+    @Test(arguments: HomeserverKind.allCases) func olderMentionsLoadFromTheServerAPageAtATimeAtTheListsEnd(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let archive = try await bob.createRoom(named: "Archive", members: [alice])
             let alicesName = try await scenario.server.displayName(of: alice.userID, as: alice)
-            let old = try await bob.sendMention(of: alice.userID, named: alicesName, saying: "did the old plan land?", to: archive)
-            for number in 1...25 {
+            var mentions: [EventId] = []
+            for number in 1...21 {
+                mentions.append(try await bob.sendMention(of: alice.userID, named: alicesName, saying: "point \(number)?", to: archive))
+            }
+            let threaded = try await bob.sendMention(of: alice.userID, named: alicesName, saying: "and in the thread?", inThreadOf: mentions[0], to: archive)
+            for number in 1...21 {
                 _ = try await bob.sendText("later message \(number)", to: archive)
             }
+            let secret = try await bob.createRoom(named: "Secret", encryption: .encrypted, members: [alice])
+            try await Self.highlightEverything(in: secret, for: alice, on: scenario)
+            let sealed = try await bob.sendText("before this Mac existed", to: secret)
+            let expected = [sealed, threaded] + mentions.reversed()
             let app = try await scenario.launchApp()
-            _ = try await app.signIn(alice)
+            let session = try await app.signIn(alice)
             let window = try app.window
-            try await app.settle("the Mentions tab counting the archive") { window.shell.rail.mentionsTile?.markCount == 1 }
+            try await app.settle("both conversations listed") {
+                let listed = Set(session.listModel.content.items.map(\.id))
+                return listed.contains(archive) && listed.contains(secret)
+            }
+            let highlightsBefore = try await scenario.server.served(archive, as: alice).highlights
+            let mark = try await app.listener.logMark()
 
             // Act
             let tile = try #require(window.shell.rail.mentionsTile)
             let reachedTab = try await Self.click(tile, in: app)
-            try await app.settle("the server's mention listed and the list ended") {
-                window.mentionsList?.displayed.map(\.id) == [old] && window.mentionsList?.older == OlderMentions.none
+            try await app.settle("the server's newest page listed") { window.mentionsList?.displayed.count == 20 }
+            let list = try #require(window.mentionsList)
+            let firstPage = list.displayed.map(\.id)
+            let olderAfterFirst = list.older
+            let asksAfterFirst = try await Self.notificationRequests(app, since: mark)
+            try await Self.scrollToEnd(list, in: app)
+            try await app.settle("the second page listed below the first") { list.displayed.count == expected.count }
+            try await Self.scrollToEnd(list, in: app)
+            try await app.settle("the list's end said") { list.older == OlderMentions.none }
+            let shown = list.displayed.map(\.id)
+            let line = list.endLine
+            let log = try await app.listener.log(since: mark)
+            let highlightsAfter = try await scenario.server.served(archive, as: alice).highlights
+            let sealedRow = try #require(list.displayed.first { $0.id == sealed })
+            let sealedWords = list.words(of: sealedRow)
+            let threadRow = try #require(list.displayed.firstIndex { $0.id == threaded })
+            let reachedThreadRow = try await Self.click(row: threadRow, of: list, in: app)
+            try await app.settle("the thread open at its root") {
+                (try? app.window.threadCard.content?.root) == mentions[0] && (try? app.shownThreadItem(threaded)) != nil
             }
-            let line = window.mentionsList?.endLine
+            let sealedIndex = try #require(list.displayed.firstIndex { $0.id == sealed })
+            let reachedSealedRow = try await Self.click(row: sealedIndex, of: list, in: app)
+            try await app.settle("the Secret open at the sealed message") { (try? app.shownItem(sealed)) != nil }
+            let inTimeline = try #require(try app.shownItem(sealed))
+
+            // Assert
+            let sent = log.filter { entry in ["PUT", "POST"].contains(entry.method) && ["/receipt/", "/read_markers", "/typing/"].contains { entry.path.contains($0) } }
+            #expect(reachedTab)
+            #expect(firstPage == Array(expected.prefix(20)))
+            #expect(olderAfterFirst != OlderMentions.none && olderAfterFirst != .unsupported)
+            #expect(asksAfterFirst == 1)
+            #expect(shown == expected)
+            #expect(line == "No older mentions.")
+            #expect(sent.isEmpty, "sent while listing: \(sent.map(\.path))")
+            #expect(highlightsAfter == highlightsBefore)
+            #expect(reachedThreadRow && reachedSealedRow)
+            guard case .shown(.undecryptable(_, let reason)) = sealedRow.event, case .undecryptable(_, let shownReason) = inTimeline.content else {
+                Issue.record("the sealed message reads \(sealedRow.event) in the list and \(inTimeline.content) in the conversation")
+                return
+            }
+            #expect(reason == shownReason)
+            #expect(sealedWords.body == UndecryptableText.sentence(of: shownReason, remedies: window.timeline.undecryptableRemedies))
+        }
+    }
+
+    /// A server without the notifications list (the listener answers it 404 `M_UNRECOGNIZED`): the Mentions list asks it
+    /// once and ends where it ends without it, "No Mentions" and no end line, no error.
+    @Test(arguments: HomeserverKind.allCases) func aServerWithoutTheNotificationsListEndsTheListAsBefore(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let archive = try await bob.createRoom(named: "Archive", members: [alice])
+            let alicesName = try await scenario.server.displayName(of: alice.userID, as: alice)
+            _ = try await bob.sendMention(of: alice.userID, named: alicesName, saying: "did the old plan land?", to: archive)
+            for number in 1...21 {
+                _ = try await bob.sendText("later message \(number)", to: archive)
+            }
+            let app = try await scenario.launchApp()
+            _ = try await app.listener.addRule(
+                ProxyMatch(method: .get, path: "/notifications$"),
+                .replace(ReplacementResponse(status: 404, body: .json(["errcode": "M_UNRECOGNIZED", "error": "Unrecognized request"])), forward: .never))
+            let session = try await app.signIn(alice)
+            let window = try app.window
+            try await app.settle("the archive listed") { session.listModel.content.items.contains { $0.id == archive } }
+            let mark = try await app.listener.logMark()
+
+            // Act
+            let reachedTab = try await Self.click(try #require(window.shell.rail.mentionsTile), in: app)
+            try await app.settle("the list ended") { window.mentionsList?.older == .unsupported }
+            let list = try #require(window.mentionsList)
+            list.view.layoutSubtreeIfNeeded()
+            try await app.settle("the list at rest") { true }
+            let asks = try await Self.notificationRequests(app, since: mark)
 
             // Assert
             #expect(reachedTab)
-            #expect(window.mentionsList?.displayed.map(\.id) == [old])
-            #expect(line == "No older mentions.")
+            #expect(asks == 1)
+            #expect(list.showsEmptyState)
+            #expect(list.endLine == nil)
+            #expect(list.table.numberOfRows == 0)
         }
+    }
+
+    /// Alice's own override rule that highlights every event of `room`, written at the server as another client of hers
+    /// writes it, so the server lists an encrypted message there among her highlights.
+    static func highlightEverything(in room: RoomId, for alice: TestAccount, on scenario: CapabilityScenario) async throws {
+        let path = "/_matrix/client/v3/pushrules/global/override/fabric.test.everything"
+        let rule: JSONValue = [
+            "conditions": [["kind": "event_match", "key": "room_id", "pattern": .string(room.rawValue)]],
+            "actions": ["notify", ["set_tweak": "highlight"]],
+        ]
+        _ = try await scenario.server.tenant.request(RawAdminRequest(method: .put, path: path, body: rule), as: alice)
+            .requiring(status: 200..<300, path: path)
+    }
+
+    /// The `/notifications` requests the app made since `mark`.
+    static func notificationRequests(_ app: CapabilityApp, since mark: Int) async throws -> Int {
+        try await app.listener.log(since: mark).filter { $0.path.hasSuffix("/notifications") }.count
+    }
+
+    /// Scrolls row `row` of the Mentions list into view, then clicks it where a mouse lands (`click(_:in:)`).
+    static func click(row: Int, of list: MentionsListViewController, in app: CapabilityApp) async throws -> Bool {
+        list.table.scrollRowToVisible(row)
+        list.view.layoutSubtreeIfNeeded()
+        return try await click(try #require(list.table.view(atColumn: 0, row: row, makeIfNecessary: true)), in: app)
+    }
+
+    /// Scrolls the Mentions list to its end as the person does: the end line comes into view and the table builds its
+    /// cell, which asks for the next page.
+    static func scrollToEnd(_ list: MentionsListViewController, in app: CapabilityApp) async throws {
+        let last = list.table.numberOfRows - 1
+        list.table.scrollRowToVisible(last)
+        list.view.layoutSubtreeIfNeeded()
+        _ = list.table.view(atColumn: 0, row: last, makeIfNecessary: true)
+        try await app.settle("the list scrolled to its end") { true }
     }
 
     /// Clicks `view` of the app's window where a mouse at its centre lands (`RailClickCompositionTests.click`'s way): the

@@ -13,7 +13,7 @@ import Testing
 /// The Mentions list's end line over the window's own store (DESIGN.md 3.5.6): a list with no mentions recorded on this
 /// Mac never shows "No Mentions" while the server may still hold older ones; it says they are loading until the server
 /// answers, and "No Mentions" comes only once the server has nothing older. A failed request says so and waits for Try
-/// Again, which asks again.
+/// Again, which asks again. A server without the list leaves the list as it was before it could load older mentions.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct MentionsEndLineTests {
@@ -62,6 +62,31 @@ struct MentionsEndLineTests {
         // Assert
         #expect(failed.asked == 1 && failed.line == "Older mentions couldn't be loaded from the server." && !failed.empty)
         #expect(retried == 2)
+    }
+
+    /// A server without the notifications list: the list ends where it ended before it could load older mentions,
+    /// "No Mentions" with no end line, and nothing more is asked or said.
+    @Test func aServerWithoutTheListEndsTheListAsBefore() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        let server = HeldOlderMentions()
+        let (list, host) = Self.host(over: open, asking: server)
+        await open.scene.settle { server.asked == 1 }
+
+        // Act
+        server.answer(.failed(.unsupported))
+        await open.scene.settle { list.older == .unsupported }
+        list.view.layoutSubtreeIfNeeded()
+        await open.scene.settle { true }
+        let ended = (empty: list.showsEmptyState, rows: list.table.numberOfRows, line: list.endLine, cell: list.endCell, asked: server.asked)
+        host.close()
+        await open.close()
+
+        // Assert
+        #expect(ended.empty)
+        #expect(ended.rows == 0)
+        #expect(ended.line == nil && ended.cell == nil)
+        #expect(ended.asked == 1)
     }
 
     /// A Mentions list of the window's account asking `server`, in a window of its own that is never ordered on screen.

@@ -49,6 +49,15 @@ package final class MentionsListViewController: NSViewController, FrameClient {
     package private(set) var displayed: [MentionRow] = []
     /// What the end line says.
     package private(set) var older: OlderMentions = .notAsked
+    /// What the account has that could bring an unreadable message's key: a mention this Mac cannot decrypt says what
+    /// its row in the timeline says (`UndecryptableText`), remedy included; the window sets it as it sets the timeline's.
+    package var undecryptableRemedies = UndecryptableRemedies.unknown {
+        didSet {
+            if undecryptableRemedies != oldValue, isViewLoaded {
+                table.reloadData()
+            }
+        }
+    }
     /// Whether the model's first read has been applied.
     private var loaded = false
     /// Whether the end line asked for the next page since the rows or the end line last changed.
@@ -153,7 +162,7 @@ package final class MentionsListViewController: NSViewController, FrameClient {
         guard items != displayed || older != self.older || (output != nil) != loaded else {
             return
         }
-        let endOnly = items == displayed
+        let endOnly = items == displayed && (Self.endLine(of: older) == nil) == (endLine == nil)
         displayed = items
         self.older = older
         loaded = output != nil
@@ -165,13 +174,19 @@ package final class MentionsListViewController: NSViewController, FrameClient {
         }
     }
 
-    /// What the end line says.
-    package var endLine: String {
+    /// What the end line says; nil while the list has none: the server keeps no list of older mentions, so the list
+    /// ends at its last row, or at "No Mentions", as it did before it could load older ones, and says nothing of it.
+    package var endLine: String? {
+        Self.endLine(of: older)
+    }
+
+    /// The end line's words for `older`.
+    private static func endLine(of older: OlderMentions) -> String? {
         switch older {
         case .notAsked, .more: L10n.mentionsOlderNotLoaded()
         case .loading: L10n.mentionsOlderLoading()
         case .none: L10n.mentionsOlderNone()
-        case .unsupported: L10n.mentionsOlderUnsupported()
+        case .unsupported: nil
         case .failed: L10n.mentionsOlderFailed()
         }
     }
@@ -199,7 +214,10 @@ package final class MentionsListViewController: NSViewController, FrameClient {
 
     /// The end line's cell while the table shows it.
     package var endCell: MentionsEndCell? {
-        table.view(atColumn: 0, row: displayed.count, makeIfNecessary: false) as? MentionsEndCell
+        guard endLine != nil, table.numberOfRows > displayed.count else {
+            return nil
+        }
+        return table.view(atColumn: 0, row: displayed.count, makeIfNecessary: false) as? MentionsEndCell
     }
 
     /// Try Again on the end line.
@@ -216,7 +234,8 @@ package final class MentionsListViewController: NSViewController, FrameClient {
             return MentionRowWords(context: context, sender: "", body: "", avatar: TimelinePeoplePhotos.content(of: nil, user: row.id.rawValue, in: [:]))
         }
         let body = TimelineText.summary(
-            of: content, context: TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: locale))
+            of: content, context: TimelineRowContext(
+                backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: locale, remedies: undecryptableRemedies))
         return MentionRowWords(
             context: context, sender: TimelineText.senderName(header.senderLabel), body: body,
             avatar: TimelinePeoplePhotos.content(of: header.senderAvatar, user: header.sender.rawValue, in: [:]))
@@ -277,7 +296,7 @@ package struct MentionRowWords: Equatable {
 extension MentionsListViewController: NSTableViewDataSource, NSTableViewDelegate {
     /// The rows shown, then the end line.
     package func numberOfRows(in tableView: NSTableView) -> Int {
-        displayed.count + 1
+        displayed.count + (endLine == nil ? 0 : 1)
     }
 
     /// A message row is 76 pt, the end line 52.
@@ -293,11 +312,11 @@ extension MentionsListViewController: NSTableViewDataSource, NSTableViewDelegate
     /// A row's cell: one element VoiceOver reads and presses; the end line, which asks for the next page.
     package func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard displayed.indices.contains(row) else {
-            guard row == displayed.count else {
+            guard row == displayed.count, let line = endLine else {
                 return nil
             }
             askForMore()
-            let end = MentionsEndCell(line: endLine, retry: older.isFailed)
+            let end = MentionsEndCell(line: line, retry: older.isFailed)
             end.retry.target = self
             end.retry.action = #selector(retryOlder(_:))
             return end

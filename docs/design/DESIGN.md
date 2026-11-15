@@ -9262,10 +9262,24 @@ pane, in Slack's Activity slot.
   filters are kept for when the user returns to Home. [S28]'s check follows
   this: "Mentions chosen with Unread, People and Tags off" becomes "the
   Mentions view, account-wide".
+- Older mentions: the records start when this Mac signed in, so the list
+  ends in a line that says what the server may still hold, in 12 pt
+  `listMeta`, centred in a 52 pt row. When it comes into view the list asks
+  the server's notifications list (`GET /notifications?only=highlight`) for
+  its next 20, newest first; each message is stored, decrypted with the keys
+  this Mac holds, and listed in its place by time, a thread reply opening its
+  thread at the root, one this Mac cannot decrypt reading as its row in the
+  conversation reads. The line says "Loading older mentions…" while a page
+  loads, "Older mentions on the server aren't loaded yet." while more wait,
+  and "No older mentions." once the server has none; a failed page says
+  "Older mentions couldn't be loaded from the server." with Try Again under
+  it. Listing sends nothing another person sees and marks nothing read.
 - Gating fact: none from the server or the room; the records are made on
   this Mac, so every account has the view, guests and servers of every
-  version included.
-- Empty: [C38 Empty, loading and locked states]'s list empty state at the top of the pane: `at`, "No
+  version included. A server without the notifications list (404 or
+  `M_UNRECOGNIZED`) gets no end line: the list ends at its last row, or at
+  the empty state, and shows no error.
+- Empty, once the server has nothing older either: [C38 Empty, loading and locked states]'s list empty state at the top of the pane: `at`, "No
   Mentions" and "Messages that mention you appear here." Loading: no
   placeholder, because the records are on this Mac and the first page is a
   local read within ES-B11's budget; the list area stays empty until it
@@ -18756,7 +18770,8 @@ section, so it sits above the separator, never below it. Items are system menu i
   name), and a disabled entry as dimmed; the arrows and Return work as in any menu. The window then announces
   "Mentions", as the view change of 3.5.10 does.
 - Gating fact: none. The Mentions list comes from Fabric's own notification records, which every account keeps, guest
-  or member, whatever the server advertises; the spec's `GET /notifications` is not used. The "Not Delivered" section
+  or member, whatever the server advertises; the spec's `GET /notifications` only adds older mentions to those records when
+  the Mentions list reaches its end (3.5.6). The "Not Delivered" section
   reads Fabric's own send queue. Neither depends on a server fact; only the temporary states above disable an entry.
 - Checks (W14.14, production composition):
   - `dockMenuOrdersMentionsShowAllThenNewMessage` (kept; with two accounts "Show All Mentions" is a submenu of both

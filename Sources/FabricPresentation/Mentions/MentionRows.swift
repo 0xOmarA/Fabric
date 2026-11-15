@@ -15,7 +15,8 @@ internal import Observation
 /// `loadMore()`, which grows the page while the store holds more rows and otherwise asks the server for its next page of
 /// mentions, page after page until one adds a mention the list lacked or the server has no more. Each page commits its
 /// mentions and the live query shows them; `olderMentions` says what the server may still hold, so the list's end line
-/// never presents a short list as final.
+/// never presents a short list as final. It says so only once the rows show the page's commit: said earlier, the end line,
+/// still on screen above rows that had not come in, asked for the next page at once, two pages for one end reached.
 ///
 /// ```swift
 /// let mentions = MentionsListModel(own: device, rooms: .every, reader: pool, feed: feed, scheduler: scheduler, formatter: formatter, older: surface.mentions)
@@ -40,6 +41,9 @@ package final class MentionsListModel: Observable {
     private var storedRows: MentionRowsContent = .loading
     /// What the server may still hold.
     private var storedOlder: OlderMentions = .notAsked
+    /// What the server may still hold once the rows show the last page's commit: until then the list says it is loading,
+    /// so its end line, still on screen above rows that have not come in yet, never asks for the page after it.
+    private var olderAwaitingRows: (older: OlderMentions, version: StoreVersion)?
 
     /// The mentions of `own`'s account in `rooms`, the server's older ones asked for through `older`.
     package init(
@@ -75,6 +79,11 @@ package final class MentionsListModel: Observable {
         tasks.count + query.runningTasks
     }
 
+    /// Returns once every ask of the server's mentions the model started has returned (tests wait for an ask's end).
+    package func olderFetchesSettled() async {
+        _ = await tasks.settled()
+    }
+
     /// The store version the shown rows were read at (tests wait for the read a commit asked for).
     package var shownVersion: ShownVersion {
         query.shownVersion
@@ -106,31 +115,50 @@ package final class MentionsListModel: Observable {
         let older = self.older
         tasks.spawn { [weak self] in
             let ended = await Self.fetchOlder(from: token, through: older)
-            self?.setOlder(ended)
+            self?.finishOlder(ended)
         }
     }
 
+    /// Says what the server may still hold, once the rows show the commit of the last page that added a mention.
+    private func finishOlder(_ ended: FetchedOlder) {
+        guard let version = ended.shownAt, !Self.shows(query.shownVersion, version) else {
+            setOlder(ended.older)
+            return
+        }
+        olderAwaitingRows = (ended.older, version)
+    }
+
+    /// Whether `shown` was read at `version` or later.
+    private static func shows(_ shown: ShownVersion, _ version: StoreVersion) -> Bool {
+        guard case .read(let read) = shown else {
+            return false
+        }
+        return read >= version
+    }
+
     /// Fetches the server's mentions from `token`, page after page until a page adds a mention, the server has no more,
-    /// `serverPagesPerAsk` pages added nothing, or a request ends without a page; returns what the server may still hold.
-    private static func fetchOlder(from token: String?, through older: any OlderMentionsRequesting) async -> OlderMentions {
+    /// `serverPagesPerAsk` pages added nothing, or a request ends without a page; returns what the server may still hold,
+    /// and the commit the rows must show first when the last page added a mention.
+    private static func fetchOlder(from token: String?, through older: any OlderMentionsRequesting) async -> FetchedOlder {
         var token = token
         for _ in 0..<serverPagesPerAsk {
             switch await older.olderMentions(from: token) {
             case .stored(let page):
+                let shownAt = page.added > 0 ? page.version : nil
                 guard case .more(let next) = page.next else {
-                    return OlderMentions.none
+                    return FetchedOlder(older: OlderMentions.none, shownAt: shownAt)
                 }
                 guard page.added == 0 else {
-                    return .more(next)
+                    return FetchedOlder(older: .more(next), shownAt: shownAt)
                 }
                 token = next
             case .failed(.unsupported):
-                return .unsupported
+                return FetchedOlder(older: .unsupported, shownAt: nil)
             case .failed, .notOwned:
-                return .failed(resumeFrom: token)
+                return FetchedOlder(older: .failed(resumeFrom: token), shownAt: nil)
             }
         }
-        return token.map(OlderMentions.more) ?? .notAsked
+        return FetchedOlder(older: token.map(OlderMentions.more) ?? .notAsked, shownAt: nil)
     }
 
     /// Records what the server may still hold.
@@ -152,7 +180,19 @@ package final class MentionsListModel: Observable {
         registrar.withMutation(of: self, keyPath: \.content) {
             storedRows = next
         }
+        if case .output(_, let version) = application, let awaiting = olderAwaitingRows, version >= awaiting.version {
+            olderAwaitingRows = nil
+            setOlder(awaiting.older)
+        }
     }
+}
+
+/// What one ask of the server's mentions ended with.
+private struct FetchedOlder: Sendable {
+    /// What the server may still hold.
+    let older: OlderMentions
+    /// The commit of the last page that added a mention, which the rows must show before the list says `older`.
+    let shownAt: StoreVersion?
 }
 
 /// The Mentions view's live query: the records, then each one's message and conversation name.

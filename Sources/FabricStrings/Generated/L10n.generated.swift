@@ -1155,9 +1155,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The Mentions list's end line once the server has listed every mention it keeps (DESIGN.md 3.5.6).
     case mentionsOlderNone
 
-    /// The Mentions list's end line when the server cannot list older mentions (DESIGN.md 3.5.6).
-    case mentionsOlderUnsupported
-
     /// The Mentions list's end line after older mentions failed to load from the server (DESIGN.md 3.5.6).
     case mentionsOlderFailed
 
@@ -6028,10 +6025,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .mentionsOlderNone:
             L10nTemplate(segments: [
                 .literal("No older mentions."),
-            ])
-        case .mentionsOlderUnsupported:
-            L10nTemplate(segments: [
-                .literal("This server doesn't list older mentions."),
             ])
         case .mentionsOlderFailed:
             L10nTemplate(segments: [
@@ -14307,14 +14300,6 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func mentionsOlderNone(resolver: L10nResolver = .main) -> String {
         resolver.render(.mentionsOlderNone, arguments: [])
-    }
-
-    /// The Mentions list's end line when the server cannot list older mentions (DESIGN.md 3.5.6).
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func mentionsOlderUnsupported(resolver: L10nResolver = .main) -> String {
-        resolver.render(.mentionsOlderUnsupported, arguments: [])
     }
 
     /// The Mentions list's end line after older mentions failed to load from the server (DESIGN.md 3.5.6).

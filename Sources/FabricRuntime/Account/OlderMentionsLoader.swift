@@ -1,5 +1,6 @@
 package import FabricAPI
 package import FabricCore
+internal import FabricJSON
 internal import FabricNotify
 internal import FabricProtocol
 package import FabricStore
@@ -13,6 +14,8 @@ package import FabricSync
 /// reads (`ServerHighlights`), all in one commit; the list's live query then shows them. A record the ledger made here
 /// stays as it is, and so does an event of a room outside the account's room list, which gets no record.
 ///
+/// Each notification's event is read with the notification's `room_id` as its room: the servers send it without its own.
+///
 /// A server answers with a `next_token` even under its last page (Synapse does), so a page with no notifications ends
 /// the list as much as an absent token does. A server without the endpoint (`404` or `M_UNRECOGNIZED`) is `unsupported`:
 /// the list can say the server keeps no older mentions instead of offering to load them again.
@@ -23,7 +26,7 @@ package import FabricSync
 /// ```
 package struct OlderMentionsLoader: Sendable {
     /// The notifications a page asks for.
-    package static let pageSize: Int64 = 50
+    package static let pageSize: Int64 = 20
 
     /// The coordinator.
     private let sender: any RequestSender
@@ -58,15 +61,15 @@ package struct OlderMentionsLoader: Sendable {
             throw .network(error)
         }
         let reported = received.value.notifications
-        let rooms = Dictionary(grouping: reported, by: \.roomId)
+        let rooms = Dictionary(grouping: reported, by: \.roomId).mapValues { notifications in notifications.map(Self.event(of:)) }
         let settlement = self.settlement
         let context = CommitContext(attention: .none, now: time.continuousNow, receivedAt: received.receivedAt)
-        let added: Int
+        let committed: Committed<Int>
         do {
-            added = try await writer.write(.pagination(trace, .focus), context: context) { txn throws(StoreFailure) -> Int in
+            committed = try await writer.write(.pagination(trace, .focus), context: context) { txn throws(StoreFailure) -> Int in
                 var added = 0
                 for (room, notifications) in rooms.sorted(by: { $0.key.rawValue < $1.key.rawValue }) {
-                    let sorted = ReceivedRoomEvents(notifications.map(\.event), room: room, wireOrder: .newestFirst, arrival: .fetchedById)
+                    let sorted = ReceivedRoomEvents(notifications, room: room, wireOrder: .newestFirst, arrival: .fetchedById)
                     try settlement.storeUnplaced(sorted, members: [], in: &txn)
                     for envelope in sorted.envelopes {
                         let root: EventId? =
@@ -81,7 +84,7 @@ package struct OlderMentionsLoader: Sendable {
                     }
                 }
                 return added
-            }.value
+            }
         } catch {
             throw .store(error)
         }
@@ -90,7 +93,18 @@ package struct OlderMentionsLoader: Sendable {
             case .some(let token) where !reported.isEmpty && !token.isEmpty: .more(token)
             default: .end
             }
-        return OlderMentionsPage(reported: reported.count, added: added, next: next)
+        return OlderMentionsPage(reported: reported.count, added: committed.value, next: next, version: committed.record.version)
+    }
+
+    /// The notification's event, its room the notification's `room_id`. Both servers send the event without its own
+    /// `room_id` (Synapse formats it without one, tuwunel sends the sync form), which the envelope decoding of the generated
+    /// response refuses as malformed: every event of every page was then left out, and the list ended with nothing
+    /// added (2026-11-15). An event whose own `room_id` names another room stays malformed and is left out.
+    static func event(of notification: GetNotificationsResponseNotifications) -> ReceivedEvent {
+        guard let document = try? notification.event.event.raw.document() else {
+            return notification.event
+        }
+        return ReceivedEvent(event: TimelineEvent.decode(document.root, room: .container(notification.roomId)))
     }
 }
 
@@ -102,12 +116,16 @@ package struct OlderMentionsPage: Sendable, Equatable {
     package let added: Int
     /// What follows.
     package let next: OlderMentionsNext
+    /// The store version of the page's commit, which a list shows the page's mentions from; nil for a page not committed
+    /// here (a test's scripted page).
+    package let version: StoreVersion?
 
     /// A page from its parts.
-    package init(reported: Int, added: Int, next: OlderMentionsNext) {
+    package init(reported: Int, added: Int, next: OlderMentionsNext, version: StoreVersion? = nil) {
         self.reported = reported
         self.added = added
         self.next = next
+        self.version = version
     }
 }
 

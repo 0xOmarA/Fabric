@@ -41,6 +41,7 @@ extension MainWindowController {
         let list = MentionsListViewController(scheduler: scheduler, locale: parts.locale) { [weak self] destination in
             self?.openMention(destination)
         }
+        list.undecryptableRemedies = timeline.undecryptableRemedies
         list.show(
             MentionsListModel(
                 own: OwnDevice(user: session.surface.account.userId, device: session.surface.account.deviceId, account: account), rooms: .every,
