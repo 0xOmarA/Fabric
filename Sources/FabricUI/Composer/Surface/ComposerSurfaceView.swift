@@ -124,6 +124,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     package let sendButton = ComposerSendButton()
     /// The notice row.
     package let noticeRow = ComposerNoticeRow()
+    /// The trust row: what the conversation says about the trust of the people in it, while it says anything.
+    package let trustRow = ComposerTrustRow()
+    /// Review Devices… on the trust row was chosen: the host shows the first person whose identity changed.
+    package var reviewDevices: (() -> Void)?
     /// Slack's upload pill above the box, over the list, in the host's `overlayHost`.
     package let uploadPill = ComposerUploadPill()
     /// The view the host lays the card out in, over whose list the upload pill floats: the host sets it once it has
@@ -187,6 +191,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private var shownAttachments: Int?
     /// The originals the reply row has named, by event, kept while they are reply targets (a few at most).
     private var knownReplies: [EventId: ComposerReplyPreview] = [:]
+    /// The trust row's words, while the conversation says anything about trust.
+    private var trustCopy: ComposerTrustCopy?
     /// The placeholder fitted to the text area's width, for the subject and purpose it was fitted for.
     private var fittedPlaceholder: (subject: ComposerSubject, purpose: ComposerPurpose, width: CGFloat, value: ComposerPlaceholder)?
     /// The Return key setting the hint shows, and the hint's width.
@@ -262,8 +268,10 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         sendButton.setVoiceOverLabel(L10n.composerSend())
         replyRow.close.target = self
         replyRow.close.action = #selector(cancelReply(_:))
+        trustRow.review.target = self
+        trustRow.review.action = #selector(reviewTrust(_:))
         body.identifier = NSUserInterfaceItemIdentifier("fabric.part.composer-body")
-        for view in [body, noticeRow, replyRow, formattingRow, textScroll, placeholderField, chipScroll, plusDisc, plusButton, formattingButton, emojiButton,
+        for view in [body, trustRow, noticeRow, replyRow, formattingRow, textScroll, placeholderField, chipScroll, plusDisc, plusButton, formattingButton, emojiButton,
             mentionButton, toolRule, commandsButton, moreToolsButton, sendButton, edge] as [NSView]
         {
             content.addSubview(view)
@@ -348,6 +356,20 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         refresh()
     }
 
+    /// Shows what the conversation says about the trust of the people in it (`ConversationTrustModel`): the trust row while
+    /// it says anything, nothing while it is quiet.
+    package func showTrust(_ trust: ConversationTrust) {
+        let copy = ComposerTrustCopy(trust)
+        guard copy != trustRow.shown || (copy == nil) != trustRow.isHidden else {
+            return
+        }
+        trustCopy = copy
+        if let copy {
+            trustRow.show(copy)
+        }
+        refresh()
+    }
+
     /// Shows who of `members` is typing in the typing line ([C59]); none empties it. The strip keeps its height either
     /// way, so nothing moves when the line comes and goes.
     package func showTyping(_ members: [TypingMember]) {
@@ -403,6 +425,9 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             return []
         }
         var rows: [ComposerFillRow] = []
+        if trustCopy != nil {
+            rows.append(.trust(lines: trustRow.lines(forWidth: max(bounds.width - 2 * ComposerLayout.sideInset, 1))))
+        }
         if composer.notice != nil {
             rows.append(.notice(lines: noticeRow.lines(forWidth: max(bounds.width - 2 * ComposerLayout.sideInset, 1))))
         }
@@ -656,7 +681,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         layoutUploadPill(glassFrame: glassFrame)
         let tools: [NSView] = [textScroll, plusDisc, plusButton, formattingButton, emojiButton, mentionButton, toolRule, commandsButton, moreToolsButton, sendButton]
         if let replacement {
-            (tools + [noticeRow, replyRow, formattingRow, placeholderField, chipScroll]).forEach { $0.isHidden = true }
+            (tools + [trustRow, noticeRow, replyRow, formattingRow, placeholderField, chipScroll]).forEach { $0.isHidden = true }
             replacement.isHidden = false
             replacement.frame = CGRect(origin: .zero, size: glassFrame.size)
             strip.isHidden = true
@@ -700,7 +725,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     private func layoutText(_ measured: ComposerMeasure, glassWidth: CGFloat, glassHeight: CGFloat) {
         let fills = fillRows
         var y: CGFloat = 0
-        for (row, view) in [(ComposerFillRow.notice(lines: 1), noticeRow as NSView), (.reply, replyRow), (.formatting, formattingRow)] {
+        for (row, view) in [(ComposerFillRow.trust(lines: 2), trustRow as NSView), (.notice(lines: 1), noticeRow), (.reply, replyRow), (.formatting, formattingRow)] {
             guard let present = fills.first(where: { Self.sameKind($0, row) }) else {
                 view.isHidden = true
                 continue
@@ -777,7 +802,7 @@ package final class ComposerSurfaceView: ComposerFlippedView {
     /// Whether two fill rows are the same row.
     private static func sameKind(_ lhs: ComposerFillRow, _ rhs: ComposerFillRow) -> Bool {
         switch (lhs, rhs) {
-        case (.notice, .notice), (.reply, .reply), (.formatting, .formatting): true
+        case (.trust, .trust), (.notice, .notice), (.reply, .reply), (.formatting, .formatting): true
         default: false
         }
     }
@@ -1002,6 +1027,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
             return
         }
         composer.send()
+    }
+
+    /// Review Devices… on the trust row.
+    @objc private func reviewTrust(_ sender: Any?) {
+        reviewDevices?()
     }
 
     /// The reply row's ✕.
