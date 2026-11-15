@@ -16775,7 +16775,8 @@ alert.
 
 - The tab holds the devices list of 3.14.13 (a list card as wide as the measure, 52 pt rows with the device tile,
   name, "This Mac" or "Last seen 2 days ago" and the seal, This Mac first, the system's selected-content fill on the
-  chosen row). Under the card, for the selected row: Rename… and, for another device, its sign-out (below), side by
+  chosen row; an unchosen row under the pointer in `rowHover`, Slack's hover tint on a card's rows
+  (`channel-management/023`), and the pointing hand over every row). Under the card, for the selected row: Rename… and, for another device, its sign-out (below), side by
   side at their natural width, 8 pt apart. Under them, at the leading inset, the Get Sign-In Code… slot (below). Sign
   Out of All Devices… is an account action and sits in Account Information's account-ending group (3.24.2). The rows
   here have no remove button: signing out a device is a choice with its own alert and UIA, made with the selection.
@@ -17429,7 +17430,8 @@ rows out.
   - When the approvals do not match their Keychain anchor (AA 4.3), a warning [C37 Banner] above the card, with the
     tier-2 glyph: "Fabric's approvals were changed outside Fabric. Review them before apps can connect again." and
     Review…, which steps through each app's approval sheet. Check: `damagedApprovalsAskForReview`.
-  - A list card of apps, rows of 52 pt: the measured app's icon at 32 pt, its name in `prefsLabel`, and a second line
+  - A list card of apps, rows of 52 pt (the chosen row tinted, an unchosen row under the pointer in `rowHover` with
+    the pointing hand, as Devices' rows, 3.24.3): the measured app's icon at 32 pt, its name in `prefsLabel`, and a second line
     in `prefsDescription`: "Can read", "Can read and send", "Waiting for you" with the tier-2 glyph, "Needs you" with
     the tier-2 glyph when an agent-origin operation waits for the user (AA 4.7), "New abilities to review" (AA 4.2),
     "Not allowed" or "Approval damaged". Pending requests come first (signed before unsigned, then "Damaged request"
