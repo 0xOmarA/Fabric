@@ -10354,7 +10354,9 @@ Each item's own gate, applied after the general rules:
   on the account's own messages, which use Undo Send…. Guests as Undo Send…. It opens the alert "Remove this message
   for everyone?" with the informative text "Everyone in this conversation will see that you removed it.", an
   `NSTextField` accessory with the placeholder "Reason (Optional)" (its text, trimmed, is sent as the redaction's
-  `reason`; empty sends none), and Cancel and a destructive "Remove" [S30]. The result is the removal row [C46] ("Bob
+  `reason`; empty sends none), and Cancel and a destructive "Remove" [S30]. In an encrypted room a line in 12 pt
+  `metaText` under the field reads "The reason is not encrypted. The server and everyone in the conversation can read
+  it.": a redaction is never encrypted (DC 9.4, the second named exception). The result is the removal row [C46] ("Bob
   removed a message").
 - Report… (other people's messages) opens the Report Message sheet [S30], whose contents W14.10 owns, with the event
   as its target (`ReportTarget.event`), and submits `POST /rooms/{roomId}/report/{eventId}` with the reason through
