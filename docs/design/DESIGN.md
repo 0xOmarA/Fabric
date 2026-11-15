@@ -16242,8 +16242,10 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
   the window's content buttons). The window's and a sheet's close × and a list card's remove × show a radius-6
   `rowHover` plate while hovered, darker while pressed (Slack's chip, `preferences/025`). A quiet link and a terms
   sheet's policy link are the shared link: underlined while hovered or pressed, acting on the first click. A
-  checkbox's or radio's mark draws the system's focus ring round its own shape while it has keyboard focus. Hovering
-  changes nothing VoiceOver reads. Check: `SettingsPointerTests`, `SettingsHoverReadingTests`.
+  checkbox's or radio's mark draws the system's focus ring round its own shape while it has keyboard focus, and it does
+  not act on the first click from another app (some of these switches change what other people see). Hovering changes
+  nothing VoiceOver reads. Check: `SettingsPointerTests`, `SettingsWindowPointerTests` (the real window's layout),
+  `SettingsHoverReadingTests`.
 - Every change is applied when it is made (Settings has no Apply and no Save), and its effect reaches the main window
   at once. Writes that go to a server show their progress in the row (a small spinner after the control while the
   write runs) and their failure as an inline error line (2.11 part 1) under the row with Try Again; the row returns to the
