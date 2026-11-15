@@ -72,7 +72,7 @@ struct SignOutEndsTheSessionTests {
         _ = try await journal.beginLogout(fixture.account, consent: fixture.consent)
         let postsBefore = fixture.signals.signals.count
         let resuming = fixture.time.activity.root("test.resume") { await journal.resume(fixture.account) }
-        await fixture.time.continuous.sleepers(atLeast: 1)
+        await fixture.time.settle()
 
         // Act
         let listedWhileOffline = try await fixture.logouts.unendedSessions(among: try await fixture.registry.accounts())
@@ -102,7 +102,7 @@ struct SignOutEndsTheSessionTests {
         let journal = fixture.journal(sender: sender)
         _ = try await journal.beginLogout(fixture.account, consent: fixture.consent)
         let resuming = fixture.time.activity.root("test.resume") { await journal.resume(fixture.account) }
-        await fixture.time.continuous.sleepers(atLeast: 1)
+        await fixture.time.settle()
 
         // Act
         let pause = fixture.time.nextDeadline
@@ -135,12 +135,12 @@ struct SignOutEndsTheSessionTests {
         let journal = fixture.journal(sender: sender)
         _ = try await journal.beginLogout(fixture.account, consent: fixture.consent)
         let resuming = fixture.time.activity.root("test.resume") { await journal.resume(fixture.account) }
-        await fixture.time.continuous.sleepers(atLeast: 1)
+        await fixture.time.settle()
 
         // Act
         let first = fixture.time.nextDeadline
         await fixture.time.advance(by: .seconds(2))
-        await fixture.time.continuous.sleepers(atLeast: 1)
+        await fixture.time.settle()
         let second = fixture.time.nextDeadline
         let owed = try await fixture.logouts.lookup(fixture.account)
         await fixture.time.advance(by: .seconds(4))
@@ -172,7 +172,7 @@ struct SignOutEndsTheSessionTests {
         let killed = fixture.journal(sender: first)
         _ = try await killed.beginLogout(fixture.account, consent: fixture.consent)
         let resuming = fixture.time.activity.root("test.resume") { await killed.resume(fixture.account) }
-        await fixture.time.continuous.sleepers(atLeast: 1)
+        await fixture.time.settle()
         resuming.cancel()
         let interrupted = await resuming.value
         let second = ScriptedSender()
@@ -210,7 +210,7 @@ struct JournalLocalRetryTests {
         let journal = fixture.journal(signals: RelaySignals())
         _ = try await journal.beginLogout(fixture.account, consent: fixture.consent)
         let loop = fixture.time.activity.root("test.journal.run") { await journal.run() }
-        await fixture.time.continuous.sleepers(atLeast: 1)
+        await fixture.time.settle()
         let waiting = try await fixture.stage()
         let pause = fixture.time.nextDeadline
         fixture.leases.grant()
