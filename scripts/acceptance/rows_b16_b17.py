@@ -419,8 +419,38 @@ def b17(t: Row) -> None:
     leaks = leaked(t, app.pid, [sticker_body, first, second])
     t.check(not leaks, "no message or sticker text of this row in the app's unified log" if not leaks
             else f"the app wrote message text into the unified log: {leaks}")
-    t.note("not automated yet: sending a sticker and choosing from image packs, which the app offers no control for "
-           "(see the defect file)")
+    # Sending a sticker: bob defines a pack in the room; the composer's + carries the Add menu, read and picked in the
+    # app without showing it; the picker's stickers are buttons named by their body, pressed through Accessibility.
+    pack_body = f"party wave {secrets.token_hex(3)}"
+    path = f"/_matrix/client/v3/rooms/{matrix.quote(room)}/state/m.room.image_pack/party"
+    bob.call("PUT", path, {"pack": {"display_name": "Party", "usage": ["sticker"]},
+                           "images": {"wave": {"url": url, "body": pack_body,
+                                               "info": {"w": 64, "h": 64, "mimetype": "image/png"}}}})
+    plus = "role=AXButton;exact=Add"
+    items = t.wait("Stickers in the composer's Add menu", lambda: (lambda found: found if "Stickers" in found else None)(
+        [i["title"] for i in app.in_app_menu_items(plus, "the composer's Add menu")
+         if i.get("title") and not i.get("hidden") and i.get("enabled", True)]), 20)
+    t.note(f"the composer's Add menu offers {items}")
+    before = [e for e in bob.messages(room) if e.get("sender") == alice.user_id and e.get("type") == "m.sticker"]
+
+    def opened() -> Optional[bool]:
+        app.in_app_menu(plus, "Stickers", "the composer's Add menu")
+        return t.wait("the sticker picker's sticker", lambda: any(
+            n["role"] == "AXButton" and labels(n) == pack_body for n in app.tree()) or None, 5)
+
+    t.wait("the sticker picker with bob's pack", opened, 30)
+    opened_only = [e for e in bob.messages(room) if e.get("sender") == alice.user_id and e.get("type") == "m.sticker"]
+    t.check(opened_only == before, "opening the sticker picker sent nothing")
+    app.press(f"role=AXButton;exact={pack_body}")
+    sticker_sent = t.wait("alice's m.sticker at the server", lambda: next(
+        (e for e in bob.messages(room) if e.get("sender") == alice.user_id and e.get("type") == "m.sticker"), None), 20)
+    content = sticker_sent.get("content", {})
+    t.check(content.get("body") == pack_body and content.get("url") == url
+            and content.get("info", {}).get("mimetype") == "image/png",
+            f"pressing the sticker sent one m.sticker with the pack image's body, url and info: {content}")
+    sticker_leaks = leaked(t, app.pid, [pack_body])
+    t.check(not sticker_leaks, "the sent sticker's body is not in the app's unified log" if not sticker_leaks
+            else f"the app wrote the sticker's body into the unified log: {sticker_leaks}")
 
     # The picker offers the recent ones first: open it from bob's row and read its emoji.
     anchor = f"react to me {secrets.token_hex(3)}"

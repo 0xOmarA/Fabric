@@ -1,0 +1,305 @@
+import AppKit
+import FabricAPI
+import FabricCore
+import FabricPresentation
+import FabricProtocol
+import FabricStrings
+import FabricSync
+import FabricTestScratchTesting
+import FabricTextLayout
+import FabricUI
+import Foundation
+import Testing
+
+/// The sticker picker and the Add menu's Stickers (DESIGN.md C57): Stickers sits between Photos… and Files… where the
+/// host sends stickers and the account may send them; the picker shows Recents and one tab per pack, each named for
+/// VoiceOver, every sticker a button named by its body; a click or Return chooses, while hovering, moving the selection,
+/// searching and switching tabs choose nothing, and the click that only brings Fabric forward is refused. With no pack
+/// the grid's place says so; an encrypted conversation adds the line saying pack images are not encrypted, a disclosure
+/// that grows the picker.
+@MainActor
+@Suite(.scratchDirectory)
+struct StickerPickerTests {
+    /// The design room.
+    nonisolated static let design = try! RoomId("!design:fabric.test")
+
+    /// Two packs: "Party" (a declared name, stickers and emoji) and one named by its room, stickers only.
+    static func packs() -> [ImagePack] {
+        let party = ImagePack(
+            id: ImagePackID(room: design, stateKey: "party"), source: .thisRoom, name: .declared(UserText("Party")),
+            attribution: UserText("Drawn by Ava"), avatar: nil, usage: nil,
+            images: [
+                ImagePackImage(shortcode: "wave", url: try! MxcUri("mxc://fabric.test/wave"), body: "Waving hand"),
+                ImagePackImage(shortcode: "cat_dance", url: try! MxcUri("mxc://fabric.test/cat")),
+            ], roomName: .named(UserText("Design Review")))
+        let room = ImagePack(
+            id: ImagePackID(room: design, stateKey: "plain"), source: .thisRoom, name: .room(.named(UserText("Design Review"))), attribution: nil,
+            avatar: nil, usage: [.sticker],
+            images: [ImagePackImage(shortcode: "thumbs", url: try! MxcUri("mxc://fabric.test/thumbs"), body: "Thumbs up")],
+            roomName: .named(UserText("Design Review")))
+        return [party, room]
+    }
+
+    /// `text` without the isolation marks the strings put around each argument.
+    static func plain(_ text: String) -> String {
+        text.filter { $0 != "\u{2068}" && $0 != "\u{2069}" }
+    }
+
+    /// A picker of the two packs with `recents`, encrypted or not, off screen.
+    static func picker(encrypted: Bool = false, recents: [StickerChoice] = [], packs: [ImagePack] = packs(), recorder: SurfaceRecorder = SurfaceRecorder())
+        -> (StickerPickerController, RecordingInlineImages)
+    {
+        let images = RecordingInlineImages(delivering: nil)
+        let content = StickerPickerContent(shelf: StickerShelf(available: packs), recents: recents, encrypted: encrypted, locale: Locale(identifier: "en_US"))
+        let picker = StickerPickerController(content: content, images: images, presentation: .offscreen(recorder))
+        picker.loadViewIfNeeded()
+        return (picker, images)
+    }
+
+    /// The Add menu holds Stickers between Photos… and Files… once the host sends stickers, and choosing it hands the host
+    /// the composer and the + circle; without the host's sender, Stickers is left out.
+    @Test func addMenuOffersStickersBetweenPhotosAndFiles() throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture)
+        let bare = ComposerSurfaceTests.surface(ComposerControllerFixture())
+        var anchors: [NSView] = []
+        surface.chooseSticker = { _, anchor in anchors.append(anchor) }
+        surface.shareLocation = { _ in }
+
+        // Act
+        let menu = try #require(surface.plusButton.menu)
+        menu.delegate?.menuNeedsUpdate?(menu)
+        let titles = menu.items.map(\.title)
+        menu.performActionForItem(at: 1)
+        let bareTitles = bare.addMenu().items.map(\.title)
+
+        // Assert
+        #expect(titles == [L10n.composerAddPhotos(), L10n.composerAddStickers(), L10n.composerAddFiles(), L10n.composerAddLocation()])
+        #expect(anchors.count == 1)
+        #expect(anchors.first === surface.plusButton)
+        #expect(bareTitles == [L10n.composerAddPhotos(), L10n.composerAddFiles()])
+    }
+
+    /// A guest on a server before v1.2 may send no `m.sticker` (`guest_access.md`), so its Add menu has no Stickers; on
+    /// v1.2 it has.
+    @Test func guestSeesStickersOnlyFromVersionOnePointTwo() {
+        // Arrange
+        func titles(_ versions: [String]) -> [String] {
+            let fixture = ComposerControllerFixture(
+                capabilities: LiveCapabilities(AccountCapabilities(access: .guest, versions: .known(SupportedVersions(versions: versions)))))
+            let surface = ComposerSurfaceTests.surface(fixture)
+            surface.chooseSticker = { _, _ in }
+            return surface.addMenu().items.map(\.title)
+        }
+
+        // Act
+        let old = titles(["v1.1"])
+        let new = titles(["v1.2"])
+
+        // Assert
+        #expect(!old.contains(L10n.composerAddStickers()))
+        #expect(new.contains(L10n.composerAddStickers()))
+    }
+
+    /// Recents and each pack are tabs named for VoiceOver; the grid of a pack is named by the pack, each sticker by its
+    /// body, else its shortcode, and the header names the pack's room and counts its images by usage.
+    @Test func tabsStickersAndHeaderAreNamed() {
+        // Arrange
+        let (picker, images) = Self.picker()
+        let view = picker.pickerView
+
+        // Act
+        view.show(.pack(0))
+        let party = view.grid.cells.map { $0.accessibilityLabel() ?? "" }
+        let partyHeader = (view.headerName.stringValue, view.headerSource.stringValue, view.headerSource.toolTip)
+        view.show(.pack(1))
+        let plainHeader = (view.headerName.stringValue, view.headerSource.stringValue)
+
+        // Assert
+        #expect(view.tabs.map { $0.accessibilityLabel() ?? "" } == ["Recents", "Party", "Design Review"])
+        #expect(party == ["Waving hand", "cat_dance"])
+        #expect(view.grid.cells.map(\.toolTip) == ["Thumbs up"])
+        #expect(view.grid.accessibilityLabel() == "Design Review")
+        #expect(partyHeader.0 == "Party")
+        #expect(Self.plain(partyHeader.1) == "From Design Review · 2 stickers, 2 emoji")
+        #expect(partyHeader.2 == "Drawn by Ava")
+        #expect(Self.plain(plainHeader.1) == "From Design Review · 1 sticker")
+        #expect(images.subscribed.map(\.source.rawValue).contains("mxc://fabric.test/thumbs"))
+    }
+
+    /// A click on a sticker closes the picker and hands the sticker on, once; hovering shows its body in the footer and
+    /// chooses nothing; the click that only brings Fabric forward is refused.
+    @Test func clickChoosesAndHoverOnlyPreviews() throws {
+        // Arrange
+        let recorder = SurfaceRecorder()
+        let (picker, _) = Self.picker(recorder: recorder)
+        var chosen: [String] = []
+        var visibleWhenChosen: [Bool] = []
+        picker.onChoose = { sticker in
+            chosen.append(sticker.image.shortcode)
+            visibleWhenChosen.append(recorder.isVisible(.stickerPicker))
+        }
+        picker.show(from: NSView())
+        let cell = try #require(picker.pickerView.grid.cells.first)
+        let enter = try #require(
+            NSEvent.mouseEvent(
+                with: .mouseMoved, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 0,
+                pressure: 0))
+
+        // Act
+        cell.mouseEntered(with: enter)
+        let footer = picker.pickerView.footerBody.stringValue
+        let afterHover = chosen
+        let shownBeforeClick = recorder.isVisible(.stickerPicker)
+        cell.performClick(nil)
+
+        // Assert
+        #expect(footer == "Waving hand")
+        #expect(afterHover.isEmpty)
+        #expect(shownBeforeClick)
+        #expect(chosen == ["wave"])
+        #expect(visibleWhenChosen == [false])
+        #expect(!picker.isShown)
+        #expect(!cell.acceptsFirstMouse(for: nil))
+    }
+
+    /// The keyboard: arrows move the selection and send nothing; Return chooses the selected sticker; Escape closes and
+    /// chooses nothing.
+    @Test func arrowsSelectAndReturnChooses() throws {
+        // Arrange
+        let (picker, _) = Self.picker()
+        var chosen: [String] = []
+        picker.onChoose = { chosen.append($0.image.shortcode) }
+        picker.show(from: NSView())
+        let grid = picker.pickerView.grid
+        func key(_ code: UInt16) throws -> NSEvent {
+            try #require(
+                NSEvent.keyEvent(
+                    with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "",
+                    isARepeat: false, keyCode: code))
+        }
+
+        // Act
+        grid.keyDown(with: try key(124))
+        grid.keyDown(with: try key(124))
+        let afterArrows = chosen
+        let selected = grid.selectedSticker?.image.shortcode
+        grid.keyDown(with: try key(36))
+
+        // Assert
+        #expect(afterArrows.isEmpty)
+        #expect(selected == "cat_dance")
+        #expect(chosen == ["cat_dance"])
+    }
+
+    /// Escape on the grid closes the picker without choosing.
+    @Test func escapeClosesWithoutChoosing() throws {
+        // Arrange
+        let recorder = SurfaceRecorder()
+        let (picker, images) = Self.picker(recorder: recorder)
+        var chosen = 0
+        var closed = 0
+        picker.onChoose = { _ in chosen += 1 }
+        picker.onClose = { closed += 1 }
+        picker.show(from: NSView())
+        let escape = try #require(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: 0, context: nil, characters: "\u{1b}",
+                charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
+
+        // Act
+        picker.pickerView.grid.moveSelection(by: 0)
+        picker.pickerView.grid.keyDown(with: escape)
+
+        // Assert
+        #expect(chosen == 0)
+        #expect(closed == 1)
+        #expect(!recorder.isVisible(.stickerPicker))
+        #expect(images.held == 0)
+    }
+
+    /// Searching shows every pack's stickers whose body or shortcode holds the text, and chooses nothing; clearing it
+    /// shows the tab again.
+    @Test func searchFiltersEveryPackAndSendsNothing() {
+        // Arrange
+        let (picker, _) = Self.picker()
+        var chosen = 0
+        picker.onChoose = { _ in chosen += 1 }
+        let view = picker.pickerView
+
+        // Act
+        view.filter("thumbs")
+        let found = view.grid.cells.map { $0.accessibilityLabel() ?? "" }
+        let header = view.headerName.stringValue
+        view.filter("zebra")
+        let none = (view.grid.cells.count, view.emptyTitle.stringValue, view.emptyTitle.isHidden)
+
+        // Assert
+        #expect(found == ["Thumbs up"])
+        #expect(header == "Search Results")
+        #expect(none.0 == 0)
+        #expect(none.1 == "No stickers match your search")
+        #expect(!none.2)
+        #expect(chosen == 0)
+    }
+
+    /// Recents opens first when it holds a sticker; with none, the first pack opens.
+    @Test func recentsOpensFirstWhenItHoldsAStickerElseTheFirstPack() {
+        // Arrange
+        let packs = Self.packs()
+        let recent = StickerShelf(available: packs).stickers(of: packs[1])
+
+        // Act
+        let withRecents = Self.picker(recents: recent).0.pickerView
+        let without = Self.picker().0.pickerView
+
+        // Assert
+        #expect(withRecents.activeTab == .recents)
+        #expect(withRecents.grid.cells.map { $0.accessibilityLabel() ?? "" } == ["Thumbs up"])
+        #expect(without.activeTab == .pack(0))
+    }
+
+    /// With no pack offering stickers, the grid's place says so and where packs come from.
+    @Test func noPacksSaysWherePacksComeFrom() {
+        // Arrange
+        let emojiOnly = ImagePack(
+            id: ImagePackID(room: Self.design, stateKey: "e"), source: .thisRoom, name: .declared(UserText("Emoji")), attribution: nil, avatar: nil,
+            usage: [.emoticon], images: [ImagePackImage(shortcode: "smile", url: try! MxcUri("mxc://fabric.test/smile"))])
+
+        // Act
+        let view = Self.picker(packs: [emojiOnly]).0.pickerView
+
+        // Assert
+        #expect(view.tabs.count == 1)
+        #expect(view.emptyTitle.stringValue == "No Sticker Packs")
+        #expect(view.emptyDetail.stringValue == "Packs from this conversation, its space, or that you use in all conversations appear here.")
+        #expect(!view.emptyTitle.isHidden)
+        #expect(view.grid.cells.isEmpty)
+    }
+
+    /// Only an encrypted conversation shows the line saying pack images are not encrypted; it is a disclosure,
+    /// "collapsed" until pressed, then "expanded" with the text under it, and the picker grows to hold it.
+    @Test func encryptedConversationShowsTheDisclosureLine() {
+        // Arrange
+        let encrypted = Self.picker(encrypted: true).0.pickerView
+        let clear = Self.picker(encrypted: false).0.pickerView
+        let closedHeight = encrypted.preferredSize.height
+
+        // Act
+        let collapsed = encrypted.encryptionLine.accessibilityValue() as? String
+        encrypted.encryptionLine.performClick(nil)
+        let expanded = encrypted.encryptionLine.accessibilityValue() as? String
+
+        // Assert
+        #expect(encrypted.subviews.contains(encrypted.encryptionLine))
+        #expect(!clear.subviews.contains(clear.encryptionLine))
+        #expect(encrypted.encryptionLine.accessibilityLabel() == "Stickers aren't encrypted, so your server can see them.")
+        #expect(encrypted.encryptionLine.accessibilityRole() == .disclosureTriangle)
+        #expect(encrypted.encryptionLine.accessibilityHelp() == "Shows more about sticker privacy")
+        #expect(collapsed == "collapsed")
+        #expect(expanded == "expanded")
+        #expect(!encrypted.encryptionDetail.isHidden)
+        #expect(encrypted.preferredSize.height > closedHeight)
+    }
+}

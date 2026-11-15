@@ -1,0 +1,117 @@
+import AppKit
+import FabricAppRole
+import FabricCore
+import FabricJSON
+import FabricPresentation
+import FabricProtocol
+import FabricSync
+import FabricTestScratchTesting
+import FabricUI
+import Foundation
+import Testing
+
+/// The Add menu's Stickers through the production window (DESIGN.md C57): the room's `m.room.image_pack` offers two
+/// stickers; Stickers opens the picker from the + circle with that pack's tab, and nothing is recorded until a sticker
+/// is clicked. The click records one `m.sticker` with the image's body, info and url, the picker closes, the sticker's
+/// row shows at once as an outgoing row, and Recents gains it.
+///
+/// Breakage (recorded 2026-11-16): without the window's `chooseSticker`, the Add menu holds no Stickers and the first
+/// expectation fails; with a picker whose click sends nothing, no sticker is recorded.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct StickerPickerCompositionTests {
+    /// The room's pack: one sticker with a body and info, one with neither.
+    nonisolated static let pack = #"{"pack":{"display_name":"Party","usage":["sticker"]},"images":{"wave":{"url":"mxc://fabric.test/wave","body":"Waving hand","info":{"w":256,"h":256,"mimetype":"image/png"}},"cat":{"url":"mxc://fabric.test/cat"}}}"#
+
+    /// Opens Stickers from the shown room's + menu and waits for the picker.
+    static func openStickers(in open: OpenWindow) async throws -> StickerPickerController {
+        let surface = open.window.pane.composerSurface
+        let menu = try #require(surface.plusButton.menu)
+        menu.delegate?.menuNeedsUpdate?(menu)
+        let index = try #require(menu.items.firstIndex { $0.title == "Stickers" }, "the Add menu's Stickers (\(menu.items.map(\.title)))")
+        await open.scene.settled { menu.performActionForItem(at: index) }
+        await open.scene.settle { open.window.stickerPicker != nil }
+        return try #require(open.window.stickerPicker)
+    }
+
+    /// Stickers opens the picker over the room's pack, and nothing is recorded until a sticker is clicked; the click
+    /// records the `m.sticker`, closes the picker, shows the outgoing row, and Recents gains the sticker.
+    @Test func clickedStickerIsSentAsAStickerAndShownAtOnce() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [SceneState(type: "m.room.image_pack", content: Self.pack, stateKey: "party")]])
+        await open.waitUntilOwned()
+        let room = open.rooms[0]
+        try await open.showRoomWithRows(room)
+
+        // Act
+        let picker = try await Self.openStickers(in: open)
+        let labels = picker.pickerView.grid.cells.map { $0.accessibilityLabel() ?? "" }
+        let beforeClick = try await open.session.surface.echoes.echoes(in: room)
+        let wave = try #require(picker.pickerView.grid.cells.first { $0.sticker.image.shortcode == "wave" })
+        await open.scene.settled { wave.performClick(nil) }
+        await open.scene.settle { open.window.statistics.stickersSent == 1 }
+        let sent = await ThreadComposerCompositionTests.outgoing(in: open, room: room) { $0.kind == .sticker }
+        await open.scene.settle {
+            open.window.timeline.displayed.contains { item in
+                guard case .item(.outgoing) = item.id, case .media(let media) = item.content else {
+                    return false
+                }
+                return media.kind == .sticker
+            }
+        }
+        let recents = open.window.parts.recentStickers.keys
+        let stillOpen = open.window.stickerPicker
+        await open.close()
+
+        // Assert
+        #expect(labels.sorted() == ["Waving hand", "cat"])
+        #expect(beforeClick.isEmpty)
+        #expect(sent?.content["body"] == "Waving hand")
+        #expect(sent?.content["url"] == "mxc://fabric.test/wave")
+        #expect(sent?.content["info"] == ["w": 256, "h": 256, "mimetype": "image/png"])
+        #expect(recents == [StickerKey(pack: ImagePackID(room: room, stateKey: "party"), shortcode: "wave")])
+        #expect(stillOpen == nil)
+    }
+
+    /// A sticker without a body is sent with its shortcode as the body and an empty info object (`image_packs.md`
+    /// "Sending stickers").
+    @Test func stickerWithoutBodyIsSentWithItsShortcodeAndEmptyInfo() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [SceneState(type: "m.room.image_pack", content: Self.pack, stateKey: "party")]])
+        await open.waitUntilOwned()
+        let room = open.rooms[0]
+        try await open.showRoomWithRows(room)
+
+        // Act
+        let picker = try await Self.openStickers(in: open)
+        let cat = try #require(picker.pickerView.grid.cells.first { $0.sticker.image.shortcode == "cat" })
+        await open.scene.settled { cat.performClick(nil) }
+        await open.scene.settle { open.window.statistics.stickersSent == 1 }
+        let sent = await ThreadComposerCompositionTests.outgoing(in: open, room: room) { $0.kind == .sticker }
+        await open.close()
+
+        // Assert
+        #expect(sent?.content["body"] == "cat")
+        #expect(sent?.content["info"] == [:])
+    }
+
+    /// A room with no pack opens the picker saying so; nothing is sent.
+    @Test func roomWithoutPacksSaysSoAndSendsNothing() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        await open.waitUntilOwned()
+        let room = open.rooms[0]
+        try await open.showRoomWithRows(room)
+
+        // Act
+        let picker = try await Self.openStickers(in: open)
+        let empty = picker.pickerView.emptyTitle.stringValue
+        let recorded = try await open.session.surface.echoes.echoes(in: room)
+        await open.close()
+
+        // Assert
+        #expect(empty == "No Sticker Packs")
+        #expect(picker.pickerView.grid.cells.isEmpty)
+        #expect(recorded.isEmpty)
+    }
+}

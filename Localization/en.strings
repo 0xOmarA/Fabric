@@ -4767,3 +4767,64 @@
 /* Line of a draft conversation with several people, where its messages would be: their names as a list ("Ava and Ben"). */
 /* @args names:user */
 "newMessageDraftLineGroup" = "You, %1$@ haven't talked as a group yet. Sending your first message creates the conversation and invites them.";
+
+/* The composer's Add menu: opens the sticker picker. */
+"composerAddStickers" = "Stickers";
+
+/* Accessibility label of the sticker picker that the Add menu's Stickers opens. */
+"stickerPickerLabel" = "Sticker picker";
+
+/* The sticker picker's first tab and its header: the stickers last sent from this Mac. */
+"stickerPickerRecents" = "Recents";
+
+/* Placeholder and accessibility label of the sticker picker's search field. */
+"stickerPickerSearch" = "Search stickers";
+
+/* The sticker picker's header while a search shows stickers of every pack. */
+"stickerPickerResults" = "Search Results";
+
+/* Shown in the sticker picker's grid when no sticker matches the search. */
+"stickerPickerNoMatch" = "No stickers match your search";
+
+/* Shown in the sticker picker's grid when Recents holds no sticker of the packs offered here. */
+"stickerPickerNoRecents" = "Stickers you send appear here";
+
+/* Shown in the sticker picker in place of the grid when no pack offers stickers in this conversation. */
+"stickerPickerNoPacks" = "No Sticker Packs";
+
+/* Under "No Sticker Packs": where packs come from. */
+"stickerPickerNoPacksDetail" = "Packs from this conversation, its space, or that you use in all conversations appear here.";
+
+/* The sticker picker's pack header, under the pack's name: the room that defines the pack and its images counted. */
+/* @args room:text, counts:text */
+"stickerPickerPackSource" = "From %1$@ · %2$@";
+
+/* A pack's stickers counted, in the sticker picker's pack header. */
+/* @args count:int */
+"stickerPickerStickerCount" = "%1$d stickers";
+
+/* A pack's custom emoji counted, in the sticker picker's pack header; reads the same for every count. */
+/* @args count:int */
+"stickerPickerEmojiCount" = "%1$d emoji";
+
+/* A pack's stickers and emoji counts together, in the sticker picker's pack header. */
+/* @args stickers:text, emoji:text */
+"stickerPickerBothCounts" = "%1$@, %2$@";
+
+/* The sticker picker's footer line in an encrypted conversation, a disclosure button. */
+"stickerPickerUnencrypted" = "Stickers aren't encrypted, so your server can see them.";
+
+/* Shown under the sticker picker's footer line when it is opened. */
+"stickerPickerUnencryptedDetail" = "Sticker and custom emoji images are stored on servers without encryption. The message is encrypted, but your server can see the image and when it's loaded.";
+
+/* VoiceOver help of the sticker picker's footer line. */
+"stickerPickerUnencryptedHelp" = "Shows more about sticker privacy";
+
+/* VoiceOver value of a disclosure that is closed. */
+"a11yDisclosureCollapsed" = "collapsed";
+
+/* VoiceOver value of a disclosure that is open. */
+"a11yDisclosureExpanded" = "expanded";
+
+/* Said when a sticker was chosen and its message could not be saved to be sent. */
+"stickerNotRecorded" = "Fabric couldn't save your sticker's message. Try again.";

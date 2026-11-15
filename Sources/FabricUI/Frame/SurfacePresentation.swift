@@ -37,6 +37,8 @@ nonisolated package enum PresentedSurface: Sendable, Hashable {
     case autocompletePopup
     /// The composer's emoji picker popover.
     case emojiPicker
+    /// The composer's sticker picker popover (DESIGN.md C57).
+    case stickerPicker
     /// A question of the composer as a sheet (unknown command, send as file, link address).
     case composerPrompt
     /// The app's main window, brought forward (and opened when closed) by a route from outside it: the Dock and its

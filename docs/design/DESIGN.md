@@ -6317,7 +6317,12 @@ of the message's More actions menu [C65].
   the text's height past 420 pt rather than shrinking the grid; closing it
   returns. Clicking a sticker sends it as `m.sticker` at once (Matrix
   stickers have no caption). Recents are the last 16 stickers sent from this
-  Mac.
+  Mac; the picker opens on Recents when it holds a sticker offered here, else
+  on the first pack. Under the tab strip, a 28 pt search field ("Search
+  stickers", 13 pt, in [C50]'s field look) filters every pack's stickers
+  whose body or shortcode holds the text; while it holds text the header
+  reads "Search Results" alone and no tab is underlined, and with no match the
+  grid's place reads "No stickers match your search". Searching sends nothing.
 - Sticker sending (`stickers.md`, `image_packs.md` "Sending stickers";
   CR-W14-22): a click, or Return or Space on the selected sticker, sends
   through the headless sticker command (`SendRoomEventCommand.sticker`, the
@@ -6358,7 +6363,9 @@ of the message's More actions menu [C65].
   footer button, then back to the strip; arrows move inside the strip and
   the grid; Escape closes it and returns focus to the field. Each sticker is
   a button labelled with its body, else its shortcode; each tab with its
-  pack's name, the clock tab "Recents".
+  pack's name, the clock tab "Recents". A sticker refuses the click that only
+  brings Fabric forward (`StickerCell`), since a sticker is seen by others;
+  a tab and the encryption line take it.
 - Pack tab menu (`image_packs.md` "User image packs" and "Abusive content";
   CR-W14-22): secondary-clicking a pack's tab, Full Keyboard Access's Show
   Contextual Menu on it, or its VoiceOver action "Show Menu" opens an

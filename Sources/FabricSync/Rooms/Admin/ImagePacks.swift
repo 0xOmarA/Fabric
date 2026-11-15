@@ -56,12 +56,15 @@ package struct ImagePack: Sendable, Equatable {
     /// The pack's images, including ones with malformed shortcodes, which a client renders so people can correct
     /// them.
     package let images: [ImagePackImage]
+    /// The defining room's display name, which the pickers' pack header names the pack's source by (DESIGN.md C57).
+    package let roomName: RoomDisplayName
 
-    /// A pack from its parts.
+    /// A pack from its parts; its room is named by its ID unless `roomName` says otherwise.
     package init(
         id: ImagePackID, source: ImagePackSource, name: ImagePackName, attribution: UserText?, avatar: MxcUri?, usage: [ImagePackUsage]?,
-        images: [ImagePackImage]
+        images: [ImagePackImage], roomName: RoomDisplayName? = nil
     ) {
+        self.roomName = roomName ?? .roomId(id.room)
         self.id = id
         self.source = source
         self.name = name
@@ -76,7 +79,7 @@ package struct ImagePack: Sendable, Equatable {
         self.init(
             id: id, source: source, name: content.pack?.displayName.map { .declared(UserText($0)) } ?? .room(room.name),
             attribution: content.pack?.attribution.map(UserText.init), avatar: content.pack?.avatarUrl ?? room.avatar, usage: content.pack?.usage,
-            images: content.images)
+            images: content.images, roomName: room.name)
     }
 
     /// Whether the pack offers its images as `usage`. The schema's `usage` reads "If absent or empty, all usage types are
