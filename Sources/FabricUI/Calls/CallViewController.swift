@@ -50,6 +50,12 @@ package final class CallViewController: NSViewController {
     package private(set) var failureText: String?
     /// Counts the failure texts shown, so the end of an older one's 3 s leaves a newer one in place.
     private var failureCount = 0
+    /// The mute state the latest press of the microphone or the camera asked for, kept until that press's request ended:
+    /// the control reads it, and a second press toggles from it, not from content the registry's next snapshot has not
+    /// caught up with yet.
+    private var requestedMute: [LocalTrackKind: MuteState] = [:]
+    /// The number of the latest press of each track, so the end of an older press's request leaves a newer one's state.
+    private var mutePresses: [LocalTrackKind: Int] = [:]
     /// The tasks a press starts; they end with the window.
     private let tasks = ModelTasks()
     /// The root view, which lays the window out.
@@ -539,12 +545,10 @@ package final class CallViewController: NSViewController {
         let actions = actions
         switch control {
         case .microphone:
-            let next: MuteState = facts.microphone == .muted ? .unmuted : .muted
-            tasks.spawn { await actions.setMute(.microphone, next, in: room) }
+            toggleMute(.microphone, drawn: facts.microphone, in: room)
         case .camera:
             if facts.streams.cameraTrack {
-                let next: MuteState = facts.camera == .muted ? .unmuted : .muted
-                tasks.spawn { await actions.setMute(.camera, next, in: room) }
+                toggleMute(.camera, drawn: facts.camera, in: room)
             } else {
                 tasks.spawn { await actions.turnOnCamera(in: room) }
             }
@@ -579,6 +583,45 @@ package final class CallViewController: NSViewController {
         case .callBack:
             tasks.spawn { await actions.callBack(in: room) }
         }
+    }
+
+    /// Toggles `track` from the state its control shows: the one an earlier press asked for while that press's request is
+    /// under way, else `drawn`, the content's. The control reads the new state at once; once the latest press's request
+    /// ended, it reads the content again.
+    private func toggleMute(_ track: LocalTrackKind, drawn: MuteState, in room: RoomId) {
+        let next: MuteState = (requestedMute[track] ?? drawn) == .muted ? .unmuted : .muted
+        requestedMute[track] = next
+        let press = mutePresses[track, default: 0] + 1
+        mutePresses[track] = press
+        if isViewLoaded {
+            show(content)
+        }
+        let actions = actions
+        tasks.spawn { [weak self] in
+            await actions.setMute(track, next, in: room)
+            guard let self, self.mutePresses[track] == press else {
+                return
+            }
+            self.requestedMute[track] = nil
+            if self.isViewLoaded {
+                self.show(self.content)
+            }
+        }
+    }
+
+    /// A toggle of the microphone or the camera as drawn: reading the state a press asked for while its request is under
+    /// way (`toggleMute`).
+    private func requestedState(_ state: CallControlState) -> CallControlState {
+        let track: LocalTrackKind
+        switch state.control {
+        case .microphone: track = .microphone
+        case .camera: track = .camera
+        default: return state
+        }
+        guard let requested = requestedMute[track], state.reading != .notAToggle else {
+            return state
+        }
+        return CallControlState(control: state.control, availability: state.availability, reading: ToggleReading(requested))
     }
 
     /// The microphone's or the camera's chevron: that device's menu.
@@ -802,7 +845,7 @@ package final class CallViewController: NSViewController {
             guard let circle = circles[control] else {
                 continue
             }
-            let state = control == .screenShare ? content.state(of: control).map(sharingState) : content.state(of: control)
+            let state = control == .screenShare ? content.state(of: control).map(sharingState) : content.state(of: control).map(requestedState)
             if let state {
                 circle.apply(state)
             }
