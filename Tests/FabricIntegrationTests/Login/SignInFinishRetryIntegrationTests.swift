@@ -186,18 +186,20 @@ struct SignInFinishRetryIntegrationTests {
     private static func finishing<Value: Sendable>(
         _ clocks: TestTimeSource, pauses: [Duration], _ body: @escaping @Sendable () async throws -> Value
     ) async throws -> Value {
-        let task = Task { try await body() }
-        if await !advance(clocks, through: pauses) {
-            task.cancel()
-        }
-        return try await task.value
+        try await run(clocks, pauses: pauses) { () async -> Result<Value, any Error> in
+            do {
+                return .success(try await body())
+            } catch {
+                return .failure(error)
+            }
+        }.get()
     }
 
     /// Runs `body`, which must fail, while moving `clocks` through `pauses`; returns its failure.
     private static func failing<Failure: Error & Sendable>(
         _ clocks: TestTimeSource, pauses: [Duration], _ body: @escaping @Sendable () async throws(Failure) -> Void
     ) async -> Failure? {
-        let task = Task { () async -> Result<Void, Failure> in
+        let result = await run(clocks, pauses: pauses) { () async -> Result<Void, Failure> in
             do throws(Failure) {
                 try await body()
                 return .success(())
@@ -205,21 +207,43 @@ struct SignInFinishRetryIntegrationTests {
                 return .failure(error)
             }
         }
-        if await !advance(clocks, through: pauses) {
-            task.cancel()
-        }
-        guard case .failure(let failure) = await task.value else {
+        guard case .failure(let failure) = result else {
             return nil
         }
         return failure
     }
 
+    /// Runs `body` while a driver moves `clocks` through `pauses`; the driver is cancelled when `body` ends, and a pause
+    /// that is not the one expected cancels `body`, so a sign-in that does not pause as expected ends the test instead of
+    /// leaving it waiting.
+    private static func run<Value: Sendable>(
+        _ clocks: TestTimeSource, pauses: [Duration], _ body: @escaping @Sendable () async -> Value
+    ) async -> Value {
+        let work = Task { await body() }
+        let driver = Task {
+            guard await advance(clocks, through: pauses) else {
+                work.cancel()
+                return
+            }
+            if await clocks.continuous.sleepers(atLeast: 1) == .reached {
+                Issue.record("the sign-in slept again after the \(pauses.count) pauses expected")
+                work.cancel()
+            }
+        }
+        let value = await work.value
+        driver.cancel()
+        await driver.value
+        return value
+    }
+
     /// Waits for the sign-in to sleep before each of `pauses` and moves the clock to its wake-up, which must be exactly
-    /// the pause; `false` (recorded as an issue) when the clock's next sleeper waits for anything else, so a wrong pause
-    /// ends the test instead of leaving the sign-in asleep.
+    /// the pause; `false` (recorded as an issue) when the clock's next sleeper waits for anything else, and `false`
+    /// without an issue when the driver is cancelled because the sign-in ended.
     private static func advance(_ clocks: TestTimeSource, through pauses: [Duration]) async -> Bool {
         for pause in pauses {
-            await clocks.continuous.sleepers(atLeast: 1)
+            guard await clocks.continuous.sleepers(atLeast: 1) == .reached else {
+                return false
+            }
             let next = clocks.continuous.nextDeadline?.after
             guard next == pause else {
                 Issue.record("the sign-in's pause was \(String(describing: next)), not \(pause)")

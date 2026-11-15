@@ -138,16 +138,13 @@ struct SignInFinishingTests {
         let flows = Self.flows(sender: sender, browser: await Self.ssoBrowser(), time: time)
 
         // Act
-        let task = Task { () async -> Result<SignedInSession, SignInFailure> in
+        let (result, _) = await Self.run(time, pauses: 0, thenCancel: true) { () async -> Result<SignedInSession, SignInFailure> in
             do throws(SignInFailure) {
                 return .success(try await flows.signInWithSSO(on: Self.homeserver, provider: .homeserverChoice))
             } catch {
                 return .failure(error)
             }
         }
-        await time.continuous.sleepers(atLeast: 1)
-        task.cancel()
-        let result = await task.value
 
         // Assert
         guard case .failure(let failure) = result else {
@@ -283,16 +280,13 @@ struct SignInFinishingTests {
         let metadata = try Self.metadata()
 
         // Act
-        let task = Task { () async -> Result<SignedInSession, OAuthFailure> in
+        let (result, _) = await Self.run(time, pauses: 0, thenCancel: true) { () async -> Result<SignedInSession, OAuthFailure> in
             do throws(OAuthFailure) {
                 return .success(try await flows.signInWithOAuth(metadata: metadata, on: Self.homeserver))
             } catch {
                 return .failure(error)
             }
         }
-        await time.continuous.sleepers(atLeast: 1)
-        task.cancel()
-        let result = await task.value
 
         // Assert
         guard case .failure(let failure) = result else {
@@ -386,21 +380,23 @@ struct SignInFinishingTests {
     private static func driving<Value: Sendable>(
         _ time: ManualTimeSource, pauses: Int, _ body: @escaping @Sendable () async throws -> Value
     ) async throws -> (Value?, [Duration]) {
-        try await withThrowingTaskGroup(of: Value?.self) { group in
-            group.addTask { try await body() }
-            let waited = await advance(time, through: pauses)
-            let value = try await group.next() ?? nil
-            return (value, waited)
+        let (result, waited) = await run(time, pauses: pauses) { () async -> Result<Value, any Error> in
+            do {
+                return .success(try await body())
+            } catch {
+                return .failure(error)
+            }
         }
+        return (try result.get(), waited)
     }
 
     /// Runs `body`, which must fail, after `before`, while moving `time` through `pauses` pauses; returns its failure and
     /// the pauses.
     private static func failing<Failure: Error & Sendable>(
         _ time: ManualTimeSource, pauses: Int, _ body: @escaping @Sendable () async throws(Failure) -> Void,
-        before: @Sendable () async -> Void = {}
+        before: @escaping @Sendable () async -> Void = {}
     ) async -> (Failure?, [Duration]) {
-        let task = Task { () async -> Result<Void, Failure> in
+        let (result, waited) = await run(time, pauses: pauses, before: before) { () async -> Result<Void, Failure> in
             do throws(Failure) {
                 try await body()
                 return .success(())
@@ -408,20 +404,44 @@ struct SignInFinishingTests {
                 return .failure(error)
             }
         }
-        await before()
-        let waited = await advance(time, through: pauses)
-        guard case .failure(let failure) = await task.value else {
+        guard case .failure(let failure) = result else {
             return (nil, waited)
         }
         return (failure, waited)
     }
 
-    /// Waits for each of `count` sleeps of the executor and moves `time` to its deadline; returns how far each was.
+    /// Runs `body` while a driver runs `before`, then moves `time` through `pauses` pauses of the executor and, with
+    /// `thenCancel`, cancels `body` once it sleeps again; without it, a sleep after the expected pauses is an issue and
+    /// cancels `body`. The driver is cancelled when `body` ends, so a sign-in that ends without the pauses the test
+    /// expected ends the test too (with fewer pauses), and one that keeps pausing is stopped: neither leaves the test
+    /// waiting.
+    private static func run<Value: Sendable>(
+        _ time: ManualTimeSource, pauses: Int, thenCancel: Bool = false, before: @escaping @Sendable () async -> Void = {},
+        _ body: @escaping @Sendable () async -> Value
+    ) async -> (Value, [Duration]) {
+        let work = Task { await body() }
+        let driver = Task { () async -> [Duration] in
+            await before()
+            let waited = await advance(time, through: pauses)
+            if waited.count == pauses, await time.continuous.sleepers(atLeast: 1) == .reached {
+                if !thenCancel {
+                    Issue.record("the sign-in slept again after the \(pauses) pauses expected")
+                }
+                work.cancel()
+            }
+            return waited
+        }
+        let value = await work.value
+        driver.cancel()
+        return (value, await driver.value)
+    }
+
+    /// Waits for each of `count` sleeps of the executor and moves `time` to its deadline; returns how far each was. Ends
+    /// early when the calling task is cancelled.
     private static func advance(_ time: ManualTimeSource, through count: Int) async -> [Duration] {
         var waited: [Duration] = []
         for _ in 0..<count {
-            await time.continuous.sleepers(atLeast: 1)
-            guard let next = time.continuous.nextDeadline else {
+            guard await time.continuous.sleepers(atLeast: 1) == .reached, let next = time.continuous.nextDeadline else {
                 break
             }
             waited.append(next.after)
