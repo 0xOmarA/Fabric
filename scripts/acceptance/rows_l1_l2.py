@@ -509,10 +509,10 @@ def poll(predicate: Callable[[], Any], timeout: float, interval: float = 0.5) ->
 
 
 def leaks(t: Row, pids: List[int], words: List[str]) -> List[str]:
-    """Unified log entries of `pids` since the row began holding any of `words` (message bodies, the password)."""
-    entries = t.log(" OR ".join(f"processID == {pid}" for pid in pids))
-    return [f"[{e.get('category')}] {e.get('eventMessage', '')[:160]}" for e in entries
-            if any(w in e.get("eventMessage", "") for w in words)]
+    """Unified log entries of the row's apps and of `pids` since the row began holding any of `words` (message bodies,
+    the password), through `t.leak_scan` (`kit.LeakScan`, made before the first launch). The scan proves its read with
+    the marker each app wrote after it signed in (`mark`)."""
+    return t.leak_scan.leaks(words, pids)
 
 
 # MARK: L1
@@ -542,6 +542,7 @@ def l1(t: Row) -> None:
         alice.join(room)
         rooms[kind] = (name, room)
 
+    t.leak_scan = kit.LeakScan(t)
     apps: Dict[int, str] = {}
     app: Optional[kit.App] = None
     signed_in = False
@@ -573,6 +574,7 @@ def l1(t: Row) -> None:
                 device = steps.sign_in(t, app, ProxiedServer(proxy.url), alice)
                 t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 90)
                 signed_in = True
+            t.leak_scan.mark()
             try:
                 text = f"L1 {case} {secrets.token_hex(4)}"
                 typed.append((case, room, text))
@@ -710,9 +712,11 @@ def l2(t: Row) -> None:
     name = f"L2 room {secrets.token_hex(2)}"
     room = bob.create_room(name, invite=[alice.user_id])
     alice.join(room)
+    t.leak_scan = kit.LeakScan(t)
     app = t.launch()
     apps = {app.pid: "the app"}
     steps.sign_in(t, app, ProxiedServer(proxy.url), alice)
+    t.leak_scan.mark()
     open_room(t, app, name)
     t.wait("the window to show no out-of-reach line while the server answers", lambda: offline_said(app) is None, 60)
 

@@ -241,12 +241,6 @@ def send(app: kit.App, text: str) -> None:
     app.press("role=AXButton;exact=Send")
 
 
-def log_leaks(t: Row, pids: List[int], words: List[str]) -> List[str]:
-    entries = t.log(" OR ".join(f"processID == {pid}" for pid in pids))
-    return [f"[{e.get('category')}] {e.get('eventMessage', '')[:160]}" for e in entries
-            if any(w in e.get("eventMessage", "") for w in words)]
-
-
 class Expectations:
     """Checks that do not stop the row: each is noted, and the row fails at the end with every one that did not hold,
     so one run shows all of D6's warnings rather than the first missing one."""
@@ -391,6 +385,7 @@ def d6(t: Row) -> None:
            f"and signed itself")
     e = Expectations(t)
 
+    scan = kit.LeakScan(t)
     app = t.launch(agent=False)
     mac = steps.sign_in(t, app, server, alice)
     t.wait("the Mac's device keys and alice's cross-signing identity on the server",
@@ -510,7 +505,7 @@ def d6(t: Row) -> None:
     e.expect(usk not in signers, f"the Mac did not silently trust bob's new identity: alice's user-signing key has not "
                                  f"signed his new master key (signatures {sorted(signers)})")
 
-    leaks = log_leaks(t, [app.pid], [good, after_verify, probe, bad, marker, risky, alice.password])
+    leaks = scan.leaks([good, after_verify, probe, bad, marker, risky, alice.password])
     e.expect(not leaks, "the app's unified log since launch holds no message text and no password"
              + (f": LEAKED {leaks[:3]}" if leaks else ""))
     e.settle()

@@ -91,6 +91,10 @@ class StandInGoogle:
     def log(self) -> List[Dict[str, Any]]:
         return self.command("log", since=0)["entries"]
 
+    def issued(self) -> List[str]:
+        """Every request id and authorization code the provider handed out: each passed through the app's browser."""
+        return self.command("issued")["values"]
+
     def stop(self) -> None:
         if self.process.poll() is None:
             self.process.stdin.close()
@@ -323,6 +327,9 @@ def selected_servers() -> List[str]:
 def a3(t: Row) -> None:
     servers = selected_servers()
     google = StandInGoogle(t.folder)
+    # One leak scan for the row's copy (`kit.LeakScan`, before the first launch): each sign-in's app writes its debug
+    # marker while it runs, and the end reads every launch's log back.
+    t.leak_scan = kit.LeakScan(t)
     try:
         if "tuwunel" in servers:
             sso(t, google)
@@ -336,6 +343,10 @@ def a3(t: Row) -> None:
         endpoints = [(e["endpoint"], e["status"]) for e in google.log() if e["endpoint"] != "discovery"]
         t.check(all(status in (200, 302) for _, status in endpoints),
                 f"the stand-in provider answered every request of the sign-ins without an error: {endpoints}")
+        issued = google.issued()
+        leaks = t.leak_scan.leaks(issued)
+        t.check(not leaks, f"no request id or authorization code of the {len(issued)} the provider handed out through "
+                           f"the app's browser is in the app's unified log" + (f": FOUND {leaks[:3]}" if leaks else ""))
     finally:
         google.stop()
 
@@ -368,6 +379,7 @@ def synapse_sso(t: Row, google: StandInGoogle, password: bool) -> None:
     app.press("role=AXButton;exact=Google")
     line = signed_in(t, report)
     steps.skip_first_run(t, app)
+    t.leak_scan.mark()
     user_id = f"@ada-{tag}:localhost"
     t.check(server.callback_pages() == pages + 1,
             "Synapse answered its callback from the provider with its “Continue to your account” page, and the "
@@ -401,6 +413,7 @@ def sso(t: Row, google: StandInGoogle) -> None:
     app.press("role=AXButton;exact=Google")
     line = signed_in(t, report)
     steps.skip_first_run(t, app)
+    t.leak_scan.mark()
     user_id = f"@ada-{tag}:localhost"
     t.check(line.get("account") is not None, f"the app reported signing in, device {line.get('deviceId')}")
     own = server.login_as(ada)
@@ -431,6 +444,7 @@ def oauth(t: Row, google: StandInGoogle) -> None:
     app.press(f"role=AXButton;exact={oauth_button['title']}")
     line = signed_in(t, report)
     steps.skip_first_run(t, app)
+    t.leak_scan.mark()
     user_id = f"@grace-{tag}:localhost"
     own = server.login_as(grace)
     t.check(own.user_id == user_id, f"the row's own sign-in as Grace reaches the same user {own.user_id}")

@@ -886,12 +886,11 @@ ENDPOINT = re.compile(r"(?:https?://)?\b((?:\d{1,3}\.){3}\d{1,3}|\[[0-9a-f:]+\]|
 
 
 def log_scan(t: Row, pids: List[int], proxy_port: int, words: List[str]) -> Tuple[List[str], List[str], int]:
-    """The unified log since the row began of `pids`: the network endpoints that libnetwork and CFNetwork name in it
+    """The unified log since the row began of `pids` (`kit.LeakScan`: only a read that returned the app's own debug
+    marker counts): the network endpoints that libnetwork and CFNetwork name in it
     other than the proxy (weak: macOS often writes a host as <private>), and which of `words` appear anywhere (by
     length only; the words never go into evidence)."""
-    if not pids:
-        return [], [], 0
-    entries = t.log(" OR ".join(f"processID == {pid}" for pid in pids))
+    entries = t.leak_scan.checked_entries(pids)
     elsewhere: List[str] = []
     leaked: List[str] = []
     values = [w for w in words if w]
@@ -1097,6 +1096,7 @@ def a12_body(t: Row, server: kit.Server, proxy: Proxy, recorder: Recorder) -> No
     stage = "sign-in"
     proxy.set_stage(stage)
     links.stage = stage
+    t.leak_scan = kit.LeakScan(t)
     app = t.launch()
     c.device = steps.sign_in(t, app, Via(proxy.url), a.alice)
     app.wait_for("the main window after signing in", 90, role="AXRadioButton", label="Home")
@@ -1173,6 +1173,7 @@ def a12_body(t: Row, server: kit.Server, proxy: Proxy, recorder: Recorder) -> No
     d7.close_settings(t, app)
     waited = idle(t, proxy, stage, minimum=20)
     judge.stage(stage, "; ".join(results) + f"; idle {waited:.0f} s")
+    t.leak_scan.mark()
     d7.quit_app(t, app)
 
     # The unified log of every process of the row's bundle: network endpoints other than the proxy, and secrets or

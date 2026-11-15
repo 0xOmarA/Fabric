@@ -182,17 +182,6 @@ def send(app: kit.App, text: str) -> None:
     app.press("role=AXButton;exact=Send")
 
 
-def log_leaks(t: Row, pids: List[int], words: List[str]) -> List[str]:
-    """The unified log entries of `pids` since the row began that contain any of `words` (the row's own message bodies
-    and passwords): none may exist."""
-    entries = t.log(" OR ".join(f"processID == {pid}" for pid in pids))
-    if not entries:
-        raise Fail(f"the unified log holds no entry of {pids} since the row began, so nothing could be checked")
-    t.note(f"read {len(entries)} unified log entries of the app for the row's secrets")
-    return [f"[{e.get('category')}] {e.get('eventMessage', '')[:160]}" for e in entries
-            if any(w in e.get("eventMessage", "") for w in words)]
-
-
 def what_was_sent(t: Row, app: kit.App, nio: NioPeer, reader: matrix.User, room: str, sender: str, text: str) -> str:
     """The evidence when a peer did not read a message: what the server holds from `sender`, what nio could not
     decrypt, the to-device keys nio received, and the window's line under the message."""
@@ -219,6 +208,7 @@ def d1(t: Row) -> None:
     # devices; nio cannot cross-sign, so the EI driver publishes bob's identity and signs his nio device.
     master = nio.call("ext_ei_verify_identity", password=bob.password)["master"]
     t.note(f"bob's nio device {nio.device_id} is cross-signed by his identity (master {master[:8]}…, EI driver)")
+    scan = kit.LeakScan(t)
     app = t.launch(agent=False)
     device = steps.sign_in(t, app, server, alice)
     t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
@@ -252,7 +242,7 @@ def d1(t: Row) -> None:
     took = steps.wait_transcript_shows(t, app, name, reply, timeout=60)
     t.check(kind == "m.room.encrypted", f"nio -> Mac: bob's {sent} is m.room.encrypted on the server and the "
                                         f"conversation's transcript shows its text “{reply}” ({took:.1f} s)")
-    leaks = log_leaks(t, [app.pid], [text, reply, alice.password])
+    leaks = scan.leaks([text, reply, alice.password])
     t.check(not leaks, "the app's unified log since launch holds neither message text nor alice's password"
             + (f": LEAKED {leaks[:3]}" if leaks else ""))
 
@@ -272,6 +262,7 @@ def d2(t: Row) -> None:
                        "alice's phone (nio) to decrypt bob's first message")
     t.note(f"alice's phone and bob (both nio) talk in the encrypted “{name}”; the phone decrypted “{before}”")
 
+    scan = kit.LeakScan(t)
     app = t.launch(agent=False)
     mac = steps.sign_in(t, app, server, alice)
     open_room_by_name(t, app, name)
@@ -310,6 +301,6 @@ def d2(t: Row) -> None:
     except Fail as failure:
         t.note(f"the message from before the Mac stays unreadable: no key request from the Mac reached the phone, or "
                f"the forwarded key did not show the text, within 30 s ({str(failure)[:120]})")
-    leaks = log_leaks(t, [app.pid], [before, held, alice.password])
+    leaks = scan.leaks([before, held, alice.password])
     t.check(not leaks, "the app's unified log since launch holds neither message text nor alice's password"
             + (f": LEAKED {leaks[:3]}" if leaks else ""))

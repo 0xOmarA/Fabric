@@ -203,13 +203,11 @@ def app_log(t: Row, pid: int, words: str) -> List[str]:
             if e.get("subsystem") == kit.SUBSYSTEM and pattern.search(e["eventMessage"])]
 
 
-def leaked(t: Row, pid: int, secrets_: List[str]) -> List[str]:
-    """The test's own texts that the app's process wrote into the unified log."""
-    found = []
-    for text in secrets_:
-        if t.log(f'processID == {pid} AND eventMessage CONTAINS "{text}"'):
-            found.append(text)
-    return found
+def leaked(t: Row, secrets_: List[str]) -> List[str]:
+    """The log entries of the row's app processes that hold one of the test's own texts (`kit.LeakScan`, made before
+    the first launch as `t.leak_scan`: the texts are never put in a `log` predicate, and a read that does not return
+    the app's own debug marker fails instead of finding nothing)."""
+    return t.leak_scan.leaks(secrets_)
 
 
 # MARK: B16
@@ -219,6 +217,7 @@ def leaked(t: Row, pid: int, secrets_: List[str]) -> List[str]:
 def b16(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
+    t.leak_scan = kit.LeakScan(t)
     app = t.launch(agent=False)
     steps.sign_in(t, app, server, alice)
     tag = secrets.token_hex(2)
@@ -337,7 +336,7 @@ def b16(t: Row) -> None:
     t.note(f"the room's power levels at the server: events_default {level.get('events_default')}, alice "
            f"{level.get('users', {}).get(alice.user_id, level.get('users_default', 0))}")
     box = app.find(role="AXTextArea", label="Message")
-    leaks = leaked(t, app.pid, [real, fake])
+    leaks = leaked(t, [real, fake])
     if leaks:
         raise Fail(f"the app wrote the notices' text into the unified log: {leaks}")
     t.check(box is None or not box.get("enabled", True),
@@ -352,6 +351,7 @@ def b16(t: Row) -> None:
 def b17(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
+    t.leak_scan = kit.LeakScan(t)
     app = t.launch(agent=False)
     steps.sign_in(t, app, server, alice)
     name = f"Emoji room {secrets.token_hex(2)}"
@@ -417,7 +417,7 @@ def b17(t: Row) -> None:
            f"app's one 🦀 use moved 🦀 to the front at 1 and changed nothing else (`recent_emoji.md`; the unknown "
            f"entry MUST be preserved): the server holds {after}, expected {expected}")
 
-    leaks = leaked(t, app.pid, [sticker_body, first, second])
+    leaks = leaked(t, [sticker_body, first, second])
     t.check(not leaks, "no message or sticker text of this row in the app's unified log" if not leaks
             else f"the app wrote message text into the unified log: {leaks}")
     t.note("not automated yet: sending a sticker and choosing from image packs, which the app offers no control for "

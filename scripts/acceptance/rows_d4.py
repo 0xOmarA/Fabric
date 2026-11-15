@@ -431,13 +431,6 @@ def open_privacy(t: Row, app: kit.App) -> Pick:
     return SETTINGS
 
 
-def log_leaks(t: Row, pids: List[int], words: List[str]) -> List[str]:
-    """The unified log entries of `pids` since the row began that contain any of `words`: none may exist."""
-    entries = t.log(" OR ".join(f"processID == {pid}" for pid in pids))
-    return [f"[{e.get('category')}] {e.get('eventMessage', '')[:160]}" for e in entries
-            if any(w in e.get("eventMessage", "") for w in words)]
-
-
 # MARK: The row
 
 
@@ -450,6 +443,7 @@ def d4(t: Row) -> None:
     alice.join(shared)
 
     # 1. Set up on first use: signing in is all the user does.
+    scan = kit.LeakScan(t)
     app = t.launch(agent=False)
     mac = steps.sign_in(t, app, server, alice)
     first = t.wait("alice's cross-signing identity on the server, complete, signing the Mac",
@@ -547,5 +541,5 @@ def d4(t: Row) -> None:
     t.wait("Settings to say “This Mac is verified.” after the reset",
            lambda: "This Mac is verified." in texts_in(app, SETTINGS), 60)
     t.note("Settings says “This Mac is verified.” after the reset")
-    leaks = log_leaks(t, [app.pid], [alice.password])
+    leaks = scan.leaks([alice.password])
     t.check(not leaks, f"the app's unified log never holds alice's password ({len(leaks)} entries: {leaks[:2]})")

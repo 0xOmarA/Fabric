@@ -750,6 +750,7 @@ def d8(t: Row) -> None:
 def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: NioPeer, alice: matrix.User,
               bob: matrix.User, carol: matrix.User, parts: Parts, typed: List[str], attachment: Path,
               marker: str) -> None:
+    scan = kit.LeakScan(t)
     app = t.launch(agent=False, extra_env=t.choose_files())
     parts.app = app
     device = steps.sign_in(t, app, SimpleNamespace(url=proxy.url), alice)
@@ -1188,7 +1189,7 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
            f"{sum(1 for r in proxy.requests if 'redact' in r)} redaction(s) and {len(uploads)} upload(s) "
            f"({[(u['content_type'], u['query']) for u in uploads]})")
     pids = [a.pid for a in t.apps] + ([t.agent_pid()] if t.agent_pid() else [])
-    entries = t.log(" OR ".join(f"processID == {pid}" for pid in pids))
+    entries = scan.checked_entries(pids)
     names = [w for w in typed if w.endswith((".txt", ".png"))]
     secret = [w for w in typed if w not in names] + [marker, alice.password]
     logged = [e for e in entries if any(w in e.get("eventMessage", "") for w in secret)]
