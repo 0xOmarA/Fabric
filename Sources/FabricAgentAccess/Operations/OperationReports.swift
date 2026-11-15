@@ -14,9 +14,24 @@ package import FabricWork
 /// | `succeeded(success)` | `succeeded` with the tool's `outcome(of:)` over the success |
 /// | `failed(.terminal(.cancelled))`, `cancelled` | `cancelled` |
 /// | `failed(failure)` | `failed` with the mapped failure (`OperationFailure(_:)`) |
+///
+/// An operation a Fabric-side step holds or ended also carries `approval` (`ApprovalReport`): waiting for the user's
+/// approval until a stated time, or refused by the user, timed out with nothing done, or withdrawn.
 package enum OperationReports {
     /// The report of `handle`, started by `tool`, in `status`; `outcome` rebuilds a succeeded operation's outcome.
     package static func report<Outcome: SchemaValue>(
+        _ handle: OperationHandle, tool: ToolName, status: KindStatus, approval: StepApproval? = nil,
+        outcome: (RegisteredSuccess) async throws(ToolError) -> Outcome
+    ) async throws(ToolError) -> OperationReport<Outcome> {
+        let report = try await report(handle, tool: tool, status: status, outcome: outcome)
+        guard let approval else {
+            return report
+        }
+        return report.with(approval: ApprovalReport(approval))
+    }
+
+    /// The report of `status` alone.
+    private static func report<Outcome: SchemaValue>(
         _ handle: OperationHandle, tool: ToolName, status: KindStatus,
         outcome: (RegisteredSuccess) async throws(ToolError) -> Outcome
     ) async throws(ToolError) -> OperationReport<Outcome> {

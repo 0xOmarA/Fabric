@@ -19,6 +19,10 @@ package enum RefreshState: Int64, PersistedCode, CaseIterable, Sendable {
     case idle = 1
     /// A refresh request may have reached the server; the next owner replays it before anything else.
     case inFlight = 2
+    /// The server refused the refresh token, which was forgotten (`refresh_token` is NULL): nothing is refreshed, and
+    /// the session ends as `refreshTokenExpired` at the access token's first rejection, in whichever process owns the
+    /// account then (EI 1.10). Account module version 4.
+    case refused = 3
 }
 
 /// `device_bootstrap.item`: one item of the device bootstrap checklist (EI 1.12).

@@ -30,7 +30,7 @@ import subprocess
 import threading
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import kit
 
@@ -467,6 +467,32 @@ def open_agents(t: kit.Row, app: kit.App, timeout: float = 60) -> List[Dict[str,
     if tried:
         t.note(f"Settings › Agents reached by selecting sidebar row {len(tried)} (the rows carry no names)")
     return tree
+
+
+ASK_CARD = "Waiting for your approval"
+
+
+def answer_ask(t: kit.Row, app: kit.App, allow: bool = True, timeout: float = 60) -> str:
+    """Answers the oldest ask in Settings › Agents' ask card (“Waiting for your approval”, AA 4.7) with Allow or Don't
+    Allow, pressed through Accessibility as the person would, and returns the ask's sentence as the card showed it. The
+    card shows only while a program waits for an answer, so a missing card fails the row."""
+    open_agents(t, app)
+    wanted = "Allow" if allow else "Don't Allow"
+
+    def card() -> Optional[Tuple[str, Dict[str, Any]]]:
+        tree = app.tree()
+        heading = next((i for i, n in enumerate(tree) if _label(n) == ASK_CARD), None)
+        if heading is None:
+            return None
+        after = tree[heading + 1:]
+        button = next((n for n in after if n["role"] == "AXButton" and _label(n) == wanted), None)
+        sentence = next((_label(n) for n in after if _label(n).endswith(" for you.") or " wants to " in _label(n)), "")
+        return (sentence, button) if button else None
+
+    sentence, button = t.wait("the ask card in Settings › Agents", card, timeout, interval=1.0)
+    app.press(f"path={button['path']}")
+    t.note(f"Settings › Agents' ask card showed “{sentence}”; pressed {wanted}")
+    return sentence
 
 
 def app_rows(app: kit.App) -> List[Dict[str, Any]]:
