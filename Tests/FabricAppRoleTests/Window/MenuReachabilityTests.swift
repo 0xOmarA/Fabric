@@ -29,6 +29,8 @@ struct MenuReachabilityTests {
     static let disabledInTheRichState: [String: String] = [
         "Forward": "nothing ahead in the history",
         "Call Window": "no call",
+        "Answer Call": "no call ringing",
+        "Decline Call": "no call ringing",
     ].merging(openUntilTheirBranchesLand.filter { $0.key == contactServerSupport }) { first, _ in first }
 
     /// The only shown controls that do nothing yet, each with the branch that makes it act or hides it; when that

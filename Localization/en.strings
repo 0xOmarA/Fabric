@@ -1125,6 +1125,12 @@
 /* Window menu item that shows the call window. */
 "menuCallWindow" = "Call Window";
 
+/* Window menu item that answers the call ringing for the user, from whichever window is in front. */
+"menuAnswerCall" = "Answer Call";
+
+/* Window menu item that declines the call ringing for the user, from whichever window is in front. */
+"menuDeclineCall" = "Decline Call";
+
 /* Title of the Help menu. */
 "menuHelp" = "Help";
 
