@@ -807,27 +807,6 @@
 /* @args person:user */
 "inCallLabel" = "Call with %1$@";
 
-/* The title of a room's media gallery window. */
-"galleryTitle" = "Media and files";
-
-/* The gallery filter that shows every kind. */
-"galleryFilterAll" = "All";
-
-/* The gallery filter for images. */
-"galleryFilterImages" = "Images";
-
-/* The gallery filter for videos. */
-"galleryFilterVideos" = "Videos";
-
-/* The gallery filter for audio. */
-"galleryFilterAudio" = "Audio";
-
-/* The gallery filter for other files. */
-"galleryFilterFiles" = "Files";
-
-/* The text of a gallery with no entries and nothing more to load. */
-"galleryEmpty" = "No media or files in this room";
-
 /* The text while the gallery asks the server for older messages. */
 "galleryLoadingHistory" = "Looking through older messages";
 
@@ -1762,6 +1741,18 @@
 
 /* Button of the Files tab's failed state that reads the files again. */
 "filesTabTryAgain" = "Try Again";
+
+/* The Files tab's hover bar and media menu: save the original where the person chooses. */
+"filesTabSave" = "Save…";
+
+/* The Files tab's hover bar: show the message the file came from in the conversation. */
+"filesTabShowInConversation" = "Show in Conversation";
+
+/* The Files tab's media menu: put the picture on the pasteboard. */
+"filesTabCopyImage" = "Copy Image";
+
+/* The Files tab's media menu: open the item in Quick Look over the tab's items. */
+"filesTabOpenInQuickLook" = "Open in Quick Look";
 
 /* The second line of a document row in the Files tab: who shared it and the day. */
 /* @args sender:text, day:text */

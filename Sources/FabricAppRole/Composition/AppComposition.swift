@@ -951,7 +951,7 @@ package final class AppComposition {
 
     /// Forgets the session of `account`, which is no longer signed in (signed out or removed, 3.19): its composers stop
     /// announcing typing, and its UI scope is torn down (`MainWindowController.forget(_:)`), so every window, sheet,
-    /// panel, alert and question of it goes at once, its galleries, Quick Look and player windows (each releasing its
+    /// panel, alert and question of it goes at once, its Quick Look and player windows (each releasing its
     /// decrypted file; a file still being fetched opens none), View Source windows, forms, verification window, details,
     /// call window and ring mirror included, its work in flight is cancelled, and what would still open is refused; the
     /// window forgets its Back and Forward history and, when it showed the account, stops showing it. No navigation,

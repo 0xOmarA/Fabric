@@ -2507,8 +2507,9 @@ released with the source that issued it, even after the window switched
 accounts), and the inline pictures and custom emotes of its text through
 `WindowInlineImages` over the account's `RepositoryInlineImages` (1.7.4) in the
 same way; a double-clicked media row opens its original through `MediaViewing`
-(Quick Look or the player window), Room Info's Media and Files opens the room's
-gallery window, and a file that does not open says why. The composer's
+(Quick Look or the player window), the conversation header's Files tab opens,
+saves, copies and forwards the room's files through the same paths (there is no
+gallery window), and a file that does not open says why. The composer's
 attachment chips (FabricUI's `ComposerHost` gains
 `composer(_:sendAttachments:)`, called when Return sends with chips, which
 leave the composer at once) and long pasted text the user chose to send as a

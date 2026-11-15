@@ -738,27 +738,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Accessibility label of the in-call item and the call capsule's avatar.
     case inCallLabel
 
-    /// The title of a room's media gallery window.
-    case galleryTitle
-
-    /// The gallery filter that shows every kind.
-    case galleryFilterAll
-
-    /// The gallery filter for images.
-    case galleryFilterImages
-
-    /// The gallery filter for videos.
-    case galleryFilterVideos
-
-    /// The gallery filter for audio.
-    case galleryFilterAudio
-
-    /// The gallery filter for other files.
-    case galleryFilterFiles
-
-    /// The text of a gallery with no entries and nothing more to load.
-    case galleryEmpty
-
     /// The text while the gallery asks the server for older messages.
     case galleryLoadingHistory
 
@@ -1673,6 +1652,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Button of the Files tab's failed state that reads the files again.
     case filesTabTryAgain
+
+    /// The Files tab's hover bar and media menu: save the original where the person chooses.
+    case filesTabSave
+
+    /// The Files tab's hover bar: show the message the file came from in the conversation.
+    case filesTabShowInConversation
+
+    /// The Files tab's media menu: put the picture on the pasteboard.
+    case filesTabCopyImage
+
+    /// The Files tab's media menu: open the item in Quick Look over the tab's items.
+    case filesTabOpenInQuickLook
 
     /// The second line of a document row in the Files tab: who shared it and the day.
     case filesTabDocumentLine
@@ -5478,34 +5469,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("Call with "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
             ])
-        case .galleryTitle:
-            L10nTemplate(segments: [
-                .literal("Media and files"),
-            ])
-        case .galleryFilterAll:
-            L10nTemplate(segments: [
-                .literal("All"),
-            ])
-        case .galleryFilterImages:
-            L10nTemplate(segments: [
-                .literal("Images"),
-            ])
-        case .galleryFilterVideos:
-            L10nTemplate(segments: [
-                .literal("Videos"),
-            ])
-        case .galleryFilterAudio:
-            L10nTemplate(segments: [
-                .literal("Audio"),
-            ])
-        case .galleryFilterFiles:
-            L10nTemplate(segments: [
-                .literal("Files"),
-            ])
-        case .galleryEmpty:
-            L10nTemplate(segments: [
-                .literal("No media or files in this room"),
-            ])
         case .galleryLoadingHistory:
             L10nTemplate(segments: [
                 .literal("Looking through older messages"),
@@ -6759,6 +6722,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .filesTabTryAgain:
             L10nTemplate(segments: [
                 .literal("Try Again"),
+            ])
+        case .filesTabSave:
+            L10nTemplate(segments: [
+                .literal("Save…"),
+            ])
+        case .filesTabShowInConversation:
+            L10nTemplate(segments: [
+                .literal("Show in Conversation"),
+            ])
+        case .filesTabCopyImage:
+            L10nTemplate(segments: [
+                .literal("Copy Image"),
+            ])
+        case .filesTabOpenInQuickLook:
+            L10nTemplate(segments: [
+                .literal("Open in Quick Look"),
             ])
         case .filesTabDocumentLine:
             L10nTemplate(segments: [
@@ -13219,62 +13198,6 @@ package enum L10n {
         resolver.render(.inCallLabel, arguments: [.user(person)])
     }
 
-    /// The title of a room's media gallery window.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func galleryTitle(resolver: L10nResolver = .main) -> String {
-        resolver.render(.galleryTitle, arguments: [])
-    }
-
-    /// The gallery filter that shows every kind.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func galleryFilterAll(resolver: L10nResolver = .main) -> String {
-        resolver.render(.galleryFilterAll, arguments: [])
-    }
-
-    /// The gallery filter for images.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func galleryFilterImages(resolver: L10nResolver = .main) -> String {
-        resolver.render(.galleryFilterImages, arguments: [])
-    }
-
-    /// The gallery filter for videos.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func galleryFilterVideos(resolver: L10nResolver = .main) -> String {
-        resolver.render(.galleryFilterVideos, arguments: [])
-    }
-
-    /// The gallery filter for audio.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func galleryFilterAudio(resolver: L10nResolver = .main) -> String {
-        resolver.render(.galleryFilterAudio, arguments: [])
-    }
-
-    /// The gallery filter for other files.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func galleryFilterFiles(resolver: L10nResolver = .main) -> String {
-        resolver.render(.galleryFilterFiles, arguments: [])
-    }
-
-    /// The text of a gallery with no entries and nothing more to load.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func galleryEmpty(resolver: L10nResolver = .main) -> String {
-        resolver.render(.galleryEmpty, arguments: [])
-    }
-
     /// The text while the gallery asks the server for older messages.
     ///
     /// - Parameters:
@@ -15734,6 +15657,38 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func filesTabTryAgain(resolver: L10nResolver = .main) -> String {
         resolver.render(.filesTabTryAgain, arguments: [])
+    }
+
+    /// The Files tab's hover bar and media menu: save the original where the person chooses.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabSave(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabSave, arguments: [])
+    }
+
+    /// The Files tab's hover bar: show the message the file came from in the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabShowInConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabShowInConversation, arguments: [])
+    }
+
+    /// The Files tab's media menu: put the picture on the pasteboard.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabCopyImage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabCopyImage, arguments: [])
+    }
+
+    /// The Files tab's media menu: open the item in Quick Look over the tab's items.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabOpenInQuickLook(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabOpenInQuickLook, arguments: [])
     }
 
     /// The second line of a document row in the Files tab: who shared it and the day.
