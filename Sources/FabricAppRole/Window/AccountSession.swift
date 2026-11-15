@@ -124,6 +124,9 @@ package final class AccountSession {
     }
     /// Called when `callPeer` changes, so the window redraws its call button, which reads it (`drawnCallItem`).
     package var callPeerChanged: () -> Void = {}
+    /// Called when the person chose a conversation in the list, so the window counts it as their latest navigation and
+    /// a destination still waiting (another account's notification, a link) lands nowhere after it.
+    package var personNavigated: () -> Void = {}
     /// The rail view the list shows (3.5.1) and, while another view is shown, the Home view's scope and filter, kept for
     /// the user's return to Home (3.5.6).
     package let listView = SessionListView()
@@ -725,6 +728,7 @@ package final class AccountSession {
 
     /// The room list chose `room`: it opens at its live end, unless it is already shown.
     package func open(_ room: RoomId, origin: OpenOrigin) {
+        personNavigated()
         if case .room(let current, _, _) = shown, current == room {
             return
         }
