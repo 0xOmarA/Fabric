@@ -34,13 +34,13 @@ struct RefusedFreshTokenTests {
         // Act
         let first = await refresher.refresh(after: .initial, reported: .soft)
         let second = Task { await refresher.refresh(after: one, reported: .soft) }
-        await fixture.time.settle()
+        await fixture.time.continuous.sleepers(atLeast: 1)
         await fixture.time.advance(by: .milliseconds(1_999))
         let beforeTheFirstPace = fixture.sender.requests(.refresh).count
         await fixture.time.advance(by: .milliseconds(1))
         let secondOutcome = await second.value
         let third = Task { await refresher.refresh(after: two, reported: .soft) }
-        await fixture.time.settle()
+        await fixture.time.continuous.sleepers(atLeast: 1)
         await fixture.time.advance(by: .milliseconds(3_999))
         let beforeTheSecondPace = fixture.sender.requests(.refresh).count
         await fixture.time.advance(by: .milliseconds(1))
@@ -74,7 +74,7 @@ struct RefusedFreshTokenTests {
             for _ in 0..<5 {
                 group.addTask { await refresher.refresh(after: one, reported: .soft) }
             }
-            await fixture.time.settle()
+            await fixture.time.continuous.sleepers(atLeast: 1)
             await fixture.time.advance(by: .seconds(2))
             return await group.reduce(into: []) { $0.append($1) }
         }
@@ -103,7 +103,7 @@ struct RefusedFreshTokenTests {
 
         // Act
         let paced = Task { await refresher.refresh(after: two, reported: .soft) }
-        await fixture.time.settle()
+        await fixture.time.continuous.sleepers(atLeast: 1)
         await fixture.time.advance(by: .milliseconds(1_999))
         let beforeThePace = fixture.sender.requests(.refresh).count
         await fixture.time.advance(by: .milliseconds(1))
