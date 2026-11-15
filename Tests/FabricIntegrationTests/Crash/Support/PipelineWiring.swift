@@ -56,7 +56,7 @@ enum PipelineWiring: Sendable {
         try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: IntentCreator(kinds: kinds))))
         let homeserver = PipelineHomeserverClock()
         let encryption = EncryptionContext(
-            device: own, facts: DCRoomFacts(account: own.user), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: homeserver,
+            device: own, facts: DataCoreRoomFacts(account: own.user), policy: FixedSharingPolicy(.crossSignedOrIdentityless), homeserverClock: homeserver,
             time: parts.time)
         try kinds.register(CompleteSharesKind(context: encryption, creator: IntentCreator(kinds: kinds)))
         let staging = parts.store.paths.staging
@@ -67,7 +67,7 @@ enum PipelineWiring: Sendable {
             device: own, creator: IntentCreator(kinds: kinds), clock: homeserver, room: UnavailableRoomTransport(),
             release: BlockedSendRelease(context: encryption, kinds: kinds))
         let context = SendContext(
-            device: own, sender: sender, transfers: NoEffectsTransfers(), facts: DCRoomFacts(account: own.user),
+            device: own, sender: sender, transfers: NoEffectsTransfers(), facts: DataCoreRoomFacts(account: own.user),
             encryption: EncryptionService(context: encryption, creator: IntentCreator(kinds: kinds)), verification: verification, custody: custody,
             readers: parts.readers, feed: parts.feed, staging: staging, temporary: TemporaryPlaintextRoot(url: temporary),
             uploadLimit: UnknownEffectsUploadLimit(), versions: UnknownEffectsVersions(), homeserverClock: homeserver, time: parts.time)
