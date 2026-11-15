@@ -21,11 +21,13 @@ package struct PreparedCommand: Sendable, Equatable {
     package let submission: SubmissionRule
     /// Who submits an allowed step of the kind: the agent, or the app's step-consent submitter (4.7).
     package let consent: ConsentRule
+    /// What other people would see of it (`OthersSee.effects(of:)`); `nil` for a kind that table does not list.
+    package let othersSee: Set<VisibleEffect>?
 
     /// A prepared command from its parts; only `CommandDrafts` and the gateway's cancel route build one.
     init(
         kind: CommandKindID, payloadVersion: PayloadVersion, lane: Lane, payload: JSONValue, actionClass: PayloadActionClass,
-        submission: SubmissionRule, consent: ConsentRule
+        submission: SubmissionRule, consent: ConsentRule, othersSee: Set<VisibleEffect>? = nil
     ) {
         self.kind = kind
         self.payloadVersion = payloadVersion
@@ -34,6 +36,7 @@ package struct PreparedCommand: Sendable, Equatable {
         self.actionClass = actionClass
         self.submission = submission
         self.consent = consent
+        self.othersSee = othersSee
     }
 
     /// The conversation the command acts in: its room lane's room.
@@ -63,6 +66,6 @@ package struct CommandDrafts: Sendable {
         }
         return PreparedCommand(
             kind: Payload.kind, payloadVersion: version, lane: room.map { .serial(.room($0.id)) } ?? .independent, payload: payload.jsonValue(),
-            actionClass: payload.actionClass, submission: Payload.submission, consent: Payload.consent)
+            actionClass: payload.actionClass, submission: Payload.submission, consent: Payload.consent, othersSee: OthersSee.effects(of: payload))
     }
 }

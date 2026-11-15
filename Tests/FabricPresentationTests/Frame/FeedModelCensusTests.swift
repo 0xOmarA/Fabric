@@ -66,10 +66,10 @@ struct FeedModelCensusTests {
         await store.release()
     }
 
-    /// A timeline over a feed counted in a census counts five model tasks there once its rows and its room capabilities
+    /// A timeline over a feed counted in a census counts six model tasks there once its rows and its room capabilities
     /// are shown and the view said its rows are on screen: its own echo and freshness listeners, its rows query's
-    /// listener and its capabilities query's, and the listener of its conversation intro (DESIGN 3.8.1), which starts
-    /// only then (ES-B3); who has seen a message is read when its menu opens, by no listener. Once the model is gone,
+    /// listener and its capabilities query's, and the listeners of its conversation intro (DESIGN 3.8.1) and of its trust
+    /// statement (3.11.8), which start only then (ES-B3); who has seen a message is read when its menu opens, by no listener. Once the model is gone,
     /// every one returns and the count is back at zero.
     @Test func timelineModelCountsItsOwnTasksBesidesItsQueriesInTheFeedCensus() async throws {
         // Arrange
@@ -93,7 +93,7 @@ struct FeedModelCensusTests {
 
         // Assert
         #expect(beforeRowsShown == 4)
-        #expect(running == 5)
+        #expect(running == 6)
         #expect(end == .reached)
         #expect(tasks.current == 0)
         await store.release()
