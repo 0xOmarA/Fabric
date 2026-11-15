@@ -405,16 +405,22 @@ def launchservices_apps(identifier: str) -> set:
     return {int(line) for line in result.stdout.split() if line.strip().isdigit()}
 
 
+# Seconds the hidden launch runs after it connected, for its engine to sync what was sent while the app was closed.
+HIDDEN_SYNC_S = 15
+
+
 @row("A9", "The engine starts although no display shows the window", unlocked=True, frames="display")
 def a9(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
     app = t.launch(agent=False)
     steps.sign_in(t, app, server, alice)
-    room = bob.create_room(f"Hidden room {secrets.token_hex(2)}", invite=[alice.user_id])
+    name = f"Hidden room {secrets.token_hex(2)}"
+    room = bob.create_room(name, invite=[alice.user_id])
     alice.join(room)
     app.quit()
-    bob.send_text(room, "sent while the app was closed")
+    said = f"sent while the app was closed {secrets.token_hex(3)}"
+    bob.send_text(room, said)
     launched = time.monotonic()
     hidden = t.launch(agent=False, hidden=True)
     t.wait("the hidden app to hold the account store", lambda: set(t.store_writers()) == {hidden.pid}, 30)
@@ -424,3 +430,22 @@ def a9(t: Row) -> None:
     t.check(on_screen == 0 and hidden.alive(),
             f"launched hidden, no window on screen ({on_screen}); {took:.1f} s after launch the app holds the account "
             f"store and has a connection to the server, which nothing opens before the engine starts")
+    # A connection is not a sync: the hidden engine must have stored bob's message. After HIDDEN_SYNC_S the hidden app
+    # quits, the server is replaced by a listener that never answers, and a visible launch must show the message from
+    # what the hidden one stored.
+    synced = time.monotonic()
+    while time.monotonic() - synced < HIDDEN_SYNC_S and hidden.alive():
+        time.sleep(1)
+    hidden.quit()
+    server.stop()
+    silent = SilentServer(server.port)
+    try:
+        shown = t.launch(agent=False)
+        steps.wait_shows_anywhere(t, shown, name, timeout=30)
+        shown.select(f"role=AXCell;label={name}")
+        steps.wait_open(t, shown, name, 30)
+        steps.wait_transcript_shows(t, shown, name, said, timeout=30)
+        t.note(f"with the server silent ({silent.connections} connections, none answered), a visible launch shows "
+               f"“{said}” in the transcript of “{name}”: the hidden launch's engine synced it")
+    finally:
+        silent.close()
