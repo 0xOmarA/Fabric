@@ -5543,6 +5543,10 @@ of the message's More actions menu [C65].
   system Character Viewer (`NSApp.orderFrontCharacterPalette(_:)`) for the
   sequences the grid leaves out. There is no GIF tab and no Add Emoji
   button: custom emoji come from image packs [S18].
+- VoiceOver and other assistive applications: Confirm in the search field
+  (AXConfirm) does what Return does, choosing the first emoji the field's
+  words find, and Cancel what Escape does; each emoji of the grid is a
+  button named by its name ("thumbs up sign") that a press chooses.
 - Choosing, in reaction mode: `toggleReaction` [C49], the picker closes,
   and the choice is recorded in `m.recent_emoji` (not for a guest). In
   insertion mode (from the composer): the emoji is inserted at the
@@ -10438,7 +10442,11 @@ States of the whole transcript:
 
 VoiceOver: one element per message, its label in [C40]'s order (sender, "You" for own; the reply context, never hidden
 text; time; body or its state words; then the media kind and caption, reactions, replies, receipts and the states).
-Links and mention pills are child elements. Custom actions: React with each key the account may add and Remove each
+A picture or sticker whose picture has not arrived ends its label with "loading"; once drawn, the picture is a child
+image element named by its description (the event's body: the caption, else the sender's description or file name).
+Links, mention pills and that image are child elements, each framed where the row draws it at the moment it is read,
+so a later message or a scroll moves them with the row. Show Menu (VO-Shift-M) opens the message menu [C65] as its card
+under the message's top, the receipts row [C65] included. Custom actions: React with each key the account may add and Remove each
 reaction it may take back [C49], Add Reaction…, Reactions (when there are reactions), Reply, Reply in Thread, Open
 Thread (a root with replies), Show Original (replies), Show Message (collapsed messages), Why Can't I Read This?
 (undecryptable), Show Edits or Hide Edits (edited), Play (paused animation), Edit Message and Undo Send (own), Remove
