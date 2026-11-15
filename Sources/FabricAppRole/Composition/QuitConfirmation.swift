@@ -58,6 +58,21 @@ extension AppComposition {
         }
     }
 
+    /// Hands every message box's text to the drafts before quitting and asks before a draft that cannot be saved is lost
+    /// (`MainWindowController.keepDraftsBeforeQuit`); returns whether to go on quitting. The end of the session asks
+    /// nothing.
+    package func keepDraftsBeforeQuit(_ request: TerminationRequest = .quitFabric) async -> Bool {
+        guard let window else {
+            return true
+        }
+        let asking: Bool =
+            switch request {
+            case .quitFabric: true
+            case .sessionEnds: false
+            }
+        return await window.keepDraftsBeforeQuit(asking: asking)
+    }
+
     /// The notification state of each of `accounts`: the registry's signed-in accounts, or while the registry cannot be
     /// read the ones the window read last, never none.
     private static func concerns(of accounts: [RegisteredAccount], in process: AppProcess, agent: AgentStatusBoard) async -> [QuitConcern] {

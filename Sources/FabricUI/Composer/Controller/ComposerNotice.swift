@@ -19,6 +19,8 @@ nonisolated package enum ComposerNotice: Sendable, Equatable {
     case forwardUnreadable
     /// New Message's conversation could not be started; the text was restored, and the sentence says why.
     case conversationNotStarted(String)
+    /// The draft could not be saved on this Mac: the text stays in the box and Fabric keeps trying to save it.
+    case draftNotSaved
 
     /// The localised text.
     package var text: String {
@@ -33,6 +35,7 @@ nonisolated package enum ComposerNotice: Sendable, Equatable {
         case .forwardFailed(.storage): L10n.composerForwardFailedStorage()
         case .forwardUnreadable: L10n.composerForwardUnreadable()
         case .conversationNotStarted(let sentence): sentence
+        case .draftNotSaved: L10n.composerDraftNotSaved()
         }
     }
 }

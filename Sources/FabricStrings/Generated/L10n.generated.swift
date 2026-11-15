@@ -1917,6 +1917,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Notice above the composer of the card a message was forwarded from, when the message was removed or can no longer be read by the time the copy was made.
     case composerForwardUnreadable
 
+    /// The notice above the message box when its draft could not be saved on this Mac (disk full, storage locked): the text stays in the box, and Fabric keeps trying to save it.
+    case composerDraftNotSaved
+
     /// Button that sends an unknown slash command as ordinary text.
     case composerSendAsText
 
@@ -4538,6 +4541,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Line of a draft conversation with several people, where its messages would be: their names as a list ("Ava and Ben").
     case newMessageDraftLineGroup
+
+    /// Title of the question asked at Quit when the text of a message box could not be saved on this Mac.
+    case quitDraftNotSavedQuestion
+
+    /// Detail of the question asked at Quit when a draft could not be saved.
+    case quitDraftNotSavedDetail
+
+    /// The button of the question asked at Quit when a draft could not be saved that quits anyway and loses it.
+    case quitDraftNotSavedConfirm
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -7223,6 +7235,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerForwardUnreadable:
             L10nTemplate(segments: [
                 .literal("The message wasn't forwarded because it was removed or can't be read any more."),
+            ])
+        case .composerDraftNotSaved:
+            L10nTemplate(segments: [
+                .literal("This draft couldn't be saved on your Mac yet. It stays here, and Fabric keeps trying."),
             ])
         case .composerSendAsText:
             L10nTemplate(segments: [
@@ -11134,6 +11150,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("You, "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" haven't talked as a group yet. Sending your first message creates the conversation and invites them."),
+            ])
+        case .quitDraftNotSavedQuestion:
+            L10nTemplate(segments: [
+                .literal("A draft couldn't be saved on your Mac"),
+            ])
+        case .quitDraftNotSavedDetail:
+            L10nTemplate(segments: [
+                .literal("If you quit now, the text you typed in it will be lost. Cancel to keep Fabric open with the text in its message box."),
+            ])
+        case .quitDraftNotSavedConfirm:
+            L10nTemplate(segments: [
+                .literal("Quit Anyway"),
             ])
         }
     }
@@ -16693,6 +16721,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerForwardUnreadable(resolver: L10nResolver = .main) -> String {
         resolver.render(.composerForwardUnreadable, arguments: [])
+    }
+
+    /// The notice above the message box when its draft could not be saved on this Mac (disk full, storage locked): the text stays in the box, and Fabric keeps trying to save it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerDraftNotSaved(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerDraftNotSaved, arguments: [])
     }
 
     /// Button that sends an unknown slash command as ordinary text.
@@ -24003,5 +24039,29 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func newMessageDraftLineGroup(names: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.newMessageDraftLineGroup, arguments: [.user(names)])
+    }
+
+    /// Title of the question asked at Quit when the text of a message box could not be saved on this Mac.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func quitDraftNotSavedQuestion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.quitDraftNotSavedQuestion, arguments: [])
+    }
+
+    /// Detail of the question asked at Quit when a draft could not be saved.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func quitDraftNotSavedDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.quitDraftNotSavedDetail, arguments: [])
+    }
+
+    /// The button of the question asked at Quit when a draft could not be saved that quits anyway and loses it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func quitDraftNotSavedConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.quitDraftNotSavedConfirm, arguments: [])
     }
 }

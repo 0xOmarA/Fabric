@@ -148,6 +148,31 @@ def b9(t: Row) -> None:
         b9_outgoing(t, app, alice, room, feed)
     finally:
         feed.stop()
+    b9_draft_kept(t, app, alice, bob, room)
+
+
+def b9_draft_kept(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User, room: str) -> None:
+    """Text set in the message box and another conversation chosen within a second, long before the 2 s draft save:
+    back in the first conversation the box holds the text, so the switch itself kept it."""
+    composer = "role=AXTextArea;label=Message"
+    other = f"Second room {secrets.token_hex(2)}"
+    words = f"kept across a switch {secrets.token_hex(3)}"
+    second = bob.create_room(other, invite=[alice.user_id])
+    alice.join(second)
+    steps.wait_shows(t, app, other)
+    names = [n.get("label") for n in app.tree() if n.get("role") == "AXCell" and n.get("label", "").startswith("Notice room")]
+    t.check(bool(names), f"the list shows the first conversation ({names})")
+    app.set(composer, words)
+    typed = time.monotonic()
+    app.select(f"role=AXCell;label={other}")
+    switched = time.monotonic() - typed
+    t.check(switched < 1.0, f"the other conversation was chosen {switched:.2f} s after the text was set, inside the 2 s save")
+    app.wait_for(f"the composer of “{other}”", 15, role="AXTextArea", label="Message")
+    app.select(f"role=AXCell;label={names[0]}")
+    back = t.wait("the first conversation's box to show the text again",
+                  lambda: [n for n in app.tree() if n.get("role") == "AXTextArea" and n.get("value") == words], 15)
+    t.check(bool(back), f"back in “{names[0]}”, the message box holds “{words}”, typed {switched:.2f} s before the switch")
+    app.set(composer, "")
 
 
 def b9_incoming(t: Row, app: kit.App, bob: matrix.User, room: str) -> None:

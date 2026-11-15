@@ -331,6 +331,10 @@ enum AppMain {
     /// nothing runs; otherwise `runComposition` replies when it ended.
     @MainActor
     private static func terminate(_ request: TerminationRequest, composition: AppComposition, application: any TerminationReplying) async {
+        guard await composition.keepDraftsBeforeQuit(request) else {
+            application.reply(toApplicationShouldTerminate: false)
+            return
+        }
         guard case .quit = await composition.confirmQuit(request) else {
             application.reply(toApplicationShouldTerminate: false)
             return
