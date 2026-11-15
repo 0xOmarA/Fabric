@@ -671,11 +671,19 @@ def f3(t: Row) -> None:
 
     def send_secret() -> str:
         text = f"F3 secret send {secrets.token_hex(4)}"
+        before = {e.get("event_id") for e in events(bob, secret)}
         report = tools.settled("send_message", conversation=secret, markdown=text)
         event_id = (report.get("outcome") or {}).get("event_id")
         held = event(bob, secret, event_id) if event_id else None
         if not held or held.get("type") != "m.room.encrypted" or text.encode() in json.dumps(held).encode():
             raise Fail(f"the server holds {event_id} as {held and held.get('type')}, not encrypted")
+        # Every new event from alice, not only the one the outcome names: a second copy in clear would pass otherwise.
+        hers = settled_events(t, bob, secret, alice.user_id, before)
+        if [e.get("event_id") for e in hers] != [event_id] or any(
+                e.get("type") != "m.room.encrypted" or text in json.dumps(e) for e in hers):
+            raise Fail(f"{SETTLE_S} s after the send the server holds {len(hers)} new event(s) from alice in the "
+                       f"encrypted room: {[(e.get('event_id'), e.get('type')) for e in hers]}; only {event_id}, "
+                       f"encrypted and without the text, may be there")
 
         def decrypted() -> bool:
             nio.call(peer, "sync_once", timeout_ms=0)
