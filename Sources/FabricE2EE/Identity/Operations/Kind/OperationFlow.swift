@@ -1,4 +1,5 @@
 internal import FabricCore
+internal import FabricCrypto
 internal import FabricProtocol
 internal import FabricStore
 internal import FabricWork
@@ -119,8 +120,29 @@ struct OperationFlow {
         guard end != .consentRequired else {
             return .failed(.localFault)
         }
-        try IdentityJournal.end(payload.operation, end, in: &txn)
+        try IdentityJournal.end(payload.operation, end, keeping: try keptKey(payload, end, in: txn), in: &txn)
         return try settle(payload, end, in: &txn)
+    }
+
+    /// The key a successful operation keeps until the person confirms they saved it: the random recovery key it made
+    /// and showed once (Set Up Recovery, Change Recovery Key to a new random key, Reset Identity). A passphrase key is
+    /// not kept: the person typed what opens it.
+    private func keptKey(_ payload: IdentityOperationPayload, _ end: IdentityOperationEnd, in txn: borrowing WriteTransaction) throws(StoreFailure)
+        -> SecretStorageKey?
+    {
+        guard end == .succeeded else {
+            return nil
+        }
+        switch payload.kind {
+        case .setupRecovery(.random), .changeRecoveryKey(.newKey(.random)), .resetIdentity:
+            switch try IdentityJournal.material(of: payload.operation, in: txn) {
+            case .secretStorageKey(let key), .reset(_, let key): return key
+            case .empty, .crossSigning, .backup: return nil
+            }
+        case .setupRecovery(.passphrase), .changeRecoveryKey(.newKey(.passphrase)), .changeRecoveryKey(.currentDefault), .bootstrapCrossSigning,
+            .adoptIdentity, .adoptBackupKey, .enableBackup, .disableBackup, .resetBackup, .removeOtherCopies:
+            return nil
+        }
     }
 
     /// Ends `resetBackup` with `consentRequired`, keeping the server's key count the consent must name (EI 1.27, C73):

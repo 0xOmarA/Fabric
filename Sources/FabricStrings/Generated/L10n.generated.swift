@@ -2223,6 +2223,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The window's foot banner while the account has no recovery: losing every device would lose its encrypted messages.
     case bannerRecoveryNotSetUp
 
+    /// The window's foot banner while recovery is set up with the key this Mac made and the person has not confirmed they saved it.
+    case bannerRecoveryKeyNotSaved
+
+    /// The link of the foot banner of an account whose recovery key is not confirmed saved, which shows the key again in Settings.
+    case bannerShowRecoveryKey
+
     /// The link of the foot banner of an account without recovery, which opens the Set Up Recovery sheet.
     case bannerSetUpRecovery
 
@@ -7542,6 +7548,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .bannerRecoveryNotSetUp:
             L10nTemplate(segments: [
                 .literal("Recovery isn't set up, so you could lose your encrypted messages if you lose your devices."),
+            ])
+        case .bannerRecoveryKeyNotSaved:
+            L10nTemplate(segments: [
+                .literal("You haven't confirmed you saved your recovery key, so you could lose your encrypted messages if you lose your devices."),
+            ])
+        case .bannerShowRecoveryKey:
+            L10nTemplate(segments: [
+                .literal("Show Recovery Key…"),
             ])
         case .bannerSetUpRecovery:
             L10nTemplate(segments: [
@@ -17224,6 +17238,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func bannerRecoveryNotSetUp(resolver: L10nResolver = .main) -> String {
         resolver.render(.bannerRecoveryNotSetUp, arguments: [])
+    }
+
+    /// The window's foot banner while recovery is set up with the key this Mac made and the person has not confirmed they saved it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerRecoveryKeyNotSaved(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerRecoveryKeyNotSaved, arguments: [])
+    }
+
+    /// The link of the foot banner of an account whose recovery key is not confirmed saved, which shows the key again in Settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerShowRecoveryKey(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerShowRecoveryKey, arguments: [])
     }
 
     /// The link of the foot banner of an account without recovery, which opens the Set Up Recovery sheet.

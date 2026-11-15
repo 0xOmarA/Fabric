@@ -18,6 +18,9 @@ package protocol FirstRunHandling: AnyObject {
     func copy(_ key: String)
     /// Save to File…: write `key` to a file the user chooses.
     func save(_ key: String)
+    /// Keep Your Messages Safe's Continue, once the last group of `key` was typed: the person saved it, so this Mac
+    /// forgets the key it kept and the reminders stop.
+    func recoveryKeySaved(_ key: String)
     /// Get Notified's Turn On.
     func turnOnNotifications()
     /// The Login Items half's Continue.
@@ -32,7 +35,9 @@ package protocol FirstRunHandling: AnyObject {
 /// it was. Keep Your Messages Safe offers Set Up Recovery, which makes the recovery key and shows it once. Every page can be skipped;
 /// the window's foot keeps reminding an unverified Mac or an account without recovery (`HealthBanner`).
 ///
-/// The recovery key is held only while its page shows and is never logged.
+/// The recovery key is held only while its page shows and is never logged. A key that arrives after the page was left,
+/// or that the person leaves with Later, is not lost: the store keeps it sealed until the person confirms they saved it
+/// (`IdentityOperations.keptRecoveryKey`), and the reminders offer it again until then.
 @MainActor
 package final class FirstRunController: NSViewController {
     /// Where a page stands within its step.
@@ -147,6 +152,7 @@ package final class FirstRunController: NSViewController {
         case (.keepSafe, .saveRecoveryKey):
             handler?.save(recoveryKey)
         case (.keepSafe, .keyWasSaved):
+            handler?.recoveryKeySaved(recoveryKey)
             advance()
         case (.notify, .turnOnNotifications):
             handler?.turnOnNotifications()

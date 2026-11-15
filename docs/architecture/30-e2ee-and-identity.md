@@ -2969,7 +2969,17 @@ package enum RecoveryValidation: Sendable, Equatable {
   form); without them the key is valid when it decrypts a secret encrypted
   under that key ID, and valid by the spec's rule when no such secret exists.
 - The validated key is kept only in the running identity operation's sealed
-  `material` and discarded when the operation ends.
+  `material` and discarded when the operation ends, with one exception: an
+  operation that made a random recovery key and showed it once
+  (`setupRecovery(.random)`, `changeRecoveryKey(.newKey(.random))`,
+  `resetIdentity`) and succeeded keeps that key alone, as
+  `.secretStorageKey`, in its ended row until the person confirms they saved
+  it (`IdentityOperations.confirmKeptRecoveryKey`), so a page left early, a
+  quit or the pane's deadline never leaves recovery set up with a key nobody
+  saw. `keptRecoveryKey` offers it only while it opens the current default
+  key; any later key-changing operation that succeeds forgets it. The table
+  and the codec are unchanged: an older build reads such a row as ended and
+  never opens its material.
 
 ### 1.26 Account crypto configuration verdict
 
@@ -3152,7 +3162,7 @@ R3-NOTIFICATIONS-06):
 | 10 | Check: the published master still equals the generated one, and the latest default is N; record, per secret (each cross-signing secret and `m.megolm_backup.v1`), the key IDs other than N present in it as that secret's stale set | readBack | | published master changed: compensation (which first runs `switchDefault(expected: N, to: O)`, a no-op when the default is no longer N), then terminal `concurrentReset`. Default no longer N with our master still published: back to 8 (another client wrote a stale default; ours is the identity peers see), at most 5 rounds, then terminal `concurrentEditing` with the verdict of 1.26 |
 | 11 | Each cross-signing secret: `removeEncryption(its stale set)` (the superseded identity's keys under O and under any other key) | remote, shared-document lane | copies of superseded keys | `.rebaseFrom(fetchLatest)`; the stale sets are frozen in `material`, so an entry another device adds later is never removed |
 | 12 | Carry the backup forward (1.27 "Identity reset"). (a) A version exists and the held backup key derives its public key: `m.megolm_backup.v1`: `addEncryption(N)` with that same key and `removeEncryption(its stale set)` in one patch, then add the new master key's signature to the version's `auth_data` (1.27 trust by key match: re-read, add, read back). (b) No version exists: `m.megolm_backup.v1`: `removeEncryption(its stale set)`, since no copy there opens a version (a client that deletes a backup without clearing secret storage leaves one; left under O it would be a backup key that opens nothing, with a repair that cannot succeed); creating a version is `enableBackup`'s, after the user decides, 1.12. (c) A version exists and no held key opens it: `m.megolm_backup.v1` is left as it is, its stale set included, because an entry under O may be the only copy of that version's key | remote, shared-document lane, readBack | in (a), copies of the same backup key under other key IDs; in (b), copies of keys that open no version; never the only copy of any key that opens one | the patch resumes with `.rebaseFrom(fetchLatest)` and its frozen stale set, as step 11 does, so an entry another device adds later is never removed: in (a) the set frozen at step 10; in (b) every key ID step 12's check read in `m.megolm_backup.v1` before its version read found none; the signature step resumes from its own re-read. The version and every key in it stay on the server untouched; in (c) the operation ends with the verdict `secretEncryptedWithNonDefaultKey(m.megolm_backup.v1, O)`, whose repair is entering the old recovery key, which runs `adoptBackupKey` (O's cross-signing copies were removed at step 11 and belonged to the replaced identity, so `adoptIdentity` with O could never succeed) and then the re-encryption under N, or, for a user who lost O (the common case: every device lost, the identity reset on a new Mac), Reset Key Backup… with the counted consent (1.27): the reset ends `consentRequired` naming V's `count`, and Reset Anyway… replaces V accepting that loss (tuwunel tests of (b) and both ways out of (c)) |
-| 13 | Drop `material`; terminal `succeeded` | local | | |
+| 13 | Drop `material` (a made random recovery key stays until confirmed, 1.25); terminal `succeeded` | local | | |
 
 Compensation (`concurrentReset` found at step 5, 8 or 10). Another device
 published its identity after ours, so its secrets, not ours, must remain. The

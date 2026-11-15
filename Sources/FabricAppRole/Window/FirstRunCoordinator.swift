@@ -155,6 +155,9 @@ package final class FirstRunCoordinator: FirstRunHandling {
         case (.setUpRecovery, _):
             Log.ui.notice("first run could not make the recovery key")
             controller.recoveryKeyFailed()
+        case (.confirmRecoveryKeySaved, _) where !result.succeeded:
+            // The key stays kept, so the reminders go on and offer it again.
+            Log.ui.notice("first run could not record that the recovery key was saved: \(cases: result)")
         case (.enterRecovery, _) where !result.succeeded:
             controller.recoveryRefused(SecurityCopy.result(result))
         case (.startVerification, _) where !result.succeeded:
@@ -214,6 +217,11 @@ package final class FirstRunCoordinator: FirstRunHandling {
                 Log.ui.error("the recovery key file could not be written: \(cases: error)")
             }
         }
+    }
+
+    /// The person typed the key's last group and pressed Continue: this Mac forgets the key it kept.
+    package func recoveryKeySaved(_ key: String) {
+        begin(.confirmRecoveryKeySaved(RecoveryKeyText(key)))
     }
 
     /// Asks for the notification permission.
