@@ -695,6 +695,18 @@
 /* The call's status while this side holds it, in the call window's status line and held label. */
 "callOnHold" = "On hold";
 
+/* The call's status from the moment Hold Call is chosen until the other side answers the hold, in the call window's status line and held label; never "On hold" before the hold is known to have worked. */
+"callHolding" = "Putting the call on hold…";
+
+/* The call's status from the moment Resume Call is chosen until the other side answers the resume. */
+"callResuming" = "Resuming the call…";
+
+/* The call window's failure text when a hold did not work: the call goes on as it was and the other side hears this side. */
+"callHoldFailed" = "Couldn't put the call on hold";
+
+/* The call window's failure text when a resume did not work: the call stays on hold. */
+"callResumeFailed" = "Couldn't resume the call";
+
 /* The call's status while the other side holds it. */
 /* @args person:user */
 "callPeerHeld" = "%1$@ put the call on hold";

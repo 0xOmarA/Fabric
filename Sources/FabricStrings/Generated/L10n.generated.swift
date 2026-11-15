@@ -636,6 +636,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The call's status while this side holds it, in the call window's status line and held label.
     case callOnHold
 
+    /// The call's status from the moment Hold Call is chosen until the other side answers the hold, in the call window's status line and held label; never "On hold" before the hold is known to have worked.
+    case callHolding
+
+    /// The call's status from the moment Resume Call is chosen until the other side answers the resume.
+    case callResuming
+
+    /// The call window's failure text when a hold did not work: the call goes on as it was and the other side hears this side.
+    case callHoldFailed
+
+    /// The call window's failure text when a resume did not work: the call stays on hold.
+    case callResumeFailed
+
     /// The call's status while the other side holds it.
     case callPeerHeld
 
@@ -5322,6 +5334,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .callOnHold:
             L10nTemplate(segments: [
                 .literal("On hold"),
+            ])
+        case .callHolding:
+            L10nTemplate(segments: [
+                .literal("Putting the call on hold…"),
+            ])
+        case .callResuming:
+            L10nTemplate(segments: [
+                .literal("Resuming the call…"),
+            ])
+        case .callHoldFailed:
+            L10nTemplate(segments: [
+                .literal("Couldn't put the call on hold"),
+            ])
+        case .callResumeFailed:
+            L10nTemplate(segments: [
+                .literal("Couldn't resume the call"),
             ])
         case .callPeerHeld:
             L10nTemplate(segments: [
@@ -12914,6 +12942,38 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callOnHold(resolver: L10nResolver = .main) -> String {
         resolver.render(.callOnHold, arguments: [])
+    }
+
+    /// The call's status from the moment Hold Call is chosen until the other side answers the hold, in the call window's status line and held label; never "On hold" before the hold is known to have worked.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callHolding(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callHolding, arguments: [])
+    }
+
+    /// The call's status from the moment Resume Call is chosen until the other side answers the resume.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callResuming(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callResuming, arguments: [])
+    }
+
+    /// The call window's failure text when a hold did not work: the call goes on as it was and the other side hears this side.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callHoldFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callHoldFailed, arguments: [])
+    }
+
+    /// The call window's failure text when a resume did not work: the call stays on hold.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callResumeFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callResumeFailed, arguments: [])
     }
 
     /// The call's status while the other side holds it.
