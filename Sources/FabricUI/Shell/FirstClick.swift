@@ -144,6 +144,30 @@ extension ComposerBarButton {
     }
 }
 
+extension TimelineRowAction {
+    /// Whether a failed message's inline fix doing this may act on the first click from another app: only the acts that
+    /// open or show something, or touch only what never left this Mac. Every other act (Try Again, Send as File, Send
+    /// Anyway, and any act added later, such as a held message's Send Now) sends something, and refuses it.
+    package var takesFirstClick: Bool {
+        switch self {
+        case .learnMore, .contactAdministrator, .reviewDevices, .dismissNotice, .deleteUnsent, .showMessage, .openEncryptionSettings: true
+        default: false
+        }
+    }
+}
+
+/// A failed message's inline fix in its row (DESIGN 3.12.2): its act decides the first click.
+package final class RowFixButton: KeyStopButton {
+    /// The act a press performs now, read as the press reads it; nil while the row offers none.
+    package var act: () -> TimelineRowAction? = { nil }
+
+    /// A fix that sends (Try Again, and Send Now on a held message) only brings the window forward on the first click;
+    /// one that only opens something (Review Devices…, Learn More) takes it.
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        act()?.takesFirstClick ?? false
+    }
+}
+
 /// Where a control lies, read from its window down, as a view's `superview` is not safe to read here.
 @MainActor
 enum FirstClick {
