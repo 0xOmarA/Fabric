@@ -1488,6 +1488,27 @@
 /* What the roles mean. */
 "roomAdminRoleDetail" = "Admins can change everything. Moderators can remove and ban people and delete messages.";
 
+/* The question before giving a person the account's own power level, which the account cannot take back. */
+"roomAdminSameLevelQuestion" = "You won't be able to undo this.";
+
+/* What giving a person the account's own power level means. */
+/* @args name:user */
+"roomAdminSameLevelDetail" = "%1$@ will have the same power as you in this conversation.";
+
+/* The button that gives a person the account's own role. */
+/* @args role:text */
+"roomAdminSameLevelConfirm" = "Make %1$@";
+
+/* The question before the account lowers its own power level, which it cannot raise again itself. */
+"roomAdminLowerOwnQuestion" = "You won't be able to raise it again yourself.";
+
+/* What lowering the account's own power level means. */
+/* @args role:text */
+"roomAdminLowerOwnDetail" = "Your role in this conversation will be %1$@.";
+
+/* The button that lowers the account's own role. */
+"roomAdminLowerOwnConfirm" = "Change My Role";
+
 /* Action of the Roles card that gives someone a role. */
 "roomAdminAddRole" = "Make Someone a Moderator or Admin…";
 

@@ -11990,9 +11990,13 @@ The Members tab (`channel-management/025`, `channel-header/041`) lists everyone 
   own role needs [S18]'s question, which the Roles card does not offer either); it is absent for a creator in room
   version 12 or later, whose power is fixed. Each role is present only when `RoomCapabilities.powerLevelChange`
   accepts giving it to that member, so no one is offered a role above their own (rooms v12). Choosing one writes
-  through `SharedDocumentEdit.powerLevels`, the backend [S18] uses, and the trailing role text moves on the echo;
-  lowering the user's own role first asks with [S18]'s alert for that case, its wording and buttons unchanged, so the
-  two surfaces never differ.
+  through `SharedDocumentEdit.powerLevels`, the backend [S18] uses, and the trailing role text moves on the echo.
+  A change the user could not undo is asked about first, with the one alert the Roles card asks with too
+  (`confirmLevelChange`), so the two surfaces never differ: a role at exactly the user's own level asks "You won't be
+  able to undo this.", "Alice will have the same power as you in this conversation.", Cancel and "Make Admin" (the
+  role's name); lowering the user's own level (the Roles card's Make Someone a Moderator or Admin… naming the user)
+  asks "You won't be able to raise it again yourself.", "Your role in this conversation will be Moderator.", Cancel
+  and Change My Role. Cancel sends nothing. A creator in room version 12 or later, above every level, is never asked.
 - Remove From Conversation… asks with an alert ([C68], [S30]) over the sheet (`states/055`): "Remove Alice from
   “Design Review”?", "Alice can join again if the conversation allows it.", an optional Reason field (sent as the
   `reason`), Cancel and Remove. Cancel Invitation… sends the same kick and asks "Cancel Alice's invitation to “Design
