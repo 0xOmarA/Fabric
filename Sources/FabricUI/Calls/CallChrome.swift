@@ -360,7 +360,7 @@ package final class CallControlCircle: NSView {
         CATransaction.setDisableActions(true)
         effectiveAppearance.performAsCurrentDrawingAppearance {
             let on = FabricColor.color(.callControlOn).cgColor
-            let shade = NSColor.black.withAlphaComponent(CallPressed.shade).cgColor
+            let shade = FabricColor.color(.callControlPressed).cgColor
             for (segment, overlay, image) in [(Segment.main, overlays.main, glyph), (.chevron, overlays.chevron, chevronGlyph)] {
                 let look = look(of: segment)
                 let open = look == .open || look == .openPressed
@@ -540,11 +540,11 @@ package final class CallFlatButton: CallControlButton {
 }
 
 /// The call window's pressed step (DESIGN.md 3.25.4): a control 24 percent darker while AppKit holds it pressed, the
-/// filled button's pressed step (the lead's decisions of 2026-11-13): black at `shade` over a square of the control row,
-/// whose fill lets the stage through, and a flat button's opaque fill darkened by as much, as its words are drawn in
-/// its own layer. Slack's huddle toolbar draws no hover look (`huddles/024`), so there is no hover step.
+/// filled button's pressed step (the lead's decisions of 2026-11-13): `callControlPressed`, black at `shade`, over a
+/// square of the control row, whose fill lets the stage through, and a flat button's opaque fill darkened by as much, as
+/// its words are drawn in its own layer. Slack's huddle toolbar draws no hover look (`huddles/024`), so there is no hover step.
 package enum CallPressed {
-    /// The black laid over a pressed square.
+    /// The pressed step: the black of `callControlPressed`, laid over a pressed square.
     package static let shade: CGFloat = 0.24
 
     /// `colour` 24 percent darker, its alpha kept: black at `shade` laid over it, in sRGB.

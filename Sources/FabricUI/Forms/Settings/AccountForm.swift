@@ -161,6 +161,11 @@ nonisolated package enum AccountFormCopy {
     /// A photo that could not be changed.
     package static let photoFailed = "Fabric couldn't change your photo."
 
+    /// The line in Online status's place on a server that has presence switched off.
+    package static func presenceOff(_ server: String) -> String {
+        L10n.accountPresenceOff(server: server)
+    }
+
     /// The line of a server that lets no app change the password.
     package static func passwordManaged(_ server: String) -> String {
         "\(server) doesn't allow changing your password here."
@@ -342,10 +347,16 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
     package var photo: MxcUri?
     /// Whether a photo chosen in the Photo sheet is uploading (3.24.2: the photo at 50 percent under a spinner).
     package var photoUploading: Bool
-    /// Show when I'm online, once read.
+    /// Show when I'm online, once read; nil also on a server that has presence switched off (`presenceOff`).
     package var showOnline: Bool?
+    /// Whether the account's server has presence switched off: Online status holds one line saying so in place of its
+    /// checkbox and Status field.
+    package var presenceOff: Bool
     /// Share my time zone, when the server offers `m.tz` (full accounts, v1.16 or later).
     package var shareTimeZone: Bool?
+    /// The zone the profile shares when another device set it, by name ("New Zealand Time"): the time zone section says
+    /// so under the checkbox, with Use This Mac's Time Zone; nil otherwise.
+    package var zoneElsewhere: String?
     /// The email and phone card, when the account may have addresses (full accounts); nil while absent.
     package var contacts: ContactsCard?
     /// Whether the card's Add Email or Phone Number pull-down is enabled (the server lets the account add addresses
@@ -387,8 +398,10 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
         password: PasswordOffer?, signOut: Bool, createAccount: Bool, signOutAll: Bool, deactivate: Bool, status: String? = nil,
         failure: AccountFormFailure? = nil, addsContacts: Bool = false, removalBlocked: Bool = false, asksCurrentPassword: Bool = true,
         photoEditable: Bool = false, photoManaged: Bool = false, hasPhoto: Bool = false, photo: MxcUri? = nil, photoUploading: Bool = false,
-        removesContacts: Bool = false
+        removesContacts: Bool = false, presenceOff: Bool = false, zoneElsewhere: String? = nil
     ) {
+        self.zoneElsewhere = zoneElsewhere
+        self.presenceOff = presenceOff
         self.photo = photo
         self.photoUploading = photoUploading
         self.removesContacts = removesContacts
@@ -438,6 +451,8 @@ nonisolated package enum AccountFormAction: Sendable, Hashable {
     case showOnline(Bool)
     /// Share my time zone.
     case shareTimeZone(Bool)
+    /// Use This Mac's Time Zone: replaces a zone set on another device with this Mac's.
+    case useThisMacsTimeZone
     /// Change Password…: opens its sheet.
     case changePassword
     /// The sheet's Continue: the current password (empty when not asked), the new one, and whether the other devices
@@ -781,7 +796,12 @@ struct AccountInformationTab: View {
                 PrefsSectionDivider()
             }
             profile(facts)
-            if let showOnline = facts.showOnline {
+            if facts.presenceOff {
+                PrefsSectionDivider()
+                PrefsSection(AccountFormCopy.onlineStatus) {
+                    PrefsStatusLine(AccountFormCopy.presenceOff(facts.server))
+                }
+            } else if let showOnline = facts.showOnline {
                 PrefsSectionDivider()
                 PrefsSection(AccountFormCopy.onlineStatus) {
                     PrefsCheckboxRow(
@@ -801,6 +821,10 @@ struct AccountInformationTab: View {
                     PrefsCheckboxRow(
                         AccountFormCopy.shareTimeZone, help: AccountFormCopy.shareTimeZoneHelp,
                         isOn: Binding(get: { share }, set: { model.perform(.shareTimeZone($0)) }))
+                    if let elsewhere = facts.zoneElsewhere {
+                        PrefsText(L10n.accountTimeZoneElsewhere(zone: elsewhere), role: .prefsHelp, colour: .fixed(.metaText))
+                        PrefsButtonRow([PrefsButton(L10n.accountUseThisMacsTimeZone()) { model.perform(.useThisMacsTimeZone) }]).padding(.bottom, 10)
+                    }
                     failureLine(facts, .timeZone)
                 }
             }
