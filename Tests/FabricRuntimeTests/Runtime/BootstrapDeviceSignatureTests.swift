@@ -71,11 +71,11 @@ struct BootstrapDeviceSignatureTests {
         #expect(try await unit.liveBootstraps() == 0)
     }
 
-    /// The server refuses this device's keys for good (`400 M_INVALID_PARAM`), so `e2ee.uploadKeys` fails and they stay
-    /// unpublished for the rest of the lease. No bootstrap ever starts: no identity is published that this device could
-    /// not be signed by, nothing is signed, and no identity operation is left holding `.serial(.accountSecurity)`; the item
-    /// stays pending with no work for the next acquisition's upload and evaluation.
-    @Test func aKeyUploadRefusedForGoodStartsNoBootstrap() async throws {
+    /// The server refuses this device's keys (`400 M_INVALID_PARAM`), so they stay unpublished while `e2ee.uploadKeys`
+    /// waits its pause before a new batch. No bootstrap starts meanwhile: no identity is published that this device could
+    /// not be signed by, nothing is signed, and no identity operation holds `.serial(.accountSecurity)`; the item stays
+    /// pending with no work. Once the server stores keys again, the upload a minute later publishes them.
+    @Test func aRefusedKeyUploadStartsNoBootstrapAndIsTriedAgain() async throws {
         // Arrange
         let unit = try await SigningUnit.make()
         try await unit.createDevice(requestingUpload: true)
@@ -88,19 +88,30 @@ struct BootstrapDeviceSignatureTests {
         // Act
         unit.server.rejectKeyUploads()
         _ = try await engine.runUntilQuiescent()
+        let statesAfterRefusal = try await unit.keyUploadStates()
+        let deviceKeysAfterRefusal = try await unit.deviceKeysState()
+        let item = try await unit.crossSigningRow()
+        let liveAfterRefusal = try await unit.liveBootstraps()
+        let masterAfterRefusal = unit.server.publishesMaster
+        let signaturesAfterRefusal = unit.server.signatureUploads
+        let historyAfterRefusal = try await unit.bootstrapHistory()
+        unit.server.storeKeyUploads()
+        await unit.time.advance(by: UploadKeysKind.firstRefusalPause)
+        _ = try await engine.runUntilQuiescent()
+        let deviceKeysAtTheEnd = try await unit.deviceKeysState()
         await unit.stop(loop)
         await engine.stop()
-        let item = try await unit.crossSigningRow()
 
         // Assert
-        #expect(try await unit.keyUploadStates() == [.failed])
-        #expect(try await unit.deviceKeysState() == .found(.uploading))
-        #expect(!unit.server.publishesMaster)
-        #expect(unit.server.signatureUploads == [])
-        #expect(try await unit.bootstrapHistory() == .neverSucceeded)
-        #expect(try await unit.liveBootstraps() == 0)
+        #expect(statesAfterRefusal == [.pending])
+        #expect(deviceKeysAfterRefusal == .found(.uploading))
+        #expect(!masterAfterRefusal)
+        #expect(signaturesAfterRefusal == [])
+        #expect(historyAfterRefusal == .neverSucceeded)
+        #expect(liveAfterRefusal == 0)
         #expect(item.state == .pending)
         #expect(item.work == BootstrapWork.none)
+        #expect(deviceKeysAtTheEnd == .found(.published))
     }
 
     /// An identity operation started before this device's keys are published (the user's `resetIdentity` or
@@ -183,16 +194,15 @@ struct BootstrapDeviceSignatureTests {
     }
 
     /// An identity operation waits at its signature phase for a held key upload, and a second one is queued behind it on
-    /// `.serial(.accountSecurity)`. The server then refuses the keys for good, so `e2ee.uploadKeys` fails and nothing in
-    /// the lease publishes them: the wait ends, the operation ends `deviceSignatureNotVisible` without sending a
-    /// signature, and the lane moves on: the second one runs, finds no upload left at its signature phase and ends the
-    /// same way without waiting.
-    @Test func aSignatureWaitEndsWhenTheKeyUploadFailsForGood() async throws {
+    /// `.serial(.accountSecurity)`. The server then refuses the keys: the upload is not over, it waits its pause, so the
+    /// operation keeps waiting and sends no signature for keys the server does not hold. Once the server stores keys
+    /// again, the upload a minute later publishes them, and the operation signs this device and ends succeeded.
+    @Test func aSignatureWaitOutlivesARefusedKeyUploadAndSignsOnceTheKeysAreStored() async throws {
         // Arrange
         let unit = try await SigningUnit.make()
         try await unit.createDevice(requestingUpload: true)
         let waiting = try await unit.startBootstrap()
-        let queued = try await unit.startBootstrap()
+        _ = try await unit.startBootstrap()
         let engine = try unit.engine()
         _ = try await engine.runUntilQuiescent()
         let waitingBefore = try await unit.status(of: waiting)
@@ -200,17 +210,23 @@ struct BootstrapDeviceSignatureTests {
         // Act
         unit.server.rejectKeyUploads()
         _ = try await engine.runUntilQuiescent()
+        let statesAfterRefusal = try await unit.keyUploadStates()
+        let waitingAfterRefusal = try await unit.status(of: waiting)
+        let signaturesAfterRefusal = unit.server.signatureUploads
+        unit.server.storeKeyUploads()
+        await unit.time.advance(by: UploadKeysKind.firstRefusalPause)
+        _ = try await engine.runUntilQuiescent()
         await engine.stop()
 
         // Assert
         #expect(waitingBefore == .running(try JournalStepNumber(4)))
-        #expect(try await unit.keyUploadStates() == [.failed])
-        #expect(try await unit.status(of: waiting) == .ended(.deviceSignatureNotVisible))
-        #expect(try await unit.status(of: queued) == .ended(.deviceSignatureNotVisible))
-        #expect(unit.server.signatureUploads == [])
-        #expect(unit.progress.deviceKeyWaits == 1)
-        #expect(try await unit.deviceKeysState() == .found(.uploading))
-        #expect(try await unit.liveBootstraps() == 0)
+        #expect(statesAfterRefusal == [.pending])
+        #expect(waitingAfterRefusal == .running(try JournalStepNumber(4)))
+        #expect(signaturesAfterRefusal == [])
+        #expect(try await unit.deviceKeysState() == .found(.published))
+        #expect(try await unit.status(of: waiting) == .ended(.succeeded))
+        #expect(unit.server.signatureUploads.first == DeviceSignatureUpload(device: unit.own.device.rawValue, refused: false))
+        #expect(try unit.serverSignatureOfThisDevice() == .valid)
     }
 
     /// This device's keys are published and the server holds them, but it refuses the signature anyway: the refusal is

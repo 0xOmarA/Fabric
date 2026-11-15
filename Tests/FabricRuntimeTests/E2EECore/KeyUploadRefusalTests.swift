@@ -98,8 +98,11 @@ struct KeyUploadRefusalTests {
 
     /// The pace: a minute after the first refusal, doubling, an hour at most however many refusals came.
     @Test func pauseDoublesFromAMinuteToAnHour() {
+        // Arrange
+        let refusals = [1, 2, 3, 6, 7, 8, 1_000]
+
         // Act
-        let pauses = [1, 2, 3, 6, 7, 8, 1_000].map(UploadKeysKind.pause(afterRefusals:))
+        let pauses = refusals.map(UploadKeysKind.pause(afterRefusals:))
 
         // Assert
         #expect(pauses == [.seconds(60), .seconds(120), .seconds(240), .seconds(1_920), .seconds(3_600), .seconds(3_600), .seconds(3_600)])
