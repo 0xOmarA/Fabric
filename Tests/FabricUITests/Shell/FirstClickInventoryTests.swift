@@ -71,7 +71,7 @@ struct FirstClickInventoryTests {
         "FilesBarButton": "the Files tab's item bar: Save… asks where first, Forward… asks for a conversation, Show in Conversation and ⋯ only show",
         "FilesCollectionView": "the Files tab's grid, selecting a file",
         "FilesSegmentedControl": "the Files tab's switch between Photos & Videos and Documents",
-        "FormButton": "decides: Join, Join All, Ask to Join and Send Request refuse, the rest take it",
+        "FormButton": "decides: Join, Join All, Ask to Join, Send Request, Send Location and the verification sheet's Accept, Decline, Compare Emoji, They Match, They Don't Match and Yes, They Saw It refuse, the rest take it",
         "FormToggle": "a form's switch",
         "HeaderGlyphButton": "the conversation header's buttons",
         "HeaderShapedButton": "decides: the header's call button and its chevron refuse, the facepile takes it and opens the members",

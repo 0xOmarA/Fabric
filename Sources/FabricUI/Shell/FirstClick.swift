@@ -78,9 +78,12 @@ extension DetailsPillButton {
 extension FormButton {
     /// The titles of the form buttons that join a room, ask to, or send (the room preview's and the join sheet's footer
     /// button, the space browser's Join All and its rows', the directory's rows', the request popover's Send Request, the
-    /// Location sheet's Send Location).
+    /// Location sheet's Send Location), and the verification sheet's answers the other person sees: Accept and Decline of
+    /// a request, Compare Emoji, They Match, They Don't Match and Yes, They Saw It.
     package static let refusingFirstClick: Set<String> = [
         FormsCopy.join, FormsCopy.joinAll, FormsCopy.askToJoin, FormsCopy.sendRequest, L10n.locationSend(),
+        VerificationCopy.accept, VerificationCopy.decline, VerificationCopy.compare, VerificationCopy.match, VerificationCopy.mismatch,
+        VerificationCopy.scanned,
     ]
 
     /// A button that joins a room, asks to or sends does not act on the first click; Ask to Join where it only opens
