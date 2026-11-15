@@ -9,7 +9,10 @@ extension MergeRun {
     /// item that followed the gap, a forward page starts right after the item that preceded it. The gap closes
     /// when the page overlaps the run on its other side (the gap then lies between two events of the page or
     /// between the page and that item), or when the request was `to`-bounded and `end` is absent; otherwise it
-    /// takes `end` as its token, or becomes a boundary when a backward page without `to` reached the start.
+    /// takes `end` as its token, or becomes a boundary when a backward page without `to` reached the start. A
+    /// backward page that placed the room's `m.room.create` right after the gap reached the start too, with or
+    /// without `end`: nothing is older than a room's creation, and servers give an `end` with the page that holds
+    /// it, which would otherwise leave a gap above the creation for one more request to find empty.
     mutating func mergeIntoGap(_ resolved: [BatchEntry], site: GapSite, _ txn: inout WriteTransaction) throws(StoreFailure) {
         let neighbour: SlotItem? =
             switch site.direction {
@@ -24,7 +27,7 @@ extension MergeRun {
         if let gap = try slots.position(ofGap: site.gap, txn) {
             if Self.overlapsFarSide(entries, of: gap, direction: site.direction) {
                 try close(site.gap, &txn)
-            } else {
+            } else if try !startsRoom(entries, after: site, &txn) {
                 try settle(site, &txn)
             }
         }
@@ -176,6 +179,20 @@ extension MergeRun {
                 try closeGaps(between: neighbourPosition, and: oldest, &txn)
             }
         }
+    }
+
+    /// Replaces a backward page's site gap with the room's start when the item right after it is the page's
+    /// `m.room.create` and nothing lies before it; answers whether it did.
+    private mutating func startsRoom(_ entries: [BatchEntry], after site: GapSite, _ txn: inout WriteTransaction) throws(StoreFailure) -> Bool {
+        guard case .backward = site.direction, let create = entries.first(where: \.event.isRoomCreate),
+            let position = try slots.position(ofGap: site.gap, txn),
+            case .event(let next)? = try slots.item(after: position.order, in: position.sequence, txn)?.content, next == create.nid,
+            try slots.item(before: position.order, in: position.sequence, txn) == nil
+        else {
+            return false
+        }
+        try replace(site.gap, with: .roomStart, &txn)
+        return true
     }
 
     /// Closes or keeps a site gap that survived its page (DC 7.3 step 4).

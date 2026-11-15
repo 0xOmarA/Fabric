@@ -80,12 +80,14 @@ struct ServerRoom {
     /// A `/messages?dir=b` page from position `from`, bounded by `to` when given: up to `size` events older
     /// than `from`, newest first on the wire and oldest first here; `end` is absent when the bound or the
     /// room's start was reached. `overlap` re-includes that many events at and after `from` (C45).
-    func backwardPage(from: Int, to: Int?, size: Int, overlap: Int = 0) throws -> PageResponse {
+    /// `endWithCreation` gives the page that holds the room's `m.room.create` an `end` all the same, as tuwunel and
+    /// Synapse do: they say the history ended only with the next, empty page.
+    func backwardPage(from: Int, to: Int?, size: Int, overlap: Int = 0, endWithCreation: Bool = false) throws -> PageResponse {
         let floor = to ?? 0
         let oldest = max(floor, from - size)
         let newestIncluded = min(head, from + overlap)
         let indexes = Array(oldest..<newestIncluded)
-        let end: PaginationToken? = oldest > floor ? try Self.token(oldest) : nil
+        let end: PaginationToken? = oldest > floor || (endWithCreation && oldest == 0 && !indexes.isEmpty) ? try Self.token(oldest) : nil
         return PageResponse(
             batch: try ServerOrderedBatch(room: room, events: try indexes.map { try event($0) }, arrival: .pagination, edges: .page),
             evidence: .paginationResponse(end: end, bound: to == nil ? .unbounded : .toBounded), indexes: indexes)

@@ -118,10 +118,11 @@ struct TimelineGapUITests {
         #expect(reader.harness.shownGaps == 0)
     }
 
-    /// Three gaps in a row (each sync gave the 12 newest events: above the first sync's, then above each of the two
-    /// later runs of 20 messages), all within reach of the screen, and nobody scrolls: they fill one after the other by
-    /// themselves, one request at a time, and the conversation shows every message in the server's order.
-    @Test func threeGapsNearTheScreenAllFillWithoutScrolling() async throws {
+    /// Two gaps in a row (each sync gave the 12 newest events: the first sync's reach the room's creation and leave no
+    /// gap above it, then one gap above each of the two later runs of 20 messages), all within reach of the screen,
+    /// and nobody scrolls: they fill one after the other by themselves, one request at a time, and the conversation
+    /// shows every message in the server's order.
+    @Test func twoGapsNearTheScreenAllFillWithoutScrolling() async throws {
         // Arrange
         let world = try await GapWorld.make(timelineLimit: 12)
         try await world.bobSends(3, prefix: "first")
@@ -140,11 +141,11 @@ struct TimelineGapUITests {
         await reader.rest()
 
         // Assert
-        #expect(gapsBefore == 3)
-        #expect(world.pageRequests <= 6)
+        #expect(gapsBefore == 2)
+        #expect(world.pageRequests <= 4)
         #expect(reader.harness.shownEvents.filter { messages.contains($0) } == messages)
         #expect(reader.harness.shownGaps == 0)
-        #expect(reader.harness.timeline.statistics.gapRequests <= 6)
+        #expect(reader.harness.timeline.statistics.gapRequests <= 4)
     }
 
     /// The reader opens the conversation at the first of 40 messages they read before 80 more arrived and the sync gave
