@@ -13,6 +13,7 @@ the conversation header's Join, which is the same action, and its ring is checke
 from __future__ import annotations
 
 import hashlib
+import re
 import hmac
 import secrets
 import socket
@@ -38,6 +39,17 @@ def sign_in(t: Row, app: kit.App, server: kit.Server, alice: matrix.User) -> Non
 def call_room(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User) -> str:
     """Bob's one-to-one room with Alice, opened in the window."""
     return steps.open_room(t, app, alice, bob, f"Call room {secrets.token_hex(2)}")
+
+
+PLAYOUT_LINE = re.compile(r"silent audio device stopped playout: (\d+) frames played, loudest (\d+)")
+
+
+def playouts(t: Row, app: kit.App) -> List[Tuple[int, int]]:
+    """What the suite bundle's silent audio device logged each time playout stopped (SilentAudioDevice.stopPlayout):
+    frames of received audio pulled from WebRTC so far, and the loudest sample, in order. Nothing reaches a speaker in
+    a suite bundle, so this is what the app heard."""
+    entries = t.log(f'processID == {app.pid} AND eventMessage BEGINSWITH "silent audio device stopped playout"')
+    return [(int(m.group(1)), int(m.group(2))) for m in (PLAYOUT_LINE.search(e["eventMessage"]) for e in entries) if m]
 
 
 def place_from_header(t: Row, app: kit.App) -> None:
@@ -81,6 +93,12 @@ def g1(t: Row) -> None:
     t.check(bool(hangups) and hangups[0]["sender"] == alice.user_id,
             f"Leave Call in the call window sent m.call.hangup ({hangups[0]['content'].get('reason') if hangups else '-'}); "
             f"aiortc's call ended as {ended.get('end_reason')}")
+    # Heard on Fabric's side too: the silent device pulled aiortc's decoded audio, and it was not silence.
+    first = t.wait("the silent audio device's playout record after the placed call",
+                   lambda: playouts(t, app), 30, interval=2)[-1]
+    t.check(first[0] > 0 and first[1] > 0,
+            f"Fabric played aiortc's audio: its silent device pulled {first[0]} frames of received audio, the loudest "
+            f"sample {first[1]} (above zero: decoded sound, not silence)")
 
     # Received: aiortc calls, Join in the conversation header answers, aiortc hangs up. (The ring's notification is G6.)
     placed = peer.send("call", {"room": room, "video": False, "invitee": alice.user_id})
@@ -97,6 +115,11 @@ def g1(t: Row) -> None:
     peer.send("hangup", {"reason": "user_hangup"})
     took = steps.wait_shows_anywhere(t, app, "The other person ended the call", 15)
     t.note(f"aiortc hung up; the call window said “The other person ended the call” {took:.1f} s later")
+    second = t.wait("the silent audio device's playout record after the received call",
+                    lambda: (lambda found: found if len(found) >= 2 and found[-1][0] > first[0] else None)(
+                        playouts(t, app)), 30, interval=2)[-1]
+    t.check(second[0] > first[0] and second[1] > 0,
+            f"Fabric played the received call's audio too: {second[0] - first[0]} more frames pulled from WebRTC")
 
 
 @row("G3", "Answered elsewhere stops the ring; both sides calling at once", unlocked=True)
