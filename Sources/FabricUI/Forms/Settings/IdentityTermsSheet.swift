@@ -43,7 +43,7 @@ nonisolated package struct IdentityTermsPolicyShown: Sendable, Hashable {
 
 /// The terms sheet (3.24.4, 3.17.4; Slack's checkbox gate, `states/049`), a [C67] sheet 420 pt wide titled "Terms of
 /// id.example.org": each policy as a checkbox row with its name, and under it a link that opens the policy in the
-/// default browser; Not Now and Agree, the default button, enabled once every box is ticked. Agree accepts every listed
+/// default browser (`PrefsQuietLink`: underlined while hovered, the pointing hand, the first click); Not Now and Agree, the default button, enabled once every box is ticked. Agree accepts every listed
 /// policy; Not Now ends the feature that asked.
 struct IdentityTermsSheet: View {
     /// The terms.
@@ -54,6 +54,8 @@ struct IdentityTermsSheet: View {
     let decline: () -> Void
     /// The ticked policies.
     @State private var ticked: Set<IdentityTermsPolicyShown> = []
+    /// Opens a policy's address, as SwiftUI's `Link` does.
+    @Environment(\.openURL) private var openURL
 
     /// A sheet for `terms`.
     init(terms: IdentityTermsShown, agree: @escaping () -> Void, decline: @escaping () -> Void) {
@@ -83,8 +85,7 @@ struct IdentityTermsSheet: View {
                                 }
                             }))
                     if let url = policy.url {
-                        Link(L10n.identityTermsRead(policy: policy.name), destination: url).font(Font(FabricFont.font(.prefsBody))).padding(.leading, 26)
-                            .accessibilityLabel(L10n.identityTermsRead(policy: policy.name))
+                        PrefsQuietLink(L10n.identityTermsRead(policy: policy.name)) { openURL(url) }.fixedSize().padding(.leading, 26)
                     }
                 }
             }

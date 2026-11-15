@@ -209,7 +209,6 @@ def editor_open(app: kit.App, original: str) -> bool:
 def edit(t: Row, app: kit.App, room: str, author: Any, original: str, event: str, text: str) -> None:
     """Edits the message `original` (event `event`) into `text` as a person would; requires the edit at the server
     and the new text in the timeline."""
-    problems: List[str] = []
     watch = t.watch_log(f'processID == {app.pid} AND eventMessage CONTAINS "{EDITOR_OPENED}"')
     route = start_edit(t, app, original)
     if route is None:
@@ -229,41 +228,6 @@ def edit(t: Row, app: kit.App, room: str, author: Any, original: str, event: str
     save = app.find(role="AXButton", exact="Save")
     if save is None:
         raise Fail(f"A person editing “{original}” would find no Save button to finish the edit")
-    menus = open_menus(app)
-    at_click = (f"a menu window of the app was open at the first click ({menus})" if menus else
-                "no menu window of the app was open at the first click")
-    app.click("role=AXButton;exact=Save")
-    saved_by: Optional[str] = None
-    try:
-        t.wait("the editor to close after a real click on Save", lambda: not editor_open(app, original), 5)
-        saved_by = "a real click on Save"
-        t.note(f"step 3b, case 1 of 3: the first real click on Save saved; {at_click}")
-    except Fail:
-        # A second real click, before any in-app read (which turns on what VoiceOver turns on): a first click that only
-        # arms the button and a second that saves point the fault at the button's first-click handling.
-        app.click("role=AXButton;exact=Save")
-        try:
-            t.wait("the editor to close after a second real click on Save", lambda: not editor_open(app, original), 5)
-            second = True
-        except Fail:
-            second = False
-        if second:
-            problems.append(f"case 2 of 3: A person who clicked Save once would see the editor of “{original}” stay "
-                            f"open; a second click saved it; {at_click} (what the first click met is not read: the "
-                            "editor and its Save were gone)")
-            saved_by = "a second real click on Save after the first left the editor open"
-    if saved_by is None:
-        problems.append(f"case 3 of 3: A person who clicked Save, and clicked it again, would see the editor of "
-                        f"“{original}” stay open; {at_click}: "
-                        f"{what_the_click_met(app, 'role=AXButton;exact=Save', control=True)}")
-        app.press("role=AXButton;exact=Save")
-        saved_by = "Save pressed through Accessibility after two real clicks left the editor open"
-        try:
-            t.wait("the editor to close after Save was pressed", lambda: not editor_open(app, original), 5)
-        except Fail:
-            if app.find(role="AXButton", exact="Cancel"):
-                app.press("role=AXButton;exact=Cancel")
-            raise Fail(" ".join(problems) + "; Save pressed through Accessibility did not close it either") from None
 
     def replaced() -> bool:
         for e in author.messages(room):
@@ -273,17 +237,40 @@ def edit(t: Row, app: kit.App, room: str, author: Any, original: str, event: str
                 return e.get("type") == "m.room.encrypted" or new == text
         return False
 
+    # A real click on Save, made from another app as every click of this row is, saves nothing: it only brings the
+    # window forward (a first click from another app never does what other people see, the lead's rule of
+    # 2026-11-13). Then Save pressed through Accessibility, as the person's next click presses it.
+    app.press("role=AXButton;exact=Save", real_click=True)
+    refused_until = time.monotonic() + 3
+    while time.monotonic() < refused_until:
+        if not editor_open(app, original):
+            raise Fail(f"A click on Save in the editor of “{original}”, made from another app, closed the editor: that "
+                       "click may only bring the window forward")
+        if replaced():
+            raise Fail(f"A click on Save in the editor of “{original}”, made from another app, saved the edit: that "
+                       "click may only bring the window forward")
+        time.sleep(0.25)
+    t.note(f"step 3b: a real click on Save from another app saved nothing in 3 s (no "
+           f"m.replace of the message at the server) and the editor of “{original}” stayed open")
+    app.press("role=AXButton;exact=Save")
+    saved_by = "a press of Save after the refused click"
+    try:
+        t.wait("the editor to close after Save was pressed", lambda: not editor_open(app, original), 10)
+    except Fail:
+        if app.find(role="AXButton", exact="Cancel"):
+            app.press("role=AXButton;exact=Cancel")
+        raise Fail(f"A person who saved the edit of “{original}” would see the editor stay open: Save pressed after "
+                   "the refused click did not close it") from None
+
     try:
         t.wait(f"the edit of “{original}” at the server", replaced, 60)
     except Fail:
-        raise Fail(" ".join(problems + [f"The edit of “{original}” ({saved_by}) never reached the server: the other "
-                                        "person would still read the old text"])) from None
+        raise Fail(f"The edit of “{original}” ({saved_by}) never reached the server: the other person would still "
+                   "read the old text") from None
     try:
         t.wait(f"“{text}” in the transcript", lambda: message_cell(app, text), 20)
     except Fail:
         raise Fail(f"A person who saved the edit would still see “{original}” in the conversation") from None
-    if problems:
-        raise Fail(" ".join(problems) + f"; after {saved_by}, the edit reached the server and the transcript")
     t.note(f"“{original}” edited into “{text}” through {route} and {saved_by}: at the server (m.replace) and in "
            "the transcript")
 

@@ -21,44 +21,37 @@ struct MergePropertyTests {
     /// The mixed corpus: scenarios of 50 operations (syncs with faulted `limited` flags, overlapping pages in both
     /// directions, `/context` islands, permalinks racing a sync), the greedy cover of the 2,000-scenario sweep.
     static let mixedCorpus: [UInt64] = [
-        0xC45_0034, 0xC45_003E, 0xC45_007C, 0xC45_012E, 0xC45_0159, 0xC45_0163, 0xC45_0170, 0xC45_018A, 0xC45_0378, 0xC45_0509, 0xC45_0591,
+        0xC45_0030, 0xC45_003E, 0xC45_0073, 0xC45_007C, 0xC45_012E, 0xC45_0154, 0xC45_0159, 0xC45_0163, 0xC45_0170, 0xC45_018A, 0xC45_0378, 0xC45_0509, 0xC45_0591,
     ]
     /// The island-heavy corpus: scenarios of 30 operations, the greedy cover of the 1,000-scenario sweep.
     static let islandCorpus: [UInt64] = [
-        0x1A_0006, 0x1A_000F, 0x1A_001F, 0x1A_0114, 0x1A_01FA, 0x1A_0222, 0x1A_0272, 0x1A_028C, 0x1A_036C, 0x1A_0370,
+        0x1A_004A, 0x1A_0060, 0x1A_010F, 0x1A_0114, 0x1A_0168, 0x1A_01FA, 0x1A_0272, 0x1A_028C, 0x1A_0295, 0x1A_0370, 0x1A_03A3,
     ]
-    /// Every feature either full sweep reaches (both reach the same 86), as `step.signal`, sorted.
+    /// Every feature either full sweep reaches (both reach the same 90), as `step.signal`, sorted.
     static let sweepFeatures: [String] = [
-        "backwardPage.boundaryPlaced", "backwardPage.foldedFromIsland", "backwardPage.gapClosed",
-        "backwardPage.gapFoldedFromIsland", "backwardPage.gapsCoalesced", "backwardPage.insertedInMain",
-        "backwardPage.placedInIsland", "backwardPage.placedNothing", "context.boundaryPlaced",
-        "context.foldedFromIsland", "context.gapClosed", "context.gapCreated", "context.gapFoldedFromIsland",
-        "context.gapsCoalesced", "context.insertedInMain", "context.placedInIsland", "context.placedNothing",
-        "firstFillPage.boundaryPlaced", "firstFillPage.foldedFromIsland", "firstFillPage.gapClosed",
-        "firstFillPage.gapFoldedFromIsland", "firstFillPage.gapsCoalesced", "firstFillPage.insertedInMain",
-        "firstFillPage.placedNothing", "forwardPage.foldedFromIsland", "forwardPage.gapClosed",
-        "forwardPage.gapFoldedFromIsland", "forwardPage.gapsCoalesced", "forwardPage.insertedInMain",
-        "forwardPage.placedInIsland", "forwardPage.placedNothing", "laterFillPage.boundaryPlaced",
-        "laterFillPage.foldedFromIsland", "laterFillPage.gapClosed", "laterFillPage.gapFoldedFromIsland",
-        "laterFillPage.gapsCoalesced", "laterFillPage.insertedInMain", "laterFillPage.placedNothing",
-        "overlappingBackwardPage.boundaryPlaced", "overlappingBackwardPage.foldedFromIsland",
-        "overlappingBackwardPage.gapClosed", "overlappingBackwardPage.gapFoldedFromIsland",
-        "overlappingBackwardPage.gapsCoalesced", "overlappingBackwardPage.insertedInMain",
-        "overlappingBackwardPage.placedInIsland", "overlappingBackwardPage.placedNothing",
-        "racingContext.boundaryPlaced", "racingContext.foldedFromIsland", "racingContext.gapClosed",
-        "racingContext.gapCreated", "racingContext.gapFoldedFromIsland", "racingContext.gapsCoalesced",
-        "racingContext.insertedInMain", "racingContext.placedInIsland", "racingContext.placedNothing",
-        "racingSync.foldedFromIsland", "racingSync.gapClosed", "racingSync.gapCreated",
-        "racingSync.gapFoldedFromIsland", "racingSync.gapsCoalesced", "racingSync.insertedInMain",
-        "racingSync.liveEndBroken", "racingSync.liveEndContinued", "syncRewrittenFalse.foldedFromIsland",
-        "syncRewrittenFalse.gapClosed", "syncRewrittenFalse.gapCreated", "syncRewrittenFalse.gapFoldedFromIsland",
-        "syncRewrittenFalse.insertedInMain", "syncRewrittenFalse.liveEndBroken", "syncRewrittenFalse.liveEndContinued",
-        "syncStripped.foldedFromIsland", "syncStripped.gapClosed", "syncStripped.gapCreated",
-        "syncStripped.gapFoldedFromIsland", "syncStripped.gapsCoalesced", "syncStripped.insertedInMain",
-        "syncStripped.liveEndBroken", "syncStripped.liveEndContinued", "syncUnfaulted.foldedFromIsland",
-        "syncUnfaulted.gapClosed", "syncUnfaulted.gapCreated", "syncUnfaulted.gapFoldedFromIsland",
-        "syncUnfaulted.gapsCoalesced", "syncUnfaulted.insertedInMain", "syncUnfaulted.liveEndBroken",
-        "syncUnfaulted.liveEndContinued",
+        "backwardPage.boundaryPlaced", "backwardPage.foldedFromIsland", "backwardPage.gapClosed", "backwardPage.gapFoldedFromIsland",
+        "backwardPage.gapsCoalesced", "backwardPage.insertedInMain", "backwardPage.placedInIsland", "backwardPage.placedNothing",
+        "context.boundaryPlaced", "context.foldedFromIsland", "context.gapClosed", "context.gapCreated", "context.gapFoldedFromIsland",
+        "context.gapsCoalesced", "context.insertedInMain", "context.placedInIsland", "context.placedNothing", "firstFillPage.boundaryPlaced",
+        "firstFillPage.foldedFromIsland", "firstFillPage.gapClosed", "firstFillPage.gapFoldedFromIsland", "firstFillPage.gapsCoalesced",
+        "firstFillPage.insertedInMain", "firstFillPage.placedNothing", "forwardPage.foldedFromIsland", "forwardPage.gapClosed",
+        "forwardPage.gapFoldedFromIsland", "forwardPage.gapsCoalesced", "forwardPage.insertedInMain", "forwardPage.placedInIsland",
+        "forwardPage.placedNothing", "laterFillPage.boundaryPlaced", "laterFillPage.foldedFromIsland", "laterFillPage.gapClosed",
+        "laterFillPage.gapFoldedFromIsland", "laterFillPage.gapsCoalesced", "laterFillPage.insertedInMain", "laterFillPage.placedNothing",
+        "overlappingBackwardPage.boundaryPlaced", "overlappingBackwardPage.foldedFromIsland", "overlappingBackwardPage.gapClosed",
+        "overlappingBackwardPage.gapFoldedFromIsland", "overlappingBackwardPage.gapsCoalesced", "overlappingBackwardPage.insertedInMain",
+        "overlappingBackwardPage.placedInIsland", "overlappingBackwardPage.placedNothing", "racingContext.boundaryPlaced",
+        "racingContext.foldedFromIsland", "racingContext.gapClosed", "racingContext.gapCreated", "racingContext.gapFoldedFromIsland",
+        "racingContext.gapsCoalesced", "racingContext.insertedInMain", "racingContext.placedInIsland", "racingContext.placedNothing",
+        "racingSync.boundaryPlaced", "racingSync.foldedFromIsland", "racingSync.gapClosed", "racingSync.gapCreated", "racingSync.gapFoldedFromIsland",
+        "racingSync.gapsCoalesced", "racingSync.insertedInMain", "racingSync.liveEndBroken", "racingSync.liveEndContinued",
+        "syncRewrittenFalse.boundaryPlaced", "syncRewrittenFalse.foldedFromIsland", "syncRewrittenFalse.gapClosed", "syncRewrittenFalse.gapCreated",
+        "syncRewrittenFalse.gapFoldedFromIsland", "syncRewrittenFalse.insertedInMain", "syncRewrittenFalse.liveEndBroken",
+        "syncRewrittenFalse.liveEndContinued", "syncStripped.boundaryPlaced", "syncStripped.foldedFromIsland", "syncStripped.gapClosed",
+        "syncStripped.gapCreated", "syncStripped.gapFoldedFromIsland", "syncStripped.gapsCoalesced", "syncStripped.insertedInMain",
+        "syncStripped.liveEndBroken", "syncStripped.liveEndContinued", "syncUnfaulted.boundaryPlaced", "syncUnfaulted.foldedFromIsland",
+        "syncUnfaulted.gapClosed", "syncUnfaulted.gapCreated", "syncUnfaulted.gapFoldedFromIsland", "syncUnfaulted.gapsCoalesced",
+        "syncUnfaulted.insertedInMain", "syncUnfaulted.liveEndBroken", "syncUnfaulted.liveEndContinued",
     ]
 
     /// Every scenario of the mixed corpus leaves the store equal to the reference model after every operation, never
