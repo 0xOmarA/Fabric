@@ -14,8 +14,10 @@ package import FabricStore
 package enum AgentAccessModule: SchemaModule {
     /// `agent_access`.
     package static let id = SchemaModuleID.agentAccess
-    /// Version 2: version 1 plus the client a `forget_client` request names.
-    package static let currentVersion = SchemaVersion.second
+    /// Version 3: version 2's tables, with grant bodies whose options hold the six ask choices (`GrantOptions`' second
+    /// form). The step changes no table: a body of the first form, which a version 2 file holds, opens with every ask on,
+    /// and the next write of the grant seals the second form, which an older build cannot open (it ignores that grant).
+    package static let currentVersion = SchemaVersion.third
     /// Every build reads version 1.
     package static let minReaderBuild = BuildFloor.anyBuild
     /// Every build writes version 1.
@@ -23,7 +25,10 @@ package enum AgentAccessModule: SchemaModule {
     /// The tables of 4.3.
     package static let creation: [StaticString] = versionOne + versionTwo
     /// Version 1 to 2: `access_control.client_key`, the client a `forget_client` request (kind 4, Remove…) names.
-    package static let steps: [MigrationStep] = [MigrationStep(from: .first, statements: versionTwo, followUp: .schemaOnly)]
+    /// Version 2 to 3: no table changes; it marks a file whose grant bodies may hold the second form of the options.
+    package static let steps: [MigrationStep] = [
+        MigrationStep(from: .first, statements: versionTwo, followUp: .schemaOnly), MigrationStep(from: .second, statements: [], followUp: .schemaOnly),
+    ]
 
     /// What version 2 adds: the column of the client a `forget_client` request names (kind 4), absent for every other
     /// kind. It is a `[StaticString]` list literal so lint L11 and the statement-plan scan read it as creation DDL.

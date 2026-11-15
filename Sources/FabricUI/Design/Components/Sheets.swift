@@ -434,8 +434,21 @@ final class FlippedRowView: NSView {
 
 /// A transient confirmation (C70): a 28 pt capsule of regular glass with a 13 pt symbol and a 13 pt Semibold label in
 /// the system label colour, 12 pt padding; no button, not focusable, announced to VoiceOver. Under Reduce Transparency
-/// an opaque `floatingPillOpaque` capsule with a 1 pt `hairline`.
-package final class ToastView: NSView {
+/// an opaque `floatingPillOpaque` capsule with a 1 pt `hairline`. It tells its presenter while the pointer is over it
+/// (`PointerHover`, where the window hits it), which holds its departure; it takes no click, so it keeps the arrow.
+package final class ToastView: NSView, PointerHoverable {
+    /// The hover that holds the departure: only where the pointer is over the toast and nothing lies over it.
+    private let pointerHover = PointerHover(activity: .activeAlways)
+    /// Whether the pointer is over the toast.
+    package private(set) var isHovered = false
+    /// Hears the pointer come over the toast and leave it.
+    package var onHover: (Bool) -> Void = { _ in }
+
+    /// The pointer came over the toast or left it.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        isHovered = hovered
+        onHover(hovered)
+    }
     /// What the toast confirms.
     package let toast: Toast
     /// The capsule: glass, or the opaque form under Reduce Transparency.
@@ -490,6 +503,7 @@ package final class ToastView: NSView {
             capsule.addSubview(content)
         }
         setAccessibilityElement(false)
+        pointerHover.install(on: self)
     }
 
     /// Toasts are never decoded from archives.
@@ -557,7 +571,8 @@ nonisolated package enum Toast: Sendable, Hashable {
 
 /// Shows one toast at a time over a card (C70): a new toast replaces the one showing (`toastReplacesThePreviousOne`),
 /// each is announced at medium priority (`toastIsAnnounced`), and each leaves after `ToastView.onScreen` on the clock
-/// the presenter is given, never on a timer of its own.
+/// the presenter is given, never on a timer of its own. While the pointer is over the toast its departure is held; when
+/// the pointer leaves, the toast stays a whole `ToastView.onScreen` again, so it never vanishes under the reader.
 @MainActor
 package final class ToastPresenter {
     /// Where the toast is placed: the card's floating-controls view.
@@ -593,8 +608,25 @@ package final class ToastPresenter {
         host.addSubview(view)
         showing = view
         announce(text)
-        departure = schedule(ToastView.onScreen) { [weak self, weak view] in
+        view.onHover = { [weak self, weak view] hovered in
             guard let self, let view, self.showing === view else {
+                return
+            }
+            if hovered {
+                self.departure?.cancel()
+                self.departure = nil
+            } else {
+                self.scheduleDeparture(of: view)
+            }
+        }
+        scheduleDeparture(of: view)
+    }
+
+    /// Schedules `view`'s departure after `ToastView.onScreen`, in place of any scheduled.
+    private func scheduleDeparture(of view: ToastView) {
+        departure?.cancel()
+        departure = schedule(ToastView.onScreen) { [weak self, weak view] in
+            guard let self, let view, self.showing === view, !view.isHovered else {
                 return
             }
             self.dismiss()

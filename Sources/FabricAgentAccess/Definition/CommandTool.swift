@@ -55,6 +55,14 @@ package enum CommandPlan<Outcome: ToolOutput>: Sendable {
     package static func afterFabricStep(_ step: FabricStep, _ command: PreparedCommand) -> CommandPlan {
         .afterFabricStep(step, command, charges: [])
     }
+
+    /// The command the plan submits or asks about; `nil` when nothing needs doing.
+    package var prepared: PreparedCommand? {
+        switch self {
+        case .submit(let command, _), .afterFabricStep(_, let command, _): command
+        case .alreadyDone: nil
+        }
+    }
 }
 
 /// A succeeded operation as committed data shows it (agent access 5.3), built by the framework from

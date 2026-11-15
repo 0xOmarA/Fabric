@@ -57,6 +57,8 @@ enum FixtureRoomGated: CommandTool {
     /// The fixture state's content is replaced, as a rename replaces a conversation's name (5.7): destructive and
     /// idempotent, rate class `roomSettings`.
     static let effect = ToolEffect.command(.replaces)
+    /// It sets a room state event.
+    static let othersSee: Set<VisibleEffect> = [.renamesConversation, .changesConversationSettings]
     /// One room gate per case. The two event types are fixed valid literals; were either refused, no case would be
     /// offered (a membership in no state never holds), so the fixture fails closed rather than trapping.
     static var gate: ToolGate<Input> {
