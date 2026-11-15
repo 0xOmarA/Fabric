@@ -18,10 +18,11 @@ internal import FabricStrings
 // The other way round (the lead's decision of 2026-11-13 21:44): a first click never does something other people see
 // at once. The controls that do so answer false, so that click only brings the window forward: Call on a profile (the
 // details panel's and the details sheet's), Approve and Decline on a request to join, Join, Join All, Ask to Join and
-// Send Request in the forms, Send Location, Send in the message box and the thread's reply box, and an invitation's
-// Accept and Decline, Ask Again and Join New Room in the bar in the composer's place. The one exception is the incoming call's Join and Not Now (`CallFlatButton`), which
-// act on the first click, as AppKit's buttons do. `FirstClickInventoryTests` lists every view type that may take the
-// first click, so a new one is a decision, not an accident.
+// Send Request in the forms, Send Location, Send in the message box and the thread's reply box, Save in an edited
+// message's editor (its Cancel takes the click: it changes nothing for others), and an invitation's Accept and Decline,
+// Ask Again and Join New Room in the bar in the composer's place. The one exception is the incoming call's Join and Not
+// Now (`CallFlatButton`), which act on the first click, as AppKit's buttons do. `FirstClickInventoryTests` lists every
+// view type that may take the first click, so a new one is a decision, not an accident.
 
 extension ListScopeButton {
     /// The scope name's label is the button's, not a target of its own, so the button takes the click.
@@ -94,6 +95,14 @@ extension ComposerSendButton {
     /// window forward.
     override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         false
+    }
+}
+
+extension InlineEditorButton {
+    /// Save in an edited message's editor sends the edit, which everyone in the room sees: its first click only brings
+    /// the window forward. Cancel leaves the message as it was and takes it.
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        style == .outlined
     }
 }
 

@@ -240,6 +240,28 @@ struct FirstClickTests {
         #expect(otherAnswers.count >= 2 && otherAnswers.filter { !$0.holds }.isEmpty, "\(otherAnswers)")
     }
 
+    @Test func saveInAnEditedMessagesEditorDoesNotTakeTheFirstClickAndItsCancelDoes() async throws {
+        // Arrange
+        let bench = try await WindowBench.launch(rooms: 1, extra: [TimelineActionsTests.own("$own:fabric.test", body: "see you at nine")])
+        try await bench.open.showRoomWithRows(bench.open.rooms[0])
+        let pane = bench.window.pane
+        let row = try #require(bench.window.timeline.displayed.first { TimelineActionsTests.isOwnMessage($0) })
+        pane.perform(.edit, on: row, in: bench.open.timelineKey)
+        let editor = try #require(bench.window.timeline.inlineEditor)
+        let window = try #require(bench.window.window)
+        bench.window.timeline.table.layoutSubtreeIfNeeded()
+        window.layoutIfNeeded()
+
+        // Act
+        let save = Self.answer("Save", editor.saveButton)
+        let cancel = Self.answer("Cancel", editor.cancelButton)
+        await bench.close()
+
+        // Assert
+        #expect(save.hitIsTheControl && !save.takesFirstClick, "\(save)")
+        #expect(cancel.holds, "\(cancel)")
+    }
+
     @Test func theInvitationBarsButtonsDoNotTakeTheFirstClickButGoToNewRoomDoes() throws {
         // Arrange
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 868, height: 64), styleMask: [.titled], backing: .buffered, defer: true)

@@ -76,7 +76,7 @@ struct FirstClickInventoryTests {
         "HealthLineLink": "a footer line's link",
         "HidePreviewButton": "a link preview's Hide Preview, which hides it for this person only",
         "HoverCellButton": "the bar over a message",
-        "InlineEditorButton": "an edit's Cancel and Save",
+        "InlineEditorButton": "decides: an edit's Save refuses, its Cancel takes it",
         "IntroProfileButtonView": "a conversation intro's profile button",
         "KeyStopButton": "the shell's buttons that take the keyboard",
         "LinkButton": "a text link",
@@ -208,7 +208,7 @@ struct FirstClickInventoryTests {
         // Assert
         #expect(answers.count > 150, "the scan found \(answers.count) view types")
         #expect(answers["KeyStopButton"] == .takes && answers["ReactionPill"] == .refuses && answers["FormButton"] == .decides)
-        #expect(answers["ComposerSendButton"] == .refuses && answers["SpaceRowButton"] == .decides && answers["CallFlatButton"] == .takes && answers["RoomListRowView"] == .takes)
+        #expect(answers["ComposerSendButton"] == .refuses && answers["InlineEditorButton"] == .decides && answers["SpaceRowButton"] == .decides && answers["CallFlatButton"] == .takes && answers["RoomListRowView"] == .takes)
         #expect(unlisted.isEmpty, "view types that take the first click and are not on the list: \(unlisted)")
     }
 }
