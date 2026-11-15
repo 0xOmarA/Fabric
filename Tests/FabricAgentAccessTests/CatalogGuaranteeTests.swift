@@ -317,7 +317,16 @@ struct CatalogGuaranteeTests {
             return (.listed, .pending)
         }
         switch effect {
-        case .command: return (.listed, .succeeded)
+        case .command:
+            // A command's row follows its report: asked while the user's approval is awaited, in progress while queued,
+            // running or waiting, Done only once it succeeded.
+            if case .object(let approval)? = outcome.value(at: "approval"), approval["state"] == .string("waiting_for_approval") {
+                return (.listed, .asked)
+            }
+            switch outcome.value(at: "state") {
+            case .string("queued")?, .string("running")?, .string("waiting")?: return (.listed, .inProgress)
+            default: return (.listed, .succeeded)
+            }
         case .readsLocalState, .reads, .waits: return (.counted, .counted)
         }
     }

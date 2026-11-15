@@ -117,7 +117,8 @@ package enum AgentAccess {
         let feeds = AccessChangeFeeds(time: time)
         let quotas = AgentStoreQuotas(store: parts.agentStore, clock: clocks)
         let steps = StepServices(
-            store: parts.agentStore, answers: grants, grants: grants, serverClock: clocks, elicitations: StepElicitations(feeds: feeds))
+            store: parts.agentStore, answers: grants, grants: grants, serverClock: clocks, elicitations: StepElicitations(feeds: feeds),
+            displays: StepDisplaySealer(sealing: keys, kinds: parts.kinds))
         let sent = SentNotices(time: time, sends: operations, choices: GrantSendNoticeChoices(grants: grants), notices: parts.notices)
         let gateway = CommandGateway(
             operations: SendNoticingOperations(base: operations, sends: sent), index: parts.agentStore, keys: keys, limiter: limiter, time: time, cancels: parts.cancels, steps: steps,
@@ -125,6 +126,8 @@ package enum AgentAccess {
         let demand = AccessDemand(time: time, operations: operations, sink: parts.demand)
         let attention = AttentionNotices(time: time, operations: operations, names: GrantClientNames(grants: grants), notices: parts.notices)
         let signal = ActivitySignal(signals: parts.signals, time: time)
+        let settler = ActivitySettler(
+            store: parts.agentStore, operations: gateway, changes: { operations.changes(of: $0) }, sealing: keys, clock: clocks, signal: signal, time: time)
         let requests = AgentStoreRequests(store: parts.agentStore) { await Self.keyrings(of: access, keys: keys) }
         let unapproved = UnapprovedCalls(
             time: time,
@@ -134,7 +137,7 @@ package enum AgentAccess {
             })
         let records = AccessRecords(
             unapproved: unapproved,
-            activity: AgentStoreActivity(store: parts.agentStore, sealing: keys, clock: clocks, signal: signal))
+            activity: AgentStoreActivity(store: parts.agentStore, sealing: keys, clock: clocks, signal: signal, opened: { await settler.opened($0) }))
         let events = EventHub(
             catalog: catalog, journal: ProcessArrivalJournals(access: access), ignored: ProcessIgnoredSenders(access: access), visibility: grants,
             reads: { account in AccountDerivationReads(account: account, access: access) }, keys: keys, time: time)
@@ -158,7 +161,7 @@ package enum AgentAccess {
         return AgentAccessService(
             parts: parts, catalog: catalog, server: server, grants: grants, bounds: ConnectionBounds(grants: directory), transfers: transfers, relays: relays,
             operations: operations, demand: demand, attention: attention, sent: sent, requests: requests, unapproved: unapproved, approvals: approvals, signal: signal, keys: keys,
-            clocks: clocks, work: work)
+            clocks: clocks, work: work, settler: settler)
     }
 
     /// The version `initialize` reports.
@@ -228,6 +231,8 @@ package actor AgentAccessService {
     private let attention: AttentionNotices
     /// The notices of the messages approved clients sent.
     private let sent: SentNotices
+    /// Brings the activity rows of unfinished operations up to date.
+    private let settler: ActivitySettler
     /// The request rows.
     private let requests: AgentStoreRequests
     /// The unapproved clients' requests this process remembers, forgotten when Remove… or Forget All Apps… deletes them.
@@ -244,8 +249,10 @@ package actor AgentAccessService {
         parts: AgentAccessParts, catalog: AccessCatalog, server: AccessServer, grants: AgentAccessGrants, bounds: ConnectionBounds,
         transfers: BridgeTransferDirectory, relays: AccountChangeRelays, operations: ProcessOperationsSource, demand: AccessDemand, attention: AttentionNotices, sent: SentNotices,
         requests: AgentStoreRequests, unapproved: UnapprovedCalls,
-        approvals: ApprovalEventRecorder, signal: ActivitySignal, keys: ProcessAccessKeys, clocks: ProcessServerClocks, work: AccessWork
+        approvals: ApprovalEventRecorder, signal: ActivitySignal, keys: ProcessAccessKeys, clocks: ProcessServerClocks, work: AccessWork,
+        settler: ActivitySettler
     ) {
+        self.settler = settler
         self.unapproved = unapproved
         self.clocks = clocks
         self.work = work
@@ -292,6 +299,7 @@ package actor AgentAccessService {
         await demand.stop()
         await attention.stop()
         await sent.stop()
+        await settler.stop()
         await signal.stop()
     }
 
@@ -311,6 +319,7 @@ package actor AgentAccessService {
             Log.agentAccess.error("the activity log could not be started: \(cases: error)")
         }
         await accessChanged()
+        await settler.load()
         lastKeyrings = await AgentAccess.keyrings(of: parts.accounts, keys: keys)
     }
 
@@ -372,6 +381,8 @@ package actor AgentAccessService {
         await demand.follow(granted)
         await attention.follow(granted)
         await sent.follow(granted)
+        await settler.follow(granted)
+        await settler.settleAll()
     }
 
     /// An account was added or removed (4.3, 11).

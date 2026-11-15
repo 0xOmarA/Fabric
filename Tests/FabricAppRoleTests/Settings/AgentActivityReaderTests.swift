@@ -27,7 +27,7 @@ struct AgentActivityReaderTests {
             CatalogSummaryTool(name: "send_message", title: "Send Message", classes: [.converse], files: .noFiles, kind: .command)
         ])
         let choice = AgentApprovalChoice(
-            readAndSend: true, accounts: [AgentApprovalsTests.ava.rawValue], includeEncrypted: true, askNewPeople: false, askJoining: false, understood: true)
+            readAndSend: true, accounts: [AgentApprovalsTests.ava.rawValue], includeEncrypted: true, notAsked: [], understood: true)
         _ = await world.approvals.allow(AgentApprovalsTests.code, choice, accounts: [AgentApprovalsTests.ava])
         let keys = AccessKeyring(account: AgentApprovalsTests.ava, source: world.sealing)
         let detail = JSONValue.object(["conversation": .string(Self.plans.rawValue)]).encoded()
