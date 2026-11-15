@@ -4023,6 +4023,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The line when an address could not be removed.
     case contactRemoveFailed
 
+    /// Settings > Account Information: the one line in the Online status section on a server that has presence switched off, in place of Show when I'm online and the Status field.
+    case accountPresenceOff
+
     /// Settings > Accounts > Server Settings: the identity server section's title.
     case identityServerTitle
 
@@ -10226,6 +10229,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .contactRemoveFailed:
             L10nTemplate(segments: [
                 .literal("Fabric couldn't remove this address."),
+            ])
+        case .accountPresenceOff:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" doesn't show who's online."),
             ])
         case .identityServerTitle:
             L10nTemplate(segments: [
@@ -22206,6 +22214,15 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func contactRemoveFailed(resolver: L10nResolver = .main) -> String {
         resolver.render(.contactRemoveFailed, arguments: [])
+    }
+
+    /// Settings > Account Information: the one line in the Online status section on a server that has presence switched off, in place of Show when I'm online and the Status field.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func accountPresenceOff(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.accountPresenceOff, arguments: [.plain(server)])
     }
 
     /// Settings > Accounts > Server Settings: the identity server section's title.

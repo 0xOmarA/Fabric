@@ -27,7 +27,7 @@ struct DetailsRowLinkTests {
 
     /// An Address of `#design-review:example.org` and a Name of "Fabric @ matrix.org" draw in one colour with no link,
     /// though NSDataDetector reads their domains as https links; the Topic's `https://example.org/notes` draws in a
-    /// second colour, and a click on it sends the address to open.
+    /// second colour, and a click on it reaches the link's own control and sends the address to open.
     @Test func onlyTheTopicsLinksAreLinksAndAClickOpensThem() throws {
         // Arrange
         let address = Self.row(DetailsLabelRow(label: "Address", value: "#design-review:example.org"))
@@ -37,11 +37,18 @@ struct DetailsRowLinkTests {
         let point = topic.row.convert(CGPoint(x: link.rect.midX, y: link.rect.midY), to: nil)
 
         // Act
-        let click = try #require(
-            NSEvent.mouseEvent(
-                with: .leftMouseUp, location: point, modifierFlags: [], timestamp: 0, windowNumber: topic.window.windowNumber, context: nil, eventNumber: 0,
-                clickCount: 1, pressure: 0))
-        topic.row.mouseUp(with: click)
+        let hit = topic.row.hitTest(point)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            let click = try #require(
+                NSEvent.mouseEvent(
+                    with: type, location: point, modifierFlags: [], timestamp: 0, windowNumber: topic.window.windowNumber, context: nil, eventNumber: 0,
+                    clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0))
+            if type == .leftMouseDown {
+                hit?.mouseDown(with: click)
+            } else {
+                hit?.mouseUp(with: click)
+            }
+        }
 
         // Assert
         #expect(address.row.linkRects.isEmpty)
@@ -50,7 +57,7 @@ struct DetailsRowLinkTests {
         #expect(Self.colours(of: name.row).count == 1)
         #expect(Self.colours(of: topic.row).count == 2)
         #expect(link.address == "https://example.org/notes")
-        #expect(topic.row.hitTest(point) === topic.row)
+        #expect((hit as? DetailsTopicLink)?.address == "https://example.org/notes")
         #expect(topic.sent() == [.openLink("https://example.org/notes")])
         #expect(address.sent().isEmpty)
     }

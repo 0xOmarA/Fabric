@@ -24,10 +24,11 @@ package final class DetailsSheetHeaderView: NSView {
     package let titleLabel = detailsLabel("", font: DetailsType.title)
     /// The "Not encrypted" badge.
     private let badge = NotEncryptedBadge()
-    /// The close button.
-    package let close = NSButton()
-    /// A page's back button.
-    package let back = NSButton()
+    /// The close button: C67's 28 pt plain button, `rowHover` while hovered and a step darker while pressed, the
+    /// pointing hand over it.
+    package let close = ContentButton(symbol: SymbolUse(.xmark, 15, .regular), label: L10n.detailsClose())
+    /// A page's back button, as the close button.
+    package let back = ContentButton(symbol: SymbolUse(.chevronLeft, 13, .semibold), label: L10n.detailsBack())
     /// The favourite pill.
     package let favourite = DetailsPillButton(symbol: .star, title: nil)
     /// The notifications pill.
@@ -53,20 +54,10 @@ package final class DetailsSheetHeaderView: NSView {
         super.init(frame: CGRect(x: 0, y: 0, width: DetailsMetrics.sheetWidth, height: DetailsMetrics.headerHeight(pills: true, tabs: true)))
         wantsLayer = true
         tabGroup = VoiceOverGroup(role: .tabGroup, label: L10n.a11yDetailsTabs(), host: self) { [weak self] in self?.tabButtons ?? [] }
-        for button in [close, back] {
-            button.isBordered = false
-            button.imagePosition = .imageOnly
-            button.title = ""
-            button.target = self
-        }
-        close.image = FabricSymbol.image(SymbolUse(.xmark, 15, .regular))
-        close.toolTip = L10n.detailsClose()
-        close.setVoiceOverLabel(L10n.detailsClose())
+        close.target = self
         close.action = #selector(closeClicked(_:))
         close.keyEquivalent = "\u{1b}"
-        back.image = FabricSymbol.image(SymbolUse(.chevronLeft, 13, .semibold))
-        back.toolTip = L10n.detailsBack()
-        back.setVoiceOverLabel(L10n.detailsBack())
+        back.target = self
         back.action = #selector(backClicked(_:))
         favourite.target = self
         favourite.action = #selector(favouriteClicked(_:))
@@ -229,8 +220,6 @@ package final class DetailsSheetHeaderView: NSView {
         CATransaction.commit()
         titleLabel.textColor = FabricColor.resolved(.nameText, in: appearance).color
         glyph.contentTintColor = FabricColor.resolved(.bodyText, in: appearance).color
-        close.contentTintColor = FabricColor.resolved(.bodyText, in: appearance).color
-        back.contentTintColor = FabricColor.resolved(.bodyText, in: appearance).color
         favourite.symbolInk = content?.star == .on ? .favouriteStar : .bodyText
     }
 
@@ -357,6 +346,8 @@ nonisolated package enum DetailsPillSize: Sendable, Hashable {
 package final class DetailsPillButton: NSButton, PointerHoverable {
     /// The hover: only where the pointer is over the view and a click there would reach it.
     private let pointerHover = PointerHover(activity: .activeInActiveApp)
+    /// The pointing hand where a click on the pill acts.
+    package let pointerHand = PointerHand()
     /// Shows or drops the hover look as the pointer hover changed.
     package func pointerHoverChanged(_ hovered: Bool) {
         self.hovered = hovered
@@ -393,7 +384,33 @@ package final class DetailsPillButton: NSButton, PointerHoverable {
     private let edge = InsideEdgeLayer()
     /// Whether the pointer is over the pill.
     private var hovered = false {
-        didSet { needsLayout = true }
+        didSet {
+            if hovered != oldValue {
+                applyFill()
+            }
+        }
+    }
+    /// Whether the pill is pressed: the cell's tracking highlights it while the mouse is down on it.
+    private var pressed = false {
+        didSet {
+            if pressed != oldValue {
+                applyFill()
+            }
+        }
+    }
+
+    /// The cell's tracking highlights or unhighlights the pill: the pressed look follows.
+    override package func highlight(_ flag: Bool) {
+        super.highlight(flag)
+        pressed = flag
+    }
+
+    /// The state the pill draws: pressed over hovered over rest; a disabled pill stays at rest.
+    package var lookState: ContentButtonState {
+        guard isEnabled else {
+            return .rest
+        }
+        return pressed ? .pressed : hovered ? .hovered : .rest
     }
 
     /// A pill of `size` with `symbol`, an optional `title` and an optional chevron; `outlined` false for a split button's
@@ -417,6 +434,7 @@ package final class DetailsPillButton: NSButton, PointerHoverable {
             addSubview(view)
         }
         pointerHover.install(on: self)
+        pointerHand.install(on: self)
     }
 
     /// Pills are built in code only.
@@ -473,15 +491,39 @@ package final class DetailsPillButton: NSButton, PointerHoverable {
         chevronGlyph.contentTintColor = FabricColor.resolved(ink, in: appearance).color
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let hover = hovered && isEnabled
         if outlined {
-            layer?.backgroundColor = FabricColor.resolved(hover ? .rowHover : .cardBackground, in: appearance).color.cgColor
             edge.place(in: bounds, radius: size.radius, width: 1, colour: FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
-        } else {
-            layer?.backgroundColor = hover ? FabricColor.resolved(.rowHover, in: appearance).color.cgColor : nil
         }
         edge.isHidden = !outlined
         CATransaction.commit()
+        fillLayer()
+    }
+
+    /// The fill for the pill's state (C67): an outlined pill's `cardBackground` at rest, `rowHover` while hovered and a
+    /// step darker while pressed; a split button's segment the same with nothing at rest. Only the layer's fill changes:
+    /// a hover or a press lays nothing out.
+    private func applyFill() {
+        HoverWork.lookChanges += 1
+        fillLayer()
+    }
+
+    /// Sets the layer's fill for the state.
+    private func fillLayer() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer?.backgroundColor = ContentButtonLook.fill(of: outlined ? .outlined : .plain, in: lookState, appearance: DesignAppearance(effectiveAppearance))?.cgColor
+        CATransaction.commit()
+    }
+
+    /// The focus ring follows the pill's rounded rect: its words and symbol are subviews, so AppKit has no shape of its
+    /// own for it.
+    override package func drawFocusRingMask() {
+        NSBezierPath(roundedRect: bounds, xRadius: size.radius, yRadius: size.radius).fill()
+    }
+
+    /// The ring's bounds.
+    override package var focusRingMaskBounds: NSRect {
+        bounds
     }
 
     /// A pill drawn again when it is enabled or disabled.
@@ -499,9 +541,27 @@ package final class DetailsPillButton: NSButton, PointerHoverable {
 
 /// One tab of the sheet's tab row: 13 pt Semibold, `bodyText` when selected and `metaText` otherwise; Members carries
 /// its count in 13 pt Regular and a 6 pt `accent` dot while requests wait, Settings its upgrade mark.
-package final class DetailsTabButton: NSButton {
+package final class DetailsTabButton: NSButton, PointerHoverable {
     /// The tab.
     package let tab: DetailsTab
+    /// The hover: only where the pointer is over the tab and a click there would reach it.
+    private let pointerHover = PointerHover(activity: .activeInActiveApp)
+    /// The pointing hand over the tab.
+    package let pointerHand = PointerHand()
+    /// Whether the pointer is over the tab: an unselected tab's name draws in `bodyText` then (C35's tab row).
+    package private(set) var isHovered = false {
+        didSet {
+            if isHovered != oldValue {
+                HoverWork.lookChanges += 1
+                needsDisplay = true
+            }
+        }
+    }
+
+    /// Shows or drops the hover look as the pointer hover changed.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        isHovered = hovered
+    }
     /// The count after Members.
     private let count: Int?
     /// Whether requests wait.
@@ -539,6 +599,8 @@ package final class DetailsTabButton: NSButton {
         if upgrade {
             toolTip = L10n.detailsUpgradeRecommended()
         }
+        pointerHover.install(on: self)
+        pointerHand.install(on: self)
     }
 
     /// Tabs are built in code only.
@@ -548,7 +610,7 @@ package final class DetailsTabButton: NSButton {
 
     /// The tab's title in the appearance: the name, the count, and the upgrade mark.
     private func titleString(in appearance: DesignAppearance) -> NSAttributedString {
-        let name = FabricColor.resolved(isSelected ? .bodyText : .metaText, in: appearance).color
+        let name = nameInk(in: appearance)
         let meta = FabricColor.resolved(.metaText, in: appearance).color
         let string = NSMutableAttributedString(string: tab.title, attributes: [.font: DetailsType.link, .foregroundColor: name])
         if let count {
@@ -587,9 +649,20 @@ package final class DetailsTabButton: NSButton {
         CATransaction.commit()
     }
 
-    /// The title draws flush left in its frame.
+    /// The title draws flush left in its frame, in its hover's ink.
     override package func draw(_ dirtyRect: NSRect) {
-        attributedTitle.draw(at: CGPoint(x: 0, y: (bounds.height - attributedTitle.size().height) / 2))
+        let shown = titleString(in: DesignAppearance(effectiveAppearance))
+        shown.draw(at: CGPoint(x: 0, y: (bounds.height - shown.size().height) / 2))
+    }
+
+    /// The name's ink as drawn now: `bodyText` while selected or hovered, `metaText` otherwise; for tests.
+    package var drawnNameColour: NSColor? {
+        nameInk(in: DesignAppearance(effectiveAppearance))
+    }
+
+    /// The name's ink: `bodyText` while selected or hovered, `metaText` otherwise.
+    private func nameInk(in appearance: DesignAppearance) -> NSColor {
+        FabricColor.resolved(isSelected || isHovered ? .bodyText : .metaText, in: appearance).color
     }
 
     /// Colours follow the appearance.

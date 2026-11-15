@@ -64,6 +64,7 @@ struct DetailsPlanTests {
             case .choice(let choice): choice.title
             case .note(let text): text
             case .conversation(let conversation): conversation.name
+            case .link(let title, _), .button(let title, _): title
             }
         }
     }

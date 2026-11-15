@@ -227,7 +227,9 @@ def b9_outgoing(t: Row, app: kit.App, alice: matrix.User, room: str, feed: Feed)
 def b19(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
-    app = t.launch(agent=False)
+    # A stand-in person at the Mac: alice is online, and her members list is read, whatever the owner does; the kit's
+    # default stand-in is nobody there (away).
+    app = t.launch(agent=False, attention="attended")
     steps.sign_in(t, app, server, alice)
     name = f"Presence room {secrets.token_hex(2)}"
     room = steps.open_room(t, app, alice, bob, name)
@@ -248,9 +250,13 @@ def b19(t: Row) -> None:
 
 
 def member_line(app: kit.App, name: str) -> Optional[str]:
-    """The members list's row of `name`, as VoiceOver reads it ("bob, Online, In a meeting")."""
-    for node in app.tree():
-        if node["role"] == "AXRow":
+    """The members list's row of `name`, as VoiceOver reads it ("bob, Online, In a meeting"). A member reads as the
+    cell inside its table row (a row a person chooses reads as a cell); the table row itself carries no words, so a
+    search of the rows alone never finds the member, whatever presence the row shows."""
+    tree = app.tree()
+    table = next((n["path"] for n in tree if n["role"] == "AXTable" and (n.get("description") or n.get("title")) == "Members"), None)
+    for node in tree:
+        if node["role"] in ("AXCell", "AXRow") and (table is None or node["path"].startswith(table + "/")):
             words = node.get("description") or node.get("title") or ""
             plain = words.replace("\u2068", "").replace("\u2069", "")
             if plain.lower().startswith(name.lower()) and "," in plain:
@@ -356,7 +362,7 @@ def b19_own(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User, room: st
         if app.alive():
             dump(t, app, "quit")
     t.note(f"the app quit {took:.1f} s after Quit")
-    relaunched = t.launch(agent=False)
+    relaunched = t.launch(agent=False, attention="attended")
     t.wait("the relaunched app to sync (connected to the server)",
            lambda: t.connected(relaunched.pid, t.servers[0].port), 60)
     second = f"after relaunch {secrets.token_hex(3)}"

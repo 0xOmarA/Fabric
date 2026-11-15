@@ -2032,6 +2032,7 @@ and follows its mode, as Slack's does (`huddles/038` light, `huddles/032` dark):
 | `callTileEdge` | 0.5 pt white 18%, as dark | 0.5 pt white 18%, renders #434649 on the stage | 1 pt white 50% | 1 pt white 50%, renders #8C8E90 | the screen share's small tiles | decorative | 3.25 [Call tile] |
 | `callPill` | black 75%, as dark | black 75% | black 85% | black 85% | a tile, the stage | white text 4.5:1 over any picture | 3.25 the tiles' name pills, the status pill |
 | `callInvitedDim` | black 50%, as dark | black 50% | black 60% | black 60% | a tile's picture or avatar | decorative | 3.25 the veil over the tile of a peer the call still rings for (`huddles/037`) |
+| `callControlPressed` | black 24%, as dark | black 24% | black 24% | black 24% | a call control's fill | decorative | 3.25.4 the shade over a call control's segment while it is pressed: the filled button's pressed step, 24 percent darker |
 | `callLeave` | #E01E5A, as dark | #E01E5A | #C0144B | #C0144B | the call window | white text 4.6 | 3.25 Leave in the call window |
 | `callDockLeave` | #E01E5A | #B4143F | #C0144B | #9E0F36 | the docked call bar | white text 4.6 L, 6.6 D | 3.25 Leave on the docked call bar |
 | `ringAcceptInk` | #1264A3, as dark | #1264A3 | #0B4F84 | #0B4F84 | `callControlOn` | text 5.6 | 3.25 the ring mirror's Join |
@@ -3076,7 +3077,7 @@ For readers of citations to revision 2's 2.9:
 | `loadingDelay` | 0.15 s | nothing is drawn, then skeletons (3.0) |
 | `pendingDelay` | 2 s | a send waits this long before its row shows "Sending…" [S12] |
 | `offlineDelay` | 3 s | the offline health line appears this long after the condition starts; every other line at once |
-| `controlsHide` | 3 s pointer idle, then fade `standard` | call controls |
+| `controlsHide` | 3 s pointer idle, then hide | call controls |
 
 | Event | Motion | Reduce Motion |
 |-------|--------|---------------|
@@ -11692,6 +11693,17 @@ button.
     trailing control or chevron centres on the whole row. A subtitle that does not fit is tail-truncated with the full
     text as tooltip unless its rule says otherwise. VoiceOver appends it to the label.
   - Action row: 44 pt, the title in 14 pt `link`; destructive actions in `destructive` and in their own card.
+  - Pointer and keyboard on the rows (Slack's tinted details rows, `channel-management/021`, `/023`): a disclosure,
+    action or conversation row fills `rowHover` while the pointer is over it where a click reaches it and a step darker
+    while the mouse is down on it ([C67]'s plain look), with the pointing hand; a click acts when the mouse comes up over
+    the row. One `HoverTracker` per card (container kind `detailsCard`) decides the row, so a row moving under a still
+    pointer as the body scrolls takes the hover. While Keyboard Navigation is on each such row is a key-view stop, its
+    focus ring the row inset 3 pt inside the card, and Space or Return presses it. A label row's trailing link is the
+    shared link button, underlined while hovered; each web link of a topic is a control laid over the lines the value
+    draws it on, underlined while hovered, a key-view stop, taking the first click as links do. After Copy Link, "Link
+    copied" shows beside it until the pointer leaves the link (Slack's confirmation beside the link,
+    `channel-header/040`) and VoiceOver hears it. Shared conversations' Show More is a link row and its Try Again a small outlined button ([C67]).
+    Checks: `DetailsPointerTests`, `DetailsPointerCompositionTests`.
   Check: `detailsCardRowFormsFollowTheGeometry` (replaces `groupedBoxRowFormsFollowTheGeometry`).
 - Pushed pages (the person page, Encryption, Shared conversations, Server Administration): the title row shows a 28 pt
   plain back button (`chevron.left` 13 pt semibold), 6 pt, and the page title in 22 pt Bold; the pills and tab rows
@@ -11772,7 +11784,7 @@ requests, the dot with requests); `addCellNeedsTheInviteLevel` (kept, now the Ad
   the kept thread draft, the 1100 pt rule, the close on selection).
 - Header, 78 pt with the hard edge, so it lines up with the conversation's header:
   - Title row, 44 pt, 16 pt leading inset: "Profile" in 17 pt Bold, or on a pushed page a 28 pt plain back button and
-    the page title. Trailing: close, a 28 pt glass circle with `xmark` 12.5 pt semibold (a system `.glass` button, 2.9).
+    the page title. Trailing: close, a 28 pt glass circle with `xmark` 12.5 pt semibold (2.9); inside the circle a round `rowHover` plate shows while the pointer is over it and a step darker while pressed, as the back button's rounded one does.
   - Context row, 34 pt: the conversation the panel belongs to, as the thread card names its room: `bubble.left` and
     the person's name for a one-to-one conversation, `number` or `lock` and the room's name otherwise, 12.5 pt
     `metaText`, a link that moves focus to that conversation's composer.
@@ -11906,8 +11918,10 @@ The Members tab (`channel-management/025`, `channel-header/041`) lists everyone 
   whose version has knocking, 3.15's version-features rule), Joined, Invited.
 - Member row, 52 pt, 24 pt side insets: a 36 pt [C28 Avatar and monogram] avatar (radius 8) with its presence dot; 12 pt;
   the name in 14 pt Bold, "(you)" after the user's own in `metaText`, the seal (13 pt `accent`) after a verified
-  person's; under it the short presence (3.13.12) and the status message, "Online · In a meeting", 12.5 pt `metaText`,
-  one line, truncated; the role trailing in 12.5 pt `metaText`. Hover adds the `rowHover` fill and a 26 pt outlined ⋯
+  person's, and Slack's presence dot after the name; the row is one line, as Slack's member list rows are
+  (`channel-header/041`, `042`): the status message is the row's tooltip and follows the short presence in its
+  VoiceOver label ("Ava Chen, Online, In a meeting, Admin"); the role trailing in 12.5 pt `metaText`. Check:
+  `statusSetElsewhereShowsInTheMembersRow` (revised 2026-11-13, was: a second line "Online · In a meeting"). Hover adds the `rowHover` fill and a 26 pt outlined ⋯
   button (radius 6) at the trailing edge that opens the member menu, the role moving before it
   (`channel-management/026`). Duplicate display names carry the server part as a `metaText` suffix [D22].
 - Order within Joined: recent speakers, then admins, then the rest, as revision 2's grid ordered them. Typing a name
@@ -12179,13 +12193,15 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
   (`Date.RelativeFormatStyle` with `unitsStyle: .narrow`, which gives "2h ago" under en_US) and "Offline". The long
   form is for the profile and the card.
 - When no presence was ever received for the person (a server with presence off, or a guest account, whose runtime
-  does no presence under owner decision 13) there is no line and no dot, never a guessed "Offline".
+  does no presence under owner decision 13) there is no line and no dot, never a guessed "Offline". On a server the
+  account found to have presence switched off (3.24.1) no one's presence or status shows, even where a read answers
+  `offline` (Synapse with presence off reports everyone so).
 - The last-active time is the report's arrival time minus `last_active_ago` (W6.1 keeps both), in the system's
   relative style (`Date.RelativeFormatStyle`), refreshed as time passes without laying out other rows again. Reports
   arrive live from the runtime's ephemeral state (the W9.1 repair), so the line follows within one sync.
 - The status message (`status_msg`) follows: in the profile on its own line, at most two lines, truncated with the
-  full text as tooltip and accessibility value; in the card on one line; in a member row after the short presence,
-  "Online · In a meeting", one line, truncated; in a one-to-one conversation's header, in the topic's place, one
+  full text as tooltip and accessibility value; in the card on one line; in a member row as its tooltip and after the
+  short presence in its VoiceOver label (3.13.5); in a one-to-one conversation's header, in the topic's place, one
   line, tail-truncated (3.7.1).
 - Opening the Person kind or a person page asks the server once for the person's presence (`GET
   /presence/{userId}/status`, W6.1), so the line is current; the presence endpoints are in every spec version. A
@@ -16381,8 +16397,8 @@ answers, with its `account_management_uri` and `account_management_actions_suppo
 | Clearing the name | v1.16 or later (`deleteProfileField`) | an emptied field returns to the current name |
 | Photo: Choose Photo… | full account; `avatar_url` allowed by `m.profile_fields` (v1.16 or later) or by `m.set_avatar_url` (older) | the photo without "Edit", help text "example.org manages your photo."; a guest's form has no photo |
 | Remove Photo | as Choose Photo…; v1.16 or later; only while the account has a photo (`avatar_url` set), as 3.18 offers a room's Remove Photo | not in the photo menu |
-| Status field | full account (`setPresence` is not on `guest_access.md`'s list) | absent |
-| Show when I'm online | every account (a guest sets `set_presence` on `/sync`, ES 1.4.7) | |
+| Status field | full account (`setPresence` is not on `guest_access.md`'s list); the server keeps presence | absent; on a server with presence switched off, with Show when I'm online, under the one line of that row |
+| Show when I'm online | every account (a guest sets `set_presence` on `/sync`, ES 1.4.7); the server keeps presence: no spec version publishes it, so the account judges it from the server's answers, as switched off when its own presence read is refused (`M_FORBIDDEN`, tuwunel) or answers `offline` to a read asked after this session's sync asked to be online or away while the person shows when online (Synapse accepts and drops the updates), and as kept on any report of someone online or away; it asks again whenever Settings opens on the account. A guest's account makes no presence reads, so it is not judged | a server with presence switched off: Online status holds one status line, "example.org doesn't show who's online.", in place of the checkbox and the Status field, and the profile menu offers neither Status… nor Show When I'm Online (`presenceControlsAndLinesFollowWhatTheServerKeeps` on tuwunel and Synapse, `controlsComeBackWhenTheServerKeepsPresenceAgain`) |
 | Share my time zone | full account; v1.16 or later; `m.profile_fields` lets the user change `m.tz` | absent, and its section with it |
 | Email and phone list | full account | absent, and its section with it |
 | its add button and remove buttons | full account; legacy; `m.3pid_changes` absent or enabled | legacy with `enabled: false`: absent, help text "example.org doesn't allow changing these addresses or who can find you by them.", which also stands for the find-me checkboxes below; OAuth: absent, and the Account section's sentence covers them (3.24.2). The find-me checkboxes follow this capability too (3.24.2) |
@@ -16492,7 +16508,20 @@ A full account's Account Information on a legacy server, top to bottom (help tex
   `displayname`; an emptied field sends `deleteProfileField`). Matrix ID: a value row, selectable.
 - Online status section. Show when I'm online: a checkbox row with the help text "When this is off, people see you as
   offline." Off sends `set_presence=offline` on `/sync` (DC `sync.setPresence`); the choice survives a relaunch.
-  Guests have it too. Check: `showWhenOnlineSetsPresence`.
+  Guests have it too. While it is on, presence follows whether the person is using the Mac, as Slack's does: online
+  while there was keyboard or pointer input anywhere on the Mac in the last ten minutes, the screen unlocked and the
+  Mac awake; away (`unavailable`) from the tenth minute without input, and at once when the screen locks, another
+  user's session comes in front or the Mac goes to sleep; online again at the next input, noticed within about half a
+  minute (`PresenceAttendance`; the idle time is `CGEventSource`'s for the session, which needs no permission, read
+  every 30 seconds while away and only while a change could be told; nothing taps or monitors events). The
+  app's `/sync` says that (`online` or `unavailable`), `offline` while the checkbox is off; the background agent,
+  running with nobody using Fabric, says `unavailable` while it is on and `offline` while it is off, never `online`.
+  Each change of away or back is also sent once at the change (`PUT /presence` with the status message the server
+  holds), by the app only and never repeated, so others see it at once rather than after the long poll in flight; a
+  person with the checkbox off, or an account whose server never reported anyone online or away (presence switched
+  off), sends nothing. Checks: `showWhenOnlineSetsPresence`, `appSyncSaysUnavailableOnceThePersonIsIdle`,
+  `AttendancePresenceTests`, `windowSaysUnavailableWhileThePersonIsIdle`, `lockSendsAwayOnceAndCarolSeesIt` (tuwunel
+  and Synapse), `agentAloneNeverShowsThePersonOnline`, `presenceSwitchedOffStaysOffThroughTheAgent`.
 - Status: a field row, placeholder "Add a status", committed on Return or when it loses focus, cleared by emptying
   it; it sends the user's presence with `status_msg` (`setPresence`). While Show when I'm online is off it is disabled
   with the help text "People see your status only while Show when I'm online is on." Check:
@@ -17786,8 +17815,18 @@ Audio window (Slack's mini window, `huddles/031`, `huddles/032`):
   microphone live, the camera on, a share running): a `callControlOn` disc fills the circle, a plain layer inside the
   glass's `contentView`, with the glyph in `callControlOnGlyph`: `mic.fill`, `video.fill`, `rectangle.on.rectangle`.
   Off: the bare glass with the glyph in `labelColor`: `mic.slash.fill`, `video.slash.fill`, `rectangle.on.rectangle`.
-  Turn On Camera in a voice call is the camera's off form. More is `ellipsis` and shows a pressed fill while its menu
-  is open. The disc and the slash both carry the state, so it never rests on colour alone.
+  Turn On Camera in a voice call is the camera's off form. More is `ellipsis`. The disc and the slash both carry the
+  state, so it never rests on colour alone.
+- Pointer (Slack's huddle toolbar draws no hover look: the hovered button keeps its fill and shows only its tooltip,
+  `huddles/024`, `huddles/029`): no hover fill. While AppKit holds a segment pressed it is 24 percent darker, black at
+  0.24 laid over it; the flat buttons (Leave, the ended window's Close and Call Back, the ring mirror's Join and Not
+  Now, the docked bar's Leave) take their fill 24 percent darker. While its menu is open, More (also while the keypad
+  below it is open) and the microphone's and the camera's chevron segment take the `callControlOn` fill with the glyph
+  in `callControlOnGlyph` on that segment alone, as Slack's open overflow and chevron do (`huddles/025`, `huddles/023`);
+  on a segment already drawn on, the open menu darkens it by the pressed step instead. Every control, the chevrons and
+  the title show the pointing hand. A participant tile and a small camera tile name the person in a tooltip, as
+  Slack's tiles do (`huddles/020`); the share tiles show their words and have none; VoiceOver reads the name once, as
+  the tile's label. Check: `CallPressedLookTests`.
 - End: an 84 x 44 pt glass capsule (`NSButton`, `bezelStyle = .glass`, `borderShape = .capsule`), `bezelColor =
   systemRed`, `tintProminence = .primary`, holding `phone.down.fill` 15 pt and "End" in 15 pt Bold in the tinted
   button's own label colour, 6 pt apart: Slack's labelled Leave, in Fabric's word.
@@ -17803,12 +17842,14 @@ Audio window (Slack's mini window, `huddles/031`, `huddles/032`):
 
 Controls hiding (video window only):
 
-- After `controlsHide` (3 s without pointer movement over the window) the control row, the name capsule and the
-  scrims fade out over `standard`; pointer movement brings them back over `quick`. They stay while VoiceOver or Full
-  Keyboard Access runs or a menu is open.
+- After `controlsHide` (3 s without pointer movement over the window, on the call's clock) the control row, the name
+  capsule, the size button and the bands hide at once and the stage fills the window; pointer movement over the window,
+  also while another app is active, brings them back at once and starts the 3 s again. While they show, a movement only
+  notes the time: nothing is laid out or drawn. No fade is drawn yet. They stay while VoiceOver or Full Keyboard Access
+  runs or a menu or the keypad is open; when the menu or the keypad closes the 3 s start again.
 - The tiles and the share preview's "Sharing Screen" capsule stay.
 - A failure text shows the name capsule for its 3 s even while the controls are hidden (3.25.5).
-- Check: `callControlsHideAfterThreeSecondsExceptUnderVoiceOver` (kept, on the injected clock).
+- Check: `CallControlsHidingTests` (on the injected clock).
 
 Ended (both layouts):
 
