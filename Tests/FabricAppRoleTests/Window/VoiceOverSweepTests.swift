@@ -67,9 +67,9 @@ struct VoiceOverSweepTests {
     }
 
     /// The rail's Home, DMs and Mentions tabs read as the tab group "Views" with the chosen tab selected, and the
-    /// header's tabs as "Conversation Views" with Messages selected; choosing DMs, then the Threads tab, then the Files
-    /// tab moves the selection VoiceOver reads. The header's group holds the tabs the window serves (Messages, Threads
-    /// and Files): Pins is hidden until its list is connected, and a hidden tab is not read.
+    /// header's tabs as "Conversation Views" with Messages selected; choosing DMs, then the Threads tab, then the Pins
+    /// tab, then the Files tab moves the selection VoiceOver reads. The header's group holds the four tabs the window
+    /// serves: Messages, Threads, Pins and Files.
     @Test func tabsReadAsNamedTabGroupsWithTheirSelection() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, messages: 1)
@@ -83,6 +83,9 @@ struct VoiceOverSweepTests {
         await open.scene.settled { open.window.shell.rail.tabTiles[1].performClick(nil) }
         open.window.header.tabs[1].performClick(nil)
         let after = (rail: Self.selection(in: views, of: window), header: Self.selection(in: conversationViews, of: window))
+        let pins = try #require(open.window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabPins() })
+        pins.performClick(nil)
+        let onPins = Self.selection(in: conversationViews, of: window)
         let files = try #require(open.window.header.tabs.first { $0.accessibilityLabel() == L10n.headerTabFiles() })
         files.performClick(nil)
         let onFiles = Self.selection(in: conversationViews, of: window)
@@ -91,12 +94,15 @@ struct VoiceOverSweepTests {
         // Assert
         #expect(before.rail.map(\.label) == [L10n.railHome(), L10n.railDirectMessages(), L10n.railMentions()])
         #expect(before.rail.map(\.selected) == [true, false, false])
-        #expect(before.header.map(\.label) == [L10n.headerTabMessages(), L10n.headerTabThreads(), L10n.headerTabFiles()])
-        #expect(before.header.map(\.selected) == [true, false, false])
+        let tabs = [L10n.headerTabMessages(), L10n.headerTabThreads(), L10n.headerTabPins(), L10n.headerTabFiles()]
+        #expect(before.header.map(\.label) == tabs)
+        #expect(before.header.map(\.selected) == [true, false, false, false])
         #expect(after.rail.map(\.selected) == [false, true, false])
-        #expect(after.header.map(\.selected) == [false, true, false])
-        #expect(onFiles.map(\.label) == [L10n.headerTabMessages(), L10n.headerTabThreads(), L10n.headerTabFiles()])
-        #expect(onFiles.map(\.selected) == [false, false, true])
+        #expect(after.header.map(\.selected) == [false, true, false, false])
+        #expect(onPins.map(\.label) == tabs)
+        #expect(onPins.map(\.selected) == [false, false, true, false])
+        #expect(onFiles.map(\.label) == tabs)
+        #expect(onFiles.map(\.selected) == [false, false, false, true])
     }
 
     /// The members of the group named `group` in `window` as VoiceOver reads them now: label and selection.

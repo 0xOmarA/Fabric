@@ -87,6 +87,9 @@ nonisolated package enum VoiceOverStandIn: String, Sendable, CaseIterable {
     /// A loading placeholder (a search's skeleton cards) standing for rows still coming: nothing selects it and it has
     /// nothing to say; the result count announced once the rows arrive speaks for it (DESIGN.md 3.32.6).
     case loading
+    /// A message drawn inside a card whose own element reads it, goes to it when pressed and carries its actions (a
+    /// pinned message of the Pins tab, DESIGN.md 3.13.7).
+    case readByItsCard
 }
 
 /// The views hidden from VoiceOver on purpose while they show (`hideFromVoiceOver(because:)`), each with why.
