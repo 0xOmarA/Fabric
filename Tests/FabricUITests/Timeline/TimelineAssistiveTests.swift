@@ -86,6 +86,19 @@ struct TimelineAssistiveTests {
         return NSPoint(x: local.midX, y: local.midY)
     }
 
+    /// The menu card `window` shows once Show Menu's deferred opening has run: the card opens after the request is
+    /// answered, a turn of the main queue later, or later still when AppKit itself defers its menu request, which a
+    /// whole-target run on a loaded Mac showed (2026-11-15). Bounded by main-actor turns, not by time; nil if none shows.
+    static func cardOnceShown(in window: NSWindow) async -> MenuCard? {
+        for _ in 0..<500 {
+            if let card = MenuCard.showing(in: window) {
+                return card
+            }
+            await Task { @MainActor in }.value
+        }
+        return MenuCard.showing(in: window)
+    }
+
     /// Closes the window and releases the store.
     static func close(_ scene: (store: ListsStore, window: TimelineWindow)) {
         MenuCard.showing(in: scene.window.window)?.close(.cancelled)
@@ -111,8 +124,7 @@ struct TimelineAssistiveTests {
         let listed = client.actions
         let answered = client.perform("AXShowMenu")
         let before = MenuCard.showing(in: window.window)
-        await Task { @MainActor in }.value
-        let card = MenuCard.showing(in: window.window)
+        let card = await Self.cardOnceShown(in: window.window)
         let shown = (card?.view.accessibilityChildren() ?? []).compactMap { ($0 as? NSAccessibilityElement)?.accessibilityLabel() }
         let corner = card.map { row.convert($0.view.convert(NSPoint(x: $0.view.bounds.minX, y: $0.view.bounds.minY), to: nil), from: nil) }
         Self.close(scene)
@@ -136,8 +148,7 @@ struct TimelineAssistiveTests {
         let window = scene.window
         let row = try #require(Self.rowView("$words", in: window))
         _ = try Self.client(of: row).perform("AXShowMenu")
-        await Task { @MainActor in }.value
-        let card = try #require(MenuCard.showing(in: window.window))
+        let card = try #require(await Self.cardOnceShown(in: window.window))
         let landings = { () -> [String] in
             (card.view.accessibilityChildren() ?? []).compactMap { $0 as? MenuCardElement }.map { element in
                 let point = Self.middle(of: element.accessibilityFrame(), in: window.window)
