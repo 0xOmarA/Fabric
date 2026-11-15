@@ -139,9 +139,6 @@ package final class SettingsWindowController: NSWindowController, NSWindowDelega
     package func opened(_ pane: SettingsPane) {
         panes.preferencesChanged()
         panes.rereadOwnProfiles()
-        if case .account(let key, _) = pane {
-            panes.accountModels(key)?.reopened()
-        }
         if case .agents(let request) = pane {
             panes.selectRequest(request?.text)
         } else {
