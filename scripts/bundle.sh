@@ -13,8 +13,10 @@
 #
 # Options:
 #   --channel release|development  the identity of a real bundle (default development, the channel the owner
-#                                  authorised), compiled into it as BuildIdentity's channel; ignored with --suite:
-#                                  a suite bundle is compiled as the tests channel, the checked-in one, and named by
+#                                  authorised), compiled into it as BuildIdentity's channel (FABRIC_BUILD_CHANNEL in
+#                                  the environment of this script's own `swift build`, which Package.swift turns into
+#                                  a compiler setting; no file is rewritten); ignored with --suite:
+#                                  a suite bundle is compiled as the tests channel, the default one, and named by
 #                                  Identity.plist's `tests` entry (app.fabric.mac.tests), or `platform` for
 #                                  --suite platform, so no test copy shares a name with a real identity
 #   --configuration debug|release  SwiftPM configuration (default release)
@@ -181,8 +183,9 @@ build_channel() {
     fi
 }
 
-# check_checked_in_identity FILE: BuildIdentity.swift names the tests channel and excludes the benchmarks, as checked
-# in; a file a killed assembly left changed is refused rather than compiled into a bundle of the wrong channel.
+# check_checked_in_identity FILE: BuildIdentity.swift names the tests channel and excludes the benchmarks by default,
+# as checked in. No script rewrites it any more; a file an older bundle.sh left switched when it was stopped is refused
+# rather than compiled into a bundle of the wrong channel.
 check_checked_in_identity() {
     local file="$1"
     [[ "$(grep -c '^    package static let channel: Channel = \.tests$' "$file")" == 1 ]] \
@@ -191,20 +194,30 @@ check_checked_in_identity() {
         || fail "$file does not exclude the benchmarks as checked in; restore it before assembling"
 }
 
-# write_build_identity FILE CHANNEL BENCH: sets the channel line of the checked-in FILE to CHANNEL (release, development
-# or tests) and, when BENCH is 1, includes the benchmarks.
-write_build_identity() {
-    local file="$1" channel="$2" bench="$3"
+# build_environment SUITE CHANNEL: the variables this script's own `swift build` commands run with, one per line:
+# FABRIC_BUILD_CHANNEL is `build_channel`'s answer, which Package.swift compiles into FabricCore as BuildIdentity's
+# channel, and FABRIC_BUILD_BENCHMARKS is `included` for the bench suite only. They are given to each command alone
+# (`env`), never exported, so nothing else this script starts and nothing after it is built with them.
+build_environment() {
+    local suite="$1" channel="$2"
     case "$channel" in release | development | tests) ;; *) fail "unknown build channel $channel" ;; esac
-    sed -i '' "s/^    package static let channel: Channel = \.tests\$/    package static let channel: Channel = .$channel/" "$file" \
-        || fail "cannot set the channel in $file"
-    [[ "$(grep -c "^    package static let channel: Channel = \.$channel\$" "$file")" == 1 ]] || fail "$file did not take the channel $channel"
-    if [[ "$bench" == 1 ]]; then
-        sed -i '' 's/^    package static let benchmarks: BenchmarkSupport = \.excluded$/    package static let benchmarks: BenchmarkSupport = .included/' "$file" \
-            || fail "cannot include the benchmarks in $file"
-        [[ "$(grep -c '^    package static let benchmarks: BenchmarkSupport = \.included$' "$file")" == 1 ]] \
-            || fail "$file did not take the benchmarks"
+    echo "FABRIC_BUILD_CHANNEL=$channel"
+    if [[ "$suite" == bench ]]; then
+        echo "FABRIC_BUILD_BENCHMARKS=included"
+    else
+        echo "FABRIC_BUILD_BENCHMARKS=excluded"
     fi
+}
+
+# check_compiled_channel EXECUTABLE CHANNEL: the executable's BuildIdentity.channel getter returns CHANNEL's case, read
+# from its code (scripts/lib/compiled-channel.py); a product that does not link the getter (the platform probe) is
+# passed only when it holds no getter at all.
+check_compiled_channel() {
+    local executable="$1" channel="$2" compiled
+    compiled="$(/usr/bin/python3 "$SCRIPT_DIR/lib/compiled-channel.py" "$executable" "$REPO_ROOT")" \
+        || fail "cannot read the compiled channel of $executable"
+    [[ "$compiled" == "$channel" || ( "$compiled" == absent && "$PRODUCT" != Fabric ) ]] \
+        || fail "$executable was compiled as the $compiled channel, not $channel"
 }
 
 # render_agent_plist FILE IDENTIFIER: the launch-agent plist from the checked-in template; only the label, the
@@ -391,15 +404,14 @@ case "$COMMAND" in
 esac
 
 # 2. Build (ES 1.12 steps 1 and 2). A real bundle is compiled with BuildIdentity's channel set to its own (`build_channel`),
-# so its logging subsystem, signal names, Keychain prefix and data root are the channel's; a suite bundle keeps the
-# checked-in tests channel. The checked-in file is restored on every exit.
-WORK="$(mktemp -d "${TMPDIR:-/tmp}/fabric-bundle.XXXXXX")" || fail "cannot create a scratch folder"
+# so its logging subsystem, signal names, Keychain prefix and data root are the channel's; a suite bundle is compiled
+# as the tests channel. The channel reaches the compiler through the environment of the build commands alone
+# (`build_environment`), so a build that is stopped leaves no file changed.
 STAGING=""
-# Runs on every exit: restores the checked-in BuildIdentity.swift and removes a half-built or refused bundle.
+# Runs on every exit: removes a half-built or refused bundle.
 clean_up() {
-    [[ -f "$WORK/BuildIdentity.swift" ]] && cp "$WORK/BuildIdentity.swift" "$BUILD_IDENTITY"
     [[ -n "$STAGING" ]] && rm -rf "$STAGING"
-    rm -rf "$WORK"
+    return 0
 }
 trap clean_up EXIT
 
@@ -407,10 +419,9 @@ trap clean_up EXIT
 
 BUILD_CHANNEL="$(build_channel)"
 check_checked_in_identity "$BUILD_IDENTITY"
-if [[ "$BUILD_CHANNEL" != tests || "$SUITE" == bench ]]; then
-    cp "$BUILD_IDENTITY" "$WORK/BuildIdentity.swift" || fail "cannot back up BuildIdentity.swift"
-    write_build_identity "$BUILD_IDENTITY" "$BUILD_CHANNEL" "$([[ "$SUITE" == bench ]] && echo 1 || echo 0)"
-fi
+BUILD_ENV=()
+while IFS= read -r variable; do BUILD_ENV+=("$variable"); done < <(build_environment "$SUITE" "$BUILD_CHANNEL")
+[[ ${#BUILD_ENV[@]} -eq 2 ]] || fail "cannot name the build channel"
 
 SWIFT_FLAGS=(-c "$CONFIGURATION" --cache-path "$SWIFTPM_CACHE")
 [[ -n "$SCRATCH_PATH" ]] && SWIFT_FLAGS+=(--scratch-path "$SCRATCH_PATH")
@@ -419,9 +430,10 @@ PRODUCT=Fabric
 # The production catalog's index follows the tool files before the app is built (agent access 5.8), so the bundle
 # serves exactly the tools whose files it holds; lint L38 compares the checked-in index.
 /bin/bash "$SCRIPT_DIR/generate-catalog-index.sh" || fail "scripts/generate-catalog-index.sh failed"
-(cd "$REPO_ROOT" && swift build "${SWIFT_FLAGS[@]}" --product "$PRODUCT" >&2) || fail "swift build --product $PRODUCT failed"
-(cd "$REPO_ROOT" && swift build "${SWIFT_FLAGS[@]}" --product FabricMCPBridge >&2) || fail "swift build --product FabricMCPBridge failed"
-BIN_PATH="$(cd "$REPO_ROOT" && swift build "${SWIFT_FLAGS[@]}" --show-bin-path)" || fail "cannot locate the build products"
+(cd "$REPO_ROOT" && env "${BUILD_ENV[@]}" swift build "${SWIFT_FLAGS[@]}" --product "$PRODUCT" >&2) || fail "swift build --product $PRODUCT failed"
+(cd "$REPO_ROOT" && env "${BUILD_ENV[@]}" swift build "${SWIFT_FLAGS[@]}" --product FabricMCPBridge >&2) || fail "swift build --product FabricMCPBridge failed"
+BIN_PATH="$(cd "$REPO_ROOT" && env "${BUILD_ENV[@]}" swift build "${SWIFT_FLAGS[@]}" --show-bin-path)" || fail "cannot locate the build products"
+check_compiled_channel "$BIN_PATH/$PRODUCT" "$BUILD_CHANNEL"
 
 # 3. Layout (backbone 1.4; PN 1.2.1; ES 1.12 steps 3 to 6), assembled beside the target and moved into place.
 IDENTIFIER="$(app_identity_value BundleIdentifier)" || exit 1

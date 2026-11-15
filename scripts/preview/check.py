@@ -72,8 +72,8 @@ DEBUG_ONLY_SYMBOLS: List[Tuple[str, "re.Pattern[str]"]] = [
 ]
 
 # The channel the executable was compiled as: `BuildIdentity.channel`'s getter returns the case's index in the
-# `Channel` enum as a constant (`mov w0, #<index>; ret`), in release and debug builds alike. The checked-in channel is the
-# tests one, which bundle.sh rewrites to the --channel of a real bundle for its build.
+# `Channel` enum as a constant (`mov w0, #<index>; ret`), in release and debug builds alike. A build is the tests channel
+# unless bundle.sh compiles a real bundle as its --channel (FABRIC_BUILD_CHANNEL, a compiler setting of Package.swift).
 CHANNEL_GETTER = "_$s10FabricCore13BuildIdentityO7channelAA7ChannelOvgZ"
 # The Info.plist key bundle.sh writes into a test copy only, naming the channel it was compiled as.
 BUILD_CHANNEL_KEY = "FabricBuildChannel"

@@ -19,7 +19,8 @@
 # build/preview/Fabric.app of the main repository with BUILD-INFO.txt beside it. Each channel has a build folder of its
 # own in that checkout (release .build/b, development .build/b-development): the channel is compiled into the lowest
 # module, so one folder for both would recompile nearly everything at every switch. The builds of both channels take
-# turns (one limiter group for the checkout), since a development build rewrites BuildIdentity.swift while it runs.
+# turns (one limiter group for the checkout). bundle.sh passes the channel to the compiler through its build's
+# environment and rewrites no file.
 # With --proof the bundle goes to build/preview/NOT-FOR-USE-pipeline-proof/ (NOT-FOR-USE-release-channel/ for the
 # release channel) instead, its executable loses its execute bit after the checks and LaunchServices forgets it: it
 # proves the pipeline and warms the channel's build folder, and nobody runs it.
@@ -94,8 +95,8 @@ else
     fi
 fi
 
-# 1. The checkout the build is made from: the commit alone, whatever the folder held before (a build killed before
-# bundle.sh restored BuildIdentity.swift leaves it changed).
+# 1. The checkout the build is made from: the commit alone, whatever the folder held before (a build an older bundle.sh
+# made, killed before it restored BuildIdentity.swift, left that file changed).
 if [[ ! -e "$SOURCE/.git" ]]; then
     git -C "$MAIN" worktree add --detach "$SOURCE" "$COMMIT" >/dev/null || fail "cannot create the checkout $SOURCE"
 fi

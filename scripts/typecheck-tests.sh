@@ -48,6 +48,11 @@ set -uo pipefail
 
 fail() { echo "typecheck-tests.sh: $*" >&2; exit 2; }
 
+# Every build this script makes is the tests channel, the default of every build. Only scripts/bundle.sh names
+# another channel, through FABRIC_BUILD_CHANNEL and FABRIC_BUILD_BENCHMARKS in the environment of its own `swift build`
+# alone; with either set here, the tests would be compiled under a real app's names.
+[[ -z "${FABRIC_BUILD_CHANNEL+set}${FABRIC_BUILD_BENCHMARKS+set}" ]] || fail "FABRIC_BUILD_CHANNEL or FABRIC_BUILD_BENCHMARKS is set in the environment; only scripts/bundle.sh sets them, for its own build of a bundle, and a test, check or lint build must be the tests channel: unset them and run again"
+
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd -P)"
 TOOLS="$REPO_ROOT/.tools"

@@ -197,10 +197,27 @@ let symbolGraphSettings: [SwiftSetting] = [
         .when(configuration: .debug))
 ]
 
+/// The identity compiled into FabricCore's `BuildIdentity` (backbone 1.4): the tests channel with the benchmarks
+/// excluded, unless the build's environment names another. Only `scripts/bundle.sh` sets these, for its own
+/// `swift build` commands: `FABRIC_BUILD_CHANNEL` is `release` or `development` for a real bundle of that channel and
+/// `tests` for every suite bundle, and `FABRIC_BUILD_BENCHMARKS` is `included` for the bench suite. The checked-in
+/// source is never rewritten, so a build that is stopped leaves the next one on the tests channel; SwiftPM evaluates
+/// the manifest again whenever the environment changes, so a build without them is compiled as the tests channel
+/// again. Any other value is taken as the tests channel; `bundle.sh` refuses it before it builds.
+let buildIdentityDefines: [SwiftSetting] = {
+    let channel: [SwiftSetting] = switch Context.environment["FABRIC_BUILD_CHANNEL"] {
+    case "release": [.define("FABRIC_CHANNEL_RELEASE")]
+    case "development": [.define("FABRIC_CHANNEL_DEVELOPMENT")]
+    default: []
+    }
+    let benchmarks: [SwiftSetting] = Context.environment["FABRIC_BUILD_BENCHMARKS"] == "included" ? [.define("FABRIC_BENCHMARKS_INCLUDED")] : []
+    return channel + benchmarks
+}()
+
 /// Swift settings of a node: the strict set, the debug build and symbol graph flags, plus main-actor default isolation
 /// and implicit imports where the node asks for them.
 func settings(of node: Node) -> [SwiftSetting] {
-    let common = strict + debugBuildSettings + symbolGraphSettings
+    let common = strict + debugBuildSettings + symbolGraphSettings + (node.name == "FabricCore" ? buildIdentityDefines : [])
     return switch node.kind {
     case .mainActorLibrary:
         common + [.defaultIsolation(MainActor.self)]
