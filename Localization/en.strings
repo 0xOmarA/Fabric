@@ -739,6 +739,9 @@
 /* The failure text of a screen share that could not start: the picker could not be shown, capture or the negotiation failed. */
 "callShareFailed" = "Couldn't share your screen";
 
+/* The failure text of a keypad tone the call could not take (not connected, on hold, reconnecting, or its audio carries no tones); the tones pressed after it are not sent either. */
+"callToneNotSent" = "Couldn't send the keypad tone";
+
 /* Title of the alert shown when macOS's privacy setting refuses Fabric screen recording. */
 "callScreenAccessTitle" = "Fabric can't share your screen";
 

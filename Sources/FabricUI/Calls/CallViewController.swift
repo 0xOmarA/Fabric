@@ -61,7 +61,7 @@ package final class CallViewController: NSViewController {
     /// The title.
     private let titleView = CallTitleView()
     /// The size button at the title band's trailing end.
-    package let sizeButton = NSButton(title: "", target: nil, action: nil)
+    package let sizeButton = CallPressableButton(frame: .zero)
     /// The size button's side.
     static let sizeButtonSide: CGFloat = 28
     /// The size glyph's centre from the large window's trailing edge (`huddles/013`: 32 pt).
@@ -82,8 +82,8 @@ package final class CallViewController: NSViewController {
     private var participantTiles: [CallParticipantTile.Role: CallParticipantTile] = [:]
     /// The small tiles of a screen share, by kind.
     private var tiles: [CallTile: CallTileView] = [:]
-    /// The control row: the controls and Leave.
-    private let row = NSView()
+    /// The control row: the controls and Leave, laid over the whole stage.
+    private let row = CallOverlayView()
     /// The controls, by control.
     private var circles: [CallControl: CallControlCircle] = [:]
     /// Leave.
@@ -94,8 +94,8 @@ package final class CallViewController: NSViewController {
     private let endedAvatar = AvatarView(side: CallWindowLayout.avatar, surface: .card)
     /// The ended window's reason.
     private let endedReason = NSTextField(labelWithString: "")
-    /// The ended window's buttons.
-    private let endedRow = NSView()
+    /// The ended window's buttons, laid over the whole stage.
+    private let endedRow = CallOverlayView()
     /// The ended window's Close and Call Back.
     private var endedButtons: [CallControl: CallFlatButton] = [:]
     /// The media session whose pictures are attached.
@@ -137,6 +137,18 @@ package final class CallViewController: NSViewController {
     package var assistiveTechnologyRuns: () -> Bool = {
         NSWorkspace.shared.isVoiceOverEnabled || NSApplication.shared.isFullKeyboardAccessEnabled
     }
+    /// The display settings now: with Reduce Motion the controls hide and come back at once, without a fade.
+    package var displayOptions: () -> DisplayOptions = {
+        DisplayOptions.reading(.shared)
+    }
+    /// The fade of the large window's chrome under way, if one is.
+    private var chromeFade: ChromeFade?
+    /// Counts the fades started, so a frame of a fade that was replaced does nothing.
+    private var fadeCount = 0
+    /// The opacity the chrome is drawn at now: 1 at rest, between 0 and 1 while it fades.
+    package private(set) var chromeOpacity: CGFloat = 1
+    /// How often a fade redraws its opacity: 60 times a second.
+    package static let fadeFrame = Duration.microseconds(16_667)
     /// The size the user chose with the size button for the rest of the call; nil follows the call's media.
     package private(set) var chosenSize: CallWindowSize?
     /// The stage's frame as laid out last.
@@ -392,9 +404,18 @@ package final class CallViewController: NSViewController {
         let actions = actions
         tasks.spawn { [weak self] in
             while let next = self?.nextTone() {
-                await actions.sendTone(next, in: room)
+                if await actions.sendTone(next, in: room) == .notSent {
+                    self?.toneNotSent()
+                }
             }
         }
+    }
+
+    /// The call could not take a tone: the person is told, and the tones pressed after it are dropped too, since
+    /// without the missing digit they would enter a wrong number.
+    private func toneNotSent() {
+        pendingTones = []
+        showFailure(CallStrings.toneNotSent)
     }
 
     /// The next queued tone, or none, which ends the sending task.
@@ -430,6 +451,7 @@ package final class CallViewController: NSViewController {
         titleView.onPress = { [weak self] in
             self?.openConversation()
         }
+        sizeButton.title = ""
         sizeButton.isBordered = false
         sizeButton.imagePosition = .imageOnly
         sizeButton.target = self
@@ -515,6 +537,7 @@ package final class CallViewController: NSViewController {
     /// Shows or hides the large window's bands, controls and title (3.25.4's controls hiding): hidden, the stage fills
     /// the window, as Slack never draws an empty band; the small and ended windows' controls never hide.
     package func setControlsShown(_ shown: Bool) {
+        endFade()
         controlsShown = shown
         if isViewLoaded {
             show(content)
@@ -524,6 +547,7 @@ package final class CallViewController: NSViewController {
     /// Switches the window between its large and small size for the rest of the call, as the title's size button does.
     package func toggleSize() {
         chosenSize = windowSize == .large ? .small : .large
+        endFade()
         controlsShown = true
         stir()
         if isViewLoaded {
@@ -621,8 +645,8 @@ package final class CallViewController: NSViewController {
     /// The pointer moved over the window: hidden controls come back, and their 3 s start again. While the controls
     /// show, this only notes the time: nothing is laid out or drawn.
     package func pointerMoved() {
-        if !controlsShown {
-            setControlsShown(true)
+        if !controlsShown || chromeFade?.showing == false {
+            fadeIn()
         }
         stir()
     }
@@ -658,10 +682,111 @@ package final class CallViewController: NSViewController {
     /// The pointer stayed still for `controlsHide`: the large window's controls hide unless they are held.
     private func stillEnded() {
         waitingToHide = false
-        guard windowSize == .large, content.layout != .ended, controlsShown, !controlsHeld else {
+        guard windowSize == .large, content.layout != .ended, controlsShown, chromeFade == nil, !controlsHeld else {
             return
         }
-        setControlsShown(false)
+        fadeOut()
+    }
+
+    /// The views of the large window's chrome that fade: the bands, the title, the size button, the status pill and the
+    /// control row; a failure text keeps the title and its band, as it shows while the controls are hidden (3.25.5).
+    private var fadingChrome: [NSView] {
+        let chrome: [NSView] = [controlBand, sizeButton, statusPill, row]
+        return failureText == nil ? chrome + [titleView, titleBand] : chrome
+    }
+
+    /// The controls start to hide: they fade out over `standard` and then hide (3.25.4). They take no click from the
+    /// moment the fade starts. With Reduce Motion, or without a clock, they hide at once.
+    private func fadeOut() {
+        guard let clock, let activity, displayOptions().motion != .reduced else {
+            setControlsShown(false)
+            return
+        }
+        stage.refusingClicks = fadingChrome
+        run(ChromeFade(showing: false, start: clock.now, from: chromeOpacity, number: nextFade()), on: clock, activity)
+    }
+
+    /// The controls come back: shown and clickable at once, fading in over `quick` from what is drawn now, from nothing
+    /// when they were hidden and from the fade-out's opacity when one was under way. With Reduce Motion, or without a
+    /// clock, they show at once.
+    private func fadeIn() {
+        guard let clock, let activity, displayOptions().motion != .reduced else {
+            setControlsShown(true)
+            return
+        }
+        let from: CGFloat = controlsShown ? chromeOpacity : 0
+        stage.refusingClicks = []
+        if !controlsShown {
+            setChromeOpacity(from)
+            controlsShown = true
+            if isViewLoaded {
+                show(content)
+            }
+        }
+        run(ChromeFade(showing: true, start: clock.now, from: from, number: nextFade()), on: clock, activity)
+    }
+
+    /// A number for the next fade, which replaces any under way.
+    private func nextFade() -> Int {
+        fadeCount += 1
+        return fadeCount
+    }
+
+    /// Runs `fade` frame by frame on `clock`: each frame sets the chrome's opacity and nothing else, so a fade lays
+    /// nothing out and redraws nothing; the frames end with the fade, or when another fade or a change of the controls
+    /// replaces it.
+    private func run(_ fade: ChromeFade, on clock: OpenedClock, _ activity: Activity) {
+        chromeFade = fade
+        tasks.spawn(tracked: activity, "calls.chromeFade") { [weak self] in
+            var frame = 1
+            while self?.step(fade, at: clock.now) == false {
+                let due = min(fade.start.advanced(by: Self.fadeFrame * frame), fade.start.advanced(by: fade.length))
+                frame += 1
+                do {
+                    try await clock.sleep(until: due)
+                } catch {
+                    return
+                }
+            }
+        }
+    }
+
+    /// Draws `fade` at `now`; true when it is over or was replaced. A fade-out that ends hides the controls.
+    private func step(_ fade: ChromeFade, at now: ClockReading) -> Bool {
+        guard chromeFade?.number == fade.number else {
+            return true
+        }
+        let progress = fade.progress(at: now)
+        setChromeOpacity(fade.opacity(at: progress))
+        guard progress >= 1 else {
+            return false
+        }
+        chromeFade = nil
+        if !fade.showing {
+            setControlsShown(false)
+        }
+        return true
+    }
+
+    /// Ends any fade: the chrome is drawn whole and takes clicks.
+    private func endFade() {
+        chromeFade = nil
+        stage.refusingClicks = []
+        setChromeOpacity(1)
+    }
+
+    /// Draws the chrome at `opacity`: the layers' opacity only, with no implicit animation.
+    private func setChromeOpacity(_ opacity: CGFloat) {
+        guard opacity != chromeOpacity || fadingChrome.contains(where: { $0.alphaValue != opacity }) else {
+            return
+        }
+        chromeOpacity = opacity
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for view in [controlBand, sizeButton, statusPill, row, titleView, titleBand] {
+            view.alphaValue = fadingChrome.contains(view) ? opacity : 1
+        }
+        CATransaction.commit()
     }
 
     /// The share the screen share control asked for ended: the control is enabled again, and a refusal by the system's
@@ -1047,6 +1172,9 @@ package final class CallViewController: NSViewController {
 final class CallStageView: NSView {
     /// Lays the stage's parts out.
     var onLayout: () -> Void = {}
+    /// The views that take no click now: the chrome while it fades out. A click there reaches the stage, which moves
+    /// the window as its background does.
+    var refusingClicks: [NSView] = []
     /// Hears the pointer move over the window, entering it included (3.25.4's controls hiding).
     var onPointerMoved: () -> Void = {}
 
@@ -1056,6 +1184,15 @@ final class CallStageView: NSView {
         super.init(frame: .zero)
         wantsLayer = true
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+
+    /// The view under `point`; the stage itself over a view that refuses clicks now.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        if let hit, refusingClicks.contains(where: { hit.isDescendant(of: $0) }) {
+            return self
+        }
+        return hit
     }
 
     /// The pointer moved over the window.
@@ -1096,5 +1233,70 @@ extension CallViewController: NSPopoverDelegate {
             return
         }
         forgetKeypad()
+    }
+}
+
+/// A fade of the call window's chrome (DESIGN.md 3.25.4): out over `standard` (0.25 s) as the controls hide, in over
+/// `quick` (0.15 s) as the pointer brings them back, both eased out (2.10).
+struct ChromeFade: Equatable {
+    /// Whether the chrome fades in.
+    let showing: Bool
+    /// When the fade started.
+    let start: ClockReading
+    /// The opacity it started from.
+    let from: CGFloat
+    /// Which fade it is.
+    let number: Int
+
+    /// How long the fade lasts.
+    var length: Duration {
+        showing ? MotionToken.quick.duration : MotionToken.standard.duration
+    }
+
+    /// How far the fade has gone at `now`, from 0 to 1.
+    func progress(at now: ClockReading) -> Double {
+        min(1, max(0, (now.sinceOrigin - start.sinceOrigin) / length))
+    }
+
+    /// The opacity at `progress`, eased out from `from` to fully shown or hidden.
+    func opacity(at progress: Double) -> CGFloat {
+        let target: CGFloat = showing ? 1 : 0
+        return from + (target - from) * CGFloat(Self.easeOut(progress))
+    }
+
+    /// The ease-out curve of the motion tokens, CSS's and Core Animation's `easeOut` (the cubic Bézier 0, 0, 0.58, 1):
+    /// the value at time `x`, found by bisection on the curve's x.
+    static func easeOut(_ x: Double) -> Double {
+        guard x > 0 else {
+            return 0
+        }
+        guard x < 1 else {
+            return 1
+        }
+        func bezier(_ t: Double, _ p1: Double, _ p2: Double) -> Double {
+            3 * (1 - t) * (1 - t) * t * p1 + 3 * (1 - t) * t * t * p2 + t * t * t
+        }
+        var low = 0.0
+        var high = 1.0
+        for _ in 0..<40 {
+            let mid = (low + high) / 2
+            if bezier(mid, 0, 0.58) < x {
+                low = mid
+            } else {
+                high = mid
+            }
+        }
+        return bezier((low + high) / 2, 0, 1)
+    }
+}
+
+/// A layer of the stage that spans all of it and holds controls (the control row, the ended window's buttons): a click
+/// reaches one of its controls, or else what lies under it, never the layer itself. As a plain view it took every click
+/// on the stage outside its controls, the size button's and the title's included.
+final class CallOverlayView: NSView {
+    /// The control under `point`, or nothing, so the click goes to what lies under the layer.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let hit = super.hitTest(point)
+        return hit === self ? nil : hit
     }
 }

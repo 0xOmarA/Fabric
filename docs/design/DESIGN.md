@@ -3077,7 +3077,7 @@ For readers of citations to revision 2's 2.9:
 | `loadingDelay` | 0.15 s | nothing is drawn, then skeletons (3.0) |
 | `pendingDelay` | 2 s | a send waits this long before its row shows "Sending…" [S12] |
 | `offlineDelay` | 3 s | the offline health line appears this long after the condition starts; every other line at once |
-| `controlsHide` | 3 s pointer idle, then hide | call controls |
+| `controlsHide` | 3 s pointer idle, then fade `standard` | call controls |
 
 | Event | Motion | Reduce Motion |
 |-------|--------|---------------|
@@ -17872,8 +17872,10 @@ Audio window (Slack's mini window, `huddles/031`, `huddles/032`):
   Now, the docked bar's Leave) take their fill 24 percent darker. While its menu is open, More (also while the keypad
   below it is open) and the microphone's and the camera's chevron segment take the `callControlOn` fill with the glyph
   in `callControlOnGlyph` on that segment alone, as Slack's open overflow and chevron do (`huddles/025`, `huddles/023`);
-  on a segment already drawn on, the open menu darkens it by the pressed step instead. Every control, the chevrons and
-  the title show the pointing hand. A participant tile and a small camera tile name the person in a tooltip, as
+  on a segment already drawn on, the open menu darkens it by the pressed step instead. Every control, the chevrons,
+  the title, the size button, the keypad's keys and the docked bar's Show Call Window show the pointing hand; the
+  control row lies over the whole stage and passes a click outside its controls to what lies under it, so the size
+  button and the title take theirs. A participant tile and a small camera tile name the person in a tooltip, as
   Slack's tiles do (`huddles/020`); the share tiles show their words and have none; VoiceOver reads the name once, as
   the tile's label. Check: `CallPressedLookTests`.
 - End: an 84 x 44 pt glass capsule (`NSButton`, `bezelStyle = .glass`, `borderShape = .capsule`), `bezelColor =
@@ -17892,10 +17894,14 @@ Audio window (Slack's mini window, `huddles/031`, `huddles/032`):
 Controls hiding (video window only):
 
 - After `controlsHide` (3 s without pointer movement over the window, on the call's clock) the control row, the name
-  capsule, the size button and the bands hide at once and the stage fills the window; pointer movement over the window,
-  also while another app is active, brings them back at once and starts the 3 s again. While they show, a movement only
-  notes the time: nothing is laid out or drawn. No fade is drawn yet. They stay while VoiceOver or Full Keyboard Access
-  runs or a menu or the keypad is open; when the menu or the keypad closes the 3 s start again.
+  capsule, the size button, the status pill and the scrims (the bands) fade out over `standard` (0.25 s, eased out),
+  then hide and the stage fills the window; pointer movement over the window, also while another app is active, brings
+  them back over `quick` (0.15 s, eased out) and starts the 3 s again, also in the middle of a fade-out, from the
+  opacity it had reached. A control that is fading out takes no click; one that is fading in takes it at once. Each
+  frame of a fade sets the layers' opacity only: nothing is laid out until the controls hide at the end of a fade-out
+  or show at the start of a fade-in. While they show, a movement only notes the time. With Reduce Motion there is no
+  fade: they hide and come back at once. They stay while VoiceOver or Full Keyboard Access runs or a menu or the keypad
+  is open; when the menu or the keypad closes the 3 s start again.
 - The tiles and the share preview's "Sharing Screen" capsule stay.
 - A failure text shows the name capsule for its 3 s even while the controls are hidden (3.25.5).
 - Check: `CallControlsHidingTests` (on the injected clock).
@@ -17974,8 +17980,11 @@ The rules:
   room's power levels refuse that event, the mute still holds and no failure is shown; the peer may then see black
   video.
 - Failure texts ("Couldn't share your screen", "Couldn't put the call on hold", "Couldn't resume the call", "Couldn't
-  turn on the camera") show for 3 s even when the menu that started the action has closed and the controls have
-  hidden, because a negotiation can fail seconds later:
+  turn on the camera", "Couldn't send the keypad tone") show for 3 s even when the menu that started the action has closed and the controls have
+  hidden, because a negotiation can fail seconds later. "Couldn't send the keypad tone" shows when the call cannot take
+  a key's tone (not connected, on hold or reconnecting, or its audio no longer carries tones); the keys pressed after
+  it are not sent either, as without the missing digit they would enter a wrong number. Each tone the call takes is
+  sent once, in the order pressed, also while a camera or a share is being negotiated:
   - In the audio window the text takes the status line.
   - In the video window it takes the name capsule, and the capsule shows for those 3 s even while the controls are
     hidden; the control row stays hidden. The text crossfades in and back to the name with `quick`. A second failure

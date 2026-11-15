@@ -27,6 +27,24 @@ package enum CallSessionPhase: Sendable, Equatable {
     /// Terminal; capture, power assertion and peer connection are released on entry.
     case ended(CallEndReason)
 
+    /// The media session a keypad tone pressed now goes to (spec "DTMF"): a connected call whose audio carries tones,
+    /// also while it negotiates a change that leaves its audio as it was (a camera or a share turned on or off), where
+    /// the audio keeps flowing; none while a hold, a resume or an ICE restart has the audio stopped or interrupted, and
+    /// none before the call connects or after it ends.
+    package var toneSession: MediaSessionID? {
+        switch self {
+        case .connected(let party, let media) where media.keypad == .available:
+            return party.session
+        case .renegotiating(let party, let negotiation) where negotiation.media.keypad == .available:
+            switch negotiation.purpose {
+            case .addVideo, .removeStream: return party.session
+            case .iceRestart, .hold, .resume: return nil
+            }
+        case .preparingInvite, .incoming, .inviting, .answering, .connecting, .connected, .renegotiating, .ended:
+            return nil
+        }
+    }
+
     /// The media session the phase holds, released when the session ends.
     package var mediaSession: MediaSessionID? {
         switch self {
