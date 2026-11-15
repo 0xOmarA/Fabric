@@ -1192,7 +1192,7 @@ package final class TimelineModel: Observable {
             echo.media = EchoMedia.of(kind: item.kind, content: item.content)
             echo.placement = MessagePlacement.of(outgoing: item.content)
             return echo
-        case .reaction, .edit, .redaction, .stateChange, .callSignal, .verification:
+        case .reaction, .edit, .redaction, .stateChange, .callSignal, .verification, .pollResponse, .pollEnd:
             return nil
         }
     }

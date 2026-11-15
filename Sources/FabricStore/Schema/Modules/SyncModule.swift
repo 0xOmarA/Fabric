@@ -13,7 +13,9 @@
 package enum SyncModule: SchemaModule {
     /// `sync`.
     package static let id = SchemaModuleID.sync
-    /// Version 11: version 10 with the rooms this account expects encrypted before their `m.room.encryption` is seen
+    /// Version 12: version 11 whose `outgoing.kind` also holds a poll's response (12) and end (13), so a vote waiting to be
+    /// sent shows as the poll's own vote and never as a message of its own (DC 12.1); no table changes. Version 11:
+    /// version 10 with the rooms this account expects encrypted before their `m.room.encryption` is seen
     /// (`room_expected_encryption`, `room_creation_invitee`, DC 9.4): a room it created with encryption in
     /// `initial_state` or was invited to with encryption in the stripped state, and the users the creation invited, so a
     /// sync answered while the server was still creating the room never confirms it unencrypted and a first message
@@ -29,12 +31,13 @@ package enum SyncModule: SchemaModule {
     /// Version 3 added the rooms held after a removal or a ban (`held_room`), the index of user tags (`room_user_tag`),
     /// and the room-list sort key that carries the tag's `order` after the section (DC 10.5), whose rewrite
     /// `room_list_rekey` drives.
-    package static let currentVersion = SchemaVersion.eleventh
-    /// Every build reads version 11 (an older build never queries `room_expected_encryption`, `room_creation_invitee` or
+    package static let currentVersion = SchemaVersion.twelfth
+    /// Every build reads version 12 (an older build opens it read only, since its version is newer, and reads a queued vote
+    /// or poll end as a row it cannot decode only while one is queued; an older build never queries `room_expected_encryption`, `room_creation_invitee` or
     /// `unignored_user`): an older build reads `room_list_entry` only in `sort_key` order, which version 3's
     /// layout keeps a total order, never queries the new tables, and reads `presence_outbox` by named columns.
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build writes version 11: an older build records no expected encryption, so a room it creates is protected
+    /// Every build writes version 12: an older build never queues a vote or a poll end; an older build records no expected encryption, so a room it creates is protected
     /// only once its encryption event is seen, as before; an older build records no unignore, so a message withheld while its sender was
     /// ignored and placed by that build later may notify as it did before; an older build records no refusal and never ends one, so a refusal it applies without
     /// `prev_content` reads as a plain leave, and a record it fails to end is read only while the room's own member event
@@ -66,7 +69,8 @@ package enum SyncModule: SchemaModule {
     /// the arrival journal's tables, created empty (schema only: the journal starts with an account's first grant).
     /// Version 8 to 9: `refused_knock`, created empty (schema only: a refusal applied before it reads from its event's
     /// `prev_content` as before). Version 9 to 10: `unignored_user`, created empty (schema only: an unignore applied
-    /// before it is not remembered).
+    /// before it is not remembered). Version 11 to 12: nothing to run (schema only: the two new `outgoing.kind` codes are
+    /// written only by a build that knows them).
     package static let steps: [MigrationStep] = [
         MigrationStep(
             from: .first,
@@ -158,6 +162,7 @@ package enum SyncModule: SchemaModule {
         MigrationStep(from: .eighth, statements: versionNine, followUp: .schemaOnly),
         MigrationStep(from: .ninth, statements: versionTen, followUp: .schemaOnly),
         MigrationStep(from: .tenth, statements: versionEleven, followUp: .schemaOnly),
+        MigrationStep(from: .eleventh, statements: [], followUp: .schemaOnly),
     ]
 
     /// What version 11 adds (DC 9.4, `ExpectedEncryption`): one row per room the account expects encrypted before its

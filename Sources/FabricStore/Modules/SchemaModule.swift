@@ -105,6 +105,9 @@ package struct SchemaVersion: Sendable, Hashable, Comparable, CustomStringConver
     /// The version after a module's tenth migration step (`sync` reached it first: the rooms expected encrypted before
     /// their encryption event is seen, DC 9.4).
     package static let eleventh = SchemaVersion(validated: 11)
+    /// The version after a module's eleventh migration step (`sync` reached it first: the outgoing kinds of a poll's
+    /// response and end, DC 12.1).
+    package static let twelfth = SchemaVersion(validated: 12)
 
     /// The version after this one.
     ///

@@ -226,7 +226,7 @@ nonisolated package enum EchoMedia: Sendable, Equatable {
             case .string("m.file")?, .string("m.audio")?: return .file
             default: return nil
             }
-        case .poll, .location, .reaction, .edit, .redaction, .stateChange, .callSignal, .verification:
+        case .poll, .location, .reaction, .edit, .redaction, .stateChange, .callSignal, .verification, .pollResponse, .pollEnd:
             return nil
         }
     }
@@ -734,7 +734,7 @@ nonisolated package enum CallMedia: Sendable, Hashable {
     case video
 }
 
-/// A poll's start.
+/// A poll's start with its results as the card shows them (DESIGN C44, MSC3381).
 nonisolated package struct PollItem: Sendable, Equatable {
     /// The header.
     package let header: EventHeader
@@ -742,6 +742,61 @@ nonisolated package struct PollItem: Sendable, Equatable {
     package let question: UserText
     /// The event it replies to.
     package var reply: ReplyMark
+    /// The answers in the poll's order, at most `PollTally.answerLimit` (MSC3381 truncates the rest).
+    package var answers: [PollItemAnswer] = []
+    /// Whether results show while the poll is open.
+    package var disclosure: PollDisclosure = .undisclosed
+    /// How many answers one vote may choose (`max_selections`, one when absent or below one).
+    package var maxSelections: Int = 1
+    /// The results, nil while the row was read without them (a quote, a test's row).
+    package var tally: PollTally? = nil
+
+    /// Whether the poll has ended.
+    package var hasEnded: Bool {
+        if case .ended = tally?.state { true } else { false }
+    }
+
+    /// Whether the card shows counts and bars: a disclosed poll always, an undisclosed one once it has ended.
+    package var showsResults: Bool {
+        disclosure == .disclosed || hasEnded
+    }
+
+    /// The selections a click on `answer` sends: with one choice, that answer, or nothing when it is the one chosen
+    /// (a second click removes the vote, C44); with several, the chosen set with `answer` toggled, its newest choice
+    /// last; nil when `answer` would go past `maxSelections`, which the click then leaves as it is.
+    package func selections(afterChoosing answer: String) -> [String]? {
+        let chosen = tally?.ownVote.chosen ?? []
+        if chosen.contains(answer) {
+            return chosen.filter { $0 != answer }
+        }
+        guard maxSelections > 1 else {
+            return [answer]
+        }
+        return chosen.count < maxSelections ? chosen + [answer] : nil
+    }
+}
+
+/// One answer of a poll.
+nonisolated package struct PollItemAnswer: Sendable, Equatable {
+    /// The ID a response selects it by.
+    package let id: String
+    /// Its text.
+    package let text: UserText
+
+    /// An answer.
+    package init(id: String, text: UserText) {
+        self.id = id
+        self.text = text
+    }
+}
+
+/// Whether a poll shows its results while it is open (MSC3381 `kind`).
+nonisolated package enum PollDisclosure: Sendable, Equatable {
+    /// `m.disclosed` in either spelling: results show while voting is open.
+    case disclosed
+    /// `m.undisclosed`, an absent kind or one this build does not know (MSC3381: "assume `m.undisclosed`"): results
+    /// show once the poll has ended.
+    case undisclosed
 }
 
 /// A state change.
