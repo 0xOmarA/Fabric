@@ -222,10 +222,12 @@ extension MainWindowController: MenuBarFacts {
         guard let session, let room = session.shownRoom else {
             shownFacts = nil
             peopleTrust = nil
+            followPins(of: nil, in: nil)
             refreshShell()
             return
         }
         followPeopleTrust(of: room, in: session)
+        followPins(of: room, in: session)
         conversationWatch = ConversationWatch(session: session, room: room) { [weak self, weak session] facts in
             guard let self, let session, self.session === session, session.shownRoom == room else {
                 return

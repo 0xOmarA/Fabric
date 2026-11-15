@@ -1730,6 +1730,30 @@
 /* Body of the Files tab's empty Documents segment. */
 "filesTabNoDocumentsBody" = "Documents shared here appear here.";
 
+/* VoiceOver name of the Pins tab's list of pinned messages. */
+"pinsTabList" = "Pinned Messages";
+
+/* Title of the Pins tab with no pinned message. */
+"pinsTabEmpty" = "No Pinned Messages";
+
+/* Body of the Pins tab's empty state when the user may pin messages. */
+"pinsTabEmptyMayPin" = "Pin a message from its menu to keep it here.";
+
+/* Body of the Pins tab's empty state when the user may not pin messages. */
+"pinsTabEmptyBody" = "Pinned messages appear here.";
+
+/* A pinned message's menu item and VoiceOver action in the Pins tab that unpins it. */
+"pinsTabUnpin" = "Unpin";
+
+/* Title of the Pins tab when its pinned messages could not be read. */
+"pinsTabReadFailed" = "Couldn't Load Pinned Messages";
+
+/* Body of the Pins tab when its pinned messages could not be read. */
+"pinsTabReadFailedBody" = "Fabric couldn't read this conversation's pinned messages.";
+
+/* The button of the Pins tab's failed state that reads the pinned messages again. */
+"pinsTabTryAgain" = "Try Again";
+
 /* Title of the Files tab when its files could not be read. */
 "filesTabReadFailed" = "Couldn't Load Files";
 

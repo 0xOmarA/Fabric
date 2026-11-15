@@ -1641,6 +1641,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Body of the Files tab's empty Documents segment.
     case filesTabNoDocumentsBody
 
+    /// VoiceOver name of the Pins tab's list of pinned messages.
+    case pinsTabList
+
+    /// Title of the Pins tab with no pinned message.
+    case pinsTabEmpty
+
+    /// Body of the Pins tab's empty state when the user may pin messages.
+    case pinsTabEmptyMayPin
+
+    /// Body of the Pins tab's empty state when the user may not pin messages.
+    case pinsTabEmptyBody
+
+    /// A pinned message's menu item and VoiceOver action in the Pins tab that unpins it.
+    case pinsTabUnpin
+
+    /// Title of the Pins tab when its pinned messages could not be read.
+    case pinsTabReadFailed
+
+    /// Body of the Pins tab when its pinned messages could not be read.
+    case pinsTabReadFailedBody
+
+    /// The button of the Pins tab's failed state that reads the pinned messages again.
+    case pinsTabTryAgain
+
     /// Title of the Files tab when its files could not be read.
     case filesTabReadFailed
 
@@ -6664,6 +6688,38 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .filesTabNoDocumentsBody:
             L10nTemplate(segments: [
                 .literal("Documents shared here appear here."),
+            ])
+        case .pinsTabList:
+            L10nTemplate(segments: [
+                .literal("Pinned Messages"),
+            ])
+        case .pinsTabEmpty:
+            L10nTemplate(segments: [
+                .literal("No Pinned Messages"),
+            ])
+        case .pinsTabEmptyMayPin:
+            L10nTemplate(segments: [
+                .literal("Pin a message from its menu to keep it here."),
+            ])
+        case .pinsTabEmptyBody:
+            L10nTemplate(segments: [
+                .literal("Pinned messages appear here."),
+            ])
+        case .pinsTabUnpin:
+            L10nTemplate(segments: [
+                .literal("Unpin"),
+            ])
+        case .pinsTabReadFailed:
+            L10nTemplate(segments: [
+                .literal("Couldn't Load Pinned Messages"),
+            ])
+        case .pinsTabReadFailedBody:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't read this conversation's pinned messages."),
+            ])
+        case .pinsTabTryAgain:
+            L10nTemplate(segments: [
+                .literal("Try Again"),
             ])
         case .filesTabReadFailed:
             L10nTemplate(segments: [
@@ -15524,6 +15580,70 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func filesTabNoDocumentsBody(resolver: L10nResolver = .main) -> String {
         resolver.render(.filesTabNoDocumentsBody, arguments: [])
+    }
+
+    /// VoiceOver name of the Pins tab's list of pinned messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pinsTabList(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pinsTabList, arguments: [])
+    }
+
+    /// Title of the Pins tab with no pinned message.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pinsTabEmpty(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pinsTabEmpty, arguments: [])
+    }
+
+    /// Body of the Pins tab's empty state when the user may pin messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pinsTabEmptyMayPin(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pinsTabEmptyMayPin, arguments: [])
+    }
+
+    /// Body of the Pins tab's empty state when the user may not pin messages.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pinsTabEmptyBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pinsTabEmptyBody, arguments: [])
+    }
+
+    /// A pinned message's menu item and VoiceOver action in the Pins tab that unpins it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pinsTabUnpin(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pinsTabUnpin, arguments: [])
+    }
+
+    /// Title of the Pins tab when its pinned messages could not be read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pinsTabReadFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pinsTabReadFailed, arguments: [])
+    }
+
+    /// Body of the Pins tab when its pinned messages could not be read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pinsTabReadFailedBody(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pinsTabReadFailedBody, arguments: [])
+    }
+
+    /// The button of the Pins tab's failed state that reads the pinned messages again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pinsTabTryAgain(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pinsTabTryAgain, arguments: [])
     }
 
     /// Title of the Files tab when its files could not be read.
