@@ -139,6 +139,8 @@ package final class MainWindowController: NSWindowController {
     var peerPresenceWatch: PeerPresenceWatch?
     /// Follows the trust of the shown conversation's people and of an open profile's person (DESIGN.md 3.14.5).
     var peopleTrust: PeopleTrustWatch?
+    /// The shown conversation's pinned messages, which the header's Pins tab counts and lists (DESIGN.md 3.7.3, 3.13.7).
+    var shownPins: ShownPins?
     /// The pictures the conversation header draws.
     let headerImages = HeaderAvatarImages()
     /// The page of a store that cannot open, while it is up ([S31]).
@@ -1024,6 +1026,10 @@ extension MainWindowController: DestinationNavigating {
         if firstRun?.account == account {
             firstRun = nil
         }
+        if shownPins?.account == account {
+            shownPins = nil
+            header.pinCount = nil
+        }
         mediaInterest.leave(session.mediaInterest)
         inlineImages.leave(session.inlineImages)
         peoplePhotos.leave(session.avatars)
@@ -1057,6 +1063,9 @@ extension MainWindowController: DestinationNavigating {
         }
         if let firstRun, firstRun.account != session?.surface.key {
             held.append("firstRun")
+        }
+        if let shownPins, shownPins.account != session?.surface.key {
+            held.append("shownPins")
         }
         return held
     }

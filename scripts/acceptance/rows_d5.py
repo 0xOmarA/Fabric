@@ -730,10 +730,13 @@ def d5_steps(t: Row) -> None:
     second_mac.set(f"path={secure['path']}", import_passphrase)
     press_titled(t, second_mac, "Continue", 30, role="AXButton", within="sheet")
     imported = t.wait("the import's result in the status strip", lambda: next(
-        (x for x in second_mac.texts() if re.fullmatch(r"Imported \d+ room keys?\.", x) or "not a key export" in x
+        (x for x in second_mac.texts() if x.startswith("Import finished: ") or "not a key export" in x
          or "could not be read" in x or "Something went wrong" in x), None), 120)
-    t.check(imported.startswith("Imported ") and imported.endswith("."), f"the strip says “{imported}” for nio's file of {len(made['sessions'])} "
-                                              f"session(s)")
+    counted = re.match(r"Import finished: ([\d,]+) keys? imported, ([\d,]+) held until a message needs them, ([\d,]+) refused\.", imported)
+    t.check(counted is not None, f"the strip says “{imported}” for nio's file of {len(made['sessions'])} session(s)")
+    taken = sum(int(n.replace(",", "")) for n in counted.groups()[:2]) if counted else 0
+    t.check(taken >= 1 and counted is not None and counted.group(3) == "0",
+            f"the import took nio's key(s): {taken} imported or held, none refused")
     press_titled(t, second_mac, "Done", 30, role="AXButton", within="settings")
     close_settings(t, second_mac)
     started = time.monotonic()
