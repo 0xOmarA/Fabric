@@ -179,6 +179,8 @@ nonisolated package enum HoverContainerKind: Sendable, Equatable {
     case timeline
     /// The Files tab's grid of tiles and document rows.
     case filesGrid
+    /// A card of the details sheet or the profile panel: its pressable rows.
+    case detailsCard
 }
 
 /// The kinds of element a hover may be on, named in the trace (never what the element shows).

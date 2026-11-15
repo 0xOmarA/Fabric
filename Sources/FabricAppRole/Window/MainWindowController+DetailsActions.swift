@@ -310,6 +310,44 @@ extension MainWindowController {
         return menu
     }
 
+    /// The member menu of the Members tab (3.13.5, `channel-management/026`), on a member's ⋯ and a right-click on the
+    /// member: for another person Message and Verify… as their person page offers them, then the person page's ⋯ menu
+    /// (Copy User ID, Block… or Unblock and Report… under their gates, Remove and Ban where the room's rules let the
+    /// account do them to this person now); the user's own row offers what that menu offers on their own page. Each item
+    /// does what the person page's control does; building the menu reads only what the open details hold and sends
+    /// nothing. The member's group in the list is their membership until a read says otherwise, so Remove and Ban are
+    /// judged on it.
+    func memberMenu(of user: UserId, in room: RoomId) -> NSMenu? {
+        guard let session, details.room == room else {
+            return nil
+        }
+        if details.memberships[user] == nil, let group = details.feed?.shown?.groups.first(where: { $0.members.contains { $0.id == user } }) {
+            details.memberships[user] =
+                switch group.kind {
+                case .joined: .join
+                case .invited: .invite
+                case .askedToJoin: .knock
+                }
+        }
+        guard let menu = personMenu(of: user, in: room) else {
+            return nil
+        }
+        guard user != session.surface.account.userId else {
+            return menu
+        }
+        var leading: [NSMenuItem] = [DetailsMenuItem(title: L10n.detailsMessage()) { [weak self] in self?.handleDetails(.message, room: room, person: user) }]
+        if !trust(of: user).isVerified, session.capabilities.current.availability(of: .verifyOtherDevice) == .offered {
+            leading.append(
+                DetailsMenuItem(title: L10n.detailsVerifyPerson(name: UserText(personName(of: user)))) { [weak self] in
+                    self?.handleDetails(.verify, room: room, person: user)
+                })
+        }
+        for (index, item) in leading.enumerated() {
+            menu.insertItem(item, at: index)
+        }
+        return menu
+    }
+
     /// A person's name as the open details show it: the member row's, the panel's, else the user ID.
     private func personName(of user: UserId) -> String {
         if let member = details.feed?.shown?.groups.flatMap(\.members).first(where: { $0.id == user }) {

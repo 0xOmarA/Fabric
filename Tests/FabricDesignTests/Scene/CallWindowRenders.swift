@@ -229,6 +229,6 @@ struct NoCameras: CameraListing {
 
 /// Menus a render never opens.
 struct NoMenus: MenuPresenting {
-    /// Nothing.
-    func show(_ menu: NSMenu, below anchor: NSView) {}
+    /// Nothing: no menu opens, so none closes.
+    func show(_ menu: NSMenu, below anchor: NSView, closed: @escaping @MainActor () -> Void) {}
 }
