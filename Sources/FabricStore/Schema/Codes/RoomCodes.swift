@@ -144,6 +144,15 @@ package enum EncryptionEvidence: Int64, PersistedCode, CaseIterable {
     case createdWithInitialState = 6
 }
 
+/// `room_expected_encryption.source`: why the account expects a room encrypted before its `m.room.encryption` is seen
+/// (DC 9.4).
+package enum ExpectedEncryptionSource: Int64, PersistedCode, CaseIterable {
+    /// The account created the room with `m.room.encryption` in `initial_state`.
+    case createdWithInitialState = 1
+    /// The account was invited with a valid `m.room.encryption` in the invite's stripped state.
+    case invitedEncrypted = 2
+}
+
 /// `room_encryption.downgrade`: whether an encrypted room's state was later seen without encryption (DC 9.4).
 package enum DowngradeObservation: Int64, PersistedCode, CaseIterable {
     /// Nothing unusual seen.
