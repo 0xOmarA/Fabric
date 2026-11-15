@@ -4230,6 +4230,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Settings › Messages & Media: the media cache line; the argument is the size in the system's file style ("119 KB").
     case settingsMediaCacheUsage
 
+    /// Settings › Advanced › Logs: the help line under Export Logs…, saying what the file holds. On a Mac set to keep private log data (a logging profile) an administrator's export shows identifiers in clear, so the line says so.
+    case settingsLogExportExplanation
+
     /// Settings › Messages & Media: the media cache line when its size cannot be read.
     case settingsMediaCacheUnreadable
 
@@ -10543,6 +10546,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("Downloaded media uses "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" on this Mac."),
+            ])
+        case .settingsLogExportExplanation:
+            L10nTemplate(segments: [
+                .literal("Saves the last 24 hours of Fabric's logs to a file you choose. The file can contain the IDs of people, conversations and messages. It does not contain message text, names, keys or tokens."),
             ])
         case .settingsMediaCacheUnreadable:
             L10nTemplate(segments: [
@@ -22827,6 +22834,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func settingsMediaCacheUsage(size: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.settingsMediaCacheUsage, arguments: [.plain(size)])
+    }
+
+    /// Settings › Advanced › Logs: the help line under Export Logs…, saying what the file holds. On a Mac set to keep private log data (a logging profile) an administrator's export shows identifiers in clear, so the line says so.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsLogExportExplanation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsLogExportExplanation, arguments: [])
     }
 
     /// Settings › Messages & Media: the media cache line when its size cannot be read.

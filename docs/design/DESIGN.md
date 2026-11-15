@@ -17314,7 +17314,8 @@ Slack's Advanced pane gives the order (`preferences/059`, `preferences/060`): in
   ─────────────────────────────────────────────────────────────────────────────────
   Logs
   [ Export Logs… ]
-  Saves the last 24 hours of Fabric's logs to a file you choose. Recovery keys and tokens are removed first.
+  Saves the last 24 hours of Fabric's logs to a file you choose. The file can contain the IDs of people,
+  conversations and messages. It does not contain message text, names, keys or tokens.
 ```
 
 - Return key (ES 1.8.6 rule 2): a radio group headed "When writing a message, press Return to": "Send the message" (the
@@ -17334,7 +17335,9 @@ Slack's Advanced pane gives the order (`preferences/059`, `preferences/060`): in
   row's menu (3.8.3). Check: `viewSourceFollowsTheDeveloperSetting` (the menu item is present exactly while the box is
   checked).
 - Logs: Export Logs… (also in the Help menu, 3.29), a push button with the help line "Saves the last 24 hours of
-  Fabric's logs to a file you choose. Recovery keys and tokens are removed first." It opens the export panel of [S30]
+  Fabric's logs to a file you choose. The file can contain the IDs of people, conversations and messages. It does not
+  contain message text, names, keys or tokens." (On a Mac set to keep private log data, an administrator's export shows
+  user, room and event IDs in clear; the line says so rather than promise only that keys are removed.) It opens the export panel of [S30]
   (PN 1.14: the last 24 hours of the bundle's subsystem, the agent's entries merged for a non-admin user, the
   recovery-key and token scan before writing). Check: PN 1.14's export tests; render of the section.
 
