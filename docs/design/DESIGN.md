@@ -16238,6 +16238,18 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
     glass.
   - Example card: "Here's an example:" in `prefsHelp`, 6 pt, a card of radius 8 with a 1 pt `hairline` edge and 12 pt
     padding that draws real components at the setting's value (`preferences/040`).
+- Under the pointer (the lead's rules of 2026-11-13; in this window SwiftUI's own hover, the pointing hand through
+  `PointerCursor`): everything a click acts on shows the pointing hand (buttons, pop-ups, checkbox and radio marks and
+  their titles, the account tabs, the pane list's rows; never the line saying the accounts cannot be read, which also
+  takes no hover fill). A bordered button lays `rowHover` over its `cardBackground` while hovered and that fill once
+  more while pressed; a green or red one darkens a step while hovered and two while pressed (`ContentButtonLook`, as
+  the window's content buttons). The window's and a sheet's close × and a list card's remove × show a radius-6
+  `rowHover` plate while hovered, darker while pressed (Slack's chip, `preferences/025`). A quiet link and a terms
+  sheet's policy link are the shared link: underlined while hovered or pressed, acting on the first click. A
+  checkbox's or radio's mark draws the system's focus ring round its own shape while it has keyboard focus, and it does
+  not act on the first click from another app (some of these switches change what other people see). Hovering changes
+  nothing VoiceOver reads. Check: `SettingsPointerTests`, `SettingsWindowPointerTests` (the real window's layout),
+  `SettingsHoverReadingTests`.
 - Every change is applied when it is made (Settings has no Apply and no Save), and its effect reaches the main window
   at once. Writes that go to a server show their progress in the row (a small spinner after the control while the
   write runs) and their failure as an inline error line (2.11 part 1) under the row with Try Again; the row returns to the

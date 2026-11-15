@@ -221,9 +221,11 @@ nonisolated package enum PrefsButtonKind: Sendable, Hashable {
 }
 
 /// Slack's button (`preferences/045`'s Get a Forwarding Address, its dialogs' footers): 36 pt tall, 12 pt padding,
-/// radius 8, the title in 15 pt Bold; bordered (`standard`), green (`primary`) or red (`destructive`); `rowHover` over the
-/// bordered fill or 10% darker while pressed; disabled, the primary is Slack's `primaryDisabledFill` under a
-/// `primaryDisabledText` title and the others dim. Content, never glass.
+/// radius 8, the title in 15 pt Bold; bordered (`standard`), green (`primary`) or red (`destructive`). While the pointer
+/// is over it the bordered button fills `rowHover` and the filled ones darken a step, and while it is pressed they go
+/// one step further (`ContentButtonLook`, the window's content buttons' rules, DESIGN C67 and the lead's decision of
+/// 2026-11-13), with the pointing hand over it (`PrefsPointer`); disabled, the primary is Slack's `primaryDisabledFill`
+/// under a `primaryDisabledText` title, the others dim, and none reacts to the pointer. Content, never glass.
 package struct PrefsButtonStyle: ButtonStyle {
     /// The button's height.
     package static let height: CGFloat = 36
@@ -233,8 +235,6 @@ package struct PrefsButtonStyle: ButtonStyle {
     package static let radius: CGFloat = 8
     /// The kind.
     let kind: PrefsButtonKind
-    /// The display options' contrast.
-    @Environment(\.fabricContrast) private var contrast
     /// Whether the button can be pressed.
     @Environment(\.isEnabled) private var isEnabled
 
@@ -243,34 +243,47 @@ package struct PrefsButtonStyle: ButtonStyle {
         self.kind = kind
     }
 
-    /// The button.
+    /// The button: its face in the state the pointer and the mouse put it in.
     package func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Self.radius, style: .circular)
-        let disabledPrimary = !isEnabled && kind == .primary
-        configuration.label
-            .font(Font(FabricFont.font(.prefsSectionTitle)))
-            .foregroundStyle(colour(disabledPrimary ? .primaryDisabledText : kind == .standard ? .bodyText : .onPrimary))
-            .lineLimit(1)
-            .padding(.horizontal, Self.padding)
-            .frame(height: Self.height)
-            .background(shape.fill(fill(pressed: configuration.isPressed)))
-            .overlay(shape.strokeBorder(kind == .standard ? colour(.controlEdge) : .clear, lineWidth: 1))
-            .contentShape(shape)
-            .opacity(isEnabled || disabledPrimary ? 1 : 0.5)
-    }
-
-    /// The fill, darker while pressed.
-    private func fill(pressed: Bool) -> Color {
-        switch kind {
-        case .standard: colour(pressed ? .rowHover : .cardBackground)
-        case .primary where !isEnabled: colour(.primaryDisabledFill)
-        case .primary: colour(.primaryGreen).opacity(pressed ? 0.85 : 1)
-        case .destructive: colour(.destructiveFill).opacity(pressed ? 0.85 : 1)
+        PrefsStatefulButton(configuration: configuration) { state, contrast in
+            Self.face(configuration.label, kind: kind, state: state, enabled: isEnabled, contrast: contrast)
         }
     }
 
-    /// `role` in the display options' contrast.
-    private func colour(_ role: ColourRole) -> Color {
+    /// What a button of `kind` titled `label` draws in `state`.
+    static func face<Label: View>(_ label: Label, kind: PrefsButtonKind, state: ContentButtonState, enabled: Bool, contrast: ContrastSetting) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius, style: .circular)
+        let disabledPrimary = !enabled && kind == .primary
+        return label
+            .font(Font(FabricFont.font(.prefsSectionTitle)))
+            .foregroundStyle(colour(disabledPrimary ? .primaryDisabledText : kind == .standard ? .bodyText : .onPrimary, contrast: contrast))
+            .lineLimit(1)
+            .padding(.horizontal, padding)
+            .frame(height: height)
+            .background(
+                ZStack {
+                    shape.fill(Color(nsColor: fill(of: kind, in: .rest, enabled: enabled, contrast: contrast)))
+                    shape.fill(Color(nsColor: fill(of: kind, in: state, enabled: enabled, contrast: contrast)))
+                })
+            .overlay(shape.strokeBorder(kind == .standard ? colour(.controlEdge, contrast: contrast) : .clear, lineWidth: 1))
+            .contentShape(shape)
+            .opacity(enabled || disabledPrimary ? 1 : 0.5)
+    }
+
+    /// The fill of `kind` in `state`: the content button of the same look's (`ContentButtonLook`), and a disabled primary
+    /// Slack's `primaryDisabledFill`. Resolves in the appearance it draws in. A face lays it over the rest fill, so the
+    /// bordered button's translucent `rowHover` greys its `cardBackground` rather than letting the pane show through.
+    package static func fill(of kind: PrefsButtonKind, in state: ContentButtonState, enabled: Bool, contrast: ContrastSetting) -> NSColor {
+        switch kind {
+        case .primary where !enabled: FabricColor.color(.fixed(.primaryDisabledFill), contrast: contrast)
+        case .standard: PrefsButtonLook.colour(of: .outlined, in: enabled ? state : .rest, contrast: contrast)
+        case .primary: PrefsButtonLook.colour(of: .green, in: state, contrast: contrast)
+        case .destructive: PrefsButtonLook.colour(of: .destructive, in: enabled ? state : .rest, contrast: contrast)
+        }
+    }
+
+    /// `role` in `contrast`.
+    private static func colour(_ role: ColourRole, contrast: ContrastSetting) -> Color {
         Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
     }
 }
