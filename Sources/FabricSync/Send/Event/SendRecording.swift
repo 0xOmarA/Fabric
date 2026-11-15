@@ -26,6 +26,11 @@ struct SendRecording {
                 return .failed(.localFault)
             }
             _ = try RoomStateIngest(account: context.account).applyEncryptionStateAnswer(answer, room: payload.room, issuedAt: issued, in: &txn)
+            if case .encryption = try ExpectedEncryption.pending(payload.room, in: txn) {
+                // A room expected encrypted that the answer did not settle (a 404 while the server is still creating it,
+                // or a server that dropped the event): the send asked once and now waits for sync (`SendGate`).
+                return .next(.awaitPrerequisites, payload.at(.waiting(since: try PendingCommit.read(in: txn))))
+            }
             return .next(.awaitPrerequisites, payload.at(.fresh))
         case (.fetchMembers, .members(let events)):
             guard case .fetchingMembers(let fetch) = payload.stage else {

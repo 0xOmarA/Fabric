@@ -41,7 +41,7 @@ struct SendGate {
         case .known(.invited), .known(.knocked), .confirmedAbsent, .unknown, .unavailable: return .wait(.ownJoinObserved)
         }
         if let pending = try ExpectedEncryption.pending(payload.room, in: txn) {
-            return .awaitCreation(pending)
+            return Self.verdict(pending, unknown: try RoomFacts(account: context.account).encryption(of: payload.room, in: txn) == .unknown, payload)
         }
         switch EncryptionDecision.of(try context.facts.encryption(of: payload.room, in: txn), eventType: payload.eventType) {
         case .awaitState: return .fetchEncryption
@@ -71,7 +71,7 @@ struct SendGate {
         case .known(.invited), .known(.knocked), .confirmedAbsent, .unknown, .unavailable: return .wait(.ownJoinObserved)
         }
         if let pending = try ExpectedEncryption.pending(payload.room, in: snapshot) {
-            return .awaitCreation(pending)
+            return Self.verdict(pending, unknown: try facts.encryption(of: payload.room, in: snapshot) == .unknown, payload)
         }
         switch try facts.encryption(of: payload.room, in: snapshot) {
         case .unknown:
@@ -90,6 +90,16 @@ struct SendGate {
             }
             return .ready(.encrypted)
         }
+    }
+
+    /// The verdict for a room expected encrypted that still lacks `pending`: a send that has not asked yet reads the
+    /// room's `m.room.encryption` from the state endpoint once while the state is unknown (the event settles it; a 404
+    /// changes nothing, `RoomEncryptionStore.observe`); after that answer, or for the invitees, it waits for sync.
+    private static func verdict(_ pending: PendingEncryption, unknown: Bool, _ payload: SendRoomEventPayload) -> GateVerdict {
+        if case .encryption = pending, unknown, case .fresh = payload.stage {
+            return .fetchEncryption
+        }
+        return .awaitCreation(pending)
     }
 
     /// Whether the room's incomplete member list waits for the stream's own work rather than a member read: the state
