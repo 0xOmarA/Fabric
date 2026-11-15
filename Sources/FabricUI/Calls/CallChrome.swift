@@ -135,11 +135,38 @@ package final class CallControlCircle: NSView {
     /// The glyph.
     package let glyph = NSImageView()
     /// The chevron segment's button, which opens the device menu; nil without a segment.
-    package let chevron: NSButton?
+    package let chevron: CallPressableButton?
     /// The chevron's glyph.
-    private let chevronGlyph = NSImageView()
+    package let chevronGlyph = NSImageView()
     /// The divider between the segments.
     private let divider = NSView()
+    /// What each segment lays over the shape's fill, clipped to the shape's rounded corners: the on fill while its menu
+    /// is open, and over that black at the pressed step while it is pressed.
+    private let overlays = (main: (fill: CALayer(), shade: CALayer()), chevron: (fill: CALayer(), shade: CALayer()))
+    /// The segments whose menu shows now.
+    package private(set) var openSegments: Set<Segment> = []
+
+    /// A segment of the control.
+    package enum Segment: Hashable, Sendable {
+        /// The main segment: the control itself, More's menu.
+        case main
+        /// The chevron segment of a split control: its device menu.
+        case chevron
+    }
+
+    /// How a segment is drawn now.
+    package enum SegmentLook: Equatable, Sendable {
+        /// The state's fill.
+        case rest
+        /// Black at the pressed step over the fill, while AppKit holds the segment pressed, or while the menu of a
+        /// segment already drawn in the on fill is open.
+        case pressed
+        /// The on fill and its dark glyph while the segment's menu is open: Slack's open overflow and open chevron
+        /// (`huddles/025`, `huddles/023`).
+        case open
+        /// The open look with black at the pressed step over it, pressed again while its menu is open.
+        case openPressed
+    }
     /// What the control shows.
     package private(set) var state: CallControlState
     /// The size.
@@ -162,11 +189,18 @@ package final class CallControlCircle: NSView {
         self.state = state
         self.shape = shape
         button = CallControlButton(state: state, onPress: onPress)
-        chevron = chevronLabel == nil ? nil : NSButton(title: "", target: nil, action: nil)
+        chevron = chevronLabel == nil ? nil : CallPressableButton(frame: .zero)
         super.init(frame: CGRect(x: 0, y: 0, width: shape.side, height: shape.side))
         wantsLayer = true
         disc.wantsLayer = true
         disc.layer?.cornerCurve = .continuous
+        disc.layer?.masksToBounds = true
+        for layer in [overlays.main.fill, overlays.main.shade, overlays.chevron.fill, overlays.chevron.shade] {
+            disc.layer?.addSublayer(layer)
+        }
+        button.onPressedChange = { [weak self] in
+            self?.paintSegments()
+        }
         disc.setAccessibilityElement(false)
         glyph.imageScaling = .scaleNone
         glyph.imageAlignment = .alignCenter
@@ -182,8 +216,12 @@ package final class CallControlCircle: NSView {
             chevronGlyph.imageScaling = .scaleNone
             chevronGlyph.hideFromVoiceOver()
             chevronGlyph.image = FabricSymbol.image(SymbolUse(.chevronUp, 11, .semibold))
+            chevron.title = ""
             chevron.isBordered = false
             chevron.isTransparent = true
+            chevron.onPressedChange = { [weak self] in
+                self?.paintSegments()
+            }
             chevron.target = self
             chevron.action = #selector(chevronPressed)
             chevron.identifier = NSUserInterfaceItemIdentifier(state.control.rawValue + ".devices")
@@ -247,6 +285,13 @@ package final class CallControlCircle: NSView {
         let main = CGRect(x: 0, y: 0, width: mainWidth, height: bounds.height)
         glyph.frame = main
         button.frame = main
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let chevronFrame = isSplit ? CGRect(x: mainWidth, y: 0, width: max(0, bounds.width - mainWidth), height: bounds.height) : .zero
+        for (layer, frame) in [(overlays.main.fill, main), (overlays.main.shade, main), (overlays.chevron.fill, chevronFrame), (overlays.chevron.shade, chevronFrame)] {
+            layer.frame = frame
+        }
+        CATransaction.commit()
         guard let chevron else {
             return
         }
@@ -277,8 +322,54 @@ package final class CallControlCircle: NSView {
             let ink = ink
             divider.layer?.backgroundColor = ink.withAlphaComponent(0.25).cgColor
         }
-        glyph.contentTintColor = ink
-        chevronGlyph.contentTintColor = ink
+        paintSegments()
+    }
+
+    /// How `segment` is drawn now: pressed while AppKit holds its button pressed, open while its menu shows.
+    package func look(of segment: Segment) -> SegmentLook {
+        let pressed =
+            switch segment {
+            case .main: button.isPressed
+            case .chevron: chevron?.isPressed == true
+            }
+        let open = openSegments.contains(segment)
+        switch (open && !state.isOn, pressed || open) {
+        case (true, _): return pressed ? .openPressed : .open
+        case (false, true): return .pressed
+        case (false, false): return .rest
+        }
+    }
+
+    /// Marks `segment`'s menu open or closed: an open segment keeps the open look until its menu closes.
+    package func setOpen(_ open: Bool, _ segment: Segment) {
+        let before = openSegments
+        if open {
+            openSegments.insert(segment)
+        } else {
+            openSegments.remove(segment)
+        }
+        if openSegments != before {
+            paintSegments()
+        }
+    }
+
+    /// Each segment's overlay and glyph colour for its look; nothing is laid out, only two layers' colours and the
+    /// glyphs' tint change.
+    private func paintSegments() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let on = FabricColor.color(.callControlOn).cgColor
+            let shade = FabricColor.color(.callControlPressed).cgColor
+            for (segment, overlay, image) in [(Segment.main, overlays.main, glyph), (.chevron, overlays.chevron, chevronGlyph)] {
+                let look = look(of: segment)
+                let open = look == .open || look == .openPressed
+                overlay.fill.backgroundColor = open ? on : nil
+                overlay.shade.backgroundColor = look == .pressed || look == .openPressed ? shade : nil
+                image.contentTintColor = open ? FabricColor.color(.callControlOnGlyph) : ink
+            }
+        }
+        CATransaction.commit()
     }
 
     /// `image` turned a quarter turn, a template still.
@@ -374,6 +465,9 @@ package final class CallFlatButton: CallControlButton {
         wantsLayer = true
         layer?.cornerCurve = .continuous
         imageHugsTitle = true
+        onPressedChange = { [weak self] in
+            self?.paintFill()
+        }
         apply(state)
     }
 
@@ -430,11 +524,36 @@ package final class CallFlatButton: CallControlButton {
         contentTintColor = ink
         let prefix = image == nil ? "" : " "
         attributedTitle = NSAttributedString(string: prefix + words, attributes: [.font: font, .foregroundColor: ink])
-        effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.backgroundColor = FabricColor.color(look.fill).cgColor
-        }
+        paintFill()
         layer?.cornerRadius = look.radius
         alphaValue = isEnabled ? 1 : 0.5
+    }
+
+    /// The fill: the look's, 24 percent darker while AppKit holds the button pressed. Slack's hovered Leave keeps its red
+    /// (`huddles/029`), so there is no hover step.
+    private func paintFill() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            let fill = FabricColor.color(look.fill)
+            layer?.backgroundColor = (isPressed ? CallPressed.darkened(fill) : fill).cgColor
+        }
+    }
+}
+
+/// The call window's pressed step (DESIGN.md 3.25.4): a control 24 percent darker while AppKit holds it pressed, the
+/// filled button's pressed step (the lead's decisions of 2026-11-13): `callControlPressed`, black at `shade`, over a
+/// square of the control row, whose fill lets the stage through, and a flat button's opaque fill darkened by as much, as
+/// its words are drawn in its own layer. Slack's huddle toolbar draws no hover look (`huddles/024`), so there is no hover step.
+package enum CallPressed {
+    /// The pressed step: the black of `callControlPressed`, laid over a pressed square.
+    package static let shade: CGFloat = 0.24
+
+    /// `colour` 24 percent darker, its alpha kept: black at `shade` laid over it, in sRGB.
+    package static func darkened(_ colour: NSColor) -> NSColor {
+        guard let srgb = colour.usingColorSpace(.sRGB) else {
+            return colour
+        }
+        let keep = 1 - shade
+        return NSColor(srgbRed: srgb.redComponent * keep, green: srgb.greenComponent * keep, blue: srgb.blueComponent * keep, alpha: srgb.alphaComponent)
     }
 }
 
@@ -445,6 +564,8 @@ package final class CallFlatButton: CallControlButton {
 package final class CallTitleView: NSView {
     /// The button: the glyph and the words.
     package let button = NSButton(title: "", target: nil, action: nil)
+    /// The pointing hand over the title, a click on which opens the conversation.
+    package let pointerHand = PointerHand()
     /// What a press does.
     var onPress: () -> Void
     /// The words' size: 15 pt in the large window, 13 pt in the small one.
@@ -470,6 +591,7 @@ package final class CallTitleView: NSView {
         button.identifier = NSUserInterfaceItemIdentifier("nameCapsule")
         (button.cell as? NSButtonCell)?.highlightsBy = []
         addSubview(button)
+        pointerHand.install(on: button)
     }
 
     /// Titles are built in code only.
@@ -595,9 +717,18 @@ package final class CallParticipantTile: NSView {
         nil
     }
 
+    /// No help: the tooltip names the person for the pointer, and VoiceOver reads the name once, as the tile's label, not
+    /// again as its help, as AppKit would read a view's tooltip.
+    override package func accessibilityHelp() -> String? {
+        nil
+    }
+
     /// Shows the person `face` named `name`, the pill's muted glyph while `muted`, the invited badge while `invited`.
     func show(name: String, face: AvatarContent?, muted: Bool, invited: Bool) {
         pillWords.stringValue = name
+        // Slack names the person when the pointer rests on a tile (`huddles/020`); a small tile shows no pill. The share
+        // tile shows its words.
+        toolTip = role == .share ? nil : name
         self.muted = muted
         pillGlyph.isHidden = !muted
         badge.isHidden = !invited

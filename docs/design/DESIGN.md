@@ -2032,6 +2032,7 @@ and follows its mode, as Slack's does (`huddles/038` light, `huddles/032` dark):
 | `callTileEdge` | 0.5 pt white 18%, as dark | 0.5 pt white 18%, renders #434649 on the stage | 1 pt white 50% | 1 pt white 50%, renders #8C8E90 | the screen share's small tiles | decorative | 3.25 [Call tile] |
 | `callPill` | black 75%, as dark | black 75% | black 85% | black 85% | a tile, the stage | white text 4.5:1 over any picture | 3.25 the tiles' name pills, the status pill |
 | `callInvitedDim` | black 50%, as dark | black 50% | black 60% | black 60% | a tile's picture or avatar | decorative | 3.25 the veil over the tile of a peer the call still rings for (`huddles/037`) |
+| `callControlPressed` | black 24%, as dark | black 24% | black 24% | black 24% | a call control's fill | decorative | 3.25.4 the shade over a call control's segment while it is pressed: the filled button's pressed step, 24 percent darker |
 | `callLeave` | #E01E5A, as dark | #E01E5A | #C0144B | #C0144B | the call window | white text 4.6 | 3.25 Leave in the call window |
 | `callDockLeave` | #E01E5A | #B4143F | #C0144B | #9E0F36 | the docked call bar | white text 4.6 L, 6.6 D | 3.25 Leave on the docked call bar |
 | `ringAcceptInk` | #1264A3, as dark | #1264A3 | #0B4F84 | #0B4F84 | `callControlOn` | text 5.6 | 3.25 the ring mirror's Join |
@@ -3076,7 +3077,7 @@ For readers of citations to revision 2's 2.9:
 | `loadingDelay` | 0.15 s | nothing is drawn, then skeletons (3.0) |
 | `pendingDelay` | 2 s | a send waits this long before its row shows "Sending…" [S12] |
 | `offlineDelay` | 3 s | the offline health line appears this long after the condition starts; every other line at once |
-| `controlsHide` | 3 s pointer idle, then fade `standard` | call controls |
+| `controlsHide` | 3 s pointer idle, then hide | call controls |
 
 | Event | Motion | Reduce Motion |
 |-------|--------|---------------|
@@ -11702,6 +11703,17 @@ button.
     trailing control or chevron centres on the whole row. A subtitle that does not fit is tail-truncated with the full
     text as tooltip unless its rule says otherwise. VoiceOver appends it to the label.
   - Action row: 44 pt, the title in 14 pt `link`; destructive actions in `destructive` and in their own card.
+  - Pointer and keyboard on the rows (Slack's tinted details rows, `channel-management/021`, `/023`): a disclosure,
+    action or conversation row fills `rowHover` while the pointer is over it where a click reaches it and a step darker
+    while the mouse is down on it ([C67]'s plain look), with the pointing hand; a click acts when the mouse comes up over
+    the row. One `HoverTracker` per card (container kind `detailsCard`) decides the row, so a row moving under a still
+    pointer as the body scrolls takes the hover. While Keyboard Navigation is on each such row is a key-view stop, its
+    focus ring the row inset 3 pt inside the card, and Space or Return presses it. A label row's trailing link is the
+    shared link button, underlined while hovered; each web link of a topic is a control laid over the lines the value
+    draws it on, underlined while hovered, a key-view stop, taking the first click as links do. After Copy Link, "Link
+    copied" shows beside it until the pointer leaves the link (Slack's confirmation beside the link,
+    `channel-header/040`) and VoiceOver hears it. Shared conversations' Show More is a link row and its Try Again a small outlined button ([C67]).
+    Checks: `DetailsPointerTests`, `DetailsPointerCompositionTests`.
   Check: `detailsCardRowFormsFollowTheGeometry` (replaces `groupedBoxRowFormsFollowTheGeometry`).
 - Pushed pages (the person page, Encryption, Shared conversations, Server Administration): the title row shows a 28 pt
   plain back button (`chevron.left` 13 pt semibold), 6 pt, and the page title in 22 pt Bold; the pills and tab rows
@@ -11782,7 +11794,7 @@ requests, the dot with requests); `addCellNeedsTheInviteLevel` (kept, now the Ad
   the kept thread draft, the 1100 pt rule, the close on selection).
 - Header, 78 pt with the hard edge, so it lines up with the conversation's header:
   - Title row, 44 pt, 16 pt leading inset: "Profile" in 17 pt Bold, or on a pushed page a 28 pt plain back button and
-    the page title. Trailing: close, a 28 pt glass circle with `xmark` 12.5 pt semibold (a system `.glass` button, 2.9).
+    the page title. Trailing: close, a 28 pt glass circle with `xmark` 12.5 pt semibold (2.9); inside the circle a round `rowHover` plate shows while the pointer is over it and a step darker while pressed, as the back button's rounded one does.
   - Context row, 34 pt: the conversation the panel belongs to, as the thread card names its room: `bubble.left` and
     the person's name for a one-to-one conversation, `number` or `lock` and the room's name otherwise, 12.5 pt
     `metaText`, a link that moves focus to that conversation's composer.
@@ -17817,8 +17829,18 @@ Audio window (Slack's mini window, `huddles/031`, `huddles/032`):
   microphone live, the camera on, a share running): a `callControlOn` disc fills the circle, a plain layer inside the
   glass's `contentView`, with the glyph in `callControlOnGlyph`: `mic.fill`, `video.fill`, `rectangle.on.rectangle`.
   Off: the bare glass with the glyph in `labelColor`: `mic.slash.fill`, `video.slash.fill`, `rectangle.on.rectangle`.
-  Turn On Camera in a voice call is the camera's off form. More is `ellipsis` and shows a pressed fill while its menu
-  is open. The disc and the slash both carry the state, so it never rests on colour alone.
+  Turn On Camera in a voice call is the camera's off form. More is `ellipsis`. The disc and the slash both carry the
+  state, so it never rests on colour alone.
+- Pointer (Slack's huddle toolbar draws no hover look: the hovered button keeps its fill and shows only its tooltip,
+  `huddles/024`, `huddles/029`): no hover fill. While AppKit holds a segment pressed it is 24 percent darker, black at
+  0.24 laid over it; the flat buttons (Leave, the ended window's Close and Call Back, the ring mirror's Join and Not
+  Now, the docked bar's Leave) take their fill 24 percent darker. While its menu is open, More (also while the keypad
+  below it is open) and the microphone's and the camera's chevron segment take the `callControlOn` fill with the glyph
+  in `callControlOnGlyph` on that segment alone, as Slack's open overflow and chevron do (`huddles/025`, `huddles/023`);
+  on a segment already drawn on, the open menu darkens it by the pressed step instead. Every control, the chevrons and
+  the title show the pointing hand. A participant tile and a small camera tile name the person in a tooltip, as
+  Slack's tiles do (`huddles/020`); the share tiles show their words and have none; VoiceOver reads the name once, as
+  the tile's label. Check: `CallPressedLookTests`.
 - End: an 84 x 44 pt glass capsule (`NSButton`, `bezelStyle = .glass`, `borderShape = .capsule`), `bezelColor =
   systemRed`, `tintProminence = .primary`, holding `phone.down.fill` 15 pt and "End" in 15 pt Bold in the tinted
   button's own label colour, 6 pt apart: Slack's labelled Leave, in Fabric's word.
@@ -17834,12 +17856,14 @@ Audio window (Slack's mini window, `huddles/031`, `huddles/032`):
 
 Controls hiding (video window only):
 
-- After `controlsHide` (3 s without pointer movement over the window) the control row, the name capsule and the
-  scrims fade out over `standard`; pointer movement brings them back over `quick`. They stay while VoiceOver or Full
-  Keyboard Access runs or a menu is open.
+- After `controlsHide` (3 s without pointer movement over the window, on the call's clock) the control row, the name
+  capsule, the size button and the bands hide at once and the stage fills the window; pointer movement over the window,
+  also while another app is active, brings them back at once and starts the 3 s again. While they show, a movement only
+  notes the time: nothing is laid out or drawn. No fade is drawn yet. They stay while VoiceOver or Full Keyboard Access
+  runs or a menu or the keypad is open; when the menu or the keypad closes the 3 s start again.
 - The tiles and the share preview's "Sharing Screen" capsule stay.
 - A failure text shows the name capsule for its 3 s even while the controls are hidden (3.25.5).
-- Check: `callControlsHideAfterThreeSecondsExceptUnderVoiceOver` (kept, on the injected clock).
+- Check: `CallControlsHidingTests` (on the injected clock).
 
 Ended (both layouts):
 

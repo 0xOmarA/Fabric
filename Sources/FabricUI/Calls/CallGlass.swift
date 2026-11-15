@@ -116,6 +116,19 @@ package final class CallTileView: NSView {
         nil
     }
 
+    /// The tile's name, also its tooltip on a camera tile: Slack names the person when the pointer rests on a tile
+    /// (`huddles/020`). The share preview shows its words already.
+    override package func setAccessibilityLabel(_ label: String?) {
+        super.setAccessibilityLabel(label)
+        toolTip = kind == .sharePreview ? nil : label
+    }
+
+    /// No help: the tooltip names the person for the pointer, and VoiceOver reads the name once, as the tile's label, not
+    /// again as its help, as AppKit would read a view's tooltip.
+    override package func accessibilityHelp() -> String? {
+        nil
+    }
+
     /// Shows `view` as the tile's picture, aspect fill.
     func show(_ view: NSView?) {
         guard view !== picture else {

@@ -1,0 +1,314 @@
+import AppKit
+import FabricCore
+import FabricStrings
+import Testing
+
+@testable import FabricUI
+
+/// The Members tab answers the pointer and the keyboard as Slack's member list does (the audit's batch B15; DESIGN
+/// 3.13.5, 3.13.18 and the lead's rules of 2026-11-13): the member row under the pointer, and only it, draws the
+/// `rowHover` plate and its ⋯ with the pointing hand, the plate leaves with the pointer, a scroll under a still pointer
+/// moves it to the row now under it, the row the keyboard selected in the focused list draws the plate and its ⋯, a
+/// right-click on a member and its ⋯ open the member menu for that member, and a verified member's seal carries its
+/// tooltip.
+///
+/// The tab sits in a flipped window, as the app's is; the pointer moves by `PointerPath`, which hands the tab's tracking
+/// area the events AppKit would. What is read is the drawn row (its pixels) and the window's own hit test, never a flag
+/// the test set; no menu is popped up.
+@MainActor
+@Suite(.serialized)
+struct DetailsMembersPointerTests {
+    /// A flipped view, as the app's window content is.
+    final class Flipped: NSView {
+        override var isFlipped: Bool {
+            true
+        }
+    }
+
+    /// Joined members "Member n" (the third verified), then one invited person.
+    static func content(members count: Int) throws -> DetailsMembersContent {
+        let members = try (0..<count).map { index in
+            DetailsMember(
+                id: try UserId("@m\(index):example.org"), name: "Member \(index)", avatar: .defaultAvatar(userID: "@m\(index):example.org"),
+                isVerified: index == 2)
+        }
+        let invited = [DetailsMember(id: try UserId("@i0:example.org"), name: "Invitee", avatar: .defaultAvatar(userID: "@i0:example.org"))]
+        return DetailsMembersContent(
+            addPeople: true, partial: false, groups: [DetailsMemberGroup(kind: .joined, members: members), DetailsMemberGroup(kind: .invited, members: invited)])
+    }
+
+    /// The tab showing `members` members in a flipped, light window `height` tall, with the hand it shows recorded.
+    static func shown(members: Int, height: CGFloat = 600) throws -> (window: NSWindow, view: DetailsMembersView, record: ShapeRecord) {
+        let record = ShapeRecord()
+        let view = DetailsMembersView { _ in }
+        view.cursor.show = { record.shown.append($0) }
+        view.show(try Self.content(members: members))
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 560, height: height), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .aqua)
+        let content = Flipped(frame: CGRect(x: 0, y: 0, width: 560, height: height))
+        window.contentView = content
+        view.frame = content.bounds
+        content.addSubview(view)
+        window.layoutIfNeeded()
+        view.layoutSubtreeIfNeeded()
+        view.table.layoutSubtreeIfNeeded()
+        return (window, view, record)
+    }
+
+    /// The middle of row `row`, in window coordinates.
+    static func middle(ofRow row: Int, in view: DetailsMembersView) -> CGPoint {
+        let rect = view.table.rect(ofRow: row)
+        return view.table.convert(CGPoint(x: rect.midX, y: rect.midY), to: nil)
+    }
+
+    /// Whether row `row` draws the `rowHover` plate: the pixel 4 pt inside the plate's leading edge (left of the avatar),
+    /// drawn by the row's own view, has `rowHover`'s opacity within 2 of 255 and its dark ink (an 8-bit pixel this faint
+    /// keeps one step of each channel, so its colour is read only as dark); a row at rest draws nothing there. False for
+    /// a row not made.
+    static func lit(_ row: Int, in view: DetailsMembersView) throws -> Bool {
+        guard let rowView = view.table.rowView(atRow: row, makeIfNecessary: false) else {
+            return false
+        }
+        let bitmap = try #require(rowView.bitmapImageRepForCachingDisplay(in: rowView.bounds))
+        rowView.cacheDisplay(in: rowView.bounds, to: bitmap)
+        let scale = CGFloat(bitmap.pixelsWide) / rowView.bounds.width
+        guard let drawn = bitmap.colorAt(x: Int(16 * scale), y: Int(rowView.bounds.midY * scale))?.usingColorSpace(.sRGB),
+            let plate = FabricColor.resolved(.rowHover, in: DesignAppearance(rowView.effectiveAppearance)).color.usingColorSpace(.sRGB)
+        else {
+            return false
+        }
+        // The row is clear at rest: the plate is the only ink there.
+        return drawn.alphaComponent > 0.5 / 255 && abs(drawn.alphaComponent - plate.alphaComponent) <= 2 / 255
+            && [drawn.redComponent, drawn.greenComponent, drawn.blueComponent].allSatisfy { $0 < 0.3 }
+    }
+
+    /// The rows of `view` that draw the plate.
+    static func litRows(_ view: DetailsMembersView) throws -> [Int] {
+        try view.rows.indices.filter { try lit($0, in: view) }
+    }
+
+    /// The member cell of row `row`, made if needed.
+    static func cell(_ row: Int, in view: DetailsMembersView) -> DetailsMemberCell? {
+        view.table.view(atColumn: 0, row: row, makeIfNecessary: true) as? DetailsMemberCell
+    }
+
+    /// The menu a right-click at `point` (window coordinates) opens: the window's hit test there, then the first view from
+    /// it outward whose `menu(for:)` answers one, as the right mouse-down travels the responder chain.
+    static func rightClickMenu(at point: CGPoint, in window: NSWindow) throws -> NSMenu? {
+        let content = try #require(window.contentView)
+        let hit = try #require(content.hitTest(point))
+        let event = try #require(
+            NSEvent.mouseEvent(
+                with: .rightMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                clickCount: 1, pressure: 1))
+        let chain = ([content] + descendants(of: content)).filter { hit.isDescendant(of: $0) }
+        let outward = chain.sorted { inner, outer in inner.isDescendant(of: outer) && inner !== outer }
+        for view in outward {
+            if let menu = view.menu(for: event) {
+                return menu
+            }
+        }
+        return nil
+    }
+
+    /// Every view under `view`.
+    static func descendants(of view: NSView) -> [NSView] {
+        view.subviews.flatMap { [$0] + descendants(of: $0) }
+    }
+
+    /// In both orders AppKit may send exits and enters: the member row under the pointer, and only it, draws the plate
+    /// and its ⋯ with the pointing hand; over the group header nothing is lit and the arrow is back; moving on to another
+    /// member takes the plate and the ⋯ off the first; leaving the tab takes everything away. VoiceOver reads each row the
+    /// same throughout.
+    @Test(arguments: PointerPath.Order.allCases)
+    func memberRowsLightOnlyUnderThePointer(order: PointerPath.Order) throws {
+        // Arrange
+        let shown = try Self.shown(members: 6)
+        let view = shown.view
+        let path = PointerPath(window: shown.window, order: order)
+        let spokenBefore = (1..<10).map { Self.cell($0, in: view).map(DetailsMembersViewTests.spoken) }
+
+        // Act
+        path.move(to: Self.middle(ofRow: 3, in: view))
+        let onThree = try Self.litRows(view)
+        let moreOnThree = (1..<10).filter { Self.cell($0, in: view)?.more.isHidden == false }
+        path.move(to: Self.middle(ofRow: 5, in: view))
+        let onFive = try Self.litRows(view)
+        let moreOnFive = (1..<10).filter { Self.cell($0, in: view)?.more.isHidden == false }
+        let spokenHovered = (1..<10).map { Self.cell($0, in: view).map(DetailsMembersViewTests.spoken) }
+        path.move(to: Self.middle(ofRow: 8, in: view))
+        let onHeader = try Self.litRows(view)
+        path.move(to: CGPoint(x: -20, y: -20))
+        let outside = try Self.litRows(view)
+        let moreOutside = (1..<10).filter { Self.cell($0, in: view)?.more.isHidden == false }
+        shown.window.close()
+
+        // Assert
+        #expect(view.rows[8] == .header(.invited, count: 1))
+        #expect(onThree == [3])
+        #expect(moreOnThree == [3])
+        #expect(onFive == [5])
+        #expect(moreOnFive == [5])
+        #expect(onHeader.isEmpty)
+        #expect(outside.isEmpty)
+        #expect(moreOutside.isEmpty)
+        #expect(shown.record.shown == [.pointingHand, .arrow], "\(shown.record.shown)")
+        #expect(spokenHovered == spokenBefore)
+    }
+
+    /// The pointer resting over a member while the list scrolls under it: after the scroll the row now under the pointer
+    /// is the one lit, and the one that left it is not.
+    @Test func scrollingUnderAStillPointerLightsTheRowNowUnderIt() throws {
+        // Arrange
+        let shown = try Self.shown(members: 40, height: 400)
+        let view = shown.view
+        let path = PointerPath(window: shown.window)
+        let pointer = Self.middle(ofRow: 4, in: view)
+        path.move(to: pointer)
+        let before = try Self.litRows(view)
+
+        // Act
+        let clip = view.scrollView.contentView
+        clip.scroll(to: CGPoint(x: 0, y: clip.bounds.minY + view.table.rect(ofRow: 3).height * 3))
+        view.scrollView.reflectScrolledClipView(clip)
+        view.table.layoutSubtreeIfNeeded()
+        let under = view.table.row(at: view.table.convert(pointer, from: nil))
+        let after = try Self.litRows(view)
+        shown.window.close()
+
+        // Assert
+        #expect(before == [4])
+        #expect(under == 7)
+        #expect(after == [under])
+    }
+
+    /// With the list focused, the row the keyboard selected draws the plate and shows its ⋯, as a hovered row does
+    /// (3.13.18); the same row selected in a list without focus draws neither, and moving the selection moves both. AppKit
+    /// marks the rows emphasized while the table is the key window's first responder; this window is never key, so the
+    /// test marks them as AppKit would.
+    @Test func theKeyboardSelectedRowDrawsThePlateAndItsMore() throws {
+        // Arrange
+        let shown = try Self.shown(members: 6)
+        let view = shown.view
+        view.table.selectRowIndexes(IndexSet(integer: 2), byExtendingSelection: false)
+        let unfocused = (lit: try Self.litRows(view), more: Self.cell(2, in: view)?.more.isHidden)
+
+        // Act
+        view.table.enumerateAvailableRowViews { rowView, _ in rowView.isEmphasized = true }
+        view.table.layoutSubtreeIfNeeded()
+        let focused = (lit: try Self.litRows(view), more: (1..<10).filter { Self.cell($0, in: view)?.more.isHidden == false })
+        view.table.selectRowIndexes(IndexSet(integer: 4), byExtendingSelection: false)
+        view.table.layoutSubtreeIfNeeded()
+        let moved = (lit: try Self.litRows(view), more: (1..<10).filter { Self.cell($0, in: view)?.more.isHidden == false })
+        shown.window.close()
+
+        // Assert
+        #expect(unfocused.lit.isEmpty && unfocused.more == true)
+        #expect(focused.lit == [2] && focused.more == [2])
+        #expect(moved.lit == [4] && moved.more == [4])
+    }
+
+    /// A right-click on a member, through the window's own hit test, opens the member menu built for that member, and
+    /// none on a group header; the hovered row's ⋯, reached the same way, shows the same member's menu under itself; with
+    /// no menu offered the ⋯ opens the person page.
+    @Test func aRightClickAndTheMoreOpenTheMenuOfThatMember() throws {
+        // Arrange
+        let shown = try Self.shown(members: 6)
+        let view = shown.view
+        var asked: [UserId] = []
+        view.memberMenu = { user in
+            asked.append(user)
+            let menu = NSMenu()
+            menu.addItem(withTitle: user.rawValue, action: nil, keyEquivalent: "")
+            return menu
+        }
+        var presented: [(menu: NSMenu, view: NSView)] = []
+        view.present = { menu, _, under in presented.append((menu, under)) }
+        let path = PointerPath(window: shown.window)
+
+        // Act
+        let onName = try Self.rightClickMenu(at: Self.middle(ofRow: 3, in: view), in: shown.window)
+        let onHeader = try Self.rightClickMenu(at: Self.middle(ofRow: 8, in: view), in: shown.window)
+        path.move(to: Self.middle(ofRow: 4, in: view))
+        let more = try #require(Self.cell(4, in: view)?.more)
+        let moreHit = path.press(at: more.convert(CGPoint(x: more.bounds.midX, y: more.bounds.midY), to: nil))
+        var sent: [DetailsCommand] = []
+        let plain = DetailsMembersView { sent.append($0) }
+        plain.show(try Self.content(members: 6))
+        let plainWindow = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 560, height: 600), styleMask: [.borderless], backing: .buffered, defer: true)
+        plainWindow.isReleasedWhenClosed = false
+        plainWindow.contentView = plain
+        plain.layoutSubtreeIfNeeded()
+        plain.showHover(atRow: 4)
+        let plainCell = plain.table.view(atColumn: 0, row: 4, makeIfNecessary: true) as? DetailsMemberCell
+        plainCell?.layoutSubtreeIfNeeded()
+        plainCell?.more.performClick(nil)
+        shown.window.close()
+        plainWindow.close()
+
+        // Assert
+        #expect(onName?.items.map(\.title) == ["@m1:example.org"], "row 3 is the second member")
+        #expect(onHeader == nil)
+        #expect(moreHit === more)
+        #expect(presented.map { $0.menu.items.map(\.title) } == [["@m2:example.org"]])
+        #expect(presented.first?.view === more)
+        #expect(asked.map(\.rawValue) == ["@m1:example.org", "@m2:example.org"], "\(asked)")
+        #expect(sent == [.member(try UserId("@m2:example.org"))])
+    }
+
+    /// A verified member's seal carries "Member 2 is verified" over exactly where the seal draws (the pixels that differ
+    /// from the same member's row unverified); another member has no such area.
+    @Test func aVerifiedMembersSealCarriesItsTooltipWhereItDraws() throws {
+        // Arrange
+        let shown = try Self.shown(members: 6)
+        let view = shown.view
+        let verified = try #require(Self.cell(4, in: view))
+        let other = try #require(Self.cell(5, in: view))
+        let shownMember = verified.member
+        let plain = DetailsMemberCell(
+            member: DetailsMember(
+                id: shownMember.id, name: shownMember.name, avatar: shownMember.avatar, photo: shownMember.photo, isYou: shownMember.isYou, isVerified: false,
+                presence: shownMember.presence, status: shownMember.status, role: shownMember.role, answers: shownMember.answers)
+        ) {}
+        plain.frame = CGRect(origin: .zero, size: verified.bounds.size)
+        shown.window.contentView?.addSubview(plain)
+        for cell in [verified, other, plain] {
+            cell.layoutSubtreeIfNeeded()
+        }
+
+        // Act
+        let drawn = try Self.pixels(of: verified)
+        let unverified = try Self.pixels(of: plain)
+        let seal = zip(drawn.points, zip(drawn.colours, unverified.colours)).compactMap { point, pair in pair.0 == pair.1 ? nil : point }
+        plain.removeFromSuperview()
+        shown.window.close()
+
+        // Assert
+        #expect(verified.sealTip.toolTip == L10n.trustPersonVerified(name: UserText("Member 2")))
+        #expect(!verified.sealTip.isHidden)
+        #expect(!seal.isEmpty, "the seal draws")
+        #expect(seal.allSatisfy { verified.sealTip.frame.insetBy(dx: -1, dy: -1).contains($0) }, "seal ink outside \(verified.sealTip.frame): \(seal.prefix(4))")
+        #expect(other.sealTip.toolTip == nil && other.sealTip.isHidden)
+    }
+
+    /// Every pixel `view` draws, with its point (top-left coordinates, in points) and its 8-bit RGBA.
+    static func pixels(of view: NSView) throws -> (points: [CGPoint], colours: [[Int]]) {
+        let bitmap = try #require(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
+        var points: [CGPoint] = []
+        var colours: [[Int]] = []
+        for x in 0..<bitmap.pixelsWide {
+            for y in 0..<bitmap.pixelsHigh {
+                let colour = bitmap.colorAt(x: x, y: y)
+                colours.append([colour?.redComponent, colour?.greenComponent, colour?.blueComponent, colour?.alphaComponent].map { Int((($0 ?? 0) * 255).rounded()) })
+                let top = (CGFloat(y) + 0.5) / scale
+                points.append(CGPoint(x: (CGFloat(x) + 0.5) / scale, y: view.isFlipped ? top : view.bounds.height - top))
+            }
+        }
+        return (points, colours)
+    }
+
+}
+
