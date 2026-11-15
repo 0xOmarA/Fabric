@@ -19,7 +19,12 @@ extension RequestCoordinator {
             throw .localFault(.unbuildableRequest(error))
         }
         let trace = RequestTrace(id: request.options.trace, attempt: attempt)
-        if case .singleFlight(let key) = request.sharing, let joined = inFlight.join(key) {
+        let key: SingleFlightKey? =
+            switch request.sharing {
+            case .singleFlight(let key): key.sent(with: authorization.used)
+            case .exclusive: nil
+            }
+        if let key, let joined = inFlight.join(key) {
             return await wait(on: joined, role: .joined)
         }
         let grant: SlotGrant
@@ -32,7 +37,7 @@ extension RequestCoordinator {
             slots.release(grant)
             throw .cancelled
         }
-        if case .singleFlight(let key) = request.sharing, let joined = inFlight.join(key) {
+        if let key, let joined = inFlight.join(key) {
             slots.release(grant)
             return await wait(on: joined, role: .joined)
         }
@@ -42,14 +47,14 @@ extension RequestCoordinator {
             slots.release(grant)
             throw .cancelled
         }
-        let exchange = start(request, url: url, authorization: authorization, trace: trace, grant: grant, breaker: breaker)
+        let exchange = start(request, sharedAs: key, url: url, authorization: authorization, trace: trace, grant: grant, breaker: breaker)
         return await wait(on: ExchangeAttachment(exchange: exchange, ticket: exchange.attach()), role: .leader)
     }
 
-    /// Creates, registers and starts the exchange of `request`.
+    /// Creates, registers (shareable under `key` when given) and starts the exchange of `request`.
     private func start(
-        _ request: PreparedRequest, url: URL, authorization: GrantedAuthorization, trace: RequestTrace, grant: SlotGrant,
-        breaker: BreakerClearance
+        _ request: PreparedRequest, sharedAs key: SingleFlightKey?, url: URL, authorization: GrantedAuthorization, trace: RequestTrace,
+        grant: SlotGrant, breaker: BreakerClearance
     ) -> Exchange {
         let facts = ExchangeFacts(
             scope: request.scope, operation: request.operation, rateClass: request.rateClass, effect: request.effect,
@@ -61,11 +66,6 @@ extension RequestCoordinator {
             signpost.end()
             Self.settle(finished, returning: grant, to: slots) { table.remove($0) }
         }
-        let key: SingleFlightKey? =
-            switch request.sharing {
-            case .singleFlight(let key): key
-            case .exclusive: nil
-            }
         inFlight.insert(exchange, sharedAs: key)
         let transportRequest = TransportRequest(
             method: request.method, url: url, headers: headers(of: request), authorization: authorization.header,

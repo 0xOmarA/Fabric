@@ -1220,7 +1220,10 @@ Concurrency per account and process:
 | authentication | 1 per scope | FIFO |
 
 Single flight (reads only, by type): key = scope, operation, encoded path,
-canonical query, SHA-256 of the body. Joined callers share one URLSession
+canonical query, SHA-256 of the body, and the token generation the read is
+sent with. A caller holding a newer token never joins a read sent with an
+older one: that read's 401 rejects the older token, and a caller that took it
+as its own would refresh a token nobody rejected (C57). Joined callers share one URLSession
 task; each caller's cancellation detaches only that caller, and the task is
 cancelled when the last caller detaches. A read that a negative-cache entry
 covers is answered at once with the cached `NetworkFailure`.
