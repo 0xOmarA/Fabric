@@ -50,6 +50,12 @@ package struct SynapseLargeAccount: Sendable {
         /// rooms, and 430 small rooms of three members.
         package static let firstSyncMeasurement = Shape(users: 150, rooms: 500, encryptedRooms: 50, directRooms: 20)
 
+        /// The first-sync measurement's account with `rooms` rooms instead of 500: the same 50 encrypted rooms of 150
+        /// members and 20 direct rooms, the rest small rooms (the sliding-sync probe's 2,000-room account).
+        package static func firstSyncMeasurement(rooms: Int) -> Shape {
+            Shape(users: 150, rooms: rooms, encryptedRooms: 50, directRooms: 20)
+        }
+
         /// The script's arguments for the shape.
         var arguments: [String] {
             [

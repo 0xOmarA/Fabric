@@ -59,6 +59,52 @@ struct CredentialRefreshIntegrationTests {
         }
     }
 
+    /// A read that took the old token before the refresh and goes out only after the refresh committed the next
+    /// generation (it waited for the account's one authentication slot, which the refresh held), and an identical read
+    /// with the new token asked for while the old one is on the wire: the new read never takes the old one's answer,
+    /// so the old one's 401 rejects the old token alone and the refresh that already happened is the only one. A read
+    /// with the new token that joined the old one's exchange took its 401 as a rejection of the new token and refreshed
+    /// again (four refreshes in three cycles of `concurrent401sProduceExactlyOneRefresh` on a loaded Mac, 2026-11-15).
+    @Test func readWithTheNewTokenNeverTakesTheOldTokensRejection() async throws {
+        try await SessionFixture.with(tokens: .shortLived(access: .seconds(3_600), refresh: .seconds(3_600), grace: .zero, expiredRefresh: .softLogout)) {
+            fixture in
+            // Arrange
+            let old = try await fixture.row().access.revealForAuthorizationHeader()
+            let whoami = ProxyMatch(method: .get, path: "^/_matrix/client/v3/account/whoami$", token: old)
+            let rejected = ReplacementResponse(
+                status: 401, body: .json(["errcode": "M_UNKNOWN_TOKEN", "error": "Token expired", "soft_logout": true]))
+            _ = try await fixture.proxy.addRule(.exactPath("/_tuwunel/oidc/token", method: .post), .hold(name: "refresh", until: .release), times: 1)
+            _ = try await fixture.proxy.addRule(whoami, .hold(name: "old", until: .release), times: 1)
+            _ = try await fixture.proxy.addRule(whoami, .replace(rejected, forward: .after), times: 1)
+            let mark = try await fixture.logMark()
+            let refresher = try fixture.owner.refresher
+
+            // Act
+            let refresh = Task { await refresher.refresh(after: .initial, reported: .soft) }
+            try await fixture.proxy.awaitPending(.holdsNamed("refresh"), .exactly(1))
+            let first = fixture.clocks.activity.root("test.oldRead") { await fixture.whoami() }
+            await fixture.clocks.settle()
+            try await fixture.proxy.release(name: "refresh")
+            let refreshed = await refresh.value
+            try await fixture.proxy.awaitPending(.holdsNamed("old"), .exactly(1))
+            let second = fixture.clocks.activity.root("test.newRead") { await fixture.whoami() }
+            await fixture.clocks.settle()
+            try await fixture.proxy.release(name: "old")
+            let firstAnswer = await first.value
+            let secondAnswer = await second.value
+            let refreshes = try await fixture.refreshes(since: mark)
+            let row = try await fixture.row()
+
+            // Assert
+            #expect(refreshed == .refreshed(try CredentialGeneration(1)))
+            #expect(refreshes.map(\.status) == [200])
+            #expect(row.generation == (try CredentialGeneration(1)))
+            #expect((try? firstAnswer.get().deviceId) == fixture.session.deviceId)
+            #expect((try? secondAnswer.get().deviceId) == fixture.session.deviceId)
+            #expect(try await fixture.stage() == .active)
+        }
+    }
+
     /// A process killed after the token response arrived and before its commit (the crash point, armed for this
     /// refresh's tasks only, fails the commit) leaves `refresh_state = inFlight`; the next owner replays the same refresh token first, inside
     /// tuwunel's reuse grace, gets the reissued pair and continues on the same device (C57, R1-P12).

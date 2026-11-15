@@ -42,8 +42,8 @@ struct DecryptionServiceTests {
         #expect(delivery.lateKeys.decrypted == 2)
     }
 
-    /// EI 1.22: a request already sent is cancelled on the wire when its key arrives: a plaintext
-    /// `request_cancellation` to every own device is queued.
+    /// EI 1.22: a request already sent owes a cancellation when its key arrives: the row is `cancelling` and the paced
+    /// cancellation pass (`KeyCancellationJob`) is marked; nothing goes out in the transaction the key arrives in.
     @Test func sentKeyRequestIsCancelledWhenTheKeyArrives() async throws {
         // Arrange
         let unit = try await KeySharingTests.ownDevices()
@@ -60,13 +60,15 @@ struct DecryptionServiceTests {
         _ = try await unit.deliver(initial, creator: try UnitCreator.of(bob), provenance: .backup(try BackupVersion("1")))
 
         // Assert
-        #expect(try await unit.unit.intents(of: SendToDeviceKind.id) == before + 1)
+        #expect(try await unit.unit.intents(of: SendToDeviceKind.id) == before)
         let request = try await unit.read { txn throws(StoreFailure) in try KeyRequestStore.request(for: id, in: txn) }
-        guard case .found(let fulfilled) = request else {
+        let pass = try await unit.read { txn throws(StoreFailure) in try JobMarks.next(job: KeyCancellationJob.name, limit: 1, in: txn) }
+        guard case .found(let owed) = request else {
             Issue.record("the request row is gone")
             return
         }
-        #expect(fulfilled.state == .fulfilled)
+        #expect(owed.state == .cancelling)
+        #expect(!pass.isEmpty)
     }
 
     /// EI 1.20: a withheld notice re-classifies the session's waiting events without decrypting; an event whose

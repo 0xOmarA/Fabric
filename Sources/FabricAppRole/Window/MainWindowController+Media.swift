@@ -43,7 +43,13 @@ extension MainWindowController {
     /// one. The window is one of the account's and closes when it leaves. In-process tests keep the window off screen:
     /// there the original of the file chosen is fetched and closed.
     func openQuickLook(_ items: [MediaItem], at index: Int, account: AccountKey) {
-        guard let session, session.surface.key == account, let series = QuickLookSeries(entries: items.map(GalleryEntry.init), index: index) else {
+        openQuickLook(items.map(GalleryEntry.init), at: index, account: account)
+    }
+
+    /// Quick Look over `entries` from the one at `index`: the Files tab's items in their shown order (DESIGN.md 3.26.1),
+    /// opened as a photo group's are.
+    func openQuickLook(_ entries: [GalleryEntry], at index: Int, account: AccountKey) {
+        guard let session, session.surface.key == account, let series = QuickLookSeries(entries: entries, index: index) else {
             return
         }
         statistics.quickLookSeries.append(series)

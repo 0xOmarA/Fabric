@@ -1,0 +1,43 @@
+internal import FabricCore
+package import FabricPresentation
+internal import FabricStrings
+package import Foundation
+
+/// The words that say who reacted with a reaction (DESIGN.md C49, Slack's who-reacted tooltip): "Ava Chen and Ben Ortiz
+/// reacted with Party Popper"; "You" first when the account reacted; three names at most, then "and 4 others". The pill's
+/// tooltip and the message's VoiceOver label say the same sentence. The names are the ones the timeline shows for those
+/// people in the room; only a row read without its reactors falls back to how many reacted.
+nonisolated package enum ReactionWords {
+    /// The sentence for `reaction`, its names joined as `locale` joins a list.
+    package static func whoReacted(_ reaction: ReactionItem, locale: Locale) -> String {
+        let name = EmojiNames.reaction(reaction.key)
+        guard let names = names(of: reaction) else {
+            if reaction.own != .none, reaction.count <= 1 {
+                return L10n.actionsReactedWith(names: L10n.actionsReactorYou(), reaction: name)
+            }
+            return L10n.actionsPeopleReactedWith(count: Int(clamping: reaction.count), reaction: name)
+        }
+        return L10n.actionsReactedWith(names: names.formatted(.list(type: .and).locale(locale)), reaction: name)
+    }
+
+    /// The names a sentence lists: "You" when the account reacted, then the other reactors the row read, three names in
+    /// all at most, then how many more reacted; nil when the row did not read its reactors or read none of a count
+    /// that has some.
+    static func names(of reaction: ReactionItem) -> [String]? {
+        guard case .named(let reactors) = reaction.reactors else {
+            return nil
+        }
+        let own = reaction.own != .none
+        var names = own ? [L10n.actionsReactorYou()] : []
+        let others = reactors.prefix(ReactorNames.shownLimit - names.count)
+        names += others.map { SenderText.text(of: $0).revealForDisplay() }
+        let more = reaction.count - (own ? 1 : 0) - Int64(others.count)
+        guard !names.isEmpty else {
+            return nil
+        }
+        if more > 0 {
+            names.append(L10n.actionsReactorOthers(count: Int(clamping: more)))
+        }
+        return names
+    }
+}

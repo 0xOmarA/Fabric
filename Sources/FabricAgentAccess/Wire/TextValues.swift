@@ -2,6 +2,7 @@ package import FabricCore
 package import FabricJSON
 package import FabricMCP
 internal import FabricRichText
+internal import FabricRuntime
 package import FabricSync
 internal import Foundation
 
@@ -157,13 +158,13 @@ extension UntrustedText {
         case .heroes(let names, let others):
             let shown = names.map { $0.revealForDisplay() }
             if others > 0 {
-                self.init(UserText(shown.joined(separator: ", ") + (shown.isEmpty ? "" : " and ") + "\(others) \(others == 1 ? "other" : "others")"))
+                self.init(UserText(AgentEnglish.and(shown + ["\(others) \(others == 1 ? "other" : "others")"])))
             } else {
-                self.init(UserText(Self.joined(shown)))
+                self.init(UserText(AgentEnglish.and(shown)))
             }
         case .empty(let former):
             let shown = former.map { $0.revealForDisplay() }
-            self.init(UserText(shown.isEmpty ? "Empty room" : "Empty room (was \(Self.joined(shown)))"))
+            self.init(UserText(shown.isEmpty ? "Empty room" : "Empty room (was \(AgentEnglish.and(shown)))"))
         case .invitedBy(let inviter):
             self.init(UserText("Invitation from \(inviter.revealForDisplay())"))
         case .roomId(let room):
@@ -171,16 +172,6 @@ extension UntrustedText {
         }
     }
 
-    /// `names` joined as an English list: "A", "A and B", "A, B and C".
-    private static func joined(_ names: [String]) -> String {
-        guard let last = names.last else {
-            return ""
-        }
-        guard names.count > 1 else {
-            return last
-        }
-        return names.dropLast().joined(separator: ", ") + " and " + last
-    }
 }
 
 extension SearchText {

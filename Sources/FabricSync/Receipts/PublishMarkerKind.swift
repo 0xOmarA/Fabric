@@ -164,7 +164,10 @@ extension RemoteFailure {
     /// The failure of a request that failed with `failure`. A definitive rejection carries the server's code;
     /// an interactive-auth challenge, which no marker request can satisfy, is permanent; a locked or suspended
     /// account parks the intent `accountRestricted` (CR-W0-17); a cancellation is an unknown outcome, retried with
-    /// the same bytes.
+    /// the same bytes. A connectivity failure FabricNet classified from a request that never started (no path, a name
+    /// that did not resolve, a refused connection, a TLS failure or a connect timeout, read from URLSession's task
+    /// metrics) is `notSent`: no byte of it was written, which keeps a frozen send cancellable. A lost answer
+    /// (`lostAfterSend`) or a network change (`networkChanged`, which may cut a request already written) is not.
     init(_ failure: NetworkFailure) {
         switch failure {
         case .rejected(let kind, _):
@@ -173,8 +176,10 @@ extension RemoteFailure {
             self = .classified(.permanent)
         case .authentication(.accountRestricted):
             self = .needsUser(.accountRestricted)
-        case .connectivity, .outcomeUnknown, .rateLimited, .serverUnavailable, .authentication, .protocolViolation, .cancelled,
-            .localFault:
+        case .connectivity(.noPath), .connectivity(.dns), .connectivity(.refused), .connectivity(.tls), .connectivity(.connectTimeout):
+            self = .notSent(failure.failureClass ?? .outcomeUnknown)
+        case .connectivity(.lostAfterSend), .connectivity(.networkChanged), .outcomeUnknown, .rateLimited, .serverUnavailable,
+            .authentication, .protocolViolation, .cancelled, .localFault:
             self = .classified(failure.failureClass ?? .outcomeUnknown)
         }
     }

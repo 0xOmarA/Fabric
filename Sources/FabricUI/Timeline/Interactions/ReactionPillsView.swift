@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricPresentation
 internal import FabricStrings
+package import Foundation
 
 /// The reaction pills under a message (DESIGN.md C49, Slack's reactions row): one 24 pt capsule per key in the order the
 /// keys first appeared, wrapping inside the text column, and Slack's Add Reaction pill after them whenever the row has
@@ -23,6 +24,8 @@ package final class ReactionPillsView: NSView {
     private var reactions: [ReactionItem] = []
     /// The gating shown.
     private var gating = ReactionGating(adding: .unknown, takingBack: .unknown)
+    /// The locale the tooltips join their names in.
+    private var locale = Locale.autoupdatingCurrent
 
     /// An empty line.
     package init() {
@@ -49,6 +52,11 @@ package final class ReactionPillsView: NSView {
         pills.map(\.reaction.key)
     }
 
+    /// What resting the pointer at `point` (this view's coordinates) shows: the tooltip of the pill under it.
+    package func toolTip(at point: CGPoint) -> String? {
+        pills.first { $0.frame.contains(point) }?.toolTip
+    }
+
     /// Whether the Add Reaction pill shows.
     package var showsAddPill: Bool {
         !addPill.isHidden
@@ -59,16 +67,19 @@ package final class ReactionPillsView: NSView {
         pills.filter(\.isEnabled) + (addPill.isHidden ? [] : [addPill])
     }
 
-    /// Shows `reactions` under `gating`; `hovering` shows the Add Reaction pill where adding is allowed.
-    package func show(_ reactions: [ReactionItem], gating: ReactionGating, hovering: Bool) {
-        if reactions != self.reactions || gating != self.gating {
+    /// Shows `reactions` under `gating`, their tooltips' names joined as `locale` joins a list; `hovering` shows the Add
+    /// Reaction pill where adding is allowed. A change of the reactions, their reactors' names included, rebuilds the
+    /// pills, so a tooltip on screen follows a name change and a reactor added or removed.
+    package func show(_ reactions: [ReactionItem], gating: ReactionGating, hovering: Bool, locale: Locale = .autoupdatingCurrent) {
+        if reactions != self.reactions || gating != self.gating || locale != self.locale {
             self.reactions = reactions
             self.gating = gating
+            self.locale = locale
             for pill in pills {
                 pill.removeFromSuperview()
             }
             pills = reactions.map { reaction in
-                let pill = ReactionPill(reaction: reaction, isButton: gating.pillIsButton(reaction))
+                let pill = ReactionPill(reaction: reaction, gating: gating, locale: locale)
                 pill.target = self
                 pill.action = #selector(pillPressed(_:))
                 addSubview(pill, positioned: .below, relativeTo: addPill)
@@ -120,17 +131,22 @@ final class ReactionPill: NSControl {
     /// The reaction.
     let reaction: ReactionItem
 
-    /// A pill of `reaction`; a display pill takes no clicks.
-    init(reaction: ReactionItem, isButton: Bool) {
+    /// A pill of `reaction` under `gating`, its tooltip's names joined as `locale` joins a list; a display pill takes no
+    /// clicks.
+    init(reaction: ReactionItem, gating: ReactionGating, locale: Locale) {
         self.reaction = reaction
         super.init(frame: .zero)
+        let isButton = gating.pillIsButton(reaction)
         isEnabled = isButton
         wantsLayer = true
-        toolTip = Self.tooltip(of: reaction, isButton: isButton)
+        let tooltip = Self.tooltip(of: reaction, gating: gating, locale: locale)
+        toolTip = tooltip
         setAccessibilityElement(true)
         setAccessibilityRole(isButton ? .button : .staticText)
-        setVoiceOverLabel(L10n.a11yReaction(key: reaction.key, count: Int(clamping: reaction.count)))
+        // "Party Popper, 3, selected" (C49): VoiceOver adds "selected" for the account's own pill.
+        setVoiceOverLabel(L10n.a11yReaction(reaction: EmojiNames.reaction(reaction.key), count: Int(clamping: reaction.count)))
         setAccessibilitySelected(reaction.own != .none)
+        setAccessibilityHelp(reaction.own != .none && isButton ? L10n.a11yRemovesYourReaction() : tooltip)
     }
 
     /// Views are built in code only.
@@ -194,18 +210,22 @@ final class ReactionPill: NSControl {
         needsDisplay = true
     }
 
-    /// The pill's tooltip: how many reacted with the key and, on a pill the account may take back, how.
-    static func tooltip(of reaction: ReactionItem, isButton: Bool) -> String {
-        let reacted: String =
-            if reaction.own != .none, reaction.count == 1 {
-                L10n.actionsReactedWith(names: L10n.actionsReactorYou(), reaction: reaction.key)
-            } else {
-                L10n.actionsPeopleReactedWith(count: Int(clamping: reaction.count), reaction: reaction.key)
+    /// The pill's tooltip (C49): who reacted with the reaction and, on the account's own pill, a second line: how to
+    /// take it back where it may, or that it cannot be taken back in this conversation.
+    static func tooltip(of reaction: ReactionItem, gating: ReactionGating, locale: Locale) -> String {
+        let reacted = ReactionWords.whoReacted(reaction, locale: locale)
+        let second: String? =
+            switch reaction.own {
+            case .none: nil
+            case .sending: L10n.actionsClickToRemove()
+            case .reacted:
+                switch gating.takingBack {
+                case .allowed: L10n.actionsClickToRemove()
+                case .denied: L10n.actionsCantRemoveReactions()
+                case .unknown: nil
+                }
             }
-        guard reaction.own != .none, isButton else {
-            return reacted
-        }
-        return reacted + "\n" + L10n.actionsClickToRemove()
+        return second.map { reacted + "\n" + $0 } ?? reacted
     }
 }
 

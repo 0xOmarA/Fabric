@@ -6,9 +6,8 @@
   renders its English base.
 */
 "a11yListSectionExpanded" = "%1$@، %2$d محادثات، موسّع";
-"a11yMentionCount" = "%1$@ إشارات";
-"a11yReactions" = "التفاعلات: %1$@";
-"a11yReaction" = "%1$@ %2$d";
+"a11yMentionCount" = "%1$d إشارات";
+"a11yReaction" = "%1$@, %2$d";
 "a11yUnreadCount" = "%1$@ غير مقروءة";
 "a11yUnreadOnly" = "غير المقروءة فقط";
 "a11yUnreadQuiet" = "رسائل غير مقروءة";

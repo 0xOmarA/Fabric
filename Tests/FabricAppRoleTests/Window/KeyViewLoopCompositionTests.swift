@@ -47,20 +47,20 @@ struct KeyViewLoopCompositionTests {
     }
 
     /// With a space, the rail's stops run as 3.32.5 lists them: the account tile, the Home, DMs and Mentions tabs, the
-    /// space tiles from the top, then the + and the own avatar, though the space column sits beside the rail.
+    /// space tiles from the top under them, then the + and the own avatar.
     @Test func keyViewLoopRunsThroughTheRailInItsOrder() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, space: "Climbing Club", spaceChildren: [0])
         let controller = open.window
         let rail = controller.shell.rail
-        await open.scene.settle { rail.showsSpaceColumn }
+        await open.scene.settle { rail.showsSpaces }
         let window = try #require(controller.window)
 
         // Act
         window.layoutIfNeeded()
         let walk = KeyViewLoopCheck.walk(from: rail.accountTile)
         let railStops = walk.stops.filter { KeyViewLoopCheck.region(of: $0, in: controller) == .rail && $0 is RailTileButton }
-        let spaceTiles = KeyViewLoopCheck.controls(under: rail.spaceColumn).filter { $0 is RailTileButton }
+        let spaceTiles = KeyViewLoopCheck.controls(under: rail.spaceRegion).filter { $0 is RailTileButton }
         await open.close()
 
         // Assert
@@ -198,7 +198,7 @@ enum KeyViewLoopCheck {
         if view.isDescendant(of: list.viewController.view) || list.bottomAlignedAccessoryViewControllers.contains(where: { view.isDescendant(of: $0.view) }) {
             return .list
         }
-        if view.isDescendant(of: shell.rail) || view.isDescendant(of: shell.rail.spaceColumn) {
+        if view.isDescendant(of: shell.rail) {
             return .rail
         }
         return .other

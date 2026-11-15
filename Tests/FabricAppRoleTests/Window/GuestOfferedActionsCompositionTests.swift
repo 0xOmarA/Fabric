@@ -127,7 +127,8 @@ enum WindowGuestAction: CaseIterable, Sendable, CustomTestStringConvertible {
             guard case .completed(.exported(let out)) = exported, case .completed(.imported(let back)) = imported else {
                 return WindowGuestEffect(reached: false, detail: "the export ended \(exported), the import \(imported)")
             }
-            return WindowGuestEffect(reached: back == out, detail: "exported \(out), imported \(back)")
+            return WindowGuestEffect(
+                reached: back.imported + back.alreadyHere == out && back.refused.total == 0, detail: "exported \(out), imported \(back)")
         case .verifyOtherDevice:
             let result = try await WindowGuestScene.run(.startVerification(.user(AppScene.alice)), in: open)
             let request = RequestPattern(.put, pathPrefix: WindowGuestScene.verificationRequestPath)

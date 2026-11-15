@@ -26,6 +26,17 @@ package protocol CallActions: Sendable {
     func setSharing(_ sharing: Bool, in room: RoomId) async -> ShareChange
     /// Call Back in an ended call window: places a call to the person of `room` again.
     func callBack(in room: RoomId) async
+    /// Whether the call of `room` can send keypad tones now, asked of the call's media again as the more menu opens
+    /// (the media can start carrying tones after its last report); nil where that cannot be told, so the last report
+    /// stands.
+    func recheckKeypad(in room: RoomId) async -> KeypadAvailability?
+}
+
+extension CallActions {
+    /// Actions that cannot ask the media again tell nothing: the last report stands.
+    package func recheckKeypad(in room: RoomId) async -> KeypadAvailability? {
+        nil
+    }
 }
 
 /// The actions over the account's `CallSessionRegistry`.
@@ -105,6 +116,11 @@ package struct RegistryCallActions: CallActions {
     /// Sends the tone through the registry.
     package func sendTone(_ tone: DialTone, in room: RoomId) async {
         await registry.sendTone(tone, in: room)
+    }
+
+    /// Asks the registry, which asks the call's media again and applies the answer to the call.
+    package func recheckKeypad(in room: RoomId) async -> KeypadAvailability? {
+        await registry.recheckKeypad(in: room)
     }
 
     /// Adds the chosen camera through `m.call.negotiate`.

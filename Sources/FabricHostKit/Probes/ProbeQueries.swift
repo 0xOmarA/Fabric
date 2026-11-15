@@ -88,12 +88,21 @@ struct IntentRow: SQLRowDecodable, Sendable {
     let state: Int64
     /// The attempts.
     let attempts: Int64
+    /// The step.
+    let step: String
+    /// The class name of the current step's last failure, if any.
+    let lastFailure: String?
+    /// The transmission marker's state (`intent_transmission`), absent when the intent has none.
+    let transmission: Int64?
 
-    /// Decodes `kind, state, attempts`.
+    /// Decodes `kind, state, attempts, step, last_failure, transmission state`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         kind = try row.text(0)
         state = try row.int64(1)
         attempts = try row.int64(2)
+        step = try row.text(3)
+        lastFailure = try row.optionalText(4)
+        transmission = try row.optionalInt64(5)
     }
 }
 
@@ -108,7 +117,13 @@ enum IntentProbe: StoreQuery {
     typealias Row = IntentRow
 
     /// The SQL.
-    var sql: StaticString { "SELECT kind, state, attempts FROM intent ORDER BY created_commit" }
+    var sql: StaticString {
+        """
+        SELECT intent.kind, intent.state, intent.attempts, intent.step, intent.last_failure, intent_transmission.state
+        FROM intent LEFT JOIN intent_transmission ON intent_transmission.intent_id = intent.intent_id
+        ORDER BY intent.created_commit
+        """
+    }
     /// `work`.
     var module: SchemaModuleID { SchemaModuleID("work") }
 }

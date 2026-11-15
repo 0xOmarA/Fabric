@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricCore
 package import FabricPresentation
+internal import FabricRichText
 internal import FabricSync
 internal import FabricTextLayout
 internal import FabricStrings
@@ -115,6 +116,9 @@ package final class ThreadCardController: NSViewController {
         }
         header.onMore = { [weak self] anchor in
             self?.onMore(anchor)
+        }
+        header.onShowRoot = { [weak self] in
+            self?.showRootInConversation()
         }
         container.setAccessibilityElement(true)
         container.setAccessibilityRole(.group)
@@ -370,6 +374,15 @@ package final class ThreadCardController: NSViewController {
     /// Relays a link activation of a card row to the window.
     fileprivate func open(_ target: RegionTarget, in key: TimelineKey) {
         fallback?.open(target, in: key)
+    }
+
+    /// The header's room name was clicked (C54): the window shows the thread's root in the conversation card, through
+    /// the same path as a link to that message, so the conversation scrolls to it.
+    package func showRootInConversation() {
+        guard let content, let key = timeline.model?.key else {
+            return
+        }
+        fallback?.open(.mention(.event(.id(content.room), content.root, via: []), action: nil), in: key)
     }
 
     /// Relays a composer host call the card does not answer itself.

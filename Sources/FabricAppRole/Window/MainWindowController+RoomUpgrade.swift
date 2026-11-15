@@ -11,7 +11,8 @@ internal import os
 /// plain sentence of what an upgrade does, and Upgrade Conversation… where the room's plan allows it now (the server
 /// offers a newer default version and the account may send the tombstone, `RoomUpgradePlan.command(to:creators:)`).
 /// The question says what happens and that it cannot be undone; once the server made the new room, the window follows
-/// it there.
+/// it there. The Settings tab keeps the card's handler (`RoomAdminActions`); the handler holds the session weakly, as the
+/// other admin cards' handlers do, so the tab never keeps the session.
 extension MainWindowController {
     /// The Upgrade card of `room`, or nil where the room's version or the server's versions are not known.
     func upgradeCard(of room: RoomId, plan reading: RoomUpgradePlanReading, actions: RoomAdminActions, session: AccountSession) -> NSView? {
@@ -28,8 +29,11 @@ extension MainWindowController {
         var handlers: [@MainActor () -> Void] = []
         if offered {
             rows.append(.action(symbol: .arrowUpCircle, title: L10n.roomUpgradeAction(), action: #selector(RoomAdminActions.fire(_:))))
-            handlers.append { [weak self] in
-                self?.confirmUpgrade(plan, to: target, in: room, session: session)
+            handlers.append { [weak self, weak session] in
+                guard let self, let session else {
+                    return
+                }
+                self.confirmUpgrade(plan, to: target, in: room, session: session)
             }
         }
         return adminCard(L10n.roomUpgradeTitle(), rows: rows, handlers: handlers, actions: actions)

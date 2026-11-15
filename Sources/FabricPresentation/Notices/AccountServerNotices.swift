@@ -10,10 +10,11 @@ internal import os
 ///
 /// Once started it subscribes to the account's feed (`ActiveServerNoticesReading.interest`) before its first read, so
 /// no commit between them is missed, and reads again after every commit that `touches` says concerns the notices: a
-/// pin, the room's `m.tag`, a membership, a decryption, a redaction, an edit or a fetch. After each read it fetches the
-/// notices rooms' pins the store lacks through the account's event loader, in the background; a fetch that stores an
-/// event or records an outcome commits, which brings the next read, and the loader's single flight, negative cache and
-/// retry instants decide whether a request goes out, so no fetch repeats while it fails.
+/// pin, the room's `m.tag`, a membership, a decryption, a redaction, an edit or a fetch. After each read it hands the
+/// notices rooms' pins the store lacks to `MissingEventFetches`, which fetches each in the background through the
+/// account's event loader and tries one that could not be answered again at the best-effort backoff; a fetch that stores
+/// an event or records an outcome commits, which brings the next read. No read waits on a fetch, so a slow or unanswered
+/// request never keeps a notice that sync has since brought from showing, and a failed fetch is never left for good.
 ///
 /// ```swift
 /// session.serverNotices.start()
@@ -25,7 +26,7 @@ package final class AccountServerNotices: Observable {
     /// The account's change feed.
     private let feed: ChangeFeed
     /// Fetches the missing pins.
-    private let events: any EventFetching
+    private let fetches: MissingEventFetches
     /// The read.
     private let reading: ActiveServerNoticesReading
     /// Observation bookkeeping.
@@ -39,12 +40,13 @@ package final class AccountServerNotices: Observable {
     /// The store version of the last read.
     private var storedRead = NoticesRead.notRead
 
-    /// The notices of the account whose store `readers` and `feed` serve, fetching through `events`.
-    package init(readers: ReaderPool, feed: ChangeFeed, events: any EventFetching) {
+    /// The notices of the account whose store `readers` and `feed` serve, fetching through `events` and waiting between
+    /// a failed fetch's tries on `clock`.
+    package init(readers: ReaderPool, feed: ChangeFeed, events: any EventFetching, clock: any Clock<Duration>) {
         tasks = ModelTasks(census: feed.census)
         self.readers = readers
         self.feed = feed
-        self.events = events
+        fetches = MissingEventFetches(events: events, clock: clock, census: feed.census)
         reading = ActiveServerNoticesReading(plaintext: DecryptedRelationPlaintext())
     }
 
@@ -82,11 +84,17 @@ package final class AccountServerNotices: Observable {
     package func stop() {
         started = .started
         tasks.cancelAll()
+        fetches.stop()
     }
 
     /// The number of tasks the watcher still owns (tests check it returns to zero).
     package var runningTasks: Int {
-        tasks.count
+        tasks.count + fetches.runningTasks
+    }
+
+    /// How many fetches of missing pins were asked of the loader, retries included (tests).
+    package var fetchesAsked: Int {
+        fetches.asked
     }
 
     /// Reads the notices, shows them, and fetches the pins the store lacks; a failed read keeps what is shown.
@@ -108,9 +116,7 @@ package final class AccountServerNotices: Observable {
         registrar.withMutation(of: self, keyPath: \.lastRead) {
             storedRead = .read(at: versioned.version)
         }
-        for missing in read.missing {
-            _ = await events.fetch(missing.event, in: missing.room)
-        }
+        fetches.want(Set(read.missing))
     }
 }
 

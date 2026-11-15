@@ -24,7 +24,8 @@ struct DetailsSwitchesTests {
     nonisolated static let account = try! AccountKey("0123456789abcdef0123456789abcdef")
 
     /// A read in a room whose Send Read Receipts is off is private even when the account sends public receipts; one whose
-    /// switch is on is public even when the account sends private ones; a room never turned follows the account.
+    /// switch is on is public even when the account sends private ones; a room never turned follows the account, and is
+    /// private when the account's choice could not be read.
     @Test func receiptTypeFollowsTheConversationsSwitchBeforeTheAccount() async {
         // Arrange
         let preferences = ConversationPreferences.memory()
@@ -37,12 +38,14 @@ struct DetailsSwitchesTests {
         let on = await InboxReceipts.receiptKind(in: Self.other, of: Self.account, conversations: preferences) { .readPrivate }
         let followsPublic = await InboxReceipts.receiptKind(in: untouched, of: Self.account, conversations: preferences) { .read }
         let followsPrivate = await InboxReceipts.receiptKind(in: untouched, of: Self.account, conversations: preferences) { .readPrivate }
+        let unknownChoice = await InboxReceipts.receiptKind(in: untouched, of: Self.account, conversations: preferences) { nil }
 
         // Assert
         #expect(off == .readPrivate)
         #expect(on == .read)
         #expect(followsPublic == .read)
         #expect(followsPrivate == .readPrivate)
+        #expect(unknownChoice == .readPrivate)
     }
 
     /// A forgotten conversation's switches go, and the account's other conversations and another account's switches of

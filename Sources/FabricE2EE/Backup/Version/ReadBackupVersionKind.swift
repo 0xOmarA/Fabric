@@ -97,6 +97,7 @@ package struct ReadBackupVersionKind: IntentKind {
             }
             let trust = try BackupTrustEvaluation.evaluate(known, algorithm: current.algorithm.wireValue, own: device, in: txn)
             let change = try BackupStateStore.recordRead(.known(known), trust: trust.code, in: &txn)
+            try BackupStateStore.recordKeys(BackupKeysMark(version: version, etag: current.etag, count: current.count), in: &txn)
             Log.backup.info(
                 "backup version read: \(cases: change), trust \(cases: trust.code), \(current.count, privacy: .public) keys on the server"
             )

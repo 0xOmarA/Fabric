@@ -169,7 +169,7 @@ final class HostMember: Sendable {
             await withTrackedTaskGroup(in: .untracked, of: Void.self) { outside in
                 outside.addTask("host.control") {
                     await self.controlLoop.run(lines: FileHandle.standardInput.bytes.lines) { line in
-                        await self.controller.handle(line: line)
+                        await self.controller.reply(to: line)
                     }
                     await self.quit()
                 }

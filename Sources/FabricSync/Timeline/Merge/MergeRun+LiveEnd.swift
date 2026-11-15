@@ -128,7 +128,9 @@ extension MergeRun {
     /// `backward_token = prev_batch` and `forward_token = since` when the room was continuous; without
     /// `prev_batch` nothing more is needed behind an existing gap, a continuous room gets a gap with only the
     /// forward token, and any other room gets a `roomStart` boundary when the batch starts with the room's
-    /// creation, else `visibilityLimit`.
+    /// creation, else `visibilityLimit`. A main that holds nothing yet and a batch that starts with the room's
+    /// creation get the `roomStart` boundary even with a `prev_batch` (tuwunel sends one): nothing is older than
+    /// a room's creation, and a gap there would only send a reader at the start to fetch an empty page.
     private mutating func recordLiveEndBreak(
         after previousLast: SlotItem?, splicedFirst: SlotItem?, batch: ServerOrderedBatch, edges: SyncTimelineEdges,
         main: SequenceID, _ txn: inout WriteTransaction
@@ -142,6 +144,8 @@ extension MergeRun {
             touch(islandGap)
         } else if case .boundary = splicedFirst?.content {
             return
+        } else if previousLast == nil, batch.events.first?.isRoomCreate == true {
+            try recordBoundary(.roomStart, after: nil, in: main, &txn)
         } else if let prevBatch = edges.prevBatch {
             try recordGap(
                 after: previousLast, in: main, role: .main, tokens: GapTokens(backward: prevBatch, forward: forward), cause: cause,

@@ -14,7 +14,7 @@ internal import FabricSync
 /// | `position` | `{"token", "lifecycle", "commitSeq"}`: the stored `next_batch` (or `null`), the store's lifecycle and commit counter |
 /// | `ownership` | `{"generation", "holderRole", "holderPid"}`: the row the last acquisition wrote |
 /// | `timeline` | `{"events": [{"event", "type", "body"}]}`: the room's main sequence in order, with EI's decrypted body (`null` when none is stored) |
-/// | `intents` | `{"intents": [{"kind", "state", "attempts"}]}`: every live intent |
+/// | `intents` | `{"intents": [{"kind", "state", "attempts", "step", "lastFailure", "transmission"}]}`: every live intent, with its transmission marker (`intent_transmission`) |
 /// | `outgoing` | `{"items": [{"transaction", "phase"}]}`: the room's send queue in lane order |
 /// | `imported` | `{"count"}`: the import tombstones |
 /// | `megolmSessions` | `{"sessions": [{"session", "firstIndex"}]}`: every inbound Megolm session EI stored |
@@ -227,7 +227,11 @@ enum HostProbes {
         return [
             "intents": .array(
                 rows.map { row in
-                    ["kind": .string(row.kind), "state": .number(JSONNumber(row.state)), "attempts": .number(JSONNumber(row.attempts))]
+                    [
+                        "kind": .string(row.kind), "state": .number(JSONNumber(row.state)), "attempts": .number(JSONNumber(row.attempts)),
+                        "step": .string(row.step), "lastFailure": row.lastFailure.map(JSONValue.string) ?? .null,
+                        "transmission": row.transmission.map { .number(JSONNumber($0)) } ?? .null,
+                    ]
                 })
         ]
     }

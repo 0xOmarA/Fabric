@@ -117,6 +117,8 @@ enum WaitPhase: Sendable, Hashable {
     case serverTime
     /// Waiting for the identity gate.
     case identityGate
+    /// Waiting for a room expected encrypted to show its encryption and invitations (DC's `SendGate`).
+    case roomState
 }
 
 /// Whether a send issued its claims.

@@ -147,9 +147,9 @@ struct HeaderTabsCompositionTests {
         #expect(listStays)
     }
 
-    /// The window's header offers only the tabs whose content the window shows: Messages and Threads, visible and in the
-    /// header's Accessibility tab group; Pins and Files, whose lists are not connected, are neither drawn nor exposed,
-    /// and pressing their buttons changes nothing.
+    /// The window's header offers the four tabs whose content the window shows: Messages, Threads, Pins and Files, each
+    /// visible and in the header's Accessibility tab group, in that order; no tab button is hidden, so none is pressed
+    /// without showing.
     @Test func headerOffersOnlyTheTabsTheWindowServes() async throws {
         // Arrange
         let open = try await ThreadCardCompositionTests.launch()
@@ -170,8 +170,8 @@ struct HeaderTabsCompositionTests {
         await open.close()
 
         // Assert
-        #expect(drawn == [L10n.headerTabMessages(), L10n.headerTabThreads()])
-        #expect(exposed == [L10n.headerTabMessages(), L10n.headerTabThreads()])
+        #expect(drawn == [L10n.headerTabMessages(), L10n.headerTabThreads(), L10n.headerTabPins(), L10n.headerTabFiles()])
+        #expect(exposed == [L10n.headerTabMessages(), L10n.headerTabThreads(), L10n.headerTabPins(), L10n.headerTabFiles()])
         #expect(afterHiddenPresses == .messages)
     }
 

@@ -7,6 +7,10 @@ package import FabricPresentation
 /// conversation's title is, then the thread's room in 13 pt `headerSecondary` on the title's baseline, its ink 11 pt
 /// after the title's: "# name" for a channel, Slack's padlock and the name for a private room, the name alone for a
 /// one-to-one conversation, truncated before the buttons. Trailing, ⋮ and close as plain glyphs, close centred 25 pt from the trailing edge and ⋮ 36 pt before it.
+///
+/// The room's name is a link (C54): underlined while hovered, the pointing hand over it, and a click shows the thread's
+/// root in the conversation card. ⋮, close and the room's name act on the first click from another app, as the
+/// conversation header's buttons do.
 package final class ThreadCardHeader: NSView {
     /// The header's height: the title row, and the point under it the conversation's header gives its hairline.
     package static let height = ConversationHeaderView.titleOnlyHeight
@@ -27,16 +31,18 @@ package final class ThreadCardHeader: NSView {
     package var onClose: () -> Void = {}
     /// Where ⋮ goes, with the button.
     package var onMore: (NSView) -> Void = { _ in }
+    /// Where a click on the room's name goes: the conversation card shows the thread's root.
+    package var onShowRoot: () -> Void = {}
     /// "Thread".
     package let title = NSTextField(labelWithString: L10n.threadCardTitle())
-    /// The thread's room: "# name" for a channel, the name after the padlock for a private room.
-    package let room = NSTextField(labelWithString: "")
+    /// The thread's room: "# name" for a channel, the name after the padlock for a private room; a link to the root.
+    package let room = ContentLinkButton(title: "", font: FabricFont.font(.headerSubtitle), ink: .fixed(.headerSecondary))
     /// A private room's padlock.
     package let padlock = NSImageView()
     /// ⋮.
-    private let more = KeyStopButton()
+    package let more = HeaderFirstClickButton()
     /// Close.
-    private let close = KeyStopButton()
+    package let close = HeaderFirstClickButton()
 
     /// An empty header.
     package init() {
@@ -44,9 +50,9 @@ package final class ThreadCardHeader: NSView {
         wantsLayer = true
         title.font = FabricFont.font(.headerTitle)
         title.setVoiceOverHeading()
-        room.font = FabricFont.font(.headerSubtitle)
-        room.lineBreakMode = .byTruncatingTail
-        room.maximumNumberOfLines = 1
+        room.cell?.lineBreakMode = .byTruncatingTail
+        room.target = self
+        room.action = #selector(roomPressed(_:))
         padlock.image = SlackGlyph.padlock.image(label: "")
         padlock.imageScaling = .scaleProportionallyUpOrDown
         padlock.hideFromVoiceOver()
@@ -86,13 +92,13 @@ package final class ThreadCardHeader: NSView {
         let named = !content.roomName.isEmpty
         switch content.kind {
         case .channel:
-            room.stringValue = named ? "# " + content.roomName : ""
+            room.title = named ? "# " + content.roomName : ""
             padlock.isHidden = true
         case .privateRoom:
-            room.stringValue = content.roomName
+            room.title = content.roomName
             padlock.isHidden = !named
         case .directMessage, .unknown:
-            room.stringValue = content.roomName
+            room.title = content.roomName
             padlock.isHidden = true
         }
         room.toolTip = content.roomName
@@ -120,13 +126,12 @@ package final class ThreadCardHeader: NSView {
             padlock.frame = CGRect(x: x, y: baseline - Self.padlockSize.height, width: Self.padlockSize.width, height: Self.padlockSize.height)
             x = padlock.frame.maxX + Self.padlockToName
         }
-        room.sizeToFit()
-        let roomInk = room.stringValue.isEmpty ? 0 : 2 + max(HeaderTabCell.ink(of: room.attributedStringValue).start, 0)
+        let roomSize = room.intrinsicContentSize
+        let roomInk = room.title.isEmpty ? 0 : max(HeaderTabCell.ink(of: room.attributedTitle).start, 0)
         let leading = x - roomInk
-        room.isHidden = end - leading < 24
-        room.frame = CGRect(
-            x: leading, y: (baseline - room.firstBaselineOffsetFromTop).rounded(), width: max(min(room.frame.width, end - leading), 0),
-            height: room.frame.height)
+        room.isHidden = room.title.isEmpty || end - leading < 24
+        room.frame = CGRect(x: leading, y: 0, width: max(min(roomSize.width, end - leading), 0), height: roomSize.height)
+        room.frame.origin.y = (baseline - room.firstBaselineOffsetFromTop).rounded()
     }
 
     /// Colours follow the appearance.
@@ -139,7 +144,6 @@ package final class ThreadCardHeader: NSView {
     private func refreshColours() {
         effectiveAppearance.performAsCurrentDrawingAppearance {
             title.textColor = FabricColor.color(.nameText)
-            room.textColor = FabricColor.color(.headerSecondary)
             padlock.contentTintColor = FabricColor.color(.headerSecondary)
             more.contentTintColor = FabricColor.color(.headerGlyph)
             close.contentTintColor = FabricColor.color(.headerGlyph)
@@ -154,6 +158,20 @@ package final class ThreadCardHeader: NSView {
     /// Close was pressed.
     @objc private func closePressed(_ sender: NSButton) {
         onClose()
+    }
+
+    /// The room's name was clicked: the conversation shows the root.
+    @objc private func roomPressed(_ sender: NSButton) {
+        onShowRoot()
+    }
+}
+
+/// A header button of the thread card (⋮, close): a key stop with the pointing hand that acts on the first click from
+/// another app, as the conversation header's buttons do (the lead's list, 2026-11-13).
+package final class HeaderFirstClickButton: KeyStopButton {
+    /// A header button acts on the first click even while Fabric's window is not the active one.
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        true
     }
 }
 

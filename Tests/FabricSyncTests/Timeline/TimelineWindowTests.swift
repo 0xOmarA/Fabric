@@ -44,14 +44,15 @@ struct TimelineWindowTests {
         let first = snapshots[0]
         let gapRows = first.items.filter { if case .gap = $0.content { true } else { false } }
         #expect(Self.events(first) == Array(0...50) + Array(141...150))
-        #expect(gapRows.count == 2)
-        #expect(Self.eventBefore(gapRows[1], in: first) == 50)
+        #expect(first.items.first?.content == .boundary(.roomStart))
+        try #require(gapRows.count == 1)
+        #expect(Self.eventBefore(gapRows[0], in: first) == 50)
         #expect(first.liveEdge == .continuous)
         #expect(zip(snapshots, snapshots.dropFirst()).allSatisfy { Self.keepsIdentities(from: $0.0, to: $0.1) })
         #expect(snapshots.allSatisfy(Self.showsNoHole))
-        #expect(snapshots.dropFirst().dropLast().allSatisfy { $0.items.contains { $0.id == gapRows[1].id } })
+        #expect(snapshots.dropFirst().dropLast().allSatisfy { $0.items.contains { $0.id == gapRows[0].id } })
         #expect(Self.events(snapshots[snapshots.count - 1]) == Array(0...150))
-        #expect(snapshots[snapshots.count - 1].items.filter { $0.id == gapRows[1].id }.isEmpty)
+        #expect(snapshots[snapshots.count - 1].items.filter { $0.id == gapRows[0].id }.isEmpty)
     }
 
     /// A window around a placed event holds the rows before and from it, in order; paging before its first

@@ -525,10 +525,12 @@ package final class DetailsRowView: NSView {
             setAccessibilityRole(.button)
             setAccessibilityLabel([disclosure.title, disclosure.value, disclosure.subtitle].compactMap { $0 }.joined(separator: ", "))
             subviews.forEach { $0.hideFromVoiceOver() }
-        case .action(let text, _, _, _):
+        case .action(let text, _, _, let action):
             setAccessibilityElement(true)
             setAccessibilityRole(.button)
             setAccessibilityLabel(text)
+            setAccessibilityHelp(action.help)
+            toolTip = action.help
             subviews.forEach { $0.hideFromVoiceOver() }
         case .conversation(let conversation):
             setAccessibilityElement(true)
@@ -946,12 +948,15 @@ package final class DetailsRowView: NSView {
 /// The notification level menu (3.13.4): two-line items with a leading symbol and a checkmark on the current level.
 @MainActor
 package enum DetailsNotificationMenuBuilder {
-    /// The menu for `menu` with `current` checked; a pull-down's first item is its title, `title`.
-    package static func menu(_ menu: DetailsNotificationMenu, current: DetailsNotificationLevel, title: String) -> NSMenu {
+    /// The menu for `menu` with `current` checked; a pull-down's first item is its title, `title`, and a menu popped up
+    /// from a button (the header's bell) has none (`nil`). Each level's item is tagged with its index in `menu.levels`.
+    package static func menu(_ menu: DetailsNotificationMenu, current: DetailsNotificationLevel, title: String?) -> NSMenu {
         let result = NSMenu()
-        let titleItem = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        titleItem.isHidden = false
-        result.addItem(titleItem)
+        if let title {
+            let titleItem = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+            titleItem.isHidden = false
+            result.addItem(titleItem)
+        }
         for (index, level) in menu.levels.enumerated() {
             let item = NSMenuItem(title: Self.title(of: level, in: menu), action: nil, keyEquivalent: "")
             item.subtitle = Self.subtitle(of: level, in: menu)

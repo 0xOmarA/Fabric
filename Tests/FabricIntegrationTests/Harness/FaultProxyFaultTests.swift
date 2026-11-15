@@ -270,6 +270,30 @@ import FabricTestHarness
         }
     }
 
+    /// Refusing also closes the connection a client keeps alive: the client's next request is refused before it is
+    /// written, so the server sees only the request made before the refusal.
+    @Test func refusingClosesTheConnectionAClientKeepsAlive() async throws {
+        try await ProxyFixture.with { fixture in
+            // Arrange
+            let before = try await fixture.viaProxy.send(ProxyFixture.versions)
+            try await fixture.proxy.refuse()
+
+            // Act
+            let failure = await #expect(throws: HarnessFailure.self) {
+                try await fixture.viaProxy.send(ProxyFixture.versions)
+            }
+            try await fixture.proxy.accept()
+
+            // Assert
+            guard case .transport = failure else {
+                Issue.record("expected a transport failure, got \(String(describing: failure))")
+                return
+            }
+            #expect(before.status == 200)
+            #expect(fixture.upstreamRequests(for: ProxyFixture.versionsPath).count == 1)
+        }
+    }
+
     /// A rule with `times: 1` affects one request; the log names the faults that applied to each request.
     @Test func requestLogRecordsStatusBytesAndAppliedFaults() async throws {
         try await ProxyFixture.with { fixture in

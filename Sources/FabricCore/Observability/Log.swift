@@ -207,6 +207,7 @@ package struct LogChannel: Sendable {
         #endif
         let rendered = message.rendered()
         #if DEBUG
+            LogRepeatGuard.count(category, text: rendered.publicText)
             if !taps.isEmpty {
                 let record = LogRecord(
                     level: level, category: category, text: rendered.fullText, publicText: rendered.publicText, origin: LogOrigin.current)

@@ -2,23 +2,22 @@ import AppKit
 import FabricUI
 import Testing
 
-/// The space column's region fades its clipped edges over the half gap between tiles, 8 pt (DESIGN.md 3.3.4): the
-/// bottom while tiles lie below the visible part, the top once tiles are scrolled past it, neither when every tile fits.
-/// The fades lie over the region's first and last 8 pt, across the 64 pt column, and take no clicks.
+/// The rail's space region fades its clipped edges over the half gap between tiles, 6 pt (DESIGN.md 3.3.4): the bottom
+/// while tiles lie below the visible part, the top once tiles are scrolled past it, neither when every tile fits. The
+/// fades lie over the region's first and last 6 pt, across the 72 pt rail, and take no clicks.
 @MainActor
 struct RailFadeTests {
-    /// A rail whose space column is 860 pt tall (the window's 900 minus the band), hosting a region whose document is
-    /// `documentHeight` tall.
+    /// A rail 860 pt tall (the window's 900 minus the band), hosting a region whose document is `documentHeight` tall.
     static func rail(documentHeight: CGFloat) -> (RailView, NSScrollView) {
         let rail = RailView()
-        rail.frame = CGRect(x: 64, y: 0, width: 72, height: 860)
-        rail.spaceColumn.frame = CGRect(x: 0, y: 0, width: 64, height: 860)
+        rail.frame = CGRect(x: 0, y: 0, width: 72, height: 860)
         let region = NSScrollView()
         region.hasVerticalScroller = false
-        region.documentView = FlippedClearView(frame: CGRect(x: 0, y: 0, width: 64, height: documentHeight))
+        region.documentView = FlippedClearView(frame: CGRect(x: 0, y: 0, width: 72, height: documentHeight))
         rail.hasSpaces = true
         rail.showSpaces(region)
-        rail.spaceColumn.layoutSubtreeIfNeeded()
+        rail.layoutSubtreeIfNeeded()
+        rail.spaceRegion.layoutSubtreeIfNeeded()
         return (rail, region)
     }
 
@@ -27,7 +26,7 @@ struct RailFadeTests {
     @Test func railFadesItsClippedSpaceEdges() {
         // Arrange
         let (rail, region) = Self.rail(documentHeight: 1_500)
-        let (fitting, _) = Self.rail(documentHeight: 200)
+        let (fitting, _) = Self.rail(documentHeight: 100)
 
         // Act
         let atRest = (top: rail.topFade.isHidden, bottom: rail.bottomFade.isHidden)
@@ -45,22 +44,20 @@ struct RailFadeTests {
         #expect(middle == (top: false, bottom: false))
         #expect(atEnd == (top: false, bottom: true))
         #expect(fitting.topFade.isHidden && fitting.bottomFade.isHidden)
-        #expect(rail.showsSpaceColumn)
-        #expect(bottomFrame == CGRect(x: 0, y: regionFrame.maxY - 8, width: 64, height: 8))
-        #expect(topFrame == CGRect(x: 0, y: regionFrame.minY, width: 64, height: 8))
-        #expect(rail.bottomFade.hitTest(NSPoint(x: 32, y: bottomFrame.midY)) == nil)
+        #expect(rail.showsSpaces)
+        #expect(bottomFrame == CGRect(x: 0, y: regionFrame.maxY - 6, width: 72, height: 6))
+        #expect(topFrame == CGRect(x: 0, y: regionFrame.minY, width: 72, height: 6))
+        #expect(rail.bottomFade.hitTest(NSPoint(x: 36, y: bottomFrame.midY)) == nil)
     }
 }
 
-/// The account's spaces are Slack's workspace switcher (DESIGN.md 3.3.4, C31; shell/020): their own 64 pt column on the
-/// field left of the rail, from the band down, with the rail and the list pane moved right by it; an account with no
-/// spaces has no column and the rail starts at the window's leading edge.
+/// One column (the owner's word of 2026-11-13, DESIGN.md 3.3.4, C31): the account's spaces are tiles in the rail under
+/// Mentions, after a 24 pt hairline, scrolling under the fixed tabs; no view lies left of the rail, with or without
+/// spaces, in either direction of writing.
 @MainActor
-struct SpaceColumnTests {
-    /// With spaces the field holds the column at x 0, the rail at x 64 and the split view at x 136; the conversation
-    /// starts after both; once the spaces go, the column leaves the field and the rail is back at x 0.
-    @Test func spacesTakeTheirOwnColumnLeftOfTheRail() {
-        // Arrange
+struct SingleRailColumnTests {
+    /// A shell in a 1440 x 900 window, its rail hosting a region whose document is `documentHeight` tall.
+    static func shell(documentHeight: CGFloat, rightToLeft: Bool = false) -> (ShellRootController, NSWindow, NSScrollView) {
         let shell = ShellRootController(list: NSViewController(), conversation: NSViewController(), right: NSViewController(), options: .shared)
         for controller in [shell.listPane.content, shell.conversationCard.content, shell.rightCard.content] {
             controller.view = NSView()
@@ -69,69 +66,94 @@ struct SpaceColumnTests {
         window.isReleasedWhenClosed = false
         window.contentViewController = shell
         window.setContentSize(NSSize(width: 1440, height: 900))
+        if rightToLeft {
+            shell.field.userInterfaceLayoutDirection = .rightToLeft
+        }
         let region = NSScrollView()
-        region.documentView = FlippedClearView(frame: CGRect(x: 0, y: 0, width: 64, height: 200))
+        region.hasVerticalScroller = false
+        region.documentView = FlippedClearView(frame: CGRect(x: 0, y: 0, width: 72, height: documentHeight))
+        return (shell, window, region)
+    }
+
+    /// With spaces the rail stays at the window's leading edge and the split view right after it, as without; the
+    /// space region is inside the rail, under Mentions' label and the hairline, and above the + circle; nothing in the
+    /// field lies left of the rail.
+    @Test func spacesFollowMentionsInTheRailAndNothingLiesLeftOfIt() {
+        // Arrange
+        let (shell, window, region) = Self.shell(documentHeight: 200)
+        shell.view.layoutSubtreeIfNeeded()
+        let without = (shell.rail.frame, shell.split.view.frame.minX)
 
         // Act
-        shell.view.layoutSubtreeIfNeeded()
-        let inField = { shell.field.subviews.contains { $0 === shell.rail.spaceColumn } }
-        let before = (shell.rail.frame.minX, !inField())
         shell.rail.showSpaces(region)
         shell.rail.hasSpaces = true
         shell.view.layoutSubtreeIfNeeded()
-        let column = shell.rail.spaceColumn.frame
-        let shown = (shell.rail.frame, shell.split.view.frame.minX, inField(), region.frame.width)
+        shell.rail.layoutSubtreeIfNeeded()
+        let rail = shell.rail
+        let mentions = rail.mentionsTile?.frame ?? .zero
+        let hairline = rail.spaceHairline.frame
+        let spaces = rail.spaceRegion.frame
+        let leftOfRail = shell.field.subviews.filter { !$0.isHidden && $0.frame.maxX <= rail.frame.minX && $0.frame.width > 0 && $0 !== rail }
+        let with = (rail.frame, shell.split.view.frame.minX)
         let leading = shell.conversationLeading
-        shell.rail.hasSpaces = false
-        shell.view.layoutSubtreeIfNeeded()
-        let after = (shell.rail.frame.minX, !inField(), shell.split.view.frame.minX)
         window.close()
 
         // Assert
-        #expect(before == (0, true))
-        #expect(column == CGRect(x: 0, y: 40, width: 64, height: 860))
-        #expect(shown.0 == CGRect(x: 64, y: 40, width: 72, height: 860))
-        #expect(shown.1 == 136 && shown.2 && shown.3 == 64)
-        #expect(abs(leading - (136 + shell.listPane.view.frame.width)) < 0.5)
-        #expect(after == (0, true, 72))
+        #expect(without.0 == CGRect(x: 0, y: 40, width: 72, height: 860) && without.1 == 72)
+        #expect(with.0 == without.0 && with.1 == 72)
+        #expect(rail.spaceRegion.isDescendant(of: rail) && !rail.spaceRegion.isHidden && !rail.spaceHairline.isHidden)
+        #expect(hairline.width == 24 && hairline.height == 1 && hairline.minY > mentions.maxY && abs(hairline.midX - 36) < 0.5)
+        #expect(spaces.minY >= hairline.maxY && spaces.maxY <= rail.createTile.frame.minY && spaces.width == 72)
+        #expect(leftOfRail.isEmpty, "\(leftOfRail.map { "\(type(of: $0)) \($0.frame)" })")
+        #expect(abs(leading - (72 + shell.listPane.view.frame.width)) < 0.5)
     }
 
-    /// In a right-to-left language the column and the rail mirror with the shell (3.3.3): at 1440 pt the column runs
-    /// along the window's right edge from x 1376, the rail inside it from x 1304, and the split view fills the rest from
-    /// x 0; the conversation's leading edge, measured from the right edge, counts both.
-    @Test func spaceColumnMirrorsRightToLeft() {
+    /// Scrolling the space region moves its tiles and never the tabs, their labels or the hairline above it.
+    @Test func scrollingTheSpacesNeverMovesTheTabs() {
         // Arrange
-        let shell = ShellRootController(list: NSViewController(), conversation: NSViewController(), right: NSViewController(), options: .shared)
-        for controller in [shell.listPane.content, shell.conversationCard.content, shell.rightCard.content] {
-            controller.view = NSView()
-        }
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1440, height: 900), styleMask: [.titled, .resizable], backing: .buffered, defer: true)
-        window.isReleasedWhenClosed = false
-        window.contentViewController = shell
-        window.setContentSize(NSSize(width: 1440, height: 900))
-        shell.field.userInterfaceLayoutDirection = .rightToLeft
-        let region = NSScrollView()
-        region.documentView = FlippedClearView(frame: CGRect(x: 0, y: 0, width: 64, height: 200))
+        let (shell, window, region) = Self.shell(documentHeight: 1_500)
+        shell.rail.showSpaces(region)
+        shell.rail.hasSpaces = true
+        shell.view.layoutSubtreeIfNeeded()
+        shell.rail.layoutSubtreeIfNeeded()
+        let rail = shell.rail
+        let before = (rail.tabTiles.map(\.frame), rail.spaceHairline.frame, rail.spaceRegion.frame)
+        let document = region.documentView?.convert(region.documentView?.bounds ?? .zero, to: rail).minY
+
+        // Act
+        region.contentView.scroll(to: NSPoint(x: 0, y: 300))
+        region.reflectScrolledClipView(region.contentView)
+        rail.layoutSubtreeIfNeeded()
+        let after = (rail.tabTiles.map(\.frame), rail.spaceHairline.frame, rail.spaceRegion.frame)
+        let scrolled = region.documentView?.convert(region.documentView?.bounds ?? .zero, to: rail).minY
+        window.close()
+
+        // Assert
+        #expect(after.0 == before.0)
+        #expect(after.1 == before.1)
+        #expect(after.2 == before.2)
+        #expect((document ?? 0) - (scrolled ?? 0) == 300)
+    }
+
+    /// In a right-to-left language the rail mirrors with the shell (3.3.3): at 1440 pt it runs along the window's right
+    /// edge from x 1368, with its spaces inside it, and the split view fills the rest from x 0.
+    @Test func singleRailMirrorsRightToLeft() {
+        // Arrange
+        let (shell, window, region) = Self.shell(documentHeight: 200, rightToLeft: true)
 
         // Act
         shell.rail.showSpaces(region)
         shell.rail.hasSpaces = true
         shell.view.needsLayout = true
         shell.view.layoutSubtreeIfNeeded()
-        let column = shell.rail.spaceColumn.frame
         let rail = shell.rail.frame
         let split = shell.split.view.frame
-        let leading = shell.conversationLeading
-        shell.rail.hasSpaces = false
-        shell.view.layoutSubtreeIfNeeded()
-        let after = (shell.rail.frame.minX, shell.split.view.frame)
+        let inside = shell.rail.spaceRegion.isDescendant(of: shell.rail)
         window.close()
 
         // Assert
-        #expect(column == CGRect(x: 1376, y: 40, width: 64, height: 860))
-        #expect(rail == CGRect(x: 1304, y: 40, width: 72, height: 860))
-        #expect(split.minX == 0 && split.width == 1304)
-        #expect(abs(leading - (136 + shell.listPane.view.frame.width)) < 0.5)
-        #expect(after.0 == 1368 && after.1.minX == 0 && after.1.width == 1368)
+        #expect(rail == CGRect(x: 1368, y: 40, width: 72, height: 860))
+        #expect(split.minX == 0 && split.width == 1368)
+        #expect(inside)
     }
 }

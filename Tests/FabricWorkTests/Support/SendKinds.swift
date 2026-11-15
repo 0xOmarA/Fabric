@@ -48,10 +48,14 @@ struct SendKind: IntentKind {
         }
     }
 
-    /// `PUT` exactly the frozen bytes.
+    /// `PUT` exactly the frozen bytes, through the task's `RequestStartGate` as FabricNet starts a request: a gate that
+    /// refuses stops it before the server sees it.
     func runRemote(_ step: SendStep, _ payload: SendPayload, trace: TraceID) async throws(RemoteFailure) -> String {
         guard case .bytes(let body) = payload.request else {
             throw .classified(.localFault)
+        }
+        if let gate = RequestStartGate.current, await !gate() {
+            throw .classified(.outcomeUnknown)
         }
         return try await server.send(txnId: payload.txnId.rawValue, body: body)
     }
