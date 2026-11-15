@@ -1446,8 +1446,12 @@ contradict owner decision 17's answer A. So:
 | Access | Read Only | `read` or `readAndSend`. |
 | Accounts | each account its own checkbox, all on; "Include accounts I add later" off | one grant per account. With the option on, the app writes and anchors the new account's grant (the client's scope and options) as a step of adding the account, a user action in the app, and the add-account sheet says so ("Claude Code will be able to use this account."); the agent never infers a grant, so an account added any other way gets none. |
 | Include encrypted conversations | on (settled by the product owner, owner decision 17) | Off: encrypted rooms are absent from every listing, event, resource and read, and refusals read exactly like an unknown room (`conversation_not_found`). One structural filter enforces it (4.10), and each write tool's outcome is defined there. |
-| Ask before messaging someone new | off (Read and Send only; shown in the approval sheet and in Settings, settled by the product owner, owner decision 17) | On: `message_person` that would create a conversation waits for the user's answer in Fabric's step sheet, which shows the first message (4.7). Off by default because the owner named messaging new people a basic operation; the `newConversation` quota (12.1), send notices and the activity log apply either way. The trade-off is stated in 4.1 and R7. |
-| Ask before joining conversations | off (Read and Send only; shown in the approval sheet and in Settings, settled by the product owner, owner decision 17) | On: `join_conversation` of a conversation the user has not joined, and `respond_to_invite` with `accept`, wait for the user's answer in Fabric's step sheet (the `joining` step, 4.7), which names the conversation; nothing reaches the server before Allow. A conversation already joined is `alreadyDone` with no step, and declining an invitation never asks. The `membership` rate class (12.1), the activity log and `membership_changed` apply either way. The trade-off is stated in 4.1 and R7. |
+| Ask before messaging someone new | on (Read and Send only; shown in the approval sheet and in each app's section of Settings; the lead's decision of 2026-11-15, replacing owner decision 17's "off") | On: `message_person` to a person the user has no joined chat with (creating the chat, or answering their invitation with the message) waits for the user's answer in Fabric's ask card, which shows the first message (4.7). Off: it asks only under "Ask before creating conversations" or "Ask before answering invitations". The `newConversation` quota (12.1), send notices and the activity log apply either way. |
+| Ask before creating conversations | on (Read and Send only; as above) | On: any tool that would create a room or a direct chat waits for the user's answer (today `message_person`, the `first_contact` step). |
+| Ask before joining conversations | on (Read and Send only; as above) | On: `join_conversation` of a conversation the user has not joined, and `respond_to_invite` with `accept`, wait for the user's answer (the `joining` step, 4.7), which names the conversation; nothing reaches the server before Allow. A conversation already joined is `alreadyDone` with no step. |
+| Ask before answering invitations | on (Read and Send only; as above) | On: `respond_to_invite` (accept: the `joining` step; decline: the `decline_invitation` step), `join_conversation` of a room the user is invited to, and `message_person` accepting the person's invitation wait for the user's answer. |
+| Ask before renaming conversations | on (Read and Send only; as above) | On: `rename_conversation` waits for the user's answer in the `rename_conversation` step, which shows the new name. |
+| Ask before changing your display name | on (Read and Send only; as above) | On: `set_display_name` waits for the user's answer in the `display_name` step, which shows the new name. |
 | Ask before sending files from this Mac | on (shown for Read and Send while the catalog offers a tool with a `FileInput`) | On: every file a tool reads from a path waits for the user's Allow in Fabric's step sheet, which names the file, its folder, its size and where it goes, before a byte is read (7.7). Off: files outside the refused locations are read without asking. Refused locations (hidden folders, `~/Library`, Fabric's data root, anything outside the home folder and `/Volumes`) are refused either way. Base64 content never asks: the client read it under its own file policy. |
 | Notify me when it sends | on (Read and Send only) | Fabric posts "Claude Code sent a message in Design", coalesced to one per client and conversation per 10 minutes, following the notification privacy level (PN 1.7.10) and Focus; no actions; a click opens the conversation. |
 | Push events into Claude Code sessions | off (shown only for a Claude Code identity) | Enables the channel route on a `--claude-channel` connection (8.7). |
@@ -1639,9 +1643,12 @@ An alert-style sheet with an accessory view (DESIGN.md 3.24 owns the layout):
   user reads.
 - Accounts: one checkbox per account, all on; "Include encrypted conversations" checkbox, on.
 - Confirmations, shown while the Access pop-up is Read and Send (decision 15: they mean nothing under Read Only): the
-  checkboxes "Ask before messaging someone new" and "Ask before joining conversations", both off (4.2, owner decision
-  17), so a user who wants either can turn it on while approving rather than finding it later in Settings. They write
-  the grant's options with the scope when the user allows.
+  six ask checkboxes of 4.2's table, each on, so asking first is the default and a user who wants a program to act
+  without asking turns that kind off, here or later in the app's section of Settings. They write the grant's options
+  with the scope when the user allows; a Read Only grant keeps every ask on, so a later widening starts from asking.
+  The options are sealed in the grant's body in their second form (`asks`, `agent_access` module version 3); a body of
+  the first form (`new_people` and `joining` beside the other options, written before the six asks) opens with every
+  ask on, and an older build cannot open the second form and ignores that grant.
 - Footnote, always shown: "Messages this app reads, including encrypted ones, are sent to the app and the AI service
   it uses, and may be stored there. Anything people write in your conversations can try to steer it."
 - Buttons, HIG order: Don't Allow (the default button, also Escape) and Allow. Return never grants.
@@ -1711,8 +1718,22 @@ that need the user after submission (user-interactive auth among them), and clie
 **Fabric-side steps** are security decisions the user answers in Fabric's own step sheet, never through the client
 and never from a notification action:
 
-- Used for first contact and for joining a conversation the user has not joined when the grant asks for them (the
-  `first_contact` and `joining` steps of 15.8, 15.10 and 15.11), for every file read from this Mac while the grant asks
+- Where the user answers: the ask card at the top of Settings › Agents ("Waiting for your approval"), which a step's
+  notice opens. Each open step shows the app's measured name in its sentence, its labelled rows, the prepared
+  command's preview (the message, the new name) and when it lapses, with Don't Allow and Allow; the answer is
+  recorded with the account's MAC (`AccessGrantWriter.record`) and the agent acts on it. The step's body is sealed
+  under a key only the agent derives, so the agent stores with each step a display copy (`StepDisplay`, table
+  `access_step_display`, `agent` module version 6) sealed under the account's sealing key for the step's id, which
+  the app opens as it opens the activity log's details; a step with no display (an older agent's) is listed with a line
+  saying Fabric cannot show it, and can still be refused.
+- What the client is told while it waits: the operation report's `approval` object, `state` `waiting_for_approval`
+  with `expires_at` (the step's lapse, 24 hours on the homeserver's clock) and Fabric's sentence; after the answer,
+  `refused_by_user`, `approval_timed_out` (nothing was done) or `withdrawn`, with the report `cancelled`.
+
+- Used for every action of a kind the grant asks about (4.2's six ask options, all on by default): first contact and
+  creating a chat (`first_contact`, 15.8), joining and accepting an invitation (`joining`, 15.10, 15.11), declining an
+  invitation (`decline_invitation`, 15.11), renaming a conversation (`rename_conversation`, 15.14) and changing the
+  display name (`display_name`); for every file read from this Mac while the grant asks
   for it (the framework's own `file_from_this_mac` step, below and 7.7), and later for every operation of a class the
   admission table marks `admittedWithFabricStep` (4.2: `security`, `account` and `moderation`) and for anything
   irreversible a tool's body decides needs one (self-demotion, 19.3).
@@ -2215,8 +2236,17 @@ package protocol AccessTool: Sendable {
     /// Short human title (`title` and `annotations.title`).
     static var title: StaticString { get }
     /// What the model reads: purpose, when to use it, what it returns, what to call next, how long a handle lives.
-    /// At most 1,200 characters (lint AA-L3).
+    /// At most 1,200 characters (lint AA-L3). The published description adds, after it, one sentence per effect in
+    /// `othersSee` (or "Other people see nothing of this.") and, when `asksAbout` is not empty, the sentence saying the
+    /// operation waits for the user's approval and what a refusal and a lapse answer (`OthersSee`).
     static var description: ToolDescription { get }
+    /// What other people can see of what its commands do (`VisibleEffect`: a message, a new conversation, an
+    /// invitation, a join, an invitation accepted or declined, a new name, a new display name). The pipeline refuses, as
+    /// `internal_fault` with nothing stored or submitted, a prepared command whose effects (`OthersSee.effects(of:)`, one
+    /// entry per production kind) the tool does not declare, so the description cannot say less than the code does.
+    static var othersSee: Set<VisibleEffect> { get }
+    /// The kinds of action the user is asked about first (4.2's ask options).
+    static var asksAbout: Set<AskKind> { get }
     /// Base scope and the arguments that raise it (5.5).
     static var scope: ScopeRule<Input> { get }
     /// What kind of thing it does, as the user is told it (4.2); defaults to `.read` for queries.
@@ -4226,6 +4256,14 @@ The owner's rule: every action an agent takes is recorded in a log the user can 
   Every media read of an approved client (9) is listed, not counted, as `read_media`: fetching a file is an action
   the user may want to see one by one. Settings shows it as "Read “photo.png” (300 KB)", the name read from the
   message at display time and the size from the sealed detail; a message that is gone shows "Read an attachment".
+- **Never Done before done.** A call answered with an operation not finished (queued while the server cannot be
+  reached, running, waiting) is listed "In progress"; one waiting for the user's approval "Waiting for your approval".
+  The agent's `ActivitySettler` follows those rows (read once at start, then handed over by the recorder) at every
+  commit of their account and every change of agent access, and sets each to how its operation ended: Done, failed,
+  cancelled, or "Not done: you refused it", "Not done: not answered in time", "Not done: withdrawn before you
+  answered". When the user answered an ask, the answer is its own entry, "Allowed by you" or "Refused by you", at the
+  time the agent learned of it, naming the same app, action and conversation; each change is one compare-and-set
+  write, so an answer is entered once.
 - **How a row reads.** Settings shows a failure or a refusal in words, "Failed: no such conversation", one phrase per
   error code, never the code; a code with no phrase (a later tool's own) reads "Failed" or "Refused".
 - **Where.** `access_activity` in `agent.sqlite`, whose only writer is the agent (BB 3.1), where the server always
@@ -4238,7 +4276,7 @@ The owner's rule: every action an agent takes is recorded in a log the user can 
 | `client_key` | the measured client (4.1) |
 | `account_key` | the account, or none for an approval event of several accounts |
 | `tool` | the catalog's tool name, never echoed from a request |
-| `outcome` | `succeeded`, `pending`, `failed(code)`, `refused(code)`, or the approval event |
+| `outcome` | `succeeded`, `pending`, `in_progress`, `asked`, `cancelled`, `not_done(refused, timed_out, withdrawn)`, `answer(allowed, refused)`, `failed(code)`, `refused(code)`, or the approval event |
 | `operation` | the `CommandID` for command tools |
 | `count` | 1, or the aggregated read count |
 | `detail` | sealed with the account's sealing key (associated data `agent|access_activity|detail|<seq>`): the target references (conversation, person, event, operation), and for a media read the number of bytes it returned |
@@ -4692,9 +4730,15 @@ from the person, 15.8); `join_conversation` and `respond_to_invite` are `members
 
 ### 15.8 `message_person`
 
-- Description: "Send a message to one person, reusing your direct chat with them or starting one if there is none. Use
-  this for people you have never messaged. markdown is optional: without it the chat is only opened. Returns the
-  conversation and an operation."
+- Description: "Send a message to one person. If the user has a direct chat with them, the message goes there. If not,
+  Fabric creates a direct chat with the message as its first message, which invites the person; if the person invited
+  the user to a direct chat, Fabric accepts that invitation and sends the message there. Without markdown nothing is
+  created, accepted or sent and nobody is invited: you get the existing chat, or an error saying a text is needed.
+  Returns the conversation and an operation.", then the framework's sentences of what other people see and of asking
+  (5.3's `OthersSee`).
+- Without `markdown`: a joined chat is `alreadyDone`, naming it; otherwise `invalid_argument` (`/markdown` missing).
+  Nothing is created, joined or accepted and nobody is invited: the chat and its invitation exist only with the first
+  message, as the user's own New Message makes them.
 - Input: `person` (user ID); `markdown` (`MessageText`, optional).
 - Output: `OperationReport` with outcome `{conversation?, chat: existing|created|accepted_invite, event_id?}`.
 - Engine: `DirectChats.openOrReuse(user:)` (6.5) in DC 9.5's order: a joined direct chat with exactly that person;
@@ -4702,8 +4746,9 @@ from the person, 15.8); `join_conversation` and `respond_to_invite` are `members
   otherwise the person's profile is looked up (`M_NOT_FOUND` is `person_not_found` before anything is created; an
   unreachable server does not block) and `OpenDMCommand` version 2 creates the chat with the first message as a
   dependent send, so it survives the agent stopping before the room exists. Completion follows
-  `RoomCreations.room(of:)` and then the message's outgoing row. Creating charges `newConversation` (12.1). With the
-  grant's "Ask before messaging someone new" on, creating is `afterFabricStep` with the `first_contact` template
+  `RoomCreations.room(of:)` and then the message's outgoing row. Creating charges `newConversation` (12.1). Unless
+  the grant turned off both "Ask before messaging someone new" and "Ask before creating conversations", creating is
+  `afterFabricStep` with the `first_contact` template
   ("{client} wants to start a conversation with this person.", the person's ID and name in a labelled row) and
   `preparedCommand: .shown`, so the sheet shows the first message before the user allows it (4.7).
 - Encrypted conversations excluded: the chat to reuse or create is resolved through the grant's resolver; when it is
@@ -4747,8 +4792,9 @@ from the person, 15.8); `join_conversation` and `respond_to_invite` are `members
   `MembershipCommand(room:action: .join(via:))` on the room's serial lane; completion when `RoomFacts.ownMembership` is
   `joined`.
 - Gate: `.account(.action(.joinRoom))`.
-- Joining step: with the grant's "Ask before joining conversations" on (4.2), a join of a conversation the user has not
-  joined is `afterFabricStep` with the `joining` step: template "{client} wants to join a conversation for you.", the
+- Joining step: unless the grant turned off "Ask before joining conversations" (and, for a room the user is invited
+  to, also "Ask before answering invitations") (4.2), a join of a conversation the user has not joined is
+  `afterFabricStep` with the `joining` step: template "{client} wants to join a conversation for you.", the
   labelled row Conversation (the room ID or the alias as given, with the name the app resolves at display time) and,
   for a pending invitation, Invited by; `preparedCommand: .shown`, confirm title Allow. Nothing reaches the server before
   Allow, and Don't Allow ends the operation `cancelled` (4.7). An already joined conversation answers `alreadyDone`
@@ -4773,8 +4819,10 @@ from the person, 15.8); `join_conversation` and `respond_to_invite` are `members
   invitation locally with `sync.dismissInvite` (DC 9.2).
 - Gate: `.choice(ChoiceGate(\.response, [.accept: .account(.action(.acceptInvite)), .decline:
   .account(.action(.declineInvite))]))` and `.room(.membership([.invited]), at: \.conversation)`.
-- Joining step: with the grant's "Ask before joining conversations" on (4.2), `accept` is `afterFabricStep` with the
-  `joining` step of 15.10 (rows Conversation and Invited by); `decline` never asks.
+- Steps: unless the grant turned off both "Ask before answering invitations" and "Ask before joining conversations"
+  (4.2), `accept` is `afterFabricStep` with the `joining` step of 15.10 (rows Conversation and Invited by); unless it
+  turned off "Ask before answering invitations", `decline` is `afterFabricStep` with the `decline_invitation` step
+  ("{client} wants to decline an invitation for you.", the same rows).
 - Edges: no pending invitation is `no_pending_invite`; an invitation withdrawn meanwhile ends `failed` and is
   dismissed; accepting a direct invitation marks the chat direct, as the interface does.
 - Tests: `acceptJoinsAndNioSeesTheJoin`, `declineThenDismissOn404`, `respondingToAMissingInvitationSaysSo`,

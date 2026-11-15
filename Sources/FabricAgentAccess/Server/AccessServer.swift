@@ -204,7 +204,7 @@ package actor AccessServer: MCPHandler {
             reapproval: CallReapproval { [self] in await self.refusalAfterAccessChange(declaredName: call.peer.declaredClient?.name, peer: peer) })
         let outcome = await tool.invoke(invocation)
         // Step 16: one activity row, or one more in the hour's count, in one write.
-        let recorded = ActivityOutcomes.of(outcome)
+        let recorded = ActivityOutcomes.of(outcome, startedOperation: audit.snapshot.operation != nil)
         let counting: ActivityCounting
         switch (tool.descriptor.effect, recorded) {
         case (.command, _), (_, .failed), (_, .pending), (_, .refused): counting = .listed

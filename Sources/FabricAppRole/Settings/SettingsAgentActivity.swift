@@ -243,6 +243,13 @@ nonisolated package enum AgentActivityWords {
         switch outcome {
         case .succeeded: words = L10n.agentsResultDone()
         case .pending: words = L10n.agentsResultWaiting()
+        case .inProgress: words = L10n.agentsResultInProgress()
+        case .asked: words = L10n.agentsResultAsked()
+        case .cancelled: words = L10n.agentsResultCancelled()
+        case .notDone(.refused): words = L10n.agentsResultNotDoneRefused()
+        case .notDone(.timedOut): words = L10n.agentsResultNotDoneTimedOut()
+        case .notDone(.withdrawn): words = L10n.agentsResultNotDoneWithdrawn()
+        case .answer(let allowed): words = allowed ? L10n.agentsResultAllowedByYou() : L10n.agentsResultRefusedByYou()
         case .failed(let code): words = failure(code)
         case .refused(let code): words = refusal(code)
         case .counted: return times > 1 ? L10n.agentsResultTimes(count: times) : L10n.agentsResultDone()
