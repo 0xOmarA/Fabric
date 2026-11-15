@@ -23,15 +23,32 @@ struct RateLimitIntegrationTests {
     /// was answered or parked on its pause, and each pause is found by its root's label at its exact deadline. The
     /// creation the pause held is answered by the proxy: tuwunel's bucket refills on its own real clock, which the test
     /// does not move, so whether tuwunel would grant it after five test seconds is not the subject.
+    ///
+    /// The bucket holds one creation and gains one a real second, so two creations sent one after the other met it
+    /// full again whenever more than a second passed between them, as on a loaded Mac in a whole run (2026-11-15: the
+    /// second granted, no pause, three creations sent). So the two creations are sent together and the proxy holds
+    /// both before forwarding (its virtual clock); one advance forwards them in the same instant, and tuwunel grants
+    /// one and refuses the other, whichever reaches it first.
     @Test
     func rateLimitPausesOperationAndHonoursRetryAfter() async throws {
-        try await NetFixture.with(configuration: ServerConfiguration(media: .createRateLimited)) { fixture in
+        try await NetFixture.with(configuration: ServerConfiguration(media: .createRateLimited), proxyClock: .virtual) { fixture in
             // Arrange
-            let created = await netOutcome { () throws(NetworkFailure) in
-                try await fixture.coordinator.send(CreateContent(), scope: fixture.scope, options: fixture.options())
+            try await fixture.proxy.addRule(ProxyMatch(method: .post, path: "^/_matrix/media/v1/create$"), .delay(.seconds(1), at: .request), times: 2)
+            let creations = (0..<2).map { number in
+                fixture.clocks.activity.root("test.create\(number)") {
+                    await netOutcome { () throws(NetworkFailure) in
+                        try await fixture.coordinator.send(CreateContent(), scope: fixture.scope, options: fixture.options())
+                    }
+                }
             }
-            let limited = await netOutcome { () throws(NetworkFailure) in
-                try await fixture.coordinator.send(CreateContent(), scope: fixture.scope, options: fixture.options())
+            try await fixture.proxy.awaitParked(.exactly(2))
+            try await fixture.proxy.advanceClock(by: .seconds(1))
+            let outcomes = [await creations[0].value, await creations[1].value]
+            let granted = outcomes.filter { $0.networkFailure == nil }
+            let refused = outcomes.compactMap(\.networkFailure)
+            guard let created = granted.first else {
+                Issue.record("tuwunel granted neither of two creations sent together: \(refused)")
+                return
             }
             let staged = try Self.stagedFile(bytes: 2_048)
             let mediaUri = try created.get().value.contentUri
@@ -79,8 +96,8 @@ struct RateLimitIntegrationTests {
             let sentWhileIdle = try await fixture.proxy.log(since: idleMark)
 
             // Assert
-            #expect(created.networkFailure == nil)
-            #expect(limited.networkFailure == .rateLimited(retryAfter: nil))
+            #expect(granted.count == 1)
+            #expect(refused == [.rateLimited(retryAfter: nil)])
             #expect(profileLimited.networkFailure == .rateLimited(retryAfter: .seconds(20)))
             #expect(upload.networkFailure == nil)
             #expect(capabilities.networkFailure == nil)

@@ -3593,9 +3593,13 @@ never holds back the next and an answered line leaves nothing behind in the
 host: a plain task group keeps every ended child until it is awaited, about
 2.9 KB of live heap a line, which PN-S28c's former soak read as time-driven
 growth (BB CR-W13-14). The control loop counts each line in the host's census
-until its handler returns, so the gate is an exact count: held lines count once
-each and answered lines leave the census at its baseline
-(`ControlLoopCensusTests`, FabricHostTests; BB CR-W13-70). The census alone
+from its read until its answer is about to be written, so the gate is an exact
+count: held lines count once each and answered lines leave the census at its
+baseline (`ControlLoopCensusTests`, FabricHostTests; BB CR-W13-70). The count
+closes before the answer is written, never after, so a census read as the next
+line once an answer arrived never counts the line answered: closing it after
+the write let a loaded Mac's census see that line, one higher or lower than a
+baseline (`AgentAccessConnectionCountTests`, 2026-11-15). The census alone
 cannot see a kept child, whose handler has returned, so each line runs as a
 tracked child of the caller's activity and `ControlLoopTests` (FabricHostTests)
 reads the activity too: after 4,000 answered lines every handler ran as a
