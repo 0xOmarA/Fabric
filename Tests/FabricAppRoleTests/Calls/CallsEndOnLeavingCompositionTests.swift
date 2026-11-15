@@ -74,4 +74,33 @@ struct CallsEndOnLeavingCompositionTests {
         #expect(took >= AccountCalls.quitHangUpBound, "\(took)")
         #expect(took <= AccountCalls.quitHangUpBound + .seconds(1), "\(took)")
     }
+
+    /// Sign Out… during a call hangs the call up and sees the hang-up sent before the sign-out begins: the server receives
+    /// the `m.call.hangup` before the account's `POST /logout`, while the account still sends.
+    @Test func signOutHangsUpTheCallBeforeTheAccountStops() async throws {
+        // Arrange
+        let open = try await Self.callingAlice(answering: [Self.callSends + "invite/", Self.hangUps])
+        open.scene.transport.answer(.post, "/_matrix/client/v3/logout", status: 200, body: "{}")
+        let leave = try #require(open.window.processParts?.leaveAccount)
+        let account = open.account.key
+
+        // Act
+        let left = await open.scene.settled { await leave(account, .signOut) }
+        await open.scene.settle { open.composition.signIn != nil }
+        let paths = open.scene.transport.paths
+        await open.close()
+        let hangUp = paths.firstIndex { $0.hasPrefix(Self.hangUps) }
+        let logout = paths.firstIndex { $0 == "/_matrix/client/v3/logout" }
+
+        let hangUpFirst: Bool =
+            switch (hangUp, logout) {
+            case (let hangUp?, let logout?): hangUp < logout
+            case (.some, .none): true
+            case (.none, _): false
+            }
+
+        // Assert
+        #expect(left)
+        #expect(hangUpFirst, "\(paths)")
+    }
 }

@@ -548,7 +548,14 @@ package final class AppComposition {
                     self.presentSignIn(process, in: window)
                 }
             },
-            leaveAccount: { account, departure in await SettingsDeparture.leave(account, as: departure, runtime: process.runtime) },
+            leaveAccount: { [weak self] account, departure in
+                // The account's calls are ended and their hang-ups sent, or given up at the bound, before the departure
+                // starts: once it has started nothing sends for the account again.
+                if let calls = self?.sessions[account]?.calls {
+                    _ = await AccountCalls.hangUp([calls], waitingAtMost: AccountCalls.departureHangUpBound)
+                }
+                return await SettingsDeparture.leave(account, as: departure, runtime: process.runtime)
+            },
             guestRemoval: { account in await process.runtime.guestRemoval().confirmation(of: account) },
             departures: departures, guestUpgrades: upgrades,
             upgradeGuest: { account, password, stages in
