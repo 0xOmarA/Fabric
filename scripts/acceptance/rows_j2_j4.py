@@ -205,6 +205,18 @@ async def handle(cmd, a):
         await client.sync(timeout=0, full_state=True)
         sync_task = asyncio.ensure_future(client.sync_forever(timeout=2000, loop_sleep_time=100))
         return {"device_id": client.device_id}
+    if cmd == "cross_sign":
+        # The user publishes a cross-signing identity that signs this device (EI's trust driver, Tests/Peers/EI), so a
+        # client that shares room keys only with devices their owner signed sends this one its keys.
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("ext_ei_trust", a["module"])
+        trust = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(trust)
+        shim = type("Shim", (), {})()
+        shim.client = client
+        identity = await trust.ext_ei_xsign_bootstrap(shim, {"password": a["password"]})
+        await trust.ext_ei_xsign_sign_device(shim, {"device_id": client.device_id})
+        return identity
     if cmd == "create_room":
         state = [{"type": "m.room.encryption", "state_key": "",
                   "content": {"algorithm": "m.megolm.v1.aes-sha2"}}] if a["encrypted"] else []
@@ -327,6 +339,10 @@ class NioPeer:
 
     def keys(self) -> Dict[str, Any]:
         return self.call("keys")
+
+    def cross_sign(self, password: str) -> Dict[str, Any]:
+        """Publishes a cross-signing identity of the peer's user that signs this device (EI's trust driver)."""
+        return self.call("cross_sign", password=password, module=str(kit.REPO / "Tests" / "Peers" / "EI" / "ext_ei_trust.py"))
 
     def close(self) -> None:
         if self.process.poll() is None:
@@ -524,6 +540,13 @@ def key_material(keys: Dict[str, Any]) -> List[Tuple[str, bytes, str]]:
     return found
 
 
+def app_session_prefix(keys: Dict[str, Any], t: Row) -> str:
+    """The label prefix of the app's own session among `key_material(keys)`: the first 8 characters of its ID, kept by
+    the row when the app's encrypted message reached the server (empty when it never did, which matches nothing)."""
+    session = getattr(t, "app_session", "")
+    return f"room key {session[:8]}…" if session else "\0"
+
+
 def private_bundle(t: Row) -> None:
     """Gives the row's own bundle copy OSLogPreferences that keep debug entries and show private values of the
     subsystem, as a developer's Mac with private data enabled shows them, and signs the copy again. It changes nothing
@@ -609,6 +632,9 @@ def j2(t: Row) -> None:
         device = steps.sign_in(t, app, Address(proxy.url), alice)
         t.wait("the app's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
         peer = NioPeer(t, bob)
+        identity = peer.cross_sign(bob.password)
+        t.note(f"bob published a cross-signing identity (master {identity['master'][:8]}…) that signs his nio device, so "
+               f"the app shares its own room key with it and the scan below can look for a key the app made")
         plain_name, secret_name = f"Plain room {nonce} one", f"Secret room {nonce} two"
         plain = peer.create_room(plain_name, [alice.user_id], encrypted=False)
         alice.join(plain)
@@ -630,8 +656,12 @@ def j2(t: Row) -> None:
             event = send_from_app(t, app, sealed, alice, texts["encrypted from the app"])
             raw = [e for e in bob.messages(sealed) if e.get("event_id") == event]
             t.check(bool(raw) and raw[0]["type"] == "m.room.encrypted" and texts["encrypted from the app"] not in json.dumps(raw),
-                    f"the app's message in “{secret_name}” is m.room.encrypted on the server, its text nowhere in the event "
-                    f"(the room key goes only to signed devices, so the peer's unsigned nio device is not sent it)")
+                    f"the app's message in “{secret_name}” is m.room.encrypted on the server, its text nowhere in the event")
+            app_session = raw[0].get("content", {}).get("session_id", "")
+            t.app_session = app_session
+            t.wait("the app's room key at bob's cross-signed nio device",
+                   lambda: any(e["session_id"] == app_session for e in peer.keys()["inbound"]), 60)
+            t.note(f"bob's nio device holds the app's own room key (session {app_session[:8]}…), which the scan looks for")
         except Fail as failure:
             # Keep going: the log scan below is the row's point, and a send that never left is still in the app's logs.
             problems.append(f"the app's encrypted message never reached the server: {failure}")
@@ -686,7 +716,10 @@ def j2(t: Row) -> None:
            f"{len(issued['refresh token'])} refresh token(s) the server issued, {len(key_material(keys))} Megolm room "
            f"key(s), 6 message bodies, the display name, two room names and a file name; {len(scan.needles)} forms in all "
            f"(as is, URL- and form-encoded, JSON-escaped, hex, base64 and base64url at every alignment)")
-    t.note("not looked for: a recovery key (the row sets none up)")
+    own = [label for label, _, _ in key_material(keys) if app_session_prefix(keys, t) in label]
+    t.check(bool(own), "the scan looks for the room key the app itself made (its session, as bob's nio device received it)")
+    t.note("not looked for here: a recovery key and the app's identity keys, which no outside side holds; the in-process "
+           "RunSecretsLogCapabilityTests searches every log line for those")
 
     leaks: List[str] = []
     lines = exported.read_text(errors="replace").splitlines()
