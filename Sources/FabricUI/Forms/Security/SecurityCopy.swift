@@ -150,6 +150,8 @@ nonisolated package enum SecurityCopy {
         case .peerUnknown: "Fabric does not know that device yet. Try again in a moment."
         case .keyFileRejected: "That file is not a key export, or the passphrase is wrong."
         case .noIdentity: "Your account has no identity yet."
+        case .identityStillPublishing:
+            "This Mac is still setting up its encryption keys, which recovery protects. Nothing was changed; try again in a minute. If this keeps happening, check the connection to your server."
         case .needsFullAccount(let action): GuestCopy.needsFullAccount(action)
         }
     }

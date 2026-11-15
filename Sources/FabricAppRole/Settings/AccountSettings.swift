@@ -408,7 +408,8 @@ package final class AccountSettings {
             return securityActionsModel
         }
         let gateway = SecurityGateway(
-            device: device, owner: surface.owner, readers: surface.readers, operations: operations, commands: surface.commands, verify: verify)
+            device: device, owner: surface.owner, readers: surface.readers, operations: operations, commands: surface.commands, feed: surface.feed,
+            time: context.environment.time, verify: verify)
         let model = SecurityActionModel(
             account: surface.key, gateway: gateway, stages: stages, capabilities: capabilities, time: context.environment.time, census: surface.feed.census)
         securityActionsModel = model
