@@ -13,7 +13,8 @@ import Testing
 /// neither of which `LogTap` hears.
 ///
 /// The gating test fails when the log kept nothing of the run, when an entry holds the access token or a message
-/// body, or when an entry shows the user's ID, bob's or the room's in clear: these hosts carry no `OSLogPreferences`,
+/// body, or when an entry shows the user's ID, bob's or the room's in clear (as written or percent-encoded, as a request
+/// path carries it): these hosts carry no `OSLogPreferences`,
 /// so a private or hash-masked value is `<private>` or a mask there, and an identifier in clear was logged public. The
 /// rig signs in with the account's token, so no password is typed and none is looked for. The report test records the
 /// same run's figures for the release report, and fails on a leak too.
@@ -86,7 +87,10 @@ private struct LogShowRun: Sendable {
             let identifiers = [alice.userID.rawValue, bob.userID.rawValue, room.rawValue]
             return LogShowRun(
                 entries: entries, leaks: entries.filter { entry in secrets.contains { entry.contains($0) } },
-                identifiersInClear: entries.filter { entry in identifiers.contains { entry.contains($0) } },
+                // a request path or URL carries an ID percent-encoded, so each entry is also read decoded
+                identifiersInClear: entries.filter { entry in
+                    identifiers.contains { entry.contains($0) || (entry.removingPercentEncoding ?? entry).contains($0) }
+                },
                 canaries: [markers.appCanary, markers.agentCanary].filter { canary in entries.contains { $0.contains(canary) } })
         }
     }

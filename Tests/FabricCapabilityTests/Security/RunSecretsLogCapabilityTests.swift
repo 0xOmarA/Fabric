@@ -32,7 +32,8 @@ struct RunSecretsLogCapabilityTests {
     /// export's passphrase; and every Keychain item the app wrote, the store's sealing key among them. Bytes are looked
     /// for as Base64 (standard and URL-safe, at each of the three alignments), as hex in both cases and as a printed
     /// byte list; text as it is, as Base64 and as hex of its UTF-8. Every user, room, device and event ID of the run must
-    /// also stay out of what the unified log shows in clear (`publicText`): an identifier logged public fails.
+    /// also stay out of what the unified log shows in clear (`publicText`, also read percent-decoded, as a logged request path
+    /// carries an ID): an identifier logged public fails.
     @Test(arguments: HomeserverKind.allCases) func noSecretTheRunHeldReachesAnyLogLine(on server: HomeserverKind) async throws {
         try await LogTap.listen { tap in
             try await SecurityPeers.run(on: server) { scenario, peers in
@@ -124,8 +125,11 @@ struct RunSecretsLogCapabilityTests {
                 ]
                 let records = tap.records
                 let leaks = records.flatMap { record in needles.found(in: record.text).map { "\($0) at \(record.level): \(record.publicText.prefix(160))" } }
+                // A logged request path or URL holds an identifier percent-encoded, so each line is also read decoded.
                 let publicIdentifiers = records.flatMap { record in
-                    identifiers.filter { record.publicText.contains($0) }.map { "\($0) in clear: \(record.publicText.prefix(160))" }
+                    let shown = [record.publicText, record.publicText.removingPercentEncoding ?? record.publicText]
+                    return identifiers.filter { identifier in shown.contains { $0.contains(identifier) } }
+                        .map { "\($0) in clear: \(record.publicText.prefix(160))" }
                 }
                 let heardIdentifiers = identifiers.filter { identifier in records.contains { $0.text.contains(identifier) } }
 
