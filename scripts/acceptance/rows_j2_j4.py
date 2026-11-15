@@ -605,8 +605,10 @@ def j2(t: Row) -> None:
         private_bundle(t)
         t.note("the row's bundle copy carries OSLogPreferences that keep debug entries and show private values of "
                f"{SUBSYSTEM} (signed again); no setting of the Mac changed")
+        t.leak_scan = kit.LeakScan(t, prepared=True)
         app = t.launch()
         device = steps.sign_in(t, app, Address(proxy.url), alice)
+        t.leak_scan.mark()
         t.wait("the app's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
         peer = NioPeer(t, bob)
         plain_name, secret_name = f"Plain room {nonce} one", f"Secret room {nonce} two"
@@ -657,6 +659,7 @@ def j2(t: Row) -> None:
         choose = chooser_env(t)
         second = t.launch(extra_env=choose)
         t.wait("the relaunched app to hold the account store", lambda: set(t.store_writers()) == {second.pid}, 90)
+        t.leak_scan.mark()
         exported, sentence, took = export_logs(t, second, t.folder / "export", choose)
         t.note(f"Export Logs: “{sentence}” ({took:.1f} s after the file was chosen), {exported.stat().st_size} bytes")
     finally:
@@ -694,7 +697,9 @@ def j2(t: Row) -> None:
         for what, form in scan.find(line):
             leaks.append(f"export line {number}: {what} ({form}): {line[:200]}")
     pids = [app.pid, second.pid, *agents.pids]
-    entries = [e for e in log_show(t.wall_start, pids_predicate(pids)) if "eventMessage" in e]
+    # The read counts only when both launches' debug markers came back in clear (`kit.LeakScan`): an empty or partial
+    # `log show` fails instead of reading as "private values shown" over nothing.
+    entries = t.leak_scan.checked_entries(pids)
     hidden = sum(e["eventMessage"].count("<private>") for e in entries if e.get("subsystem") == SUBSYSTEM)
     shown_private = "private values shown" if hidden == 0 else f"{hidden} of Fabric's values still printed as <private>"
     for entry in entries:

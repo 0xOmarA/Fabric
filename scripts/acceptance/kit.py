@@ -3010,13 +3010,17 @@ class LeakScan:
     of passing it. The words are matched here and never put in a `log` predicate, since macOS logs each `log` command
     line."""
 
-    def __init__(self, row: "Row"):
+    def __init__(self, row: "Row", prepared: bool = False):
+        """`prepared`: the row already gave its copy `PRIVATE_LOGGING` and signed it (J2's own `private_bundle`), so
+        the scan only marks and reads."""
         if row.apps:
             raise SetupError("a leak scan is made before the row's first launch: its bundle copy is changed and signed "
                              "again, which a running copy would not see")
         self.row = row
         # The marker each app process wrote, by pid (`mark`).
         self.marked: Dict[int, str] = {}
+        if prepared:
+            return
         info = row.bundle / "Contents" / "Info.plist"
         run(["/usr/bin/plutil", "-replace", "OSLogPreferences", "-json", json.dumps(PRIVATE_LOGGING), str(info)])
         run([str(REPO / "scripts" / "bundle.sh"), "sign", str(row.bundle)], timeout=300)
