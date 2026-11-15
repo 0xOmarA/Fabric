@@ -333,6 +333,7 @@ extension MainWindowController {
             }
             sheet.members.onNearEnd = { [weak feed] in feed?.loadMore() }
             sheet.members.onFind = { [weak feed] text in feed?.find(text) }
+            sheet.members.memberMenu = { [weak self] user in self?.memberMenu(of: user, in: room) }
             feed.presence = Self.memberPresence(in: session)
             feed.verified = { [weak self] in
                 let trust = self?.peopleTrust
