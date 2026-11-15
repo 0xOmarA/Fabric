@@ -217,7 +217,7 @@ def composer_words(app: kit.App) -> str:
 
 
 def open_conversation(t: Row, app: kit.App, list_name: str) -> str:
-    steps.wait_shows(t, app, list_name, timeout=60)
+    steps.wait_shows_anywhere(t, app, list_name, timeout=60)
     app.select(f"role=AXCell;label={list_name}")
     return t.wait(f"the composer of “{list_name}”", lambda: list_name in composer_words(app) and composer_words(app), 30)
 
@@ -294,8 +294,8 @@ def both_ways(t: Row, app: kit.App, mac: matrix.User, room: str, list_name: str,
     for peer in peers:
         reply = f"from {peer.user.localpart} in {list_name} {secrets.token_hex(3)}"
         sent = peer.call("send_text", room=room, body=reply)["event_id"]
-        took = steps.wait_shows(t, app, reply, timeout=60)
-        t.note(f"{peer.user_id} -> Mac: {sent} shows in the window as “{reply}” ({took:.1f} s)")
+        took = steps.wait_transcript_shows(t, app, list_name, reply, timeout=60)
+        t.note(f"{peer.user_id} -> Mac: {sent} shows in the transcript of “{list_name}” as “{reply}” ({took:.1f} s)")
 
 
 # MARK: The row

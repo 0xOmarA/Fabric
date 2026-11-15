@@ -119,7 +119,7 @@ def dump_tree(t: Row, app: kit.App, name: str) -> str:
 
 
 def open_room(t: Row, app: kit.App, name: str) -> None:
-    steps.wait_shows(t, app, name, timeout=60)
+    steps.wait_shows_anywhere(t, app, name, timeout=60)
     app.select(f"role=AXCell;label={name}")
     app.wait_for(f"the conversation header of “{name}”", 30, role="AXHeading", exact=name)
 

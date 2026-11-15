@@ -86,13 +86,13 @@ def shows_account(t: Row, app: kit.App, user: matrix.User, own_room: str, other_
     """The window shows `user`: the rail tile names it, the sidebar lists its room and not the other account's, and the
     opened conversation shows the message sent to it and not the one sent to the other account."""
     t.wait(f"the rail account tile to name {user.user_id}", lambda: account_tile(app, user), 20)
-    steps.wait_shows(t, app, own_room, timeout=30)
+    steps.wait_shows_anywhere(t, app, own_room, timeout=30)
     t.check(not steps.shown_of(app, [other_room], own_room),
             f"with {user.user_id} in view the sidebar lists “{own_room}” and not the other account's “{other_room}”")
     act(t, app, "select", f"role=AXCell;label={own_room}")
-    app.wait_for(f"the composer of “{own_room}”", 15, role="AXTextArea", label="Message")
-    steps.wait_shows(t, app, own_text, timeout=30)
-    t.check(not steps.shows(app, other_text),
+    steps.wait_open(t, app, own_room)
+    steps.wait_transcript_shows(t, app, own_room, own_text, timeout=30)
+    t.check(not steps.transcript_shown_of(app, own_room, [other_text], own_text),
             f"the open conversation “{own_room}” shows “{own_text}” sent to {user.user_id} and not “{other_text}” sent "
             f"to the other account")
 
@@ -179,9 +179,9 @@ def a6(t: Row) -> None:
     last = f"after removal {secrets.token_hex(3)}"
     carol.send_text(alice_room, last)
     t.wait("the window to show alice", lambda: account_tile(second, alice), 30)
-    steps.wait_shows(t, second, alice_name, timeout=30)
+    steps.wait_shows_anywhere(t, second, alice_name, timeout=30)
     act(t, second, "select", f"role=AXCell;label={alice_name}")
-    steps.wait_shows(t, second, last, timeout=30)
+    steps.wait_transcript_shows(t, second, alice_name, last, timeout=30)
     t.note(f"alice's conversation still receives: “{last}” arrived after bob was removed")
     # Choosing the account the window already shows closes the menu and changes nothing.
     titles = account_menu(t, second, alice, alice.user_id)

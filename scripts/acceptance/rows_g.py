@@ -93,7 +93,7 @@ def g1(t: Row) -> None:
     t.check(answers[0]["sender"] == alice.user_id,
             f"Join answered with m.call.answer from {alice.user_id}; aiortc connected and heard {heard[0]['frames']} frames")
     peer.send("hangup", {"reason": "user_hangup"})
-    took = steps.wait_shows(t, app, "The other person ended the call", 15)
+    took = steps.wait_shows_anywhere(t, app, "The other person ended the call", 15)
     t.note(f"aiortc hung up; the call window said “The other person ended the call” {took:.1f} s later")
 
 

@@ -478,7 +478,7 @@ def wait_rows(t: Row, app: kit.App, what: str, predicate: Callable[[], Any], tim
 
 
 def open_room(t: Row, app: kit.App, name: str) -> None:
-    steps.wait_shows(t, app, name, timeout=90)
+    steps.wait_shows_anywhere(t, app, name, timeout=90)
     app.select(f"role=AXCell;label={name}")
     app.wait_for(f"the composer of “{name}”", 60, role="AXTextArea", label="Message")
 

@@ -444,7 +444,7 @@ def a10_round(t: Row, server: kit.Server, proxy: TokenProxy, app: kit.App, alice
     t.wait("a sync answer with bob's message to the app's refreshed token",
            lambda: any(synced(proxy, g["access"], event, refreshed["at"]) for g in proxy.grants("refresh", after=began)), 30)
     t.note(f"the app's sync with a refreshed token received bob's {event}")
-    steps.wait_shows(t, app, heard, timeout=20)
+    steps.wait_shows_anywhere(t, app, heard, timeout=20)
     said = f"alice after the refresh {secrets.token_hex(3)}"
     texts.append(said)
     sent_at = time.monotonic()
@@ -496,10 +496,10 @@ def a10_round(t: Row, server: kit.Server, proxy: TokenProxy, app: kit.App, alice
     first = t.wait("the relaunched app's first request with a token", lambda: first_token_after(proxy, relaunched), 60)
     t.check(first == newest["access"], f"the relaunched app's first request carried the agent's newest access token "
             f"{short(newest['access'])} ({short(first)})")
-    steps.wait_shows(t, second, name, timeout=30)
+    steps.wait_shows_anywhere(t, second, name, timeout=30)
     act(second, "select", f"role=AXCell;label={name}")
     second.wait_for(f"the composer of “{name}” after the relaunch", 20, role="AXTextArea", label="Message")
-    steps.wait_shows(t, second, background, timeout=30)
+    steps.wait_shows_anywhere(t, second, background, timeout=30)
     back = f"alice after the relaunch {secrets.token_hex(3)}"
     texts.append(back)
     sent_at = time.monotonic()

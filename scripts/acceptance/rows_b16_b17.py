@@ -191,7 +191,7 @@ def star(t: Row, app, label: str) -> None:
 
 
 def open_by_name(t: Row, app, name: str) -> None:
-    steps.wait_shows(t, app, name, timeout=30)
+    steps.wait_shows_anywhere(t, app, name, timeout=30)
     app.select(f"role=AXCell;label={name}")
     app.wait_for(f"the conversation “{name}” to open", 20, role="AXTextArea", label="Message")
 
@@ -228,7 +228,7 @@ def b16(t: Row) -> None:
         rooms[name] = bob.create_room(name, invite=[alice.user_id])
         alice.join(rooms[name])
     for name in (fav_name, low_name, far_name):
-        steps.wait_shows(t, app, name, timeout=30)
+        steps.wait_shows_anywhere(t, app, name, timeout=30)
     t.check(all(section_of(app, n) == "Rooms" for n in rooms), f"before any tag the three rooms sit under Rooms: "
                                                               f"{describe(app)}")
 
@@ -311,7 +311,7 @@ def b16(t: Row) -> None:
     real_event = send_event(bob, notices, "m.room.message",
                             {"msgtype": "m.server_notice", "body": real, "server_notice_type": "m.server_notice.custom"})
     pin(bob, notices, [real_event])
-    took = steps.wait_shows(t, app, real, timeout=30)
+    took = steps.wait_shows_anywhere(t, app, real, timeout=30)
     card = [text for text in app.texts() if text.startswith("Message from")]
     t.check(bool(card), f"the pinned notice in the tagged room shows as the window's notice card "
                         f"({card[:1]}, body “{real}”, {took:.1f} s after the pin)")
@@ -426,7 +426,7 @@ def b17(t: Row) -> None:
     # The picker offers the recent ones first: open it from bob's row and read its emoji.
     anchor = f"react to me {secrets.token_hex(3)}"
     bob.send_text(room, anchor)
-    steps.wait_shows(t, app, anchor, timeout=20)
+    steps.wait_transcript_shows(t, app, name, anchor, timeout=20)
     grid = open_picker(t, app, anchor)
     named = [labels(n) for n in grid if n["role"] == "AXButton" and labels(n) and "AXPress" in n["actions"]]
     expect(t, problems, bool(named), f"the reaction picker opened from the row's React action exposes its emoji to Accessibility "

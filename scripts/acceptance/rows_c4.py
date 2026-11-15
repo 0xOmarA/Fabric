@@ -109,12 +109,12 @@ def previews(t: Row, server, alice, bob, base: str, tag: str, log: Path, first: 
     plain_name = f"Plain room {tag}"
     secret_room = bob.create_room(secret_name, invite=[alice.user_id], encrypted=True)
     alice.join(secret_room)
-    steps.wait_shows(t, app, secret_name)
+    steps.wait_shows_anywhere(t, app, secret_name)
     app.select(f"role=AXCell;label={secret_name}")
     app.wait_for(f"the composer of “{secret_name}”", 15, role="AXTextArea", label=f"Message {secret_name}")
     secret_text = f"secret link {base}/secret.html {tag}"
     bob.send_text(secret_room, secret_text)
-    steps.wait_shows(t, app, secret_text)
+    steps.wait_shows_anywhere(t, app, secret_text)
     t.note("the encrypted room shows bob's message with a link")
 
     # An unencrypted room: the card comes from the homeserver, named by its title and site.
@@ -122,7 +122,7 @@ def previews(t: Row, server, alice, bob, base: str, tag: str, log: Path, first: 
     app.wait_for(f"the composer of “{plain_name}”", 15, role="AXTextArea", label=f"Message {plain_name}")
     said = f"look at {base}/page.html {tag}"
     bob.send_text(t.room, said)
-    steps.wait_shows(t, app, said)
+    steps.wait_shows_anywhere(t, app, said)
     try:
         card = app.wait_for(f"the preview card “{first}”", 30, role="AXLink", label=first)
     except kit.Fail:
@@ -141,7 +141,7 @@ def previews(t: Row, server, alice, bob, base: str, tag: str, log: Path, first: 
     t.note("Hide Preview removed the card")
     app.quit()
     app = t.launch(agent=False)
-    steps.wait_shows(t, app, plain_name)
+    steps.wait_shows_anywhere(t, app, plain_name)
     app.select(f"role=AXCell;label={plain_name}")
     app.wait_for(f"the composer of “{plain_name}”", 15, role="AXTextArea", label=f"Message {plain_name}")
     bob.send_text(t.room, f"and {base}/second.html {tag}")

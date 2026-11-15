@@ -394,7 +394,7 @@ def shown_bodies(rows: List[Dict[str, Any]], bodies: List[str]) -> List[str]:
 
 
 def open_room(t: Row, app: kit.App, name: str) -> None:
-    steps.wait_shows(t, app, name, timeout=90)
+    steps.wait_shows_anywhere(t, app, name, timeout=90)
     app.select(f"role=AXCell;label={name}")
     app.wait_for(f"the composer of “{name}”", 30, role="AXTextArea", label="Message")
 
@@ -847,7 +847,7 @@ def d7(t: Row) -> None:
 
 def open_room_by_accept(t: Row, app: kit.App, name: str) -> None:
     """Opens an invitation to `name` from the sidebar and accepts it in the window."""
-    steps.wait_shows(t, app, name, timeout=90)
+    steps.wait_shows_anywhere(t, app, name, timeout=90)
     app.select(f"role=AXCell;label={name}")
     app.wait_for(f"the Accept button of “{name}”", 30, role="AXButton", exact="Accept")
     app.press("role=AXButton;exact=Accept")

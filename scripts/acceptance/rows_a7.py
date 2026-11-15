@@ -289,14 +289,14 @@ def guest_row(t: Row) -> None:
     else:
         t.note(f"not reachable yet: Browse Public Rooms… never opened ({MENU_UNREACHABLE}); the guest joins by invitation")
         alice.invite(room, guest)
-        steps.wait_shows(t, app, open_name, timeout=30)
+        steps.wait_shows_anywhere(t, app, open_name, timeout=30)
         app.select(f"role=AXCell;label={open_name}")
         app.wait_for(f"the Accept button of “{open_name}”", 20, role="AXButton", exact="Accept")
         app.press("role=AXButton;exact=Accept")
         how = "by the invitation's Accept"
     t.wait(f"the server to show {guest} joined to “{open_name}”", lambda: alice.membership(room, guest) == "join", 30)
     t.note(f"{how}: alice sees {guest} joined to “{open_name}”, whose guest access is can_join")
-    steps.wait_shows(t, app, f"hello guests {tag}", timeout=30)
+    steps.wait_transcript_shows(t, app, open_name, f"hello guests {tag}", timeout=30)
     app.wait_for(f"the composer of “{open_name}”", 20, role="AXTextArea", label="Message")
     text = f"a guest writes {secrets.token_hex(3)}"
     app.set("role=AXTextArea;label=Message", text)
@@ -311,7 +311,7 @@ def guest_row(t: Row) -> None:
         # invitation's Accept stands in for the address there.
         t.note(f"not reachable yet: New Group or Room…'s explanation ({MENU_UNREACHABLE})")
         alice.invite(closed, guest)
-        steps.wait_shows(t, app, closed_name, timeout=30)
+        steps.wait_shows_anywhere(t, app, closed_name, timeout=30)
         app.select(f"role=AXCell;label={closed_name}")
         offered = findings.within(f"the Accept button of “{closed_name}”",
                                   lambda: app.find(role="AXButton", exact="Accept"), 20)

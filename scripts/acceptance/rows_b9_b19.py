@@ -360,7 +360,7 @@ def b19_own(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User, room: st
     # The app keeps syncing: bob's message reaching the open conversation proves at least one more /sync.
     text = f"still here {secrets.token_hex(3)}"
     bob.send_text(room, text)
-    steps.wait_shows(t, app, text, timeout=30)
+    steps.wait_transcript_shows(t, app, name, text, timeout=30)
     try:
         took = app.quit(60)
     finally:
@@ -374,7 +374,7 @@ def b19_own(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User, room: st
     bob.send_text(room, second)
     relaunched.wait_for(f"“{name}” in the relaunched app's list", 30, role="AXCell", label=name)
     relaunched.select(f"role=AXCell;label={name}")
-    steps.wait_shows(t, relaunched, second, timeout=30)
+    steps.wait_shows_anywhere(t, relaunched, second, timeout=30)
     online = [(round(when - after_off, 1), c) for when, c in feed.presence_of(alice.user_id, after_off)
               if c.get("presence") != "offline"]
     t.check(not online and presence(bob, alice.user_id).get("presence") == "offline",

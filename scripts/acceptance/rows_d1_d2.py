@@ -172,9 +172,9 @@ def timeline_labels(app: kit.App) -> List[str]:
 
 
 def open_room_by_name(t: Row, app: kit.App, name: str) -> None:
-    steps.wait_shows(t, app, name, timeout=60)
+    steps.wait_shows_anywhere(t, app, name, timeout=60)
     app.select(f"role=AXCell;label={name}")
-    app.wait_for(f"the composer of “{name}”", 30, role="AXTextArea", label="Message")
+    steps.wait_open(t, app, name, 30)
 
 
 def send(app: kit.App, text: str) -> None:
@@ -225,7 +225,7 @@ def d1(t: Row) -> None:
 
     name = f"Secret chat {secrets.token_hex(2)}"
     room = nio.call("create_room", name=name, invite=[alice.user_id], is_direct=True, encrypted=True)["room_id"]
-    steps.wait_shows(t, app, name, timeout=60)
+    steps.wait_shows_anywhere(t, app, name, timeout=60)
     app.select(f"role=AXCell;label={name}")
     app.wait_for(f"the Accept button of “{name}”", 30, role="AXButton", exact="Accept")
     app.press("role=AXButton;exact=Accept")
@@ -249,9 +249,9 @@ def d1(t: Row) -> None:
     reply = f"from nio {secrets.token_hex(4)}"
     sent = nio.call("send_text", room=room, body=reply)["event_id"]
     kind = next((e.get("type") for e in events_of(alice, room, bob.user_id) if e.get("event_id") == sent), None)
-    took = steps.wait_shows(t, app, reply, timeout=60)
-    t.check(kind == "m.room.encrypted", f"nio -> Mac: bob's {sent} is m.room.encrypted on the server and the window "
-                                        f"shows its text “{reply}” ({took:.1f} s)")
+    took = steps.wait_transcript_shows(t, app, name, reply, timeout=60)
+    t.check(kind == "m.room.encrypted", f"nio -> Mac: bob's {sent} is m.room.encrypted on the server and the "
+                                        f"conversation's transcript shows its text “{reply}” ({took:.1f} s)")
     leaks = log_leaks(t, [app.pid], [text, reply, alice.password])
     t.check(not leaks, "the app's unified log since launch holds neither message text nor alice's password"
             + (f": LEAKED {leaks[:3]}" if leaks else ""))
@@ -281,8 +281,9 @@ def d2(t: Row) -> None:
         old = t.wait("the message from before the Mac existed to show as unreadable", lambda: unreadable_rows(app, name), 60)
     except Fail as failure:
         raise Fail(f"{failure}; the timeline's rows say {timeline_labels(app)}") from None
-    t.check(not steps.shows(app, before),
-            f"the message from before the Mac signed in shows as “{old[0].get('description') or old[0].get('title')}”, "
+    t.check(not steps.shown_of(app, [before], name),
+            f"the window (its read showing “{name}”) does not show the text anywhere: the message from before the Mac "
+            f"signed in shows as “{old[0].get('description') or old[0].get('title')}”, "
             f"its text not shown")
 
     held = f"held key {secrets.token_hex(3)}"
@@ -290,10 +291,10 @@ def d2(t: Row) -> None:
                      bodies=[held])["sent"][0]
     t.wait("a second unreadable row: the message whose key bob kept from the Mac",
            lambda: len(unreadable_rows(app, name)) > len(old), 60)
-    t.check(not steps.shows(app, held), f"bob's {sent['event_id']} (its megolm key kept from the Mac) shows as "
-                                         f"unreadable, its text not shown")
+    t.check(not steps.shown_of(app, [held], name), f"bob's {sent['event_id']} (its megolm key kept from the Mac) shows "
+                                                   f"as unreadable, its text shown nowhere in the window")
     bobs.call("ext_sync_release_held", session_ids=[sent["session_id"]], user_id=alice.user_id, device_id=mac)
-    took = steps.wait_shows(t, app, held, timeout=60)
+    took = steps.wait_transcript_shows(t, app, name, held, timeout=60)
     left = len(unreadable_rows(app, name))
     t.check(left == len(old), f"bob's nio sent the room key to the Mac over Olm; {took:.1f} s later the window shows "
                               f"“{held}” and the row no longer says it cannot be read ({left} unreadable row(s) left, "
@@ -303,7 +304,7 @@ def d2(t: Row) -> None:
     # m.forwarded_room_key. Reported, not required: the spec lets an unverified new device go without it.
     try:
         answered = phone.call("ext_sync_answer_key_requests", expect=1, timeout=30)["answered"]
-        shown = steps.shows(app, before) or bool(t.wait(f"“{before}”", lambda: steps.shows(app, before), 30))
+        shown = bool(t.wait(f"“{before}” in the transcript", lambda: steps.transcript_shows(app, name, before), 30))
         t.note(f"the Mac asked alice's phone for the old key; the phone forwarded {answered}; the window then shows "
                f"“{before}”: {shown}")
     except Fail as failure:

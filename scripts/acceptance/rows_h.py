@@ -221,15 +221,15 @@ def h1(t: Row) -> None:
     t.check(not server_search(alice, secret_word) and [r["result"]["event_id"] for r in server_search(alice, plain_word)]
             == [plain_event], f"the server's own search finds “{plain_word}” as {plain_event} and nothing for "
                               f"“{secret_word}”, so a hit for it can only come from the app's own index")
-    steps.wait_shows(t, app, plain_name, 30)
-    steps.wait_shows(t, app, secret_name, 30)
+    steps.wait_shows_anywhere(t, app, plain_name, 30)
+    steps.wait_shows_anywhere(t, app, secret_name, 30)
     open_results(t, app, plain_word)
     found = hits(t, app, plain_text)
     t.check(all(plain_word in f for f in found) and len(found) == 1,
             f"searching “{plain_word}”: {len(found)} result, “{found[0]}”")
     open_results(t, app, secret_word)
     found = hits(t, app, secret_text)
-    note = steps.shows(app, ENCRYPTED_NOTE)
+    note = steps.shows_anywhere(app, ENCRYPTED_NOTE)
     t.check(len(found) == 1 and secret_name in found[0],
             f"searching “{secret_word}”: the decrypted text of nio's Megolm message {secret_event}, “{found[0]}”; the "
             f"card {'says' if note else 'does not say'} “{ENCRYPTED_NOTE}”")
@@ -255,7 +255,7 @@ def h2(t: Row) -> None:
     for name in (match_name, other_name):
         room = server.register(f"host{secrets.token_hex(2)}").create_room(name, invite=[alice.user_id])
         alice.join(room)
-        steps.wait_shows(t, app, name, 30)
+        steps.wait_shows_anywhere(t, app, name, 30)
     rows = type_query(t, app, f"orchard council {tag}")
     shown = [labels(r) for r in suggestion_rows(app)]
     t.check(any(match_name in s for s in shown) and not any(other_name in s for s in shown),
@@ -319,7 +319,7 @@ def h3(t: Row) -> None:
                                    f"messages (the app's sync asks for the newest 20 of a room)")
     app = t.launch(agent=False)
     ready(t, app, server, alice)
-    steps.wait_shows(t, app, name, 30)
+    steps.wait_shows_anywhere(t, app, name, 30)
     open_results(t, app, word)
     button = app.wait_for(f"“{SERVER_BUTTON}” in the results", 30, role="AXButton", label=SERVER_BUTTON)
     local = [labels(r) for r in (results(app) or []) if word in labels(r)]

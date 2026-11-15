@@ -231,7 +231,7 @@ def message_rows(app: kit.App, text: str) -> List[str]:
 
 
 def open_room_by_name(t: Row, app: kit.App, name: str) -> None:
-    steps.wait_shows(t, app, name, timeout=90)
+    steps.wait_shows_anywhere(t, app, name, timeout=90)
     app.select(f"role=AXCell;label={name}")
     app.wait_for(f"the composer of “{name}”", 45, role="AXTextArea", label="Message")
 
@@ -406,7 +406,7 @@ def d6(t: Row) -> None:
     # Good case for the message mark and the room statement: bob has only his signed device.
     good = f"from bob's signed laptop {secrets.token_hex(3)}"
     signed.call("send_text", room=room, body=good)
-    steps.wait_shows(t, app, good, timeout=90)
+    steps.wait_transcript_shows(t, app, name, good, timeout=90)
     preview = t.wait("the room list preview of bob's message",
                      lambda: any(w in room_row(app, name) for w in (good, UNVERIFIED_PREVIEW)) and room_row(app, name), 60)
     e.expect(UNVERIFIED_PREVIEW not in preview, f"good case: the room list reads “{preview}” for a message from bob's "
@@ -468,7 +468,7 @@ def d6(t: Row) -> None:
            and room in unsigned.call("joined_rooms").get("rooms", []), 60)
     unsigned.call("send_text", room=room, body=bad)
     t.wait("the room list or the conversation to show bob's phone's message",
-                    lambda: UNVERIFIED_PREVIEW in room_row(app, name) or steps.shows(app, bad), 90)
+                    lambda: UNVERIFIED_PREVIEW in room_row(app, name) or steps.shows_anywhere(app, bad), 90)
     preview = t.wait("the room list preview of the phone's message",
                      lambda: (UNVERIFIED_PREVIEW in room_row(app, name) or bad in room_row(app, name)) and room_row(app, name), 30)
     e.expect(UNVERIFIED_PREVIEW in preview, f"bad case: the room list reads “{preview}” for the message from bob's "
@@ -487,7 +487,7 @@ def d6(t: Row) -> None:
             f"in place of {identity['master'][:8]}…")
     marker = f"bob after his reset {secrets.token_hex(3)}"
     signed.call("send_text", room=room, body=marker)
-    steps.wait_shows(t, app, marker, timeout=90)
+    steps.wait_transcript_shows(t, app, name, marker, timeout=90)
     t.note("the Mac shows bob's message sent after his reset, so its sync passed the identity change")
     risky = f"to changed bob {secrets.token_hex(3)}"
     send(app, risky)

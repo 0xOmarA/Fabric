@@ -399,10 +399,11 @@ def answered(action: Callable[[], None]) -> bool:
 
 
 def show_room(t: Row, app: kit.App) -> None:
-    steps.wait_shows(t, app, ROOM, 60)
+    steps.wait_shows_anywhere(t, app, ROOM, 60)
     t.wait(f"the room “{ROOM}” to be selected", lambda: answered(lambda: app.select(f"role=AXCell;label={ROOM}")), 30)
     app.wait_for(f"the composer of “{ROOM}”", 30, role="AXTextArea", label="Message")
-    t.wait("both messages in the window", lambda: steps.shows(app, LTR_TEXT) and steps.shows(app, RTL_TEXT), 60)
+    t.wait("both messages in the transcript", lambda: steps.transcript_shows(app, ROOM, LTR_TEXT)
+           and steps.transcript_shows(app, ROOM, RTL_TEXT), 60)
 
 
 def check_direction(t: Row, look: Look) -> None:

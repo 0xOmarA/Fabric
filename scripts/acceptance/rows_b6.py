@@ -270,7 +270,7 @@ def b6(t: Row) -> None:
     # The app starts a thread on bob's message and replies in it twice.
     root_a_text = f"root for alice {secrets.token_hex(3)}"
     root_a = bob.send_text(room, root_a_text)
-    steps.wait_shows(t, app, root_a_text)
+    steps.wait_transcript_shows(t, app, name, root_a_text)
     row_a = t.wait("the conversation's row of bob's root", lambda: message_row(app, root_a_text), 15)
     t.check(custom_action(row_a, "Reply in Thread") is not None,
             f"the row of “{root_a_text}” offers Reply in Thread to Accessibility "
@@ -313,7 +313,7 @@ def b6(t: Row) -> None:
     receipts.poll()
     root_b_text = f"root for bob {secrets.token_hex(3)}"
     root_b = bob.send_text(room, root_b_text)
-    steps.wait_shows(t, app, root_b_text)
+    steps.wait_transcript_shows(t, app, name, root_b_text)
     reply_b_text = f"bob in the thread {secrets.token_hex(3)}"
     reply_b = send_in_thread(bob, room, root_b, root_b, reply_b_text)
     try:

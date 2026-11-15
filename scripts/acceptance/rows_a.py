@@ -55,20 +55,20 @@ def a1(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
     app = t.launch(agent=False)
-    steps.wait_shows(t, app, "Sign in to Matrix", timeout=15)
+    steps.wait_shows_anywhere(t, app, "Sign in to Matrix", timeout=15)
     t.note("first launch on an empty data root shows “Sign in to Matrix”")
     steps.sign_in(t, app, server, alice)
     name = f"Cached room {secrets.token_hex(2)}"
     room = bob.create_room(name, invite=[alice.user_id])
     alice.join(room)
-    steps.wait_shows(t, app, name)
+    steps.wait_shows_anywhere(t, app, name)
     app.quit()
     server.stop()
     silent = SilentServer(server.port)
     try:
         launched = time.monotonic()
         second = t.launch(agent=False)
-        t.wait(f"the second launch to show “{name}”", lambda: steps.shows(second, name), 15)
+        t.wait(f"the second launch to show “{name}”", lambda: steps.shows_anywhere(second, name), 15)
         shown = time.monotonic()
         answered = "none could be answered"
         first = f"{silent.first - launched:.2f} s" if silent.connections else "none yet"
@@ -345,7 +345,7 @@ def a15(t: Row) -> None:
                      lambda: at_phone("m.key.verification.request", lambda c: c.get("from_device") == mac), 30, interval=0.5)
     txn = request["content"].get("transaction_id")
     waiting = "Waiting for the other device to accept"
-    t.wait("the verification sheet to wait for the other device", lambda: steps.shows(second, waiting), 30)
+    t.wait("the verification sheet to wait for the other device", lambda: steps.shows_anywhere(second, waiting), 30)
     pressed = time.monotonic()
     took = second.quit(timeout=20)
     termination = t.wait("the app's own record of its termination", lambda: app_termination(t, second.pid), 15)

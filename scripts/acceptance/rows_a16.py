@@ -567,7 +567,7 @@ def a16(t: Row) -> None:
     first = steps.open_room(t, app, alice, bob, FIRST)
     second = bob.create_room(SECOND, invite=[alice.user_id])
     alice.join(second)
-    steps.wait_shows(t, app, SECOND, timeout=30)
+    steps.wait_shows_anywhere(t, app, SECOND, timeout=30)
     t.note(f"signed in; “{FIRST}” is open and “{SECOND}” is in the sidebar")
 
     failures: List[str] = []

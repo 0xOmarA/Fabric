@@ -298,7 +298,7 @@ def plain(emoji: str) -> str:
 def accept_direct_chat(t: Row, app: kit.App, me: matrix.User, peer: NioPeer, name: str) -> str:
     """`peer` creates an encrypted direct chat `name` with `me`; the window accepts it and opens it."""
     room = peer.call("create_room", name=name, invite=[me.user_id], is_direct=True, encrypted=True)["room_id"]
-    steps.wait_shows(t, app, name, timeout=90)
+    steps.wait_shows_anywhere(t, app, name, timeout=90)
     app.select(f"role=AXCell;label={name}")
     app.wait_for(f"the Accept button of “{name}”", 60, role="AXButton", exact="Accept")
     app.press("role=AXButton;exact=Accept")

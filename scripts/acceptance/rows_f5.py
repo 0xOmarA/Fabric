@@ -715,8 +715,8 @@ def f5(t: Row) -> None:
         app = t.launch()
         device = steps.sign_in(t, app, server, alice)
         t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
-        steps.wait_shows(t, app, plain_name, 60)
-        steps.wait_shows(t, app, secret_name, 60)
+        steps.wait_shows_anywhere(t, app, plain_name, 60)
+        steps.wait_shows_anywhere(t, app, secret_name, 60)
         nio.sync()
         sent = nio.call("send_text", room=secret_room, body=marks["bobsecret"])["event_id"]
         held = next((e for e in alice.messages(secret_room) if e.get("event_id") == sent), {})

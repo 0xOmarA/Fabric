@@ -380,7 +380,7 @@ def synapse_sso(t: Row, google: StandInGoogle, password: bool) -> None:
     bob = server.register(f"bob{tag}")
     name = f"Synapse {tag}"
     bob.create_room(name, invite=[user_id])
-    steps.wait_shows(t, app, name, 30)
+    steps.wait_shows_anywhere(t, app, name, 30)
     t.note(f"the account syncs on Synapse ({setup}): Bob's invitation to “{name}” shows in the window")
     app.quit()
 
@@ -411,7 +411,7 @@ def sso(t: Row, google: StandInGoogle) -> None:
     bob = server.register(f"bob{tag}")
     name = f"Welcome {tag}"
     bob.create_room(name, invite=[user_id])
-    steps.wait_shows(t, app, name, 30)
+    steps.wait_shows_anywhere(t, app, name, 30)
     t.note(f"the account syncs: Bob's invitation to “{name}”, sent after the sign-in, shows in the window")
     app.quit()
 
@@ -440,6 +440,6 @@ def oauth(t: Row, google: StandInGoogle) -> None:
     bob = server.register(f"bob{tag}")
     name = f"After OAuth {tag}"
     bob.create_room(name, invite=[user_id])
-    steps.wait_shows(t, app, name, 30)
+    steps.wait_shows_anywhere(t, app, name, 30)
     t.note(f"the OAuth account syncs: Bob's invitation to “{name}” shows in the window")
     app.quit()
