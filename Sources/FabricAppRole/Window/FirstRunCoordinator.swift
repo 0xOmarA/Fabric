@@ -202,19 +202,24 @@ package final class FirstRunCoordinator: FirstRunHandling {
         NSPasteboard.general.setString(key, forType: .string)
     }
 
-    /// Writes the key to a file the user chooses.
+    /// Writes the key to a file the user chooses, in a save panel on first run's own sheet (on the window the sheet is
+    /// on, it would wait behind first run and show only once it ended). The page says it was saved only once the file
+    /// holds the key on disk (`RecoveryKeyFile`), and says a failure; the key stays on the page either way.
     package func save(_ key: String) {
         guard let window else {
             return
         }
-        window.parts.chooser.chooseExportDestination(suggestedName: "Fabric Recovery Key.txt", on: window.window) { url in
+        window.parts.chooser.chooseExportDestination(suggestedName: "Fabric Recovery Key.txt", on: sheet ?? window.window) { [weak self] url in
             guard let url else {
+                self?.controller?.recoveryKeySaveEnded(.cancelled)
                 return
             }
-            do {
-                try Data((key + "\n").utf8).write(to: url, options: [.atomic, .completeFileProtection])
+            do throws(RecoveryKeyFileFailure) {
+                try RecoveryKeyFile.write(key, to: url)
+                self?.controller?.recoveryKeySaveEnded(.saved(url.lastPathComponent))
             } catch {
-                Log.ui.error("the recovery key file could not be written: \(cases: error)")
+                Log.ui.error("the recovery key file could not be saved: \(cases: error)")
+                self?.controller?.recoveryKeySaveEnded(.failed(url.lastPathComponent))
             }
         }
     }

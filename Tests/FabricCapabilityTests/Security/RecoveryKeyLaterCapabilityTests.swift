@@ -4,6 +4,7 @@ import FabricCore
 import FabricE2EE
 import FabricPresentation
 import FabricTestHarness
+import FabricTestScratch
 import FabricTestScratchTesting
 import FabricUI
 import Foundation
@@ -121,6 +122,50 @@ struct RecoveryKeyLaterCapabilityTests {
             #expect(verdict == true)
             #expect(app.footBanner?.content.fix == .showRecoveryKey)
         }
+    }
+
+    /// Save to File… on the key: the panel opens on first run's own sheet (on the window under it, it waited until first
+    /// run ended); the page says the key was saved only once the file holds it, flushed and read back; a place that
+    /// cannot be written says so and leaves the key on the page, and Continue stays off until the last group is typed.
+    @Test func saveToFileSaysWhetherTheFileHoldsTheKey() async throws {
+        try await SecurityPeers.run { scenario, _ in
+            // Arrange
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let app = try await scenario.launchApp()
+            let pages = try await Self.keepSafe(app, alice)
+            await app.act { pages.perform(.makeRecoveryKey) }
+            try await app.settle("the key shown") { EncryptionRemindersCapabilityTests.key(on: pages.page) != nil }
+            let shown = try #require(EncryptionRemindersCapabilityTests.key(on: pages.page))
+            let folder = try TestScratch.newFolder(named: "recovery-key-file")
+            let good = folder.appending(path: "Fabric Recovery Key.txt")
+            let bad = folder.appending(path: "missing folder").appending(path: "Fabric Recovery Key.txt")
+
+            // Act
+            app.files.destination = bad
+            await app.act { pages.perform(.saveRecoveryKey) }
+            let failed = Self.notice(on: pages.page)
+            let keyAfterFailure = EncryptionRemindersCapabilityTests.key(on: pages.page)
+            let continueAfterFailure = pages.page.footer.trailing?.isEnabled
+            app.files.destination = good
+            await app.act { pages.perform(.saveRecoveryKey) }
+            let saved = Self.notice(on: pages.page)
+            let written = try String(contentsOf: good, encoding: .utf8)
+            let panelWindows = app.files.exportWindows
+
+            // Assert
+            #expect(failed == .refusal(SetupCopy.recoveryKeyNotSaved(to: "Fabric Recovery Key.txt")))
+            #expect(keyAfterFailure == shown)
+            #expect(continueAfterFailure == false)
+            #expect(saved == .done(SetupCopy.recoveryKeySaved(to: "Fabric Recovery Key.txt")))
+            #expect(written == shown + "\n")
+            #expect(panelWindows.count == 2)
+            #expect(panelWindows.allSatisfy { $0?.contentViewController === pages }, "the save panel was not asked on first run's sheet")
+        }
+    }
+
+    /// The notice a page shows, if any.
+    static func notice(on page: SetupPage) -> SetupNotice? {
+        page.parts.lazy.compactMap { part -> SetupNotice? in if case .notice(let notice) = part { notice } else { nil } }.first
     }
 
     /// Signs Alice in on a new account and settles on Keep Your Messages Safe; its pages.

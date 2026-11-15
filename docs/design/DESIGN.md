@@ -12988,7 +12988,12 @@ sentence; the sheet's own Cancel renders no failed step);
   per line, centred; under it Copy (`doc.on.doc`) and Save to File… (`square.and.arrow.down`) as small outlined
   buttons; then a confirmation field asking for the last group. A wrong group shows a 13 pt `metaText` line with the
   outline triangle under the field and shakes the field (three 6 pt oscillations in 0.3 s; none under Reduce Motion).
-  The key never reaches logs or state restoration, and reaches the pasteboard only through Copy.
+  The key never reaches logs or state restoration, and reaches the pasteboard only through Copy. Save to File…'s panel
+  is a sheet on the window that shows the key (on first run, first run's own sheet). Under the key, "Saved to
+  "Fabric Recovery Key.txt". Keep the file somewhere other than this Mac." shows only once the file was written,
+  flushed to the disk (`F_FULLFSYNC`) and read back equal; any failure reads "Fabric couldn't save your recovery key to
+  "Fabric Recovery Key.txt". Choose another place, or copy the key." with the outline triangle, and the key stays
+  shown. Continue stays off until the last group is typed, whatever the save did.
 - A recovery key Fabric made (Set Up Recovery, Change Recovery Key to a new key, Reset Identity) is never lost before
   the person confirms it: the operation keeps it sealed in its journal row from the moment it succeeds until the
   confirmation (the last group typed and Continue on first run, I Saved It in Settings' status strip), and only then
