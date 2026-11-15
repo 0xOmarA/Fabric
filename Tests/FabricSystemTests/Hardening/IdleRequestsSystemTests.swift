@@ -78,7 +78,7 @@ struct IdleRequestsSystemTests {
             #expect(after.appCensus == before.appCensus)
             #expect(after.agentCensus == before.agentCensus)
             #expect(after.agentSleepers == before.agentSleepers)
-            #expect(after.appSleepers.sorted() == IdleFace.ownerWakeups.sorted())
+            #expect(after.appSleepers.sorted() == face.ownerWakeups.sorted())
             #expect(rig.time.violations == [])
         }
     }
@@ -107,8 +107,19 @@ enum IdleFace: String, CaseIterable, Sendable, CustomTestStringConvertible {
     /// lifetime, the process's safety pass and the importer's 5-minute safety net, the hourly restriction probe and the
     /// app's 6-hourly server facts refresh, each at its point in its own period; and the reconciler's pass 50 ms after
     /// the commit of that poll's answer, since Bob's message is a pending candidate (backbone 9.1 "Agent idle work": a
-    /// response that changes nothing costs work bounded by the pending candidates), in place of its safety net.
-    static let ownerWakeups = [
+    /// response that changes nothing costs work bounded by the pending candidates), in place of its safety net. Under
+    /// the quirk the server's presence-only answers show it keeps presence, so the app's presence attendance arms its
+    /// one timer too: the instant the rig's last input turns ten minutes old (PN 1.3.6). A plain server reported no
+    /// presence, and the attendance arms none.
+    var ownerWakeups: [String] {
+        switch self {
+        case .answersAtTimeout: Self.ownerTimers
+        case .presenceAfterTimeout: Self.ownerTimers + ["process.attendance.deadline on continuous in 58.0 seconds"]
+        }
+    }
+
+    /// The owner's armed timers that do not depend on the server's presence.
+    static let ownerTimers = [
         "ownerLoop on continuous in 0.1 seconds", "ownerLoop.deadline on suspending in 30.0 seconds",
         "net.exchange.deadlines on continuous in 45.0 seconds", "refreshTimer.loop.deadline on continuous in 150.0 seconds",
         "process.safetyPasses on suspending in 300.0 seconds", "work.import.safetyNet on continuous in 300.0 seconds",
