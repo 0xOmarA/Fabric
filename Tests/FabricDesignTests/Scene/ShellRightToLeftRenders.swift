@@ -28,8 +28,8 @@ struct ShellRightToLeftRenders {
     /// header's name ends 20 pt from the list pane's right edge with Filter and New Message at its left end, and the rows'
     /// names end 48 pt from it (a section header's name ends there in dark and 20 pt from it in light, the owner's light
     /// capture); the conversation header's title stands in the card left of the star, which is at the
-    /// card's right end, and the tabs the window serves read Files, Threads and Messages from the left (Pins is hidden
-    /// until its list is connected), each holding its label; the messages' avatars end 20 pt from
+    /// card's right end, and the tabs the window serves read Files, Pins, Threads and Messages from the left, each
+    /// holding its label (Pins its count after it); the messages' avatars end 20 pt from
     /// the card's right edge; "New" sits 20 pt from its left edge; and the composer's Send is at the box's left end. All
     /// read back from the renders' sidecars.
     @Test func shellRendersRightToLeft() async throws {
@@ -100,7 +100,7 @@ struct ShellRightToLeftRenders {
             #expect(title.x >= card.x && title.x + title.width < star.x && star.x + star.width > card.x + card.width - 40, "\(title) \(star)")
             let tabs = views.filter { $0.className.hasSuffix(".HeaderTabButton") }
             let labels = tabs.sorted { $0.frame.x < $1.frame.x }.map { $0.textRuns.map(\.text).joined() }
-            #expect(labels == ["Files", "Threads", "Messages"], "\(labels) \(tabs.map(\.frame))")
+            #expect(labels.map { String($0.prefix { $0 != "\u{2009}" }) } == ["Files", "Pins", "Threads", "Messages"], "\(labels) \(tabs.map(\.frame))")
             for tab in tabs {
                 for run in tab.textRuns {
                     #expect(run.frame.x > tab.frame.x - 2 && run.frame.x + run.frame.width <= tab.frame.x + tab.frame.width + 3, "\(run.text) \(run.frame) in \(tab.frame)")

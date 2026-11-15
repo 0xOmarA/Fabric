@@ -20131,8 +20131,10 @@ The audit and its helpers, which every package that builds a control uses:
   `unnamedList` (a table, outline or list without a name). Over the views: `unreachable`, a control or table row that
   shows and that the walk never reached. A control or row hidden on purpose names why with
   `hideFromVoiceOver(because:)`; its reasons, `VoiceOverStandIn`, are the rule's named allow-list: `rowAction` (a
-  custom action of its row does the same, as a failed message's Retry and Delete) and `separator` (a table row that
-  only separates others, as Settings' hairline under Add Account). A control or row that shows and is hidden any other
+  custom action of its row does the same, as a failed message's Retry and Delete), `separator` (a table row that
+  only separates others, as Settings' hairline under Add Account), `loading` (a skeleton standing for rows still
+  coming) and `readByItsCard` (a message row inside a card whose own element reads it, presses to go to it and carries
+  its actions, as the Pins tab's cards, 3.13.7). A control or row that shows and is hidden any other
   way is unreachable, so hiding one by mistake fails the audit. A new reason is a new case with its doc comment, never a
   type or a path.
 - The control helpers (`ControlAccessibility.swift`). AppKit reads a control through its cell and leaves the control out
