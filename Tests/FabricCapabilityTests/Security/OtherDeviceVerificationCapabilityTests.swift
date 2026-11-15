@@ -27,8 +27,9 @@ struct OtherDeviceVerificationCapabilityTests {
         case otherClientShowsCodeAndMacStarts
         /// The Mac asks; the other client answers ready with SAS only; the Mac starts it and the other client accepts.
         case macStartsOtherClientAccepts
-        /// The Mac asks; the other client answers ready; both start SAS at once, and the spec's tie rule keeps the start
-        /// of the device with the smaller ID.
+        /// The Mac asks; the other client answers ready; both start SAS at once. Whichever start the Mac took wins: the
+        /// spec's tie rule keeps the start of the device with the smaller ID when both went out, and a Mac whose own start
+        /// is still held for the other device's keys (`startHeld`) takes the other's, having sent none.
         case bothStartAtOnce
         /// The other client asks first (a "verify this new login" prompt); the user accepts and the other client starts.
         case otherClientAsksFirst
@@ -93,18 +94,16 @@ struct OtherDeviceVerificationCapabilityTests {
                     break
                 }
             }
-            let peerWins = way == .otherClientStarts || way == .otherClientAsksFirst
-                || (way == .bothStartAtOnce && phone.device.rawValue < mac.rawValue)
-            let numbers: [Int]
-            if peerWins {
-                other.keepAccept(try await next("m.key.verification.accept"))
-                try await other.sendKey()
-                numbers = try await other.takeMacKey(try await next("m.key.verification.key"))
-            } else {
-                try await other.acceptStart(try await next("m.key.verification.start"))
-                numbers = try await other.takeMacKey(try await next("m.key.verification.key"))
-                try await other.sendKey()
+            var winner = StartWinner.peer
+            switch way {
+            case .otherClientStarts, .otherClientAsksFirst:
+                break
+            case .otherClientShowsCodeAndMacStarts, .macStartsOtherClientAccepts:
+                winner = .mac(try await next("m.key.verification.start"))
+            case .bothStartAtOnce:
+                winner = try await Self.winner(at: other, app: app, macSmaller: Self.sortsFirst(mac, phone.device))
             }
+            let numbers = try await Self.exchangeKeys(after: winner, at: other, app: app)
             let comparing = try await app.settle(sheet: "the numbers to compare") { if case .comparing = $0 { true } else { false } }
             guard case .comparing(let shown) = comparing.state.step else {
                 Issue.record("the sheet does not compare: \(comparing.state.step)")
@@ -271,6 +270,162 @@ struct OtherDeviceVerificationCapabilityTests {
             (try? await scenario.server.publishedKeys(of: alice.userID, device: mac, as: alice).deviceSignatures)?.contains("ed25519:\(identity.selfSigning)") == true
         })
         return ended.state.step
+    }
+
+    /// The order of two SAS starts made at once.
+    enum StartOrder: String, CaseIterable, Sendable, CustomTestStringConvertible {
+        /// The Mac's start reaches the other client before the other client starts.
+        case macStartFirst
+        /// The other client's start reaches the Mac while the Mac's own start is held at the proxy, before any of it
+        /// left the Mac.
+        case otherStartFirst
+
+        /// The case's name in results.
+        var testDescription: String { rawValue }
+    }
+
+    /// Both devices start SAS, in each order forced: both starts go out, so the spec's tie rule decides, the start of
+    /// the device with the smaller ID winning, on both sides alike. Whichever wins, the person sees one sheet go from
+    /// the choice to the numbers to verified, and the server lists the Mac signed.
+    @Test(arguments: StartOrder.allCases, HomeserverKind.allCases)
+    func bothStartsInEitherOrderEndVerifiedInOneSheet(_ order: StartOrder, on server: HomeserverKind) async throws {
+        try await SecurityPeers.run(on: server) { scenario, peers in
+            // Arrange
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let phone = try await peers.anotherDevice(of: alice)
+            let identity = try await phone.publishIdentity()
+            let phoneKey = try await phone.deviceKey()
+            let app = try await scenario.launchApp()
+            _ = try await app.signIn(alice)
+            let window = try app.window
+            try await app.settle("Verify This Mac shown after the sign-in") { window.firstRun?.controller?.step == .verify }
+            let pages = try #require(window.firstRun?.controller)
+            let mac = try app.device
+            _ = try await phone.nio.peer.send("ext_ei_nio_track", ["user": .string(alice.userID.rawValue)])
+            let other = OtherClientVerification(peer: phone, mac: mac)
+            await app.act { pages.perform(.verifyWithAnotherDevice) }
+            try other.adopt(try await Self.next("m.key.verification.request", at: other, app: app))
+            try await other.ready(methods: ["m.sas.v1"])
+            let choosing = try await app.settle(sheet: "the sheet's choice") { if case .choosingMethod = $0 { true } else { false } }
+            let macSmaller = Self.sortsFirst(mac, phone.device)
+
+            // Act
+            var macStart: JSONView?
+            var macStartThroughBeforeTheirs = false
+            switch order {
+            case .macStartFirst:
+                await app.press(.startSas, on: choosing)
+                macStart = try await Self.next("m.key.verification.start", at: other, app: app)
+                try await other.startSas()
+            case .otherStartFirst:
+                let startPath = "^/_matrix/client/v3/sendToDevice/m\\.key\\.verification\\.start/"
+                let unavailable = ReplacementResponse(status: 503, body: .json(["errcode": "M_UNKNOWN", "error": "try again"]))
+                _ = try await app.listener.addRule(ProxyMatch(method: .put, path: startPath), .replace(unavailable, forward: .never), times: 1)
+                let mark = try await app.listener.logMark()
+                await app.press(.startSas, on: choosing)
+                try await app.settle("the Mac's first start turned away", untilAsync: {
+                    ((try? await app.listener.log(since: mark)) ?? []).contains { $0.method == "PUT" && $0.path.contains("m.key.verification.start") && $0.status == 503 }
+                })
+                let beforeTheirs = try await app.listener.logMark()
+                try await other.startSas()
+                // The long poll open when the other client started returns with its start; the Mac then opens the next one.
+                try await app.settle("the Mac's sync bringing the other client's start", untilAsync: {
+                    ((try? await app.listener.log(since: beforeTheirs)) ?? []).contains { $0.path == "/_matrix/client/v3/sync" }
+                })
+                let theirsDelivered = try await app.listener.logMark()
+                _ = try await app.advanceUntil(.seconds(120), clock: WallVirtual(app: app)) {
+                    try? await other.read()
+                    return !other.pending("m.key.verification.accept").isEmpty || !other.pending("m.key.verification.start").isEmpty
+                }
+                macStartThroughBeforeTheirs = try await app.listener.log(since: mark).contains {
+                    $0.method == "PUT" && $0.path.contains("m.key.verification.start") && $0.status == 200 && $0.index < theirsDelivered
+                }
+            }
+            let winner = try await Self.winner(at: other, app: app, macSmaller: macSmaller, macStart: macSmaller ? macStart : nil)
+            let numbers = try await Self.exchangeKeys(after: winner, at: other, app: app)
+            let comparing = try await app.settle(sheet: "the numbers to compare") { if case .comparing = $0 { true } else { false } }
+            guard case .comparing(let shown) = comparing.state.step else {
+                Issue.record("the sheet does not compare: \(comparing.state.step)")
+                return
+            }
+            try await other.sendMac(deviceKey: phoneKey, master: identity.master)
+            try await app.settleTheirMac(on: comparing)
+            await app.press(.confirmSas, on: comparing)
+            _ = try await Self.next("m.key.verification.mac", at: other, app: app)
+            _ = try await Self.next("m.key.verification.done", at: other, app: app)
+            try await other.done()
+            try await app.settle("the Mac's secret requests at the other client", untilAsync: { @MainActor in
+                try? await other.read()
+                return other.pending("m.secret.request").count >= 3
+            })
+            _ = try await other.answerCrossSigningRequests()
+            let ended = try await app.settle(sheet: "the flow verified") { Self.verified($0) }
+            try await app.settle("the server listing the Mac signed", untilAsync: {
+                (try? await scenario.server.publishedKeys(of: alice.userID, device: mac, as: alice).deviceSignatures)?.contains("ed25519:\(identity.selfSigning)") == true
+            })
+
+            // Assert
+            #expect(!macStartThroughBeforeTheirs, "the Mac's start got through before the other client's start reached it")
+            #expect(winner.isMac == macSmaller, "the start that won: \(winner.isMac ? "the Mac's" : "the other client's"), Mac \(mac.rawValue), other \(phone.device.rawValue)")
+            #expect(shown.numbers == numbers)
+            #expect(Self.verified(ended.state.step))
+            #expect(window.statistics.verificationSheets == 1, "verification surfaces shown: \(window.statistics.verificationSheets)")
+        }
+    }
+
+    /// Which start the flow went on with, as the other client sees it.
+    enum StartWinner {
+        /// The other client's: the Mac accepted it.
+        case peer
+        /// The Mac's, which the other client accepts.
+        case mac(JSONView)
+
+        /// Whether the Mac's start won.
+        var isMac: Bool {
+            if case .mac = self { true } else { false }
+        }
+    }
+
+    /// Whether `device` sorts before `other` by code point, the spec's order for the tie rule.
+    static func sortsFirst(_ device: DeviceId, _ other: DeviceId) -> Bool {
+        device.rawValue.utf8.lexicographicallyPrecedes(other.rawValue.utf8)
+    }
+
+    /// Which of two starts won, read at the other client: the Mac's accept means the Mac took the other client's start;
+    /// the Mac's start (`macStart`, when already taken) wins only when the Mac's device sorts first, since a client
+    /// ignores the start of the larger device ID. A start of the Mac that lost is dropped.
+    static func winner(at other: OtherClientVerification, app: CapabilityApp, macSmaller: Bool, macStart: JSONView? = nil) async throws
+        -> StartWinner
+    {
+        try await app.settle("the winning start decided at the other client", untilAsync: { @MainActor in
+            try? await other.read()
+            return !other.pending("m.key.verification.accept").isEmpty
+                || (macSmaller && (macStart != nil || !other.pending("m.key.verification.start").isEmpty))
+        })
+        if !other.pending("m.key.verification.accept").isEmpty {
+            _ = other.take("m.key.verification.start")
+            return .peer
+        }
+        if let macStart {
+            return .mac(macStart)
+        }
+        return .mac(try #require(other.take("m.key.verification.start")))
+    }
+
+    /// The SAS key exchange after `winner`: the starter's accept and keys in the spec's order; the numbers the other
+    /// client computed.
+    static func exchangeKeys(after winner: StartWinner, at other: OtherClientVerification, app: CapabilityApp) async throws -> [Int] {
+        switch winner {
+        case .peer:
+            other.keepAccept(try await next("m.key.verification.accept", at: other, app: app))
+            try await other.sendKey()
+            return try await other.takeMacKey(try await next("m.key.verification.key", at: other, app: app))
+        case .mac(let start):
+            try await other.acceptStart(start)
+            let numbers = try await other.takeMacKey(try await next("m.key.verification.key", at: other, app: app))
+            try await other.sendKey()
+            return numbers
+        }
     }
 
     /// Whether `step` is a verified end, with or without every secret.
