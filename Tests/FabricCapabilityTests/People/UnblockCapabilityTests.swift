@@ -131,7 +131,8 @@ struct UnblockCapabilityTests {
     /// listener answers every snapshot request 503 until Bob is unblocked, then lets the next one reach the server):
     /// computed after the Unblock, the snapshot carries Bob's messages from the block among Carol's, which the stream
     /// already delivered, and they land where the server's order puts them, in the middle, not after Carol's last. Each
-    /// shows once, the refetch that follows adds nothing twice, and none of them notifies.
+    /// shows once, the refetch that follows adds nothing twice, and none of them notifies. (Carol's messages from the
+    /// block may notify once the snapshot lands: they arrived while the room's details were refused.)
     @Test(arguments: HomeserverKind.allCases) func aSnapshotAnsweredAfterTheUnblockPutsTheMessagesInPlace(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
@@ -146,7 +147,6 @@ struct UnblockCapabilityTests {
             let written = try await world.blockAndWrite(in: app, blocking: .fromTheApp)
             let refusedPages = try await app.listener.addRule(ProxyMatch(method: .get, path: "/messages$", query: ["limit": "100"]), Self.unavailable)
             let mark = try await app.listener.logMark()
-            let notified = try app.deliveredNotifications().count
             try await world.unblock(in: app, from: .fromTheApp)
             try await app.settle("the refetch's page refused") { await Self.refetchAsked(app, since: mark) }
             let answeredBeforeTheUnblock = try await Self.initialSyncsAnswered(app)
@@ -160,8 +160,10 @@ struct UnblockCapabilityTests {
             try await Self.pass("the refetch's page answered", in: app, on: scenario) { (try? await Self.refetchPagesAnswered(app, since: mark)) ?? 0 > 0 }
             try await app.settle("the refetch at rest") { true }
             let delivered = try app.deliveredNotifications()
+            let bobName = try await scenario.server.displayName(of: world.bob.user, as: world.alice)
 
             // Assert
+            let fromBob = delivered.filter { $0.content.subtitle?.contains(bobName) == true }
             let atServer = try await scenario.server.messageEvents(of: world.plans, as: world.alice)
             let messages = atServer.filter { ["m.room.message", "m.room.encrypted"].contains($0.type) && !written.hanging.contains($0.event) }
             #expect(skeletons == 1)
@@ -169,7 +171,7 @@ struct UnblockCapabilityTests {
             #expect(answeredBeforeTheUnblock == 1)
             #expect(pagesBeforeSnapshot == 0)
             #expect(placedBySnapshot == messages.map(\.event))
-            #expect(delivered.count == notified, "delivered after the unblock: \(delivered.map { "\($0.content.subtitle ?? "") | \($0.content.body)" })")
+            #expect(fromBob.isEmpty, "Bob's delivered: \(fromBob.map(\.content.body))")
             try await world.expectWhole(in: app, written: written)
         }
     }

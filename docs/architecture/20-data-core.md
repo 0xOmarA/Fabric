@@ -2101,7 +2101,16 @@ Algorithm for batch B (oldest first) at a site:
    already follows with it (a bootstrap chunk of the room's latest events
    that repeats the newest stored event at its end), the same. A gap (or
    nothing) right before the known event keeps the rule above: the run fills
-   that gap (BB CR-W13-3).
+   that gap (BB CR-W13-3). A run whose every event the server withheld while
+   the account ignored its sender (`unignored_user`, 9.9: a user no longer
+   ignored, an event sent no later than the last millisecond of the second the
+   unignoring response's `Date` names) is not news of the stream: the server
+   left it out of the stream and out of every page, so a bootstrap chunk or a
+   sync computed after the Unblock carries it among events the stream did
+   deliver. The repeated event anchors it like any known neighbour and the run
+   goes right before it, in the server's order (the late snapshot after an
+   Unblock, 2026-11-15); moved after it, the person's messages from the block
+   would sit below newer ones at the end of the conversation for good.
 3. **Merge sequences.** If B's known events lie in more than one sequence
    (for example `main` and an island), the island's items are re-keyed into
    `main` around the known anchor (O(island)), the island's facing gap is

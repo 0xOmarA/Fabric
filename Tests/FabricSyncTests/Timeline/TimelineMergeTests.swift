@@ -479,7 +479,8 @@ extension TimelineMergeTests {
         case unignoredAfterTheyWrote
         /// Never ignored here, so the stream had no reason to leave 5 and 7 out: a hostile repeat.
         case neverIgnored
-        /// Unignored before they sent 5 and 7: the stream would have delivered them, so this too is a hostile repeat.
+        /// Unignored by a response whose `Date` names a second before the one they sent 5 and 7 in: the stream would
+        /// have delivered them, so this too is a hostile repeat.
         case unignoredBeforeTheyWrote
     }
 
@@ -501,7 +502,7 @@ extension TimelineMergeTests {
             switch record {
             case .unignoredAfterTheyWrote: try server.event(9).originTimestamp.milliseconds + 1_000
             case .neverIgnored: nil
-            case .unignoredBeforeTheyWrote: try server.event(4).originTimestamp.milliseconds
+            case .unignoredBeforeTheyWrote: try server.event(5).originTimestamp.milliseconds - 2_000
             }
         let scripted = server
 
