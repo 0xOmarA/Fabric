@@ -145,15 +145,13 @@ struct SettingsWindowCompositionTests {
         open.window.settingsModel.select(SettingsPaneRow.pane(.storage))
         let relaunched = SettingsModel(memory: open.scene.preferences.settingsMemory)
         await open.close()
-        let suite = "fabric-settings-\(UUID().uuidString)"
-        let defaults = try #require(UserDefaults(suiteName: suite))
+        let defaults = try #require(UserDefaults(suiteName: try TestScratch.newDefaultsDomain(named: "settings")))
         let kept = DefaultsSettingsMemory(defaults: defaults)
         kept.lastRow = .account(open.account.key)
         kept.remember(.devices, of: open.account.key)
         let read = DefaultsSettingsMemory(defaults: defaults)
         let row = read.lastRow
         let tab = read.tab(of: open.account.key)
-        defaults.removePersistentDomain(forName: suite)
 
         // Assert
         #expect(relaunched.pane == .storage)
