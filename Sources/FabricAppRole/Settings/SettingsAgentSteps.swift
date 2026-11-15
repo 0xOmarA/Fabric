@@ -15,7 +15,7 @@ internal import os
 ///
 /// ```swift
 /// let steps = await approvals.pendingSteps(accounts: listed)
-/// _ = await approvals.answerStep(steps[0].id, account: key, allow: true)
+/// _ = await approvals.answerStep(steps[0].id, account: key, allow: true)    // the row's terms, as drawn
 /// ```
 extension AgentApprovals {
     /// The open steps of `accounts`, oldest first.
@@ -36,26 +36,30 @@ extension AgentApprovals {
         }
     }
 
-    /// The answer to the step `step` (hex) of `account`: Allow or Don't Allow, recorded with its MAC; whether it was kept.
+    /// The answer to the ask `step` of `account`, named as the card drew it (`AgentPendingStep.id`, the step row's
+    /// `StepAnswerTerms` as text): Allow or Don't Allow, recorded with its MAC over those terms, so it answers the row
+    /// the person was shown and no other row stored later under the same step id; whether it was kept.
     package func answerStep(_ step: String, account: AccountKey, allow: Bool) async -> Bool {
-        guard let bytes = GrantHex.bytes(of: step), let id = try? StepID(bytes: bytes) else {
+        guard let terms = StepAnswerTerms(text: step), terms.account == account else {
             return false
         }
         return await write { writer throws(GrantWriteFailure) in
             do throws(StoreFailure) {
-                try await writer.record(allow ? .allowed : .refused, to: id, on: account)
+                try await writer.record(allow ? .allowed : .refused, to: terms)
             } catch {
                 throw .storage
             }
         } == .kept
     }
 
-    /// One step as the card shows it: its display opened under `account`'s keyring, or the unreadable line.
+    /// One step as the card shows it: its display opened under `account`'s keyring, or the unreadable line. Its id is
+    /// the row's answer terms as text, so the answer names exactly the row drawn; a row whose terms do not decode is
+    /// named by its step id alone, which no answer accepts.
     static func pending(_ row: OpenStepDisplay, account: AccountKey, user: String, sealing: any AccountSealingSource) -> AgentPendingStep {
-        let id = GrantHex.text(row.step)
+        let id = row.terms?.text ?? GrantHex.text(row.step)
         let lapses = Date(timeIntervalSince1970: TimeInterval(row.expiresAt.milliseconds) / 1_000)
         let keys = AccessKeyring(account: account, source: sealing)
-        guard let sealed = row.display, let plaintext = try? keys.unseal(sealed, column: .stepDisplay, rowKey: Array(id.utf8)),
+        guard let sealed = row.display, let plaintext = try? keys.unseal(sealed, column: .stepDisplay, rowKey: Array(GrantHex.text(row.step).utf8)),
             let document = try? JSONDocument.parse(plaintext), let display = try? StepDisplay(json: document.root)
         else {
             return AgentPendingStep(id: id, account: account.rawValue, sentence: nil, rows: [], stepLine: nil, lapses: lapses)

@@ -116,12 +116,12 @@ package actor AccessGrantWriter: StepAnswerRecording {
         }
     }
 
-    /// Records `answer` to `step` on `account` with its MAC under the account's control key (4.7) and signals.
-    package func record(_ answer: StepAnswer, to step: StepID, on account: AccountKey) async throws(StoreFailure) {
+    /// Records `answer` to the step row `terms` describe, the one the person was shown, with its MAC under the
+    /// account's control key over the answer and every term (4.7), and signals.
+    package func record(_ answer: StepAnswer, to terms: StepAnswerTerms) async throws(StoreFailure) {
         let id = ControlRequestID.random()
-        let request = ControlRequest(id: id, action: .stepAnswer(step, answer), generation: 0, macs: [:])
-        let mac = try AccessKeyring(account: account, source: sealing).mac(.control, over: request.message)
-        try await registry.writeStepAnswer(id, step: step, answer: answer, mac: mac, account: account)
+        let mac = try AccessKeyring(account: terms.account, source: sealing).mac(.control, over: terms.message(answering: answer))
+        try await registry.writeStepAnswer(id, step: terms.step, answer: answer, mac: mac, account: terms.account)
         signals.post(.agentAccessChanged)
     }
 

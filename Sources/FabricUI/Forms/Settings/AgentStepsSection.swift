@@ -24,7 +24,7 @@ nonisolated package enum AgentStepsCopy {
 /// One ask waiting for the person (AA 4.7): which app asks, its sentence, the labelled rows (people and conversations
 /// by name where Fabric knows them), the prepared command's preview (the message, the new name), and when it lapses.
 nonisolated package struct AgentPendingStep: Sendable, Hashable, Identifiable {
-    /// The step's id in hex, which the answer names.
+    /// What the answer names: the terms of the step row drawn, as text (the step id first), so the answer covers that row.
     package let id: String
     /// The account the step acts on, by its key.
     package let account: String

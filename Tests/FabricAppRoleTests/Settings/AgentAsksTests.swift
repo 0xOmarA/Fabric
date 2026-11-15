@@ -77,8 +77,9 @@ struct AgentAsksTests {
     }
 
     /// An open step with the display the agent sealed lists its sentence (the app's name filled in), its labelled rows
-    /// and preview, and when it lapses; a step with no display lists the line saying Fabric cannot show it. Allow is
-    /// recorded as the step's answer under the account's MAC.
+    /// and preview, and when it lapses; a step with no display lists the line saying Fabric cannot show it. Each ask is
+    /// named by the terms of the row drawn, and Allow is recorded as that row's answer under the account's MAC; an
+    /// answer naming the step id alone, without the terms that were shown, is refused (P-1).
     @Test func askCardListsEachOpenStepAndRecordsTheAnswer() async throws {
         // Arrange
         let world = try await ApprovalWorld.make(publishing: AgentAnswerRulesTests.sending)
@@ -97,16 +98,18 @@ struct AgentAsksTests {
 
         // Act
         let steps = await world.approvals.pendingSteps(accounts: world.accounts)
-        let kept = await world.approvals.answerStep(shown.id.hex, account: AgentApprovalsTests.ava, allow: true)
+        let kept = await world.approvals.answerStep(try #require(steps.first).id, account: AgentApprovalsTests.ava, allow: true)
+        let unnamed = await world.approvals.answerStep(shown.id.hex, account: AgentApprovalsTests.ava, allow: true)
         let answers = try await AgentAccessRegistry.open(world.paths, profile: .app).stepAnswers(shown.id)
 
         // Assert
-        #expect(steps.map(\.id) == [shown.id.hex, blank.id.hex])
+        #expect(steps.map(\.id) == [StepAnswerTerms(row: shown).text, StepAnswerTerms(row: blank).text])
         #expect(steps.first?.sentence == "Claude Code wants to rename a conversation.")
         #expect(steps.first?.rows == [AgentStepLine(label: "Conversation", value: room.rawValue), AgentStepLine(label: "New value", value: "Q4 plans")])
         #expect(steps.first?.lapses == Date(timeIntervalSince1970: 1_800_000_000))
         #expect(steps.last?.sentence == nil)
         #expect(kept)
+        #expect(!unnamed)
         #expect(answers.map(\.action) == [.stepAnswer(shown.id, .allowed)])
     }
 

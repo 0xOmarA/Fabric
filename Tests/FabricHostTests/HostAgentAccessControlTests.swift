@@ -204,25 +204,36 @@ struct HostAgentAccessControlTests {
         #expect(afterForged == .anchorUnverified(.mismatch(world.account)))
     }
 
-    /// `answerAgentStep` records Allow and Don't Allow for a step through the writer, each with its account's MAC, as the
-    /// step sheet answers: the registry then holds both answers for that step.
+    /// `answerAgentStep` records Allow and Don't Allow for an open step through the writer, each with its account's MAC
+    /// over the open row's terms, as the step sheet answers: the registry then holds both answers for that step. A step
+    /// with no open row is refused and nothing is recorded, since there is nothing the answer could cover (P-1).
     @Test func answerAgentStepRecordsTheAnswerForTheStep() async throws {
         // Arrange
         let world = try await CompositionWorld.start(named: "control-step")
         let step = StepID.random()
+        let unknown = StepID.random()
+        let row = AccessStepRow(
+            id: step, client: try ClientKey(bytes: Array(repeating: 6, count: 16)), account: world.account, kind: try StepKindName("send_message"),
+            tool: try CommandTag("send_message"), arguments: try ArgumentDigest(bytes: Array(repeating: 5, count: 32)), command: CommandID.random(),
+            state: .pending, body: SealedStepBody(bytes: [1]), expiresAt: ServerInstant(milliseconds: 1_800_000_000_000))
+        _ = try await world.host.environment.agentStore.insertAccessStep(row, display: nil)
         let registry = try await AgentAccessRegistry.open(world.host.environment.paths, profile: world.host.environment.runtime.role.connectionProfile)
 
         // Act
         let allowed = await world.send("answerAgentStep", ["step": .string(step.hex), "account": .string(world.account.rawValue), "allow": true])
         let refused = await world.send("answerAgentStep", ["step": .string(step.hex), "account": .string(world.account.rawValue), "allow": false])
+        let notOpen = await world.send("answerAgentStep", ["step": .string(unknown.hex), "account": .string(world.account.rawValue), "allow": true])
         let answers = try await registry.stepAnswers(step)
+        let unknownAnswers = try await registry.stepAnswers(unknown)
         await world.stopRuntime()
 
         // Assert
         #expect(allowed[member: "ok"] == true)
         #expect(refused[member: "ok"] == true)
+        #expect(notOpen[member: "ok"] != true)
         #expect(answers.count == 2)
         #expect(Set(answers.map(\.action)) == [.stepAnswer(step, .allowed), .stepAnswer(step, .refused)])
+        #expect(unknownAnswers.isEmpty)
     }
 
     /// `editAgentRequest` changes a request row's display name and keeps its MACs, as a file-level change would

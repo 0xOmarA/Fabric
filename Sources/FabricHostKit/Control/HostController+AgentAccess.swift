@@ -186,13 +186,29 @@ extension HostController {
         let account = try arguments.required(AccountKey.self, "account", of: "answerAgentStep")
         let allow = try arguments.required(Bool.self, "allow", of: "answerAgentStep")
         await ensureSealingKey(of: account)
+        let terms = try await openStepTerms(step, on: account)
         let writer = try await grantWriter()
         do throws(StoreFailure) {
-            try await writer.record(allow ? .allowed : .refused, to: step, on: account)
+            try await writer.record(allow ? .allowed : .refused, to: terms)
         } catch {
             throw .hostFailure("answerAgentStep could not record the answer: \(error)")
         }
         return [:]
+    }
+
+    /// The answer terms of the open step `step` of `account` as `agent.sqlite` holds it now, which the line answers as the
+    /// card answers the row it drew (4.7): a step that is not open is refused.
+    private func openStepTerms(_ step: StepID, on account: AccountKey) async throws(ControlFailure) -> StepAnswerTerms {
+        let rows: [AccessStepRow]
+        do throws(StoreFailure) {
+            rows = try await environment.agentStore.openAccessSteps()
+        } catch {
+            throw .hostFailure("answerAgentStep could not read the open steps: \(error)")
+        }
+        guard let row = rows.first(where: { $0.id == step && $0.account == account }) else {
+            throw .badRequest("answerAgentStep names no open step of that account")
+        }
+        return StepAnswerTerms(row: row)
     }
 
     /// Rewrites the display name of the request row of the client `client` names in `agent.sqlite`, keeping its MACs,
