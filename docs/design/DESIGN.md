@@ -3077,7 +3077,7 @@ For readers of citations to revision 2's 2.9:
 | `loadingDelay` | 0.15 s | nothing is drawn, then skeletons (3.0) |
 | `pendingDelay` | 2 s | a send waits this long before its row shows "Sending…" [S12] |
 | `offlineDelay` | 3 s | the offline health line appears this long after the condition starts; every other line at once |
-| `controlsHide` | 3 s pointer idle, then hide | call controls |
+| `controlsHide` | 3 s pointer idle, then fade `standard` | call controls |
 
 | Event | Motion | Reduce Motion |
 |-------|--------|---------------|
@@ -3926,7 +3926,8 @@ A notifications permission problem is not a line: it is the notifications banner
   the row as tall as the two lines and 7 pt under them and the glyph on the first line, and only then tail-truncates
   ("Your server is preparing your messages…" reads whole at the 1440 pt window's 260 pt pane); its whole sentence in
   the tooltip and the label; at most one action, drawn as Slack draws its sidebar's links ("Learn more" under the
-  sidebar's trial card, `sidebar/057`): 12.5 pt Lato Bold, underlined, in `listText`, borderless, never the system's
+  sidebar's trial card, `sidebar/057`): 12.5 pt Lato Bold, underlined, in `listText`, borderless, the pointing hand
+  over it and the first click from another app taken, never the system's
   push button, its trailing edge 16 pt from the pane's edge; in a pane too narrow for both it sits under the sentence
   at x 42.
 - Glyphs: waiting, a small spinning `NSProgressIndicator` (13 pt, the tone rule's appearance); offline, `wifi.slash`
@@ -3939,7 +3940,8 @@ A notifications permission problem is not a line: it is the notifications banner
   plain button 4 pt before the line's button, shown on hover and on keyboard focus, and a VoiceOver custom action
   "Dismiss".
 - At most two lines show, in 3.20's ranking with the highest on top. With three or more conditions the second line
-  becomes a plain button "2 more…" (the number of lines not shown) with `ellipsis.circle` as its glyph, opening
+  becomes a plain button "2 more…" (the number of lines not shown) with `ellipsis.circle` as its glyph (a radius-4
+  `listHover` plate under the pointer and the pointing hand, as the close ✕ of a dismissible line has), opening
   Fabric's own drawn card that lists every line with its glyph, text and link (`link` blue in the card). Details…
   opens the same card holding the line's whole sentence in 15 pt `bodyText`, 16 pt in. Slack draws its own surfaces,
   so the card is never the system's popover: `cardBackground`, radius 8, a 1 pt `controlEdge`, `cardShadow`, 320 pt
@@ -4697,15 +4699,26 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   `square.and.arrow.down` save button at the trailing end. Click plays
   inline.
 - Location (`m.location`): a card like the file card with `location.fill`
-  in a 40 pt tile, the event's `body` in `fileCardTitle`, under it the
-  coordinates from `geo_uri` in `fileCardDetail`, formatted for the locale
-  ("37.7749° N, 122.4194° W"), and a small "Open in Maps" button that hands
-  `NSWorkspace` an Apple Maps URL built from the `geo:` URI (latitude and
-  longitude as `ll`, the `u=` uncertainty as the span, the description as
-  the label), only when clicked. No map snapshot, so nothing leaves for a
-  third party. A `geo_uri` that does not parse shows the description alone.
-  VoiceOver: "Location: <body>", with Open in Maps as an action. Received
-  content: never gated.
+  in a 40 pt tile (`fileTileGeneric`), the event's `body` on one line in
+  `fileCardTitle` ("Location" when empty), under it the coordinates from
+  `geo_uri` in `fileCardDetail`, four decimals formatted for the locale with
+  the hemisphere ("37.7749° N, 122.4194° W"), then " · within 35 m" when
+  the URI has `u=` (rounded up), and "Open in Maps" in the link colour at
+  the card's trailing end (the row's inline action) that hands the window's
+  opener (`NSWorkspace` in the shipping app, a recorder in tests and test
+  copies) an Apple Maps `maps:` URL built from the `geo:` URI (latitude and
+  longitude as `ll`, the `u=` uncertainty as the span `spn`, the
+  description as the label `q`), only when chosen. Open in Maps is also the
+  row's first VoiceOver action and a message menu item (with Save to
+  File…). No map snapshot and no place look-up, so nothing leaves for a
+  third party. The `geo_uri` is read strictly (`GeoURI(reading:)`: RFC 5870's
+  grammar, WGS-84 only, coordinates in range, an uncertainty no wider than
+  half the equator); one that does not read is shown as text: the
+  description alone in the one-line body, with no coordinates and no Open
+  in Maps. VoiceOver: "Location: <body>, <coordinates>, within <n> m" (the
+  description alone for a `geo_uri` that does not read). Received content:
+  never gated. Checks: `LocationCardTests`, `GeoURIReadingTests`,
+  `receivedLocationReadsItsPlaceAndPositionAndOpensMapsOnlyWhenChosen`.
 - Link previews (unencrypted rooms only, ES 1.5.8, a privacy rule; D28:
   Fabric draws them, never `LPLinkView`, so heights are measured off the
   main thread): a card under the body, up to 420 pt wide,
@@ -5558,6 +5571,10 @@ of the message's More actions menu [C65].
   system Character Viewer (`NSApp.orderFrontCharacterPalette(_:)`) for the
   sequences the grid leaves out. There is no GIF tab and no Add Emoji
   button: custom emoji come from image packs [S18].
+- VoiceOver and other assistive applications: Confirm in the search field
+  (AXConfirm) does what Return does, choosing the first emoji the field's
+  words find, and Cancel what Escape does; each emoji of the grid is a
+  button named by its name ("thumbs up sign") that a press chooses.
 - Choosing, in reaction mode: `toggleReaction` [C49], the picker closes,
   and the choice is recorded in `m.recent_emoji` (not for a guest). In
   insertion mode (from the composer): the emoji is inserted at the
@@ -6273,7 +6290,10 @@ of the message's More actions menu [C65].
   Photos…, Stickers, Files…, Location, Poll, in that order and nothing else
   (no canvas, workflow, clip or app items). The menu keeps the macOS 27
   default image visibility (D54: only the message menu and the header's ⋯
-  menu show symbols).
+  menu show symbols). The + also carries the same menu as its own `menu`,
+  filled from the same gating each time it opens, so a right click on the +
+  shows it and the acceptance driver's in-app backend, which reads only a
+  menu a control carries (`MenuCapture`), reaches its items.
 - Add menu gating (CR-W14-22): each item is shown only where the room lets
   the user send the event type it produces, as `RoomCapabilities.send(_:)`
   answers (DC 9.7, the W2.6 repair, with the room version's power rules, the
@@ -9277,10 +9297,24 @@ pane, in Slack's Activity slot.
   filters are kept for when the user returns to Home. [S28]'s check follows
   this: "Mentions chosen with Unread, People and Tags off" becomes "the
   Mentions view, account-wide".
+- Older mentions: the records start when this Mac signed in, so the list
+  ends in a line that says what the server may still hold, in 12 pt
+  `listMeta`, centred in a 52 pt row. When it comes into view the list asks
+  the server's notifications list (`GET /notifications?only=highlight`) for
+  its next 20, newest first; each message is stored, decrypted with the keys
+  this Mac holds, and listed in its place by time, a thread reply opening its
+  thread at the root, one this Mac cannot decrypt reading as its row in the
+  conversation reads. The line says "Loading older mentions…" while a page
+  loads, "Older mentions on the server aren't loaded yet." while more wait,
+  and "No older mentions." once the server has none; a failed page says
+  "Older mentions couldn't be loaded from the server." with Try Again under
+  it. Listing sends nothing another person sees and marks nothing read.
 - Gating fact: none from the server or the room; the records are made on
   this Mac, so every account has the view, guests and servers of every
-  version included.
-- Empty: [C38 Empty, loading and locked states]'s list empty state at the top of the pane: `at`, "No
+  version included. A server without the notifications list (404 or
+  `M_UNRECOGNIZED`) gets no end line: the list ends at its last row, or at
+  the empty state, and shows no error.
+- Empty, once the server has nothing older either: [C38 Empty, loading and locked states]'s list empty state at the top of the pane: `at`, "No
   Mentions" and "Messages that mention you appear here." Loading: no
   placeholder, because the records are on this Mac and the first page is a
   local read within ES-B11's budget; the list area stays empty until it
@@ -9512,7 +9546,14 @@ autocomplete panel reuses). Check: `MaterialAudit` and the 5.5 lint find no `NSV
      revision 2. A click or Return opens the conversation as the window's conversation, closes the panel and clears
      the field.
   The first row is selected when the text changes. In a scoped search (Find in Conversation) only the query row shows.
-- ↑ and ↓ move the selection; Return acts on it. A click outside closes the panel and keeps the text.
+- ↑ and ↓ move the selection; Return acts on it. A click outside closes the panel and keeps the text. Where Recent
+  Photos offers Show More, ↓ from the last conversation stops on it (a 2 pt `focusRing` edge round the link) before the
+  photos, and Return there grows the section and puts the keyboard on the first photo.
+- Pointer (`search/007`): the row under the pointer becomes the selected row, so Return acts on what the pointer chose;
+  rows rebuilt under a resting pointer (typing) keep the keyboard's selection, and a scroll under it selects the row now
+  under it. Rows and Recent Photos show the pointing hand; each photo's tooltip is its VoiceOver label ("Photo from Ava
+  Chen"). Show More is the shared link: underlined under the pointer, the hand, the first click. The hover goes through
+  the shared tracker (`HoverTracker`) and selecting a row this way opens and sends nothing.
 - Checks: `searchSuggestionsShowRecentsAndPhotos` (kept); `parsedAddressRowComesFirst`;
   `conversationSuggestionsFollowEachKeystroke`; `fiveThousandRoomSuggestionQueryStaysWithinItsWorkCount` (SEARCH-07 in
   decision 18's form: the name-index query over 5,000 rooms reads at most a fixed number of statement steps, counted
@@ -9625,6 +9666,13 @@ autocomplete panel reuses). Check: `MaterialAudit` and the 5.5 lint find no `NSV
   `serverOnlyHitShowsOnServerInMetaAndVoiceOver` (kept: the chip and the label); `serverHitBoldsItsHighlights` (kept);
   `roomNameChangeResultRendersAsSystemLine` (kept); `conversationResultsListOnlyJoinedAndInvited`;
   `coverageNoteFollowsScopeAndIndexing`; renders of the results card per tab, scoped and unscoped.
+- Pointer: the card or row under the pointer (a message card, a conversation or document row) takes `rowHover` with the
+  pointing hand, the chosen one keeping its tint; a photo or video tile shows the hand and its file's name as a
+  tooltip. The hover goes through the shared tracker (`HoverTracker`), so after a scroll under a resting pointer the
+  result now under it is the one lit, and it is a look only: it chooses and opens nothing, so a result only looked at
+  sends nothing. A conversation or document row the arrows or a click chose shows `selectedCardTint`, as a chosen card
+  does. Show All is the shared link (underlined under the pointer, the hand, the first click); the outlined buttons
+  (the server row's, Try Again) take `rowHover` under the pointer and the hand.
 
 #### 3.6.4 Server search
 
@@ -9705,7 +9753,8 @@ of results with a server page.
   inside the card beside the results, Escape follows 3.0's innermost-surface rule there; once that card has nothing
   left to close, Escape moves focus to the results list.
 - Keyboard: the results list is in the key-view loop; ↑ ↓ move through cards and rows and choose them; the server row
-  is reached by the arrows like any result; ← → move between tabs when the tab row has focus; Tab moves among field,
+  is reached by the arrows like any result, and so is the unavailable state's row: its button shows a 2 pt `focusRing`
+  edge and Return presses it (Search Older Messages on the Server, or Try Again); ← → move between tabs when the tab row has focus; Tab moves among field,
   scope control, tabs, list and the card beside it.
 - VoiceOver: the panel is a list with section headings; its result count is announced after typing stops for 1 s (on
   the injected clock in tests). The results are a list with group headings; "25 results" is announced when the card
@@ -10453,7 +10502,11 @@ States of the whole transcript:
 
 VoiceOver: one element per message, its label in [C40]'s order (sender, "You" for own; the reply context, never hidden
 text; time; body or its state words; then the media kind and caption, reactions, replies, receipts and the states).
-Links and mention pills are child elements. Custom actions: React with each key the account may add and Remove each
+A picture or sticker whose picture has not arrived ends its label with "loading"; once drawn, the picture is a child
+image element named by its description (the event's body: the caption, else the sender's description or file name).
+Links, mention pills and that image are child elements, each framed where the row draws it at the moment it is read,
+so a later message or a scroll moves them with the row. Show Menu (VO-Shift-M) opens the message menu [C65] as its card
+under the message's top, the receipts row [C65] included. Custom actions: React with each key the account may add and Remove each
 reaction it may take back [C49], Add Reaction…, Reactions (when there are reactions), Reply, Reply in Thread, Open
 Thread (a root with replies), Show Original (replies), Show Message (collapsed messages), Why Can't I Read This?
 (undecryptable), Show Edits or Hide Edits (edited), Play (paused animation), Edit Message and Undo Send (own), Remove
@@ -11716,8 +11769,10 @@ button.
     focus ring the row inset 3 pt inside the card, and Space or Return presses it. A label row's trailing link is the
     shared link button, underlined while hovered; each web link of a topic is a control laid over the lines the value
     draws it on, underlined while hovered, a key-view stop, taking the first click as links do. After Copy Link, "Link
-    copied" shows beside it until the pointer leaves the link (Slack's confirmation beside the link,
-    `channel-header/040`) and VoiceOver hears it. Shared conversations' Show More is a link row and its Try Again a small outlined button ([C67]).
+    copied" shows beside it (Slack's confirmation beside the link, `channel-header/040`) and VoiceOver hears it; it
+    leaves after [C70]'s 2.5 s on the window's clock, stays while the pointer is on the link, and leaves at once when
+    the pointer leaves the link. A refresh of the details keeps every card that did not change, so a row's hover, its
+    keyboard focus and this confirmation stay. Shared conversations' Show More is a link row and its Try Again a small outlined button ([C67]).
     Checks: `DetailsPointerTests`, `DetailsPointerCompositionTests`.
   Check: `detailsCardRowFormsFollowTheGeometry` (replaces `groupedBoxRowFormsFollowTheGeometry`).
 - Pushed pages (the person page, Encryption, Shared conversations, Server Administration): the title row shows a 28 pt
@@ -11988,7 +12043,9 @@ The Members tab (`channel-management/025`, `channel-header/041`) lists everyone 
   3.13.10), Server Administration (3.13.16) | Remove From Conversation… and Ban… on a joined member, Cancel
   Invitation… and Ban… on an invited one, in `destructive`. The destructive group ends the menu, and the person items
   sit together as the invite bar groups Block with its decline [C60]. Each moderation item shows exactly when the
-  room's power rules allow it, and is absent otherwise, never disabled: Remove From Conversation… and Cancel
+  room's power rules allow it, and is absent otherwise, never disabled. The keyboard reaches the menu as the pointer
+  does: Control-Return or the menu key on the member the keyboard selected opens it under that row's ⋯, and VoiceOver
+  offers its items as the row's actions (a submenu's as "Role, Admin"): Remove From Conversation… and Cancel
   Invitation… on `RoomCapabilities.kick(target)` (the user's power reaches the `kick` level and the target's is
   strictly lower, so a moderator never sees it on an equal or higher member or on a room creator); Ban… on
   `ban(target)` (the same with the `ban` level). A guest moves people through the state write as power levels allow
@@ -11998,7 +12055,8 @@ The Members tab (`channel-management/025`, `channel-header/041`) lists everyone 
 - Role offers the roles [S18]'s Roles list offers, Admin (100), Moderator (50) and Member (the room's
   `users_default`), with a checkmark on the member's current one; a member at another level shows a checked "Custom
   (75)" first, which changes nothing when chosen. The submenu shows when `RoomCapabilities.sendState` allows
-  `m.room.power_levels` and the member is the user or has less power than the user; it is absent for a creator in room
+  `m.room.power_levels` and the member has less power than the user (not on the user's own row yet: lowering one's
+  own role needs [S18]'s question, which the Roles card does not offer either); it is absent for a creator in room
   version 12 or later, whose power is fixed. Each role is present only when `RoomCapabilities.powerLevelChange`
   accepts giving it to that member, so no one is offered a role above their own (rooms v12). Choosing one writes
   through `SharedDocumentEdit.powerLevels`, the backend [S18] uses, and the trailing role text moves on the echo;
@@ -12083,14 +12141,41 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
   Photos", "3 Videos", "19 Items").
 - Photos & Videos: a grid of square thumbnails, as many columns as fit at 120 to 160 pt, 8 pt gaps, radius 8, a 1 pt
   `hairline` edge, newest first. Encrypted media show their decrypted thumbnails.
-- Documents: 56 pt rows: a 36 pt `QLThumbnailGenerator` thumbnail (radius 6), 12 pt, the name in 14 pt Semibold, one
-  line, truncated in the middle with the full name as tooltip, and "Ava Chen · Oct 12" in 12 pt `metaText`.
+- Documents: 56 pt rows: a 36 pt thumbnail (radius 6), 12 pt, the name in 14 pt Semibold, one line, truncated in the
+  middle with the full name as tooltip, and "Ava Chen · Oct 12" in 12 pt `metaText`. The thumbnail is the message's
+  own (`thumbnail_url` or `thumbnail_file` in its `info`, decrypted as every thumbnail is) where it carries one, and
+  otherwise the document glyph (`doc.fill`, `metaText`) on a `tileFill` tile; the file itself is never downloaded to
+  draw its row.
 - Double-click, Space or Return opens Quick Look over the tab's items.
+- Hover and selection (`channel-header/034`): the grid has one hover (`HoverTracker`), so at most one item shows it
+  and it is the item under the pointer, after moves and after scrolls under a resting pointer; the pointing hand shows
+  over an item. A hovered document row fills with `rowHover`. The selected tile's edge is 1.5 pt `accent` while the
+  grid holds the keyboard focus and 1.5 pt `metaText` without it; the selected row fills with `selectedCardTint`, with
+  a 1.5 pt `accent` edge while the grid holds the focus.
+- The item bar: the hovered item, or the selected one while the grid (or the bar) holds the keyboard focus, shows
+  [C51]'s bar (32 pt cells, 15 pt symbols, glass with a hairline edge): at a tile's top trailing corner 8 pt in, at a
+  row's trailing end 12 pt in, the row's two lines ending 8 pt before it. It holds Save… (`square.and.arrow.down`),
+  Forward… (`arrowshape.turn.up.right`, only while a conversation qualifies, 3.8.5), Show in Conversation
+  (`info.circle`) and More (`ellipsis`).
+- The item's menu, which More, a secondary click on the item and its VoiceOver actions all offer: Open in Quick Look,
+  Save…, Copy Image (images only), Copy Link, Forward… (as on the bar) and Show in Conversation. Save… and Copy Image
+  are 3.26.3's (the save panel as a sheet, the decrypted original; nothing decrypted stays on disk after); Copy Link
+  copies the message's permalink as the message menu's Copy Link does; Show in Conversation shows the Messages tab at
+  the message and flashes it, as a pin does (3.13.7). Every item acts on content already shown, so none is gated by
+  the server (owner decision 15); only Forward… needs somewhere to send.
+- Keyboard: the switch, the filter button and the grid are stops of the key-view loop after the header's tabs (the
+  switch and the filter button with Keyboard Navigation on, as the window's buttons). In the grid the arrow keys move
+  the selection and the bar with it; Tab from the grid walks the selected item's bar and then leaves the tab.
 - Loading: nothing for 150 ms, then skeleton tiles or rows. Empty: the text-only state, "No Photos" with "Photos and
   videos shared here appear here.", or "No Documents" with "Documents shared here appear here."
 - Checks: `filesTabShowsPhotosAndVideosThenDocuments` (replaces `photosTabIsThreeColumnsWithBottomBar` and
   `detailsTabsAreInfoPhotosDocuments`: the segmented control, the filter and count, the grid and the rows, Quick Look
-  over the items); renders of both segments, loading and empty.
+  over the items); renders of both segments, loading and empty. `FilesTabPointerTests` (one tile or row lit and it is
+  the one under the pointer, through moves, scrolls under a resting pointer and leaving; the lit bar button; the focus
+  edge); `FilesTabActionsTests` (Save… writes the decrypted original where the save panel's stand-in chose and keeps
+  no copy; the VoiceOver actions copy, forward, show and save; the keyboard's bar and Tab walk; the header's four tabs
+  with Files chosen; a document's own thumbnail or the glyph); `FilesMenuActionTests`; `FilesTabRenders` (both
+  segments in light and dark).
 
 #### 3.13.9 Settings tab, Room Settings and Space Settings
 
@@ -14884,7 +14969,8 @@ decides which lines exist and in what order:
   docked call bar while one shows), radius 6; the list pane and the cards stop above it. Centred in it, Slack's bell,
   the sentence in 15 pt Lato Bold `footBannerInk` ("Fabric needs your permission to show notifications." before
   Fabric has asked, "Notifications are off for Fabric." once they are off in System Settings) and the link "Turn on
-  notifications" in 15 pt Lato Bold `footBannerLink`, underlined in dark as Slack's; the close ✕ (14 pt, in
+  notifications" in 15 pt Lato Bold `footBannerLink`, underlined in dark as Slack's and in light while the pointer is
+  over it, with the pointing hand and the first click from another app (the shared link); the close ✕ (14 pt, in
   `footBannerInk`) centred 20 pt from the band's trailing edge. The link asks for the permission, or opens
   Notifications in System Settings; the ✕ dismisses the fact for this launch, as a closed card is (3.20.5). The quit
   dialog keeps naming the reason (3.30.4). Checks: `notificationsPermissionIsTheFootBanner` (the fact is the banner
@@ -16709,7 +16795,8 @@ alert.
 
 - The tab holds the devices list of 3.14.13 (a list card as wide as the measure, 52 pt rows with the device tile,
   name, "This Mac" or "Last seen 2 days ago" and the seal, This Mac first, the system's selected-content fill on the
-  chosen row). Under the card, for the selected row: Rename… and, for another device, its sign-out (below), side by
+  chosen row; an unchosen row under the pointer in `rowHover`, Slack's hover tint on a card's rows
+  (`channel-management/023`), and the pointing hand over every row). Under the card, for the selected row: Rename… and, for another device, its sign-out (below), side by
   side at their natural width, 8 pt apart. Under them, at the leading inset, the Get Sign-In Code… slot (below). Sign
   Out of All Devices… is an account action and sits in Account Information's account-ending group (3.24.2). The rows
   here have no remove button: signing out a device is a choice with its own alert and UIA, made with the selection.
@@ -17321,6 +17408,14 @@ directory is a Slack product and is not drawn; the layout is 3.24's.
       Apps you approve can read your conversations and, if you allow it, send messages as you, also while
       Fabric is closed. Messages they read leave this Mac.
   ─────────────────────────────────────────────────────────────────────────────────
+  Waiting for your approval                                                          only while an ask is open
+  These apps want to do something other people will see. Nothing happens until you allow it.
+  Claude Code wants to rename a conversation.
+  Conversation     Plans
+  New value        Q4 plans
+  If you don't answer by Nov 16, 2026 at 6:40 PM, nothing happens.
+  [ Don't Allow ]  [ Allow ]
+  ─────────────────────────────────────────────────────────────────────────────────
   Set up
   [ Claude Code                ⌄ ]  [ Copy Setup ]
   Uses <this bundle's helper path>
@@ -17335,7 +17430,7 @@ directory is a Slack product and is not drawn; the layout is 3.24's.
   Access           [ Read and Send ⌄ ]
   Accounts         [✓] Ava Chen   [ ] Include accounts I add later
   Encrypted conversations   [✓] Include encrypted conversations
-  Sending          [ ] Ask before messaging someone new  …
+  Sending          [✓] Ask before messaging someone new  … (six ask options, each on)
   Live events      [ ] Push events into Claude Code sessions …
   Needs you        Sign-in confirmation for Claude Code's request          [ Open… ]
   Last used        Connected now
@@ -17344,6 +17439,12 @@ directory is a Slack product and is not drawn; the layout is 3.24's.
   Forget
   [ Forget All Apps… ]
 ```
+
+The ask card ("Waiting for your approval", AA 4.7) is the step sheet: it shows only while a program waits for an
+answer, one block per ask, oldest first: the sentence with the app's measured name, the labelled rows (people and
+conversations), the preview of what would be sent or changed, when the ask lapses, and Don't Allow and Allow as
+[C69] push buttons. A step's notice opens the pane on it. No Slack pattern [R]: Slack has no such card; the layout is
+3.24's.
 
 The drawing compresses the selected app's rows; each is a [C69] row of the kind named below, stacked as 3.24 lays
 rows out.
@@ -17363,7 +17464,8 @@ rows out.
   - When the approvals do not match their Keychain anchor (AA 4.3), a warning [C37 Banner] above the card, with the
     tier-2 glyph: "Fabric's approvals were changed outside Fabric. Review them before apps can connect again." and
     Review…, which steps through each app's approval sheet. Check: `damagedApprovalsAskForReview`.
-  - A list card of apps, rows of 52 pt: the measured app's icon at 32 pt, its name in `prefsLabel`, and a second line
+  - A list card of apps, rows of 52 pt (the chosen row tinted, an unchosen row under the pointer in `rowHover` with
+    the pointing hand, as Devices' rows, 3.24.3): the measured app's icon at 32 pt, its name in `prefsLabel`, and a second line
     in `prefsDescription`: "Can read", "Can read and send", "Waiting for you" with the tier-2 glyph, "Needs you" with
     the tier-2 glyph when an agent-origin operation waits for the user (AA 4.7), "New abilities to review" (AA 4.2),
     "Not allowed" or "Approval damaged". Pending requests come first (signed before unsigned, then "Damaged request"
@@ -17383,8 +17485,11 @@ rows out.
     - For an approved app, value and control rows in this order: "Signed by" (a value row: team name and ID, or
       "Unsigned program" with the path and the caution glyph); "Access" (a pop-up row: Read Only, Read and Send);
       "Accounts" (one checkbox per account plus "Include accounts I add later", off); "Encrypted conversations" (the
-      checkbox "Include encrypted conversations", on); "Sending", shown only with Read and Send (checkboxes "Ask before
-      messaging someone new", off; "Ask before joining conversations", off; "Ask before sending files from this Mac",
+      checkbox "Include encrypted conversations", on); "Sending", shown only with Read and Send (the six ask checkboxes,
+      each on by default: "Ask before messaging someone new", "Ask before creating conversations", "Ask before joining
+      conversations", "Ask before answering invitations", "Ask before renaming conversations", "Ask before changing your
+      display name", with the help line "Each is something other people see. While one is on, the app waits until you
+      allow it in Fabric."; a click writes that one choice into every grant the app holds; "Ask before sending files from this Mac",
       on, shown only while the catalog offers a tool that takes files, so not in the first release; "Notify me when it
       sends", on); "Live events", shown only for Claude Code's measured identity (checkboxes "Push events into Claude
       Code sessions", off, and "Include names and message text", off, a dependent row of the first); "Needs you" (one
@@ -17424,9 +17529,8 @@ rows out.
   application (Claude Desktop), no checkbox, and the secondary line "Other programs on this Mac that start “Claude” in
   the background get this access too."; the Access pop-up (Read Only selected) with its description, generated from the
   action classes the catalog offers (AA 4.2); one checkbox per account; "Include encrypted conversations"; while the
-  Access pop-up is Read and Send, the two confirmations as visible checkboxes, "Ask before messaging someone new" and
-  "Ask before joining conversations", both off (owner decision 17), so a user who wants them turns them on while
-  approving; a footnote that is always shown: "Messages this app reads, including encrypted ones, are sent to the app
+  Access pop-up is Read and Send, the six ask options as visible checkboxes, each on (the lead's decision of 2026-11-15:
+  asking first is the default; a user who trusts the app turns a kind off while approving or later in its section); a footnote that is always shown: "Messages this app reads, including encrypted ones, are sent to the app
   and the AI service it uses, and may be stored there. Anything people write in your conversations can try to steer
   it." Buttons in HIG order: Don't Allow (default button, also Escape) and Allow, so Return never grants. Allow is a
   plain button, never `primaryGreen`. Checks: `approvalSheetDefaultsToReadOnlyAndReturnNeverGrants`,
@@ -17842,8 +17946,10 @@ Audio window (Slack's mini window, `huddles/031`, `huddles/032`):
   Now, the docked bar's Leave) take their fill 24 percent darker. While its menu is open, More (also while the keypad
   below it is open) and the microphone's and the camera's chevron segment take the `callControlOn` fill with the glyph
   in `callControlOnGlyph` on that segment alone, as Slack's open overflow and chevron do (`huddles/025`, `huddles/023`);
-  on a segment already drawn on, the open menu darkens it by the pressed step instead. Every control, the chevrons and
-  the title show the pointing hand. A participant tile and a small camera tile name the person in a tooltip, as
+  on a segment already drawn on, the open menu darkens it by the pressed step instead. Every control, the chevrons,
+  the title, the size button, the keypad's keys and the docked bar's Show Call Window show the pointing hand; the
+  control row lies over the whole stage and passes a click outside its controls to what lies under it, so the size
+  button and the title take theirs. A participant tile and a small camera tile name the person in a tooltip, as
   Slack's tiles do (`huddles/020`); the share tiles show their words and have none; VoiceOver reads the name once, as
   the tile's label. Check: `CallPressedLookTests`.
 - End: an 84 x 44 pt glass capsule (`NSButton`, `bezelStyle = .glass`, `borderShape = .capsule`), `bezelColor =
@@ -17862,10 +17968,14 @@ Audio window (Slack's mini window, `huddles/031`, `huddles/032`):
 Controls hiding (video window only):
 
 - After `controlsHide` (3 s without pointer movement over the window, on the call's clock) the control row, the name
-  capsule, the size button and the bands hide at once and the stage fills the window; pointer movement over the window,
-  also while another app is active, brings them back at once and starts the 3 s again. While they show, a movement only
-  notes the time: nothing is laid out or drawn. No fade is drawn yet. They stay while VoiceOver or Full Keyboard Access
-  runs or a menu or the keypad is open; when the menu or the keypad closes the 3 s start again.
+  capsule, the size button, the status pill and the scrims (the bands) fade out over `standard` (0.25 s, eased out),
+  then hide and the stage fills the window; pointer movement over the window, also while another app is active, brings
+  them back over `quick` (0.15 s, eased out) and starts the 3 s again, also in the middle of a fade-out, from the
+  opacity it had reached. A control that is fading out takes no click; one that is fading in takes it at once. Each
+  frame of a fade sets the layers' opacity only: nothing is laid out until the controls hide at the end of a fade-out
+  or show at the start of a fade-in. While they show, a movement only notes the time. With Reduce Motion there is no
+  fade: they hide and come back at once. They stay while VoiceOver or Full Keyboard Access runs or a menu or the keypad
+  is open; when the menu or the keypad closes the 3 s start again.
 - The tiles and the share preview's "Sharing Screen" capsule stay.
 - A failure text shows the name capsule for its 3 s even while the controls are hidden (3.25.5).
 - Check: `CallControlsHidingTests` (on the injected clock).
@@ -17944,8 +18054,12 @@ The rules:
   room's power levels refuse that event, the mute still holds and no failure is shown; the peer may then see black
   video.
 - Failure texts ("Couldn't share your screen", "Couldn't put the call on hold", "Couldn't resume the call", "Couldn't
-  turn on the camera") show for 3 s even when the menu that started the action has closed and the controls have
-  hidden, because a negotiation can fail seconds later:
+  turn on the camera", "Couldn't send the keypad tone") show for 3 s even when the menu that started the action has closed and the controls have
+  hidden, because a negotiation can fail seconds later. "Couldn't send the keypad tone" shows when the call cannot take
+  a key's tone (not connected, on hold or reconnecting, or its audio no longer carries tones), and when the call took
+  tones its audio then did not carry (WebRTC refused one, or kept one more than 2 s); the keys pressed after it are not
+  sent either, as without the missing digit they would enter a wrong number. Each tone the call takes is
+  sent once, in the order pressed, also while a camera or a share is being negotiated:
   - In the audio window the text takes the status line.
   - In the video window it takes the name capsule, and the capsule shows for those 3 s even while the controls are
     hidden; the control row stays hidden. The text crossfades in and back to the name with `quick`. A second failure
@@ -18799,7 +18913,8 @@ section, so it sits above the separator, never below it. Items are system menu i
   name), and a disabled entry as dimmed; the arrows and Return work as in any menu. The window then announces
   "Mentions", as the view change of 3.5.10 does.
 - Gating fact: none. The Mentions list comes from Fabric's own notification records, which every account keeps, guest
-  or member, whatever the server advertises; the spec's `GET /notifications` is not used. The "Not Delivered" section
+  or member, whatever the server advertises; the spec's `GET /notifications` only adds older mentions to those records when
+  the Mentions list reaches its end (3.5.6). The "Not Delivered" section
   reads Fabric's own send queue. Neither depends on a server fact; only the temporary states above disable an entry.
 - Checks (W14.14, production composition):
   - `dockMenuOrdersMentionsShowAllThenNewMessage` (kept; with two accounts "Show All Mentions" is a submenu of both

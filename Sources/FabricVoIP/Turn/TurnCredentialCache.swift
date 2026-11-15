@@ -19,6 +19,14 @@ package protocol IceServerSource: Sendable {
 /// `ttl` and otherwise yields no servers; nothing is cached for it, so the next call fetches again. This is an
 /// idempotent read with an in-memory cache, not an intent (ES 6.2 F-6). Concurrent callers share one fetch.
 ///
+/// The fetch runs as a task of its own, and nobody waits for it without a bound: a ring only starts it, and a call being
+/// set up waits for it at most `setupPatience`, then goes on with what the entry holds (none when it is empty) while the
+/// fetch goes on for the calls after it. The fetch can wait far longer than a call can: the app's requests carry the
+/// account's token only once the app has taken the account over from the agent, which at launch can take until the
+/// agent's next commit or the yield's escalation, and a locked keychain holds it for as long as it stays locked. Without
+/// the bound a call ringing at launch and answered then sat in "answering" with its answer unsent until the invite ran
+/// out.
+///
 /// A guest never asks (`TurnRequests.never`, EI 1.36, ES 1.4.7): `/voip/turnServer` is not on `guest_access.md`'s list, so
 /// a guest's calls use host and reflexive candidates only and connect on direct paths.
 ///
@@ -29,6 +37,9 @@ package protocol IceServerSource: Sendable {
 package actor TurnCredentialCache: IceServerSource {
     /// How long a confirmed absence is trusted.
     package static let absenceRecheck = Duration.seconds(6 * 60 * 60)
+    /// How long a call being set up waits for a fetch before it goes on without the credentials it brings: far longer
+    /// than one request to the homeserver takes, short enough that a person who answered is not left waiting.
+    package static let setupPatience = Duration.seconds(3)
 
     /// The request path.
     private let sender: any RequestSender
@@ -36,6 +47,8 @@ package actor TurnCredentialCache: IceServerSource {
     private let account: AccountKey
     /// The clock entries age on.
     private let clock: OpenedClock
+    /// The tasks the fetches and the waits run as.
+    private let activity: Activity
     /// What is cached.
     private var entry: TurnEntry = .empty
     /// Whether a fetch is in flight, and the callers waiting for it.
@@ -53,24 +66,29 @@ package actor TurnCredentialCache: IceServerSource {
         self.sender = sender
         self.account = account
         clock = OpenedClock.continuous(of: time)
+        activity = time.activity
         self.requests = requests
     }
 
-    /// The servers for a call being set up, fetching first when the entry is stale; none for a guest.
+    /// The servers for a call being set up: a stale entry is fetched first, waited for at most `setupPatience`; none for a
+    /// guest.
     package func iceServers() async -> [IceServer] {
         guard case .asked = requests else {
             return []
         }
-        await refreshIfStale()
+        if startFetchIfStale() {
+            await waitForFetch(atMost: Self.setupPatience)
+        }
         return entry.servers(at: clock.now)
     }
 
-    /// Refreshes a stale entry when a ring arrives, so the answer does not wait for the fetch; nothing for a guest.
+    /// Starts fetching a stale entry when a ring arrives, so the answer does not wait for the fetch; returns at once, and
+    /// nothing for a guest.
     package func ringArrived() async {
         guard case .asked = requests else {
             return
         }
-        await refreshIfStale()
+        _ = startFetchIfStale()
     }
 
     /// What the cache holds now.
@@ -82,26 +100,59 @@ package actor TurnCredentialCache: IceServerSource {
         }
     }
 
-    /// Fetches when the entry is stale; a caller arriving while a fetch is in flight waits for that fetch
-    /// instead of starting another.
-    private func refreshIfStale() async {
+    /// Starts a fetch when the entry is stale and none is in flight; whether a fetch is in flight now.
+    private func startFetchIfStale() -> Bool {
+        if case .inFlight = fetching {
+            return true
+        }
         guard entry.isStale(at: clock.now) else {
+            return false
+        }
+        fetching = .inFlight([])
+        let sender = sender
+        let account = account
+        activity.root("voip.turnFetch") { [weak self] in
+            let fetched = await Self.fetch(through: sender, account: account)
+            await self?.finish(fetched)
+        }
+        return true
+    }
+
+    /// Waits for the fetch in flight, at most `patience` on the cache's clock.
+    private func waitForFetch(atMost patience: Duration) async {
+        let clock = clock
+        await withTrackedTaskGroup(in: activity, of: Void.self) { group in
+            group.addTask("voip.turnFetch.wait") { await self.joinFetch() }
+            group.addTask("voip.turnFetch.patience") { try? await clock.sleep(for: patience) }
+            _ = await group.next()
+            group.cancelAll()
+        }
+        if case .inFlight = fetching {
+            Log.voip.notice("TURN credentials not fetched within the call setup's patience; the call goes on without them")
+        }
+    }
+
+    /// Returns when the fetch in flight has finished, at once when none is, or when the caller is cancelled.
+    private func joinFetch() async {
+        guard case .inFlight = fetching else {
             return
         }
-        switch fetching {
-        case .inFlight(let waiters):
-            await TrackedContinuation.wait { (resumer: TrackedResumer<Void, Never>) in
-                fetching = .inFlight(waiters + [resumer])
-            }
-        case .idle:
-            fetching = .inFlight([])
-            let fetched = await Self.fetch(through: sender, account: account)
-            apply(fetched)
+        await TrackedContinuation.wait(endingOnCancelWith: ()) { (resumer: TrackedResumer<Void, Never>) in
             if case .inFlight(let waiters) = fetching {
-                waiters.forEach { $0.resume(returning: ()) }
+                fetching = .inFlight(waiters + [resumer])
+            } else {
+                resumer.resume(returning: ())
             }
-            fetching = .idle
         }
+    }
+
+    /// Records a fetch's outcome and wakes the callers waiting for it.
+    private func finish(_ fetched: TurnFetch) {
+        apply(fetched)
+        if case .inFlight(let waiters) = fetching {
+            waiters.forEach { $0.resume(returning: ()) }
+        }
+        fetching = .idle
     }
 
     /// Records a fetch's outcome.

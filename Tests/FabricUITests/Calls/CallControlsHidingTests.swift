@@ -18,6 +18,7 @@ struct CallControlsHidingTests {
     static let offered = NegotiatedControls(hold: .enabled, camera: .enabled, sharing: .enabled)
 
     /// A call window, its controller's doubles and its clock.
+    @MainActor
     struct Fixture {
         let window: CallWindowController
         let menus: RecordingMenus
@@ -42,6 +43,31 @@ struct CallControlsHidingTests {
             owner.mouseMoved(with: event)
         }
 
+        /// The opacity each part of the chrome is drawn at, read from its layer: the control row, the bands, the title,
+        /// the size button and the status pill.
+        func drawnOpacities() throws -> [Float] {
+            let stage = try #require(controller.view as? CallStageView)
+            let leave = controller.leave
+            let row = try #require(stage.subviews.first { $0.subviews.contains(leave) })
+            let bands = stage.subviews.filter { $0 is CallBandView }
+            let title = try #require(stage.subviews.first { $0 is CallTitleView })
+            let pill = try #require(stage.subviews.first { $0 is CallStatusPill })
+            return try ([row] + bands + [title, controller.sizeButton, pill]).map { try #require($0.layer?.opacity) }
+        }
+
+        /// The one opacity the chrome is drawn at, or nil when its parts differ.
+        func chromeOpacity() throws -> Float? {
+            let all = try drawnOpacities()
+            return Set(all).count == 1 ? all.first : nil
+        }
+
+        /// What a click at Leave's middle reaches in the real window.
+        func clickOnLeave() throws -> NSView? {
+            let leave = controller.leave
+            // The stage is the panel's content view, whose frame view has the window's coordinates.
+            return controller.view.hitTest(leave.convert(CGPoint(x: leave.bounds.midX, y: leave.bounds.midY), to: nil))
+        }
+
         /// Whether the large window's chrome shows: the controls, the control band and the title band.
         var chromeShown: Bool {
             let bands = controller.drawnBands
@@ -49,8 +75,10 @@ struct CallControlsHidingTests {
         }
     }
 
-    /// A connected call's window of `media`, never shown, laid out, with VoiceOver and Full Keyboard Access off.
-    private func makeWindow(media: FabricVoIP.CallMedia = .video) -> Fixture {
+    /// A connected call's window of `media`, never shown, laid out, with VoiceOver and Full Keyboard Access off, and with
+    /// `motion`: the tests of when the controls hide run with Reduce Motion, where they hide and return at once; the fade's
+    /// own tests run with motion as designed.
+    private func makeWindow(media: FabricVoIP.CallMedia = .video, motion: MotionSetting = .reduced) -> Fixture {
         let time = ManualTimeSource()
         let menus = RecordingMenus()
         let facts = CallFacts.test(.connected(.good), media: media, streams: CallMediaFacts(negotiated: Self.offered, cameraTrack: media == .video))
@@ -59,6 +87,7 @@ struct CallControlsHidingTests {
             deviceMenu: CallDeviceMenu(listing: FixedCameras(list: []), choice: CallDeviceChoice()), menus: menus, labels: UserIdLabels(),
             time: time.timeSource)
         controller.assistiveTechnologyRuns = { false }
+        controller.displayOptions = { DisplayOptions(motion: motion) }
         let window = CallWindowController(room: facts.room, callViewController: controller) { _ in }
         window.window?.layoutIfNeeded()
         controller.view.layoutSubtreeIfNeeded()
@@ -249,5 +278,160 @@ struct CallControlsHidingTests {
 
         // Assert
         #expect(during.0 == before.0 && during.1 == before.1 && during.2 == before.2)
+    }
+
+    /// The opacity a fade draws `elapsed` into it from `from`, at the last frame drawn by then.
+    static func expected(_ elapsed: Duration, showing: Bool, from: CGFloat) -> Float {
+        let frames = Int((elapsed / CallViewController.fadeFrame).rounded(.down))
+        let fade = ChromeFade(showing: showing, start: ClockReading(sinceOrigin: .zero), from: from, number: 0)
+        let drawn = min(CallViewController.fadeFrame * frames, fade.length)
+        return Float(fade.opacity(at: fade.progress(at: ClockReading(sinceOrigin: drawn))))
+    }
+
+    /// The controls fade out over `standard` (0.25 s) once the 3 s are up: whole at the start, past half gone at the
+    /// middle (eased out), hidden at the end, when the stage takes the window. From the start of the fade a click on
+    /// Leave reaches the stage, not Leave.
+    @Test func theControlsFadeOutOverAQuarterSecond() async throws {
+        // Arrange
+        let fixture = makeWindow(motion: .standard)
+        try fixture.movePointer()
+        let clickBefore = try fixture.clickOnLeave()
+
+        // Act
+        await fixture.time.advance(by: .seconds(3))
+        let start = try fixture.chromeOpacity()
+        let clickAtStart = try fixture.clickOnLeave()
+        await fixture.time.advance(by: .milliseconds(125))
+        let middle = try fixture.chromeOpacity()
+        let shownInMiddle = fixture.chromeShown
+        await fixture.time.advance(by: .milliseconds(125))
+        let endShown = fixture.chromeShown
+        let endOpacities = try fixture.drawnOpacities()
+
+        // Assert
+        #expect(clickBefore === fixture.controller.leave)
+        #expect(start == 1)
+        #expect(clickAtStart === fixture.controller.view, "a control fading out took a click")
+        let middleExpected = Self.expected(.milliseconds(125), showing: false, from: 1)
+        #expect(middle.map { abs($0 - middleExpected) < 0.001 } == true, "\(String(describing: middle)), expected \(middleExpected)")
+        #expect((middle ?? 1) < 0.5 && (middle ?? 0) > 0, "not eased out: \(String(describing: middle))")
+        #expect(shownInMiddle)
+        #expect(!endShown, "the controls did not hide at the end of the fade")
+        #expect(endOpacities.allSatisfy { $0 == 1 }, "a hidden part kept the fade's opacity: \(endOpacities)")
+    }
+
+    /// A pointer movement brings hidden controls back at once, clickable at once, fading in over `quick` (0.15 s): from
+    /// nothing at the start, past half at the middle, whole at the end.
+    @Test func theControlsFadeInOverASixthOfASecondAndTakeClicksAtOnce() async throws {
+        // Arrange
+        let fixture = makeWindow(motion: .standard)
+        try fixture.movePointer()
+        await fixture.time.advance(by: .milliseconds(3300))
+        let hidden = !fixture.chromeShown
+
+        // Act
+        try fixture.movePointer()
+        let shownAtOnce = fixture.chromeShown
+        let start = try fixture.chromeOpacity()
+        let click = try fixture.clickOnLeave()
+        await fixture.time.advance(by: .milliseconds(75))
+        let middle = try fixture.chromeOpacity()
+        await fixture.time.advance(by: .milliseconds(75))
+        let end = try fixture.chromeOpacity()
+
+        // Assert
+        #expect(hidden)
+        #expect(shownAtOnce)
+        #expect(start == 0)
+        #expect(click === fixture.controller.leave, "a control fading in took no click")
+        let middleExpected = Self.expected(.milliseconds(75), showing: true, from: 0)
+        #expect(middle.map { abs($0 - middleExpected) < 0.001 } == true, "\(String(describing: middle)), expected \(middleExpected)")
+        #expect((middle ?? 0) > 0.5 && (middle ?? 1) < 1, "not eased out: \(String(describing: middle))")
+        #expect(end == 1)
+    }
+
+    /// A pointer movement in the middle of a fade-out brings the controls straight back: they never hide, take clicks
+    /// at once, and fade in from where the fade-out had got to.
+    @Test func aMovementInTheMiddleOfAFadeOutBringsTheControlsStraightBack() async throws {
+        // Arrange
+        let fixture = makeWindow(motion: .standard)
+        try fixture.movePointer()
+        await fixture.time.advance(by: .milliseconds(3125))
+        let fadingFrom = try #require(try fixture.chromeOpacity())
+
+        // Act
+        try fixture.movePointer()
+        let click = try fixture.clickOnLeave()
+        let start = try fixture.chromeOpacity()
+        await fixture.time.advance(by: .milliseconds(200))
+        let after = try fixture.chromeOpacity()
+        let shownAfter = fixture.chromeShown
+
+        // Assert
+        #expect(fadingFrom < 1 && fadingFrom > 0)
+        #expect(click === fixture.controller.leave)
+        #expect(start == fadingFrom, "the fade-in did not start from the fade-out's opacity")
+        #expect(after == 1)
+        #expect(shownAfter, "the controls hid after a movement")
+    }
+
+    /// With Reduce Motion there is no fade: the controls hide at once when the 3 s are up and come back whole at once.
+    @Test func withReduceMotionTheControlsHideAndReturnAtOnce() async throws {
+        // Arrange
+        let fixture = makeWindow(motion: .reduced)
+        try fixture.movePointer()
+
+        // Act
+        await fixture.time.advance(by: .seconds(3))
+        let hiddenAtOnce = !fixture.chromeShown
+        try fixture.movePointer()
+        let back = (fixture.chromeShown, try fixture.chromeOpacity())
+
+        // Assert
+        #expect(hiddenAtOnce)
+        #expect(back.0 && back.1 == 1)
+    }
+
+    /// The fade costs no layout: each frame sets the opacity of six layers and nothing else, which the window server
+    /// composites without redrawing them. Counted: a fade-out of 16 frames lays the stage out once, when the controls
+    /// hide at its end; a fade-in of 10 frames lays it out once, at its start.
+    @Test func theFadeLaysNothingOutFrameByFrame() async throws {
+        // Arrange
+        let fixture = makeWindow(motion: .standard)
+        let stage = try #require(fixture.controller.view as? CallStageView)
+        var layouts = 0
+        let laysOut = stage.onLayout
+        stage.onLayout = {
+            layouts += 1
+            laysOut()
+        }
+        try fixture.movePointer()
+        await fixture.time.advance(by: .seconds(3))
+        stage.layoutSubtreeIfNeeded()
+        layouts = 0
+
+        // Act
+        var duringOut = 0
+        for _ in 0..<14 {
+            await fixture.time.advance(by: CallViewController.fadeFrame)
+            stage.layoutSubtreeIfNeeded()
+            duringOut = layouts
+        }
+        await fixture.time.advance(by: .milliseconds(100))
+        stage.layoutSubtreeIfNeeded()
+        let fadeOut = layouts
+        layouts = 0
+        try fixture.movePointer()
+        stage.layoutSubtreeIfNeeded()
+        for _ in 0..<9 {
+            await fixture.time.advance(by: CallViewController.fadeFrame)
+            stage.layoutSubtreeIfNeeded()
+        }
+        let fadeIn = layouts
+
+        // Assert
+        #expect(duringOut == 0, "\(duringOut) layouts during the fade-out's frames")
+        #expect(fadeOut == 1, "\(fadeOut) layouts for the whole fade-out")
+        #expect(fadeIn == 1, "\(fadeIn) layouts for the whole fade-in")
     }
 }

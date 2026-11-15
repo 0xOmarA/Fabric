@@ -469,6 +469,70 @@ extension TimelineMergeTests {
     }
 }
 
+/// A bootstrap chunk answered after an Unblock (DC 7.3 step 2, 9.9 "Ignored users"): the stream delivered 0..9 without
+/// 5 and 7, which `ServerRoom.other` sent while the account ignored them; the account stopped ignoring them; the room's
+/// snapshot, computed after that, carries 0..9 and is merged at the live end by overlap, as the bootstrap job merges it.
+extension TimelineMergeTests {
+    /// What the store knows of `ServerRoom.other` when the snapshot lands.
+    enum OtherSenderRecord: String, CaseIterable, Sendable {
+        /// Unignored after they sent 5 and 7: both were withheld from the stream.
+        case unignoredAfterTheyWrote
+        /// Never ignored here, so the stream had no reason to leave 5 and 7 out: a hostile repeat.
+        case neverIgnored
+        /// Unignored by a response whose `Date` names a second before the one they sent 5 and 7 in: the stream would
+        /// have delivered them, so this too is a hostile repeat.
+        case unignoredBeforeTheyWrote
+    }
+
+    /// With the sender unignored after they wrote, 5 and 7 go right before 6 and 8, where the server's order puts them,
+    /// each once; the stream's events keep their slots. Otherwise the repeat rule stands: the stream delivered 6, 8 and
+    /// 9 after 4 with nothing between, so the unknown 5 and 7 go after 9, at the live end.
+    @Test(arguments: OtherSenderRecord.allCases) func snapshotAfterAnUnblockPlacesWithheldMessagesInServerOrder(record: OtherSenderRecord) async throws {
+        // Arrange
+        let fixture = try await TimelineFixture.make()
+        var server = try ServerRoom(tag: "unignored-\(record.rawValue)", head: 10)
+        server.otherSender = [5, 7]
+        let snapshot = try server.sync(since: nil, limit: 20, epoch: 1, arrival: .snapshot)
+        let withheld = server.otherSender
+        let delivered = zip(snapshot.indexes, snapshot.batch.events).filter { !withheld.contains($0.0) }
+        let streamed = SyncResponse(
+            batch: try ServerOrderedBatch(room: server.room, events: delivered.map(\.1), arrival: .liveSync, edges: snapshot.batch.edges),
+            edges: snapshot.edges, indexes: delivered.map(\.0), nextBatch: snapshot.nextBatch)
+        let unignoredAt: Int64? =
+            switch record {
+            case .unignoredAfterTheyWrote: try server.event(9).originTimestamp.milliseconds + 1_000
+            case .neverIgnored: nil
+            case .unignoredBeforeTheyWrote: try server.event(5).originTimestamp.milliseconds - 2_000
+            }
+        let scripted = server
+
+        // Act
+        let result = try await fixture.write { txn throws(StoreFailure) in
+            try TimelineFixture.createRoom(scripted.room, &txn)
+            _ = try TimelineFixture.applySync(streamed, &txn)
+            if let unignoredAt {
+                try UnignoredSenders.record(try txn.intern(ServerRoom.other), before: .known(ServerInstant(milliseconds: unignoredAt)), in: &txn)
+            }
+            let before = try ShapeReader.read(scripted.room, tag: scripted.tag, txn).shape
+            let report = try TimelineFixture.apply(snapshot.batch, at: .liveEnd, evidence: .none, &txn)
+            return CaseResult(reports: [report], before: before, after: try ShapeReader.read(scripted.room, tag: scripted.tag, txn).shape)
+        }
+
+        // Assert
+        #expect(streamed.indexes == [0, 1, 2, 3, 4, 6, 8, 9])
+        #expect(result.before.main.compactMap(\.event) == [0, 1, 2, 3, 4, 6, 8, 9])
+        switch record {
+        case .unignoredAfterTheyWrote:
+            #expect(result.after.main.compactMap(\.event) == Array(0...9))
+        case .neverIgnored, .unignoredBeforeTheyWrote:
+            #expect(result.after.main.compactMap(\.event) == [0, 1, 2, 3, 4, 6, 8, 9, 5, 7])
+        }
+        #expect(result.reports[0].placedInMain.count == 2)
+        #expect(result.after.main.filter { $0.gap != nil }.count == result.before.main.filter { $0.gap != nil }.count)
+        #expect(result.after.islands.isEmpty)
+    }
+}
+
 /// What a scripted case returns from its transaction.
 struct CaseResult: Sendable {
     /// The merge reports, in order.

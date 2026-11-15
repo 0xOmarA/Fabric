@@ -147,8 +147,8 @@ final class MCPScenario: Sendable {
 
     /// A new client approved at `scope` on alice's account through the app's writer (agent access 4.4, 4.5): its first
     /// call records its request and is refused, the rig settles so the request row is written, the app host's `approveAgentClient` line approves it as the approval
-    /// sheet does, with "Include encrypted conversations" as `encrypted` says (on by default, 4.2) and "Ask before
-    /// messaging someone new" and "Ask before joining conversations" as `newPeople` and `joining` say (off by default),
+    /// sheet does, with "Include encrypted conversations" as `encrypted` says (on by default, 4.2) and the ask options as
+    /// `asks` says (every one on by default, as the sheet starts),
     /// the agent reads the new grant on the change of access the app posts, and the client connects again. Each client
     /// gets its own identity.
     ///
@@ -159,8 +159,8 @@ final class MCPScenario: Sendable {
     /// "No silent widening"; W12.7i); without it, to every class `scope` admits, as the approval sheet's sentence does.
     func client(
         _ scope: GrantScope, era: MCPClientEra = .modern, profile: ClientProfile? = nil, encrypted: EncryptedConversations = .included,
-        newPeople: AskFirst = .dontAsk, joining: AskFirst = .dontAsk, accounts: [AccountKey]? = nil, consented: Set<ActionClass>? = nil,
-        pushes: PushEvents = .off
+        accounts: [AccountKey]? = nil, consented: Set<ActionClass>? = nil, pushes: PushEvents = .off, asks: AskChoices = .everything,
+        form: GrantForm = .current
     ) async throws -> MCPClientPeer {
         let identity = approved.withLock { count in
             count += 1
@@ -178,10 +178,10 @@ final class MCPScenario: Sendable {
         }
         try await rig.settle()
         try await withApp { app in
-            let options: JSONObject = [
-                "encrypted": .string(encrypted.rawValue), "newPeople": .string(newPeople.rawValue), "joining": .string(joining.rawValue),
-                "pushes": .string(pushes.rawValue),
-            ]
+            var options: JSONObject = ["encrypted": .string(encrypted.rawValue), "pushes": .string(pushes.rawValue)]
+            for (name, kind) in Self.askNames {
+                options[JSONKey(name)] = .string(asks[kind].rawValue)
+            }
             var approval: JSONObject = ["client": .string(identity), "scope": .string(scope.rawValue), "options": .object(options)]
             if let accounts {
                 approval["accounts"] = .array(accounts.map { .string($0.rawValue) })
@@ -190,10 +190,37 @@ final class MCPScenario: Sendable {
                 approval["consented"] = .array(consented.map(\.rawValue).sorted().map(JSONValue.string))
             }
             _ = try await app.command("approveAgentClient", .object(approval))
+            if case .first = form {
+                // As a build before the six asks stored it: the same options, resealed in the first form.
+                _ = try await app.command(
+                    "setAgentGrantOptions",
+                    ["client": .string(identity), "account": .string(world.alice.key.rawValue), "options": .object(options), "form": "first"])
+            }
         }
         try await rig.settle()
         try await connect(requester, as: identity, era: era, declaring: declaration, channel: channel)
         return requester
+    }
+
+    /// The host's names of the ask options (`approveAgentClient`'s `options`).
+    static let askNames: [(String, AskKind)] = [
+        ("newPeople", .newPeople), ("creating", .creating), ("joining", .joining), ("invitations", .invitations), ("renaming", .renaming),
+        ("displayName", .displayName),
+    ]
+
+    /// Sets one ask option of the client `client(_:)` approved last on alice's account through the app's writer, as the
+    /// app's section in Settings › Agents does (agent access 4.2), keeping the others as `asks` holds them; settles.
+    func setAsks(_ asks: AskChoices) async throws {
+        let identity = lastApprovedIdentity
+        var options: JSONObject = [:]
+        for (name, kind) in Self.askNames {
+            options[JSONKey(name)] = .string(asks[kind].rawValue)
+        }
+        try await withApp { app in
+            _ = try await app.command(
+                "setAgentGrantOptions", ["client": .string(identity), "account": .string(world.alice.key.rawValue), "options": .object(options)])
+        }
+        try await rig.settle()
     }
 
     /// The grant options of the client `client(_:)` approved last on alice's account, through the app's writer as the
@@ -927,5 +954,24 @@ final class SilentSignals: ProcessSignals {
         let pair = TrackedStream.makeStream(of: FabricStore.ProcessSignal.self)
         pair.continuation.finish()
         return pair.stream
+    }
+}
+
+/// How a test's grant is stored: as this build writes it, or in the options' first form, as a build before the six asks
+/// left it (`setAgentGrantOptions` with `"form": "first"`).
+enum GrantForm: Sendable {
+    /// This build's form.
+    case current
+    /// The first form.
+    case first
+}
+
+extension AskChoices {
+    /// Nothing asked: a grant whose owner turned every ask off, for the tests of what a tool does without asking.
+    static let nothing = AskChoices(notAsked: Set(AskKind.allCases))
+
+    /// Only `kinds` asked.
+    static func only(_ kinds: AskKind...) -> AskChoices {
+        AskChoices(notAsked: Set(AskKind.allCases).subtracting(kinds))
     }
 }

@@ -29,6 +29,7 @@ struct L10nPluralFormsTests {
         .actionsRepliesAtLeast,  // "2+ replies": at least, never singular
         .detailsTabMembersRequests,  // "Members, 2, 1 asked to join"
         .locationConfirmDetail,  // "within 35 m": the unit's symbol
+        .locationAccuracy,  // "within 1 m": the unit's symbol, the same for every count
         .menuGoToPinned,  // "Go to Pinned 2"
         .menuSpace,  // "Space 2"
         .recoveryEntryTooLong,  // "That paste was 5000000 characters…": a refused paste's length, always above the 512 a field takes, never one

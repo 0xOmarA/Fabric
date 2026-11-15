@@ -2610,18 +2610,36 @@ class Row:
         if problems:
             raise SetupError("refusing to launch: " + "; ".join(problems))
 
-    def quit_event(self, pid: int, logout: bool = False) -> None:
-        """Sends `pid` the quit Apple event, with loginwindow's log-out reason when `logout`, as the system does at log
-        out and a script's `tell application id … to quit` does; refuses to set up when macOS would ask the person at the
-        Mac for consent first (`axdrive quit-event` sends nothing then)."""
+    # How a quit event reached the copy (`quit_event`): sent by the outside driver, or by the copy to itself.
+    QUIT_OUTSIDE, QUIT_SELF = "outside", "self"
+
+    def quit_event(self, pid: int, logout: bool = False) -> str:
+        """Delivers the quit Apple event to the copy `pid`, with loginwindow's log-out reason when `logout`, as the system
+        does at log out and a script's `tell application id … to quit` does, by one of two paths, neither of which can
+        ask the person at the Mac anything, and nothing else: the outside driver sends it only when macOS says no
+        Automation consent is needed (`AEDeterminePermissionToAutomateTarget`, never asking) and with
+        `kAEDoNotPromptForUserConsent`; otherwise (it answered "would ask", exit 5, nothing sent) the copy's in-app
+        driver has the app send the same event to its own process (`quit-event`), which needs no consent and is sent
+        with the same flag. `NSRunningApplication.terminate()` is never used: it sends the event from the caller
+        without that flag, so it could ask. Returns the path taken (`QUIT_OUTSIDE` or `QUIT_SELF`)."""
         if not valid_pid(pid):
             raise SignalRefused(f"refusing to send a quit event to pid {pid!r}")
-        result = run([str(AXDRIVE), "quit-event", str(pid)] + (["logout"] if logout else []), check=False)
-        if result.returncode == 5:
-            raise SetupError(f"sending a quit event to Fabric would ask for Automation consent ({result.stdout.strip()}); "
-                             "nothing was sent or prompted")
-        if result.returncode != 0:
-            raise Fail(f"axdrive quit-event {pid}: {result.stderr.strip()}")
+        reason = ["logout"] if logout else []
+        result = run([str(AXDRIVE), "quit-event", str(pid)] + reason, check=False)
+        if result.returncode == 0 and result.stdout.strip() == "sent":
+            return self.QUIT_OUTSIDE
+        if result.returncode != 5 or not result.stdout.startswith("would ask"):
+            raise Fail(f"axdrive quit-event {pid}: exit {result.returncode}: {result.stderr.strip() or result.stdout.strip()}")
+        mine = next((app for app in self.apps if app.pid == pid and app.socket is not None), None)
+        if mine is None:
+            raise SetupError(f"a quit event to pid {pid} would ask for Automation consent from outside "
+                             f"({result.stdout.strip()}), and the row did not launch it, so it has no in-app socket to "
+                             f"deliver it by; nothing was sent or prompted")
+        answer = mine.ax("quit-event", *reason, check=False, backend=backends.IN_APP)
+        if answer.returncode != 0 or answer.stdout.strip() != f"sending {'logout' if logout else 'quit'}":
+            raise Fail(f"the copy's in-app driver did not take the quit event: exit {answer.returncode}: "
+                       f"{answer.stderr.strip() or answer.stdout.strip()}")
+        return self.QUIT_SELF
 
     def onscreen_windows(self, pid: int) -> int:
         """How many of `pid`'s windows show at the normal level: from the window server, or on the in-app backend from

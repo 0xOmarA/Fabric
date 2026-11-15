@@ -3,8 +3,8 @@ internal import FabricCore
 package import Foundation
 internal import os
 
-/// Where the window sends a web link a person opened (a link in a message, a link preview card, a support page): the
-/// default browser in the shipping app, a recorder in a test copy.
+/// Where the window sends a web link a person opened (a link in a message, a link preview card, a support page), and a
+/// location's Apple Maps link (Open in Maps): the system's opener in the shipping app, a recorder in a test copy.
 @MainActor
 package protocol ExternalLinkOpening: AnyObject {
     /// Opens `url`.
@@ -31,7 +31,7 @@ nonisolated package enum AppLinkOpening: Sendable, Equatable {
     }
 }
 
-/// The default browser.
+/// The system's opener: the default browser for a web link, the Maps app for a `maps:` link.
 package final class SystemLinkOpener: ExternalLinkOpening {
     /// The system's opener.
     package init() {}

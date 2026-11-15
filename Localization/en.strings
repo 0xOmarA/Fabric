@@ -385,6 +385,30 @@
 /* Agent activity result: the action waits for the user. */
 "agentsResultWaiting" = "Waiting for you";
 
+/* Agent activity result: the app's action is not finished yet (queued until the server can be reached, or still running). */
+"agentsResultInProgress" = "In progress";
+
+/* Agent activity result: Fabric asked the user to approve the app's action and nobody has answered yet. */
+"agentsResultAsked" = "Waiting for your approval";
+
+/* Agent activity result: the app's operation was cancelled. */
+"agentsResultCancelled" = "Cancelled";
+
+/* Agent activity result: the user refused an action the app asked to do, so it was not done. */
+"agentsResultNotDoneRefused" = "Not done: you refused it";
+
+/* Agent activity result: nobody answered the app's request in time, so it was not done. */
+"agentsResultNotDoneTimedOut" = "Not done: not answered in time";
+
+/* Agent activity result: the app withdrew its request before the user answered, so it was not done. */
+"agentsResultNotDoneWithdrawn" = "Not done: withdrawn before you answered";
+
+/* Agent activity entry: the user allowed an action the app asked to do. */
+"agentsResultAllowedByYou" = "Allowed by you";
+
+/* Agent activity entry: the user refused an action the app asked to do. */
+"agentsResultRefusedByYou" = "Refused by you";
+
 /* Agent activity result: the action failed, with what happened in plain words (an agentsReason string). */
 /* @args reason:text */
 "agentsResultFailed" = "Failed: %1$@";
@@ -739,6 +763,9 @@
 /* The failure text of a screen share that could not start: the picker could not be shown, capture or the negotiation failed. */
 "callShareFailed" = "Couldn't share your screen";
 
+/* The failure text of a keypad tone the call could not take (not connected, on hold, reconnecting, or its audio carries no tones); the tones pressed after it are not sent either. */
+"callToneNotSent" = "Couldn't send the keypad tone";
+
 /* Title of the alert shown when macOS's privacy setting refuses Fabric screen recording. */
 "callScreenAccessTitle" = "Fabric can't share your screen";
 
@@ -806,27 +833,6 @@
 /* Accessibility label of the in-call item and the call capsule's avatar. */
 /* @args person:user */
 "inCallLabel" = "Call with %1$@";
-
-/* The title of a room's media gallery window. */
-"galleryTitle" = "Media and files";
-
-/* The gallery filter that shows every kind. */
-"galleryFilterAll" = "All";
-
-/* The gallery filter for images. */
-"galleryFilterImages" = "Images";
-
-/* The gallery filter for videos. */
-"galleryFilterVideos" = "Videos";
-
-/* The gallery filter for audio. */
-"galleryFilterAudio" = "Audio";
-
-/* The gallery filter for other files. */
-"galleryFilterFiles" = "Files";
-
-/* The text of a gallery with no entries and nothing more to load. */
-"galleryEmpty" = "No media or files in this room";
 
 /* The text while the gallery asks the server for older messages. */
 "galleryLoadingHistory" = "Looking through older messages";
@@ -1218,6 +1224,21 @@
 /* VoiceOver's name for the Mentions view's list. */
 "mentionsListLabel" = "Mentions";
 
+/* The Mentions list's end line while the server may hold older mentions it has not listed yet (DESIGN.md 3.5.6). */
+"mentionsOlderNotLoaded" = "Older mentions on the server aren't loaded yet.";
+
+/* The Mentions list's end line while a page of older mentions loads from the server (DESIGN.md 3.5.6). */
+"mentionsOlderLoading" = "Loading older mentions…";
+
+/* The Mentions list's end line once the server has listed every mention it keeps (DESIGN.md 3.5.6). */
+"mentionsOlderNone" = "No older mentions.";
+
+/* The Mentions list's end line after older mentions failed to load from the server (DESIGN.md 3.5.6). */
+"mentionsOlderFailed" = "Older mentions couldn't be loaded from the server.";
+
+/* The button under the Mentions list's end line that asks the server for older mentions again. */
+"mentionsOlderRetry" = "Try Again";
+
 /* A Mentions row's context line: the conversation's name and the message's time. */
 /* @args room:text, time:text */
 "mentionsContext" = "%1$@ · %2$@";
@@ -1346,6 +1367,25 @@
 
 /* Person menu item that lifts a person's ban, offered where the user's power level allows it. */
 "detailsUnbanPerson" = "Unban…";
+
+/* Member menu item that withdraws an invited person's invitation, in place of Remove, offered where the user's power level allows it. */
+"detailsCancelInvitation" = "Cancel Invitation…";
+
+/* Member menu item that puts the person's mention in the conversation's message box; it sends nothing. */
+"detailsMentionPerson" = "Mention";
+
+/* Member menu submenu of the roles the user may give the person. */
+"detailsRoleMenu" = "Role";
+
+/* The question before withdrawing a person's invitation to the conversation. */
+/* @args name:user */
+"moderationCancelInvitationQuestion" = "Cancel %1$@'s invitation to this conversation?";
+
+/* What withdrawing an invitation does. */
+"moderationCancelInvitationDetail" = "They can still join if the conversation lets them without an invitation.";
+
+/* The button that withdraws a person's invitation. */
+"moderationCancelInvitationConfirm" = "Cancel Invitation";
 
 /* The question before removing a person from the conversation. */
 /* @args name:user */
@@ -1762,6 +1802,18 @@
 
 /* Button of the Files tab's failed state that reads the files again. */
 "filesTabTryAgain" = "Try Again";
+
+/* The Files tab's hover bar and media menu: save the original where the person chooses. */
+"filesTabSave" = "Save…";
+
+/* The Files tab's hover bar: show the message the file came from in the conversation. */
+"filesTabShowInConversation" = "Show in Conversation";
+
+/* The Files tab's media menu: put the picture on the pasteboard. */
+"filesTabCopyImage" = "Copy Image";
+
+/* The Files tab's media menu: open the item in Quick Look over the tab's items. */
+"filesTabOpenInQuickLook" = "Open in Quick Look";
 
 /* The second line of a document row in the Files tab: who shared it and the day. */
 /* @args sender:text, day:text */
@@ -2363,6 +2415,12 @@
 
 /* The window's foot banner while the account has no recovery: losing every device would lose its encrypted messages. */
 "bannerRecoveryNotSetUp" = "Recovery isn't set up, so you could lose your encrypted messages if you lose your devices.";
+
+/* The window's banner when the session ended because the server refused to renew it (its refresh token was refused): the person signs in again on the same device. */
+"bannerSessionRenewalStopped" = "The server stopped renewing this session. Sign in again; your messages and keys stay on this Mac.";
+
+/* The window's banner when a guest's upgrade to a full account was interrupted and the guest's session ended with it: the person signs in to finish creating the account. */
+"bannerSessionUpgradeInterrupted" = "Creating your account was interrupted. Sign in to finish it; your messages and keys stay on this Mac.";
 
 /* The link of the foot banner of an account without recovery, which opens the Set Up Recovery sheet. */
 "bannerSetUpRecovery" = "Set Up Recovery…";
@@ -3211,6 +3269,9 @@
 
 /* Part of a message's VoiceOver label when the message was edited. */
 "a11yEdited" = "edited";
+
+/* The end of a picture message's VoiceOver label while its picture has not arrived and the row shows the placeholder: "bob, 4:34 PM, Photo, loading". */
+"a11yPictureLoading" = "loading";
 
 /* A reaction pill's VoiceOver label: the reaction's name and how many reacted with it (DESIGN.md C49, "Party Popper, 3"). */
 /* @args reaction:text, count:int */
@@ -4778,6 +4839,32 @@
 
 /* Said when Location was chosen and the message could not be saved to be sent. */
 "locationNotRecorded" = "Fabric couldn't save your location's message. Try again.";
+
+/* The letter after a received location's degrees of latitude north of the equator, in its card and its VoiceOver label ("51.5008° N"). */
+"locationLatitudeNorth" = "N";
+
+/* The letter after a received location's degrees of latitude south of the equator, in its card and its VoiceOver label ("51.5008° S"). */
+"locationLatitudeSouth" = "S";
+
+/* The letter after a received location's degrees of longitude east of Greenwich, in its card and its VoiceOver label ("51.5008° E"). */
+"locationLongitudeEast" = "E";
+
+/* The letter after a received location's degrees of longitude west of Greenwich, in its card and its VoiceOver label ("51.5008° W"). */
+"locationLongitudeWest" = "W";
+
+/* How far off a received location may be, after its coordinates in its card and its VoiceOver label. */
+/* @args metres:int */
+"locationAccuracy" = "within %1$d m";
+
+/* A received location's VoiceOver label after the sender and time; the argument is the sender's description of the place. */
+/* @args place:user */
+"a11yLocation" = "Location: %1$@";
+
+/* The button on a received location's card, its message menu item and its VoiceOver action: shows the place in the Maps app. */
+"actionOpenInMaps" = "Open in Maps";
+
+/* Tooltip and VoiceOver help of a location card's Open in Maps button. */
+"timelineOpenInMapsHelp" = "Shows this place in the Maps app. Nothing is looked up until you choose this.";
 
 /* The message menu's item on a picture, video, audio or file message: saves its original to a place the user chooses. */
 "actionSaveToFile" = "Save to File…";

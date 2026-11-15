@@ -336,6 +336,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Agent activity result: the action waits for the user.
     case agentsResultWaiting
 
+    /// Agent activity result: the app's action is not finished yet (queued until the server can be reached, or still running).
+    case agentsResultInProgress
+
+    /// Agent activity result: Fabric asked the user to approve the app's action and nobody has answered yet.
+    case agentsResultAsked
+
+    /// Agent activity result: the app's operation was cancelled.
+    case agentsResultCancelled
+
+    /// Agent activity result: the user refused an action the app asked to do, so it was not done.
+    case agentsResultNotDoneRefused
+
+    /// Agent activity result: nobody answered the app's request in time, so it was not done.
+    case agentsResultNotDoneTimedOut
+
+    /// Agent activity result: the app withdrew its request before the user answered, so it was not done.
+    case agentsResultNotDoneWithdrawn
+
+    /// Agent activity entry: the user allowed an action the app asked to do.
+    case agentsResultAllowedByYou
+
+    /// Agent activity entry: the user refused an action the app asked to do.
+    case agentsResultRefusedByYou
+
     /// Agent activity result: the action failed, with what happened in plain words (an agentsReason string).
     case agentsResultFailed
 
@@ -675,6 +699,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The failure text of a screen share that could not start: the picker could not be shown, capture or the negotiation failed.
     case callShareFailed
 
+    /// The failure text of a keypad tone the call could not take (not connected, on hold, reconnecting, or its audio carries no tones); the tones pressed after it are not sent either.
+    case callToneNotSent
+
     /// Title of the alert shown when macOS's privacy setting refuses Fabric screen recording.
     case callScreenAccessTitle
 
@@ -737,27 +764,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Accessibility label of the in-call item and the call capsule's avatar.
     case inCallLabel
-
-    /// The title of a room's media gallery window.
-    case galleryTitle
-
-    /// The gallery filter that shows every kind.
-    case galleryFilterAll
-
-    /// The gallery filter for images.
-    case galleryFilterImages
-
-    /// The gallery filter for videos.
-    case galleryFilterVideos
-
-    /// The gallery filter for audio.
-    case galleryFilterAudio
-
-    /// The gallery filter for other files.
-    case galleryFilterFiles
-
-    /// The text of a gallery with no entries and nothing more to load.
-    case galleryEmpty
 
     /// The text while the gallery asks the server for older messages.
     case galleryLoadingHistory
@@ -1146,6 +1152,21 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// VoiceOver's name for the Mentions view's list.
     case mentionsListLabel
 
+    /// The Mentions list's end line while the server may hold older mentions it has not listed yet (DESIGN.md 3.5.6).
+    case mentionsOlderNotLoaded
+
+    /// The Mentions list's end line while a page of older mentions loads from the server (DESIGN.md 3.5.6).
+    case mentionsOlderLoading
+
+    /// The Mentions list's end line once the server has listed every mention it keeps (DESIGN.md 3.5.6).
+    case mentionsOlderNone
+
+    /// The Mentions list's end line after older mentions failed to load from the server (DESIGN.md 3.5.6).
+    case mentionsOlderFailed
+
+    /// The button under the Mentions list's end line that asks the server for older mentions again.
+    case mentionsOlderRetry
+
     /// A Mentions row's context line: the conversation's name and the message's time.
     case mentionsContext
 
@@ -1274,6 +1295,24 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Person menu item that lifts a person's ban, offered where the user's power level allows it.
     case detailsUnbanPerson
+
+    /// Member menu item that withdraws an invited person's invitation, in place of Remove, offered where the user's power level allows it.
+    case detailsCancelInvitation
+
+    /// Member menu item that puts the person's mention in the conversation's message box; it sends nothing.
+    case detailsMentionPerson
+
+    /// Member menu submenu of the roles the user may give the person.
+    case detailsRoleMenu
+
+    /// The question before withdrawing a person's invitation to the conversation.
+    case moderationCancelInvitationQuestion
+
+    /// What withdrawing an invitation does.
+    case moderationCancelInvitationDetail
+
+    /// The button that withdraws a person's invitation.
+    case moderationCancelInvitationConfirm
 
     /// The question before removing a person from the conversation.
     case moderationRemoveQuestion
@@ -1673,6 +1712,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Button of the Files tab's failed state that reads the files again.
     case filesTabTryAgain
+
+    /// The Files tab's hover bar and media menu: save the original where the person chooses.
+    case filesTabSave
+
+    /// The Files tab's hover bar: show the message the file came from in the conversation.
+    case filesTabShowInConversation
+
+    /// The Files tab's media menu: put the picture on the pasteboard.
+    case filesTabCopyImage
+
+    /// The Files tab's media menu: open the item in Quick Look over the tab's items.
+    case filesTabOpenInQuickLook
 
     /// The second line of a document row in the Files tab: who shared it and the day.
     case filesTabDocumentLine
@@ -2231,6 +2282,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The window's foot banner while the account has no recovery: losing every device would lose its encrypted messages.
     case bannerRecoveryNotSetUp
+
+    /// The window's banner when the session ended because the server refused to renew it (its refresh token was refused): the person signs in again on the same device.
+    case bannerSessionRenewalStopped
+
+    /// The window's banner when a guest's upgrade to a full account was interrupted and the guest's session ended with it: the person signs in to finish creating the account.
+    case bannerSessionUpgradeInterrupted
 
     /// The link of the foot banner of an account without recovery, which opens the Set Up Recovery sheet.
     case bannerSetUpRecovery
@@ -2966,6 +3023,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Part of a message's VoiceOver label when the message was edited.
     case a11yEdited
+
+    /// The end of a picture message's VoiceOver label while its picture has not arrived and the row shows the placeholder: "bob, 4:34 PM, Photo, loading".
+    case a11yPictureLoading
 
     /// A reaction pill's VoiceOver label: the reaction's name and how many reacted with it (DESIGN.md C49, "Party Popper, 3").
     case a11yReaction
@@ -4419,6 +4479,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Said when Location was chosen and the message could not be saved to be sent.
     case locationNotRecorded
 
+    /// The letter after a received location's degrees of latitude north of the equator, in its card and its VoiceOver label ("51.5008° N").
+    case locationLatitudeNorth
+
+    /// The letter after a received location's degrees of latitude south of the equator, in its card and its VoiceOver label ("51.5008° S").
+    case locationLatitudeSouth
+
+    /// The letter after a received location's degrees of longitude east of Greenwich, in its card and its VoiceOver label ("51.5008° E").
+    case locationLongitudeEast
+
+    /// The letter after a received location's degrees of longitude west of Greenwich, in its card and its VoiceOver label ("51.5008° W").
+    case locationLongitudeWest
+
+    /// How far off a received location may be, after its coordinates in its card and its VoiceOver label.
+    case locationAccuracy
+
+    /// A received location's VoiceOver label after the sender and time; the argument is the sender's description of the place.
+    case a11yLocation
+
+    /// The button on a received location's card, its message menu item and its VoiceOver action: shows the place in the Maps app.
+    case actionOpenInMaps
+
+    /// Tooltip and VoiceOver help of a location card's Open in Maps button.
+    case timelineOpenInMapsHelp
+
     /// The message menu's item on a picture, video, audio or file message: saves its original to a place the user chooses.
     case actionSaveToFile
 
@@ -4958,6 +5042,38 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Waiting for you"),
             ])
+        case .agentsResultInProgress:
+            L10nTemplate(segments: [
+                .literal("In progress"),
+            ])
+        case .agentsResultAsked:
+            L10nTemplate(segments: [
+                .literal("Waiting for your approval"),
+            ])
+        case .agentsResultCancelled:
+            L10nTemplate(segments: [
+                .literal("Cancelled"),
+            ])
+        case .agentsResultNotDoneRefused:
+            L10nTemplate(segments: [
+                .literal("Not done: you refused it"),
+            ])
+        case .agentsResultNotDoneTimedOut:
+            L10nTemplate(segments: [
+                .literal("Not done: not answered in time"),
+            ])
+        case .agentsResultNotDoneWithdrawn:
+            L10nTemplate(segments: [
+                .literal("Not done: withdrawn before you answered"),
+            ])
+        case .agentsResultAllowedByYou:
+            L10nTemplate(segments: [
+                .literal("Allowed by you"),
+            ])
+        case .agentsResultRefusedByYou:
+            L10nTemplate(segments: [
+                .literal("Refused by you"),
+            ])
         case .agentsResultFailed:
             L10nTemplate(segments: [
                 .literal("Failed: "),
@@ -5431,6 +5547,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Couldn't share your screen"),
             ])
+        case .callToneNotSent:
+            L10nTemplate(segments: [
+                .literal("Couldn't send the keypad tone"),
+            ])
         case .callScreenAccessTitle:
             L10nTemplate(segments: [
                 .literal("Fabric can't share your screen"),
@@ -5519,34 +5639,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Call with "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-            ])
-        case .galleryTitle:
-            L10nTemplate(segments: [
-                .literal("Media and files"),
-            ])
-        case .galleryFilterAll:
-            L10nTemplate(segments: [
-                .literal("All"),
-            ])
-        case .galleryFilterImages:
-            L10nTemplate(segments: [
-                .literal("Images"),
-            ])
-        case .galleryFilterVideos:
-            L10nTemplate(segments: [
-                .literal("Videos"),
-            ])
-        case .galleryFilterAudio:
-            L10nTemplate(segments: [
-                .literal("Audio"),
-            ])
-        case .galleryFilterFiles:
-            L10nTemplate(segments: [
-                .literal("Files"),
-            ])
-        case .galleryEmpty:
-            L10nTemplate(segments: [
-                .literal("No media or files in this room"),
             ])
         case .galleryLoadingHistory:
             L10nTemplate(segments: [
@@ -6068,6 +6160,26 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Mentions"),
             ])
+        case .mentionsOlderNotLoaded:
+            L10nTemplate(segments: [
+                .literal("Older mentions on the server aren't loaded yet."),
+            ])
+        case .mentionsOlderLoading:
+            L10nTemplate(segments: [
+                .literal("Loading older mentions…"),
+            ])
+        case .mentionsOlderNone:
+            L10nTemplate(segments: [
+                .literal("No older mentions."),
+            ])
+        case .mentionsOlderFailed:
+            L10nTemplate(segments: [
+                .literal("Older mentions couldn't be loaded from the server."),
+            ])
+        case .mentionsOlderRetry:
+            L10nTemplate(segments: [
+                .literal("Try Again"),
+            ])
         case .mentionsContext:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
@@ -6241,6 +6353,32 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .detailsUnbanPerson:
             L10nTemplate(segments: [
                 .literal("Unban…"),
+            ])
+        case .detailsCancelInvitation:
+            L10nTemplate(segments: [
+                .literal("Cancel Invitation…"),
+            ])
+        case .detailsMentionPerson:
+            L10nTemplate(segments: [
+                .literal("Mention"),
+            ])
+        case .detailsRoleMenu:
+            L10nTemplate(segments: [
+                .literal("Role"),
+            ])
+        case .moderationCancelInvitationQuestion:
+            L10nTemplate(segments: [
+                .literal("Cancel "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s invitation to this conversation?"),
+            ])
+        case .moderationCancelInvitationDetail:
+            L10nTemplate(segments: [
+                .literal("They can still join if the conversation lets them without an invitation."),
+            ])
+        case .moderationCancelInvitationConfirm:
+            L10nTemplate(segments: [
+                .literal("Cancel Invitation"),
             ])
         case .moderationRemoveQuestion:
             L10nTemplate(segments: [
@@ -6801,6 +6939,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .filesTabTryAgain:
             L10nTemplate(segments: [
                 .literal("Try Again"),
+            ])
+        case .filesTabSave:
+            L10nTemplate(segments: [
+                .literal("Save…"),
+            ])
+        case .filesTabShowInConversation:
+            L10nTemplate(segments: [
+                .literal("Show in Conversation"),
+            ])
+        case .filesTabCopyImage:
+            L10nTemplate(segments: [
+                .literal("Copy Image"),
+            ])
+        case .filesTabOpenInQuickLook:
+            L10nTemplate(segments: [
+                .literal("Open in Quick Look"),
             ])
         case .filesTabDocumentLine:
             L10nTemplate(segments: [
@@ -7605,6 +7759,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .bannerRecoveryNotSetUp:
             L10nTemplate(segments: [
                 .literal("Recovery isn't set up, so you could lose your encrypted messages if you lose your devices."),
+            ])
+        case .bannerSessionRenewalStopped:
+            L10nTemplate(segments: [
+                .literal("The server stopped renewing this session. Sign in again; your messages and keys stay on this Mac."),
+            ])
+        case .bannerSessionUpgradeInterrupted:
+            L10nTemplate(segments: [
+                .literal("Creating your account was interrupted. Sign in to finish it; your messages and keys stay on this Mac."),
             ])
         case .bannerSetUpRecovery:
             L10nTemplate(segments: [
@@ -8759,6 +8921,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .a11yEdited:
             L10nTemplate(segments: [
                 .literal("edited"),
+            ])
+        case .a11yPictureLoading:
+            L10nTemplate(segments: [
+                .literal("loading"),
             ])
         case .a11yReaction:
             L10nTemplate(segments: [
@@ -10888,6 +11054,41 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Fabric couldn't save your location's message. Try again."),
             ])
+        case .locationLatitudeNorth:
+            L10nTemplate(segments: [
+                .literal("N"),
+            ])
+        case .locationLatitudeSouth:
+            L10nTemplate(segments: [
+                .literal("S"),
+            ])
+        case .locationLongitudeEast:
+            L10nTemplate(segments: [
+                .literal("E"),
+            ])
+        case .locationLongitudeWest:
+            L10nTemplate(segments: [
+                .literal("W"),
+            ])
+        case .locationAccuracy:
+            L10nTemplate(segments: [
+                .literal("within "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" m"),
+            ])
+        case .a11yLocation:
+            L10nTemplate(segments: [
+                .literal("Location: "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .actionOpenInMaps:
+            L10nTemplate(segments: [
+                .literal("Open in Maps"),
+            ])
+        case .timelineOpenInMapsHelp:
+            L10nTemplate(segments: [
+                .literal("Shows this place in the Maps app. Nothing is looked up until you choose this."),
+            ])
         case .actionSaveToFile:
             L10nTemplate(segments: [
                 .literal("Save to File…"),
@@ -12246,6 +12447,70 @@ package enum L10n {
         resolver.render(.agentsResultWaiting, arguments: [])
     }
 
+    /// Agent activity result: the app's action is not finished yet (queued until the server can be reached, or still running).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsResultInProgress(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsResultInProgress, arguments: [])
+    }
+
+    /// Agent activity result: Fabric asked the user to approve the app's action and nobody has answered yet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsResultAsked(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsResultAsked, arguments: [])
+    }
+
+    /// Agent activity result: the app's operation was cancelled.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsResultCancelled(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsResultCancelled, arguments: [])
+    }
+
+    /// Agent activity result: the user refused an action the app asked to do, so it was not done.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsResultNotDoneRefused(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsResultNotDoneRefused, arguments: [])
+    }
+
+    /// Agent activity result: nobody answered the app's request in time, so it was not done.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsResultNotDoneTimedOut(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsResultNotDoneTimedOut, arguments: [])
+    }
+
+    /// Agent activity result: the app withdrew its request before the user answered, so it was not done.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsResultNotDoneWithdrawn(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsResultNotDoneWithdrawn, arguments: [])
+    }
+
+    /// Agent activity entry: the user allowed an action the app asked to do.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsResultAllowedByYou(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsResultAllowedByYou, arguments: [])
+    }
+
+    /// Agent activity entry: the user refused an action the app asked to do.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsResultRefusedByYou(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsResultRefusedByYou, arguments: [])
+    }
+
     /// Agent activity result: the action failed, with what happened in plain words (an agentsReason string).
     ///
     /// - Parameters:
@@ -13167,6 +13432,14 @@ package enum L10n {
         resolver.render(.callShareFailed, arguments: [])
     }
 
+    /// The failure text of a keypad tone the call could not take (not connected, on hold, reconnecting, or its audio carries no tones); the tones pressed after it are not sent either.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callToneNotSent(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callToneNotSent, arguments: [])
+    }
+
     /// Title of the alert shown when macOS's privacy setting refuses Fabric screen recording.
     ///
     /// - Parameters:
@@ -13338,62 +13611,6 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func inCallLabel(person: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.inCallLabel, arguments: [.user(person)])
-    }
-
-    /// The title of a room's media gallery window.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func galleryTitle(resolver: L10nResolver = .main) -> String {
-        resolver.render(.galleryTitle, arguments: [])
-    }
-
-    /// The gallery filter that shows every kind.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func galleryFilterAll(resolver: L10nResolver = .main) -> String {
-        resolver.render(.galleryFilterAll, arguments: [])
-    }
-
-    /// The gallery filter for images.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func galleryFilterImages(resolver: L10nResolver = .main) -> String {
-        resolver.render(.galleryFilterImages, arguments: [])
-    }
-
-    /// The gallery filter for videos.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func galleryFilterVideos(resolver: L10nResolver = .main) -> String {
-        resolver.render(.galleryFilterVideos, arguments: [])
-    }
-
-    /// The gallery filter for audio.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func galleryFilterAudio(resolver: L10nResolver = .main) -> String {
-        resolver.render(.galleryFilterAudio, arguments: [])
-    }
-
-    /// The gallery filter for other files.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func galleryFilterFiles(resolver: L10nResolver = .main) -> String {
-        resolver.render(.galleryFilterFiles, arguments: [])
-    }
-
-    /// The text of a gallery with no entries and nothing more to load.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func galleryEmpty(resolver: L10nResolver = .main) -> String {
-        resolver.render(.galleryEmpty, arguments: [])
     }
 
     /// The text while the gallery asks the server for older messages.
@@ -14430,6 +14647,46 @@ package enum L10n {
         resolver.render(.mentionsListLabel, arguments: [])
     }
 
+    /// The Mentions list's end line while the server may hold older mentions it has not listed yet (DESIGN.md 3.5.6).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsOlderNotLoaded(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsOlderNotLoaded, arguments: [])
+    }
+
+    /// The Mentions list's end line while a page of older mentions loads from the server (DESIGN.md 3.5.6).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsOlderLoading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsOlderLoading, arguments: [])
+    }
+
+    /// The Mentions list's end line once the server has listed every mention it keeps (DESIGN.md 3.5.6).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsOlderNone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsOlderNone, arguments: [])
+    }
+
+    /// The Mentions list's end line after older mentions failed to load from the server (DESIGN.md 3.5.6).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsOlderFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsOlderFailed, arguments: [])
+    }
+
+    /// The button under the Mentions list's end line that asks the server for older mentions again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mentionsOlderRetry(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mentionsOlderRetry, arguments: [])
+    }
+
     /// A Mentions row's context line: the conversation's name and the message's time.
     ///
     /// - Parameters:
@@ -14774,6 +15031,55 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsUnbanPerson(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsUnbanPerson, arguments: [])
+    }
+
+    /// Member menu item that withdraws an invited person's invitation, in place of Remove, offered where the user's power level allows it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsCancelInvitation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsCancelInvitation, arguments: [])
+    }
+
+    /// Member menu item that puts the person's mention in the conversation's message box; it sends nothing.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsMentionPerson(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsMentionPerson, arguments: [])
+    }
+
+    /// Member menu submenu of the roles the user may give the person.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsRoleMenu(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsRoleMenu, arguments: [])
+    }
+
+    /// The question before withdrawing a person's invitation to the conversation.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func moderationCancelInvitationQuestion(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationCancelInvitationQuestion, arguments: [.user(name)])
+    }
+
+    /// What withdrawing an invitation does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func moderationCancelInvitationDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationCancelInvitationDetail, arguments: [])
+    }
+
+    /// The button that withdraws a person's invitation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func moderationCancelInvitationConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationCancelInvitationConfirm, arguments: [])
     }
 
     /// The question before removing a person from the conversation.
@@ -15855,6 +16161,38 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func filesTabTryAgain(resolver: L10nResolver = .main) -> String {
         resolver.render(.filesTabTryAgain, arguments: [])
+    }
+
+    /// The Files tab's hover bar and media menu: save the original where the person chooses.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabSave(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabSave, arguments: [])
+    }
+
+    /// The Files tab's hover bar: show the message the file came from in the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabShowInConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabShowInConversation, arguments: [])
+    }
+
+    /// The Files tab's media menu: put the picture on the pasteboard.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabCopyImage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabCopyImage, arguments: [])
+    }
+
+    /// The Files tab's media menu: open the item in Quick Look over the tab's items.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabOpenInQuickLook(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabOpenInQuickLook, arguments: [])
     }
 
     /// The second line of a document row in the Files tab: who shared it and the day.
@@ -17390,6 +17728,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func bannerRecoveryNotSetUp(resolver: L10nResolver = .main) -> String {
         resolver.render(.bannerRecoveryNotSetUp, arguments: [])
+    }
+
+    /// The window's banner when the session ended because the server refused to renew it (its refresh token was refused): the person signs in again on the same device.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerSessionRenewalStopped(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerSessionRenewalStopped, arguments: [])
+    }
+
+    /// The window's banner when a guest's upgrade to a full account was interrupted and the guest's session ended with it: the person signs in to finish creating the account.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerSessionUpgradeInterrupted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerSessionUpgradeInterrupted, arguments: [])
     }
 
     /// The link of the foot banner of an account without recovery, which opens the Set Up Recovery sheet.
@@ -19488,6 +19842,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func a11yEdited(resolver: L10nResolver = .main) -> String {
         resolver.render(.a11yEdited, arguments: [])
+    }
+
+    /// The end of a picture message's VoiceOver label while its picture has not arrived and the row shows the placeholder: "bob, 4:34 PM, Photo, loading".
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yPictureLoading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yPictureLoading, arguments: [])
     }
 
     /// A reaction pill's VoiceOver label: the reaction's name and how many reacted with it (DESIGN.md C49, "Party Popper, 3").
@@ -23505,6 +23867,72 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func locationNotRecorded(resolver: L10nResolver = .main) -> String {
         resolver.render(.locationNotRecorded, arguments: [])
+    }
+
+    /// The letter after a received location's degrees of latitude north of the equator, in its card and its VoiceOver label ("51.5008° N").
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationLatitudeNorth(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationLatitudeNorth, arguments: [])
+    }
+
+    /// The letter after a received location's degrees of latitude south of the equator, in its card and its VoiceOver label ("51.5008° S").
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationLatitudeSouth(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationLatitudeSouth, arguments: [])
+    }
+
+    /// The letter after a received location's degrees of longitude east of Greenwich, in its card and its VoiceOver label ("51.5008° E").
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationLongitudeEast(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationLongitudeEast, arguments: [])
+    }
+
+    /// The letter after a received location's degrees of longitude west of Greenwich, in its card and its VoiceOver label ("51.5008° W").
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationLongitudeWest(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationLongitudeWest, arguments: [])
+    }
+
+    /// How far off a received location may be, after its coordinates in its card and its VoiceOver label.
+    ///
+    /// - Parameters:
+    ///   - metres: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationAccuracy(metres: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationAccuracy, arguments: [.integer(metres)])
+    }
+
+    /// A received location's VoiceOver label after the sender and time; the argument is the sender's description of the place.
+    ///
+    /// - Parameters:
+    ///   - place: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yLocation(place: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yLocation, arguments: [.user(place)])
+    }
+
+    /// The button on a received location's card, its message menu item and its VoiceOver action: shows the place in the Maps app.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionOpenInMaps(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionOpenInMaps, arguments: [])
+    }
+
+    /// Tooltip and VoiceOver help of a location card's Open in Maps button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineOpenInMapsHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineOpenInMapsHelp, arguments: [])
     }
 
     /// The message menu's item on a picture, video, audio or file message: saves its original to a place the user chooses.

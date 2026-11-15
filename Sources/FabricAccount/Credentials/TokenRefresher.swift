@@ -61,6 +61,15 @@ package actor TokenRefresher {
     /// session as `softLoggedOut` without a confirmation: the re-authentication's continuity check still retires
     /// a device the server really dropped (EI 1.11).
     var softSignal = SoftSignal.none
+    /// The generation the last refusal led to (`refresh(after:reported:)`) and how many such generations in a row the
+    /// server refused before accepting a request with one: the next refresh after such a refusal waits a growing pace
+    /// (`refusalPace(_:)`), so refused requests and refreshes never loop at the speed of the network. Fabric never ends a
+    /// session on its own reading of a refusal: only the server's answer to a refresh or to `whoami` does.
+    var reactive = ReactiveRefresh.none
+    /// The pause after a refresh that failed transiently (`RefreshPace`): until it ends, a refresh of any trigger answers
+    /// the failure again without a request, so neither the timer, nor the requests that find their token expired, nor
+    /// their rejections ask a failing server faster than the growing pace; the stored token is used meanwhile.
+    var pace = RefreshPace.clear
     /// Schedule changes, for the proactive timer.
     private let scheduleUpdates = Broadcast<TokenSchedule>()
 
@@ -102,6 +111,15 @@ package actor TokenRefresher {
     /// it (EI 1.10). `reported` is the rejection's `soft_logout` flag: it decides the outcome for a session
     /// without a refresh token, and a soft rejection of the stored generation is remembered, so a refresh token
     /// refused afterwards ends the session softly (see `softSignal`).
+    ///
+    /// A server that refuses the token a refusal just led to, before any request with it was accepted, may refuse every
+    /// fresh token (a proxy that strips the credentials), or may not know it yet (a worker behind on replication), or the
+    /// rejection may be one Fabric took for that token by mistake. Fabric cannot tell these apart, and none of them is the
+    /// server ending the session, so the session never ends here: the next refresh waits `refusalPace(_:)`, growing with
+    /// each such refusal in a row (2 s, 4 s, … up to 300 s), and every request that waits for it is held, not failed. Once a
+    /// resend with it was accepted (`accepted(_:)`), a rejection is an expiry and is refreshed at once. A proactive refresh
+    /// in between changes nothing: its token, refused before any request was accepted, counts as the next in the row, so a
+    /// server that refuses every token is never asked faster than the pace however the tokens were obtained.
     package func refresh(after rejected: CredentialGeneration, reported: SoftLogout = .hard) async -> RefreshOutcome {
         if known.generation > rejected {
             return .refreshed(known.generation)
@@ -109,7 +127,47 @@ package actor TokenRefresher {
         if case .soft = reported {
             softSignal = .seen(rejected)
         }
-        return await singleFlight(.rejected(rejected, reported))
+        let refusedInARow: Int
+        switch reactive {
+        case .committed(let generation, let earlier) where rejected >= generation: refusedInARow = earlier + 1
+        case .committed, .none: refusedInARow = 0
+        }
+        if refusedInARow > 0 {
+            Log.identity.notice("the token a refused request led to was refused too; the next refresh waits a growing pace")
+        }
+        let outcome = await singleFlight(.rejected(rejected, reported), waiting: Self.refusalPace(refusedInARow))
+        if case .refreshed(let generation) = outcome, generation > rejected {
+            reactive = .committed(generation, refusedInARow: refusedInARow)
+        }
+        return outcome
+    }
+
+    /// How long the refresh after the `refusedInARow`th refusal in a row of a token a refusal led to waits: none for the
+    /// first refusal of a token, then 2 s doubling to the `mustSucceed` cap of 300 s.
+    package static func refusalPace(_ refusedInARow: Int) -> Duration {
+        guard refusedInARow > 0, let attempt = try? RetryAttempt(refusedInARow) else {
+            return .zero
+        }
+        return RetryPolicy.backoff(profile: .mustSucceed, attempt: attempt, jitter: .none)
+    }
+
+    /// A request with `generation` was accepted after a resend: if a refusal led to it, a later rejection is an
+    /// expiry and is refreshed as any other.
+    func refusalLedTokenAccepted(_ generation: CredentialGeneration) {
+        if case .committed(let reactiveGeneration, _) = reactive, generation >= reactiveGeneration {
+            reactive = .none
+        }
+    }
+
+    /// Refreshes the stored token before a request carries it when the account's clock shows it past its whole lifetime
+    /// (EI 1.10): a request with it is certain to be rejected, so after a wake, a clock that moved, or a refresh that
+    /// came late, the refresh is the first request and every request joins it instead of spending a rejection.
+    /// `generation` is what the caller read; anything else is answered `.usable` and the caller reads again.
+    package func refreshIfExpired(_ generation: CredentialGeneration) async -> ExpiryCheck {
+        guard generation == known.generation, case .expired = phase() else {
+            return .usable
+        }
+        return .attempted(await singleFlight(.scheduled(generation)))
     }
 
     /// What the owner does before its first request of a lease or of a wake (EI 1.10): replays a refresh that
@@ -128,7 +186,7 @@ package actor TokenRefresher {
                 return .unchanged
             }
             return .attempted(await singleFlight(.scheduled(known.generation)))
-        case (.inFlight, .notRefreshable), (.idle, .notRefreshable):
+        case (.inFlight, .notRefreshable), (.idle, .notRefreshable), (.refused, _):
             return .unchanged
         }
     }
@@ -144,19 +202,46 @@ package actor TokenRefresher {
         }
     }
 
-    /// Where the stored token stands on this process's estimate of the homeserver clock.
+    /// How long the pause after a transiently failed refresh still lasts (`pace`).
+    package func pauseRemaining() -> PauseLeft {
+        guard case .until(let end, _, _) = pace, clock.now < end else {
+            return .none
+        }
+        return .lasts(clock.now.duration(to: end))
+    }
+
+    /// Where the stored token stands on the account's clock (the server's `Date`, or the Mac's standing in while the
+    /// server tells none). A pair without a refresh token, of a session the server ended or of a lease that closed, is
+    /// never due, so the timer never asks for a refresh that cannot happen. A scheduled pair while that clock tells no time yet is due, so it is refreshed once at the
+    /// first quiet moment rather than at its first rejection: the first segment's answer sets the clock before the timer
+    /// may act on that, so only a process whose clock can tell no time at all (one built without a Mac clock) gets there
+    /// (EI 1.10).
     package func phase() -> TokenPhase {
+        guard case .refreshable = known.refresh, case .open = standing else {
+            return .unscheduled
+        }
+        if case .closed = activity {
+            return .unscheduled
+        }
         guard case .scheduled(let schedule) = known.schedule else {
             return .unscheduled
         }
         guard case .known(let now) = estimate.now else {
-            return .unscheduled
+            return dueWhileRefreshable()
         }
         switch schedule.phase(at: now) {
         case .notYetDue(let remaining): return .notYetDue(remaining: remaining)
         case .due: return .due
         case .expired: return .expired
         }
+    }
+
+    /// Due when the stored pair has a refresh token and the session is open; never due otherwise.
+    private func dueWhileRefreshable() -> TokenPhase {
+        guard case .refreshable = known.refresh, case .open = standing else {
+            return .unscheduled
+        }
+        return .due
     }
 
     /// Schedule changes from now on: a new pair's schedule after each commit.
@@ -202,6 +287,8 @@ package actor TokenRefresher {
         }
         record(KnownCredentials(generation: next, tokens: tokens, schedule: schedule))
         standing = .open
+        reactive = .none
+        pace = .clear
         return next
     }
 
@@ -230,12 +317,16 @@ package actor TokenRefresher {
         }
         record(KnownCredentials(generation: next, tokens: tokens, schedule: schedule))
         standing = .open
+        reactive = .none
+        pace = .clear
         return next
     }
 
     /// Runs `trigger` as the account's one refresh, or joins the one already running. A joiner whose leader was
-    /// cancelled (its caller went away) and that is itself still wanted starts the refresh again.
-    func singleFlight(_ trigger: RefreshTrigger) async -> RefreshOutcome {
+    /// cancelled (its caller went away) and that is itself still wanted starts the refresh again. A refresh that starts
+    /// waits `waiting` on the refresher's clock first, inside the flight, so every caller that joins waits with it; while
+    /// the pause after a transient failure lasts (`pace`), nothing is sent and the failure is answered again.
+    func singleFlight(_ trigger: RefreshTrigger, waiting: Duration = .zero) async -> RefreshOutcome {
         if case .ended(let end) = standing {
             return .ended(end)
         }
@@ -247,14 +338,28 @@ package actor TokenRefresher {
             guard case .retryLater(.cancelled) = outcome, !Task.isCancelled else {
                 return outcome
             }
-            return await singleFlight(trigger)
+            return await singleFlight(trigger, waiting: waiting)
         case .idle:
+            if case .until(let end, _, let failure) = pace, clock.now < end {
+                return .retryLater(failure)
+            }
             let flight = RefreshFlight()
             activity = .refreshing(flight)
-            let outcome = await abortable(flight) { await self.run(trigger) }
+            let clock = clock
+            let outcome = await abortable(flight) {
+                if waiting > .zero {
+                    do {
+                        try await clock.sleep(for: waiting)
+                    } catch {
+                        return .retryLater(.cancelled)
+                    }
+                }
+                return await self.run(trigger)
+            }
             if case .refreshing(let current) = activity, current === flight {
                 activity = .idle
             }
+            pace = pace.after(outcome, at: clock.now)
             flight.finish(outcome)
             return outcome
         }
@@ -338,5 +443,10 @@ extension TokenRefresher: CredentialRefreshing {
     /// Refreshes after `rejection` and tells the coordinator what to do with the rejected request.
     package nonisolated func refresh(after rejection: TokenRejection) async -> CredentialRecovery {
         await refresh(after: rejection.generation, reported: rejection.softLogout).recovery
+    }
+
+    /// A request resent with `generation` after a rejection was accepted (`refusalLedTokenAccepted(_:)`).
+    package nonisolated func accepted(_ generation: CredentialGeneration) async {
+        await refusalLedTokenAccepted(generation)
     }
 }

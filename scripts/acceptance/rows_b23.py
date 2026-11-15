@@ -209,8 +209,14 @@ def custom_actions(node: Dict[str, Any]) -> List[str]:
 
 
 def message_row(app: kit.App, text: str) -> Optional[Dict[str, Any]]:
-    """The timeline element whose label carries `text` and that offers the row's actions."""
-    for node in app.tree():
+    """The transcript's element whose label carries `text` and that offers the row's actions: only inside the table
+    described “Messages”, since the room list's cell quotes the last message in its label too and offers actions of its
+    own (Mark as Read, View Details), never a message's."""
+    tree = app.tree()
+    transcripts = [n["path"] + "/" for n in tree if n["role"] == "AXTable" and n.get("description") == "Messages"]
+    for node in tree:
+        if not any(node["path"].startswith(prefix) for prefix in transcripts):
+            continue
         label = (node.get("description") or "") + " " + (node.get("title") or "")
         if text in label and custom_actions(node):
             return node

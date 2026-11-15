@@ -251,6 +251,8 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         placeholderField.hideFromVoiceOver()
         plusButton.target = self
         plusButton.action = #selector(openAddMenu(_:))
+        carriedAddMenu.delegate = self
+        plusButton.menu = carriedAddMenu
         plusButton.pressedRadius = ComposerLayout.cell / 2
         formattingButton.target = self
         formattingButton.action = #selector(toggleFormatting(_:))
@@ -922,6 +924,11 @@ package final class ComposerSurfaceView: ComposerFlippedView {
         return menu
     }
 
+    /// The Add menu the + carries as its `menu`, filled from `addMenu()` each time AppKit is about to show it: a right
+    /// click on the +, and the acceptance driver's in-app backend, which reads and picks a menu a control carries and
+    /// cannot reach one an action pops up (`MenuCapture`).
+    private let carriedAddMenu = NSMenu()
+
     /// Location: the host reads one position and shows it before sending.
     @objc private func locationChosen(_ sender: NSMenuItem) {
         if let composer {
@@ -1249,4 +1256,18 @@ struct ComposerMeasure {
     let height: ComposerHeight
     /// The chip rows.
     let chipRows: Int
+}
+
+extension ComposerSurfaceView: NSMenuDelegate {
+    /// Fills the Add menu the + carries with the items `addMenu()` offers now.
+    package func menuNeedsUpdate(_ menu: NSMenu) {
+        guard menu === carriedAddMenu else {
+            return
+        }
+        let offered = addMenu()
+        let items = offered.items
+        offered.removeAllItems()
+        menu.removeAllItems()
+        items.forEach(menu.addItem)
+    }
 }

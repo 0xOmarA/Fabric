@@ -430,9 +430,13 @@ CREATE TABLE credentials (
   refresh_token  BLOB,               -- sealed RefreshToken; NULL when the server issued none (every legacy login asks for one, 1.9)
   oauth_session  BLOB,               -- sealed OAuthSession (issuer, client_id, token and revocation endpoints); NULL for legacy
   refresh_state  INTEGER NOT NULL,   -- RefreshState: 1 idle, 2 inFlight (a refresh request with this generation's refresh
-                                     --   token may have reached the server; the next owner replays it first, 1.10)
-  refresh_due_at INTEGER,            -- ServerInstant ms: issue time plus half the lifetime (`expires_in_ms`), from the token
-                                     --   response's Date header; NULL when the server gave the token no lifetime (1.10)
+                                     --   token may have reached the server; the next owner replays it first, 1.10),
+                                     --   3 refused (module version 4: the server refused the refresh token, now NULL; the
+                                     --   session ends as refreshTokenExpired at the access token's first rejection, in
+                                     --   whichever process owns it then)
+  refresh_due_at INTEGER,            -- ServerInstant ms: issue time plus half the lifetime (`expires_in_ms`), on the
+                                     --   account's clock once the response's Date was taken into it; NULL when the server
+                                     --   gave the token no lifetime (1.10)
   expires_at     INTEGER,            -- ServerInstant ms: issue time plus the lifetime; NULL exactly when refresh_due_at is
   access         INTEGER NOT NULL DEFAULT 1, -- TokenAccess of the token this row holds: 1 member, 2 guest; any other code
                                      --   reads as guest, the narrower rule (1.36)
@@ -1525,31 +1529,57 @@ Refresh sequence (single flight per account inside the owner):
    first packet into a re-associating Wi-Fi.
 3. On 2xx: one fenced transaction stores both tokens with `generation + 1`,
    `refresh_state = idle` and the token's schedule before anything uses them
-   (commit-before-act, power-safe). The schedule is on the homeserver clock:
-   the issue instant is the token response's `Date` header (or, when a server
-   sends none, the newest `Date` this process has seen plus the
-   `ContinuousClock` time since), `expires_at` is issue plus `expires_in_ms`
+   (commit-before-act, power-safe). The schedule is on the account's clock
+   (`ServerClockEstimate`, the clock `phase()` judges it on): the issue
+   instant is that clock's reading once the token response's `Date` was taken
+   into it, which is the `Date` itself unless the server's clock was set back
+   (the account's clock never goes back, so a pair scheduled on an older `Date`
+   would read as due, or expired, the moment it was stored and be refreshed
+   again at once, a storm); `expires_at` is issue plus `expires_in_ms`
    and `refresh_due_at` is issue plus half of it; both stay NULL when the
-   response carries no `expires_in_ms`. Requests then resume with the new
-   generation.
-4. On `outcomeUnknown` (timeout after sending): retry the same refresh token
-   at once while the path stays satisfied. The spec keeps the old token valid
-   until the new one is used (S3); tuwunel narrows that to 15 s
-   (`refresh_token_reuse_grace`, T3). Whoever owns the account next (this
-   process after a restart, or the other process after a handover) finds
-   `refresh_state = inFlight` and replays the same refresh token as its very
-   first request, before sync or any intent (`TokenRefresher.prepareForRequests`,
-   which the owner's run calls before it starts its loops; a teardown requested
-   meanwhile settles it as below, CR-W13-103), so a kill, yield or `SIGTERM`
-   between the server's rotation and Fabric's commit is repaired within
-   seconds, inside the grace window (attack R1-P12). A yield waits up to 5 s for
-   an in-flight refresh to commit before closing the writer (backbone 3.3):
-   a refresh this owner is running (`finishInFlight(within:)`), never a stored
+   response carries no `expires_in_ms`. The margin is therefore half the
+   lifetime: a 5-minute Synapse token is refreshed 2.5 minutes before it
+   expires, tuwunel's 7-day one 3.5 days before. Requests then resume with the
+   new generation.
+4. A token answer (`POST /refresh`, an OAuth token endpoint) waits 120 s for
+   its first byte (`TimeoutProfile.tokenRotation`), not 30 s: once the server
+   has answered, the refresh token is spent, and tuwunel takes it back only
+   within its 15 s reuse grace and removes the device on a reuse after it, so a
+   slow answer is waited for instead of being given up and the spent token
+   resent. On `outcomeUnknown` (a connection lost after sending): retry the
+   same refresh token at once while the path stays satisfied. The spec keeps the
+   old token valid until the new one is used (S3), so a replay is always safe
+   there and on Synapse; tuwunel narrows that to 15 s by default
+   (`refresh_token_reuse_grace`, T3) and, past it, takes a replayed token for a
+   stolen one and removes the device (`refresh_token_reuse_revoke`, on by
+   default). `refresh_state = inFlight` is committed before the request
+   leaves, and whoever owns the account next (this process after a restart, or
+   the other process after a hand-over) replays the same refresh token as its
+   very first request, before sync, any intent or any job
+   (`TokenRefresher.prepareForRequests`, called by the lease's run before it
+   starts a loop, in either role: `AccountRuntime.prepareRequests`; proved
+   through the production process runtime by
+   `TeardownRefreshSettleTests.quitDuringTheOwnersReplayStartsNoLoopAndLeavesTheMarkerForTheNextOwner`,
+   where the replay is the only request the server sees). A teardown requested
+   meanwhile settles it as below (CR-W13-103). A yield waits up to 5 s for an
+   in-flight refresh to commit before closing the writer (backbone 3.3): a
+   refresh this owner is running (`finishInFlight(within:)`), never a stored
    `inFlight` marker with no refresh running (a transient failure, a session
    the server ended, a predecessor's kill), which is left for the next owner.
-   The only remaining revocation is a lost response followed by a path outage
-   longer than 15 s; it is reported as `deviceRevoked` with the store kept and
-   salvaged on the next sign-in (1.11), never as data loss.
+   How soon the replay comes is how soon the next owner starts: at a quit, the
+   agent takes the lease once the yield ends (at most 5 s); after a crash of
+   the app, the agent, blocked on the account's lock, takes it as soon as the
+   kernel releases the dead process's lock; with no other process running, at
+   the next launch. The replay also waits for a satisfied path (step 2).
+   So a lost answer, or a kill between the server's answer and Fabric's
+   commit, followed by a replay more than 15 s after the server rotated, can
+   cost the device on a server with tuwunel's defaults: when nothing else of
+   Fabric runs and the app is launched later, or when the path stays down past
+   the grace. That is reported as `deviceRevoked` with the store kept and
+   salvaged on the next sign-in (1.11), never as data loss. Within one
+   process, a slow answer is waited for (`TimeoutProfile.tokenRotation`, 120 s)
+   rather than given up, so the spent token is not resent while the server is
+   merely slow.
 5. Definitive answers: `M_UNKNOWN_TOKEN` with `soft_logout: true` →
    `softLoggedOut(.serverRequested)`; `M_UNKNOWN_TOKEN` with `soft_logout`
    false or absent, or OAuth `invalid_grant` → confirm once with
@@ -1591,6 +1621,33 @@ A non-owner that receives `M_UNKNOWN_TOKEN` gets `waitForOwner` from
 `tokenRejected` and submits the `refreshCredentials` command so the owner
 refreshes now instead of at its next long-poll failure.
 
+Fabric never ends a session on its own reading of a rejection: only the
+server's answer to a refresh or to `whoami` does (steps 4 and 5). When the
+token a refused request led to is refused too before any request with it was
+accepted (a server that refuses every fresh token, a worker that does not know
+the token yet, or a rejection Fabric took for that token by mistake), the next
+refresh waits a pace that grows with each such refusal in a row: 2 s, doubling
+to 300 s (`TokenRefresher.refusalPace`), and every request that waits for it is
+held, not failed. An accepted resend (`CredentialSource.resentTokenAccepted`)
+ends the row; a proactive refresh does not. (Until 2026-11-15 the second
+refusal ended the session softly, and an integration test showed one refresh
+followed by that soft logout on a loaded Mac.)
+
+A refresh that failed transiently (5xx, 429, an HTML page, an answer lost
+after the resends of step 4) is not sent again, by any trigger, before the
+pause it set ends: the `mustSucceed` backoff without jitter, 2 s doubling to
+300 s, or the server's `Retry-After` (`RefreshPace`). The stored token is used
+meanwhile, and the proactive timer waits exactly that pause
+(`RefreshTarget.pauseRemaining`). A network that is down sets no pause: the
+refresh waits at the stable-path hold.
+
+A request reads its token through `CredentialSource.usable(for:)`: the owner
+first refreshes a token the account's clock shows past `expires_at`
+(`TokenRefresher.refreshIfExpired`), so after a wake, a refresh that came late
+or a clock that moved, the refresh is the first request, every request that
+reads meanwhile waits for that one refresh, and none is spent on a certain
+401. The owner's lease start does the same through `prepareForRequests()`.
+
 Proactive refresh (attacks R1-B11, R1-P12, R2-PERFORMANCE-06). The schedule is
 persisted, so every owner can act on it, whichever process received the token:
 a lease-scoped `ProactiveRefreshTimer` in the owner compares the server-time
@@ -1606,7 +1663,11 @@ the time, including an agent that took over after the app quit, instead of at
 wake when the token expired overnight. When the estimate shows the token
 already past `expires_at` (the Mac slept through the whole lifetime), the
 owner refreshes as its first request after the stable-path hold instead of
-spending a request on a certain 401. A token with no schedule (no lifetime) is
+spending a request on a certain 401, whichever request asks for the token
+first (`usable(for:)` above). The Mac's clock, where it stands in for a server
+that sends no readable `Date`, is read once, at the first undated answer, and
+advanced by `ContinuousClock` from there, so setting the Mac's clock forward or
+back afterwards moves no schedule. A token with no schedule (no lifetime) is
 refreshed only reactively, at the first 401, with the stable-path hold of
 step 2.
 

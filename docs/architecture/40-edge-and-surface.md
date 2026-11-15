@@ -244,6 +244,10 @@ package enum TimeoutProfile: Sendable, Hashable {
     case transfer
     /// Discovery and login probes: 30 s first byte, cancellable by the user (A9).
     case discovery
+    /// A token answer (`POST /refresh`, an OAuth token endpoint): first byte 120 s, idle 30 s. Its grant is spent
+    /// once the server answered, and a resend after the server's reuse grace (tuwunel: 15 s) removes the device,
+    /// so a slow answer is waited for (EI 1.10 step 4).
+    case tokenRotation
 }
 
 The sync lane does not fix the profile of a `/sync` request: the sync engine
@@ -2507,8 +2511,9 @@ released with the source that issued it, even after the window switched
 accounts), and the inline pictures and custom emotes of its text through
 `WindowInlineImages` over the account's `RepositoryInlineImages` (1.7.4) in the
 same way; a double-clicked media row opens its original through `MediaViewing`
-(Quick Look or the player window), Room Info's Media and Files opens the room's
-gallery window, and a file that does not open says why. The composer's
+(Quick Look or the player window), the conversation header's Files tab opens,
+saves, copies and forwards the room's files through the same paths (there is no
+gallery window), and a file that does not open says why. The composer's
 attachment chips (FabricUI's `ComposerHost` gains
 `composer(_:sendAttachments:)`, called when Return sends with chips, which
 leave the composer at once) and long pasted text the user chose to send as a
@@ -2869,7 +2874,14 @@ rechecked after 6 hours. Each URI is validated alone (`stun`, `stuns`, `turn`,
 stripped from `stun`); invalid URIs are dropped with a `notice` line and the
 call proceeds with the rest, because one invalid URI makes WebRTC reject the
 whole configuration (V8). This is an idempotent read with an in-memory cache,
-not an intent (6.2 F-6).
+not an intent (6.2 F-6). The fetch runs as a task of its own: a ring only
+starts it (the intake and the rings still open at launch), and a call being set
+up waits for it at most `setupPatience` (3 s), then prepares its media with what
+the entry holds (none while it is empty) and the fetch goes on for later calls.
+The app's requests carry the account's token only once it owns the account, so
+at launch, while the agent still yields, the fetch can wait for the hand-over;
+without the bound an answer to a call ringing at launch waited for it until the
+invite ran out.
 
 #### 1.6.5 The media engine protocol
 
@@ -4590,8 +4602,9 @@ against itself; nio and tuwunel remain the counterparts behind the app.
   `ui.mainThreadStall` (6.4).
 - Export Logs… (Help menu, and Settings → Advanced): a SwiftUI sheet states
   what is included and that private values are redacted; `NSSavePanel`; PN's
-  exporter writes the file off-main from `OSLogStore.local()`, which includes
-  earlier and crashed instances of the app and the agent for admin users, and
+  exporter writes the file off-main from `OSLogStore.local()`, kept to the
+  bundle's own processes, which includes earlier and crashed instances of the
+  app and the agent for admin users, and
   falls back to the running processes' stores with a note otherwise (backbone
   7.6). ES tests: `exportLogsAfterAppCrashContainsCrashedInstanceEntries`
   (system suite: the app host logs a marker, is killed with SIGKILL, relaunches

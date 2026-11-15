@@ -52,6 +52,9 @@ package final class RoomPaneController: NSViewController {
     package var accountUI: () -> AccountUIScope? = { nil }
     /// Opens destinations a link or pill names.
     package var navigate: (LinkResolution) -> Void = { _ in }
+    /// Hands a URL to the window's opener (the system's in the shipping app, a recorder in a test copy and in tests):
+    /// Open in Maps' Apple Maps link.
+    package var openExternal: (URL) -> Void = { _ in }
     /// Shows the profile of a person a row named (a user pill, a sender) in the conversation it was clicked in, so the
     /// profile names them as that conversation does; nil leaves it to `navigate`.
     package var showPerson: ((UserId, TimelineKey) -> Void)?
@@ -439,6 +442,13 @@ extension RoomPaneController: TimelineActionHandling {
         case .open:
             openRow(item, in: timeline)
             return
+        case .openInMaps:
+            // The position goes to the Maps app only now, chosen; drawing the card fetched nothing.
+            if case .location(let location) = item.content, let card = LocationCard(location) {
+                Log.ui.notice("Open in Maps chosen")
+                openExternal(card.mapsURL)
+            }
+            return
         case .cancelUpload:
             if case .outgoing(let echo) = item.content {
                 Log.ui.notice("Cancel Upload chosen")
@@ -495,7 +505,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .report:
             reportEvent(event, timeline)
         case .copy, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway, .deleteUnsent, .showMessage, .openEncryptionSettings,
-            .saveToFile, .cancelUpload, .dismissNotice, .open:
+            .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps:
             break
         }
     }
@@ -564,7 +574,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .sendAnyway:
             sendAnyway(echo.transaction, echo.heldPeople, timeline)
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .showMessage,
-            .openEncryptionSettings, .saveToFile, .cancelUpload, .open:
+            .openEncryptionSettings, .saveToFile, .cancelUpload, .open, .openInMaps:
             break
         }
     }
