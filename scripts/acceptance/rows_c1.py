@@ -686,6 +686,10 @@ def failure_shown(t: Row, app: Any, stopped: float) -> str:
             + (", with Try Again" if again else ", with no Try Again"))
 
 
+# Seconds after a resent message landed during which no second copy may arrive.
+RESEND_QUIET = 15
+
+
 def try_again(t: Row, app: Any, sender: matrix.User, viewer: matrix.User, room: str, body: str) -> Dict[str, Any]:
     """With the server back, presses Try Again unless the message went by itself meanwhile; waits until the room
     holds it and the window has no failure line, and checks it is there exactly once."""
@@ -702,10 +706,16 @@ def try_again(t: Row, app: Any, sender: matrix.User, viewer: matrix.User, room: 
     event = t.wait(f"“{body}” on the server", lambda: named(viewer, room, sender.user_id, body), 180)[0]
     took = time.monotonic() - pressed
     t.wait("the window to drop its failure line and notice", lambda: not told(app), 90)
+    # Counted after a quiet period, not the moment the first copy landed: Try Again pressed while the app's own resend
+    # was under way would put a second copy in the room a moment later.
+    quiet = time.monotonic()
     copies = named(viewer, room, sender.user_id, body)
-    t.check(len(copies) == 1, f"“{body}” is in the room exactly once ({len(copies)} events, event "
-                              f"{event['event_id']}), {took:.1f} s after " + ("the server came back" if landed
-                                                                              else "Try Again"))
+    while time.monotonic() - quiet < RESEND_QUIET and len(copies) == 1:
+        time.sleep(1)
+        copies = named(viewer, room, sender.user_id, body)
+    t.check(len(copies) == 1, f"“{body}” is in the room exactly once {RESEND_QUIET} s after it landed ({len(copies)} "
+                              f"events, event {event['event_id']}), {took:.1f} s after "
+                              + ("the server came back" if landed else "Try Again"))
     return event
 
 
