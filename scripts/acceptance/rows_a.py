@@ -197,7 +197,7 @@ def a14(t: Row) -> None:
     identifier = plist_value(t.bundle, "CFBundleIdentifier")
 
     # 1. The runner's job; the copy opened as the Finder does.
-    environment = t.launch_environment(t.frames, None, False)
+    environment = t.launch_environment(t.frames, kit.DEFAULT_ATTENTION, False)
     pairs = [part for key, value in sorted(environment.items()) for part in ("--env", f"{key}={value}")]
     taken = time.monotonic()
     answered = int(kit.run([str(kit.AXDRIVE), "open", str(t.bundle)] + pairs).stdout.strip() or "0")

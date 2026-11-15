@@ -161,6 +161,11 @@ nonisolated package enum AccountFormCopy {
     /// A photo that could not be changed.
     package static let photoFailed = "Fabric couldn't change your photo."
 
+    /// The line in Online status's place on a server that has presence switched off.
+    package static func presenceOff(_ server: String) -> String {
+        L10n.accountPresenceOff(server: server)
+    }
+
     /// The line of a server that lets no app change the password.
     package static func passwordManaged(_ server: String) -> String {
         "\(server) doesn't allow changing your password here."
@@ -342,8 +347,11 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
     package var photo: MxcUri?
     /// Whether a photo chosen in the Photo sheet is uploading (3.24.2: the photo at 50 percent under a spinner).
     package var photoUploading: Bool
-    /// Show when I'm online, once read.
+    /// Show when I'm online, once read; nil also on a server that has presence switched off (`presenceOff`).
     package var showOnline: Bool?
+    /// Whether the account's server has presence switched off: Online status holds one line saying so in place of its
+    /// checkbox and Status field.
+    package var presenceOff: Bool
     /// Share my time zone, when the server offers `m.tz` (full accounts, v1.16 or later).
     package var shareTimeZone: Bool?
     /// The email and phone card, when the account may have addresses (full accounts); nil while absent.
@@ -387,8 +395,9 @@ nonisolated package struct AccountFormFacts: Sendable, Equatable {
         password: PasswordOffer?, signOut: Bool, createAccount: Bool, signOutAll: Bool, deactivate: Bool, status: String? = nil,
         failure: AccountFormFailure? = nil, addsContacts: Bool = false, removalBlocked: Bool = false, asksCurrentPassword: Bool = true,
         photoEditable: Bool = false, photoManaged: Bool = false, hasPhoto: Bool = false, photo: MxcUri? = nil, photoUploading: Bool = false,
-        removesContacts: Bool = false
+        removesContacts: Bool = false, presenceOff: Bool = false
     ) {
+        self.presenceOff = presenceOff
         self.photo = photo
         self.photoUploading = photoUploading
         self.removesContacts = removesContacts
@@ -781,7 +790,12 @@ struct AccountInformationTab: View {
                 PrefsSectionDivider()
             }
             profile(facts)
-            if let showOnline = facts.showOnline {
+            if facts.presenceOff {
+                PrefsSectionDivider()
+                PrefsSection(AccountFormCopy.onlineStatus) {
+                    PrefsStatusLine(AccountFormCopy.presenceOff(facts.server))
+                }
+            } else if let showOnline = facts.showOnline {
                 PrefsSectionDivider()
                 PrefsSection(AccountFormCopy.onlineStatus) {
                     PrefsCheckboxRow(
