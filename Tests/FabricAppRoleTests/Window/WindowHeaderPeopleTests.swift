@@ -163,7 +163,7 @@ struct WindowHeaderPeopleTests {
         try await open.showHeader(of: open.rooms[1])
         await open.scene.settle { window.header.content?.kindPresence == .away }
         let shown = window.header.content
-        let reads = open.scene.transport.paths(.get, prefix: Self.aliceReads)
+        let reads = open.scene.transport.paths(.get, prefix: Self.presenceReads)
         await open.close()
 
         // Assert
@@ -187,23 +187,23 @@ struct WindowHeaderPeopleTests {
         transport.answer(.get, pathPrefix: Self.presenceReads, status: 200, body: #"{"presence":"online"}"#)
         try await open.showHeader(of: open.rooms[1])
         await open.scene.settle { window.header.content?.kindPresence == .online }
-        let shown = transport.paths(.get, prefix: Self.aliceReads).count
+        let shown = transport.paths(.get, prefix: Self.presenceReads).count
 
         // Act
         await clock.advance(by: .seconds(240))
-        let afterFour = transport.paths(.get, prefix: Self.aliceReads).count
+        let afterFour = transport.paths(.get, prefix: Self.presenceReads).count
         transport.answer(.get, pathPrefix: Self.presenceReads, status: 200, body: #"{"presence":"unavailable"}"#)
         await clock.advance(by: .seconds(60))
         await open.scene.settle { window.header.content?.kindPresence == .away }
-        let afterFive = (transport.paths(.get, prefix: Self.aliceReads).count, window.header.content?.kindPresence)
+        let afterFive = (transport.paths(.get, prefix: Self.presenceReads).count, window.header.content?.kindPresence)
         await clock.advance(by: .seconds(60))
         transport.answer(.get, Self.syncPath, status: 200, body: Self.presence("p1", #"{"presence":"online"}"#))
         await open.scene.settle { window.header.content?.kindPresence == .online }
         await clock.advance(by: .seconds(240))
-        let beforeEleven = transport.paths(.get, prefix: Self.aliceReads).count
+        let beforeEleven = transport.paths(.get, prefix: Self.presenceReads).count
         await clock.advance(by: .seconds(60))
-        await open.scene.settle { transport.paths(.get, prefix: Self.aliceReads).count == 3 }
-        let atEleven = transport.paths(.get, prefix: Self.aliceReads).count
+        await open.scene.settle { transport.paths(.get, prefix: Self.presenceReads).count == 3 }
+        let atEleven = transport.paths(.get, prefix: Self.presenceReads).count
         await open.close()
 
         // Assert
@@ -217,9 +217,6 @@ struct WindowHeaderPeopleTests {
 
     /// The path every on-demand presence read starts with.
     static let presenceReads = "/_matrix/client/v3/presence/"
-    /// The path every on-demand read of Alice's presence starts with: the header's reads, not the account's read of its
-    /// own presence (`PresenceSetting`'s check of whether the server keeps presence).
-    static let aliceReads = presenceReads + AppScene.alice.rawValue
 
     /// The path of every `/sync` request.
     static let syncPath = "/_matrix/client/v3/sync"

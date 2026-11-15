@@ -39,8 +39,6 @@ package struct ServerConfiguration: Sendable, Hashable {
     package var guests: GuestAccounts
     /// Whether the reads that need no token are answered without one (EI T6).
     package var tokenlessReads: TokenlessReads
-    /// Whether the server keeps presence.
-    package var presence: PresenceKeeping
 
     /// The plain server most tests share.
     package static let standard = ServerConfiguration()
@@ -60,10 +58,8 @@ package struct ServerConfiguration: Sendable, Hashable {
         database: DatabaseSource = .freshTemplate,
         appservice: AppserviceSupport = .none,
         guests: GuestAccounts = .refused,
-        tokenlessReads: TokenlessReads = .serverDefaults,
-        presence: PresenceKeeping = .kept
+        tokenlessReads: TokenlessReads = .serverDefaults
     ) {
-        self.presence = presence
         self.serverName = serverName
         self.adminRoom = adminRoom
         self.listening = listening
@@ -102,16 +98,6 @@ package struct ServerConfiguration: Sendable, Hashable {
         }
         return .shared
     }
-}
-
-/// Whether the server keeps presence.
-package enum PresenceKeeping: Sendable, Hashable {
-    /// Presence on, as the server ships.
-    case kept
-    /// Presence switched off, as many deployments run it: tuwunel then refuses every presence request with
-    /// `M_FORBIDDEN` (`allow_local_presence`, `allow_incoming_presence` and `allow_outgoing_presence` false), Synapse
-    /// accepts and drops every update and reports everyone offline (`presence.enabled: false`).
-    case switchedOff
 }
 
 /// Whether a configuration may run as a shared server (`ServerConfiguration.sharing`).

@@ -254,9 +254,7 @@ package final class AccountSession {
             device: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), readers: surface.readers,
             feed: surface.feed, commands: surface.commands, time: surface.time)
         let flows = verifications
-        let settings = AccountSettings(surface: surface, context: context.settings, capabilities: capabilities, freshness: services.freshness) { target in
-            await flows.request(target)
-        }
+        let settings = AccountSettings(surface: surface, context: context.settings, capabilities: capabilities) { target in await flows.request(target) }
         self.settings = settings
         alerts = NotificationSettingsBackend(
             user: surface.account.userId, readers: surface.readers, commands: surface.commands, owner: surface.owner,
