@@ -320,7 +320,7 @@ struct ComposerSurfaceTests {
     /// (the placeholder's label frame 2 pt wider each side, as a label insets its text); the tool row along the bottom
     /// with + 9 pt in, the rule before Commands and Send 32 x 28 pt 6 pt from the trailing edge; the strip 4 pt under the
     /// box. A second line adds 22 pt; hiding the bar takes the box to 80 pt.
-    @Test func composerGeometryMatchesSpec() {
+    @Test func composerGeometryMatchesSpec() throws {
         // Arrange
         let fixture = ComposerControllerFixture()
         let surface = Self.surface(fixture)

@@ -119,7 +119,7 @@ struct KeyViewLoopTests {
     /// A hidden view and everything under it, a label, and the parts inside a control (a search field's buttons, a
     /// table's rows) are no stops; a selectable text field, a disabled control and a view that takes focus without
     /// being a control are, since Tab passes over the ones that cannot take focus now.
-    @Test func hiddenViewsLabelsAndTheInsidesOfControlsAreNoStops() {
+    @Test func hiddenViewsLabelsAndTheInsidesOfControlsAreNoStops() throws {
         // Arrange
         let (window, content) = Self.window()
         let hidden = Self.container(CGRect(x: 0, y: 0, width: 200, height: 40), in: content)

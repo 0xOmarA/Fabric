@@ -18,14 +18,14 @@ struct CheckedReadsTests {
     }
 
     /// An offset past the end, or before the start, records a sentence that names the collection and its length.
-    @Test func anElementPastTheEndFailsWithASentence() {
+    @Test func anElementPastTheEndFailsWithASentence() throws {
         // Arrange
         let items = ["Show"]
 
         // Act
         let refused = Mutex<[String]>([])
         for index in [1, -1] {
-            withKnownIssue {
+            try withKnownIssue {
                 _ = try checked(index, of: items, "the Dock menu")
             } matching: { issue in
                 refused.withLock { $0 += issue.comments.map(\.rawValue) }
@@ -38,7 +38,7 @@ struct CheckedReadsTests {
     }
 
     /// Every row of a table is a row, the last included; the count itself and anything below zero are not.
-    @Test func onlyATablesOwnRowsAreRows() {
+    @Test func onlyATablesOwnRowsAreRows() throws {
         // Arrange
         let count = 3
 
@@ -46,7 +46,7 @@ struct CheckedReadsTests {
         let rows = (0..<count).map { try? checkedRow($0, of: count, "the sidebar") }
         let refused = Mutex<[String]>([])
         for index in [count, -1] {
-            withKnownIssue {
+            try withKnownIssue {
                 _ = try checkedRow(index, of: count, "the sidebar")
             } matching: { issue in
                 refused.withLock { $0 += issue.comments.map(\.rawValue) }

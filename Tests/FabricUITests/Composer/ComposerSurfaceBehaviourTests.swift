@@ -255,7 +255,7 @@ struct ComposerSurfaceBehaviourTests {
 
     /// The formatting bar's symbols grey while the text field lacks the focus, as Slack greys its bar; with it, a pressed
     /// cell's symbol is in the text colour and the others in the bar's glyph colour.
-    @Test func formattingRowDimsWithoutTheFocus() {
+    @Test func formattingRowDimsWithoutTheFocus() throws {
         // Arrange
         let fixture = ComposerControllerFixture()
         let window = Self.window()

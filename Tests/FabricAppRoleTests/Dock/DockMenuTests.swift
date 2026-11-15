@@ -22,7 +22,7 @@ struct DockMenuTests {
     /// section above the separator, then New Message; with two accounts Show All Mentions is a submenu of both accounts
     /// in the account menu's order, each with its user ID as subtitle and no checkmark, and each conversation carries
     /// its account's name.
-    @Test func dockMenuOrdersMentionsShowAllThenNewMessage() {
+    @Test func dockMenuOrdersMentionsShowAllThenNewMessage() throws {
         // Arrange
         let mentions = (0..<7).map { index in Self.conversation(Self.personal, "Room \(index)", recency: Int64(index)) }
         let one = DockMenuFacts(accounts: [Self.account(Self.personal, Self.me, "Omar", mentions: mentions)], newMessageEnabled: true)
@@ -54,7 +54,7 @@ struct DockMenuTests {
     /// five such conversations, newest failure first, then a separator before "Mentions"; with none it is absent. A
     /// locked account and one whose store cannot be read list neither section's conversations, and their Show All
     /// Mentions entry is disabled, not removed, while the others' are unaffected.
-    @Test func notDeliveredSectionAndTemporaryStatesFollowTheFacts() {
+    @Test func notDeliveredSectionAndTemporaryStatesFollowTheFacts() throws {
         // Arrange
         let failed = (0..<6).map { index in Self.conversation(Self.personal, "Failed \(index)", recency: Int64(index)) }
         let facts = DockMenuFacts(
@@ -200,7 +200,7 @@ struct DockMenuTests {
     }
 
     /// With no account signed in the Mentions section is absent: New Message alone, disabled.
-    @Test func dockMenuWithoutAnAccountHasNoMentionsSection() {
+    @Test func dockMenuWithoutAnAccountHasNoMentionsSection() throws {
         // Arrange
         let facts = DockMenuFacts(accounts: [], newMessageEnabled: false)
 

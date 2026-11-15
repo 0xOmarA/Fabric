@@ -1051,13 +1051,15 @@ struct SidebarListControllerTests {
         window.model.setFilter(.space(club))
         var after: (header: NSRect?, expected: NSRect, room: NSRect?)?
         await window.frames.run {
-            guard list.rows.first?.id == .header(.rooms), list.rows.count >= 2 else {
+            guard list.rows.first?.id == .header(.rooms), list.rows.count >= 2, list.table.numberOfRows >= 2 else {
                 return false
             }
             window.window.layoutIfNeeded()
+            // Both rows are below the table's count, checked above, so neither read raises.
+            let (header, room) = (0, 1)
             after = (
-                list.table.rowView(atRow: try checkedRow(0, of: list.table.numberOfRows, "the sidebar"), makeIfNecessary: false)?.frame, list.table.rect(ofRow: 0),
-                list.table.rowView(atRow: try checkedRow(1, of: list.table.numberOfRows, "the sidebar"), makeIfNecessary: false)?.frame)
+                list.table.rowView(atRow: header, makeIfNecessary: false)?.frame, list.table.rect(ofRow: header),
+                list.table.rowView(atRow: room, makeIfNecessary: false)?.frame)
             return true
         }
         window.close()
