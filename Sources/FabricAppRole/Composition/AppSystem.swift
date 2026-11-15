@@ -73,9 +73,6 @@ nonisolated package struct AppSystem: Sendable {
     /// When the runtime's launch sweep of ended processes' decrypted files starts: at once, beside the account loop; a
     /// test holds it open to show that a sign-in's ownership does not wait for it.
     package var plaintextSweep = PlaintextSweepStart.atLaunch
-    /// Whose lock and sleep the presence attendance follows: the Mac's own, unless a test copy's stand-in person decides
-    /// (`attendanceSession(for:)`), so that a copy's presence never depends on what the person at this Mac does.
-    package var attendanceSession = AttendanceSession.followed
 
     /// Parts from their values with a census of their own over `time`'s activity; a process without a location source
     /// of its own has location unavailable.
@@ -157,23 +154,13 @@ nonisolated package struct AppSystem: Sendable {
             case .skipped: .skipped
             }
         let census = ResourceCensus(activity: time.activity)
-        var system = AppSystem(
+        return AppSystem(
             paths: paths, namespace: options.namespace, keychain: keychain,
             transport: systemTransport(appVersion: version, census: census),
             presenter: presenter, platformSignals: DistributedProcessSignals(namespace: options.signalNamespace), systemEvents: WorkspaceSystemEvents(),
             inputIdle: attention.inputIdle(observed: SystemInputIdle()),
             host: HostIdentity(), build: build, probe: RunningProcessProbe(), registration: registration, migrations: .current, time: time,
             syncJitter: .random, location: options.location.source(time: time), census: census)
-        system.attendanceSession = attendanceSession(for: attention)
-        return system
-    }
-
-    /// Whose lock and sleep the attendance follows under `attention`: the Mac's own as observed, none under a stand-in.
-    package static func attendanceSession(for attention: AttentionReading) -> AttendanceSession {
-        switch attention {
-        case .observed: .followed
-        case .standIn: .standIn
-        }
     }
 }
 

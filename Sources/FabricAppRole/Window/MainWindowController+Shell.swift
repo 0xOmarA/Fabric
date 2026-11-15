@@ -802,19 +802,16 @@ extension MainWindowController: MenuBarFacts {
         menu.addItem(head)
         menu.addItem(.separator())
         let guest = session.capabilities.current.tokenAccess == .guest
-        if !guest, presence.offered {
+        if !guest {
             let status = NSMenuItem(title: L10n.profileMenuStatus(), action: #selector(MainWindowController.openStatusSettings(_:)), keyEquivalent: "")
             status.target = self
             menu.addItem(status)
         }
-        if presence.offered {
-            let show = NSMenuItem(
-                title: L10n.profileMenuShowOnline(), action: presence.isKnown ? #selector(MainWindowController.toggleShowOnline(_:)) : nil, keyEquivalent: "")
-            show.target = self
-            show.state = presence.checked ? .on : .off
-            show.isEnabled = presence.isKnown
-            menu.addItem(show)
-        }
+        let show = NSMenuItem(title: L10n.profileMenuShowOnline(), action: presence.isKnown ? #selector(MainWindowController.toggleShowOnline(_:)) : nil, keyEquivalent: "")
+        show.target = self
+        show.state = presence.checked ? .on : .off
+        show.isEnabled = presence.isKnown
+        menu.addItem(show)
         let profile = NSMenuItem(title: L10n.profileMenuViewProfile(), action: #selector(MainWindowController.viewOwnProfile(_:)), keyEquivalent: "")
         profile.target = self
         menu.addItem(profile)
@@ -832,14 +829,12 @@ extension MainWindowController: MenuBarFacts {
 
     /// What the profile menu shows of the Show When I'm Online choice as last read: shown is "Online" and checked,
     /// hidden "Offline" and unchecked; a choice not read yet or unreadable claims neither, and its item is disabled (a
-    /// fact not yet known, 3.29.2) and unchecked. On a server that has presence switched off the menu has no presence
-    /// line, no Status… and no Show When I'm Online.
+    /// fact not yet known, 3.29.2) and unchecked.
     package static func profilePresence(_ visibility: OnlineVisibility) -> ProfileMenuPresence {
         switch visibility {
         case .shown: ProfileMenuPresence(line: L10n.profileMenuOnline(), checked: true, isKnown: true)
         case .hidden: ProfileMenuPresence(line: L10n.profileMenuOffline(), checked: false, isKnown: true)
         case .notRead, .unreadable: ProfileMenuPresence(line: nil, checked: false, isKnown: false)
-        case .notKeptByServer: ProfileMenuPresence(line: nil, checked: false, isKnown: false, offered: false)
         }
     }
 
@@ -894,7 +889,7 @@ extension MainWindowController: MenuBarFacts {
         let sharing: PresenceSharing
         switch showOnline {
         case .shown: sharing = .shown
-        case .hidden, .notRead, .unreadable, .notKeptByServer: sharing = .hidden
+        case .hidden, .notRead, .unreadable: sharing = .hidden
         }
         return PresenceMark(.ownAccount(said ?? .online, sharing))
     }
@@ -1442,15 +1437,12 @@ nonisolated package struct ProfileMenuPresence: Sendable, Equatable {
     package let checked: Bool
     /// Whether the choice was read, so the item acts.
     package let isKnown: Bool
-    /// Whether the menu offers Status… and Show When I'm Online: false on a server that has presence switched off.
-    package let offered: Bool
 
     /// A presence from its parts.
-    package init(line: String?, checked: Bool, isKnown: Bool, offered: Bool = true) {
+    package init(line: String?, checked: Bool, isKnown: Bool) {
         self.line = line
         self.checked = checked
         self.isKnown = isKnown
-        self.offered = offered
     }
 }
 
