@@ -1,5 +1,6 @@
 package import AppKit
 internal import FabricStrings
+internal import SwiftUI
 
 // The controls that act on the first click from another app (the lead's decision 4 of 2026-11-13, batch B24): while
 // Fabric's window is not the active one, AppKit spends a click on bringing the window forward unless the view the
@@ -177,6 +178,57 @@ extension CallControlButton {
         case .microphone, .camera, .screenShare, .more, .hangUp, .answer, .decline, .close: true
         default: false
         }
+    }
+}
+
+extension DetailsCommand {
+    /// Whether a details row doing this may act on the first click from another app: the rows that open a page, a sheet,
+    /// a prompt that asks first, a conversation the account is in or New Message, or change only this person's own list. Every other
+    /// command (Join Earlier Conversation, Verify, placing a conversation in a space, and any command added later) does
+    /// something others see, and refuses it.
+    package var takesFirstClick: Bool {
+        switch self {
+        case .close, .back, .editName, .editTopic, .copyLink, .encryption, .notificationLevel, .favourite, .reportConversation, .leave, .forget,
+            .removeFromList, .browseConversations, .message, .invitePeople, .addConversations, .leaveSpace, .sharedConversations, .serverAdministration, .member,
+            .goToEarlierConversation, .openConversation, .showMore, .tryAgain, .openLink:
+            true
+        default: false
+        }
+    }
+}
+
+extension DetailsRowView {
+    /// A pressable row's words, symbol and avatar are the row's, not targets of their own: a label is a text field, which
+    /// would take the first click whatever the row answers and hand its mouse-down on to the row. The row's own controls
+    /// (its link, button, checkbox and menu) stay their own targets.
+    override package func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else {
+            return nil
+        }
+        guard rowCommand != nil else {
+            return hit
+        }
+        let controls: [NSView?] = [link, button, checkbox, select]
+        return controls.contains { $0.map { hit.isDescendant(of: $0) } ?? false } ? hit : self
+    }
+
+    /// A row that opens something takes the first click; one that does something others see only brings the window
+    /// forward (`DetailsCommand.takesFirstClick`).
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        rowCommand?.takesFirstClick ?? false
+    }
+}
+
+extension View {
+    /// A SwiftUI control in Fabric's windows (Settings and its sheets, Report): AppKit's `NSHostingView` answers
+    /// `acceptsFirstMouse(for:)` with true at a SwiftUI `Button`, so a button acts on the first click from another app as
+    /// AppKit's buttons do, and with false at a tap gesture, a toggle and text (measured, `FirstClickReachesOthersTests`).
+    /// A button whose action others see at once (Save of the profile photo, Send Report, Sign Out, a device's Sign Out,
+    /// Create Identity and the other encryption actions, Allow for a connected program, Use of an identity server, Find
+    /// Me's Continue) is marked `.others`, which turns the hosting view's answer to false there, so that click only brings
+    /// the window forward. `FirstClickInventoryTests` counts these buttons per file, so a new one is a decision.
+    func firstClick(_ reach: FirstClickReach) -> some View {
+        allowsWindowActivationEvents(reach == .others ? false : nil)
     }
 }
 

@@ -904,7 +904,7 @@ package struct AgentApprovalSheet: View {
         } footer: {
             Button(AgentsCopy.dontAllow) { perform(.deny(approval.code)) }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.defaultAction)
                 .accessibilityLabel(AgentsCopy.dontAllow)
-            Button(AgentsCopy.allow) { perform(.allow(approval.code, current)) }.buttonStyle(PrefsButtonStyle()).fixedSize()
+            Button(AgentsCopy.allow) { perform(.allow(approval.code, current)) }.buttonStyle(PrefsButtonStyle()).firstClick(.others).fixedSize()
                 .accessibilityLabel(AgentsCopy.allow).disabled(!current.canAllow(approval))
         }
     }
