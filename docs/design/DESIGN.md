@@ -11700,8 +11700,8 @@ button.
     focus ring the row inset 3 pt inside the card, and Space or Return presses it. A label row's trailing link is the
     shared link button, underlined while hovered; each web link of a topic is a control laid over the lines the value
     draws it on, underlined while hovered, a key-view stop, taking the first click as links do. After Copy Link, "Link
-    copied" shows beside it for 1.5 s (Slack's confirmation beside the link, `channel-header/040`) and VoiceOver hears
-    it. Shared conversations' Show More is a link row and its Try Again a small outlined button ([C67]).
+    copied" shows beside it until the pointer leaves the link (Slack's confirmation beside the link,
+    `channel-header/040`) and VoiceOver hears it. Shared conversations' Show More is a link row and its Try Again a small outlined button ([C67]).
     Checks: `DetailsPointerTests`, `DetailsPointerCompositionTests`.
   Check: `detailsCardRowFormsFollowTheGeometry` (replaces `groupedBoxRowFormsFollowTheGeometry`).
 - Pushed pages (the person page, Encryption, Shared conversations, Server Administration): the title row shows a 28 pt

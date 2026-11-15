@@ -235,10 +235,10 @@ package final class DetailsCardView: NSView {
     private let edge = InsideEdgeLayer()
     /// The separators between rows.
     private var separators: [CALayer] = []
-    /// The card's one hover, on the shared tracker (`HoverTracker`, one per container): the index of the pressable row
-    /// (a disclosure, an action, a conversation row) a click at the pointer would reach, or none where anything else
-    /// takes the click (a control in a row, another card, a sheet or a menu over it).
-    package let hover: HoverTracker<Int>
+    /// The card's one hover, on the shared tracker (`HoverTracker`, one per container): the pressable row (a disclosure,
+    /// an action, a conversation row) or the label row's trailing link a click at the pointer would reach, or none where
+    /// anything else takes the click (another control in a row, another card, a sheet or a menu over it).
+    package let hover: HoverTracker<DetailsCardHover>
     /// The pointing hand over the hovered row, through the system cursor or a test's recorder.
     package let cursor = PointerCursor()
     /// The clip view's scrolling, followed so a row moving under a still pointer takes the hover.
@@ -278,27 +278,47 @@ package final class DetailsCardView: NSView {
             surface.addSubview(view)
         }
         setAccessibilityElement(false)
-        hover.element = { [weak self] point in self?.pressableRow(at: point) }
-        hover.elementKind = { $0 == nil ? .none : .row }
+        hover.element = { [weak self] point in self?.target(at: point) }
+        hover.elementKind = { target in
+            switch target {
+            case .row?: .row
+            case .link?: .link
+            case nil: .none
+            }
+        }
         hover.changed = { [weak self] old, new in self?.showHover(from: old, to: new) }
         hover.install(on: self)
     }
 
-    /// The index of the pressable row a click at `point` (window coordinates) would reach: one hit test of the window.
-    private func pressableRow(at point: CGPoint) -> Int? {
-        guard case .view(let hit) = windowHit(at: point) else {
+    /// The pressable row or the trailing link a click at `point` (window coordinates) would reach: one hit test of the
+    /// window.
+    private func target(at point: CGPoint) -> DetailsCardHover? {
+        guard case .view(let hit) = windowHit(at: point), let index = rowViews.firstIndex(where: { hit.isDescendant(of: $0) }) else {
             return nil
         }
-        return rowViews.firstIndex { hit.isDescendant(of: $0) }.flatMap { rowViews[$0].rowCommand == nil ? nil : $0 }
+        let row = rowViews[index]
+        if row.rowCommand != nil {
+            return .row(index)
+        }
+        if let link = row.link, hit.isDescendant(of: link) {
+            return .link(index)
+        }
+        return nil
     }
 
-    /// Moves the look from row `old` to row `new`, and the hand with it.
-    private func showHover(from old: Int?, to new: Int?) {
-        if let old, rowViews.indices.contains(old) {
-            rowViews[old].showHover(false)
+    /// Moves the look from row `old` to row `new`, and the hand with it; the link's own button draws its underline and
+    /// hand, and "Link copied" leaves once the pointer leaves the link it confirms.
+    private func showHover(from old: DetailsCardHover?, to new: DetailsCardHover?) {
+        switch old {
+        case .row(let index)? where rowViews.indices.contains(index):
+            rowViews[index].showHover(false)
+        case .link(let index)? where rowViews.indices.contains(index):
+            rowViews[index].dropCopied()
+        default:
+            break
         }
-        if let new, rowViews.indices.contains(new) {
-            rowViews[new].showHover(true)
+        if case .row(let index)? = new, rowViews.indices.contains(index) {
+            rowViews[index].showHover(true)
             cursor.follow(.pointingHand)
         } else {
             cursor.leave()
@@ -471,15 +491,6 @@ package final class DetailsRowView: NSView {
     package let topicLinks: [DetailsTopicLink]
     /// "Link copied" beside Copy link after a click on it, until it leaves.
     package private(set) var copiedBubble: DetailsCopiedBubble?
-    /// Schedules the bubble's departure: a sleep on the main actor; a test fires it itself.
-    package var schedule: @MainActor (Duration, @escaping @MainActor () -> Void) -> Void = { duration, fire in
-        Task { @MainActor in
-            try? await Task.sleep(for: duration)
-            fire()
-        }
-    }
-    /// How long "Link copied" stays.
-    package static let copiedOnScreen: Duration = .milliseconds(1_500)
     /// Whether the pointer is over the pressable row where a click reaches it, as its card's hover decides.
     package private(set) var isHovered = false
     /// Whether the mouse is down on the pressable row.
@@ -1184,8 +1195,8 @@ package final class DetailsRowView: NSView {
         command(.openLink(sender.address))
     }
 
-    /// Shows "Link copied" (C70's words for Copy Link) before the link for `copiedOnScreen`, as Slack confirms a copied
-    /// link beside it (`channel-header/040`), and announces it to VoiceOver; a second copy replaces the first. It shows in
+    /// Shows "Link copied" (C70's words for Copy Link) before the link until the pointer leaves the link, as Slack confirms
+    /// a copied link beside it (`channel-header/040`), and announces it to VoiceOver; a second copy replaces the first. It shows in
     /// the sheet, where the copy happened: C70's toast sits over the conversation card, which the sheet covers.
     private func showCopied() {
         copiedBubble?.removeFromSuperview()
@@ -1198,13 +1209,12 @@ package final class DetailsRowView: NSView {
         addSubview(bubble)
         copiedBubble = bubble
         SystemAccessibilityPoster().announce(bubble.text, priority: .medium, from: link)
-        schedule(Self.copiedOnScreen) { [weak self, weak bubble] in
-            guard let self, let bubble, self.copiedBubble === bubble else {
-                return
-            }
-            bubble.removeFromSuperview()
-            self.copiedBubble = nil
-        }
+    }
+
+    /// "Link copied" leaves: the pointer left the link it confirms, as Slack's confirmation leaves with the pointer.
+    package func dropCopied() {
+        copiedBubble?.removeFromSuperview()
+        copiedBubble = nil
     }
 
     /// The checkbox turned.
@@ -1277,6 +1287,14 @@ package enum DetailsNotificationMenuBuilder {
         case .hidden: .bellSlash
         }
     }
+}
+
+/// What a details card's hover is on: a pressable row, or the trailing link of a label row (Edit, Copy link), by index.
+nonisolated package enum DetailsCardHover: Sendable, Hashable {
+    /// A disclosure, action or conversation row.
+    case row(Int)
+    /// A label row's trailing link.
+    case link(Int)
 }
 
 /// One web link of a topic (DESIGN 3.13.2's "links active", 3.22.2's links): a control laid over where the value draws

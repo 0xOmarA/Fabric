@@ -334,8 +334,8 @@ struct DetailsPointerTests {
     }
 
     /// Edit and Copy link are the shared link button: underlined while the pointer is over them, with the hand, taking
-    /// the first click. Copy link copies, then "Link copied" shows before it, inside the row, until its time is up; a second
-    /// copy shows one bubble, not two. Edit shows nothing.
+    /// the first click. Copy link copies, then "Link copied" shows before it, inside the row, until the pointer leaves the
+    /// link; a second copy shows one bubble, not two. Edit shows nothing.
     @Test func copyLinkSaysLinkCopiedBesideItAndTheLinksUnderline() throws {
         // Arrange
         let card = DetailsCard(rows: [
@@ -349,9 +349,8 @@ struct DetailsPointerTests {
         for link in [edit, copy] {
             link.pointerHand.cursor.show = { _ in }
         }
-        var departures: [@MainActor () -> Void] = []
-        address.schedule = { _, fire in departures.append(fire) }
         let path = PointerPath(window: shown.window)
+        Self.follow(path, in: shown.views)
 
         // Act
         path.move(to: Self.middle(of: copy))
@@ -364,10 +363,12 @@ struct DetailsPointerTests {
         path.press(at: Self.middle(of: copy))
         let bubble = address.copiedBubble
         let bubbles = address.subviews.count { $0 is DetailsCopiedBubble }
-        departures.first?()
-        let afterStale = address.copiedBubble
-        departures.last?()
-        let afterLast = address.copiedBubble
+        path.move(to: CGPoint(x: Self.middle(of: copy).x - 1, y: Self.middle(of: copy).y))
+        let stillOver = address.copiedBubble
+        path.move(to: Self.middle(of: edit))
+        let afterLeaving = address.copiedBubble
+        path.move(to: Self.middle(of: copy))
+        let afterReturn = address.copiedBubble
         shown.window.close()
 
         // Assert
@@ -378,8 +379,9 @@ struct DetailsPointerTests {
         #expect(bubble?.text == L10n.designToastLinkCopied())
         #expect(bubbles == 1)
         #expect(bubble.map { address.bounds.contains($0.frame) && $0.frame.maxX <= copy.frame.minX } == true)
-        #expect(afterStale != nil, "the first copy's departure leaves the second copy's bubble")
-        #expect(afterLast == nil)
+        #expect(stillOver === bubble, "a move within the link keeps the bubble")
+        #expect(afterLeaving == nil, "the bubble leaves with the pointer")
+        #expect(afterReturn == nil, "coming back shows no bubble")
         #expect(edit.acceptsFirstMouse(for: nil) && copy.acceptsFirstMouse(for: nil))
     }
 
