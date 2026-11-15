@@ -55,13 +55,16 @@ struct AgentToAppTakeoverTests {
         }
     }
 
-    /// A page back across the hand-over meets the gap the app's bootstrap chunk leaves when it takes the account over
-    /// (DC 6.5: an acquisition re-runs the pending chunk, whose events merge only where they overlap): `read_messages`
-    /// asks the owner, the app now, to fill it (agent access 6.4), the app fetches the history (`/messages` backwards, a
-    /// page or more),
-    /// and the page answers bob's earlier message once the fill commits, well inside the read's 4 second wait, which
-    /// the rig's clock never reaches here. A real client so waits one `/messages` round trip, never longer than the 4
-    /// seconds after which the page answers `loading`.
+    /// A page back across the hand-over is filled by the app: bob's two messages are contiguous, and the page before
+    /// the second walks over the first and the room's state to the gap the agent's first sync left before alice's
+    /// join. `read_messages` asks the owner, the app now, to fill it (agent access 6.4); the app fetches the history
+    /// (`/messages` backwards, a page or more) and the page answers bob's earlier message and the start of the
+    /// conversation once the fill commits, well inside the read's 4 second wait, which the rig's clock never reaches
+    /// here. Whether the app's take-over had placed the room's creation already depends on how the agent's first sync
+    /// met the room's set-up: when it had not, the fill's one page holds the creation and still carries an `end`, as
+    /// tuwunel sends it, and the page reads the start only because a page holding the creation ends history
+    /// (`TimelineMergeTests.backwardPageHoldingTheRoomsCreationEndsHistoryDespiteItsEndToken`); before that rule the
+    /// page answered `loading` with nothing left loading, in 4 of 5 whole-suite runs (2026-11-15).
     @Test func aPageBackAcrossTheTakeOverIsFilledByTheAppAndAnswers() async throws {
         try await MCPScenario.with(owner: .agent) { kit in
             // Arrange
@@ -96,7 +99,7 @@ struct AgentToAppTakeoverTests {
             #expect(!fills.isEmpty)
             #expect(fills.allSatisfy { $0.query["dir"] == "b" && $0.status == 200 }, "\(fills.map { "\($0.path) \($0.query) \($0.status ?? 0)" })")
             #expect(try back.member("messages").elements().map { try $0.decode(EventId.self, at: "id") } == [sent[0]])
-            #expect(try back.decode(String.self, at: "older") != "loading")
+            #expect(try back.decode(String.self, at: "older") == "start_of_conversation")
         }
     }
 

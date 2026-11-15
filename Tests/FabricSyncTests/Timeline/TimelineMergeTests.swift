@@ -45,6 +45,58 @@ struct TimelineMergeTests {
         #expect(result.after.islands.isEmpty)
     }
 
+    /// A backward page that holds the room's `m.room.create` and still carries an `end`, as tuwunel and Synapse send
+    /// it: the gap above the creation becomes the room's start at once, with no request left to find an empty page,
+    /// so a reader at the start reads "start of conversation", never "loading" (the page back across the app's
+    /// take-over, 2026-11-15).
+    @Test func backwardPageHoldingTheRoomsCreationEndsHistoryDespiteItsEndToken() async throws {
+        // Arrange
+        let fixture = try await TimelineFixture.make()
+        let server = try ServerRoom(tag: "creation-end", head: 5)
+        let first = try server.sync(since: nil, limit: 2, epoch: 1)
+        let page = try server.backwardPage(from: 3, to: nil, size: 10, endWithCreation: true)
+
+        // Act
+        let result = try await fixture.write { txn throws(StoreFailure) in
+            try TimelineFixture.createRoom(server.room, &txn)
+            _ = try TimelineFixture.applySync(first, &txn)
+            let before = try ShapeReader.read(server.room, tag: server.tag, txn)
+            guard let gap = before.gaps.first else {
+                throw Fixture.failure("no gap after the limited sync")
+            }
+            let filled = try TimelineFixture.applyPage(page, into: gap.id, .backward, &txn)
+            return CaseResult(reports: [filled], before: before.shape, after: try ShapeReader.read(server.room, tag: server.tag, txn).shape)
+        }
+
+        // Assert
+        #expect(page.indexes == [0, 1, 2])
+        #expect(result.before.main == [.gap(ShapeGap(backward: 3, forward: nil, cause: .limitedSync)), .event(3), .event(4)])
+        #expect(result.after.main == [.boundary(.roomStart)] + (0...4).map(ShapeItem.event))
+        #expect(result.after.islands.isEmpty)
+    }
+
+    /// A first sync that delivers a room from its `m.room.create` on, with a `prev_batch` as tuwunel sends it: main
+    /// starts at the room's start, with no gap before the creation for a reader at the start to fetch an empty page
+    /// through (the page back across the app's take-over answered `loading` at that gap, 2026-11-15).
+    @Test func firstSyncFromTheRoomsCreationStartsAtTheRoomStartDespiteItsPrevBatch() async throws {
+        // Arrange
+        let fixture = try await TimelineFixture.make()
+        let server = try ServerRoom(tag: "creation-sync", head: 4)
+        let first = try server.sync(since: nil, limit: 10, epoch: 1)
+
+        // Act
+        let shape = try await fixture.write { txn throws(StoreFailure) in
+            try TimelineFixture.createRoom(server.room, &txn)
+            _ = try TimelineFixture.applySync(first, &txn)
+            return try ShapeReader.read(server.room, tag: server.tag, txn).shape
+        }
+
+        // Assert
+        #expect(first.edges.prevBatch != nil)
+        #expect(shape.main == [.boundary(.roomStart)] + (0...3).map(ShapeItem.event))
+        #expect(shape.islands.isEmpty)
+    }
+
     /// C21 unit variant: a proxy rewrites `limited: true` to `false` on a sync that skipped 30 events (limit 10,
     /// 10 events delivered); the batch proves nothing, a `suspectedSkip` gap is recorded after the old live end,
     /// and two `to`-bounded pages recover exactly the 30 skipped events, closing the gap.
