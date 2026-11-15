@@ -192,7 +192,7 @@ struct SearchPointerTests {
         // Act
         try PanelBench.pressDown(in: results.table)
         let selected = results.table.selectedRow
-        let row = results.table.rowView(atRow: max(selected, 0), makeIfNecessary: true) as? SearchUnavailableRowView
+        let row = selected >= 0 ? results.table.rowView(atRow: selected, makeIfNecessary: true) as? SearchUnavailableRowView : nil
         let ring = row?.retry.layer?.borderWidth
         guard row != nil else {
             Issue.record("↓ selected row \(selected): \(results.items.map { String("\($0)".prefix(14)) })")
