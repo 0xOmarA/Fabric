@@ -23,12 +23,12 @@ internal import os
 ///   copied into the account's staging folder and uploaded and set by one durable `edge.profilePhoto` intent; removing
 ///   it is `edge.profileEdit`'s removal of `avatar_url`;
 /// - "Share my time zone" (owner decision 7), off by default and offered only where the server lets the user set `m.tz`
-///   (v1.16 and `m.profile_fields`): turning it on writes the Mac's time zone, turning it off removes the field, and
-///   while the profile shares one, a change of this Mac's own time zone writes the new one. Nothing else writes it: not
-///   a launch, a refresh or Settings opening while the profile holds another zone, and never a change another device
-///   made to the profile (a rename, a photo). The profile then holds the zone of the device the person last changed
-///   zone on, or last turned sharing on with, and two Macs in different zones never overwrite each other. Whether it is
-///   on is what the server's profile holds, so every Mac of the user shows the same answer.
+///   (v1.16 and `m.profile_fields`): turning it on writes the Mac's time zone, turning it off removes the field, and a
+///   change of this Mac's own time zone writes the new one only while the profile still shares the zone this Mac last
+///   wrote (or, after a launch, this Mac's own zone, which it takes as its own). A zone set from another device is a
+///   field other people see that only an act of the person changes: it is shown as it is (`zoneSetElsewhere`), with
+///   "Use This Mac's Time Zone" (`useThisMacsTimeZone()`), and nothing writes over it on its own. Whether it is on is
+///   what the server's profile holds, so every Mac of the user shows the same answer.
 ///
 /// Each change refuses with a typed outcome and sends nothing when the policy withholds it, and the profile is read
 /// again after each change and when a commit changes the user's own member events (another device renamed the user).
@@ -58,6 +58,10 @@ package final class ProfileSettings {
     private var storedEditability = ProfileEditability.unknown
     /// Counts for tests and diagnostics.
     package private(set) var statistics = ProfileSettingsStatistics()
+    /// The `m.tz` this Mac last wrote, or the shared zone it took as its own because it is this Mac's zone; nil while it
+    /// wrote none and the profile shares another device's zone or none. Only while the profile shares this zone does a
+    /// change of this Mac's time zone write the new one.
+    private var ownZone: String?
 
     /// The backend over `parts`, reading through `reads` (the account's shared reads), or through reads of its own.
     package init(parts: ProfileParts, reads: OwnProfileReads? = nil) {
@@ -126,6 +130,7 @@ package final class ProfileSettings {
             case .fresh: await reads.read(.asked)
             case .known: await reads.current()
             }
+        adoptOwnZone()
         changed()
     }
 
@@ -239,15 +244,39 @@ package final class ProfileSettings {
             return .needsFullAccount
         }
         switch choice {
-        case .share: return await edit(.set(field: ProfileKey.timeZone, value: .string(parts.zone().identifier)))
-        case .stopSharing: return await edit(.remove(field: ProfileKey.timeZone))
+        case .share: return await writeOwnZone(parts.zone())
+        case .stopSharing:
+            let outcome = await edit(.remove(field: ProfileKey.timeZone))
+            if outcome == .done {
+                ownZone = nil
+            }
+            return outcome
         }
     }
 
-    /// This Mac's time zone changed: a profile that shares a time zone gets the new one; one that shares none, or this
-    /// zone already, gets nothing. The one write of `m.tz` besides turning sharing on.
+    /// "Use This Mac's Time Zone": the person replaces a zone set on another device with this Mac's (writes `m.tz`).
+    package func useThisMacsTimeZone() async -> ProfileEditOutcome {
+        guard case .member = parts.access else {
+            return .needsFullAccount
+        }
+        return await writeOwnZone(parts.zone())
+    }
+
+    /// The zone the profile shares when another device set it, which this Mac never writes over on its own: shown as it
+    /// is, with "Use This Mac's Time Zone"; nil while the profile shares this Mac's zone, the zone this Mac last wrote, or
+    /// none.
+    package var zoneSetElsewhere: TimeZone? {
+        guard case .on(let shared) = timeZoneSharing, shared.identifier != ownZone, shared.identifier != parts.zone().identifier else {
+            return nil
+        }
+        return shared
+    }
+
+    /// This Mac's time zone changed: a profile that shares the zone this Mac last wrote gets the new one; one that shares
+    /// none, this zone already, or a zone another device set, gets nothing. The one write of `m.tz` the person did not
+    /// ask for, and only of a value this Mac wrote.
     package func systemTimeZoneChanged() async -> ProfileEditOutcome? {
-        guard case .on(let shared) = timeZoneSharing else {
+        guard case .on(let shared) = timeZoneSharing, shared.identifier == ownZone else {
             return nil
         }
         let current = parts.zone()
@@ -255,7 +284,26 @@ package final class ProfileSettings {
             return nil
         }
         Log.ui.notice("the shared time zone follows the Mac's")
-        return await edit(.set(field: ProfileKey.timeZone, value: .string(current.identifier)))
+        return await writeOwnZone(current)
+    }
+
+    /// Writes `zone` to `m.tz` as this Mac's own zone.
+    private func writeOwnZone(_ zone: TimeZone) async -> ProfileEditOutcome {
+        let outcome = await edit(.set(field: ProfileKey.timeZone, value: .string(zone.identifier)))
+        if outcome == .done {
+            ownZone = zone.identifier
+            changed()
+        }
+        return outcome
+    }
+
+    /// Takes the shared zone as this Mac's own when this Mac wrote none yet and the zone is this Mac's zone (after a
+    /// launch: the person shared it from this Mac, or another device shares the same zone, which it may then follow).
+    private func adoptOwnZone() {
+        guard ownZone == nil, case .loaded(let own) = storedProfile, case .shared(let zone) = own.timeZone, zone.identifier == parts.zone().identifier else {
+            return
+        }
+        ownZone = zone.identifier
     }
 
     /// Runs `operation` in the owner unless the policy withholds it, then reads the profile again.
@@ -287,6 +335,7 @@ package final class ProfileSettings {
     /// profile never moves the time zone it shares).
     private func profileRead(_ state: OwnProfileState, _ occasion: OwnProfileOccasion) {
         storedProfile = state
+        adoptOwnZone()
         changed()
         if occasion == .renamed {
             statistics.renamesFollowed += 1
