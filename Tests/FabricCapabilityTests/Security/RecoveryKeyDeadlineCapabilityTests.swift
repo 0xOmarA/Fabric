@@ -15,7 +15,9 @@ import Testing
 /// the reminder goes on, and Show Recovery Key… shows the very key the server's secret storage opens with.
 ///
 /// The server holds the new default key, its answer held at the proxy, while the app's clock is moved: the answer is let
-/// through just before the deadline, at it, and long after it, for each of the three actions.
+/// through just before the deadline, at it, and long after it, for each of the three actions. A held request times out
+/// on the app's clock and the operation would read the default back and go on, so once the write reached the server
+/// every account-data request waits too, and the operation ends only when the test lets them through.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct RecoveryKeyDeadlineCapabilityTests {
@@ -82,8 +84,6 @@ struct RecoveryKeyDeadlineCapabilityTests {
                 try await app.answerPasswordStage(with: alice.password)
             }
             try await RecoveryKeyLaterCapabilityTests.settleWritten(app, since: mark)
-            // A held request times out on the app's clock and the operation reads the default back and goes on: from
-            // here every account-data request waits too, so the operation ends only once the test lets them through.
             let rest = try await app.listener.addRule(Self.accountData, .hold(name: "default", until: .release))
             let deadline = made.action.deadline
             switch arrival {

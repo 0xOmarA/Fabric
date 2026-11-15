@@ -1,4 +1,3 @@
-internal import Darwin
 package import Foundation
 
 /// Save to File… of the recovery key (DESIGN 3.14): the key is treated as saved only once the file holds it on disk.
