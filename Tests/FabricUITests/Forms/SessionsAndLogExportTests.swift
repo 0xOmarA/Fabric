@@ -272,6 +272,79 @@ struct SessionsAndLogExportTests {
         #expect(state.activity == .idle)
     }
 
+    /// The sign-out's limit stops while its password prompt waits for the person (the fourth audit's A5, the third's
+    /// SE4): a prompt left up five times the limit still takes the answer, with no line saying the sign-out is slow or may
+    /// still go through.
+    @Test func signOutsLimitWaitsWhileThePromptIsUp() async throws {
+        // Arrange
+        let stage = UIAStageRequest(session: nil, step: .collectPassword(.user("ada")), previousAttempt: .none)
+        let time = ManualTimeSource()
+        let manager = ScriptedDeviceManager(
+            listing: .listed(Self.sessions),
+            signOut: { responder in
+                guard case .password = await responder.respond(to: stage) else {
+                    return .cancelledByUser
+                }
+                return .done
+            })
+        let model = Self.model(manager, time: time)
+        model.load()
+        await model.settled()
+        model.requestSignOut(of: [Self.sessions[1].id])
+        model.confirmSignOut()
+        await model.awaitAsking(model.stages)
+        await time.settle()
+
+        // Act
+        await time.advance(by: SessionsModel.limit * 5)
+        let whilePrompting = (model.state.activity, model.state.notice, model.stages.state)
+        model.stages.submitPassword("correct horse")
+        await model.settled()
+
+        // Assert
+        #expect(whilePrompting.0 == .signingOut([Self.sessions[1].id]))
+        #expect(whilePrompting.1 == nil)
+        #expect(whilePrompting.2 == .asking(stage))
+        #expect(model.state.notice == .signedOut(count: 1))
+    }
+
+    /// A sign-out whose server has not answered at the limit goes on (the fourth audit's A5): the pane says it still
+    /// waits, never "It may still go through", and the server's later answer still ends it; nothing is left behind.
+    @Test func aSignOutPastItsLimitGoesOnAndSaysSo() async throws {
+        // Arrange
+        let server = Gate()
+        let time = ManualTimeSource()
+        let manager = ScriptedDeviceManager(
+            listing: .listed(Self.sessions),
+            signOut: { _ in
+                await server.wait()
+                return .done
+            })
+        let model = Self.model(manager, time: time)
+        model.load()
+        await model.settled()
+        model.requestSignOut(of: [Self.sessions[1].id])
+        model.confirmSignOut()
+        await model.awaitHeld(at: server)
+        await time.settle()
+
+        // Act
+        await time.advance(by: SessionsModel.limit - .seconds(1))
+        let beforeLimit = model.state.notice
+        await time.advance(by: .seconds(1))
+        let atLimit = (model.state.activity, model.state.notice)
+        server.open()
+        await model.settled()
+
+        // Assert
+        #expect(beforeLimit == nil)
+        #expect(atLimit.0 == .signingOut([Self.sessions[1].id]))
+        #expect(atLimit.1 == .signOutStillWaiting)
+        #expect(model.state.notice == .signedOut(count: 1))
+        #expect(model.state.activity == .idle)
+        #expect(time.sleeperCount == 0)
+    }
+
     /// A silent rename ends as timed out at the limit.
     @Test func silentRenameTimesOut() async throws {
         // Arrange
