@@ -46,7 +46,7 @@ struct ExportLogsPointerTests {
         #expect(rest == .rest && hovered == .hovered && after == .rest, "\(String(describing: rest)) \(String(describing: hovered)) \(String(describing: after))")
         #expect(hand == .pointingHand && handOutside == .arrow)
         #expect(close.style == .outlined && close.keyEquivalent == "\u{1b}")
-        #expect(close.accessibilityRole() == .button && close.title == "Close")
+        #expect(close.cell?.accessibilityRole() == .button && close.title == "Close")
     }
 
     /// Hands `view`'s enter-and-exit areas the pointer coming in (an enter and a move) or going out (an exit) at
