@@ -11693,6 +11693,17 @@ button.
     trailing control or chevron centres on the whole row. A subtitle that does not fit is tail-truncated with the full
     text as tooltip unless its rule says otherwise. VoiceOver appends it to the label.
   - Action row: 44 pt, the title in 14 pt `link`; destructive actions in `destructive` and in their own card.
+  - Pointer and keyboard on the rows (Slack's tinted details rows, `channel-management/021`, `/023`): a disclosure,
+    action or conversation row fills `rowHover` while the pointer is over it where a click reaches it and a step darker
+    while the mouse is down on it ([C67]'s plain look), with the pointing hand; a click acts when the mouse comes up over
+    the row. One `HoverTracker` per card (container kind `detailsCard`) decides the row, so a row moving under a still
+    pointer as the body scrolls takes the hover. While Keyboard Navigation is on each such row is a key-view stop, its
+    focus ring the row inset 3 pt inside the card, and Space or Return presses it. A label row's trailing link is the
+    shared link button, underlined while hovered; each web link of a topic is a control laid over the lines the value
+    draws it on, underlined while hovered, a key-view stop, taking the first click as links do. After Copy Link, "Link
+    copied" shows beside it until the pointer leaves the link (Slack's confirmation beside the link,
+    `channel-header/040`) and VoiceOver hears it. Shared conversations' Show More is a link row and its Try Again a small outlined button ([C67]).
+    Checks: `DetailsPointerTests`, `DetailsPointerCompositionTests`.
   Check: `detailsCardRowFormsFollowTheGeometry` (replaces `groupedBoxRowFormsFollowTheGeometry`).
 - Pushed pages (the person page, Encryption, Shared conversations, Server Administration): the title row shows a 28 pt
   plain back button (`chevron.left` 13 pt semibold), 6 pt, and the page title in 22 pt Bold; the pills and tab rows
@@ -11773,7 +11784,7 @@ requests, the dot with requests); `addCellNeedsTheInviteLevel` (kept, now the Ad
   the kept thread draft, the 1100 pt rule, the close on selection).
 - Header, 78 pt with the hard edge, so it lines up with the conversation's header:
   - Title row, 44 pt, 16 pt leading inset: "Profile" in 17 pt Bold, or on a pushed page a 28 pt plain back button and
-    the page title. Trailing: close, a 28 pt glass circle with `xmark` 12.5 pt semibold (a system `.glass` button, 2.9).
+    the page title. Trailing: close, a 28 pt glass circle with `xmark` 12.5 pt semibold (2.9); inside the circle a round `rowHover` plate shows while the pointer is over it and a step darker while pressed, as the back button's rounded one does.
   - Context row, 34 pt: the conversation the panel belongs to, as the thread card names its room: `bubble.left` and
     the person's name for a one-to-one conversation, `number` or `lock` and the room's name otherwise, 12.5 pt
     `metaText`, a link that moves focus to that conversation's composer.
