@@ -16551,7 +16551,8 @@ A full account's Account Information on a legacy server, top to bottom (help tex
   accepts." shows under the photo); failed (an inline error line (2.11 part 1) with Try Again under the photo). This is the
   Matrix profile; Messages' "Name and Photo Sharing" stays excluded (1.4). VoiceOver: one button "Profile photo" with
   the action Choose Photo, and Remove Photo while a photo is set; in the Photo sheet the image is an adjustable element
-  whose arrow keys move it, and the slider reads "Zoom". Checks: `accountFormEditsNameAndPhoto`,
+  ("Photo position": VoiceOver's adjust zooms) whose arrow keys move it, with the actions Move Up, Move Down, Move Left
+  and Move Right moving it by the arrow keys' step, and the slider reads "Zoom". Checks: `accountFormEditsNameAndPhoto`,
   `photoOverTheUploadLimitShowsTooLarge`.
 - Name: a field row that commits on Return or when it loses focus and reverts on Escape (`setProfileField`
   `displayname`; an emptied field sends `deleteProfileField`). Matrix ID: a value row, selectable.
