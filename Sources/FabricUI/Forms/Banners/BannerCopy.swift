@@ -131,7 +131,9 @@ nonisolated package enum BannerCopy {
     /// The sentence of a session that needs the user.
     private static func session(_ session: SessionPresentation) -> String {
         switch session {
-        case .softLoggedOut: "Your session ended. Sign in again; your messages and keys stay on this Mac."
+        case .softLoggedOut(.refreshTokenExpired): L10n.bannerSessionRenewalStopped()
+        case .softLoggedOut(.serverRequested): "Your session ended. Sign in again; your messages and keys stay on this Mac."
+        case .softLoggedOut(.upgradeInterrupted): L10n.bannerSessionUpgradeInterrupted()
         case .deviceRevoked: "This device was removed from your account. Your old messages stay readable here."
         case .retired(let reason): retirement(reason)
         case .restricted(.locked): "Your account is locked. Ask the server's administrator."

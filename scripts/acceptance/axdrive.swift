@@ -87,8 +87,9 @@
 //                                           starts) and prints the pid LaunchServices answered
 //   axdrive quit-event <pid> [logout]       sends <pid> the quit Apple event (with loginwindow's log-out reason when
 //                                           `logout` is given), only after macOS says no consent would be asked for
-//                                           (AEDeterminePermissionToAutomateTarget without asking): prints `sent`, or
-//                                           `would ask <status>` and exits 5 without sending anything
+//                                           (AEDeterminePermissionToAutomateTarget without asking), and sent with
+//                                           kAEDoNotPromptForUserConsent: prints `sent`, or `would ask <status>` and
+//                                           exits 5 without sending anything
 //
 // A query is `key=value` pairs joined by `;`: role, subrole, label (contained, ignoring case, in the title,
 // description, value, placeholder, help or identifier), exact (the whole title or description), id (AXIdentifier), path
@@ -1448,7 +1449,8 @@ case "quit-event":
         event.setAttribute(NSAppleEventDescriptor(typeCode: OSType(kAEReallyLogOut)), forKeyword: AEKeyword(kAEQuitReason))
     }
     do {
-        _ = try event.sendEvent(options: [.noReply], timeout: 5)
+        // kAEDoNotPromptForUserConsent: should the check above be wrong, the send fails instead of asking.
+        _ = try event.sendEvent(options: [.noReply, NSAppleEventDescriptor.SendOptions(rawValue: 0x0002_0000)], timeout: 5)
         print("sent")
     } catch {
         fail(4, "the quit event was not sent: \(error)")

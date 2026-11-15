@@ -216,6 +216,7 @@ extension AgentStatusStore {
                 try txn.execute(AccessRequestClear.macs, NoBindings())
                 try txn.execute(AccessQuotaClear.all, NoBindings())
                 try txn.execute(AccessForget.steps, NoBindings())
+                try txn.execute(AccessStepDisplayTrim.orphans, NoBindings())
                 try txn.execute(AccessForget.operations, NoBindings())
                 try txn.execute(AccessActivityInsert.row, ActivityBinding.marker(.appsForgotten, at: at).parameters)
             }
@@ -378,8 +379,19 @@ package struct ActivityRecord: Sendable, Hashable {
 package enum ActivityOutcome: Sendable, Hashable {
     /// The call succeeded.
     case succeeded
-    /// The call answered while it still needs something: a Fabric-side step or a confirmation it asked for.
+    /// The call answered while it still needs something from the client: a confirmation or a step URL it asked for.
     case pending
+    /// The call answered with an operation not finished yet (queued, running, waiting); the agent's `ActivitySettler`
+    /// sets how it ended.
+    case inProgress
+    /// The call's action waits for the user's approval in Fabric's step sheet; the settler sets how it ended.
+    case asked
+    /// The operation was cancelled.
+    case cancelled
+    /// The action the user was asked about was not done: refused, not answered in time, or withdrawn.
+    case notDone(StepEnd)
+    /// The user's answer to an ask, its own entry at the time of the answer: allowed or refused.
+    case answer(allowed: Bool)
     /// Failed with a `ToolError` code.
     case failed(code: String)
     /// Refused before running (approval, scope, gate, rate, encrypted conversations excluded, file location).
@@ -401,6 +413,11 @@ package enum ActivityOutcome: Sendable, Hashable {
         switch self {
         case .succeeded: "succeeded"
         case .pending: "pending"
+        case .inProgress: "in_progress"
+        case .asked: "asked"
+        case .cancelled: "cancelled"
+        case .notDone(let end): "not_done:\(end.rawValue)"
+        case .answer(let allowed): allowed ? "answer:allowed" : "answer:refused"
         case .failed(let code): "failed:\(code)"
         case .refused(let code): "refused:\(code)"
         case .counted: "counted"
@@ -417,6 +434,11 @@ package enum ActivityOutcome: Sendable, Hashable {
         switch text {
         case "succeeded": self = .succeeded
         case "pending": self = .pending
+        case "in_progress": self = .inProgress
+        case "asked": self = .asked
+        case "cancelled": self = .cancelled
+        case "answer:allowed": self = .answer(allowed: true)
+        case "answer:refused": self = .answer(allowed: false)
         case "counted": self = .counted
         case "history_reset": self = .historyReset
         case "history_cleared": self = .historyCleared
@@ -426,6 +448,8 @@ package enum ActivityOutcome: Sendable, Hashable {
                 self = .failed(code: String(text.dropFirst(7)))
             } else if text.hasPrefix("refused:") {
                 self = .refused(code: String(text.dropFirst(8)))
+            } else if text.hasPrefix("not_done:"), let end = StepEnd(rawValue: String(text.dropFirst(9))) {
+                self = .notDone(end)
             } else if text.hasPrefix("approval:") {
                 let parts = text.dropFirst(9).split(separator: ":", maxSplits: 1, omittingEmptySubsequences: false)
                 self = .approval(event: String(parts[0]), scope: parts.count > 1 ? AccessScope(rawValue: String(parts[1])) : nil)
@@ -434,6 +458,16 @@ package enum ActivityOutcome: Sendable, Hashable {
             }
         }
     }
+}
+
+/// How an action the user was asked about ended without being done (agent access 4.7, 11).
+package enum StepEnd: String, Sendable, Hashable, CaseIterable {
+    /// The user refused it.
+    case refused
+    /// Nobody answered before the step lapsed.
+    case timedOut = "timed_out"
+    /// The client cancelled it, or a change of its access withdrew it, before it was allowed.
+    case withdrawn
 }
 
 /// Refusals of one client, tool and outcome counted in memory, written together as one account-less row's count

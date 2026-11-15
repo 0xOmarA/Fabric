@@ -92,6 +92,8 @@ extension CallSession {
             updateMedia { $0.sampling(quality) }
         case .keypad(let availability):
             updateMedia { $0.keying(availability) }
+        case .tonesRefused:
+            updateMedia { $0.refusingTones() }
         case .captureFailed(let failure):
             end(.mediaFailed(failure), hangingUp: .userMediaFailed, &out)
         case .screenShareStopped:
