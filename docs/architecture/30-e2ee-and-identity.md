@@ -615,7 +615,9 @@ CREATE TABLE withheld_share (            -- every device a session's key was wit
   session_id     TEXT    NOT NULL,       -- written with the withheld key_share row; removed when the share becomes encrypted (a late share)
   user_nid       INTEGER NOT NULL,       -- never removed at rotation: a sent message's menu names who cannot read it
   device_id      TEXT    NOT NULL,       -- (UnreadableDevicesRead); it holds no key and no message
-  withheld_code  TEXT    NOT NULL,       -- WithheldCode raw value
+  withheld_code  TEXT    NOT NULL,       -- WithheldCode raw value; device_id '' is every device of a deferred recipient (1.17)
+  from_index     INTEGER NOT NULL DEFAULT 0, -- first message index the device was entitled to (version 8)
+  reason         INTEGER NOT NULL DEFAULT 0, -- KeyRefusalReason, decided when withheld; 0 marks a version 7 row (version 8)
   PRIMARY KEY (session_id, user_nid, device_id)
 ) STRICT, WITHOUT ROWID;
 

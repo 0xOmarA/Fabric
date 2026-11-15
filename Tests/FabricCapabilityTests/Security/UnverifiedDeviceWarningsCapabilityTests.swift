@@ -50,7 +50,8 @@ struct UnverifiedDeviceWarningsCapabilityTests {
 
     /// Bob's laptop signs itself; the composer says nothing. Bob signs in on a phone he never signs: the composer names
     /// him for one device, Alice's message is withheld from the phone and its menu names Bob with what to do, and the
-    /// phone's message is collapsed with VoiceOver hearing why. A tablet he never signs makes it two devices. Bob signs
+    /// phone's message is collapsed with VoiceOver hearing why. A tablet he never signs makes it two devices, and Alice's
+    /// next message names both, while her first still names one: the tablet was never meant to read it. Bob signs
     /// both: the composer goes quiet, Alice's next message reaches the phone and names no one, and neither does the first
     /// one, whose session the phone now holds too.
     @Test(arguments: HomeserverKind.allCases) func devicesBobNeverSignedAreNamedAndMarkedUntilHeSignsThem(on server: HomeserverKind) async throws {
@@ -98,6 +99,13 @@ struct UnverifiedDeviceWarningsCapabilityTests {
                 return trust.unsigned.map(\.devices) == [2] && (try? Self.rowWords(in: app))?.contains("has 2 devices they haven't verified") == true
             }
             let twoDevices = try Self.trust(of: app)
+            try await app.send("After the tablet")
+            try await app.settle("the message after the tablet placed") {
+                (try? app.shownMessages().contains { $0.text == "After the tablet" }) == true
+            }
+            let afterTablet = try #require(try app.shownMessages().first { $0.text == "After the tablet" }?.event)
+            let cannotReadAfterTablet = try await Self.unreadable(afterTablet, in: app)
+            let cannotReadFirstAfterTablet = try await Self.unreadable(first, in: app)
             _ = try await laptop.nio.peer.send("ext_ei_verify_sign_device", ["device_id": .string(phone.device.rawValue)])
             _ = try await laptop.nio.peer.send("ext_ei_verify_sign_device", ["device_id": .string(tablet.device.rawValue)])
             try await app.settle("the composer quiet once Bob signed both") {
@@ -131,6 +139,8 @@ struct UnverifiedDeviceWarningsCapabilityTests {
             #expect(phoneLabel.contains("hasn't verified"))
             #expect(!phoneLabel.contains("From the unsigned phone"))
             #expect(twoDevices.unsigned.map(\.devices) == [2])
+            #expect(cannotReadAfterTablet.map(\.reason) == [.unsignedDevices(2)])
+            #expect(cannotReadFirstAfterTablet.map(\.reason) == [.unsignedDevices(1)])
             #expect(cannotReadSecond.isEmpty)
             #expect(phoneReads == [NioReceived(event: second, sender: alice.userID, body: "Now every device reads this", decrypted: true)])
             #expect(cannotReadFirstStill.isEmpty)

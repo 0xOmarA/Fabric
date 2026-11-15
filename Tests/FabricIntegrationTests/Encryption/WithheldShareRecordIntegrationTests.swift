@@ -34,7 +34,7 @@ struct WithheldShareRecordIntegrationTests {
             let room = try await scenario.encryptedRoom(createdBy: laptop)
             try await scenario.device.settle()
             let device = scenario.device
-            let refusedPhone = [RecordedRefusal(device: phoneAccount.deviceID.rawValue, code: WithheldCode.unverified.wireValue)]
+            let refusedPhone = [RecordedRefusal(device: phoneAccount.deviceID.rawValue, code: WithheldCode.unverified.wireValue, reason: .deviceNotVerified)]
 
             // Act
             let first = try await device.withEngine { engine in
@@ -77,7 +77,14 @@ struct WithheldShareRecordIntegrationTests {
     /// The devices `session`'s key was withheld from, as the record keeps them.
     static func record(of session: OutboundSessionRef, in store: E2EEStore) async throws -> [RecordedRefusal] {
         try await store.read { txn throws(StoreFailure) in
-            try WithheldShareRecord.devices(of: session.sessionId, in: txn).map { RecordedRefusal(device: $0.device.rawValue, code: $0.code.wireValue) }
+            try WithheldShareRecord.devices(of: session.sessionId, in: txn).map { share in
+                let device: String =
+                    switch share.target {
+                    case .device(let id): id.rawValue
+                    case .allDevices: "*"
+                    }
+                return RecordedRefusal(device: device, code: share.code.wireValue, reason: share.reason)
+            }
         }
     }
 
@@ -95,6 +102,8 @@ struct RecordedRefusal: Equatable, Sendable {
     let device: String
     /// The withheld code.
     let code: String
+    /// Why, as recorded.
+    let reason: KeyRefusalReason
 }
 
 /// Marks a room's outbound session retiring.
