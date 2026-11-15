@@ -190,10 +190,13 @@ extension HostController {
         let ticket = transfer.owner.importKeys(KeyImportRequest(source: transfer.file, passphrase: transfer.passphrase))
         switch await Self.outcome(of: ticket, in: transfer.owner.keyImports) {
         case .some(.imported(let counts)):
+            let refused = counts.refused
             return [
-                "imported": .number(JSONNumber(counts.imported)), "skipped": .number(JSONNumber(counts.skipped)),
-                "rejected": .number(JSONNumber(counts.rejected)), "undecodable": .number(JSONNumber(counts.undecodable)),
-                "unattributable": .number(JSONNumber(counts.unattributable)),
+                "imported": .number(JSONNumber(counts.imported)), "held": .number(JSONNumber(counts.held)),
+                "already_here": .number(JSONNumber(counts.alreadyHere)), "refused": .number(JSONNumber(refused.total)),
+                "unreadable": .number(JSONNumber(refused.unreadable)), "unsupported_algorithm": .number(JSONNumber(refused.unsupportedAlgorithm)),
+                "invalid_signing_key": .number(JSONNumber(refused.invalidSigningKey)), "no_signing_key": .number(JSONNumber(refused.noSigningKey)),
+                "contradicting": .number(JSONNumber(refused.contradicting)),
             ]
         case .some(.failed(let failure, _)): throw .hostFailure("the import failed: \(failure)")
         case .none: throw .hostFailure("the import's lease ended first")

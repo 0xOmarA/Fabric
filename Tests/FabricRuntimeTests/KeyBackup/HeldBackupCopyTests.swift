@@ -65,6 +65,31 @@ struct HeldBackupCopyTests {
         #expect(try await unit.reason(of: first[0]) == .backupCopyUnusable(.invalidClaimedKey))
     }
 
+    /// What bounds the held copies: one is read only while its version is current, so when the store records a new
+    /// current version the copies held from the old one are dropped. A copy of version 1 is held; the store then reads
+    /// version 2 as current, and no copy is held any more.
+    @Test func aNewBackupVersionDropsTheCopiesHeldFromTheOldOne() async throws {
+        // Arrange
+        let unit = try await DecryptionUnit.make()
+        let backup = try await UnitBackup.make(on: unit)
+        let bob = try UnitCreator.of(try UserId("@bob:fabric.test"))
+        let session = try Megolm.newOutbound()
+        let copy = try UnitBackup.copy(of: session, createdBy: bob, for: backup.key.publicKey)
+        try await backup.applyFetched(copy, session: try MegolmSessionIdText.of(session), room: unit.room, on: unit)
+        let heldBefore = try await unit.read { snapshot throws(StoreFailure) in try snapshot.query(HeldCopyRows.count, NoBindings()).first ?? 0 }
+        let next = try KnownBackupVersion(
+            version: try BackupVersion("2"),
+            rawAuthData: JSONValue.object(JSONObject(members: [JSONObject.Member(key: "public_key", value: .string(try BackupPrivateKey.generate().publicKey.base64))])).encoded())
+
+        // Act
+        _ = try await unit.write { txn throws(StoreFailure) in try BackupStateStore.recordRead(.known(next), trust: .signedByMaster, in: &txn) }
+        let heldAfter = try await unit.read { snapshot throws(StoreFailure) in try snapshot.query(HeldCopyRows.count, NoBindings()).first ?? 0 }
+
+        // Assert
+        #expect(heldBefore == 1)
+        #expect(heldAfter == 0)
+    }
+
     /// The order the restore always handled: the message is stored first (undecryptable, waiting), then the backup's copy
     /// arrives and decrypts it. Kept beside the losing order so both orders are read the same way.
     @Test func aKeyRestoredAfterItsMessageArrivedDecryptsThatMessage() async throws {
@@ -165,4 +190,21 @@ enum UnitBackupFailure: Error {
     case notAnObject
     /// No pattern of the sequence failed to decode as an Ed25519 key.
     case noInvalidKey
+}
+
+/// Counts the backup's held copies.
+private enum HeldCopyRows: StoreQuery {
+    /// All of them.
+    case count
+
+    /// None.
+    typealias Bindings = NoBindings
+    /// The count.
+    typealias Row = Int64
+
+    /// The SQL.
+    var sql: StaticString { "SELECT count(*) FROM backup_held_copy" }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
 }
