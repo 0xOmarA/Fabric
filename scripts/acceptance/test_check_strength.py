@@ -341,11 +341,11 @@ class LeakScans(unittest.TestCase):
         self.row.note = self.row.notes.append
         self.commands: List[List[str]] = []
         self.log: List[Dict[str, Any]] = []
-        for patch in (mock.patch.object(kit, "run", self.run), mock.patch.object(kit, "LOG_MARKER_WAIT", 0), quick_clock()):
+        for patch in (mock.patch.object(kit, "run", self.fake_run), mock.patch.object(kit, "LOG_MARKER_WAIT", 0), quick_clock()):
             patch.start()
             self.addCleanup(patch.stop)
 
-    def run(self, command: List[str], check: bool = True, timeout: float = 120, **_: Any) -> subprocess.CompletedProcess:
+    def fake_run(self, command: List[str], check: bool = True, timeout: float = 120, **_: Any) -> subprocess.CompletedProcess:
         self.commands.append(command)
         out = "\n".join(json.dumps(e) for e in self.log) if command[0] == "/usr/bin/log" else ""
         return subprocess.CompletedProcess(command, 0, out, "")
@@ -447,6 +447,168 @@ class LeakScans(unittest.TestCase):
         shows = [c for c in self.commands if c[0] == "/usr/bin/log"]
         self.assertTrue(shows)
         self.assertTrue(all("hunter2" not in " ".join(c) and "--debug" in c and "--info" in c for c in shows))
+
+
+# MARK: The second audit's rows
+
+
+class DeadThread:
+    def is_alive(self) -> bool:
+        return False
+
+
+class LiveThread:
+    def is_alive(self) -> bool:
+        return True
+
+
+class ConnectionWatcher(unittest.TestCase):
+    """A12's lsof watcher (`rows_first_contact.Connections`) without its thread."""
+
+    def watcher(self, alive: bool = True) -> Any:
+        import rows_first_contact
+        watch = rows_first_contact.Connections.__new__(rows_first_contact.Connections)
+        watch.allowed = {"127.0.0.1:9009"}
+        watch.found, watch.stage_polls, watch.stage_proven, watch.errors = {}, {}, {}, []
+        watch.polls = 0
+        watch._stage = "sign-in"
+        watch.stage_started = 100.0
+        watch.thread = LiveThread() if alive else DeadThread()
+        return watch
+
+    PROXY = "p42\ncFabric\nnTCP 127.0.0.1:50000->127.0.0.1:9009\n"
+
+    def problems(self, watch: Any, now: float) -> List[str]:
+        with mock.patch.object(kit.time, "monotonic", lambda: now):
+            return watch.problems("sign-in")
+
+    def test_a_dead_watcher_fails_the_stage(self) -> None:
+        watch = self.watcher(alive=False)
+        watch.read(self.PROXY, [42])
+        self.assertTrue(any("thread has ended" in p for p in self.problems(watch, 101.0)))
+
+    def test_a_failed_poll_fails_the_stage(self) -> None:
+        watch = self.watcher()
+        watch.read(self.PROXY, [42])
+        watch.errors.append("sign-in: TimeoutExpired: lsof")
+        self.assertTrue(any("polls failed" in p for p in self.problems(watch, 101.0)))
+
+    def test_too_few_polls_for_the_stages_length_fail(self) -> None:
+        watch = self.watcher()
+        watch.read(self.PROXY, [42])
+        self.assertTrue(any("fewer than" in p for p in self.problems(watch, 160.0)))
+
+    def test_no_poll_that_saw_the_proxy_proves_nothing(self) -> None:
+        watch = self.watcher()
+        watch.read("p42\ncFabric\n", [42])
+        self.assertTrue(any("saw the app's connection to the proxy" in p for p in self.problems(watch, 101.0)))
+
+    def test_a_poll_naming_other_processes_does_not_count(self) -> None:
+        watch = self.watcher()
+        watch.read("p7\ncother\nnTCP 127.0.0.1:1->127.0.0.1:9009\n", [42])
+        self.assertEqual(watch.stage_polls, {})
+
+    def test_enough_polls_that_saw_the_proxy_vouch_and_a_third_party_is_found(self) -> None:
+        watch = self.watcher()
+        for _ in range(12):
+            watch.read(self.PROXY + "nTCP 127.0.0.1:50001->17.253.144.10:443\n", [42])
+        self.assertEqual(self.problems(watch, 160.0), [])
+        self.assertIn("17.253.144.10:443", watch.found)
+
+
+class OwnerSampler(unittest.TestCase):
+    """L3's sampler (`rows_l.StoreSampler`) without its thread."""
+
+    def sampler(self, real: List[float], marks: List[float], errors: List[str] = ()) -> Any:
+        import threading
+        import rows_l
+        sampler = rows_l.StoreSampler.__new__(rows_l.StoreSampler)
+        sampler.lock = threading.Lock()
+        sampler.real, sampler.marks, sampler.errors = list(real), list(marks), list(errors)
+        sampler.running = True
+        sampler.thread = LiveThread()
+        return sampler
+
+    def test_the_rows_own_samples_alone_do_not_vouch(self) -> None:
+        self.assertTrue(self.sampler([1.0, 2.0], [0.0, 10.0]).gaps())
+
+    def test_a_failed_reading_fails(self) -> None:
+        self.assertTrue(self.sampler([float(i) for i in range(1, 10)], [0.0, 10.0], ["TimeoutExpired: lsof"]).gaps())
+
+    def test_a_dead_sampler_fails(self) -> None:
+        sampler = self.sampler([float(i) for i in range(1, 10)], [0.0, 10.0])
+        sampler.thread = DeadThread()
+        self.assertTrue(sampler.gaps())
+
+    def test_five_readings_between_each_pair_of_waits_vouch(self) -> None:
+        self.assertEqual(self.sampler([float(i) for i in range(1, 20)], [0.0, 6.5, 13.0]).gaps(), [])
+
+
+class TurnPassword(unittest.TestCase):
+    """G4's MESSAGE-INTEGRITY check, over an Allocate built as RFC 5389 builds one (FINGERPRINT after it)."""
+
+    def allocate(self, username: str, password: str) -> bytes:
+        import hashlib
+        import hmac
+        import struct
+        import zlib
+        import rows_g
+        encode = rows_g.TurnStub._encode
+        body = encode(0x0006, username.encode()) + encode(0x0014, b"fabric") + encode(0x0015, b"nonce1234")
+        transaction = b"\x01" * 12
+        header = struct.pack("!HHI", 0x0003, len(body) + 24, 0x2112A442) + transaction
+        key = hashlib.md5(f"{username}:fabric:{password}".encode()).digest()
+        mac = hmac.new(key, header + body, hashlib.sha1).digest()
+        signed = body + struct.pack("!HH", 0x0008, 20) + mac
+        header = struct.pack("!HHI", 0x0003, len(signed) + 8, 0x2112A442) + transaction
+        crc = (zlib.crc32(header + signed) ^ 0x5354554E) & 0xFFFFFFFF
+        return header + signed + struct.pack("!HHI", 0x8028, 4, crc)
+
+    def test_the_issued_password_holds_and_any_other_does_not(self) -> None:
+        import rows_g
+        message = self.allocate("1763337600:alice", "issued-password")
+        self.assertTrue(rows_g.TurnStub.integrity_holds(message, "1763337600:alice", "issued-password"))
+        self.assertFalse(rows_g.TurnStub.integrity_holds(message, "1763337600:alice", ""))
+        self.assertFalse(rows_g.TurnStub.integrity_holds(message, "1763337600:alice", "stale-password"))
+
+    def test_a_request_without_message_integrity_fails(self) -> None:
+        import struct
+        import rows_g
+        body = rows_g.TurnStub._encode(0x0006, b"1763337600:alice")
+        message = struct.pack("!HHI", 0x0003, len(body), 0x2112A442) + b"\x01" * 12 + body
+        self.assertFalse(rows_g.TurnStub.integrity_holds(message, "1763337600:alice", "issued-password"))
+
+
+class ServerAbsence(unittest.TestCase):
+    """`matrix.User.text_absent` over a stood-in history."""
+
+    def absent(self, events: List[Dict[str, Any]], text: str = "from alice 1f2e") -> Any:
+        import matrix
+        user = matrix.User("http://127.0.0.1:1", "@bob:localhost", "pw", "token", "DEV")
+        with mock.patch.object(matrix.User, "history", lambda self, room, **_: events):
+            return user.text_absent("!room:localhost", text)
+
+    CREATE = {"type": "m.room.create", "event_id": "$c"}
+
+    def test_a_read_that_did_not_reach_the_beginning_proves_nothing(self) -> None:
+        self.assertFalse(self.absent([{"type": "m.room.message", "event_id": "$1", "content": {"body": "hi"}}])[0])
+
+    def test_an_encrypted_room_proves_nothing(self) -> None:
+        self.assertFalse(self.absent([self.CREATE, {"type": "m.room.encrypted", "event_id": "$1", "content": {}}])[0])
+
+    def test_the_text_found_or_absent_over_a_whole_readable_history(self) -> None:
+        here = {"type": "m.room.message", "event_id": "$1", "content": {"body": "from alice 1f2e"}}
+        self.assertFalse(self.absent([self.CREATE, here])[0])
+        self.assertTrue(self.absent([self.CREATE, dict(here, content={"body": "other"})])[0])
+
+
+class DeliveredNotifications(unittest.TestCase):
+    def test_a_self_test_that_listed_nothing_is_no_read(self) -> None:
+        row = types.SimpleNamespace(self_test=lambda name: [{"event": "started"}])
+        with self.assertRaises(kit.Fail):
+            kit.Row.delivered(row)  # type: ignore[arg-type]
+        listed = types.SimpleNamespace(self_test=lambda name: [{"event": "delivered", "notifications": []}])
+        self.assertEqual(kit.Row.delivered(listed), [])  # type: ignore[arg-type]
 
 
 if __name__ == "__main__":
