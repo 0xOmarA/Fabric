@@ -1051,10 +1051,8 @@ def every_settings_pane(t: Row, app: kit.App) -> List[str]:
         before = d7.settings_texts(app)
         target = t.wait(f"the Settings sections' {len(rows)} rows", lambda: (lambda listed: listed[index] if len(listed) >= len(rows) else None)(settings_rows(app)), 30)
         d7.act(t, app, "select", lambda: target, f"Settings row {index}", 30)
-        try:
-            t.wait(f"Settings pane {index} to show", lambda: d7.settings_texts(app) != before, 20)
-        except Fail:
-            pass
+        # A pane that never showed was never looked at: the stage would vouch for a pane it did not open.
+        t.wait(f"Settings pane {index} to show", lambda: d7.settings_texts(app) != before, 20)
         texts = [s for s in d7.settings_texts(app) if len(s) > 3]
         seen.append(f"row {index}: " + " | ".join(texts[1:4])[:100])
         t.wait(f"pane {index} to settle", lambda: not any(s.endswith("…") and s.startswith(("Checking", "Loading", "Reading"))
@@ -1070,7 +1068,8 @@ def press_and_cancel(t: Row, app: kit.App, title: str) -> str:
     what the press opened (the windows' words that were not there before)."""
     present = [n for n in d7.settings_nodes(app) if title in (n.get("title"), n.get("description"))]
     if not present:
-        return f"“{title}” not offered"
+        # The stage names this sheet; a run that could not open it has not judged what opening it does.
+        raise Fail(f"Settings did not offer “{title}”, so the sheets stage could not open it")
     before = set(app.texts())
     d7.press_in_settings(t, app, title, 30)
 
@@ -1201,8 +1200,8 @@ def a12_body(t: Row, server: kit.Server, proxy: Proxy, recorder: Recorder) -> No
         try:
             d7.open_room(t, app, name)
         except Fail as failure:
-            t.note(f"could not open “{name}”: {failure}")
-            continue
+            raise Fail(f"the rooms stage could not open “{name}”, so it cannot judge what opening it does: "
+                       f"{failure}") from None
         room = a.rooms[key]
         c.opened.append(room)
         if len(c.opened) == 1:
@@ -1238,6 +1237,7 @@ def a12_body(t: Row, server: kit.Server, proxy: Proxy, recorder: Recorder) -> No
     waited = idle(t, proxy, stage, minimum=20)
     judge.stage(stage, "; ".join(results) + f"; idle {waited:.0f} s")
     t.leak_scan.mark()
+
     d7.quit_app(t, app)
 
     # The unified log of every process of the row's bundle: network endpoints other than the proxy, and secrets or
