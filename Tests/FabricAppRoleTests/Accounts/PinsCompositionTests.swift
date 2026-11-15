@@ -187,9 +187,9 @@ struct PinsCompositionTests {
     /// The server's `/sync` brings the notices room joined and tagged, pinning a notice its timeline lacks: the window's
     /// notices watcher fetches that pin by ID through the account's event loader, once, and shows it as active.
     ///
-    /// The watcher reads again only after the fetches of its previous read ended, so once it has seen the pin missing, a
-    /// second `/sync` that pins a notice it carries in its timeline ends the wait whether or not the fetch happened: the
-    /// first read that shows the second notice shows the first one too exactly when the fetch stored it.
+    /// Once the watcher has seen the pin missing, a second `/sync` pins a notice it carries in its timeline. No read waits
+    /// on a fetch, so the second notice may show before the first fetch lands: the wait is for both notices, which a
+    /// fetch that never happens leaves unmet, and the scene's rest then fails the test.
     @Test func pinnedNoticeMissingFromTheTimelineIsFetchedOnceAndShown() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1) { scene, _ in
@@ -202,7 +202,7 @@ struct PinsCompositionTests {
 
         // Act
         open.scene.transport.answer(.get, Self.syncPath, status: 200, body: Self.secondNoticeSync)
-        await open.scene.settle { notices.current.notices.contains { $0.event == second } }
+        await open.scene.settle { notices.current.notices.count == 2 }
         let current = notices.current
         let fetches = open.scene.transport.count(.get, Self.limitEventPath)
         await open.close()
