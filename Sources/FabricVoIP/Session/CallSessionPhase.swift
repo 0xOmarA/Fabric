@@ -549,33 +549,41 @@ package struct MediaState: Sendable, Equatable {
     package let quality: CallQuality?
     /// Whether the call's audio can carry DTMF, as the engine last reported it (spec "DTMF").
     package let keypad: KeypadAvailability
+    /// How many times the audio did not carry keypad tones the call had taken (`CallMediaEvent.tonesRefused`): the call
+    /// window tells the person each time it grows.
+    package let toneRefusals: Int
 
     /// A freshly connected call.
-    static let connected = MediaState(link: .stable, remote: nil, drawn: nil, quality: nil, keypad: .unavailable)
+    static let connected = MediaState(link: .stable, remote: nil, drawn: nil, quality: nil, keypad: .unavailable, toneRefusals: 0)
 
     /// The state with `link` replaced.
     func linking(_ link: IceLink) -> MediaState {
-        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad)
+        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad, toneRefusals: toneRefusals)
     }
 
     /// The state with the remote streams replaced.
     func streaming(_ remote: RemoteStreams) -> MediaState {
-        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad)
+        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad, toneRefusals: toneRefusals)
     }
 
     /// The state with the drawn remote media replaced.
     func drawing(_ drawn: RemoteMedia) -> MediaState {
-        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad)
+        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad, toneRefusals: toneRefusals)
     }
 
     /// The state with the quality replaced.
     func sampling(_ quality: CallQuality) -> MediaState {
-        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad)
+        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad, toneRefusals: toneRefusals)
     }
 
     /// The state with whether the audio carries DTMF replaced.
     func keying(_ keypad: KeypadAvailability) -> MediaState {
-        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad)
+        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad, toneRefusals: toneRefusals)
+    }
+
+    /// The state after the audio did not carry keypad tones the call had taken once more.
+    func refusingTones() -> MediaState {
+        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad, toneRefusals: toneRefusals + 1)
     }
 }
 

@@ -411,8 +411,8 @@ package final class CallViewController: NSViewController {
         }
     }
 
-    /// The call could not take a tone: the person is told, and the tones pressed after it are dropped too, since
-    /// without the missing digit they would enter a wrong number.
+    /// The call could not take a tone, or its audio did not carry tones it had taken: the person is told, and the tones
+    /// pressed after it are dropped too, since without the missing digit they would enter a wrong number.
     private func toneNotSent() {
         pendingTones = []
         showFailure(CallStrings.toneNotSent)
@@ -528,7 +528,12 @@ package final class CallViewController: NSViewController {
             // A newer report of the media than the more menu's own reading.
             checkedKeypad = nil
         }
+        let tonesRefused = content.toneRefusals > self.content.toneRefusals
         self.content = content
+        if tonesRefused {
+            // The audio did not carry tones the call had taken (WebRTC refused one or kept one too long).
+            toneNotSent()
+        }
         if isViewLoaded {
             show(content)
         }

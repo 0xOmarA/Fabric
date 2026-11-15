@@ -18051,8 +18051,9 @@ The rules:
 - Failure texts ("Couldn't share your screen", "Couldn't put the call on hold", "Couldn't resume the call", "Couldn't
   turn on the camera", "Couldn't send the keypad tone") show for 3 s even when the menu that started the action has closed and the controls have
   hidden, because a negotiation can fail seconds later. "Couldn't send the keypad tone" shows when the call cannot take
-  a key's tone (not connected, on hold or reconnecting, or its audio no longer carries tones); the keys pressed after
-  it are not sent either, as without the missing digit they would enter a wrong number. Each tone the call takes is
+  a key's tone (not connected, on hold or reconnecting, or its audio no longer carries tones), and when the call took
+  tones its audio then did not carry (WebRTC refused one, or kept one more than 2 s); the keys pressed after it are not
+  sent either, as without the missing digit they would enter a wrong number. Each tone the call takes is
   sent once, in the order pressed, also while a camera or a share is being negotiated:
   - In the audio window the text takes the status line.
   - In the video window it takes the name capsule, and the capsule shows for those 3 s even while the controls are
