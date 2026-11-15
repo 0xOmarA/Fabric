@@ -77,7 +77,8 @@ struct ReportConversationCompositionTests {
     /// once they are read, the details offer Report conversation….
     @Test func reportConversationShowsOnceTheFirstRefreshReadTheVersions() async throws {
         // Arrange
-        let body = #"{"versions":[\#(Self.tuwunel.map { "\"\($0)\"" }.joined(separator: ","))]}"#
+        let quoted = Self.tuwunel.map { version in "\"" + version + "\"" }
+        let body = "{\"versions\":[" + quoted.joined(separator: ",") + "]}"
         let open = try await OpenWindow.launch(rooms: 1, messages: 1) { scene, _ in
             scene.transport.answer(.get, "/_matrix/client/versions", status: 200, body: body)
         }

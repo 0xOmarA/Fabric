@@ -7,7 +7,9 @@ import Foundation
 import Testing
 
 /// "Link copied" in the production window's details (DESIGN C70, 3.13.2): Copy link pressed from the keyboard shows it,
-/// and it leaves by itself once C70's time is up on the scene's clock, not before.
+/// and it leaves by itself once C70's time is up on the scene's clock, not before; a refresh of the details meanwhile (as
+/// any change of the conversation's facts brings) keeps the row and its confirmation. Waits that settle the window's tasks
+/// would move the clock to the confirmation's departure, so the clock moves only by the test's own steps.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct LinkCopiedCompositionTests {
@@ -27,11 +29,8 @@ struct LinkCopiedCompositionTests {
         // Act
         link.performClick(nil)
         let shown = row.copiedBubble != nil
-        // The details refresh as they do on any change of the conversation's facts; the copied row stays as it was.
         sheet.show(sheet.content)
         let settled = (bubble: row.copiedBubble != nil, same: sheet.aboutCards.flatMap(\.rowViews).contains { $0 === row })
-        // Waits that settle the window's tasks would move the clock to the confirmation's departure, so the clock moves
-        // only here: to just before C70's time, then past it.
         await open.scene.time.advance(by: ToastView.onScreen - .milliseconds(100))
         let beforeTime = row.copiedBubble != nil
         await open.scene.time.advance(by: .milliseconds(200))
