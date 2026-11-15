@@ -175,6 +175,76 @@ struct AttendancePresenceTests {
         #expect(attendance.changes.generation == generation)
         #expect(time.sleeperCount == 0)
     }
+
+    /// A timer runs only while a change could be told: present, one deadline at the tenth minute; away for want of
+    /// input, a re-reading every 30 seconds that may come up to 10 seconds late; locked, none. With presence off, chosen away, or a server that keeps no
+    /// presence, no timer runs in any of those states, and a request reads the judgement itself.
+    @Test(arguments: [
+        (OwnPresence?.none, ServerReports.someoneOnline, true), (.offline, .someoneOnline, false), (.unavailable, .someoneOnline, false),
+        (.none, .none, false), (.none, .everyoneOffline, false),
+    ])
+    func theTimerRunsOnlyWhileAChangeCanBeTold(_ chosen: OwnPresence?, _ reports: ServerReports, _ timed: Bool) async throws {
+        // Arrange
+        let rig = try await AttendanceRig.make(chosen: chosen, reports: reports)
+
+        // Act
+        let present = (rig.time.sleeperCount, rig.time.nextDeadline?.after)
+        await rig.time.advance(by: PresenceAttendance.idleAfter)
+        let away = rig.attendance.now()
+        await rig.time.settle()
+        let idle = (rig.time.sleeperCount, rig.time.nextDeadline?.after, rig.time.sleepers.first?.tolerance)
+        rig.attendance.sessionChanged(.sessionInactive)
+        await rig.time.settle()
+        let locked = rig.time.sleeperCount
+
+        // Assert
+        #expect(away == .away)
+        #expect(present.0 == (timed ? 1 : 0))
+        #expect(present.1 == (timed ? PresenceAttendance.idleAfter : nil))
+        #expect(idle.0 == (timed ? 1 : 0))
+        #expect(idle.1 == (timed ? .seconds(30) : nil))
+        #expect(idle.2 == (timed ? .seconds(10) : nil))
+        #expect(locked == 0)
+        rig.stop()
+    }
+
+    /// An account whose server had reported no presence arms no timer; the first report of someone online starts the
+    /// timer, as it shows the server keeps presence.
+    @Test func aReportOfSomeoneOnlineStartsTheTimer() async throws {
+        // Arrange
+        let rig = try await AttendanceRig.make(reports: .none)
+        let before = rig.time.sleeperCount
+
+        // Act
+        _ = rig.ephemeral.merge(
+            fetched: PresenceReport(
+                state: "online", currentlyActive: true, lastActive: .notReported, statusMessage: nil, displayName: nil, avatarURL: nil,
+                received: rig.time.continuous.continuousInstant),
+            for: UnreadFixture.bob)
+        await rig.time.settle()
+
+        // Assert
+        #expect(before == 0)
+        #expect(rig.time.sleeperCount == 1)
+        rig.stop()
+    }
+
+    /// A test copy whose stand-in person decides ignores the Mac's own lock and sleep: the person stays present, and
+    /// nothing is sent.
+    @Test func aStandInIgnoresTheMacsOwnLockAndSleep() async throws {
+        // Arrange
+        let rig = try await AttendanceRig.make(session: .standIn)
+
+        // Act
+        rig.attendance.sessionChanged(.sessionInactive)
+        rig.attendance.sessionChanged(.willSleep)
+        await rig.time.settle()
+
+        // Assert
+        #expect(rig.attendance.now() == .present)
+        #expect(rig.server.presence == [])
+        rig.stop()
+    }
 }
 
 /// What the account's server reported of presence before the walk.
@@ -209,12 +279,16 @@ struct AttendanceRig {
     let input: ClockedInput
     /// The attendance.
     let attendance: PresenceAttendance
-    /// The loop and the publisher.
+    /// The account's presence reports.
+    let ephemeral: EphemeralState
+    /// The loop, the publisher and its follower of the reports.
     let tasks: [Task<Void, Never>]
 
     /// A rig whose person last touched the Mac now, with `chosen` stored as their choice (none: shown online), and the
     /// server's `reports` and `status` message in the account's reports.
-    static func make(chosen: OwnPresence? = nil, reports: ServerReports = .someoneOnline, status: String? = nil) async throws -> AttendanceRig {
+    static func make(
+        chosen: OwnPresence? = nil, reports: ServerReports = .someoneOnline, status: String? = nil, session: AttendanceSession = .followed
+    ) async throws -> AttendanceRig {
         let harness = try await EphemeralHarness.make(room: try RoomId("!attendance:example.org"))
         if let chosen {
             try await harness.submitThenImport([SetPresenceCommand(presence: chosen)])
@@ -235,27 +309,32 @@ struct AttendanceRig {
                 for: user)
         }
         let input = ClockedInput(clock: harness.time.continuous)
-        let attendance = PresenceAttendance(input: input)
+        let attendance = PresenceAttendance(input: input, session: session)
         let publisher = AttendancePresence(
             attendance: attendance, user: UnreadFixture.me, account: harness.fixture.schema.store.account, sender: harness.server,
             readers: harness.fixture.readers, ephemeral: ephemeral)
         let clock = OpenedClock.continuous(of: harness.time.timeSource)
+        let changes = ephemeral.changes()
         let tasks = [
             harness.time.activity.root("attendance") { await attendance.run(clock: clock) },
             harness.time.activity.root("attendance.publisher") { await publisher.run() },
+            harness.time.activity.root("attendance.demand") { await publisher.followDemand(changes) },
         ]
         await harness.time.settle()
-        return AttendanceRig(harness: harness, input: input, attendance: attendance, tasks: tasks)
+        return AttendanceRig(harness: harness, input: input, attendance: attendance, ephemeral: ephemeral, tasks: tasks)
     }
 
-    /// Ten minutes without input, input, a lock, then an unlock with input: the attendance after each.
+    /// Ten minutes without input, input, a lock, then an unlock with input: the attendance after each, read as a
+    /// request about to go out reads it (where no timer runs, the next request is what notices the change).
     func walkThroughEveryChange() async -> [Attendance] {
         var seen: [Attendance] = []
         await time.advance(by: .seconds(600))
-        seen.append(attendance.current)
+        seen.append(attendance.now())
+        await time.settle()
         input.touch()
         await time.advance(by: PresenceAttendance.recheckWhileIdle)
-        seen.append(attendance.current)
+        seen.append(attendance.now())
+        await time.settle()
         attendance.sessionChanged(.sessionInactive)
         await time.settle()
         seen.append(attendance.current)

@@ -134,7 +134,8 @@ package struct RuntimeEnvironment: Sendable {
     /// `registry` unless a test names another source, sync's jitter stays `random` unless a test fixes it, receipts
     /// are stamped with the machine's clock in `host`'s boot session unless a root on a manual clock names its own,
     /// `process` is this process unless a test host rig names a member of its own, and nobody hears the accounts'
-    /// freshness unless the root draws a window (the app passes its board). `resources`
+    /// freshness unless the root draws a window (the app passes its board). The app's presence attendance follows the
+    /// Mac's own lock and sleep unless `attendanceSession` says a test copy's stand-in person decides. `resources`
     /// has no default: the root builds it over `time.activity` and hands the same census to the parts it builds first.
     package init(
         role: RuntimeRole, paths: FabricPaths, network: RuntimeNetwork, registry: AccountRegistry, credentials: CredentialStore,
@@ -148,7 +149,8 @@ package struct RuntimeEnvironment: Sendable {
         creationRecoveries: any CreationRecoveryObserver = NoCreationRecoveryObserver(), syncJitter: SyncJitter = .random,
         machine: MachineStamping = .hostBootSession, process: ProcessIdentity = .current, salvageChunk: SalvageChunkSize = .standard,
         serverClocks: HomeserverClockBook = HomeserverClockBook(), grantPresence: any AgentGrantPresence = NoAgentGrants(),
-        freshness: any FreshnessReporting = NoFreshnessReporting(), plaintextSweep: PlaintextSweepStart = .atLaunch
+        freshness: any FreshnessReporting = NoFreshnessReporting(), plaintextSweep: PlaintextSweepStart = .atLaunch,
+        attendanceSession: AttendanceSession = .followed
     ) {
         self.plaintextSweep = plaintextSweep
         self.serverClocks = serverClocks
@@ -170,7 +172,7 @@ package struct RuntimeEnvironment: Sendable {
         self.board = board
         self.attention = attention
         switch role.behaviour {
-        case .app: attendance = PresenceAttendance(input: attention.idleSource)
+        case .app: attendance = PresenceAttendance(input: attention.idleSource, session: attendanceSession)
         case .agent: attendance = .fixed(.away)
         }
         self.time = time

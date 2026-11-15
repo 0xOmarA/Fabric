@@ -3,6 +3,7 @@ package import FabricCore
 internal import FabricProtocol
 package import FabricStore
 internal import os
+internal import Synchronization
 
 /// Tells the server once when the person goes away from the Mac or comes back (DESIGN 3.24.2): one
 /// `PUT /presence/{userId}/status` per change of `PresenceAttendance`, `unavailable` or `online`, with the status
@@ -19,12 +20,18 @@ internal import os
 /// Only the app's owner of the account runs it, one per lease: the background part's `/sync` says `unavailable`
 /// throughout and it sends no presence request of its own, so the two never both speak.
 ///
+/// It also tells the attendance whether this account needs its timers (`PresenceAttendance.setDemand(_:for:)`): only
+/// while a request could go out, that is the person shows when they are online, the server keeps presence and has not
+/// refused; `refreshDemand()` reads that again after every commit of the account and every presence report, and the end
+/// of the lease withdraws it.
+///
 /// ```swift
 /// let publisher = AttendancePresence(attendance: attendance, user: me, account: key, sender: coordinator,
 ///                                    readers: readers, ephemeral: ephemeral)
 /// group.addTask { await publisher.run() }
+/// group.addTask { await publisher.followDemand(ephemeral.changes()) }
 /// ```
-package struct AttendancePresence: Sendable {
+package final class AttendancePresence: Sendable {
     /// What the person is doing.
     private let attendance: PresenceAttendance
     /// The account's user.
@@ -37,6 +44,8 @@ package struct AttendancePresence: Sendable {
     private let readers: ReaderPool
     /// The account's presence reports: whether the server keeps presence, and the status message it holds.
     private let ephemeral: any EphemeralReading
+    /// Whether the server refused a request: none is sent again, and the timers are not asked for, for the lease.
+    private let refused = Mutex(false)
 
     /// A publisher of `attendance` for `user`'s account `account`.
     package init(
@@ -53,6 +62,8 @@ package struct AttendancePresence: Sendable {
     /// Sends one request per change of the attendance after the call, until the task is cancelled or the server
     /// refused one.
     package func run() async {
+        defer { attendance.setDemand(false, for: account) }
+        await refreshDemand()
         var told = attendance.current
         while !Task.isCancelled {
             let generation = attendance.changes.generation
@@ -66,6 +77,25 @@ package struct AttendancePresence: Sendable {
                 return
             }
         }
+    }
+
+    /// Tells the attendance again whether this account needs its timers after each element of `changes`, until it ends
+    /// or the task is cancelled.
+    package func followDemand(_ changes: TrackedStream<Void>) async {
+        for await _ in changes {
+            await refreshDemand()
+        }
+    }
+
+    /// Tells the attendance whether this account needs its timers now: the person shows when they are online, the server
+    /// keeps presence and has not refused a request. A cancelled task (the lease ended) leaves it withdrawn.
+    package func refreshDemand() async {
+        let chosen = try? await readers.read { snapshot throws(StoreFailure) in try PresenceOutbox.chosen(in: snapshot) }.value
+        let wanted = chosen == .online && Self.keepsPresence(ephemeral.snapshot().presence) && !refused.withLock { $0 }
+        guard !Task.isCancelled else {
+            return
+        }
+        attendance.setDemand(wanted, for: account)
     }
 
     /// Sends `attendance` once, unless the person's choice or the server rules it out.
@@ -95,6 +125,8 @@ package struct AttendancePresence: Sendable {
                 scope: .account(account), options: SendOptions(priority: .visible, trace: TraceID.random()))
             return .sent
         } catch .rejected {
+            refused.withLock { $0 = true }
+            self.attendance.setDemand(false, for: account)
             Log.sync.notice("the server refused the presence of the person's attendance; none is sent again for this lease")
             return .refused
         } catch {

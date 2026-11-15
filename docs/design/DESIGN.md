@@ -16499,8 +16499,9 @@ A full account's Account Information on a legacy server, top to bottom (help tex
   Guests have it too. While it is on, presence follows whether the person is using the Mac, as Slack's does: online
   while there was keyboard or pointer input anywhere on the Mac in the last ten minutes, the screen unlocked and the
   Mac awake; away (`unavailable`) from the tenth minute without input, and at once when the screen locks, another
-  user's session comes in front or the Mac goes to sleep; online again at the next input (`PresenceAttendance`; the
-  idle time is `CGEventSource`'s for the session, which needs no permission; nothing taps or monitors events). The
+  user's session comes in front or the Mac goes to sleep; online again at the next input, noticed within about half a
+  minute (`PresenceAttendance`; the idle time is `CGEventSource`'s for the session, which needs no permission, read
+  every 30 seconds while away and only while a change could be told; nothing taps or monitors events). The
   app's `/sync` says that (`online` or `unavailable`), `offline` while the checkbox is off; the background agent,
   running with nobody using Fabric, says `unavailable` while it is on and `offline` while it is off, never `online`.
   Each change of away or back is also sent once at the change (`PUT /presence` with the status message the server

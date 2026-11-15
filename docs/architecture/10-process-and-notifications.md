@@ -769,9 +769,16 @@ package protocol InputIdleSource: Sendable {
   while the system-wide input idle time is under 10 minutes, the session is
   unlocked and in front and the Mac awake, away otherwise; the agent's is away
   throughout. The process feeds it `sessionInactive`, `sessionActive`,
-  `willSleep` and `didWake`, and in the app a process helper judges it again at
-  the instant the idle time reaches 10 minutes and, while away for want of
-  input, every 5 seconds. A user who shows when online has `/sync` carry
+  `willSleep` and `didWake` (a test copy with a stand-in person ignores them,
+  `AttendanceSession.standIn`). Every request reads it fresh; in the app a
+  process helper also judges it on a timer, but only while some account needs
+  a change told at once (a user who shows when online, on a server whose
+  reports show it keeps presence, `setDemand`): one deadline at the instant the
+  idle time reaches 10 minutes while present, and while away for want of input
+  a re-reading every 30 seconds with 10 seconds of leeway
+  (`SleepLeeway.upTo`), so a Mac left alone overnight wakes for it at most
+  twice a minute. Locked or asleep, presence off, a server without presence or
+  no account: no timer at all. A user who shows when online has `/sync` carry
   `online` while present and `unavailable` while away (the agent's therefore
   `unavailable`, never `online`); a hidden user's carry `offline` (F-PN9). In
   the app each lease of a full account also sends one `PUT /presence` per
