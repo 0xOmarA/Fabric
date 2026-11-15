@@ -250,6 +250,10 @@ def keys_query(viewer: matrix.User, user_id: str) -> Dict[str, Any]:
     return viewer.call("POST", "/_matrix/client/v3/keys/query", {"device_keys": {user_id: []}})
 
 
+# Seconds after Cancel on the reset's question during which the published identity must not change.
+CANCEL_QUIET_S = 10
+
+
 def identity(oracle: Oracle, viewer: matrix.User, user_id: str, devices: List[str]) -> Dict[str, Any]:
     """`user_id`'s published cross-signing identity as `viewer` reads it, judged with vodozemac: the three public keys,
     whether each is a well-formed key object of its usage, whether the master key signs the self-signing and the
@@ -502,6 +506,25 @@ def d4(t: Row) -> None:
 
     # 3. Reset the identity from Settings; bob shares a room with alice and watches.
     since = sync_token(bob)
+    # First the question alone changes nothing: while it shows, and after Cancel, the server publishes the same
+    # identity.
+    press_in(t, app, SETTINGS, "Reset Identity…")
+    t.wait("the reset's confirmation", lambda: "Reset your identity?" in texts_in(app, SETTINGS), 30)
+    asking = identity(oracle, alice, alice.user_id, [])["master"]
+    press_in(t, app, SETTINGS, "Cancel")
+    t.wait("the confirmation to close after Cancel, Settings still showing Reset Identity…",
+           lambda: (lambda shown: "Reset your identity?" not in shown and "Reset Identity…" in shown)(
+               texts_in(app, SETTINGS)), 30)
+    quiet = time.monotonic()
+    while time.monotonic() - quiet < CANCEL_QUIET_S:
+        if identity(oracle, alice, alice.user_id, [])["master"] != first["master"]:
+            break
+        time.sleep(1)
+    kept = identity(oracle, alice, alice.user_id, [])["master"]
+    t.check(asking == first["master"] and kept == first["master"],
+            f"Reset Identity… waits for its confirmation: while “Reset your identity?” showed, and {CANCEL_QUIET_S} s "
+            f"after Cancel, the server still publishes master {short(first['master'])} (read {short(asking)}, then "
+            f"{short(kept)})")
     press_in(t, app, SETTINGS, "Reset Identity…")
     t.wait("the reset's confirmation", lambda: "Reset your identity?" in texts_in(app, SETTINGS), 30)
     t.note("the confirmation says: " + " ".join(s for s in texts_in(app, SETTINGS) if s.endswith(".")
