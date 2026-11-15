@@ -119,10 +119,20 @@ def message_cell(app: kit.App, text: str) -> Optional[Dict[str, Any]]:
 
 
 def send(t: Row, app: kit.App, room: str, author: Any, text: str, where: str) -> str:
-    """Text into the box (Accessibility), Send pressed with a real click; the message in the timeline and at the
-    server."""
+    """Text into the box (Accessibility). A real click on Send, made from another app as every click of this row is,
+    sends nothing: it only brings the window forward (a first click from another app never does what other people
+    see, the lead's rule of 2026-11-13). Then Send pressed through Accessibility, as the person's next click presses
+    it; the message in the timeline and at the server."""
     app.set(BOX, text)
     app.press("role=AXButton;exact=Send", real_click=True)
+    refused_until = time.monotonic() + 3
+    while time.monotonic() < refused_until:
+        if message_cell(app, text):
+            raise Fail(f"A click on Send in {where}, made from another app, sent “{text}”: that click may only bring "
+                       f"the window forward")
+        time.sleep(0.25)
+    t.note(f"a real click on Send from another app sent nothing in 3 s: “{text}” is in no transcript")
+    app.press("role=AXButton;exact=Send")
     try:
         t.wait(f"“{text}” in {where}'s transcript", lambda: message_cell(app, text), 30)
     except Fail:
@@ -134,7 +144,7 @@ def send(t: Row, app: kit.App, room: str, author: Any, text: str, where: str) ->
     except Fail:
         raise Fail(f"The message “{text}” showed in {where} but never reached the server: the other person would never get it") from None
     t.seen_events.add(found[0]["event_id"])
-    t.note(f"“{text}” sent from {where} with a real click on Send: in the timeline and at the server")
+    t.note(f"“{text}” sent from {where} by a press of Send after the refused click: in the timeline and at the server")
     return found[0]["event_id"]
 
 
