@@ -4374,6 +4374,9 @@
 /* The line when an address could not be removed. */
 "contactRemoveFailed" = "Fabric couldn't remove this address.";
 
+/* Settings > Account Information: the one line in the Online status section on a server that has presence switched off, in place of Show when I'm online and the Status field. */
+/* @args server:text */
+"accountPresenceOff" = "%1$@ doesn't show who's online.";
 /* Settings > Accounts > Server Settings: the identity server section's title. */
 "identityServerTitle" = "Identity server";
 

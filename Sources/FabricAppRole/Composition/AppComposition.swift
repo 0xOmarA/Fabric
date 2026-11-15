@@ -293,6 +293,12 @@ package final class AppComposition {
             signIn?.authenticator.closeSession()
             sessionParts?.reauthentication.authenticator.closeSession()
             await window?.session?.composing.stopAll()
+            // The presence follower of every account (its reads of the account's own presence, its waits for the sync and
+            // the server's reports) ends now, its requests cancelled: nothing is to be read for a window that closes, and
+            // a read in flight must not hold the quit.
+            for session in sessions.values {
+                session.settings.stopFollowing()
+            }
             // A verification sheet the quit closed cancelled its flow (`MainWindowController.clearForQuit`): the cancel is
             // recorded before the accounts yield, so the next owner sends it and the other device stops waiting.
             for session in sessions.values {
