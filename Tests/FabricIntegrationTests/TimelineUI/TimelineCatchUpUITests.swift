@@ -80,6 +80,8 @@ struct ShownWindow: Sendable {
     let atLiveEdge: Bool
     /// Whether the window starts at the room's start.
     let reachesStart: Bool
+    /// Whether a gap row is shown: one after the last event row starts no run, so the runs alone do not say it.
+    let showsGap: Bool
 }
 
 /// Drives the timeline view through the catch-up on the main actor.
@@ -88,8 +90,11 @@ enum CatchUpUIRun {
     /// The most scroll rounds before giving up.
     static let rounds = 200
 
-    /// Shows `room`, then scrolls to the first gap row (or to the top) until the window reaches the room's start with
-    /// no gap.
+    /// Shows `room`, then scrolls to the first gap row (or to the top) until the window reaches the room's start, shows
+    /// no gap row, and the store holds no gap in main. A window holds a few hundred rows, so it can reach the start with
+    /// one run of events while a gap lies past its newer end, or with a gap row after its last event (which starts no
+    /// run): the window alone never says the room is whole (the 2026-11-15 flake stopped at such a window with 100
+    /// messages unfetched).
     static func run(fixture: HistoryFixture, room: RoomId) async throws -> CatchUpObservation {
         let harness = TimelineUIHarness(
             readers: fixture.readers, feed: fixture.feed, pagination: fixture.controller, account: fixture.net.account, me: fixture.alice, room: room)
@@ -99,7 +104,7 @@ enum CatchUpUIRun {
         var windows = [first]
         for _ in 0..<rounds {
             let current = shown(harness)
-            if current.reachesStart, current.runs.count == 1 {
+            if current.reachesStart, current.runs.count == 1, !current.showsGap, try await fixture.storedOrder(of: room).mainGaps.isEmpty {
                 break
             }
             let applications = harness.timeline.statistics.applications
@@ -134,6 +139,7 @@ enum CatchUpUIRun {
         }
         let reachesStart: Bool =
             if case .loaded(let loaded) = harness.model.content, case .boundary = loaded.output.older { true } else { false }
-        return ShownWindow(runs: runs.filter { !$0.isEmpty }, atLiveEdge: harness.isAtBottom, reachesStart: reachesStart)
+        let showsGap = harness.timeline.displayed.contains { if case .gap = $0.content { true } else { false } }
+        return ShownWindow(runs: runs.filter { !$0.isEmpty }, atLiveEdge: harness.isAtBottom, reachesStart: reachesStart, showsGap: showsGap)
     }
 }
