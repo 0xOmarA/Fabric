@@ -256,45 +256,96 @@ package struct CommandGateway: Sendable {
 
     /// The cancel route (4.2 rule 5, 7.3): no class check and no step. The operation must be the caller's own. An
     /// operation still waiting for its Fabric-side step has its step withdrawn, so a later Allow submits nothing.
-    func cancel(_ id: CommandID, account key: AccountKey, client: ClientKey, tool: ToolName) async throws(ToolError) -> OperationRecord {
+    ///
+    /// A command still in the inbox is withdrawn with `work.withdrawCommand`, and the route follows it until the owner
+    /// imported one of the two (at most `cancelImportWait`): the owner may have imported the operation before the
+    /// withdrawal, which then removes nothing, so an operation that reads imported afterwards is cancelled as an imported
+    /// one, never answered as if the withdrawal had worked.
+    ///
+    /// An imported operation's cancel value is a command of its own, which the account's owner imports: the route
+    /// follows it until it is imported (at most `cancelImportWait`), and a cancel whose import declined, because the
+    /// operation may already have taken effect (a message that may have been delivered), is `declined`, never the
+    /// operation's report as if the cancel had worked. A cancel whose import met a request of the operation on the wire
+    /// (`mayRetry`), nothing having left before, is asked again, at most `cancelRounds` times in all, each waiting for the
+    /// owner's import; one that meets a request every time is `declined`. A cancel the owner has not imported within the
+    /// wait answers the operation's report as committed data shows it, still running.
+    func cancel(_ id: CommandID, account key: AccountKey, client: ClientKey, tool: ToolName) async throws(ToolError) -> GatewayCancel {
         let account = try await operations.operations(for: key)
         if case .unknown = try await lookup(id, on: account), try await withdrawStep(id, client: client),
             let withdrawn = try await stepOperation(id, on: account), withdrawn.belongs(to: client)
         {
-            return withdrawn
+            return .record(withdrawn)
         }
-        guard case .found(let record) = try await lookup(id, on: account), record.belongs(to: client) else {
+        guard case .found(var record) = try await lookup(id, on: account), record.belongs(to: client) else {
             throw .operationNotFound
         }
-        let cancelValue: PreparedCommand
-        switch record.status {
-        case .succeeded, .failed, .cancelled:
-            return record
-        case .queued:
+        let origin = AgentAccessOrigin(client: client, tool: try Self.tag(tool), arguments: try CommandIdentity.digest(of: .object(["operation": .string(OperationHandle(id).text)])))
+        if case .queued = record.status {
             guard let version = try? PayloadVersionRange(WithdrawCommand.payloadVersions).current else {
                 throw .internalFault(FaultReference.logged("the withdrawal declares no usable payload version"))
             }
             let withdrawal = WithdrawCommand(target: id)
-            cancelValue = PreparedCommand(
-                kind: WithdrawCommand.kind, payloadVersion: version, lane: .independent, payload: withdrawal.jsonValue(),
-                actionClass: withdrawal.actionClass, submission: WithdrawCommand.submission, consent: .agentSubmits)
-        case .running, .waiting, .needsUser:
-            guard let payload = record.payload, let value = cancels.cancelValue(of: record.kind, operation: id, payload: payload) else {
-                throw .notCancellable
-            }
-            cancelValue = value
+            try await submit(
+                PreparedCommand(
+                    kind: WithdrawCommand.kind, payloadVersion: version, lane: .independent, payload: withdrawal.jsonValue(),
+                    actionClass: withdrawal.actionClass, submission: WithdrawCommand.submission, consent: .agentSubmits),
+                origin: origin, on: account)
+            record = try await follow(
+                record, on: account, as: FollowUp(wait: Self.cancelImportWait, progress: CallProgress(reporter: nil)),
+                until: { status in
+                    if case .queued = status { false } else { true }
+                })
         }
-        let origin = AgentAccessOrigin(client: client, tool: try Self.tag(tool), arguments: try CommandIdentity.digest(of: .object(["operation": .string(OperationHandle(id).text)])))
+        switch record.status {
+        case .queued, .succeeded, .failed, .cancelled:
+            return .record(record)
+        case .running, .waiting, .needsUser:
+            break
+        }
+        guard let payload = record.payload, let cancelValue = cancels.cancelValue(of: record.kind, operation: id, payload: payload) else {
+            throw .notCancellable
+        }
+        for round in 1...Self.cancelRounds {
+            let submitted = try await submit(cancelValue, origin: origin, on: account)
+            let cancel = OperationRecord(
+                command: submitted.id, kind: submitted.kind, origin: submitted.origin, payload: cancelValue.payload, status: .queued)
+            let followed = try await follow(cancel, on: account, as: FollowUp(wait: Self.cancelImportWait, progress: CallProgress(reporter: nil)))
+            guard case .failed(let failure) = followed.status else {
+                break
+            }
+            // The import met a request of the operation on the wire, nothing of it having left before: ask again, as a
+            // new cancel the owner imports after that request ended.
+            if case .registered(let reason) = failure, reason.retry == .mayRetry, round < Self.cancelRounds {
+                continue
+            }
+            // The cancel removed nothing: an operation that has ended answers its own report, one still going on is
+            // declined, never answered as if the cancel had worked.
+            let now = try await current(record, on: account)
+            return now.status.isTerminal ? .record(now) : .declined
+        }
+        return .record(try await current(record, on: account))
+    }
+
+    /// Submits `value` as a new command of the cancel route under `origin`.
+    @discardableResult
+    private func submit(_ value: PreparedCommand, origin: AgentAccessOrigin, on account: any AccountOperations) async throws(ToolError) -> Command {
         let command = Command(
-            id: CommandID.random(), kind: cancelValue.kind, payloadVersion: cancelValue.payloadVersion, lane: cancelValue.lane,
-            origin: .agentAccess(origin), payload: cancelValue.payload, trace: TraceID.random())
+            id: CommandID.random(), kind: value.kind, payloadVersion: value.payloadVersion, lane: value.lane,
+            origin: .agentAccess(origin), payload: value.payload, trace: TraceID.random())
         do {
             _ = try await account.submit(command)
         } catch {
             throw ToolError(submitting: error)
         }
-        return try await follow(record, on: account, as: FollowUp(wait: .zero, progress: CallProgress(reporter: nil)))
+        return command
     }
+
+    /// How many cancels the route submits for one call while each meets a request of the operation on the wire.
+    static let cancelRounds = 3
+
+    /// How long the cancel route waits for the owner to import an imported operation's cancel: the owner imports its
+    /// inbox as soon as a row lands, so this bounds only an owner that is starting or handing over.
+    static let cancelImportWait: Duration = .seconds(10)
 
     /// The caller's own operation `id` on `account`, as committed data shows it now; another client's, or one nothing
     /// names, is `operation_not_found`.
@@ -352,10 +403,13 @@ package struct CommandGateway: Sendable {
         }
     }
 
-    /// Follows `record` on the account's change feed until its status is final or needs the user, or the follow-up's
-    /// wait passes on the injected clock; never polls (6.3). Every status read on the way that is a measured `running`
+    /// Follows `record` on the account's change feed until its status ends the follow (by default, final or needs the
+    /// user), or the follow-up's wait passes on the injected clock; never polls (6.3). Every status read on the way that is a measured `running`
     /// one is offered to the call's progress, paced by `ProgressPacing` (7.3).
-    private func follow(_ record: OperationRecord, on account: any AccountOperations, as followUp: FollowUp) async throws(ToolError) -> OperationRecord {
+    private func follow(
+        _ record: OperationRecord, on account: any AccountOperations, as followUp: FollowUp,
+        until ends: @escaping @Sendable (KindStatus) -> Bool = { $0.settles }
+    ) async throws(ToolError) -> OperationRecord {
         let wait = followUp.wait
         guard wait > .zero else {
             return try await current(record, on: account)
@@ -372,7 +426,7 @@ package struct CommandGateway: Sendable {
                     case .failure(let error): return .failed(error)
                     case .success(let read):
                         latest = read
-                        if read.status.settles {
+                        if ends(read.status) {
                             return .settled(read)
                         }
                         if let step = pacing.admit(read.status, at: time.continuousNow) {
@@ -634,4 +688,13 @@ final class OnceSubmissions: Sendable {
             }
         }
     }
+}
+
+/// What the cancel route did (`CommandGateway.cancel`).
+enum GatewayCancel: Sendable {
+    /// The operation as committed data shows it after the cancel: cancelled, finished, or (a cancel not yet imported,
+    /// or a withdrawal the owner will import) as it was.
+    case record(OperationRecord)
+    /// The owner's import of the cancel declined it: the operation may already have taken effect, and it goes on.
+    case declined
 }

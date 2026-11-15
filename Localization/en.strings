@@ -1681,6 +1681,9 @@
 /* The conversation header's Files tab. */
 "headerTabFiles" = "Files";
 
+/* VoiceOver name of the Files tab's switch between Photos & Videos and Documents. */
+"filesTabKinds" = "File Types";
+
 /* The Files tab's segment of photos and videos. */
 "filesTabPhotosAndVideos" = "Photos & Videos";
 
@@ -1767,8 +1770,8 @@
 /* Tooltip of the conversation header's title button, which opens the conversation's details. */
 "headerDetailsTooltip" = "Conversation Details ⌥⌘I";
 
-/* Tooltip and accessibility label of the header's bell, which hides or shows the conversation's alerts. */
-"headerAlerts" = "Alerts";
+/* Tooltip and accessibility label of the header's bell, which opens the conversation's notification level menu. */
+"headerAlerts" = "Notifications";
 
 /* Tooltip and accessibility label of the header's magnifying glass, which finds in the conversation. */
 "headerFind" = "Find in Conversation ⌥⌘F";
@@ -1782,6 +1785,9 @@
 
 /* The "Not encrypted" badge after a conversation's name in its header. */
 "headerNotEncrypted" = "Not encrypted";
+
+/* Tooltip of the header's "Not encrypted" badge. */
+"headerNotEncryptedTooltip" = "Messages here aren't end-to-end encrypted.";
 
 /* The header menu's first item, which opens the conversation's details (View > Show Details). */
 "headerConversationDetails" = "Conversation Details…";

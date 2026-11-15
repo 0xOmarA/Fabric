@@ -67,6 +67,18 @@ package protocol CallMediaEngine: Sendable {
     func events(_ session: MediaSessionID) -> TrackedStream<CallMediaEvent>
     /// Closes the peer connection and releases capture.
     func end(_ session: MediaSessionID) async
+    /// Whether the session's audio can carry tones now, read again from the media rather than from the last report,
+    /// as the call window's More menu asks when it opens: the media can start carrying tones a moment after the
+    /// description that negotiated them was applied, with nothing reporting it. A change is also reported as
+    /// `CallMediaEvent.keypad`. Nil where the engine cannot tell.
+    func keypad(of session: MediaSessionID) async -> KeypadAvailability?
+}
+
+extension CallMediaEngine {
+    /// An engine that cannot read it again tells nothing: the last report stands.
+    package func keypad(of session: MediaSessionID) async -> KeypadAvailability? {
+        nil
+    }
 }
 
 /// What a new media session needs.

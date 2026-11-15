@@ -185,24 +185,55 @@ struct OperationToolTests {
             client: AccessWorld.client, tool: try CommandTag("probe_converse"), arguments: try ArgumentDigest(bytes: Array(repeating: 1, count: 32)))
         world.alice.insert(
             OperationRecord(command: id, kind: ProbeCommand.kind, origin: .agentAccess(origin), payload: ProbeCommand(.acts(.moderation)).jsonValue(), status: .queued))
+        world.alice.whenWithdrawn(id, reads: .cancelled)
 
         // Act
         let outcome = await server.callTool(try AccessWorld.call("cancel_operation", Self.naming(OperationHandle(id).text)), for: AccessWorld.peer())
 
         // Assert
         #expect(outcome.handle == OperationHandle(id).text)
+        #expect(outcome.state == "cancelled")
         let withdrawal = try #require(world.alice.submitted.first)
         #expect(world.alice.submitted.count == 1)
         #expect(withdrawal.kind == WithdrawCommand.kind)
         #expect(withdrawal.payload == WithdrawCommand(target: id).jsonValue())
     }
 
-    /// An imported send is cancelled with `sync.cancelOutgoing` built from the send's own payload; an imported kind
-    /// with no cancel rule is `not_cancellable`; a finished operation returns its final report and nothing is
-    /// submitted for it.
+    /// A send the owner imported just before the withdrawal reached the inbox is not left to go out: the withdrawal
+    /// removes nothing, so the route cancels it as an imported send with `sync.cancelOutgoing`, and the answer is that
+    /// cancel's, never the send's report as if the withdrawal had worked.
+    @Test func cancelOfASendImportedBeforeItsWithdrawalCancelsTheImportedSend() async throws {
+        // Arrange
+        let world = CommandWorld()
+        let origin = AgentAccessOrigin(
+            client: AccessWorld.client, tool: try CommandTag("probe_converse"), arguments: try ArgumentDigest(bytes: Array(repeating: 1, count: 32)))
+        let send = SendRoomEventCommand(
+            room: AccessWorld.room, transaction: try TransactionId("fixed"), eventType: try EventType("m.room.message"), content: ["body": "hi"])
+        let sendID = CommandID.random()
+        world.alice.insert(
+            OperationRecord(command: sendID, kind: SendRoomEventCommand.kind, origin: .agentAccess(origin), payload: send.jsonValue(), status: .queued))
+        world.alice.whenWithdrawn(sendID, reads: .waiting(.forNetwork))
+        world.alice.importSubmissions(of: CancelOutgoingCommand.kind, as: .failed(.registered(CancelOutgoingCommand.tooLate)))
+        let server = try Self.server(world)
+
+        // Act
+        let cancel = await server.callTool(try AccessWorld.call("cancel_operation", Self.naming(OperationHandle(sendID).text)), for: AccessWorld.peer())
+
+        // Assert
+        #expect(world.alice.submitted.map(\.kind) == [WithdrawCommand.kind, CancelOutgoingCommand.kind])
+        #expect(world.alice.submitted.last?.payload == CancelOutgoingCommand(room: AccessWorld.room, item: try TransactionId("fixed")).jsonValue())
+        #expect(cancel.errorCode == "too_late_to_cancel")
+    }
+
+    /// An imported send is cancelled with `sync.cancelOutgoing` built from the send's own payload, which the owner
+    /// imports; an imported kind with no cancel rule is `not_cancellable`; a finished operation returns its final report
+    /// and nothing is submitted for it.
     @Test func cancelOfAnImportedCommandFollowsItsKindsCancelRule() async throws {
         // Arrange
         let world = CommandWorld()
+        world.alice.importSubmissions(
+            of: CancelOutgoingCommand.kind,
+            as: .succeeded(RegisteredSuccess(kind: CancelOutgoingCommand.kind, success: RoomSuccess(room: AccessWorld.room))))
         let server = try Self.server(world)
         let origin = AgentAccessOrigin(
             client: AccessWorld.client, tool: try CommandTag("probe_converse"), arguments: try ArgumentDigest(bytes: Array(repeating: 1, count: 32)))
@@ -228,6 +259,66 @@ struct OperationToolTests {
         #expect(world.alice.submitted.first?.payload == CancelOutgoingCommand(room: AccessWorld.room, item: try TransactionId("fixed")).jsonValue())
         #expect(probeCancel.errorCode == "not_cancellable")
         #expect(doneCancel.state == "cancelled")
+    }
+
+    /// A cancel whose import the owner declined (the send may already have been delivered) is `too_late_to_cancel` with
+    /// its sentence, never the send's report as if the cancel had worked; the send is left as it was.
+    @Test func cancelTheOwnerDeclinedIsTooLateToCancel() async throws {
+        // Arrange
+        let world = CommandWorld()
+        world.alice.importSubmissions(of: CancelOutgoingCommand.kind, as: .failed(.registered(CancelOutgoingCommand.tooLate)))
+        let server = try Self.server(world)
+        let origin = AgentAccessOrigin(
+            client: AccessWorld.client, tool: try CommandTag("probe_converse"), arguments: try ArgumentDigest(bytes: Array(repeating: 1, count: 32)))
+        let send = SendRoomEventCommand(
+            room: AccessWorld.room, transaction: try TransactionId("fixed"), eventType: try EventType("m.room.message"), content: ["body": "hi"])
+        let sendID = CommandID.random()
+        world.alice.insert(
+            OperationRecord(command: sendID, kind: SendRoomEventCommand.kind, origin: .agentAccess(origin), payload: send.jsonValue(), status: .running(.unmeasured)))
+
+        // Act
+        let cancel = await server.callTool(try AccessWorld.call("cancel_operation", Self.naming(OperationHandle(sendID).text)), for: AccessWorld.peer())
+        let report = await server.callTool(try AccessWorld.call("get_operation", Self.naming(OperationHandle(sendID).text)), for: AccessWorld.peer())
+
+        // Assert
+        #expect(cancel.errorCode == "too_late_to_cancel")
+        #expect(world.alice.submitted.map(\.kind) == [CancelOutgoingCommand.kind])
+        #expect(report.state == "running")
+    }
+
+    /// A cancel whose import met a request of the send on the wire (`cancel_in_flight`, may retry) is submitted again,
+    /// and the second import's answer decides: here it cancelled, so the answer is the send's report, no error. One that
+    /// meets a request on the wire every time, three times, is `too_late_to_cancel`.
+    @Test func cancelThatMetARequestOnTheWireIsAskedAgain() async throws {
+        // Arrange
+        let succeeded = KindStatus.succeeded(RegisteredSuccess(kind: CancelOutgoingCommand.kind, success: RoomSuccess(room: AccessWorld.room)))
+        let inFlight = KindStatus.failed(.registered(CancelOutgoingCommand.inFlight))
+        let world = CommandWorld()
+        world.alice.importSubmissions(of: CancelOutgoingCommand.kind, as: [inFlight, succeeded])
+        let busyWorld = CommandWorld()
+        busyWorld.alice.importSubmissions(of: CancelOutgoingCommand.kind, as: [inFlight])
+        let origin = AgentAccessOrigin(
+            client: AccessWorld.client, tool: try CommandTag("probe_converse"), arguments: try ArgumentDigest(bytes: Array(repeating: 1, count: 32)))
+        let send = SendRoomEventCommand(
+            room: AccessWorld.room, transaction: try TransactionId("fixed"), eventType: try EventType("m.room.message"), content: ["body": "hi"])
+        let sendID = CommandID.random()
+        for target in [world, busyWorld] {
+            target.alice.insert(
+                OperationRecord(command: sendID, kind: SendRoomEventCommand.kind, origin: .agentAccess(origin), payload: send.jsonValue(), status: .running(.unmeasured)))
+        }
+
+        let server = try Self.server(world)
+        let busyServer = try Self.server(busyWorld)
+
+        // Act
+        let askedAgain = await server.callTool(try AccessWorld.call("cancel_operation", Self.naming(OperationHandle(sendID).text)), for: AccessWorld.peer())
+        let alwaysBusy = await busyServer.callTool(try AccessWorld.call("cancel_operation", Self.naming(OperationHandle(sendID).text)), for: AccessWorld.peer())
+
+        // Assert
+        #expect(askedAgain.errorCode == nil)
+        #expect(world.alice.submitted.map(\.kind) == [CancelOutgoingCommand.kind, CancelOutgoingCommand.kind])
+        #expect(alwaysBusy.errorCode == "too_late_to_cancel")
+        #expect(busyWorld.alice.submitted.count == 3)
     }
 
     /// `get_operation`'s outcome is listed as the union of the catalog's command tools' outcomes, generated when the

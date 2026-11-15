@@ -119,7 +119,7 @@ private struct NoDestinations: DestinationResolving {
     /// Nothing.
     func event(_ nid: EventNid, of account: AccountKey) async -> Resolved<EventId> { .unresolvable }
     /// Public receipts (`m.read`).
-    func receiptKind(of account: AccountKey) async -> OwnReceiptKind { .read }
+    func receiptKind(of account: AccountKey) async -> OwnReceiptKind? { .read }
     /// Nothing.
     func call(invite nid: EventNid, of account: AccountKey) async -> Resolved<RingingCall> { .unresolvable }
     /// Nothing.

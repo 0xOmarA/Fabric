@@ -296,6 +296,20 @@ package actor CallSessionRegistry {
         await process(serial, .media(session, event))
     }
 
+    /// Whether the room's call can send keypad tones now, asked of the media again (`CallMediaEngine.keypad(of:)`) and
+    /// applied to the session as the media's own report would be, so a tone pressed next is sent; nil without a live
+    /// call holding media in the room, or where the engine cannot tell (the last report then stands).
+    package func recheckKeypad(in room: RoomId) async -> KeypadAvailability? {
+        guard let serial = rooms[room], let media = slots[serial]?.session.phase.mediaSession else {
+            return nil
+        }
+        guard let keypad = await engine.keypad(of: media) else {
+            return nil
+        }
+        await deliver(.keypad(keypad), from: media)
+        return keypad
+    }
+
     /// The live sessions, by room.
     package func sessions() -> [CallSessionSnapshot] {
         rooms.values.compactMap { slots[$0]?.session.snapshot }.sorted { $0.call < $1.call }

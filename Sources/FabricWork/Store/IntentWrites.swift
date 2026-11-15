@@ -78,7 +78,7 @@ enum IntentWrites {
         for id in ids {
             switch try control.cancel(id, in: &txn) {
             case .cancelled, .noRow: continue
-            case .bytesFrozen, .alreadySettled, .notThisBuild:
+            case .bytesFrozen, .attemptInFlight, .alreadySettled, .notThisBuild:
                 Log.intents.notice("intent \(id, privacy: .public) kept: a failure owner discarded it after its bytes froze")
             }
         }
@@ -96,16 +96,19 @@ enum IntentWrites {
         case .keepForDisplay:
             try txn.execute(IntentStateStatement.succeeded, header.id.bytes, effect: visibleEffect(header.lane))
         }
+        try IntentTransmission.forget(header.id, in: &txn)
         try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)
         try txn.execute(DependencyDeleteStatement.onTarget, header.id.bytes, effect: .bookkeeping)
     }
 
-    /// Parks an intent.
+    /// Parks an intent. A park of a frozen step follows its request's answer (a refusal that needs the user), so the
+    /// request left this Mac: its transmission marker goes (`IntentTransmission`).
     static func park(_ header: IntentHeader, reason: ParkReason, in txn: inout WriteTransaction) throws(StoreFailure) {
         try txn.execute(
             IntentParkStatement.park, Parameters(StoredReasonText.text(reason.jsonValue()), header.id.bytes),
             effect: visibleEffect(header.lane))
         try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)
+        try IntentTransmission.forget(header.id, in: &txn)
     }
 
     /// Fails an intent for good and parks its `mustSucceedFirst` dependents (DC 5.1).
@@ -116,6 +119,7 @@ enum IntentWrites {
             IntentFailStatement.fail, Parameters(StoredReasonText.text(reason.jsonValue()), header.id.bytes),
             effect: visibleEffect(header.lane))
         try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)
+        try IntentTransmission.forget(header.id, in: &txn)
         try parkDependents(of: header.id, kinds: kinds, in: &txn)
     }
 
@@ -127,17 +131,20 @@ enum IntentWrites {
     {
         try AgentCommands.recordEnd(of: header, deletion, in: &txn)
         try txn.execute(IntentRowStatement.delete, header.id.bytes, effect: visibleEffect(header.lane))
+        try IntentTransmission.forget(header.id, in: &txn)
         try txn.execute(DependencyDeleteStatement.ofDependent, header.id.bytes, effect: .bookkeeping)
         try txn.execute(WatchDeleteStatement.ofIntent, header.id.bytes, effect: .bookkeeping)
         try parkDependents(of: header.id, kinds: kinds, in: &txn)
     }
 
     /// Records a failed attempt: the attempt count, the failure class and the step the intent resumes at; one
-    /// attempt is now complete, so `mustAttemptFirst` dependents may run (C31).
+    /// attempt is now complete, so `mustAttemptFirst` dependents may run (C31). `notSent` says the transport proved no
+    /// byte of the request was written, which keeps a frozen intent cancellable (`IntentTransmission`).
     static func recordAttempt(
-        _ header: IntentHeader, attempts: Int64, failure: FailureClass, resumeAt step: String,
+        _ header: IntentHeader, attempts: Int64, failure: FailureClass, notSent: Bool = false, resumeAt step: String,
         in txn: inout WriteTransaction
     ) throws(StoreFailure) {
+        try IntentTransmission.attemptEnded(header.id, notSent: notSent, in: &txn)
         let rateLimited = FailureClassName.rateLimited.rawValue
         let previous = try txn.query(IntentLastFailureQuery.byID, header.id.bytes).first
         let shown = failure.name.rawValue == rateLimited || previous == rateLimited
@@ -194,6 +201,27 @@ enum IntentWrites {
             IntentAdvanceStatement.advance,
             Parameters(state, step, kind.versions.current.value, sealed, header.id.bytes),
             effect: visibleEffect(header.lane))
+        try moveTransmission(of: header, to: step, kind: kind, in: &txn)
+    }
+
+    /// The transmission marker on a move from the row's step to `step` (`IntentTransmission`): entering a remote step
+    /// whose bytes are frozen from a step whose bytes were not is the freeze, which writes it `clear` (nothing of the
+    /// step's request has left yet); leaving a frozen step, whose request was answered or may have been, forgets it.
+    private static func moveTransmission(of header: IntentHeader, to step: String, kind: RegisteredKind, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
+        let behaviour = kind.behaviour
+        let wasFrozen = behaviour.editability(atStep: header.step) == .bytesFrozen
+        let entersFrozenRemote: Bool =
+            switch (behaviour.editability(atStep: step), behaviour.placement(ofStep: step)) {
+            case (.bytesFrozen, .remote): true
+            default: false
+            }
+        if wasFrozen {
+            try IntentTransmission.forget(header.id, in: &txn)
+        } else if entersFrozenRemote {
+            try IntentTransmission.set(.clear, for: header.id, in: &txn)
+        }
     }
 
     /// Writes the watch rows of an observation (`*` for every commit).

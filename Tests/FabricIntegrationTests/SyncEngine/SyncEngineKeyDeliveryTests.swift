@@ -73,8 +73,10 @@ struct SyncEngineKeyDeliveryTests {
     /// with 4 `m.forwarded_room_key` events, which arrive in one response and are imported in one head unit: exactly
     /// the inline budget's 8 of the 16 waiting events they unlock decrypt in that transaction, the 4 notification
     /// candidates among them first, every session with events left over becomes `redecrypt_mark` work, and
-    /// `e2ee.redecrypt` drains the other 8 events in two chunks of 4. The budget and the chunk are lowered from the
-    /// production 200 and 100 (`DecryptionBudget`, `RedecryptLimits`), so 16 events cross them as 400 do in production.
+    /// `e2ee.redecrypt` drains the other 8 events in two chunks of 4. Each request went out before its key arrived, so
+    /// each now owes its cancellation (`cancelling`), which `e2ee.cancelKeyRequests` sends at its pace; no job runs here.
+    /// The budget and the chunk are lowered from the production 200 and 100 (`DecryptionBudget`, `RedecryptLimits`), so
+    /// 16 events cross them as 400 do in production.
     @Test
     func sixteenEventsUnlockedByOneResponseDecryptEightInlineAndTheRestInChunksOfFour() async throws {
         try await EngineFixture.with(proxyClock: .virtual) { fixture in
@@ -112,7 +114,7 @@ struct SyncEngineKeyDeliveryTests {
             // Act
             try await owner.syncOnce { snapshot throws(StoreFailure) in
                 let states = try EngineProbes.keyRequestStates(snapshot)
-                return !states.isEmpty && states.allSatisfy { $0 == 3 }
+                return !states.isEmpty && states.allSatisfy { $0 == 5 }
             }
             let inline = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.decrypted(events, snapshot) }
             let marked = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.redecryptMarks(snapshot) }

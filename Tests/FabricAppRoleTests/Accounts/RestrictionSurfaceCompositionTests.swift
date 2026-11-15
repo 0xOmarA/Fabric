@@ -259,7 +259,7 @@ struct RestrictionSurfaceCompositionTests {
             context: UIAContext(homeserver: surface.account.homeserver, user: .user(surface.account.userId.rawValue)), opener: RecordedPages())
         let gateway = SecurityGateway(
             device: device, owner: surface.owner, readers: surface.readers, operations: operations, commands: surface.commands,
-            verify: { _ in .stoppedWaiting })
+            feed: surface.feed, time: open.scene.time.timeSource, verify: { _ in .stoppedWaiting })
 
         // Act
         let result = await open.scene.settled { await gateway.perform(.bootstrapCrossSigning, consent: nil, responder: LateSheet()) }

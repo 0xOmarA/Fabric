@@ -46,6 +46,13 @@ package enum AgentCommands {
         try txn.execute(AgentCommandTrim.keepNewest, Int64(retained), effect: .bookkeeping)
     }
 
+    /// Records that the import of command `id` declined what it asked (`ImportEnd.declined`): it ended failed with
+    /// `reason`, as a failed intent's kept row does, so its status reads `failed` with its kind's meaning of `reason`.
+    static func recordDeclined(_ id: CommandID, reason: TerminalReason, in txn: inout WriteTransaction) throws(StoreFailure) {
+        let text = StoredReasonText.text(IntentEnd.failed(reason).jsonValue())
+        try txn.execute(AgentCommandEndStatement.record, Parameters(text, id.bytes), effect: .bookkeeping)
+    }
+
     /// Records how the intent of `header` ended, in the transaction that deletes its row, before the row goes; an
     /// intent no kept agent command names (every user and internal intent) changes nothing. A failed row, or one whose
     /// failure its owner took in the failing transaction, keeps its terminal reason, any other row that did not succeed

@@ -51,12 +51,23 @@ nonisolated package struct SecurityGateway: SecurityOperating {
     private let verify: @Sendable (VerificationTarget) async -> VerificationRequestOutcome
     /// The default key the user entered, while the pane's process runs.
     private let entered: EnteredRecoveryKey
+    /// The account's UI feed, whose commits a wait for the identity reads after.
+    private let feed: ChangeFeed
+    /// The clock that bounds that wait.
+    private let clock: OpenedClock
+    /// The activity the wait's two children are tracked in.
+    private let activity: Activity
+
+    /// How long Set Up Recovery waits for this Mac's cross-signing identity before it gives up (`identityStillPublishing`),
+    /// well inside the action's own deadline of 120 seconds: right after a new account's sign-in the silent bootstrap
+    /// publishes it within seconds once this device's keys are uploaded and the account's own keys read.
+    package static let identityWait = Duration.seconds(60)
 
     /// The actions of `device`'s account over its `owner`, `readers`, `operations` and `commands`; `verify` asks for a
     /// verification through the account's flows.
     package init(
         device: OwnDevice, owner: OwnerAccess, readers: ReaderPool, operations: OwnerOperations, commands: any CommandSubmitter,
-        verify: @escaping @Sendable (VerificationTarget) async -> VerificationRequestOutcome
+        feed: ChangeFeed, time: TimeSource, verify: @escaping @Sendable (VerificationTarget) async -> VerificationRequestOutcome
     ) {
         self.device = device
         self.owner = owner
@@ -65,12 +76,18 @@ nonisolated package struct SecurityGateway: SecurityOperating {
         self.commands = commands
         self.verify = verify
         entered = EnteredRecoveryKey()
+        self.feed = feed
+        clock = .continuous(of: time)
+        activity = time.activity
     }
 
     /// Runs `action` to its end.
     package func perform(_ action: SecurityAction, consent: DestructiveConsent?, responder: any UIAResponder) async -> SecurityResult {
         switch action {
         case .setUpRecovery(let choice):
+            if let refusal = await awaitIdentity() {
+                return refusal
+            }
             return await keepingMadeKey(responder: responder) { () throws(OperationPreparationError) in
                 try PreparedIdentityOperation.setupRecovery(Self.secret(choice))
             }
@@ -177,6 +194,58 @@ nonisolated package struct SecurityGateway: SecurityOperating {
             entered.remember(prepared.madeKey)
         }
         return result
+    }
+
+    /// Waits until this Mac can write secret storage, as Set Up Recovery must (`SecretStorageReadiness`): right after a new
+    /// account's sign-in, first run offers Keep Your Messages Safe while the silent bootstrap is still publishing the
+    /// identity whose keys recovery protects, and an operation started then would end `crossSigningKeysNotHeld` at once.
+    /// The wait reads the store now and after every commit; it ends as soon as the keys are held and published, or when
+    /// the account has an identity this Mac does not hold (waiting cannot change that, and the operation then says to
+    /// verify this Mac). After `identityWait` it gives up with `identityStillPublishing`, having changed nothing. Nil
+    /// means go on.
+    private func awaitIdentity() async -> SecurityResult? {
+        let readers = readers
+        let device = device
+        let feed = feed
+        let clock = clock
+        let read: @Sendable () async -> SecretStorageReadiness? = {
+            try? await readers.read { snapshot throws(StoreFailure) in try SecretStorageReadiness.of(device, in: snapshot) }.value
+        }
+        guard await read() == .waitingForIdentity else {
+            return nil
+        }
+        Log.identity.info("set up recovery waits for this Mac's cross-signing identity to be published")
+        let outcome = await withTrackedTaskGroup(in: activity, of: IdentityWait.self) { group -> IdentityWait in
+            group.addTask("recovery.identityPublished") {
+                let ready = await CommitWait.until(feed: feed) { () async -> Bool? in
+                    switch await read() {
+                    case .ready?, .identityNotHeld?: true
+                    case .waitingForIdentity?, nil: nil
+                    }
+                }
+                return ready == true ? .ready : .cancelled
+            }
+            group.addTask("recovery.identityWait") {
+                do throws(CancellationError) {
+                    try await clock.sleep(for: Self.identityWait)
+                    return .gaveUp
+                } catch {
+                    return .cancelled
+                }
+            }
+            let first = await group.next() ?? .cancelled
+            group.cancelAll()
+            return first
+        }
+        switch outcome {
+        case .ready:
+            return nil
+        case .gaveUp:
+            Log.identity.notice("set up recovery gave up waiting for this Mac's cross-signing identity")
+            return .refused(.identityStillPublishing)
+        case .cancelled:
+            return .timedOut
+        }
     }
 
     /// The new secret of the user's choice.
@@ -494,4 +563,14 @@ nonisolated private final class EnteredRecoveryKey: Sendable {
     func remember(_ key: UnlockedSecretStorageKey?) {
         stored.withLock { $0 = key }
     }
+}
+
+/// How the wait for this Mac's identity ended.
+private enum IdentityWait: Sendable {
+    /// The keys are held and published, or waiting can no longer change anything.
+    case ready
+    /// `SecurityGateway.identityWait` passed first.
+    case gaveUp
+    /// The action's task was cancelled (its deadline, a closed pane).
+    case cancelled
 }

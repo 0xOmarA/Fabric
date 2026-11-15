@@ -1149,6 +1149,11 @@ CREATE TABLE intent_watch (              -- scopes an awaitingObservation intent
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX intent_watch_scope ON intent_watch (scope, kind);
 
+CREATE TABLE intent_transmission (      -- version 3: whether a request of a frozen intent may have left (backbone 4.4)
+  intent_id  BLOB    PRIMARY KEY,
+  state      INTEGER NOT NULL CHECK (state IN (0, 1))  -- 0 clear: nothing left; 1 armed: a request started, not ended
+) STRICT, WITHOUT ROWID;                 -- no row: a request may have reached the server, or nothing is frozen
+
 CREATE TABLE job_mark (                  -- durable work marks of deferred jobs not owning a dedicated table
   job       TEXT    NOT NULL,            -- JobName
   item      BLOB    NOT NULL,            -- job-defined key
