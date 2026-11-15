@@ -11,24 +11,32 @@ import Testing
 /// account and profile menus), against tuwunel and Synapse, as their other clients show it: the picture another client
 /// set before Fabric signed in shows within the window's first moments, a new one set elsewhere replaces it, and an
 /// account without one shows its monogram. The oracle is the picture uploaded: the drawn tile's centre is its colour.
+///
+/// The two pictures' colours are chosen for each run away from that run's monogram (`pictureColours(awayFrom:)`): the
+/// monogram's colours follow the user ID, which a full run numbers differently from a run of this suite alone, and a
+/// fixed orange picture drawn through the server's thumbnail (244, 153, 65) lay nearer to an orange or yellow
+/// monogram's centre ((238, 162, 58), (245, 208, 85)) than to its own uploaded colour (255, 147, 0), so "the picture
+/// shows" read as "the monogram shows" in about one full run in four.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct OwnPictureCapabilityTests {
-    /// Alice's picture (orange) was set by another client before she signed in: the rail's own avatar draws it, and the
-    /// account menu's item and the profile menu's header show it. Another client then sets a blue picture, which the
-    /// server writes into her member event in the room she shares with Bob: the rail draws blue.
+    /// Alice's first picture was set by another client before she signed in: the rail's own avatar draws it, and the
+    /// account menu's item and the profile menu's header show it. Another client then sets a second picture, which the
+    /// server writes into her member event in the room she shares with Bob: the rail draws the second. Each picture is
+    /// one colour, the two chosen far from her monogram's and from each other.
     @Test(arguments: HomeserverKind.allCases) func ownPictureSetElsewhereShowsOnTheRailAndInTheMenus(on server: HomeserverKind) async throws {
         try await CapabilityScenario.run(on: server) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Plans", members: [alice])
-            let orangeFile = try Self.png(red: 255, green: 128, blue: 0)
-            let blueFile = try Self.png(red: 0, green: 64, blue: 255)
-            let (orangeColour, blueColour) = (try Self.centre(of: orangeFile), try Self.centre(of: blueFile))
             let monogram = try Self.centre(of: DefaultAvatarRenderer.image(DefaultAvatarPalette.pair(for: alice.userID.rawValue), side: 36))
-            let orange = try await scenario.server.upload(orangeFile, contentType: "image/png", as: alice)
-            try await scenario.server.setAvatar(orange, of: alice)
+            let colours = Self.pictureColours(awayFrom: monogram)
+            let firstFile = try Self.png(colours.first)
+            let secondFile = try Self.png(colours.second)
+            let (firstColour, secondColour) = (try Self.centre(of: firstFile), try Self.centre(of: secondFile))
+            let firstPicture = try await scenario.server.upload(firstFile, contentType: "image/png", as: alice)
+            try await scenario.server.setAvatar(firstPicture, of: alice)
             let app = try await scenario.launchApp()
             _ = try await app.signIn(alice)
             try await app.open(room)
@@ -41,33 +49,33 @@ struct OwnPictureCapabilityTests {
             let accountItem = try #require(window.accountMenu().items.first { $0.image != nil }?.image)
             let profileHead = try #require(window.profileMenu().items.first?.image)
             let menus = (try Self.centre(of: accountItem), try Self.centre(of: profileHead))
-            let blue = try await scenario.server.upload(blueFile, contentType: "image/png", as: alice)
-            try await scenario.server.setAvatar(blue, of: alice)
+            let secondPicture = try await scenario.server.upload(secondFile, contentType: "image/png", as: alice)
+            try await scenario.server.setAvatar(secondPicture, of: alice)
             let session = try app.session
             do {
                 try await app.settle("the rail's own avatar to draw the new photo") {
-                    (try? Self.centre(of: tile)).map { Self.closest($0, to: blueColour, not: [orangeColour, monogram]) } == true
+                    (try? Self.centre(of: tile)).map { Self.closest($0, to: secondColour, not: [firstColour, monogram]) } == true
                 }
             } catch {
                 let centre = String(describing: try? Self.centre(of: tile))
                 let reads = session.settings.ownProfile
                 let photo = String(describing: session.ownPhoto?.rawValue)
                 let drawn = window.statistics.ownPhotosShown
-                Issue.record("at rest: own photo \(photo), blue \(blue), photos drawn \(drawn), tile centre \(centre), renames \(reads.renames), sent \(reads.sent)")
+                Issue.record("at rest: own photo \(photo), second picture \(secondPicture), photos drawn \(drawn), tile centre \(centre), renames \(reads.renames), sent \(reads.sent)")
                 throw error
             }
             let second = try Self.centre(of: tile)
 
             // Assert
             #expect(
-                Self.closest(first, to: orangeColour, not: [blueColour, monogram]),
-                "the tile's centre was \(first), the uploaded picture's \(orangeColour), the other's \(blueColour), the monogram's \(monogram)")
-            #expect(Self.near(menus.0, orangeColour), "the account menu's picture centre was \(menus.0), the uploaded picture's \(orangeColour)")
-            #expect(Self.near(menus.1, orangeColour), "the profile menu's picture centre was \(menus.1), the uploaded picture's \(orangeColour)")
+                Self.closest(first, to: firstColour, not: [secondColour, monogram]),
+                "the tile's centre was \(first), the uploaded picture's \(firstColour), the other's \(secondColour), the monogram's \(monogram)")
+            #expect(Self.near(menus.0, firstColour), "the account menu's picture centre was \(menus.0), the uploaded picture's \(firstColour)")
+            #expect(Self.near(menus.1, firstColour), "the profile menu's picture centre was \(menus.1), the uploaded picture's \(firstColour)")
             #expect(
-                Self.closest(second, to: blueColour, not: [orangeColour, monogram]),
-                "the tile's centre was \(second), the uploaded picture's \(blueColour), the other's \(orangeColour), the monogram's \(monogram)")
-            #expect(!Self.near(orangeColour, blueColour))
+                Self.closest(second, to: secondColour, not: [firstColour, monogram]),
+                "the tile's centre was \(second), the uploaded picture's \(secondColour), the other's \(firstColour), the monogram's \(monogram)")
+            #expect(!Self.near(firstColour, secondColour))
         }
     }
 
@@ -94,6 +102,64 @@ struct OwnPictureCapabilityTests {
             #expect(content == .defaultAvatar(userID: alice.userID.rawValue))
             #expect(window.statistics.ownPhotosShown == 0)
         }
+    }
+
+    /// Every pair of colours `pictureColours(awayFrom:)` can choose stays far from the monogram of every pair of the
+    /// palette, drawn as the rail draws it, and from each other: further than twice the most a thumbnail moved a
+    /// picture's colour (66, measured: (255, 147, 0) drew as (244, 153, 65)), so a drawn picture is always nearer its own
+    /// colour than the monogram or the other picture. The orange and yellow monograms the fixed orange picture met are
+    /// among them.
+    @Test func pictureColoursStayFarFromEveryMonogram() throws {
+        // Arrange
+        let monograms = try DefaultAvatarPalette.pairs.map { try Self.centre(of: DefaultAvatarRenderer.image($0, side: 36)) }
+
+        // Act
+        let margins = monograms.map { monogram in
+            let colours = Self.pictureColours(awayFrom: monogram)
+            return (monogram, Self.separation(colours.first, colours.second, from: monogram))
+        }
+
+        // Assert
+        #expect(monograms.count == DefaultAvatarPalette.pairs.count && monograms.count > 20)
+        let close = margins.filter { $0.1 <= 2 * 66 }.map { "\($0.0): \($0.1)" }
+        #expect(close.isEmpty, "monograms the chosen pictures come within 132 of: \(close)")
+    }
+
+    /// The pictures' candidate colours: saturated, and far from one another.
+    static let candidates: [(Int, Int, Int)] = [
+        (255, 0, 0), (255, 128, 0), (255, 220, 0), (0, 200, 0), (0, 210, 230), (0, 64, 255), (230, 0, 230),
+    ]
+
+    /// The run's two picture colours: of every two candidates, the two whose smallest distance (to `monogram`, the
+    /// centre of the run's monogram, and to each other) is the largest, in candidate order.
+    static func pictureColours(awayFrom monogram: (Int, Int, Int)) -> (first: (Int, Int, Int), second: (Int, Int, Int)) {
+        var best = (first: candidates[0], second: candidates[1])
+        var bestSeparation = -1
+        for (index, first) in candidates.enumerated() {
+            for second in candidates[(index + 1)...] {
+                let separation = separation(first, second, from: monogram)
+                if separation > bestSeparation {
+                    best = (first, second)
+                    bestSeparation = separation
+                }
+            }
+        }
+        return best
+    }
+
+    /// The smallest of the distances between `first`, `second` and `monogram`, rounded down.
+    static func separation(_ first: (Int, Int, Int), _ second: (Int, Int, Int), from monogram: (Int, Int, Int)) -> Int {
+        Int(Double(min(distance(first, monogram), distance(second, monogram), distance(first, second))).squareRoot())
+    }
+
+    /// The squared distance between two colours.
+    static func distance(_ a: (Int, Int, Int), _ b: (Int, Int, Int)) -> Int {
+        (a.0 - b.0) * (a.0 - b.0) + (a.1 - b.1) * (a.1 - b.1) + (a.2 - b.2) * (a.2 - b.2)
+    }
+
+    /// A 96 by 96 PNG of the one colour `colour`.
+    static func png(_ colour: (Int, Int, Int)) throws -> Data {
+        try png(red: UInt8(colour.0), green: UInt8(colour.1), blue: UInt8(colour.2))
     }
 
     /// Whether `content` is a photo.
@@ -146,15 +212,13 @@ struct OwnPictureCapabilityTests {
     /// whatever colour space the window's drawing is read back in (a tile read through `cacheDisplay` comes back in the
     /// window's space, which moves a profile-less thumbnail's channels by up to 65).
     static func closest(_ colour: (Int, Int, Int), to expected: (Int, Int, Int), not others: [(Int, Int, Int)]) -> Bool {
-        func distance(_ a: (Int, Int, Int), _ b: (Int, Int, Int)) -> Int {
-            (a.0 - b.0) * (a.0 - b.0) + (a.1 - b.1) * (a.1 - b.1) + (a.2 - b.2) * (a.2 - b.2)
-        }
-        return others.allSatisfy { distance(colour, expected) < distance(colour, $0) }
+        others.allSatisfy { distance(colour, expected) < distance(colour, $0) }
     }
 
     /// Whether `colour` is within a thumbnail's re-encoding of `expected`: the server's thumbnail drops the source's
     /// colour profile, which moves a channel by up to about 30 (measured: blue (0, 64, 255) drew as (26, 93, 247)); the
-    /// two test pictures are more than 200 apart on each channel, so the old picture never passes for the new.
+    /// two test pictures are chosen more than 132 apart (`pictureColoursStayFarFromEveryMonogram`), and the test checks
+    /// that they are not near each other, so the old picture never passes for the new.
     static func near(_ colour: (Int, Int, Int), _ expected: (Int, Int, Int)) -> Bool {
         abs(colour.0 - expected.0) <= 40 && abs(colour.1 - expected.1) <= 40 && abs(colour.2 - expected.2) <= 40
     }

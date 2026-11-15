@@ -19,7 +19,9 @@ Tool by tool (wait_for_events belongs to row F4):
 - get_operation and cancel_operation report and withdraw a send queued while the proxy is down, which never reaches
   the server.
 The client is approved Read Only first: the read tools run, every write tool must refuse and the server must show no
-change. Then it is raised to Read and Send through its Access pop-up in Settings › Agents (an in-app step) for the
+change. The write tools are the catalogue's (tools/list before the approval, each tool whose annotations say
+`readOnlyHint` false), each called with arguments built from its input schema, so a new write tool is tried with no
+change here. Then it is raised to Read and Send through its Access pop-up in Settings › Agents (an in-app step) for the
 write tools; while no step can pick that pop-up in a test copy the writes are reported as not run.
 
 `F3_FAULT` in the environment makes the row meet the failures it exists to catch:
@@ -49,8 +51,49 @@ from kit import Fail, Row, row
 from rows_l1_l2 import HoldingProxy, NioHost, ProxiedServer, parse_send
 
 FAULTS = ("ciphertext", "twice", "readonly")
-WRITE_TOOLS = ("send_message", "message_person", "join_conversation", "respond_to_invite", "rename_conversation",
-               "set_display_name", "cancel_operation")
+
+
+# MARK: The write tools, from the catalogue
+
+
+def write_tools(catalog: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """The tools of `catalog` (tools/list) that change something: their annotations say `readOnlyHint` false. A tool
+    added to the catalogue is in this list with no change here."""
+    return sorted((tool for tool in catalog if tool.get("annotations", {}).get("readOnlyHint") is False),
+                  key=lambda tool: tool["name"])
+
+
+def write_attempts(tool: Dict[str, Any], conversations: List[str], person: str, text: str,
+                   operation: str) -> List[Dict[str, Any]]:
+    """The calls of `tool` the Read Only check makes, built from its input schema: every required property gets a
+    value by its name and type (a conversation, a person, the message text, a name, an operation), one call for each
+    of `conversations` where it takes a conversation and for each value where it takes one of a list; `wait_seconds`
+    is 10 where the tool has it. A required property the rules do not know fails the row, so a new tool's call is
+    never made with a value it would refuse for its shape rather than for the scope."""
+    schema = tool.get("inputSchema", {})
+    properties = schema.get("properties", {})
+    choices: List[List[Tuple[str, Any]]] = []
+    for name in schema.get("required", []):
+        spec = properties.get(name, {})
+        lowered = name.lower()
+        if "enum" in spec:
+            values = list(spec["enum"])
+        elif "conversation" in lowered or "room" in lowered:
+            values = list(conversations)
+        elif "person" in lowered or "user" in lowered:
+            values = [person]
+        elif "operation" in lowered:
+            values = [operation]
+        elif spec.get("type", "string") == "string" and any(k in lowered for k in ("markdown", "text", "body", "message", "name")):
+            values = [text]
+        else:
+            raise Fail(f"the Read Only check has no value for {tool['name']}'s required property {name!r} ({spec}); "
+                       "add a rule for its name or type to write_attempts")
+        choices.append([(name, value) for value in values])
+    calls: List[Dict[str, Any]] = [{"wait_seconds": 10} if "wait_seconds" in properties else {}]
+    for options in choices:
+        calls = [dict(call, **{name: value}) for call in calls for name, value in options]
+    return calls
 
 
 # MARK: The proxy
@@ -358,6 +401,9 @@ def f3(t: Row) -> None:
     client = mcp_client.connect(t, app)  # closed with the row, whatever ends it
     shake = client.initialize()
     t.note(f"the SDK client connected at revision {shake.get('protocol_version')}")
+    # The catalogue as the server lists it before any approval, every tool with its annotations and input schema: the
+    # Read Only check tries every tool it marks as one that changes something (a listing under Read Only leaves those out).
+    catalog = client.list_tools()
     # Approved Read Only first (the read tools and every write's refusal), then raised to Read and Send in the app's
     # own section for the writes (the shared set_scope, through the in-app "Access menu" step).
     # F3_APPROVE="Read and Send" approves that scope in the sheet itself and skips the Read Only part.
@@ -520,22 +566,19 @@ def f3(t: Row) -> None:
                     "plain room's name": room_name(bob, plain), "display name": display_name(alice)}
 
         before = snapshot()
-        attempts = [
-            ("send_message", {"conversation": plain, "markdown": f"F3 read only {tag}"}),
-            ("send_message", {"conversation": secret, "markdown": f"F3 read only secret {tag}"}),
-            ("message_person", {"person": dave.user_id, "markdown": f"F3 read only to dave {tag}"}),
-            ("join_conversation", {"conversation": lobby_two}),
-            ("respond_to_invite", {"conversation": second_invite, "response": "accept"}),
-            ("rename_conversation", {"conversation": plain, "name": f"F3 read only name {tag}"}),
-            ("set_display_name", {"display_name": f"F3 read only {tag}"}),
-            ("cancel_operation", {"operation": "op_" + "A" * 22}),
-        ]
+        writes = write_tools(catalog)
+        if not writes:
+            raise Fail("the catalogue listed before the approval holds no tool whose readOnlyHint is false: no write "
+                       f"could be tried ({sorted(tool.get('name') for tool in catalog)})")
+        attempts = [(tool["name"], arguments) for tool in writes for arguments in write_attempts(
+            tool, [plain, secret, lobby_two, second_invite], dave.user_id, f"F3 read only {tag}", "op_" + "A" * 22)]
         if fault == "readonly":
             # A write that got through, as the server sees one: alice's own session writes into the plain room.
             alice.send_text(plain, f"F3 read only got through {tag}")
             t.note("F3_FAULT=readonly: alice's API session wrote into the plain room during the Read Only calls")
-        answers = [(name, tools.call(name, wait_seconds=10, **arguments) if name != "cancel_operation"
-                    else tools.call(name, **arguments)) for name, arguments in attempts]
+        answers = [(name, tools.call(name, **arguments)) for name, arguments in attempts]
+        t.note(f"Read Only: {len(attempts)} calls of the catalogue's {len(writes)} write tools "
+               f"({', '.join(tool['name'] for tool in writes)})")
         listed = sorted(tool.get("name") for tool in client.list_tools())
         # Any write that got through has had time to reach the server once the operations it started settle.
         for _, answer in answers:
