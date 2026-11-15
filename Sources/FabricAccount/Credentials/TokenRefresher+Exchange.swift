@@ -24,11 +24,11 @@ extension TokenRefresher {
                 case (.rejected(let generation, _), _, _) where row.generation > generation,
                     (.scheduled(let generation), _, _) where row.generation > generation:
                     return .newerGeneration(row)
-                case (.replay, _, .idle):
+                case (.replay, _, .idle), (.replay, _, .refused):
                     return .newerGeneration(row)
                 case (_, .notIssued, _):
                     return .noRefreshToken(row)
-                case (_, .issued(let token), .idle):
+                case (_, .issued(let token), .idle), (_, .issued(let token), .refused):
                     try CredentialsRecord.markInFlight(in: &txn)
                     return .send(row, token)
                 case (_, .issued(let token), .inFlight):
@@ -67,7 +67,6 @@ extension TokenRefresher {
             Log.identity.error("the refused refresh token could not be forgotten in the store: \(cases: error)")
         }
         record(known.withoutRefreshToken())
-        refreshRefused = true
         Log.identity.notice("the server refused the refresh token; it is forgotten and the access token is used until it stops working")
         return .retryLater(failure)
     }
@@ -75,10 +74,14 @@ extension TokenRefresher {
     /// A rejected token of a session without a refresh token (a legacy login whose server issued none, EI 1.9):
     /// `soft_logout: true` asks for the same-device re-login; otherwise `whoami` confirms before the device counts
     /// as gone.
-    /// A session whose refresh token this refresher saw refused ends as `refreshTokenExpired`, so the sign-in says the
-    /// server stopped renewing it rather than that the server signed it out.
+    /// A session whose refresh token the server refused (`refresh_state = refused`, whichever owner saw the refusal) ends
+    /// as `refreshTokenExpired`, so the sign-in says the server stopped renewing it rather than that it signed it out.
     private func rejectedWithoutRefreshToken(_ row: CredentialsSnapshot, trigger: RefreshTrigger) async -> RefreshOutcome {
-        let cause: SoftLogoutCause = refreshRefused ? .refreshTokenExpired : .serverRequested
+        let cause: SoftLogoutCause =
+            switch row.refreshState {
+            case .refused: .refreshTokenExpired
+            case .idle, .inFlight: .serverRequested
+            }
         switch trigger {
         case .rejected(_, .soft):
             return await end(.softLoggedOut(cause))
