@@ -1959,7 +1959,7 @@ emoji comparison of a verification. These are framework work now, not per tool:
 | List cursor (`tools/list`, `resources/list`, `resources/templates/list`) | `l1.` + base64url of the offset and a 16-byte SHA-256 digest (7.1, CR-W12-112) | list, client (none for templates), offset, the whole listing | until the client's listing changes; survives agent restarts |
 | Event cursor | `e1.` + one sealed part per account | client, account, `events`, store identity, journal epoch | until the journal epoch changes (`cursor_expired`) |
 | Operation handle | `op_` + base64url of the `CommandID` | the client in the command's `.agentAccess(client)` origin, read from the inbox row, the import tombstone or the intent; the account | while the intent row exists (DC keeps finished intents 7 days); then `operation_not_found` |
-| Media handle | sealed (account, event ID, which file, encryption info) | client, account; each read resolves the event's room through `visibleRoom` under the current grant (4.6) | until the event is redacted or evicted, or its room is hidden from the grant |
+| Media handle | `m1.` + sealed (event ID, which file, the grant's generation, the agent start epoch and an expiry offset); never the file's source or key | client, account, the approval (the grant's generation); each read resolves the event's room through `visibleRoom` under the current grant (4.6) and reads the file's source from the stored event again | one hour from the `read_messages` answer that gave it, within one agent start and one approval (`cursor_expired` after); never past the event's redaction or eviction or its room being hidden from the grant (reads like an unknown resource) |
 | Confirmation token, MRTR `requestState` of a confirmation | sealed, 5-minute expiry, agent start epoch | client, account, tool, argument digest | single use; refused after an agent restart (4.7) |
 | MRTR `requestState` of a Fabric-side step | sealed, 24-hour expiry (a recorded departure from `mrtr.mdx`'s short expiry, 4.7) | client, account, tool, argument digest, step | re-reads the stored answer; replay is harmless |
 | Request notice activation token | 16 random bytes in the `fab1.a.request` notice's payload; the request row keeps its SHA-256 under the row's MAC | the notice | until the next notice for that request (4.4) |
@@ -3980,15 +3980,28 @@ of 5.9 with the template's parameters.
   IDs only; an alias is never part of a URI (its `#` is not legal in a path), and `resource_link`s always name the
   room ID. AA-I12 expands the advertised templates with the Python SDK's own expansion, subscribes with the result and
   receives the update.
-- Media: `{handle}` is sealed and bound to the client (4.8). Reads go through
-  `AttachmentReads` (6.6) with the account's `RequestSender`: authenticated media, decryption in memory, never
-  plaintext on disk. At most 4 MiB per read, which is about 5.34 MiB as base64 in `BlobResourceContents` and fits the
-  6 MiB outbound line bound (3.7); the bridge relays it in 256 KiB chunks, and the outbound queue bound does not count
-  the line being written (12.2), so a large read never closes a healthy connection. A larger image is served as the
-  server's 1024-pixel thumbnail with
-  `"variant": "thumbnail"`, a larger file answers `too_large` with its size. One media read runs at a time per process,
-  which bounds its footprint cost (AA-B4). PN 1.15's "no media" for the agent gains an exception for reads an approved
-  client asks for; the agent never prefetches.
+- Media: `{handle}` is sealed and bound to the client, its account and the approval it was issued under, for one
+  hour of one agent start (4.8). As built: `read_messages` issues one handle per attachment (`media.uri`, with a
+  `resource_link` block named "Attachment", never the file's name); `MediaResource` reads under `read_messages`' Read
+  scope and rate class without running a tool body (`ResourceRead.media`), and `AccessServer.readMedia` runs step 2,
+  the in-flight bounds and the rate bucket, then `MediaReads`: the handle opens only under the grant whose account it
+  was sealed for (another client's or a tampered one is `cursor_invalid`; another approval, agent start or past its
+  hour `cursor_expired`), the event's room is resolved through `visibleRoom` and joined or left as `read_messages`
+  reads, and the message is assembled again from the store, so its source, type and size come from the stored event
+  and a deleted message or a hidden room reads like an unknown resource. Reads go through `AttachmentReads` (6.6)
+  inside `DirectoryReads.attachment` with the account's `RequestSender`: authenticated media as the account's
+  recorded server facts imply, decryption in memory, never plaintext on disk. At most 4 MiB per read, which is about
+  5.34 MiB as base64 in `BlobResourceContents` and fits the 6 MiB outbound line bound (3.7); the bridge relays it in
+  256 KiB chunks, and the outbound queue bound does not count the line being written (12.2), so a large read never
+  closes a healthy connection. A larger picture is served as the sender's own thumbnail from the event
+  (`thumbnail_file` or `thumbnail_url`) with `_meta: {"variant": "thumbnail"}` (a departure from the server's
+  1024-pixel thumbnail: an encrypted picture has no server thumbnail, so one rule serves both); a larger file, or a
+  larger picture without a thumbnail, answers `too_large` with `size_bytes` and `limit_bytes`, refused on the declared
+  size before anything is fetched and on the bytes the server sent before anything is decrypted. One media read runs
+  at a time per process (`MediaReadGate`), which bounds its footprint cost (AA-B4). Each read of an approved client
+  is listed in the activity log (11) as `read_media`, with the conversation, the message and the size read sealed in
+  its detail; Settings names the file from the message at display time. PN 1.15's "no media" for the agent gains an
+  exception for reads an approved client asks for; the agent never prefetches.
 - An encrypted conversation the grant excludes is absent from every resource, and its URI reads exactly like an
   unknown one.
 
@@ -4210,6 +4223,9 @@ The owner's rule: every action an agent takes is recorded in a log the user can 
   approved client's `resources/read` of a URI no template matches is listed once as a failed read (tool
   `read_resource`, code `resource_not_found`) on the account its `fabric://account/{account}/` prefix names, or the
   client's only account: asking for something that is not there is an action the user may want to see.
+  Every media read of an approved client (9) is listed, not counted, as `read_media`: fetching a file is an action
+  the user may want to see one by one. Settings shows it as "Read “photo.png” (300 KB)", the name read from the
+  message at display time and the size from the sealed detail; a message that is gone shows "Read an attachment".
 - **How a row reads.** Settings shows a failure or a refusal in words, "Failed: no such conversation", one phrase per
   error code, never the code; a code with no phrase (a later tool's own) reads "Failed" or "Refused".
 - **Where.** `access_activity` in `agent.sqlite`, whose only writer is the agent (BB 3.1), where the server always
@@ -4225,7 +4241,7 @@ The owner's rule: every action an agent takes is recorded in a log the user can 
 | `outcome` | `succeeded`, `pending`, `failed(code)`, `refused(code)`, or the approval event |
 | `operation` | the `CommandID` for command tools |
 | `count` | 1, or the aggregated read count |
-| `detail` | sealed with the account's sealing key (associated data `agent|access_activity|detail|<seq>`): the target references (conversation, person, event, operation) |
+| `detail` | sealed with the account's sealing key (associated data `agent|access_activity|detail|<seq>`): the target references (conversation, person, event, operation), and for a media read the number of bytes it returned |
 
 - **No text.** No message body, name, topic, search term or argument value is ever copied in. Settings renders names
   at display time from the account store and shows a sent message by rendering the referenced event, so a redacted
@@ -4577,7 +4593,7 @@ from the person, 15.8); `join_conversation` and `respond_to_invite` are `members
 - Output: `{conversation: {id, name}, messages: [Message], older_cursor?, newer_cursor?, older:
   more|loading|start_of_conversation, newer: more|latest, marked_read: no|yes|queued}`. `Message` is `{id, sender, at,
   kind: text|emote|notice|image|video|audio|file|location|sticker|poll|event|deleted|unsupported, text?,
-  text_truncated?, media?: {uri, mime_type, size_bytes, name, width?, height?}, reply_to?, thread_root?,
+  text_truncated?, media?: {uri?, mime_type?, size_bytes?, name?, width?, height?}, reply_to?, thread_root?,
   thread_reply_count?, edited_at?, reactions?: [{key, count, includes_you}], mentions_you, decryption?:
   pending|failed|unverified_device}`. `text` is Markdown from `PlainProjection(.export)`, mentions written as
   `@Name (@id:server)`, cut at 8,000 characters.

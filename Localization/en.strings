@@ -333,6 +333,17 @@
 /* Agent activity: a read of a resource that does not exist (a URI Fabric does not offer). */
 "agentsToolReadResource" = "Read a resource";
 
+/* Agent activity: a read of a message's attachment whose message is gone or no longer readable, so its file name cannot be shown; the size is not known either (the read failed). */
+"agentsToolReadMedia" = "Read an attachment";
+
+/* Agent activity: a read of a message's attachment whose file name cannot be shown (the message is gone or names no file); the argument is the size read, such as "1.2 MB". */
+/* @args size:text */
+"agentsToolReadMediaOfSize" = "Read an attachment (%1$@)";
+
+/* Agent activity: a read of a message's attachment; the arguments are the file's name as its message names it now and the size read, such as "1.2 MB". */
+/* @args name:user, size:text */
+"agentsToolReadNamedMedia" = "Read “%1$@” (%2$@)";
+
 /* Agent activity: events pushed into the app's session with the names and message text of the people who wrote them. */
 "agentsToolPushWithText" = "Push events with names and text";
 

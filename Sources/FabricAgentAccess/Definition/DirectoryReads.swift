@@ -3,6 +3,7 @@ package import FabricAPI
 package import FabricCore
 internal import FabricE2EE
 package import FabricMCP
+package import FabricProtocol
 package import FabricRuntime
 package import FabricSearch
 internal import FabricStore
@@ -42,9 +43,13 @@ package struct DirectoryReads: Sendable {
     private let source: any DirectorySource
     /// The clocks the deadlines run on.
     private let time: TimeSource
+    /// A member's or a guest's account, which chooses its media endpoints (ES 1.2.7).
+    private let access: AccountAccess
 
-    /// The reads of `user`'s account `account` on `device`, through the senders `source` hands out, timed on `time`.
-    package init(account: AccountKey, user: UserId, device: DeviceId, source: any DirectorySource, time: TimeSource) {
+    /// The reads of `user`'s account `account` on `device`, a member's unless `access` says otherwise, through the senders
+    /// `source` hands out, timed on `time`.
+    package init(account: AccountKey, user: UserId, device: DeviceId, source: any DirectorySource, time: TimeSource, access: AccountAccess = .member) {
+        self.access = access
         self.account = account
         self.user = user
         self.device = device
@@ -148,6 +153,42 @@ package struct DirectoryReads: Sendable {
     /// Runs `read` through the sender the source hands out for the account, waiting for one, under `deadline`: when it
     /// passes first, `waiting_for_owner` while the read still waits for an owner (no sender yet, or a rejected token
     /// whose refresh the owner has not made), `server_unreachable` naming `server` otherwise.
+    /// The bound of an attachment read (agent access 9): one file of at most 4 MiB.
+    package static let attachmentDeadline: Duration = .seconds(60)
+
+    /// The plaintext of the attachment at `media` (agent access 9): fetched with the account's credentials from the
+    /// media endpoints its recorded server facts imply, an encrypted file decrypted in memory only after its hash
+    /// matched, nothing written to a file (`AttachmentReads`). A file the server no longer holds is `event_not_found`;
+    /// one larger than 4 MiB is `too_large` with its size; a file whose ciphertext does not match the event's hash, or
+    /// whose encryption Fabric does not open, is an `internal_fault`, never bytes.
+    package func attachment(_ media: MediaSource) async throws(ToolError) -> AttachmentBytes {
+        let account = account
+        let access = access
+        let readers: any AccountReaders = source
+        let server = user.server
+        return try await within(Self.attachmentDeadline, naming: server) { sender throws(ToolError) in
+            let reads = AttachmentReads(sender: sender, scope: .account(account)) {
+                guard case .readers(let pool) = await readers.readers(for: account),
+                    let facts = try? await pool.read({ snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }).value
+                else {
+                    return .unknown
+                }
+                return facts.mediaEndpointGeneration(for: access)
+            }
+            do throws(AttachmentReadFailure) {
+                return try await reads.read(media, trace: .random())
+            } catch {
+                switch error {
+                case .network(let failure): throw ToolError(directory: failure, server: server, notFound: .eventNotFound)
+                case .tooLarge(let bytes): throw .attachmentTooLarge(bytes: bytes)
+                case .tampered: throw .internalFault(FaultReference.logged("an attachment's ciphertext did not match its hash"))
+                case .unsupported: throw .internalFault(FaultReference.logged("an attachment's encryption is not one Fabric opens"))
+                case .unreadable: throw .internalFault(FaultReference.logged("an attachment's bytes could not be read"))
+                }
+            }
+        }
+    }
+
     private func within<Value: Sendable>(
         _ deadline: Duration, naming server: ServerName, _ read: @escaping @Sendable (any RequestSender) async throws(ToolError) -> Value
     ) async throws(ToolError) -> Value {
