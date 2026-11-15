@@ -15,6 +15,10 @@ package struct AccessToolDescriptor: Sendable, Hashable {
     package let description: String
     /// The tool's own text alone, which the 1,200-character bound applies to.
     package let authoredDescription: String
+    /// What other people can see of what its commands do (`AccessTool.othersSee`).
+    package let othersSee: Set<VisibleEffect>
+    /// The kinds of action it asks the user about first (`AccessTool.asksAbout`).
+    package let asksAbout: Set<AskKind>
     /// Which protocol the tool conforms to.
     package let kind: ToolKind
     /// The base scope.
@@ -68,7 +72,8 @@ package struct AccessToolDescriptor: Sendable, Hashable {
     /// The same descriptor with `schema` as its output schema.
     func withOutputSchema(_ schema: JSONValue) -> AccessToolDescriptor {
         AccessToolDescriptor(
-            name: name, title: title, description: description, authoredDescription: authoredDescription, kind: kind, baseScope: baseScope,
+            name: name, title: title, description: description, authoredDescription: authoredDescription, othersSee: othersSee, asksAbout: asksAbout,
+            kind: kind, baseScope: baseScope,
             raises: raises, actionClass: actionClass, alsoActsIn: alsoActsIn, effect: effect, rate: rate, latency: latency, deadline: deadline, accountGates: accountGates,
             listingReadsAccountFacts: listingReadsAccountFacts, roomGates: roomGates, inputSchema: inputSchema, outputSchema: schema,
             inputFields: inputFields, frameworkFields: frameworkFields, domainFailures: domainFailures, hints: hints)
