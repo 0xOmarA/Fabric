@@ -49,6 +49,12 @@ struct FilesTabActionsTests {
         return tab
     }
 
+    /// The files of `area`'s folder holding the original's bytes.
+    static func copies(in area: TemporaryPlaintextArea) -> [URL] {
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: area.directory.path(percentEncoded: false))) ?? []
+        return names.map { area.directory.appending(path: $0, directoryHint: .notDirectory) }.filter { (try? Data(contentsOf: $0)) == original }
+    }
+
     /// The VoiceOver action named `name` of the item view of `id`, performed; whether it was there.
     static func perform(_ name: String, on id: EventId, in tab: FilesTabViewController) -> Bool {
         guard let action = tab.itemView(of: id)?.accessibilityCustomActions()?.first(where: { $0.name == name }) else {
@@ -90,8 +96,8 @@ struct FilesTabActionsTests {
         save.performClick(nil)
         await open.scene.settle { open.window.statistics.mediaSaved == 1 }
         let saved = try? Data(contentsOf: open.scene.exportFile)
-        await open.scene.settle { MediaPlaintextCompositionTests.copies(in: area).isEmpty }
-        let copiesAfter = MediaPlaintextCompositionTests.copies(in: area)
+        await open.scene.settle { Self.copies(in: area).isEmpty }
+        let copiesAfter = Self.copies(in: area)
         let downloads = open.scene.transport.paths.filter { $0.contains("/download/fabric.test/plan") }
         await open.close()
 
