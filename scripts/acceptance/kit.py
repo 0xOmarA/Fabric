@@ -104,10 +104,12 @@ WINDOW_SLOTS = 48
 FRAME_SOURCES = ("timer", "display")
 # The values of a test copy's attention stand-in (`FABRIC_SUITE_ATTENTION`, `t.launch(attention=...)`).
 ATTENTION_VALUES = ("attended", "idle")
-# The stand-in every copy starts with unless its row names another: someone at the Mac looking at the window, so that
-# presence, read receipts and focus never depend on what the owner is doing at this Mac (a copy without a stand-in
-# would read his own input idle time, lock and sleep). A row that needs nobody there launches with attention="idle".
-DEFAULT_ATTENTION = "attended"
+# The stand-in every copy starts with unless its row names another: nobody at the Mac, nobody looking at the window and
+# no input, so presence is away and nothing is read. A copy's window was never looked at before stand-ins existed (the
+# runner never makes a copy the active application), and the rows were written and recorded on that; this keeps their
+# meaning while no copy reads the owner's own input idle time, lock or sleep. A row whose check needs someone at the
+# Mac (online presence, a read receipt, focus) launches with attention="attended".
+DEFAULT_ATTENTION = "idle"
 LSREGISTER = ("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/"
               "Support/lsregister")
 
@@ -2403,8 +2405,9 @@ class Row:
         owner's own background-item record: the agent is always the instance's launchd job (`refuse_unless_contained`).
         `attention` starts the copy with a stand-in person (`FABRIC_SUITE_ATTENTION`): "attended" counts the main window
         as looked at (active, key, recent input) so read receipts go out and the person is online, "idle" as nobody
-        there (away, no receipt); `App.set_attention` switches it while the app runs. A launch that names none gets
-        `DEFAULT_ATTENTION`: no copy ever reads the owner's own input idle time, lock or sleep.
+        there (away, no receipt, the window not looked at, as a copy's window always was); `App.set_attention` switches
+        it while the app runs. A launch that names none gets `DEFAULT_ATTENTION`, "idle": no copy ever reads the owner's
+        own input idle time, lock or sleep.
 
         `own_agent_job`: the copy runs its agent job's launchctl commands itself instead of asking the runner
         (`LaunchdRunner`), so the job is tied to the copy's process, as the shipping app's own registration ties its

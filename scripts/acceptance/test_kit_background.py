@@ -390,7 +390,8 @@ class OwnAgentJob(Scratch):
 
 class DefaultStandIn(Scratch):
     """No copy reads the owner's own input idle time, lock or sleep: a launch that names no stand-in person gets
-    `kit.DEFAULT_ATTENTION`, and no launch can go without one."""
+    `kit.DEFAULT_ATTENTION`, nobody at the Mac (a copy's window was never looked at, and the rows keep that meaning), a
+    row that needs someone there names "attended", and no launch can go without one."""
 
     def row(self) -> "kit.Row":
         row = kit.Row.__new__(kit.Row)
@@ -420,12 +421,12 @@ class DefaultStandIn(Scratch):
         pairs = [command[i + 1] for i, part in enumerate(command) if part == "--env"]
         return dict(pair.split("=", 1) for pair in pairs)
 
-    def test_a_row_that_says_nothing_gets_the_attended_stand_in(self) -> None:
-        self.assertEqual(kit.DEFAULT_ATTENTION, "attended")
-        self.assertEqual(self.launched_environment()["FABRIC_SUITE_ATTENTION"], "attended")
+    def test_a_row_that_says_nothing_gets_the_absent_stand_in(self) -> None:
+        self.assertEqual(kit.DEFAULT_ATTENTION, "idle")
+        self.assertEqual(self.launched_environment()["FABRIC_SUITE_ATTENTION"], "idle")
 
-    def test_a_row_that_needs_nobody_there_says_so(self) -> None:
-        self.assertEqual(self.launched_environment(attention="idle")["FABRIC_SUITE_ATTENTION"], "idle")
+    def test_a_row_that_needs_someone_there_says_so(self) -> None:
+        self.assertEqual(self.launched_environment(attention="attended")["FABRIC_SUITE_ATTENTION"], "attended")
 
     def test_no_launch_goes_without_a_stand_in(self) -> None:
         with self.assertRaises(kit.SetupError):
