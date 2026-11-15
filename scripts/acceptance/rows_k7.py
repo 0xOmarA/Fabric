@@ -622,3 +622,8 @@ def k7(t: Row) -> None:
     check_self_report(t, pids)
     after = mac_settings()
     t.check(before == after, f"the Mac's own settings are unchanged ({after})")
+    if not pictures:
+        # Dark mode, right-to-left alignment and the 4.5:1 contrast are in the row's promise and only pictures show
+        # them: a run without them is not a pass.
+        raise kit.Skip("not run in full: the picture part (dark mode, message alignment, the avatar's side, 4.5:1 "
+                       "contrast) needs --pictures and a Mac that already allows capture; the Accessibility parts passed")
