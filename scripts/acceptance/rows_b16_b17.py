@@ -315,7 +315,8 @@ def b16(t: Row) -> None:
     card = [text for text in app.texts() if text.startswith("Message from")]
     t.check(bool(card), f"the pinned notice in the tagged room shows as the window's notice card "
                         f"({card[:1]}, body “{real}”, {took:.1f} s after the pin)")
-    t.check(not steps.shows(app, fake) and not any("more notice" in text for text in app.texts()),
+    shown = steps.texts_with(app, real)
+    t.check(not any(fake in text or "more notice" in text for text in shown),
             f"the same pinned m.server_notice in a room without the tag (“{fav_name}”) shows nowhere, as "
             f"`server_notices.md` requires, and the card counts no second notice")
     t.wait(f"“{notice_name}” in the sidebar", lambda: section_of(app, notice_name) is not None, 20)

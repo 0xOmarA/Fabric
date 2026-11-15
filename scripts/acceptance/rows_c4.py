@@ -91,6 +91,13 @@ def c4(t: Row) -> None:
             pages.wait(5)
 
 
+def card_gone(app: kit.App, message: str, card: str) -> bool:
+    """Whether one read of the window finds the message `message` and no preview card named `card`."""
+    tree = app.tree()
+    return (kit.first_match(tree, role="AXCell", label=message) is not None
+            and kit.first_match(tree, role="AXLink", label=card) is None)
+
+
 def previews(t: Row, server, alice, bob, base: str, tag: str, log: Path, first: str, second: str) -> None:
     """The row's steps, while the page server runs."""
     app = t.launch(agent=False)
@@ -129,7 +136,8 @@ def previews(t: Row, server, alice, bob, base: str, tag: str, log: Path, first: 
 
     # Hide Preview takes the card away, and it stays away after a relaunch.
     app.press("role=AXButton;exact=Hide Preview")
-    t.wait("the hidden card to go", lambda: app.find(role="AXLink", label=first) is None, 10)
+    # The card is gone from a read that finds the message it belonged to.
+    t.wait("the hidden card to go", lambda: card_gone(app, said, first), 10)
     t.note("Hide Preview removed the card")
     app.quit()
     app = t.launch(agent=False)
@@ -138,6 +146,6 @@ def previews(t: Row, server, alice, bob, base: str, tag: str, log: Path, first: 
     app.wait_for(f"the composer of “{plain_name}”", 15, role="AXTextArea", label=f"Message {plain_name}")
     bob.send_text(t.room, f"and {base}/second.html {tag}")
     app.wait_for(f"the preview card “{second}”", 30, role="AXLink", label=second)
-    t.check(app.find(role="AXLink", label=first) is None,
-            "after a relaunch the newer message shows its card and the hidden one stays hidden")
+    steps.find_absent(app, dict(role="AXLink", label=second), role="AXLink", label=first)
+    t.note("after a relaunch the newer message shows its card and the hidden one stays hidden")
     t.check("/secret.html" not in fetched(log), "the encrypted room's page was never fetched")

@@ -118,6 +118,24 @@ class Fail(Exception):
     """A row's check that did not hold; the message is the evidence."""
 
 
+class ReadFailed(Fail):
+    """A read of the windows (`App.tree`, `texts`, `find`) the driver could not make: no window listed (status 2), the
+    app too busy to answer (5) or any other failure. It is never "nothing there": a check that something is absent
+    which met a failed read has looked at nothing. A row fails on it, unless it comes inside `Row.wait`, which reads
+    again until its bound and then fails naming it."""
+
+    def __init__(self, read: str, status: int, detail: str):
+        self.status = status
+        super().__init__(f"the window could not be read ({read}): axdrive status {status}"
+                         + (f", {detail}" if detail else ""))
+
+    @property
+    def no_windows(self) -> bool:
+        """Whether the driver answered that the app listed no window (status 2), as it does for a moment while a page of
+        the window gives way to the next."""
+        return self.status == 2
+
+
 class Skip(Exception):
     """A row that cannot run now without something only the owner can give, or without disturbing him; the message
     says why in one line."""
@@ -1787,14 +1805,15 @@ class App:
         result, wanted = check.bracket(self, read) if check else (read(), None)
         if result.returncode != 0:
             self.unreachable(result, outside)
-            return []
+            raise ReadFailed(f"tree {depth}{'' if outside else ', in-app'}", result.returncode, result.stderr.strip())
         lines = [json.loads(line) for line in result.stdout.splitlines() if line.startswith("{")]
         if check:
             check.tree(lines, wanted)
         return lines
 
     def unreachable(self, result: subprocess.CompletedProcess, outside: bool) -> None:
-        """A locked session hands the outside driver no window (it then answers "no windows", status 2)."""
+        """A locked session hands the outside driver no window (it then answers "no windows", status 2): the row is
+        marked blind, so the failed read that follows ends it as skipped, not failed (run.py)."""
         if result.returncode == 2 and outside and windows_unreachable():
             self.row.blind = True
 
@@ -1881,7 +1900,8 @@ class App:
         return self.walk(depth)
 
     def texts(self) -> List[str]:
-        """Every non-empty title, description and value the windows show."""
+        """Every non-empty title, description and value the windows show. A read the driver could not make raises
+        `ReadFailed`, never an empty list (`tree` and `find` likewise)."""
         if self.searches():
             self.before_read()
             check = self.row.driver_check
@@ -1889,7 +1909,7 @@ class App:
             result, wanted = check.bracket(self, read) if check else (read(), None)
             if result.returncode != 0:
                 self.unreachable(result, True)
-                return []
+                raise ReadFailed("texts", result.returncode, result.stderr.strip())
             shown = [json.loads(line) for line in result.stdout.splitlines() if line.strip()]
             if check:
                 check.texts(shown, wanted)
@@ -1905,7 +1925,9 @@ class App:
              exact: Optional[str] = None, within: Optional[str] = None, quick: bool = False) -> Optional[Dict[str, Any]]:
         """The first element of the windows, in the tree's order, with that role and subrole, whose title or description
         is `exact`, and with `label` in its title, description, value, placeholder or identifier (ignoring case); only
-        below the path `within` when given. The outside driver searches itself and stops at the match."""
+        below the path `within` when given. The outside driver searches itself and stops at the match. None only when
+        the driver read the windows and nothing matched (status 3); a failed read raises `ReadFailed`, except with
+        `quick`, a look at a process that may be ending (`quit`), which answers None."""
         given = [(key, value) for key, value in (("role", role), ("subrole", subrole), ("exact", exact), ("text", label),
                                                  ("within", within)) if value is not None]
         if self.searches() and all(value and ";" not in value for _, value in given):
@@ -1920,8 +1942,17 @@ class App:
                 self.unreachable(result, True)
             if check:
                 check.find(dict(role=role, label=label, subrole=subrole, exact=exact, within=within), node, wanted)
+            if node is None and result.returncode != 3 and not quick:
+                raise ReadFailed(f"find {query}", result.returncode,
+                                 result.stderr.strip() or ("" if result.returncode else "the driver printed no element"))
             return node
-        return first_match(self.tree(), role=role, label=label, subrole=subrole, exact=exact, within=within)
+        try:
+            nodes = self.tree()
+        except ReadFailed:
+            if quick:
+                return None
+            raise
+        return first_match(nodes, role=role, label=label, subrole=subrole, exact=exact, within=within)
 
     def wait_for(self, what: str, timeout: float = 20, **query: Any) -> Dict[str, Any]:
         """Waits for `find(**query)`; `within=<path>` re-reads only that part of the window."""
@@ -2345,7 +2376,8 @@ class Row:
                 value = predicate()
                 if value:
                     return value
-            except (matrix.MatrixError, OSError) as error:
+            except (matrix.MatrixError, OSError, ReadFailed) as error:
+                # A read of the window that failed is read again until the bound, never taken as an answer.
                 last_error = error
             if time.monotonic() > deadline:
                 suffix = f" (last error: {last_error})" if last_error else ""

@@ -301,8 +301,10 @@ def b6(t: Row) -> None:
             "the server lists the thread among those alice took part in (/threads?include=participated)")
     t.wait("the thread card to show both of alice's replies",
            lambda: card_shows(app, first_text) and card_shows(app, second_text), 15)
-    t.check(message_row(app, first_text) is None and message_row(app, second_text) is None,
-            "the thread card shows both replies, and the conversation beside it shows neither as a message")
+    t.check(message_row(app, root_a_text) is not None and message_row(app, first_text) is None
+            and message_row(app, second_text) is None,
+            "the thread card shows both replies, and the conversation beside it shows the root and neither reply as a "
+            "message")
     app.press("role=AXButton;exact=Close Thread")
     t.wait("the thread card to close", lambda: thread_card(app) is None, 10)
 
@@ -323,8 +325,8 @@ def b6(t: Row) -> None:
     t.note(f"bob's thread reply {reply_b} gave his root the label “{shown.get('description')}”")
     bar = node_with(app, "1 repl", role="AXButton")
     t.note(f"the replies bar as a button of its own: {'“' + bar.get('description', '') + '”' if bar else 'not exposed'}")
-    t.check(message_row(app, reply_b_text) is None,
-            "the conversation does not show bob's thread reply as a message of its own")
+    t.check(message_row(app, root_b_text) is not None and message_row(app, reply_b_text) is None,
+            "the conversation shows bob's root and not his thread reply as a message of its own")
     t.check(not receipts.reads_thread(alice.user_id, reply_b, root_b),
             "before the thread is opened the server holds no read receipt of alice's for bob's reply in that thread")
     unread_before = thread_count(server_thread_unread(alice, room), root_b)

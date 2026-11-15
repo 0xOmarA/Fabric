@@ -121,9 +121,11 @@ def set_typing(user: matrix.User, room: str, typing: bool, timeout_ms: int = 300
     user.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/typing/{matrix.quote(user.user_id)}", body)
 
 
-def typing_texts(app: kit.App) -> List[str]:
-    """The typing line's words ("bob is typing", "bob and carol are typing", "Several people are typing")."""
-    return [text for text in app.texts() if " is typing" in text or " are typing" in text]
+def typing_texts(app: kit.App, anchor: str = "") -> List[str]:
+    """The typing line's words ("bob is typing", "bob and carol are typing", "Several people are typing"). With
+    `anchor`, the read must also show it (`steps.texts_with`), so an empty answer is a read of the conversation."""
+    shown = steps.texts_with(app, anchor) if anchor else app.texts()
+    return [text for text in shown if " is typing" in text or " are typing" in text]
 
 
 def dump(t: Row, app: kit.App, name: str) -> None:
@@ -140,19 +142,22 @@ def b9(t: Row) -> None:
     alice, bob = server.register("alice"), server.register("bob")
     app = t.launch(agent=False)
     steps.sign_in(t, app, server, alice)
-    room = steps.open_room(t, app, alice, bob, f"Notice room {secrets.token_hex(2)}")
+    name = f"Notice room {secrets.token_hex(2)}"
+    room = steps.open_room(t, app, alice, bob, name)
     feed = Feed(bob, [room])
     try:
         t.wait("bob's first sync", feed.ready, 30)
-        b9_incoming(t, app, bob, room)
+        b9_incoming(t, app, bob, room, name)
         b9_outgoing(t, app, alice, room, feed)
     finally:
         feed.stop()
 
 
-def b9_incoming(t: Row, app: kit.App, bob: matrix.User, room: str) -> None:
-    """bob types over the API: the line over the composer names him, and goes once he stops."""
-    t.check(not typing_texts(app), f"before bob types, the window shows no typing line ({typing_texts(app)})")
+def b9_incoming(t: Row, app: kit.App, bob: matrix.User, room: str, name: str) -> None:
+    """bob types over the API: the line over the composer names him, and goes once he stops. Each read that finds no
+    typing line also shows the open conversation's name, so it read the conversation."""
+    before = typing_texts(app, name)
+    t.check(not before, f"before bob types, the window shows “{name}” and no typing line ({before})")
     started = time.monotonic()
     set_typing(bob, room, True, timeout_ms=60000)
     shown = t.wait("the window to show that bob is typing",
@@ -161,7 +166,7 @@ def b9_incoming(t: Row, app: kit.App, bob: matrix.User, room: str) -> None:
            f"the server took it")
     stopped = time.monotonic()
     set_typing(bob, room, False)
-    t.wait("the typing line to go after bob stopped", lambda: not typing_texts(app), 20)
+    t.wait("the typing line to go after bob stopped", lambda: not typing_texts(app, name), 20)
     took = time.monotonic() - stopped
     t.check(took < 30, f"the typing line went {took:.1f} s after bob's stop, long before his 60 s timeout ran out")
 

@@ -113,11 +113,13 @@ def g3(t: Row) -> None:
     app.wait_for("the header's Join", 15, role="AXButton", exact="Join")
     alice.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/send/m.call.answer/{secrets.token_hex(8)}",
                {"call_id": incoming, "party_id": "ALICEPHONE", "version": "1", "answer": {"type": "answer", "sdp": "v=0\r\n"}})
-    t.wait("the header's Join to go", lambda: app.find(role="AXButton", exact="Join") is None, 15)
+    t.wait("the header's Join to go", lambda: app.find(role="AXButton", exact="Join") is None
+           and app.find(role="AXGroup", exact="Conversation header") is not None, 15)
     time.sleep(2)
     fabric_answers = [e for e in callpeer.call_events(bob, room, "answer")
                       if e["content"].get("call_id") == incoming and e["content"].get("party_id") != "ALICEPHONE"]
-    t.check(not fabric_answers and app.find(role="AXButton", label="hangUp") is None,
+    steps.find_absent(app, dict(role="AXGroup", exact="Conversation header"), role="AXButton", label="hangUp")
+    t.check(not fabric_answers,
             "Alice's other device answered aiortc's call: the header's Join went, no call window opened and Fabric sent "
             "no m.call.answer of its own")
     peer.send("hangup", {"reason": "user_hangup"})

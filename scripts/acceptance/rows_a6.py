@@ -87,7 +87,7 @@ def shows_account(t: Row, app: kit.App, user: matrix.User, own_room: str, other_
     opened conversation shows the message sent to it and not the one sent to the other account."""
     t.wait(f"the rail account tile to name {user.user_id}", lambda: account_tile(app, user), 20)
     steps.wait_shows(t, app, own_room, timeout=30)
-    t.check(not steps.shows(app, other_room),
+    t.check(not steps.shown_of(app, [other_room], own_room),
             f"with {user.user_id} in view the sidebar lists “{own_room}” and not the other account's “{other_room}”")
     act(t, app, "select", f"role=AXCell;label={own_room}")
     app.wait_for(f"the composer of “{own_room}”", 15, role="AXTextArea", label="Message")
@@ -150,7 +150,8 @@ def a6(t: Row) -> None:
     app.quit()
     second = t.launch(agent=False)
     second.wait_for("the main window after the relaunch", 30, role="AXRadioButton", label="Home")
-    t.check(not second.find(label="Sign in to Matrix"), "the relaunch shows the main window, not the sign-in")
+    steps.find_absent(second, dict(role="AXRadioButton", label="Home"), label="Sign in to Matrix")
+    t.note("the relaunch shows the main window (its Home tab read), not the sign-in")
     later = f"after relaunch {secrets.token_hex(3)}"
     carol.send_text(bob_room, later)
     shown = t.wait("the relaunched window's rail to name an account",

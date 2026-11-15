@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from typing import Any, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import kit
 import matrix
@@ -78,9 +78,12 @@ def first_run_page(app: kit.App) -> Optional[str]:
 def window_shows_a_sheet(app: kit.App) -> Optional[bool]:
     """Whether a window of the app shows a sheet, as the first-run pages are one; None while the app lists no window,
     as it does for a moment while its window changes what it hosts."""
-    nodes = app.tree(depth=2)
-    if not nodes:
-        return None
+    try:
+        nodes = app.tree(depth=2)
+    except kit.ReadFailed as failed:
+        if failed.no_windows:
+            return None
+        raise
     return any(node["role"] == "AXSheet" for node in nodes)
 
 
@@ -184,6 +187,42 @@ def wait_shows(t: kit.Row, app: kit.App, text: str, timeout: float = 20) -> floa
     started = time.monotonic()
     t.wait(f"the window to show “{text}”", lambda: shows(app, text), timeout)
     return time.monotonic() - started
+
+
+# MARK: Absence
+
+
+def texts_with(app: kit.App, anchor: str) -> List[str]:
+    """One read of every text the windows show, which must hold `anchor`, something known to be there: a check that a
+    text is absent looks at this read, never at one that saw nothing. Raises Fail naming what the read showed when the
+    anchor is missing (a read that failed raises `kit.ReadFailed` before)."""
+    shown = app.texts()
+    if not any(anchor in text for text in shown):
+        raise kit.Fail(f"a read of the window did not show “{anchor}”, which is known to be there, so it proves nothing "
+                       f"absent; it showed {[x for x in shown if x.strip()][:25]}")
+    return shown
+
+
+def shown_of(app: kit.App, texts: List[str], anchor: str) -> List[str]:
+    """Which of `texts` the windows show, in one read that also shows `anchor` (`texts_with`)."""
+    shown = texts_with(app, anchor)
+    return [x for x in texts if any(x in found for found in shown)]
+
+
+def find_absent(app: kit.App, anchor: Dict[str, Any], **absent: Any) -> Dict[str, Any]:
+    """Checks, in one read of the window's tree, that the element `anchor` (keyword arguments of `kit.App.find`, known
+    to be there) is found and no element matches `absent`; returns the anchor's node. Raises Fail when the anchor is
+    missing (the read proves nothing) or the absent element is there."""
+    tree = app.tree()
+    found = kit.first_match(tree, **anchor)
+    if found is None:
+        raise kit.Fail(f"a read of the window found no {anchor}, which is known to be there, so it proves nothing "
+                       f"absent ({len(tree)} elements read)")
+    present = kit.first_match(tree, **absent)
+    if present is not None:
+        raise kit.Fail(f"the window shows {absent}: “{present.get('description') or present.get('title') or present.get('value')}” "
+                       f"({present.get('path')})")
+    return found
 
 
 def keys_uploaded(user: matrix.User, device: str) -> bool:

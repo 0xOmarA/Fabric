@@ -282,9 +282,9 @@ def h2(t: Row) -> None:
            f"settable: {field.get('valueSettable')})")
     app.set(f"path={field['path']}", f"Marisol Quint {tag}")
     person = app.wait_for("a people suggestion for Marisol", 30, role="AXButton", label=f"Marisol Quint {tag}")
-    t.check(not app.find(role="AXButton", label=f"bertrand{tag}"),
-            f"the people field suggests “{labels(person)}” (actions {person.get('actions')}) for “Marisol Quint {tag}”, "
-            f"whom the server's directory lists and who shares no room with alice; it does not suggest {other.user_id}")
+    steps.find_absent(app, dict(role="AXButton", label=f"Marisol Quint {tag}"), role="AXButton", label=f"bertrand{tag}")
+    t.note(f"the people field suggests “{labels(person)}” (actions {person.get('actions')}) for “Marisol Quint {tag}”, "
+           f"whom the server's directory lists and who shares no room with alice; it does not suggest {other.user_id}")
 
 
 def new_message_sheet(t: Row, app: kit.App) -> None:

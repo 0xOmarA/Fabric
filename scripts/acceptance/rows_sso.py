@@ -395,8 +395,8 @@ def sso(t: Row, google: StandInGoogle) -> None:
     continue_to_methods(t, app, server)
     methods = [n for n in app.tree() if n["role"] == "AXButton" and n.get("title") and n["title"] not in
                ("Back", "Create Account…", "Continue")]
-    t.check(not app.find(subrole="AXSecureTextField"),
-            "the methods page of a server without passwords draws no password field")
+    steps.find_absent(app, dict(role="AXButton", exact="Google"), subrole="AXSecureTextField")
+    t.note("the methods page of a server without passwords draws its Google button and no password field")
     t.note(f"the methods page draws the buttons {[n['title'] for n in methods]}")
     app.press("role=AXButton;exact=Google")
     line = signed_in(t, report)

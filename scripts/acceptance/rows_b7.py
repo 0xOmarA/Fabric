@@ -195,7 +195,8 @@ def open_permalink(t: Row, app: kit.App, bob: matrix.User, tag: str, names: Dict
     send_link(bob, links, permalink(vault["room"], vault["events"][target - 1]), words)
     open_room(t, app, names["links"])
     t.wait(f"the message “{words}” in the transcript", lambda: any(words in x for x in transcript_texts(app)), 60)
-    t.check(not steps.shows(app, vault_body), f"before the link is pressed the window does not show “{vault_body}”")
+    t.check(not steps.shown_of(app, [vault_body], words),
+            f"before the link is pressed the window shows “{words}” and not “{vault_body}”")
 
     def link_element() -> Optional[dict]:
         # The message is the element inside the transcript's table ("Messages") whose label holds the words; the
