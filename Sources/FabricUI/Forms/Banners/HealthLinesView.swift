@@ -438,8 +438,9 @@ package final class HealthLineRowView: NSView, PointerHoverable {
     /// A row with a progress bar.
     package static let progressHeight: CGFloat = 36
 
-    /// The close ✕'s side and its gap before the line's link.
+    /// The close ✕'s side.
     package static let dismissSide: CGFloat = 16
+    /// The close ✕'s gap before the line's link.
     package static let dismissGap: CGFloat = 4
     /// The close ✕'s label, tooltip and VoiceOver action.
     package static let dismissLabel = "Dismiss"

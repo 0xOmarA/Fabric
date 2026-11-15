@@ -63,7 +63,9 @@ struct FooterPointerTests {
 
     /// The ✕ is drawn while it has keyboard focus with the pointer elsewhere, and goes when focus moves on; its press and
     /// VoiceOver's "Dismiss" on the row each dismiss the line's fact, and its space is kept, so drawing it lays nothing
-    /// out.
+    /// out. AppKit calls `becomeFirstResponder` and `resignFirstResponder` as Tab or a click gives the ✕ focus and takes
+    /// it away; the test calls them itself, since a window hands a button focus only while the Mac's keyboard navigation
+    /// is on, which no test depends on.
     @Test func theCloseMarkShowsOnFocusAndDismissesTheFact() throws {
         // Arrange
         let bench = try FooterBench(lines: [Self.unverified], order: .exitsFirst)
@@ -78,8 +80,6 @@ struct FooterPointerTests {
         let linkAtRest = row.label.frame
 
         // Act
-        // AppKit calls these as Tab or a click gives the ✕ focus and takes it away; a window only hands a button focus
-        // while the Mac's keyboard navigation is on, which no test depends on.
         let focused = close.becomeFirstResponder()
         let whileFocused = row.showsDismiss
         _ = close.resignFirstResponder()
