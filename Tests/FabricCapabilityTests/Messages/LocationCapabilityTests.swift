@@ -160,6 +160,8 @@ struct LocationCapabilityTests {
     /// `geo_uri` is past the pole. Alice's row of the first reads the description and the position, offers Open in Maps,
     /// and opens nothing until she chooses it; then the opener gets one Apple Maps link with the position and the
     /// description. The second row reads the description alone and offers no Open in Maps.
+    /// The coordinates are compared as the window's locale writes four decimals; the card's own rule is
+    /// `LocationCardTests`'s.
     ///
     /// Breakage (2026-11-15, the row before its card): the label read "Bob, time, Location" and the actions held no Open
     /// in Maps, so the first expectation on the label failed.
@@ -178,10 +180,8 @@ struct LocationCapabilityTests {
             let absurd = try await scenario.server.sendEvent(type: "m.room.message", content: nowhere, to: room, as: bob.account)
             try await app.settle("both locations shown") { (try? app.shownItem(shown)) != nil && (try? app.shownItem(absurd)) != nil }
             let locale = try app.window.timeline.environment.locale
-            let english = Locale(identifier: "en_US")
-            guard case .location(let item) = try app.shownItem(shown)?.content, let position = LocationCard(item) else {
-                throw CapabilityFailure.noForm("a location card on Bob's first location")
-            }
+            let degrees = { (value: Double) in value.formatted(.number.precision(.fractionLength(4)).grouping(.never).locale(locale)) }
+            let position = "\(degrees(51.50081))° N, \(degrees(0.12472))° W"
 
             // Act
             let label = try app.rowView(of: shown, in: .conversation).accessibilityLabel() ?? ""
@@ -190,8 +190,7 @@ struct LocationCapabilityTests {
             try await app.perform(.openInMaps, on: shown)
 
             // Assert
-            #expect(label.contains("Location: \u{2068}Meeting point\u{2069}, " + position.coordinates(locale: locale) + ", within 35 m"))
-            #expect(position.coordinates(locale: english) == "51.5008° N, 0.1247° W")
+            #expect(label.contains("Location: \u{2068}Meeting point\u{2069}, " + position + ", within 35 m"), "\(label)")
             #expect(app.offeredActions(on: shown).contains("Open in Maps"))
             #expect(openedBefore.isEmpty)
             #expect(app.openedInBrowser.map(\.absoluteString).allSatisfy { $0.hasPrefix("maps://?ll=51.50081,-0.12472&q=Meeting%20point&spn=") })
