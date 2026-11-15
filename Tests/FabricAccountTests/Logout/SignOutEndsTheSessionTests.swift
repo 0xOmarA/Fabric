@@ -58,31 +58,38 @@ struct SignOutEndsTheSessionTests {
 
     /// Signed out offline, and the token expired before the network came back: the first attempt fails for want of a
     /// connection and, while the journal waits its 2 s pause, the account is listed as a session the server still
-    /// lists (and `accountsChanged` was posted so Settings reads it); once online the logout meets `soft_logout`, the
-    /// token is renewed, the session ends and the listing is empty.
+    /// lists, and the failed attempt itself posted `accountsChanged` (counted from the moment the logout was sent, held
+    /// at a gate, so the post the sign-out's first step makes is not counted), so Settings reads it; once online the
+    /// logout meets `soft_logout`, the token is renewed, the session ends and the listing is empty.
     @Test func offlineAtSignOutThenOnlineAfterTheTokenExpiredStillEndsTheSession() async throws {
         // Arrange
         let fixture = try await JournalFixture.make(credentials: .legacyRefreshable)
         let sender = ScriptedSender()
-        sender.script(.logout, .failure(.connectivity(.noPath)))
+        let sent = Gate()
+        sender.script(.logout, .held(sent, .failure(.connectivity(.noPath))))
         sender.script(.logout, Self.expired)
         sender.script(.refresh, Self.renewal)
         sender.script(.logout, .value(JSONObject()))
         let journal = fixture.journal(sender: sender)
         _ = try await journal.beginLogout(fixture.account, consent: fixture.consent)
-        let postsBefore = fixture.signals.signals.count
         let resuming = fixture.time.activity.root("test.resume") { await journal.resume(fixture.account) }
         await fixture.time.settle()
+        let postsWhileSending = fixture.signals.signals.count
+        let listedWhileSending = try await fixture.logouts.unendedSessions(among: try await fixture.registry.accounts())
 
         // Act
+        sent.open()
+        await fixture.time.settle()
         let listedWhileOffline = try await fixture.logouts.unendedSessions(among: try await fixture.registry.accounts())
-        let postedWhileOffline = fixture.signals.signals.dropFirst(postsBefore)
+        let postedByTheFailure = Array(fixture.signals.signals.dropFirst(postsWhileSending))
         await fixture.time.advance(by: .seconds(2))
         let progress = await resuming.value
 
         // Assert
+        #expect(sent.arrivals == 1)
+        #expect(listedWhileSending == [])
         #expect(listedWhileOffline == [try UserId("@alice:example.org")])
-        #expect(postedWhileOffline.contains(.accountsChanged))
+        #expect(postedByTheFailure == [.accountsChanged])
         #expect(progress == .completed(.sessionEnded))
         #expect(sender.sessionEndings.last == .logout(with: Self.renewed, of: Self.homeserver))
         #expect(try await fixture.logouts.unendedSessions(among: try await fixture.registry.accounts()) == [])
