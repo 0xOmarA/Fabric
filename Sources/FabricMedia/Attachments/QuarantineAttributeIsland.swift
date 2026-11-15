@@ -1,4 +1,4 @@
-internal import Darwin
+internal import Foundation
 
 /// The unsafe island of the received-file mark (BB 1.6; hostile-input audit A5): writing the `com.apple.quarantine`
 /// extended attribute on a file Fabric wrote.

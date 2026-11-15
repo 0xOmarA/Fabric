@@ -33,6 +33,27 @@ struct ReceivedFileSafetyCompositionTests {
         }
     }
 
+    /// The audit's file (`filename` "a.pdf", `body` "a.terminal") and a body padded with 200 spaces and a zero-width
+    /// space before `.terminal`.
+    static var namedFiles: [SceneMessage] {
+        let padded = "Q3 report" + String(repeating: " ", count: 200) + "\\u200B.terminal"
+        return [
+            FilesTabCompositionTests.message(
+                "$a:fabric.test", #"{"msgtype":"m.file","filename":"a.pdf","body":"a.terminal","url":"mxc://fabric.test/a","info":{"mimetype":"application/pdf"}}"#,
+                at: 300),
+            FilesTabCompositionTests.message("$b:fabric.test", #"{"msgtype":"m.file","body":"\#(padded)","url":"mxc://fabric.test/b"}"#, at: 301),
+        ]
+    }
+
+    /// A `.command` file's content.
+    static let command = #"{"msgtype":"m.file","body":"run.command","url":"mxc://fabric.test/run"}"#
+
+    /// An SVG that runs a script.
+    static let svg = Array(#"<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>"#.utf8)
+
+    /// The SVG sent as `photo.png` with `image/png`.
+    static let svgAsPhoto = #"{"msgtype":"m.file","body":"photo.png","url":"mxc://fabric.test/svg","info":{"mimetype":"image/png","size":\#(svg.count)}}"#
+
     /// Opens the media row of `id` in the window's first room as a click does.
     static func openRow(_ id: String, in open: OpenWindow) async throws {
         let window = open.window
@@ -88,15 +109,7 @@ struct ReceivedFileSafetyCompositionTests {
     /// shows and saves under one cleaned name.
     @Test func theNameOfferedIsTheNameOnTheCard() async throws {
         // Arrange
-        let padded = "Q3 report" + String(repeating: " ", count: 200) + "\\u200B.terminal"
-        let messages = [
-            FilesTabCompositionTests.message(
-                "$a:fabric.test", #"{"msgtype":"m.file","filename":"a.pdf","body":"a.terminal","url":"mxc://fabric.test/a","info":{"mimetype":"application/pdf"}}"#,
-                at: 300),
-            FilesTabCompositionTests.message(
-                "$b:fabric.test", #"{"msgtype":"m.file","body":"\#(padded)","url":"mxc://fabric.test/b"}"#, at: 301),
-        ]
-        let open = try await OpenWindow.launch(rooms: 1, extra: messages)
+        let open = try await OpenWindow.launch(rooms: 1, extra: Self.namedFiles)
         let tab = try await FilesTabActionsTests.showFilesTab(in: open, count: 0)
         tab.choose(FilesTabSegment.documents)
         await open.scene.settle { tab.shownEntries.count == 2 }
@@ -114,9 +127,7 @@ struct ReceivedFileSafetyCompositionTests {
     /// Opening a `.command` file asks first: cancelled, nothing is fetched or shown; confirmed, it opens.
     @Test func openingAFileThatRunsAsksFirst() async throws {
         // Arrange
-        let bytes = Array("#!/bin/sh\necho hi\n".utf8)
-        let open = try await Self.launch(
-            "$run:fabric.test", content: #"{"msgtype":"m.file","body":"run.command","url":"mxc://fabric.test/run"}"#, media: "run", bytes: bytes)
+        let open = try await Self.launch("$run:fabric.test", content: Self.command, media: "run", bytes: Array("#!/bin/sh\necho hi\n".utf8))
         let prompts = open.scene.prompts
 
         // Act
@@ -143,11 +154,7 @@ struct ReceivedFileSafetyCompositionTests {
     /// An SVG sent as `photo.png` with `image/png`: opening it shows nothing and says why; Quick Look gets no file.
     @Test func webContentSentAsAnImageNeverReachesQuickLook() async throws {
         // Arrange
-        let svg = Array(#"<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>"#.utf8)
-        let open = try await Self.launch(
-            "$svg:fabric.test",
-            content: #"{"msgtype":"m.file","body":"photo.png","url":"mxc://fabric.test/svg","info":{"mimetype":"image/png","size":\#(svg.count)}}"#,
-            media: "svg", bytes: svg)
+        let open = try await Self.launch("$svg:fabric.test", content: Self.svgAsPhoto, media: "svg", bytes: Self.svg)
 
         // Act
         try await Self.openRow("$svg:fabric.test", in: open)
