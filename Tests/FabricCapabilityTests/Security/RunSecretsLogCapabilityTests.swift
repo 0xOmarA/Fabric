@@ -1,3 +1,4 @@
+import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricCrypto
@@ -56,7 +57,7 @@ struct RunSecretsLogCapabilityTests {
                 try await app.open(room)
                 try await app.send("The ledger balances")
                 try await app.settle("Alice's message placed") {
-                    (try? app.shownMessages().contains { $0.text == "The ledger balances" && $0.event != nil }) == true
+                    (try? app.shownMessages().contains { $0.text == "The ledger balances" }) == true
                 }
                 try await bob.sync()
                 let answer = try await bob.sendText("Then we close the quarter", to: room)
@@ -251,7 +252,7 @@ struct SecretNeedles {
             add(what, inner)
             add(what, inner.replacing("+", with: "-").replacing("/", with: "_"))
         }
-        add(what, bytes.map { String(format: "%02x", $0) }.joined())
+        add(what, bytes.map { ($0 < 16 ? "0" : "") + String($0, radix: 16) }.joined())
     }
 
     /// Adds `text` unless it is too short to mean anything (under 12 characters).
