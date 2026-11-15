@@ -11,9 +11,9 @@ import Testing
 /// right to left from its start, as an app launched in such a language builds it. AppKit reads the layout and writing
 /// direction once per process, before its first window, so a direction given to the views of a window already built
 /// leaves the title bar left to right (the traffic lights at the left edge) and text of natural alignment at the left.
-/// The render therefore runs in a child process of its own (`ShellRightToLeftChild`), which takes the system's
-/// right-to-left pseudolanguage (`AppleTextDirection` and `NSForceRightToLeftWritingDirection`) before AppKit draws
-/// anything; each test here starts one, waits for its exit and reads what it wrote.
+/// The render therefore runs in a child process of its own (`ShellRightToLeftChild`), started with the system's
+/// right-to-left pseudolanguage (`AppleTextDirection` and `NSForceRightToLeftWritingDirection`) as its launch arguments,
+/// so AppKit has the direction before the bundle's first font; each test here starts one, waits for its exit and reads what it wrote.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ShellRightToLeftRenders {
@@ -28,8 +28,8 @@ struct ShellRightToLeftRenders {
     /// header's name ends 20 pt from the list pane's right edge with Filter and New Message at its left end, and the rows'
     /// names end 48 pt from it (a section header's name ends there in dark and 20 pt from it in light, the owner's light
     /// capture); the conversation header's title stands in the card left of the star, which is at the
-    /// card's right end, and each tab the window serves (Messages and Threads; Pins and Files are hidden until their lists
-    /// are connected) holds its label, Messages rightmost; the messages' avatars end 20 pt from
+    /// card's right end, and the tabs the window serves read Files, Threads and Messages from the left (Pins is hidden
+    /// until its list is connected), each holding its label; the messages' avatars end 20 pt from
     /// the card's right edge; "New" sits 20 pt from its left edge; and the composer's Send is at the box's left end. All
     /// read back from the renders' sidecars.
     @Test func shellRendersRightToLeft() async throws {
@@ -99,7 +99,8 @@ struct ShellRightToLeftRenders {
             let star = try #require(glyphButtons.max { $0.x < $1.x })
             #expect(title.x >= card.x && title.x + title.width < star.x && star.x + star.width > card.x + card.width - 40, "\(title) \(star)")
             let tabs = views.filter { $0.className.hasSuffix(".HeaderTabButton") }
-            #expect(tabs.count == 2 && tabs.allSatisfy { !$0.textRuns.isEmpty }, "\(tabs.map(\.frame))")
+            let labels = tabs.sorted { $0.frame.x < $1.frame.x }.map { $0.textRuns.map(\.text).joined() }
+            #expect(labels == ["Files", "Threads", "Messages"], "\(labels) \(tabs.map(\.frame))")
             for tab in tabs {
                 for run in tab.textRuns {
                     #expect(run.frame.x > tab.frame.x - 2 && run.frame.x + run.frame.width <= tab.frame.x + tab.frame.width + 3, "\(run.text) \(run.frame) in \(tab.frame)")
@@ -239,9 +240,14 @@ enum RightToLeftChild {
         ProcessInfo.processInfo.environment[variable] == "1"
     }
 
+    /// The right-to-left pseudolanguage's launch arguments, which the child starts with. They put the direction in the
+    /// argument domain before the bundle loads: every test process warms up its fonts as its bundle loads (CoreText,
+    /// `FabricTestFontWarmUp.c`), and a direction set in the process after that first font is never AppKit's.
+    nonisolated static let launchArguments = ["-AppleTextDirection", "YES", "-NSForceRightToLeftWritingDirection", "YES"]
+
     /// Gives the process the right-to-left pseudolanguage's layout and writing direction, as its launch arguments
-    /// would; the application's layout direction afterwards, which is right to left only when AppKit had not read it
-    /// before.
+    /// (`launchArguments`) already did; the application's layout direction afterwards, which is right to left only
+    /// when AppKit took the direction from those arguments or had not read it before.
     @MainActor
     static func takeRightToLeft() -> NSUserInterfaceLayoutDirection {
         var domain = UserDefaults.standard.volatileDomain(forName: UserDefaults.argumentDomain)
@@ -267,6 +273,7 @@ enum RightToLeftChild {
         let process = Process()
         process.executableURL = URL(filePath: helper)
         process.arguments = ["--test-bundle-path", bundle, "--filter", "ShellRightToLeftChild/\(test)", bundle, "--testing-library", "swift-testing"]
+            + launchArguments
         var environment = ProcessInfo.processInfo.environment
         environment[variable] = "1"
         environment["FABRIC_DESIGN_RENDERS"] = folder.path(percentEncoded: false)
