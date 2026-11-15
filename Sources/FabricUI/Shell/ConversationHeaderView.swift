@@ -297,6 +297,17 @@ package final class ConversationHeaderView: NSView {
             needsLayout = true
         }
     }
+    /// The Pins tab's count of displayable pins (3.7.3): drawn after its label in 13 pt Medium `metaText` and read after
+    /// its name; nil (no count) while it is zero or the pins still resolve. The window gives it.
+    package var pinCount: Int? {
+        didSet {
+            guard pinCount != oldValue else {
+                return
+            }
+            refreshColours()
+            needsLayout = true
+        }
+    }
     /// The selected tab.
     package private(set) var selectedTab = HeaderTab.messages {
         didSet {
@@ -1137,7 +1148,17 @@ package final class ConversationHeaderView: NSView {
                 let colour = selected ? roleColour(.nameText) : roleColour(.headerGlyph)
                 let font = FabricFont.font(.headerTab)
                 button.contentTintColor = colour
-                button.attributedTitle = NSAttributedString(string: tab.label, attributes: [.font: font, .foregroundColor: colour])
+                let title = NSMutableAttributedString(string: tab.label, attributes: [.font: font, .foregroundColor: colour])
+                let count = tab == .pins ? pinCount.flatMap { $0 > 0 ? $0 : nil } : nil
+                if let count {
+                    // The count after the label, 4 pt from it, in its own face (3.7.3).
+                    title.append(
+                        NSAttributedString(
+                            string: "\u{2009}\(count.formatted(.number.locale(.autoupdatingCurrent)))",
+                            attributes: [.font: FabricFont.font(.headerTabCount), .foregroundColor: roleColour(.metaText)]))
+                }
+                button.attributedTitle = title
+                button.setVoiceOverHelp(count.map { $0.formatted(.number.locale(.autoupdatingCurrent)) })
             }
             underline.layer?.backgroundColor = roleColour(.tabUnderline).cgColor
             hairline.layer?.backgroundColor = roleColour(.hairline).cgColor
