@@ -60,8 +60,8 @@ struct RowInteractionKindsTests {
     }
 
     /// A location and a poll, each a reply carrying a reaction and rooting a thread, draw the context, the quote, the pills
-    /// and the replies bar, and their rows are taller by exactly those lines; a location with none of them is a one-line
-    /// message row: its name row and its 22 pt line, Slack's 52 pt.
+    /// and the replies bar, and their rows are taller by exactly those lines; a location with none of them is its name
+    /// row and its card (DESIGN C42), a poll its name row and its 22 pt line, Slack's 52 pt.
     @Test func locationAndPollRowsDrawTheirReplyReactionsAndReplies() throws {
         // Arrange
         let handler = SilentRowHandler()
@@ -80,6 +80,8 @@ struct RowInteractionKindsTests {
         let lines = RowInteractionsLayout.quoteHeight(of: reply) + RowInteractionsLayout.footerHeight(of: header, textWidth: textWidth)
         let headerAndLine = TimelineRowMetrics.runTop + TimelineRowMetrics.headerHeight + TimelineRowMetrics.headerToBody
             + TimelineRowMetrics.noticeHeight + TimelineRowMetrics.runBottom
+        let headerAndCard = TimelineRowMetrics.runTop + TimelineRowMetrics.headerHeight + TimelineRowMetrics.headerToBody
+            + TimelineRowMetrics.mediaAbove + TimelineRowMetrics.fileCardHeight + TimelineRowMetrics.runBottom
 
         // Act
         let rows = [location, poll].map { Self.row($0, handler: handler) }
@@ -97,9 +99,9 @@ struct RowInteractionKindsTests {
         }
         #expect(lines > 0)
         #expect(headerAndLine == 52)
-        #expect(TimelineRowMetrics.height(of: location, textHeight: 0, textWidth: textWidth) == headerAndLine + lines)
+        #expect(TimelineRowMetrics.height(of: location, textHeight: 0, textWidth: textWidth) == headerAndCard + lines)
         #expect(TimelineRowMetrics.height(of: poll, textHeight: 0, textWidth: textWidth) == headerAndLine + lines)
-        #expect(plainRow.bounds.height == headerAndLine)
+        #expect(plainRow.bounds.height == headerAndCard)
         #expect(plainRow.replyContext.isHidden && plainRow.pills.isHidden && plainRow.repliesBar.isHidden)
     }
 

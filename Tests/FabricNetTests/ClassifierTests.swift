@@ -36,6 +36,20 @@ struct ClassifierTests {
         // Assert
         #expect(Verdict(verdict) == .failure(.rateLimited(retryAfter: .seconds(40))))
     }
+
+    /// A `Retry-After` date is measured against the newest `Date` when an intermediary repeated it.
+    @Test func retryAfterHttpDateUsesTheNewestOfARepeatedServerDate() {
+        // Arrange
+        let outcome = ClassifierCase.response(
+            429, headers: ["Retry-After": "Sun, 06 Nov 1994 08:50:17 GMT", "Date": "Sun, 06 Nov 1994 08:49:27 GMT, Sun, 06 Nov 1994 08:49:37 GMT"])
+        let context = ClassificationContext(effect: .read, authorization: .none, family: .matrix)
+
+        // Act
+        let verdict = FailureClassifier.classify(outcome, context: context)
+
+        // Assert
+        #expect(Verdict(verdict) == .failure(.rateLimited(retryAfter: .seconds(40))))
+    }
 }
 
 /// One row of the table.

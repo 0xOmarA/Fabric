@@ -2032,6 +2032,7 @@ and follows its mode, as Slack's does (`huddles/038` light, `huddles/032` dark):
 | `callTileEdge` | 0.5 pt white 18%, as dark | 0.5 pt white 18%, renders #434649 on the stage | 1 pt white 50% | 1 pt white 50%, renders #8C8E90 | the screen share's small tiles | decorative | 3.25 [Call tile] |
 | `callPill` | black 75%, as dark | black 75% | black 85% | black 85% | a tile, the stage | white text 4.5:1 over any picture | 3.25 the tiles' name pills, the status pill |
 | `callInvitedDim` | black 50%, as dark | black 50% | black 60% | black 60% | a tile's picture or avatar | decorative | 3.25 the veil over the tile of a peer the call still rings for (`huddles/037`) |
+| `callControlPressed` | black 24%, as dark | black 24% | black 24% | black 24% | a call control's fill | decorative | 3.25.4 the shade over a call control's segment while it is pressed: the filled button's pressed step, 24 percent darker |
 | `callLeave` | #E01E5A, as dark | #E01E5A | #C0144B | #C0144B | the call window | white text 4.6 | 3.25 Leave in the call window |
 | `callDockLeave` | #E01E5A | #B4143F | #C0144B | #9E0F36 | the docked call bar | white text 4.6 L, 6.6 D | 3.25 Leave on the docked call bar |
 | `ringAcceptInk` | #1264A3, as dark | #1264A3 | #0B4F84 | #0B4F84 | `callControlOn` | text 5.6 | 3.25 the ring mirror's Join |
@@ -3076,7 +3077,7 @@ For readers of citations to revision 2's 2.9:
 | `loadingDelay` | 0.15 s | nothing is drawn, then skeletons (3.0) |
 | `pendingDelay` | 2 s | a send waits this long before its row shows "Sending…" [S12] |
 | `offlineDelay` | 3 s | the offline health line appears this long after the condition starts; every other line at once |
-| `controlsHide` | 3 s pointer idle, then fade `standard` | call controls |
+| `controlsHide` | 3 s pointer idle, then hide | call controls |
 
 | Event | Motion | Reduce Motion |
 |-------|--------|---------------|
@@ -4696,15 +4697,26 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   `square.and.arrow.down` save button at the trailing end. Click plays
   inline.
 - Location (`m.location`): a card like the file card with `location.fill`
-  in a 40 pt tile, the event's `body` in `fileCardTitle`, under it the
-  coordinates from `geo_uri` in `fileCardDetail`, formatted for the locale
-  ("37.7749° N, 122.4194° W"), and a small "Open in Maps" button that hands
-  `NSWorkspace` an Apple Maps URL built from the `geo:` URI (latitude and
-  longitude as `ll`, the `u=` uncertainty as the span, the description as
-  the label), only when clicked. No map snapshot, so nothing leaves for a
-  third party. A `geo_uri` that does not parse shows the description alone.
-  VoiceOver: "Location: <body>", with Open in Maps as an action. Received
-  content: never gated.
+  in a 40 pt tile (`fileTileGeneric`), the event's `body` on one line in
+  `fileCardTitle` ("Location" when empty), under it the coordinates from
+  `geo_uri` in `fileCardDetail`, four decimals formatted for the locale with
+  the hemisphere ("37.7749° N, 122.4194° W"), then " · within 35 m" when
+  the URI has `u=` (rounded up), and "Open in Maps" in the link colour at
+  the card's trailing end (the row's inline action) that hands the window's
+  opener (`NSWorkspace` in the shipping app, a recorder in tests and test
+  copies) an Apple Maps `maps:` URL built from the `geo:` URI (latitude and
+  longitude as `ll`, the `u=` uncertainty as the span `spn`, the
+  description as the label `q`), only when chosen. Open in Maps is also the
+  row's first VoiceOver action and a message menu item (with Save to
+  File…). No map snapshot and no place look-up, so nothing leaves for a
+  third party. The `geo_uri` is read strictly (`GeoURI(reading:)`: RFC 5870's
+  grammar, WGS-84 only, coordinates in range, an uncertainty no wider than
+  half the equator); one that does not read is shown as text: the
+  description alone in the one-line body, with no coordinates and no Open
+  in Maps. VoiceOver: "Location: <body>, <coordinates>, within <n> m" (the
+  description alone for a `geo_uri` that does not read). Received content:
+  never gated. Checks: `LocationCardTests`, `GeoURIReadingTests`,
+  `receivedLocationReadsItsPlaceAndPositionAndOpensMapsOnlyWhenChosen`.
 - Link previews (unencrypted rooms only, ES 1.5.8, a privacy rule; D28:
   Fabric draws them, never `LPLinkView`, so heights are measured off the
   main thread): a card under the body, up to 420 pt wide,
@@ -5543,6 +5555,10 @@ of the message's More actions menu [C65].
   system Character Viewer (`NSApp.orderFrontCharacterPalette(_:)`) for the
   sequences the grid leaves out. There is no GIF tab and no Add Emoji
   button: custom emoji come from image packs [S18].
+- VoiceOver and other assistive applications: Confirm in the search field
+  (AXConfirm) does what Return does, choosing the first emoji the field's
+  words find, and Cancel what Escape does; each emoji of the grid is a
+  button named by its name ("thumbs up sign") that a press chooses.
 - Choosing, in reaction mode: `toggleReaction` [C49], the picker closes,
   and the choice is recorded in `m.recent_emoji` (not for a guest). In
   insertion mode (from the composer): the emoji is inserted at the
@@ -6258,7 +6274,10 @@ of the message's More actions menu [C65].
   Photos…, Stickers, Files…, Location, Poll, in that order and nothing else
   (no canvas, workflow, clip or app items). The menu keeps the macOS 27
   default image visibility (D54: only the message menu and the header's ⋯
-  menu show symbols).
+  menu show symbols). The + also carries the same menu as its own `menu`,
+  filled from the same gating each time it opens, so a right click on the +
+  shows it and the acceptance driver's in-app backend, which reads only a
+  menu a control carries (`MenuCapture`), reaches its items.
 - Add menu gating (CR-W14-22): each item is shown only where the room lets
   the user send the event type it produces, as `RoomCapabilities.send(_:)`
   answers (DC 9.7, the W2.6 repair, with the room version's power rules, the
@@ -10452,7 +10471,11 @@ States of the whole transcript:
 
 VoiceOver: one element per message, its label in [C40]'s order (sender, "You" for own; the reply context, never hidden
 text; time; body or its state words; then the media kind and caption, reactions, replies, receipts and the states).
-Links and mention pills are child elements. Custom actions: React with each key the account may add and Remove each
+A picture or sticker whose picture has not arrived ends its label with "loading"; once drawn, the picture is a child
+image element named by its description (the event's body: the caption, else the sender's description or file name).
+Links, mention pills and that image are child elements, each framed where the row draws it at the moment it is read,
+so a later message or a scroll moves them with the row. Show Menu (VO-Shift-M) opens the message menu [C65] as its card
+under the message's top, the receipts row [C65] included. Custom actions: React with each key the account may add and Remove each
 reaction it may take back [C49], Add Reaction…, Reactions (when there are reactions), Reply, Reply in Thread, Open
 Thread (a root with replies), Show Original (replies), Show Message (collapsed messages), Why Can't I Read This?
 (undecryptable), Show Edits or Hide Edits (edited), Play (paused animation), Edit Message and Undo Send (own), Remove
@@ -11706,6 +11729,17 @@ button.
     trailing control or chevron centres on the whole row. A subtitle that does not fit is tail-truncated with the full
     text as tooltip unless its rule says otherwise. VoiceOver appends it to the label.
   - Action row: 44 pt, the title in 14 pt `link`; destructive actions in `destructive` and in their own card.
+  - Pointer and keyboard on the rows (Slack's tinted details rows, `channel-management/021`, `/023`): a disclosure,
+    action or conversation row fills `rowHover` while the pointer is over it where a click reaches it and a step darker
+    while the mouse is down on it ([C67]'s plain look), with the pointing hand; a click acts when the mouse comes up over
+    the row. One `HoverTracker` per card (container kind `detailsCard`) decides the row, so a row moving under a still
+    pointer as the body scrolls takes the hover. While Keyboard Navigation is on each such row is a key-view stop, its
+    focus ring the row inset 3 pt inside the card, and Space or Return presses it. A label row's trailing link is the
+    shared link button, underlined while hovered; each web link of a topic is a control laid over the lines the value
+    draws it on, underlined while hovered, a key-view stop, taking the first click as links do. After Copy Link, "Link
+    copied" shows beside it until the pointer leaves the link (Slack's confirmation beside the link,
+    `channel-header/040`) and VoiceOver hears it. Shared conversations' Show More is a link row and its Try Again a small outlined button ([C67]).
+    Checks: `DetailsPointerTests`, `DetailsPointerCompositionTests`.
   Check: `detailsCardRowFormsFollowTheGeometry` (replaces `groupedBoxRowFormsFollowTheGeometry`).
 - Pushed pages (the person page, Encryption, Shared conversations, Server Administration): the title row shows a 28 pt
   plain back button (`chevron.left` 13 pt semibold), 6 pt, and the page title in 22 pt Bold; the pills and tab rows
@@ -11786,7 +11820,7 @@ requests, the dot with requests); `addCellNeedsTheInviteLevel` (kept, now the Ad
   the kept thread draft, the 1100 pt rule, the close on selection).
 - Header, 78 pt with the hard edge, so it lines up with the conversation's header:
   - Title row, 44 pt, 16 pt leading inset: "Profile" in 17 pt Bold, or on a pushed page a 28 pt plain back button and
-    the page title. Trailing: close, a 28 pt glass circle with `xmark` 12.5 pt semibold (a system `.glass` button, 2.9).
+    the page title. Trailing: close, a 28 pt glass circle with `xmark` 12.5 pt semibold (2.9); inside the circle a round `rowHover` plate shows while the pointer is over it and a step darker while pressed, as the back button's rounded one does.
   - Context row, 34 pt: the conversation the panel belongs to, as the thread card names its room: `bubble.left` and
     the person's name for a one-to-one conversation, `number` or `lock` and the room's name otherwise, 12.5 pt
     `metaText`, a link that moves focus to that conversation's composer.
@@ -12070,14 +12104,41 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
   Photos", "3 Videos", "19 Items").
 - Photos & Videos: a grid of square thumbnails, as many columns as fit at 120 to 160 pt, 8 pt gaps, radius 8, a 1 pt
   `hairline` edge, newest first. Encrypted media show their decrypted thumbnails.
-- Documents: 56 pt rows: a 36 pt `QLThumbnailGenerator` thumbnail (radius 6), 12 pt, the name in 14 pt Semibold, one
-  line, truncated in the middle with the full name as tooltip, and "Ava Chen · Oct 12" in 12 pt `metaText`.
+- Documents: 56 pt rows: a 36 pt thumbnail (radius 6), 12 pt, the name in 14 pt Semibold, one line, truncated in the
+  middle with the full name as tooltip, and "Ava Chen · Oct 12" in 12 pt `metaText`. The thumbnail is the message's
+  own (`thumbnail_url` or `thumbnail_file` in its `info`, decrypted as every thumbnail is) where it carries one, and
+  otherwise the document glyph (`doc.fill`, `metaText`) on a `tileFill` tile; the file itself is never downloaded to
+  draw its row.
 - Double-click, Space or Return opens Quick Look over the tab's items.
+- Hover and selection (`channel-header/034`): the grid has one hover (`HoverTracker`), so at most one item shows it
+  and it is the item under the pointer, after moves and after scrolls under a resting pointer; the pointing hand shows
+  over an item. A hovered document row fills with `rowHover`. The selected tile's edge is 1.5 pt `accent` while the
+  grid holds the keyboard focus and 1.5 pt `metaText` without it; the selected row fills with `selectedCardTint`, with
+  a 1.5 pt `accent` edge while the grid holds the focus.
+- The item bar: the hovered item, or the selected one while the grid (or the bar) holds the keyboard focus, shows
+  [C51]'s bar (32 pt cells, 15 pt symbols, glass with a hairline edge): at a tile's top trailing corner 8 pt in, at a
+  row's trailing end 12 pt in, the row's two lines ending 8 pt before it. It holds Save… (`square.and.arrow.down`),
+  Forward… (`arrowshape.turn.up.right`, only while a conversation qualifies, 3.8.5), Show in Conversation
+  (`info.circle`) and More (`ellipsis`).
+- The item's menu, which More, a secondary click on the item and its VoiceOver actions all offer: Open in Quick Look,
+  Save…, Copy Image (images only), Copy Link, Forward… (as on the bar) and Show in Conversation. Save… and Copy Image
+  are 3.26.3's (the save panel as a sheet, the decrypted original; nothing decrypted stays on disk after); Copy Link
+  copies the message's permalink as the message menu's Copy Link does; Show in Conversation shows the Messages tab at
+  the message and flashes it, as a pin does (3.13.7). Every item acts on content already shown, so none is gated by
+  the server (owner decision 15); only Forward… needs somewhere to send.
+- Keyboard: the switch, the filter button and the grid are stops of the key-view loop after the header's tabs (the
+  switch and the filter button with Keyboard Navigation on, as the window's buttons). In the grid the arrow keys move
+  the selection and the bar with it; Tab from the grid walks the selected item's bar and then leaves the tab.
 - Loading: nothing for 150 ms, then skeleton tiles or rows. Empty: the text-only state, "No Photos" with "Photos and
   videos shared here appear here.", or "No Documents" with "Documents shared here appear here."
 - Checks: `filesTabShowsPhotosAndVideosThenDocuments` (replaces `photosTabIsThreeColumnsWithBottomBar` and
   `detailsTabsAreInfoPhotosDocuments`: the segmented control, the filter and count, the grid and the rows, Quick Look
-  over the items); renders of both segments, loading and empty.
+  over the items); renders of both segments, loading and empty. `FilesTabPointerTests` (one tile or row lit and it is
+  the one under the pointer, through moves, scrolls under a resting pointer and leaving; the lit bar button; the focus
+  edge); `FilesTabActionsTests` (Save… writes the decrypted original where the save panel's stand-in chose and keeps
+  no copy; the VoiceOver actions copy, forward, show and save; the keyboard's bar and Tab walk; the header's four tabs
+  with Files chosen; a document's own thumbnail or the glyph); `FilesMenuActionTests`; `FilesTabRenders` (both
+  segments in light and dark).
 
 #### 3.13.9 Settings tab, Room Settings and Space Settings
 
@@ -17817,8 +17878,18 @@ Audio window (Slack's mini window, `huddles/031`, `huddles/032`):
   microphone live, the camera on, a share running): a `callControlOn` disc fills the circle, a plain layer inside the
   glass's `contentView`, with the glyph in `callControlOnGlyph`: `mic.fill`, `video.fill`, `rectangle.on.rectangle`.
   Off: the bare glass with the glyph in `labelColor`: `mic.slash.fill`, `video.slash.fill`, `rectangle.on.rectangle`.
-  Turn On Camera in a voice call is the camera's off form. More is `ellipsis` and shows a pressed fill while its menu
-  is open. The disc and the slash both carry the state, so it never rests on colour alone.
+  Turn On Camera in a voice call is the camera's off form. More is `ellipsis`. The disc and the slash both carry the
+  state, so it never rests on colour alone.
+- Pointer (Slack's huddle toolbar draws no hover look: the hovered button keeps its fill and shows only its tooltip,
+  `huddles/024`, `huddles/029`): no hover fill. While AppKit holds a segment pressed it is 24 percent darker, black at
+  0.24 laid over it; the flat buttons (Leave, the ended window's Close and Call Back, the ring mirror's Join and Not
+  Now, the docked bar's Leave) take their fill 24 percent darker. While its menu is open, More (also while the keypad
+  below it is open) and the microphone's and the camera's chevron segment take the `callControlOn` fill with the glyph
+  in `callControlOnGlyph` on that segment alone, as Slack's open overflow and chevron do (`huddles/025`, `huddles/023`);
+  on a segment already drawn on, the open menu darkens it by the pressed step instead. Every control, the chevrons and
+  the title show the pointing hand. A participant tile and a small camera tile name the person in a tooltip, as
+  Slack's tiles do (`huddles/020`); the share tiles show their words and have none; VoiceOver reads the name once, as
+  the tile's label. Check: `CallPressedLookTests`.
 - End: an 84 x 44 pt glass capsule (`NSButton`, `bezelStyle = .glass`, `borderShape = .capsule`), `bezelColor =
   systemRed`, `tintProminence = .primary`, holding `phone.down.fill` 15 pt and "End" in 15 pt Bold in the tinted
   button's own label colour, 6 pt apart: Slack's labelled Leave, in Fabric's word.
@@ -17834,12 +17905,14 @@ Audio window (Slack's mini window, `huddles/031`, `huddles/032`):
 
 Controls hiding (video window only):
 
-- After `controlsHide` (3 s without pointer movement over the window) the control row, the name capsule and the
-  scrims fade out over `standard`; pointer movement brings them back over `quick`. They stay while VoiceOver or Full
-  Keyboard Access runs or a menu is open.
+- After `controlsHide` (3 s without pointer movement over the window, on the call's clock) the control row, the name
+  capsule, the size button and the bands hide at once and the stage fills the window; pointer movement over the window,
+  also while another app is active, brings them back at once and starts the 3 s again. While they show, a movement only
+  notes the time: nothing is laid out or drawn. No fade is drawn yet. They stay while VoiceOver or Full Keyboard Access
+  runs or a menu or the keypad is open; when the menu or the keypad closes the 3 s start again.
 - The tiles and the share preview's "Sharing Screen" capsule stay.
 - A failure text shows the name capsule for its 3 s even while the controls are hidden (3.25.5).
-- Check: `callControlsHideAfterThreeSecondsExceptUnderVoiceOver` (kept, on the injected clock).
+- Check: `CallControlsHidingTests` (on the injected clock).
 
 Ended (both layouts):
 

@@ -341,10 +341,11 @@ package final class ProfilePanelHeaderView: NSView {
     /// The title.
     package let titleLabel = detailsLabel(L10n.detailsProfile(), font: DetailsType.panelTitle)
     /// The back button, while a page is pushed: a stop of the window's key-view loop and of F6 while Keyboard Navigation
-    /// is on, as the thread card's header buttons are (3.32.5).
-    package let back = KeyStopButton()
-    /// The close button inside its glass circle, a key-view stop like `back`.
-    package let close = KeyStopButton()
+    /// is on, as the thread card's header buttons are (3.32.5); C67's plain button, `rowHover` while hovered and a step
+    /// darker while pressed.
+    package let back = DetailsHeaderIconButton(radius: 6)
+    /// The close button inside its glass circle, a key-view stop like `back`, its round plate shown the same way.
+    package let close = DetailsHeaderIconButton(radius: DetailsMetrics.closeSide / 2)
     /// The 28 pt glass circle the close button sits in (2.9).
     private let closeGlass = NSGlassEffectView()
     /// The context row's symbol.
@@ -631,5 +632,91 @@ final class ProfilePanelView: NSView {
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
         needsLayout = true
+    }
+}
+
+/// An icon button of the profile panel's header (3.13.3): a key-view stop with the pointing hand (`KeyStopButton`), no
+/// fill at rest, `rowHover` while the pointer is over it where a click reaches it and that fill a step darker while it is
+/// pressed (C67's plain look, the lead's rule for quiet buttons of 2026-11-13), in a rounded rect of `radius`. Only the
+/// layer's fill changes on a hover or a press.
+package final class DetailsHeaderIconButton: KeyStopButton, PointerHoverable {
+    /// The hover: only where the pointer is over the button and a click there would reach it.
+    private let pointerHover = PointerHover(activity: .activeInActiveApp)
+    /// The plate's corner radius.
+    private let radius: CGFloat
+    /// Whether the pointer is over the button.
+    package private(set) var isHovered = false {
+        didSet {
+            if isHovered != oldValue {
+                applyFill()
+            }
+        }
+    }
+    /// Whether the mouse is down on the button.
+    package private(set) var isPressed = false {
+        didSet {
+            if isPressed != oldValue {
+                applyFill()
+            }
+        }
+    }
+
+    /// A button whose plate has corners of `radius`.
+    init(radius: CGFloat) {
+        self.radius = radius
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = radius
+        layer?.cornerCurve = .continuous
+        pointerHover.install(on: self)
+    }
+
+    /// Built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The state the button draws: pressed over hovered over rest; a disabled button stays at rest.
+    package var lookState: ContentButtonState {
+        guard isEnabled else {
+            return .rest
+        }
+        return isPressed ? .pressed : isHovered ? .hovered : .rest
+    }
+
+    /// Shows or drops the hover look as the pointer hover changed.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        isHovered = hovered
+    }
+
+    /// The cell's tracking highlights or unhighlights the button: the pressed look follows.
+    override package func highlight(_ flag: Bool) {
+        super.highlight(flag)
+        isPressed = flag
+    }
+
+    /// The fill follows the appearance.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyFill()
+    }
+
+    /// The focus ring follows the plate.
+    override package func drawFocusRingMask() {
+        NSBezierPath(roundedRect: bounds, xRadius: radius, yRadius: radius).fill()
+    }
+
+    /// The ring's bounds.
+    override package var focusRingMaskBounds: NSRect {
+        bounds
+    }
+
+    /// Sets the layer's fill for the state.
+    private func applyFill() {
+        HoverWork.lookChanges += 1
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer?.backgroundColor = ContentButtonLook.fill(of: .plain, in: lookState, appearance: DesignAppearance(effectiveAppearance))?.cgColor
+        CATransaction.commit()
     }
 }

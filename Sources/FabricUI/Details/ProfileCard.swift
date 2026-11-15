@@ -153,8 +153,10 @@ package final class ProfileCardController: NSViewController {
 }
 
 /// An outlined button of the profile card: 28 pt tall, radius 4, a 1 pt `controlEdge` on `cardBackground`, an optional
-/// drawn glyph and the title in 13 pt Bold, centred, the title's ink 5 pt after the glyph's.
-package final class ProfileCardButton: NSButton {
+/// drawn glyph and the title in 13 pt Bold, centred, the title's ink 5 pt after the glyph's; `rowHover` while the pointer
+/// is over it where a click reaches it and a step darker while pressed (C67's outlined look), the pointing hand there, and
+/// the focus ring on its rounded rect.
+package final class ProfileCardButton: NSButton, PointerHoverable {
     /// The button's height.
     static let height: CGFloat = 28
     /// What it asks.
@@ -165,6 +167,26 @@ package final class ProfileCardButton: NSButton {
     private let words: NSTextField
     /// The outline.
     private let edge = InsideEdgeLayer()
+    /// The hover: only where the pointer is over the button and a click there would reach it.
+    private let pointerHover = PointerHover(activity: .activeInActiveApp)
+    /// The pointing hand where a click on the button acts.
+    package let pointerHand = PointerHand()
+    /// Whether the pointer is over the button.
+    package private(set) var isHovered = false {
+        didSet {
+            if isHovered != oldValue {
+                applyFill()
+            }
+        }
+    }
+    /// Whether the mouse is down on the button.
+    package private(set) var isPressed = false {
+        didSet {
+            if isPressed != oldValue {
+                applyFill()
+            }
+        }
+    }
 
     /// A button reading `title` after `glyph`.
     init(title: String, glyph image: NSImage?, command: ProfileCardCommand) {
@@ -182,6 +204,48 @@ package final class ProfileCardButton: NSButton {
         addSubview(glyph)
         addSubview(words)
         setVoiceOverLabel(title)
+        pointerHover.install(on: self)
+        pointerHand.install(on: self)
+    }
+
+    /// The state the button draws: pressed over hovered over rest.
+    package var lookState: ContentButtonState {
+        isPressed ? .pressed : isHovered ? .hovered : .rest
+    }
+
+    /// Shows or drops the hover look as the pointer hover changed.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        isHovered = hovered
+    }
+
+    /// The cell's tracking highlights or unhighlights the button: the pressed look follows.
+    override package func highlight(_ flag: Bool) {
+        super.highlight(flag)
+        isPressed = flag
+    }
+
+    /// The focus ring follows the rounded rect: the words and glyph are subviews, so AppKit has no shape of its own for it.
+    override package func drawFocusRingMask() {
+        NSBezierPath(roundedRect: bounds, xRadius: 4, yRadius: 4).fill()
+    }
+
+    /// The ring's bounds.
+    override package var focusRingMaskBounds: NSRect {
+        bounds
+    }
+
+    /// The pressed look came or went: only the layer's fill changes.
+    private func applyFill() {
+        HoverWork.lookChanges += 1
+        fillLayer()
+    }
+
+    /// Sets the layer's fill for the state.
+    private func fillLayer() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        layer?.backgroundColor = ContentButtonLook.fill(of: .outlined, in: lookState, appearance: DesignAppearance(effectiveAppearance))?.cgColor
+        CATransaction.commit()
     }
 
     /// Buttons are built in code only.
@@ -206,9 +270,9 @@ package final class ProfileCardButton: NSButton {
         glyph.contentTintColor = FabricColor.resolved(.bodyText, in: appearance).color
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        layer?.backgroundColor = FabricColor.resolved(.cardBackground, in: appearance).color.cgColor
         edge.place(in: bounds, radius: 4, width: 1, colour: FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
         CATransaction.commit()
+        fillLayer()
     }
 
     /// Colours follow the appearance.
@@ -289,6 +353,8 @@ final class ProfileCardView: NSView {
         statusEmoji.font = FabricFont.emoji(size: 17)
         statusEmoji.isHidden = status == nil
         statusEmoji.hideFromVoiceOver()
+        // The seal is a picture inside the name: its tooltip says who is verified (3.14.5), as the profile pane's does.
+        name.toolTip = content.isVerified ? L10n.trustPersonVerified(name: UserText(content.name)) : nil
         for view in [photo, name, userID, statusEmoji, status, localTime, clock] as [NSView?] {
             if let view {
                 addSubview(view)

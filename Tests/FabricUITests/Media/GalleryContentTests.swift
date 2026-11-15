@@ -62,9 +62,10 @@ struct GalleryContentTests {
         await store.release()
     }
 
-    /// A file's thumbnail is the sender's when the message carries one; an image without one is drawn from its
-    /// original only under the automatic limit's rules, and audio, files and videos without a thumbnail show their
-    /// kind's symbol, so no cell downloads an original behind the user's back.
+    /// A file's thumbnail is the sender's when the message carries one, an image's and a document's alike (a document
+    /// row draws it); an image without one is drawn from its original only under the automatic limit's rules, and
+    /// audio, files and videos without a thumbnail show their kind's symbol, so no cell downloads an original behind the
+    /// user's back.
     @Test func thumbnailsUseTheSendersThumbnailOrTheSymbolNeverALargeOriginal() async throws {
         // Arrange
         let store = try await GalleryStore.make()
@@ -73,7 +74,7 @@ struct GalleryContentTests {
         let frames = GalleryFrames()
         let gallery = makeGallery(store, frames: frames)
         let model = gallery.model
-        await gallery.run("the five files are listed") { model.content.entries.count == 5 }
+        await gallery.run("the six files are listed") { model.content.entries.count == 6 }
         let pixels = try TargetPixels(200)
 
         // Act
@@ -96,6 +97,13 @@ struct GalleryContentTests {
         #expect(plans["$clip"] == .symbolOnly)
         #expect(plans["$song"] == .symbolOnly)
         #expect(plans["$paper"] == .symbolOnly)
+        guard case .request(let leaflet)? = plans["$leaflet"] else {
+            Issue.record("expected the document's own thumbnail, got \(String(describing: plans["$leaflet"]))")
+            return
+        }
+        #expect(leaflet.key.variant == .senderThumbnail)
+        #expect(leaflet.key.uri == GalleryHistory.uri(of: "leaflet-small"))
+        #expect(leaflet.demand == .automatic)
         await store.release()
     }
 
@@ -109,7 +117,7 @@ struct GalleryContentTests {
         let frames = GalleryFrames()
         let gallery = makeGallery(store, frames: frames)
         let model = gallery.model
-        await gallery.run("the five files are listed") { model.content.entries.count == 5 }
+        await gallery.run("the six files are listed") { model.content.entries.count == 6 }
         let plain = try #require(model.content.entries.first { $0.id.rawValue == "$plain" })
 
         // Act
@@ -180,49 +188,6 @@ struct GalleryContentTests {
         await store.release()
     }
 
-    /// When the server cannot provide older history the gallery view says so next to the files it has and offers
-    /// to continue; a gallery that reached the start of history with no file says the room has none.
-    @Test func galleryViewSaysWhenHistoryIsUnavailableAndWhenThereIsNothing() async throws {
-        // Arrange
-        let gappy = try await GalleryStore.make()
-        try await gappy.join(Self.room)
-        try await gappy.syncLimited([.file("recent", at: 1_700_000_101_000)], in: Self.room, prevBatch: "t0")
-        let frames = GalleryFrames()
-        let gappyGallery = makeGallery(gappy, frames: frames, pagination: UnavailablePagination())
-        let gappyModel = gappyGallery.model
-        await gappyGallery.run("the recent file is listed") { gappyModel.content.entries.count == 1 }
-        await gappyGallery.run("the history is reported unavailable") { gappyModel.backward.isUnavailable }
-        let empty = try await GalleryStore.make()
-        try await empty.join(Self.room)
-        try await empty.sync([.text("chatter", at: 1_700_000_101_000)], in: Self.room)
-        let emptyGallery = makeGallery(empty, frames: frames)
-        let emptyModel = emptyGallery.model
-        await emptyGallery.run("the empty gallery is loaded") { if case .loaded = emptyModel.content { true } else { false } }
-
-        // Act
-        let texts = try await GalleryMediaHarness.with { media in
-            let first = GalleryViewController(
-                model: gappyModel, files: media.repository, viewing: MediaViewing(opener: MediaOpener(files: media.repository), presentation: .offscreen(SurfaceRecorder())),
-                onOpenFailure: { _ in })
-            let second = GalleryViewController(
-                model: emptyModel, files: media.repository, viewing: MediaViewing(opener: MediaOpener(files: media.repository), presentation: .offscreen(SurfaceRecorder())),
-                onOpenFailure: { _ in })
-            first.loadViewIfNeeded()
-            second.loadViewIfNeeded()
-            return GalleryTexts(
-                unavailable: first.statusText, unavailableOffersOlder: first.offersOlder, empty: second.statusText,
-                emptyOffersOlder: second.offersOlder)
-        }
-
-        // Assert
-        #expect(texts.unavailable == "Older history is not available here")
-        #expect(texts.unavailableOffersOlder)
-        #expect(texts.empty == "No media or files in this room")
-        #expect(!texts.emptyOffersOlder)
-        await gappy.release()
-        await empty.release()
-    }
-
     /// A file message that names no source cannot be opened, and one whose attachment uses an algorithm Fabric
     /// does not support fails as undecryptable, both before any request is made.
     @Test func entriesWithoutAUsableSourceFailToOpenBeforeAnyRequest() async throws {
@@ -256,35 +221,6 @@ struct GalleryContentTests {
         #expect(outcomes.requests.isEmpty)
         await store.release()
     }
-
-    /// The gallery view lists the entries the model holds, in order, and each entry speaks its kind, name,
-    /// sender and time to a screen reader.
-    @Test func galleryViewListsTheModelsEntriesAndSpeaksEachOne() async throws {
-        // Arrange
-        let store = try await GalleryStore.make()
-        try await store.join(Self.room)
-        try await store.sync(
-            [.file("first", kind: "m.image", at: 1_700_000_101_000), .file("second", kind: "m.audio", at: 1_700_000_102_000)], in: Self.room)
-        let frames = GalleryFrames()
-        let gallery = makeGallery(store, frames: frames)
-        let model = gallery.model
-
-        // Act
-        let shown = try await GalleryMediaHarness.with { media in
-            let controller = GalleryViewController(
-                model: model, files: media.repository, viewing: MediaViewing(opener: MediaOpener(files: media.repository), presentation: .offscreen(SurfaceRecorder())),
-                onOpenFailure: { _ in })
-            controller.loadViewIfNeeded()
-            await gallery.run("both files are listed") { model.content.entries.count == 2 }
-            return controller.shownEntries
-        }
-
-        // Assert
-        #expect(shown.map(\.id.rawValue) == ["$second", "$first"])
-        #expect(shown[0].spokenDescription.hasPrefix("Audio, second.bin, @alice:example.org, "))
-        #expect(shown[1].spokenDescription.hasPrefix("Image, first.bin, @alice:example.org, "))
-        await store.release()
-    }
 }
 
 /// What opening entries produced: the failures by event and the downloads the repository was asked for.
@@ -301,16 +237,4 @@ extension PaginationActivity {
     var isUnavailable: Bool {
         if case .unavailable = self { true } else { false }
     }
-}
-
-/// What two gallery views say.
-struct GalleryTexts: Sendable {
-    /// The status line of the gallery whose server cannot fill its gap.
-    let unavailable: String
-    /// Whether that gallery offers to continue.
-    let unavailableOffersOlder: Bool
-    /// The status line of the gallery that reached the start of history with no file.
-    let empty: String
-    /// Whether that gallery offers to continue.
-    let emptyOffersOlder: Bool
 }

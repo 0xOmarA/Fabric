@@ -592,8 +592,8 @@ def send_and_react(ctx: "Context") -> None:
         ctx.flow.append(f"FAILED: react through Accessibility: {failure}")
         return
     record(ctx, "reaction picker", findings_in(audit(ctx)))
-    # The emoji are not named elements (see the picker's findings), so the picker's search field is what is left:
-    # VoiceOver types a name and confirms, as Return does.
+    # VoiceOver types a name in the picker's search and confirms, as Return does: the first emoji found is chosen. (Each
+    # emoji is also a named button a press chooses; row D8 takes that way.)
     drive(ctx, "set", "role=AXTextField;label=Search all emoji", "thumbs")
     confirmed = answer(drive(ctx, "action", "role=AXTextField;label=Search all emoji", "AXConfirm"))
 

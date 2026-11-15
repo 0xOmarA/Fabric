@@ -253,12 +253,26 @@ final class RecordingMenus: MenuPresenting {
         (arrivals, sink) = AsyncStream.makeStream(of: [MenuEntry].self)
     }
 
-    /// Records the menu.
-    func show(_ menu: NSMenu, below anchor: NSView) {
+    /// What each menu shown asks to hear when it closes, in order; a menu stays open until `close()`.
+    private var closers: [@MainActor () -> Void] = []
+
+    /// Records the menu, which stays open until `close()`.
+    func show(_ menu: NSMenu, below anchor: NSView, closed: @escaping @MainActor () -> Void) {
         let entries = menu.items.map { MenuEntry(title: $0.title, isChecked: $0.state == .on, isEnabled: $0.isEnabled) }
         shown.append(entries)
         menus.append(menu)
+        closers.append(closed)
         sink.yield(entries)
+    }
+
+    /// Closes the last menu shown that is still open, as picking an item or dismissing it does; false when none is.
+    @discardableResult
+    func close() -> Bool {
+        guard let closed = closers.popLast() else {
+            return false
+        }
+        closed()
+        return true
     }
 
     /// The next menu shown, waiting for it (the more control asks the call's media before it opens its menu).

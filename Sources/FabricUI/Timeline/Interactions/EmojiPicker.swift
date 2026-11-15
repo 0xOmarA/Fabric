@@ -155,10 +155,12 @@ package final class EmojiPickerView: NSView, NSTextFieldDelegate {
             string: L10n.reactionPickerSearch(),
             attributes: [.font: FabricFont.font(size: 15, weight: .regular, design: .standard), .foregroundColor: FabricColor.color(.metaText)])
         searchField.delegate = self
-        // An Accessibility confirm (VoiceOver, Voice Control, any client by process id) sends the field's action, which
-        // chooses as Return does, from the words the field holds however they got there.
+        // An Accessibility confirm (VoiceOver, Voice Control, any client by process id) chooses as Return does, from the
+        // words the field holds however they got there. AppKit's own confirm of a field being edited sent no action and
+        // answered no (row K6: "thumbs" and Confirm reacted with nothing), so the field answers it itself.
         searchField.target = self
         searchField.action = #selector(searchConfirmed(_:))
+        searchField.onConfirm = { [weak self] in self?.chooseFirstFound() }
         searchField.setVoiceOverLabel(L10n.reactionPickerSearch())
         addSubview(searchField)
         scroll.drawsBackground = false
@@ -628,8 +630,39 @@ package nonisolated final class EmojiCellElement: NSAccessibilityElement {
 /// (`AccessibleTextField`), and that takes the first click from another app, so a person arriving from another app types
 /// at once (owner, 2026-11-13).
 package final class FirstClickTextField: AccessibleTextField {
+    /// What an Accessibility confirm does, when the field's owner gives it something to do.
+    var onConfirm: (@MainActor () -> Void)?
+
     /// The first click from another app reaches the field.
     package override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
         true
+    }
+
+    /// An Accessibility confirm (VoiceOver, Voice Control, any client's AXConfirm) does what Return does, once the
+    /// request has been answered (`TimelineMessageElement.afterAnswering`): choosing closes the picker, and a request
+    /// whose element went away while it waited is reported as failed although it acted.
+    package override func accessibilityPerformConfirm() -> Bool {
+        guard let onConfirm else {
+            return super.accessibilityPerformConfirm()
+        }
+        TimelineMessageElement.afterAnswering(onConfirm)
+        return true
+    }
+
+    /// A request from an assistive application out of process, as AppKit hands it over: Confirm does what Return does
+    /// (`accessibilityPerformConfirm`); every other request goes on as AppKit's. AppKit sends a client's AXConfirm here,
+    /// and for a text field being edited it neither sent the field's action nor called `accessibilityPerformConfirm`, so
+    /// "thumbs" and Confirm chose nothing (row K6). Deprecated with AppKit's method, which it overrides.
+    @available(macOS, deprecated: 10.10, message: "AppKit's entry point for a client's request; overridden, never called")
+    nonisolated package override func accessibilityPerformAction(_ action: NSAccessibility.Action) {
+        let confirmed = action == .confirm && MainActor.assumeIsolated { onConfirm != nil && accessibilityPerformConfirm() }
+        if !confirmed {
+            super.accessibilityPerformAction(action)
+        }
+    }
+
+    /// Confirm is offered while the field has something to do on it.
+    package override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+        selector == #selector(accessibilityPerformConfirm) ? onConfirm != nil || super.isAccessibilitySelectorAllowed(selector) : super.isAccessibilitySelectorAllowed(selector)
     }
 }

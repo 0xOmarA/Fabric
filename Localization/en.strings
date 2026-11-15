@@ -807,27 +807,6 @@
 /* @args person:user */
 "inCallLabel" = "Call with %1$@";
 
-/* The title of a room's media gallery window. */
-"galleryTitle" = "Media and files";
-
-/* The gallery filter that shows every kind. */
-"galleryFilterAll" = "All";
-
-/* The gallery filter for images. */
-"galleryFilterImages" = "Images";
-
-/* The gallery filter for videos. */
-"galleryFilterVideos" = "Videos";
-
-/* The gallery filter for audio. */
-"galleryFilterAudio" = "Audio";
-
-/* The gallery filter for other files. */
-"galleryFilterFiles" = "Files";
-
-/* The text of a gallery with no entries and nothing more to load. */
-"galleryEmpty" = "No media or files in this room";
-
 /* The text while the gallery asks the server for older messages. */
 "galleryLoadingHistory" = "Looking through older messages";
 
@@ -1777,6 +1756,18 @@
 
 /* Button of the Files tab's failed state that reads the files again. */
 "filesTabTryAgain" = "Try Again";
+
+/* The Files tab's hover bar and media menu: save the original where the person chooses. */
+"filesTabSave" = "Save…";
+
+/* The Files tab's hover bar: show the message the file came from in the conversation. */
+"filesTabShowInConversation" = "Show in Conversation";
+
+/* The Files tab's media menu: put the picture on the pasteboard. */
+"filesTabCopyImage" = "Copy Image";
+
+/* The Files tab's media menu: open the item in Quick Look over the tab's items. */
+"filesTabOpenInQuickLook" = "Open in Quick Look";
 
 /* The second line of a document row in the Files tab: who shared it and the day. */
 /* @args sender:text, day:text */
@@ -3141,6 +3132,9 @@
 
 /* Part of a message's VoiceOver label when the message was edited. */
 "a11yEdited" = "edited";
+
+/* The end of a picture message's VoiceOver label while its picture has not arrived and the row shows the placeholder: "bob, 4:34 PM, Photo, loading". */
+"a11yPictureLoading" = "loading";
 
 /* A reaction pill's VoiceOver label: the reaction's name and how many reacted with it (DESIGN.md C49, "Party Popper, 3"). */
 /* @args reaction:text, count:int */
@@ -4708,6 +4702,32 @@
 
 /* Said when Location was chosen and the message could not be saved to be sent. */
 "locationNotRecorded" = "Fabric couldn't save your location's message. Try again.";
+
+/* The letter after a received location's degrees of latitude north of the equator, in its card and its VoiceOver label ("51.5008° N"). */
+"locationLatitudeNorth" = "N";
+
+/* The letter after a received location's degrees of latitude south of the equator, in its card and its VoiceOver label ("51.5008° S"). */
+"locationLatitudeSouth" = "S";
+
+/* The letter after a received location's degrees of longitude east of Greenwich, in its card and its VoiceOver label ("51.5008° E"). */
+"locationLongitudeEast" = "E";
+
+/* The letter after a received location's degrees of longitude west of Greenwich, in its card and its VoiceOver label ("51.5008° W"). */
+"locationLongitudeWest" = "W";
+
+/* How far off a received location may be, after its coordinates in its card and its VoiceOver label. */
+/* @args metres:int */
+"locationAccuracy" = "within %1$d m";
+
+/* A received location's VoiceOver label after the sender and time; the argument is the sender's description of the place. */
+/* @args place:user */
+"a11yLocation" = "Location: %1$@";
+
+/* The button on a received location's card, its message menu item and its VoiceOver action: shows the place in the Maps app. */
+"actionOpenInMaps" = "Open in Maps";
+
+/* Tooltip and VoiceOver help of a location card's Open in Maps button. */
+"timelineOpenInMapsHelp" = "Shows this place in the Maps app. Nothing is looked up until you choose this.";
 
 /* The message menu's item on a picture, video, audio or file message: saves its original to a place the user chooses. */
 "actionSaveToFile" = "Save to File…";

@@ -309,6 +309,34 @@ class AnswerDateTests(unittest.TestCase):
         # Assert
         self.assertEqual(headers, {"Content-Type": "application/json", "Date": "Thu, 01 Jan 2026 00:00:20 GMT"})
 
+    def test_repeated_date_sends_the_listener_clock_date_before_the_served_one(self):
+        # Arrange
+        clock = VirtualClock(wall=FixedWall(1_767_225_600_000))
+        clock.advance(20)
+        headers = {"Content-Type": "application/json", "date": self.SERVED}
+
+        # Act
+        profiles.rewrite_answer_date(headers, [{"name": "repeated-date"}], "server", clock)
+
+        # Assert
+        self.assertEqual(
+            headers, {"Content-Type": "application/json", "Date": f"Thu, 01 Jan 2026 00:00:20 GMT, {self.SERVED}"})
+
+
+    def test_no_date_removes_the_served_date_and_adds_none(self):
+        # Arrange
+        clock = VirtualClock(wall=FixedWall(1_767_225_600_000))
+        served = {"Content-Type": "application/json", "date": self.SERVED}
+        virtual = {"Content-Type": "application/json", "Date": self.SERVED}
+
+        # Act
+        profiles.rewrite_answer_date(served, [{"name": "no-date"}], "server", clock)
+        profiles.rewrite_answer_date(virtual, [{"name": "no-date"}], "virtual_clock", clock)
+
+        # Assert
+        self.assertEqual(served, {"Content-Type": "application/json"})
+        self.assertEqual(virtual, {"Content-Type": "application/json"})
+
 
 class RuleRemovalTests(unittest.TestCase):
     def test_rule_set_holds_a_used_up_rule_until_it_is_removed(self):

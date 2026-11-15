@@ -316,6 +316,33 @@ struct ComposerSurfaceBehaviourTests {
         #expect(guest.host.requests == ["needsFullAccount", "needsFullAccount"])
     }
 
+    /// The + carries the Add menu as its own menu, filled as AppKit opens it, so a right click and the acceptance
+    /// driver's in-app backend (which reads a menu a control carries, never one an action pops up) find the same items
+    /// as the click: Location among them once the host sends locations, and choosing it asks the host for one position.
+    @Test func plusCarriesTheAddMenuWithLocation() throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let surface = ComposerSurfaceTests.surface(fixture)
+        let bare = ComposerSurfaceTests.surface(ComposerControllerFixture())
+        var asked = 0
+        surface.shareLocation = { _ in asked += 1 }
+
+        // Act
+        let menu = try #require(surface.plusButton.menu)
+        menu.delegate?.menuNeedsUpdate?(menu)
+        let titles = menu.items.map(\.title)
+        menu.performActionForItem(at: 2)
+        menu.delegate?.menuNeedsUpdate?(menu)
+        let bareMenu = try #require(bare.plusButton.menu)
+        bareMenu.delegate?.menuNeedsUpdate?(bareMenu)
+
+        // Assert
+        #expect(titles == [L10n.composerAddPhotos(), L10n.composerAddFiles(), L10n.composerAddLocation()])
+        #expect(menu.items.map(\.title) == titles)
+        #expect(asked == 1)
+        #expect(bareMenu.items.map(\.title) == [L10n.composerAddPhotos(), L10n.composerAddFiles()])
+    }
+
     /// Photos… and Files… run their panel as a sheet on a window, never as a panel of its own, which AppKit would
     /// centre on the main display: on the window the surface is in while the host has given the composer none, and on
     /// the composer's window once it has. The surface's window is found among the app's windows.

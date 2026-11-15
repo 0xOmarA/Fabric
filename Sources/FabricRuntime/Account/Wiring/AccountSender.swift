@@ -1,6 +1,5 @@
 package import FabricAPI
-package import FabricAccount
-internal import FabricCore
+package import FabricCore
 package import FabricE2EE
 
 /// The sender every component of one account uses: the process's coordinator, with each response's `Date` header

@@ -738,27 +738,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Accessibility label of the in-call item and the call capsule's avatar.
     case inCallLabel
 
-    /// The title of a room's media gallery window.
-    case galleryTitle
-
-    /// The gallery filter that shows every kind.
-    case galleryFilterAll
-
-    /// The gallery filter for images.
-    case galleryFilterImages
-
-    /// The gallery filter for videos.
-    case galleryFilterVideos
-
-    /// The gallery filter for audio.
-    case galleryFilterAudio
-
-    /// The gallery filter for other files.
-    case galleryFilterFiles
-
-    /// The text of a gallery with no entries and nothing more to load.
-    case galleryEmpty
-
     /// The text while the gallery asks the server for older messages.
     case galleryLoadingHistory
 
@@ -1688,6 +1667,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Button of the Files tab's failed state that reads the files again.
     case filesTabTryAgain
+
+    /// The Files tab's hover bar and media menu: save the original where the person chooses.
+    case filesTabSave
+
+    /// The Files tab's hover bar: show the message the file came from in the conversation.
+    case filesTabShowInConversation
+
+    /// The Files tab's media menu: put the picture on the pasteboard.
+    case filesTabCopyImage
+
+    /// The Files tab's media menu: open the item in Quick Look over the tab's items.
+    case filesTabOpenInQuickLook
 
     /// The second line of a document row in the Files tab: who shared it and the day.
     case filesTabDocumentLine
@@ -2912,6 +2903,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Part of a message's VoiceOver label when the message was edited.
     case a11yEdited
+
+    /// The end of a picture message's VoiceOver label while its picture has not arrived and the row shows the placeholder: "bob, 4:34 PM, Photo, loading".
+    case a11yPictureLoading
 
     /// A reaction pill's VoiceOver label: the reaction's name and how many reacted with it (DESIGN.md C49, "Party Popper, 3").
     case a11yReaction
@@ -4365,6 +4359,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Said when Location was chosen and the message could not be saved to be sent.
     case locationNotRecorded
 
+    /// The letter after a received location's degrees of latitude north of the equator, in its card and its VoiceOver label ("51.5008° N").
+    case locationLatitudeNorth
+
+    /// The letter after a received location's degrees of latitude south of the equator, in its card and its VoiceOver label ("51.5008° S").
+    case locationLatitudeSouth
+
+    /// The letter after a received location's degrees of longitude east of Greenwich, in its card and its VoiceOver label ("51.5008° E").
+    case locationLongitudeEast
+
+    /// The letter after a received location's degrees of longitude west of Greenwich, in its card and its VoiceOver label ("51.5008° W").
+    case locationLongitudeWest
+
+    /// How far off a received location may be, after its coordinates in its card and its VoiceOver label.
+    case locationAccuracy
+
+    /// A received location's VoiceOver label after the sender and time; the argument is the sender's description of the place.
+    case a11yLocation
+
+    /// The button on a received location's card, its message menu item and its VoiceOver action: shows the place in the Maps app.
+    case actionOpenInMaps
+
+    /// Tooltip and VoiceOver help of a location card's Open in Maps button.
+    case timelineOpenInMapsHelp
+
     /// The message menu's item on a picture, video, audio or file message: saves its original to a place the user chooses.
     case actionSaveToFile
 
@@ -5465,34 +5483,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Call with "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-            ])
-        case .galleryTitle:
-            L10nTemplate(segments: [
-                .literal("Media and files"),
-            ])
-        case .galleryFilterAll:
-            L10nTemplate(segments: [
-                .literal("All"),
-            ])
-        case .galleryFilterImages:
-            L10nTemplate(segments: [
-                .literal("Images"),
-            ])
-        case .galleryFilterVideos:
-            L10nTemplate(segments: [
-                .literal("Videos"),
-            ])
-        case .galleryFilterAudio:
-            L10nTemplate(segments: [
-                .literal("Audio"),
-            ])
-        case .galleryFilterFiles:
-            L10nTemplate(segments: [
-                .literal("Files"),
-            ])
-        case .galleryEmpty:
-            L10nTemplate(segments: [
-                .literal("No media or files in this room"),
             ])
         case .galleryLoadingHistory:
             L10nTemplate(segments: [
@@ -6767,6 +6757,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .filesTabTryAgain:
             L10nTemplate(segments: [
                 .literal("Try Again"),
+            ])
+        case .filesTabSave:
+            L10nTemplate(segments: [
+                .literal("Save…"),
+            ])
+        case .filesTabShowInConversation:
+            L10nTemplate(segments: [
+                .literal("Show in Conversation"),
+            ])
+        case .filesTabCopyImage:
+            L10nTemplate(segments: [
+                .literal("Copy Image"),
+            ])
+        case .filesTabOpenInQuickLook:
+            L10nTemplate(segments: [
+                .literal("Open in Quick Look"),
             ])
         case .filesTabDocumentLine:
             L10nTemplate(segments: [
@@ -8607,6 +8613,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .a11yEdited:
             L10nTemplate(segments: [
                 .literal("edited"),
+            ])
+        case .a11yPictureLoading:
+            L10nTemplate(segments: [
+                .literal("loading"),
             ])
         case .a11yReaction:
             L10nTemplate(segments: [
@@ -10735,6 +10745,41 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .locationNotRecorded:
             L10nTemplate(segments: [
                 .literal("Fabric couldn't save your location's message. Try again."),
+            ])
+        case .locationLatitudeNorth:
+            L10nTemplate(segments: [
+                .literal("N"),
+            ])
+        case .locationLatitudeSouth:
+            L10nTemplate(segments: [
+                .literal("S"),
+            ])
+        case .locationLongitudeEast:
+            L10nTemplate(segments: [
+                .literal("E"),
+            ])
+        case .locationLongitudeWest:
+            L10nTemplate(segments: [
+                .literal("W"),
+            ])
+        case .locationAccuracy:
+            L10nTemplate(segments: [
+                .literal("within "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" m"),
+            ])
+        case .a11yLocation:
+            L10nTemplate(segments: [
+                .literal("Location: "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .actionOpenInMaps:
+            L10nTemplate(segments: [
+                .literal("Open in Maps"),
+            ])
+        case .timelineOpenInMapsHelp:
+            L10nTemplate(segments: [
+                .literal("Shows this place in the Maps app. Nothing is looked up until you choose this."),
             ])
         case .actionSaveToFile:
             L10nTemplate(segments: [
@@ -13186,62 +13231,6 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func inCallLabel(person: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.inCallLabel, arguments: [.user(person)])
-    }
-
-    /// The title of a room's media gallery window.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func galleryTitle(resolver: L10nResolver = .main) -> String {
-        resolver.render(.galleryTitle, arguments: [])
-    }
-
-    /// The gallery filter that shows every kind.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func galleryFilterAll(resolver: L10nResolver = .main) -> String {
-        resolver.render(.galleryFilterAll, arguments: [])
-    }
-
-    /// The gallery filter for images.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func galleryFilterImages(resolver: L10nResolver = .main) -> String {
-        resolver.render(.galleryFilterImages, arguments: [])
-    }
-
-    /// The gallery filter for videos.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func galleryFilterVideos(resolver: L10nResolver = .main) -> String {
-        resolver.render(.galleryFilterVideos, arguments: [])
-    }
-
-    /// The gallery filter for audio.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func galleryFilterAudio(resolver: L10nResolver = .main) -> String {
-        resolver.render(.galleryFilterAudio, arguments: [])
-    }
-
-    /// The gallery filter for other files.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func galleryFilterFiles(resolver: L10nResolver = .main) -> String {
-        resolver.render(.galleryFilterFiles, arguments: [])
-    }
-
-    /// The text of a gallery with no entries and nothing more to load.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func galleryEmpty(resolver: L10nResolver = .main) -> String {
-        resolver.render(.galleryEmpty, arguments: [])
     }
 
     /// The text while the gallery asks the server for older messages.
@@ -15743,6 +15732,38 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func filesTabTryAgain(resolver: L10nResolver = .main) -> String {
         resolver.render(.filesTabTryAgain, arguments: [])
+    }
+
+    /// The Files tab's hover bar and media menu: save the original where the person chooses.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabSave(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabSave, arguments: [])
+    }
+
+    /// The Files tab's hover bar: show the message the file came from in the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabShowInConversation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabShowInConversation, arguments: [])
+    }
+
+    /// The Files tab's media menu: put the picture on the pasteboard.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabCopyImage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabCopyImage, arguments: [])
+    }
+
+    /// The Files tab's media menu: open the item in Quick Look over the tab's items.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabOpenInQuickLook(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabOpenInQuickLook, arguments: [])
     }
 
     /// The second line of a document row in the Files tab: who shared it and the day.
@@ -19171,6 +19192,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func a11yEdited(resolver: L10nResolver = .main) -> String {
         resolver.render(.a11yEdited, arguments: [])
+    }
+
+    /// The end of a picture message's VoiceOver label while its picture has not arrived and the row shows the placeholder: "bob, 4:34 PM, Photo, loading".
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yPictureLoading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yPictureLoading, arguments: [])
     }
 
     /// A reaction pill's VoiceOver label: the reaction's name and how many reacted with it (DESIGN.md C49, "Party Popper, 3").
@@ -23188,6 +23217,72 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func locationNotRecorded(resolver: L10nResolver = .main) -> String {
         resolver.render(.locationNotRecorded, arguments: [])
+    }
+
+    /// The letter after a received location's degrees of latitude north of the equator, in its card and its VoiceOver label ("51.5008° N").
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationLatitudeNorth(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationLatitudeNorth, arguments: [])
+    }
+
+    /// The letter after a received location's degrees of latitude south of the equator, in its card and its VoiceOver label ("51.5008° S").
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationLatitudeSouth(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationLatitudeSouth, arguments: [])
+    }
+
+    /// The letter after a received location's degrees of longitude east of Greenwich, in its card and its VoiceOver label ("51.5008° E").
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationLongitudeEast(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationLongitudeEast, arguments: [])
+    }
+
+    /// The letter after a received location's degrees of longitude west of Greenwich, in its card and its VoiceOver label ("51.5008° W").
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationLongitudeWest(resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationLongitudeWest, arguments: [])
+    }
+
+    /// How far off a received location may be, after its coordinates in its card and its VoiceOver label.
+    ///
+    /// - Parameters:
+    ///   - metres: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func locationAccuracy(metres: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.locationAccuracy, arguments: [.integer(metres)])
+    }
+
+    /// A received location's VoiceOver label after the sender and time; the argument is the sender's description of the place.
+    ///
+    /// - Parameters:
+    ///   - place: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yLocation(place: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yLocation, arguments: [.user(place)])
+    }
+
+    /// The button on a received location's card, its message menu item and its VoiceOver action: shows the place in the Maps app.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionOpenInMaps(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionOpenInMaps, arguments: [])
+    }
+
+    /// Tooltip and VoiceOver help of a location card's Open in Maps button.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineOpenInMapsHelp(resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineOpenInMapsHelp, arguments: [])
     }
 
     /// The message menu's item on a picture, video, audio or file message: saves its original to a place the user chooses.
