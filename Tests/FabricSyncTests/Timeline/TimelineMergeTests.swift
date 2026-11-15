@@ -75,6 +75,28 @@ struct TimelineMergeTests {
         #expect(result.after.islands.isEmpty)
     }
 
+    /// A first sync that delivers a room from its `m.room.create` on, with a `prev_batch` as tuwunel sends it: main
+    /// starts at the room's start, with no gap before the creation for a reader at the start to fetch an empty page
+    /// through (the page back across the app's take-over answered `loading` at that gap, 2026-11-15).
+    @Test func firstSyncFromTheRoomsCreationStartsAtTheRoomStartDespiteItsPrevBatch() async throws {
+        // Arrange
+        let fixture = try await TimelineFixture.make()
+        let server = try ServerRoom(tag: "creation-sync", head: 4)
+        let first = try server.sync(since: nil, limit: 10, epoch: 1)
+
+        // Act
+        let shape = try await fixture.write { txn throws(StoreFailure) in
+            try TimelineFixture.createRoom(server.room, &txn)
+            _ = try TimelineFixture.applySync(first, &txn)
+            return try ShapeReader.read(server.room, tag: server.tag, txn).shape
+        }
+
+        // Assert
+        #expect(first.edges.prevBatch != nil)
+        #expect(shape.main == [.boundary(.roomStart)] + (0...3).map(ShapeItem.event))
+        #expect(shape.islands.isEmpty)
+    }
+
     /// C21 unit variant: a proxy rewrites `limited: true` to `false` on a sync that skipped 30 events (limit 10,
     /// 10 events delivered); the batch proves nothing, a `suspectedSkip` gap is recorded after the old live end,
     /// and two `to`-bounded pages recover exactly the 30 skipped events, closing the gap.

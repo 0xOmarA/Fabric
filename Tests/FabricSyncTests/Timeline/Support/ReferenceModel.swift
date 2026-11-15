@@ -82,6 +82,9 @@ struct ReferenceModel {
                 let updated = gap
                 mutateItems(of: mainTag) { $0[countBefore] = .gap(updated) }
             } else if case .boundary = splicedFirst {
+            } else if previousLast == nil, events.first == 0, entries.first?.origin == .unknown {
+                // A first batch that starts with the room's creation has nothing before it, `prev_batch` or not.
+                mutateItems(of: mainTag) { $0.insert(.boundary(.roomStart), at: 0) }
             } else if let prevBatch {
                 recordGap(in: mainTag, after: previousLastIndex, backward: prevBatch, forward: forward, cause: cause)
             } else if previousLast?.gapTag != nil || events.isEmpty {
