@@ -116,12 +116,46 @@ package final class TimelineMessageElement: NSView {
         return true
     }
 
-    /// A press is offered only on a row it opens, so a text message lists no press that does nothing.
-    package override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
-        guard selector == #selector(accessibilityPerformPress) else {
-            return super.isAccessibilitySelectorAllowed(selector)
+    /// A menu while the row has one, so AppKit lists Show Menu among the element's actions: it lists that action only
+    /// for a view whose `menu` is set, and refused it on this one (AXError -25206). The menu returned is an empty
+    /// stand-in, never shown (`menu(for:)`). A set menu is ignored.
+    package override var menu: NSMenu? {
+        get { row?.hasMessageMenu == true ? Self.listsShowMenu : nil }
+        set { _ = newValue }
+    }
+
+    /// The stand-in `menu` answers while the row has a menu.
+    private static let listsShowMenu = NSMenu()
+
+    /// Show Menu from an assistive application (VoiceOver's VO-Shift-M, any client's AXShowMenu): once AppKit has
+    /// answered the request it asks the element for its menu with a right mouse-down of its own making, and would show
+    /// what comes back. The message's menu opens instead, the items a right click shows and the hover bar's More opens,
+    /// ending with who has seen it, as Slack's card under the message's top (`TimelineRowView.showMessageMenu`), which
+    /// the assistive application reads row by row; AppKit is given nothing to show. No click reaches this element
+    /// (`hitTest`), and a right click's menu is the row view's, so only that request asks it.
+    package override func menu(for event: NSEvent) -> NSMenu? {
+        row?.showMessageMenu()
+        return nil
+    }
+
+    /// Show Menu asked through the NSAccessibility method itself (AppKit's own request goes through `menu(for:)`): the
+    /// same card, once the request has been answered (`afterAnswering`).
+    package override func accessibilityPerformShowMenu() -> Bool {
+        guard let row, row.hasMessageMenu else {
+            return false
         }
-        return row?.pressAction != nil
+        Self.afterAnswering { row.showMessageMenu() }
+        return true
+    }
+
+    /// A press is offered only on a row it opens, so a text message lists no press that does nothing; Show Menu only on
+    /// a row with a menu (not a day divider or the conversation's beginning).
+    package override func isAccessibilitySelectorAllowed(_ selector: Selector) -> Bool {
+        switch selector {
+        case #selector(accessibilityPerformPress): row?.pressAction != nil
+        case #selector(accessibilityPerformShowMenu): row?.hasMessageMenu ?? false
+        default: super.isAccessibilitySelectorAllowed(selector)
+        }
     }
 
     /// Whether accessibility focus sits on the row.

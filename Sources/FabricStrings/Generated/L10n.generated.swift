@@ -2898,6 +2898,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Part of a message's VoiceOver label when the message was edited.
     case a11yEdited
 
+    /// The end of a picture message's VoiceOver label while its picture has not arrived and the row shows the placeholder: "bob, 4:34 PM, Photo, loading".
+    case a11yPictureLoading
+
     /// A reaction pill's VoiceOver label: the reaction's name and how many reacted with it (DESIGN.md C49, "Party Popper, 3").
     case a11yReaction
 
@@ -8569,6 +8572,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .a11yEdited:
             L10nTemplate(segments: [
                 .literal("edited"),
+            ])
+        case .a11yPictureLoading:
+            L10nTemplate(segments: [
+                .literal("loading"),
             ])
         case .a11yReaction:
             L10nTemplate(segments: [
@@ -19088,6 +19095,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func a11yEdited(resolver: L10nResolver = .main) -> String {
         resolver.render(.a11yEdited, arguments: [])
+    }
+
+    /// The end of a picture message's VoiceOver label while its picture has not arrived and the row shows the placeholder: "bob, 4:34 PM, Photo, loading".
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yPictureLoading(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yPictureLoading, arguments: [])
     }
 
     /// A reaction pill's VoiceOver label: the reaction's name and how many reacted with it (DESIGN.md C49, "Party Popper, 3").
