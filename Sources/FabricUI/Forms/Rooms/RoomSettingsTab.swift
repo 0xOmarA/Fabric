@@ -28,6 +28,8 @@ package final class SettingsCardView: FormSurfaceView {
     /// The card holding `rows`, sending its controls' actions to `target`, read-only or not.
     package init(rows: [SettingsRow], target: AnyObject?, readOnly: Bool) {
         super.init(fill: .cardBackground, edge: .hairline, radius: DetailsMetrics.cardRadius)
+        // A row's hover tint stays inside the card's rounded corners.
+        layer?.masksToBounds = true
         let stack = FormKit.column([], spacing: 0)
         for (index, row) in rows.enumerated() {
             if index > 0 {
@@ -99,7 +101,7 @@ package final class SettingsCardView: FormSurfaceView {
 
     /// The view of one row.
     private static func view(of row: SettingsRow, target: AnyObject?) -> NSView {
-        let view = NSView()
+        let view = SettingsRowView()
         view.translatesAutoresizingMaskIntoConstraints = false
         let padding = DetailsMetrics.labelRowPadding
         switch row {
@@ -136,6 +138,7 @@ package final class SettingsCardView: FormSurfaceView {
                 let button = LinkButton(title: linkTitle, size: 13, weight: .bold)
                 button.target = target
                 button.action = action
+                button.onLook = { [weak view] state in view?.showLink(state) }
                 view.addSubview(button)
                 NSLayoutConstraint.activate([
                     button.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -inset),
@@ -181,6 +184,7 @@ package final class SettingsCardView: FormSurfaceView {
             let button = LinkButton(title: title, size: 15, weight: .bold, ink: .bodyText)
             button.target = target
             button.action = action
+            button.onLook = { [weak view] state in view?.showLink(state) }
             view.addSubview(button)
             var leading: CGFloat = inset
             if let symbol {
@@ -203,8 +207,48 @@ package final class SettingsCardView: FormSurfaceView {
     }
 }
 
-/// A text link drawn as Slack's "Edit": 13 pt Bold in `link`, no bezel; an action row's words in another ink.
-package final class LinkButton: NSButton {
+/// A row of a Settings tab card: tinted `rowHover` while its link (its "Edit", "Copy" or action words) is hovered where
+/// a click reaches it, and one step more while the link is pressed, as Slack's channel settings rows tint
+/// (`channel-management/021`, `023`).
+final class SettingsRowView: NSView {
+    /// The tint drawn now.
+    private(set) var linkState: ContentButtonState = .rest
+
+    /// Tints the row for its link's `state`.
+    func showLink(_ state: ContentButtonState) {
+        linkState = state
+        wantsLayer = true
+        layer?.backgroundColor = ContentButtonLook.fill(of: .plain, in: state, appearance: DesignAppearance(effectiveAppearance))?.cgColor
+    }
+
+    /// Re-resolves the tint.
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        if linkState != .rest {
+            showLink(linkState)
+        }
+    }
+}
+
+/// A text link drawn as Slack's "Edit": 13 pt Bold in `link`, no bezel; an action row's words in another ink. It shows
+/// the pointing hand where a click reaches it (`PointerHand`) and tells its row its hover (`PointerHover`, only where a
+/// click would reach it) and press, which the row shows as its tint (`onLook`).
+package final class LinkButton: NSButton, PointerHoverable {
+    /// The hover: only where the pointer is over the link and a click there would reach it.
+    private let pointerHover = PointerHover(activity: .activeInActiveApp)
+    /// The pointing hand where a click on the link acts.
+    package let pointerHand = PointerHand()
+    /// Whether the pointer is over the link where a click would reach it.
+    package private(set) var isHovered = false {
+        didSet { if isHovered != oldValue { onLook(lookState) } }
+    }
+    /// Whether the mouse is down on the link.
+    package private(set) var isPressed = false {
+        didSet { if isPressed != oldValue { onLook(lookState) } }
+    }
+    /// Hears each change of the link's state, which its row shows.
+    package var onLook: (ContentButtonState) -> Void = { _ in }
+
     /// A link reading `title`.
     package init(title: String, size: CGFloat = 13, weight: FontWeight = .bold, ink: ColourRole = .link) {
         super.init(frame: .zero)
@@ -216,11 +260,29 @@ package final class LinkButton: NSButton {
         setVoiceOverLabel(title)
         setContentHuggingPriority(.required, for: .horizontal)
         setContentCompressionResistancePriority(.required, for: .horizontal)
+        pointerHover.install(on: self)
+        pointerHand.install(on: self)
     }
 
     /// Links are never decoded from archives.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    /// The state the row shows: pressed over hovered over rest.
+    package var lookState: ContentButtonState {
+        isPressed ? .pressed : isHovered ? .hovered : .rest
+    }
+
+    /// Follows the pointer hover; a disabled link takes none.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        isHovered = hovered && isEnabled
+    }
+
+    /// The cell's tracking highlights or unhighlights the link: the pressed tint follows.
+    override package func highlight(_ flag: Bool) {
+        super.highlight(flag)
+        isPressed = flag
     }
 }
 

@@ -50,7 +50,7 @@ enum OperationStatusGeneric {
         }
         try await GenericWorlds.with(toolCase, owner: owner, test: test, file: file) { kit in
             // Arrange
-            let client = try await kit.client(.readAndSend, era: era)
+            let client = try await kit.client(.readAndSend, era: era, asks: .nothing)
 
             // Act
             let run = try await kit.operationStatusRun(of: toolCase, client: client)

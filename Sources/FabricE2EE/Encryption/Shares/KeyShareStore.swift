@@ -16,7 +16,8 @@ internal import FabricWork
 /// The `CHECK`s of the table tie `batch_id` to the encrypted and sent states (and allow it on the withheld ones,
 /// where it names the notice) and `withheld_code` to the two withheld states; `ShareProgress` makes the same
 /// combinations the only ones Swift can write. Every write marks `outgoing` at the room, because the send's
-/// visible state ("encrypting for 3 devices, retrying") reads these rows.
+/// visible state ("encrypting for 3 devices, retrying") reads these rows. Every insert and update also keeps
+/// `withheld_share` (`WithheldShareRecord`), which outlives these rows at rotation.
 ///
 /// ```swift
 /// let rows = try KeyShareStore.rows(of: session, in: txn)
@@ -37,6 +38,7 @@ package enum KeyShareStore {
             ShareWrite.insert,
             Parameters(session.rawValue, row.user, row.device.rawValue, columns.state, Int64(row.fromIndex), columns.batch, columns.code),
             effect: .changes([.outgoing: [.room(room)]]))
+        try WithheldShareRecord.follow(row, session: session, in: &txn)
     }
 
     /// Replaces the progress and first index of one share of `session`.
@@ -48,6 +50,7 @@ package enum KeyShareStore {
             ShareWrite.update,
             Parameters(session.rawValue, row.user, row.device.rawValue, columns.state, Int64(row.fromIndex), columns.batch, columns.code),
             effect: .changes([.outgoing: [.room(room)]]))
+        try WithheldShareRecord.follow(row, session: session, in: &txn)
     }
 
     /// Removes one share of `session` (a device that never received the key and no longer qualifies).

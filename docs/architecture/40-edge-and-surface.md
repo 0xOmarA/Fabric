@@ -2874,7 +2874,14 @@ rechecked after 6 hours. Each URI is validated alone (`stun`, `stuns`, `turn`,
 stripped from `stun`); invalid URIs are dropped with a `notice` line and the
 call proceeds with the rest, because one invalid URI makes WebRTC reject the
 whole configuration (V8). This is an idempotent read with an in-memory cache,
-not an intent (6.2 F-6).
+not an intent (6.2 F-6). The fetch runs as a task of its own: a ring only
+starts it (the intake and the rings still open at launch), and a call being set
+up waits for it at most `setupPatience` (3 s), then prepares its media with what
+the entry holds (none while it is empty) and the fetch goes on for later calls.
+The app's requests carry the account's token only once it owns the account, so
+at launch, while the agent still yields, the fetch can wait for the hand-over;
+without the bound an answer to a call ringing at launch waited for it until the
+invite ran out.
 
 #### 1.6.5 The media engine protocol
 

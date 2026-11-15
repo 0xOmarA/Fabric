@@ -1,4 +1,5 @@
 // swift-tools-version: 6.2
+import Foundation
 import PackageDescription
 
 /// Settings applied to every target so the conventions of BB 0.2 are compiler-enforced (BB F12).
@@ -157,10 +158,22 @@ func closure(of root: String) -> Set<String> {
     return seen
 }
 
+/// Ends the evaluation with `message` unless `condition` holds: the manifest writes the message and exits with status
+/// 1, and SwiftPM refuses the package showing it. It exits rather than trapping as `precondition` does, because a trap
+/// is a crash the system reports: each refused edit of `ManifestGraphTests` (several per tooling run) left a
+/// `<folder>-manifest` crash report in `~/Library/Logs/DiagnosticReports` (282 on 2026-11-15).
+func require(_ condition: Bool, _ message: String) {
+    guard !condition else {
+        return
+    }
+    FileHandle.standardError.write(Data("error: \(message)\n".utf8))
+    exit(1)
+}
+
 for node in nodes {
     for dep in directDeps(node) {
-        precondition(byName[dep] != nil, "unknown dependency \(node.name) -> \(dep)")
-        precondition(byName[dep]!.level < node.level, "layering violation: \(node.name) -> \(dep)")  // G1
+        require(byName[dep] != nil, "unknown dependency \(node.name) -> \(dep)")
+        require(byName[dep].map { $0.level < node.level } ?? false, "layering violation: \(node.name) -> \(dep)")  // G1
     }
 }
 let agentForbidden: Set<String> = [
@@ -168,16 +181,16 @@ let agentForbidden: Set<String> = [
     "FabricAppRole", "FabricTestHarness", "FabricTestDoubles", "FabricTestScratch", "FabricTestScratchTesting", "FabricTestBeeps",
     "FabricTestTime", "FabricTestStore", "FabricTestServer", "FabricMCPTesting", "FabricHostKit", "FabricAgentAccessFixtures",
 ]
-precondition(
+require(
     closure(of: "FabricAgentRole").isDisjoint(with: agentForbidden),
     "agent role reaches app-only code")  // G3
 let testSupport: Set<String> = [
     "FabricTestHarness", "FabricTestDoubles", "FabricTestScratch", "FabricTestScratchTesting", "FabricTestBeeps", "FabricTestTime",
     "FabricTestStore", "FabricTestServer", "FabricMCPTesting", "FabricHostKit", "FabricAgentAccessFixtures",
 ]
-precondition(closure(of: "Fabric").isDisjoint(with: testSupport), "bundled executable links test support")  // G4
-precondition(
-    byName["Fabric"]!.deps.sorted() == ["FabricAgentRole", "FabricAppRole"],
+require(closure(of: "Fabric").isDisjoint(with: testSupport), "bundled executable links test support")  // G4
+require(
+    byName["Fabric"]?.deps.sorted() == ["FabricAgentRole", "FabricAppRole"],
     "the executable only dispatches roles")  // G8
 
 /// Every debug build of a Sources target writes the target's symbol graph (private symbols and extension blocks
@@ -197,10 +210,27 @@ let symbolGraphSettings: [SwiftSetting] = [
         .when(configuration: .debug))
 ]
 
+/// The identity compiled into FabricCore's `BuildIdentity` (backbone 1.4): the tests channel with the benchmarks
+/// excluded, unless the build's environment names another. Only `scripts/bundle.sh` sets these, for its own
+/// `swift build` commands: `FABRIC_BUILD_CHANNEL` is `release` or `development` for a real bundle of that channel and
+/// `tests` for every suite bundle, and `FABRIC_BUILD_BENCHMARKS` is `included` for the bench suite. The checked-in
+/// source is never rewritten, so a build that is stopped leaves the next one on the tests channel; SwiftPM evaluates
+/// the manifest again whenever the environment changes, so a build without them is compiled as the tests channel
+/// again. Any other value is taken as the tests channel; `bundle.sh` refuses it before it builds.
+let buildIdentityDefines: [SwiftSetting] = {
+    let channel: [SwiftSetting] = switch Context.environment["FABRIC_BUILD_CHANNEL"] {
+    case "release": [.define("FABRIC_CHANNEL_RELEASE")]
+    case "development": [.define("FABRIC_CHANNEL_DEVELOPMENT")]
+    default: []
+    }
+    let benchmarks: [SwiftSetting] = Context.environment["FABRIC_BUILD_BENCHMARKS"] == "included" ? [.define("FABRIC_BENCHMARKS_INCLUDED")] : []
+    return channel + benchmarks
+}()
+
 /// Swift settings of a node: the strict set, the debug build and symbol graph flags, plus main-actor default isolation
 /// and implicit imports where the node asks for them.
 func settings(of node: Node) -> [SwiftSetting] {
-    let common = strict + debugBuildSettings + symbolGraphSettings
+    let common = strict + debugBuildSettings + symbolGraphSettings + (node.name == "FabricCore" ? buildIdentityDefines : [])
     return switch node.kind {
     case .mainActorLibrary:
         common + [.defaultIsolation(MainActor.self)]

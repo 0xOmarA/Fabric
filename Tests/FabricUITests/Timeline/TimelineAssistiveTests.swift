@@ -98,7 +98,11 @@ struct TimelineAssistiveTests {
 
     /// A message lists Show Menu; Show Menu answers, then opens the message's menu as Slack's card with the items the
     /// right click shows, ending with who has seen it, its corner at the message's text on the row's top. The Seen by
-    /// row reads "Seen by" until the store answers, which may come between the test's menu and the card's.
+    /// row reads "Seen by" until the store answers, which may come between the test's menu and the card's. The card
+    /// must open from the element's own answer, on the main queue's next turn: any delayed request AppKit holds for the
+    /// element (its own Show Menu asks for the menu from a run loop timer, which the main queue's work overtook in a
+    /// whole-target run) is cancelled before that turn, so a Show Menu that opens the card only through AppKit's timer
+    /// opens nothing here, every time.
     @Test func showMenuOnAMessageOpensItsMenuWithWhoHasSeenIt() async throws {
         // Arrange
         let scene = try await Self.scene()
@@ -111,6 +115,7 @@ struct TimelineAssistiveTests {
         let listed = client.actions
         let answered = client.perform("AXShowMenu")
         let before = MenuCard.showing(in: window.window)
+        row.messageElement.map { NSObject.cancelPreviousPerformRequests(withTarget: $0) }
         await Task { @MainActor in }.value
         let card = MenuCard.showing(in: window.window)
         let shown = (card?.view.accessibilityChildren() ?? []).compactMap { ($0 as? NSAccessibilityElement)?.accessibilityLabel() }

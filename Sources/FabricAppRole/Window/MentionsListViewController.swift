@@ -9,7 +9,11 @@ package import FabricUI
 /// The rail's Mentions view in the list pane (DESIGN.md 3.5.6, Slack's Activity slot): the account's mentions newest
 /// first, applied once per frame from `MentionsListModel`. Each row shows the conversation and time, the sender and
 /// the message; a click, or Return on the selected row, opens the conversation at the message, and Mentions stays the
-/// view. With none recorded it shows "No Mentions".
+/// view.
+///
+/// The list ends in a line that says what the server may still hold (`OlderMentions`): reaching it loads the next page,
+/// the store's or the server's older mentions, so a short list on a new sign-in never looks final. "No Mentions" shows
+/// only once the server has nothing older either.
 ///
 /// ```swift
 /// let mentions = MentionsListViewController(scheduler: scheduler, locale: locale) { destination in window.openMention(destination) }
@@ -20,6 +24,8 @@ package final class MentionsListViewController: NSViewController, FrameClient {
     static let headerHeight: CGFloat = 46
     /// A row's height.
     static let rowHeight: CGFloat = 76
+    /// The end line's height.
+    static let endHeight: CGFloat = 52
 
     /// Where frames come from.
     private let scheduler: any FrameScheduling
@@ -41,6 +47,21 @@ package final class MentionsListViewController: NSViewController, FrameClient {
     package private(set) var model: MentionsListModel?
     /// The rows the table shows.
     package private(set) var displayed: [MentionRow] = []
+    /// What the end line says.
+    package private(set) var older: OlderMentions = .notAsked
+    /// What the account has that could bring an unreadable message's key: a mention this Mac cannot decrypt says what
+    /// its row in the timeline says (`UndecryptableText`), remedy included; the window sets it as it sets the timeline's.
+    package var undecryptableRemedies = UndecryptableRemedies.unknown {
+        didSet {
+            if undecryptableRemedies != oldValue, isViewLoaded {
+                table.reloadData()
+            }
+        }
+    }
+    /// Whether the model's first read has been applied.
+    private var loaded = false
+    /// Whether the end line asked for the next page since the rows or the end line last changed.
+    private var askedForMore = false
     /// Whether a frame is asked for.
     private var frameRequested = false
 
@@ -111,6 +132,9 @@ package final class MentionsListViewController: NSViewController, FrameClient {
     package func show(_ model: MentionsListModel) {
         self.model = model
         displayed = []
+        older = .notAsked
+        loaded = false
+        askedForMore = false
         table.reloadData()
         requestFrame()
     }
@@ -121,8 +145,8 @@ package final class MentionsListViewController: NSViewController, FrameClient {
         guard let model else {
             return
         }
-        let content = withObservationTracking {
-            model.content
+        let (content, older) = withObservationTracking {
+            (model.content, model.olderMentions)
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 self?.requestFrame()
@@ -134,12 +158,72 @@ package final class MentionsListViewController: NSViewController, FrameClient {
             case .loading, .failed: nil
             }
         let items = output?.items ?? []
-        showEmptyState(output != nil && items.isEmpty)
-        guard items != displayed else {
+        showEmptyState(output != nil && items.isEmpty && !older.mayHaveMore)
+        guard items != displayed || older != self.older || (output != nil) != loaded else {
             return
         }
+        let endOnly = items == displayed && (Self.endLine(of: older) == nil) == (endLine == nil)
         displayed = items
-        table.reloadData()
+        self.older = older
+        loaded = output != nil
+        askedForMore = false
+        if endOnly {
+            table.reloadData(forRowIndexes: IndexSet(integer: displayed.count), columnIndexes: IndexSet(integer: 0))
+        } else {
+            table.reloadData()
+        }
+    }
+
+    /// What the end line says; nil while the list has none: the server keeps no list of older mentions, so the list
+    /// ends at its last row, or at "No Mentions", as it did before it could load older ones, and says nothing of it.
+    package var endLine: String? {
+        Self.endLine(of: older)
+    }
+
+    /// The end line's words for `older`.
+    private static func endLine(of older: OlderMentions) -> String? {
+        switch older {
+        case .notAsked, .more: L10n.mentionsOlderNotLoaded()
+        case .loading: L10n.mentionsOlderLoading()
+        case .none: L10n.mentionsOlderNone()
+        case .unsupported: nil
+        case .failed: L10n.mentionsOlderFailed()
+        }
+    }
+
+    /// Asks for the next page once, unless the last request failed (Try Again asks then).
+    private func askForMore() {
+        guard loaded, !askedForMore else {
+            return
+        }
+        switch older {
+        case .notAsked, .more: break
+        case .loading, .none, .unsupported, .failed:
+            guard case .loaded(let output)? = model?.content, case .available = output.more else {
+                return
+            }
+        }
+        askedForMore = true
+        model?.loadMore()
+    }
+
+    /// Whether "No Mentions" shows in the rows' place.
+    package var showsEmptyState: Bool {
+        !emptyTitle.isHidden
+    }
+
+    /// The end line's cell while the table shows it.
+    package var endCell: MentionsEndCell? {
+        guard endLine != nil, table.numberOfRows > displayed.count else {
+            return nil
+        }
+        return table.view(atColumn: 0, row: displayed.count, makeIfNecessary: false) as? MentionsEndCell
+    }
+
+    /// Try Again on the end line.
+    @objc private func retryOlder(_ sender: Any?) {
+        askedForMore = true
+        model?.loadMore()
     }
 
     /// What a row shows: the context line, the sender, the message and the sender's face.
@@ -150,7 +234,8 @@ package final class MentionsListViewController: NSViewController, FrameClient {
             return MentionRowWords(context: context, sender: "", body: "", avatar: TimelinePeoplePhotos.content(of: nil, user: row.id.rawValue, in: [:]))
         }
         let body = TimelineText.summary(
-            of: content, context: TimelineRowContext(backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: locale))
+            of: content, context: TimelineRowContext(
+                backward: .idle, freshness: .neverLoaded, names: NoMentionNames(), locale: locale, remedies: undecryptableRemedies))
         return MentionRowWords(
             context: context, sender: TimelineText.senderName(header.senderLabel), body: body,
             avatar: TimelinePeoplePhotos.content(of: header.senderAvatar, user: header.sender.rawValue, in: [:]))
@@ -209,15 +294,32 @@ package struct MentionRowWords: Equatable {
 
 /// The rows.
 extension MentionsListViewController: NSTableViewDataSource, NSTableViewDelegate {
-    /// The rows shown.
+    /// The rows shown, then the end line.
     package func numberOfRows(in tableView: NSTableView) -> Int {
-        displayed.count
+        displayed.count + (endLine == nil ? 0 : 1)
     }
 
-    /// A row's cell: one element VoiceOver reads and presses.
+    /// A message row is 76 pt, the end line 52.
+    package func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
+        displayed.indices.contains(row) ? Self.rowHeight : Self.endHeight
+    }
+
+    /// Only message rows are chosen.
+    package func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
+        displayed.indices.contains(row)
+    }
+
+    /// A row's cell: one element VoiceOver reads and presses; the end line, which asks for the next page.
     package func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         guard displayed.indices.contains(row) else {
-            return nil
+            guard row == displayed.count, let line = endLine else {
+                return nil
+            }
+            askForMore()
+            let end = MentionsEndCell(line: line, retry: older.isFailed)
+            end.retry.target = self
+            end.retry.action = #selector(retryOlder(_:))
+            return end
         }
         let cell = MentionRowCell(words: words(of: displayed[row]))
         cell.press = { [weak self] in
@@ -326,6 +428,57 @@ final class MentionRowCell: NSTableCellView {
             context.textColor = FabricColor.color(.listMeta)
             sender.textColor = FabricColor.color(.listTextUnread)
             body.textColor = FabricColor.color(.listText)
+        }
+    }
+}
+
+/// The Mentions list's end line (DESIGN.md 3.5.6): what the server may still hold, centred in 12 pt `listMeta`, with Try
+/// Again under it after a request failed.
+package final class MentionsEndCell: NSTableCellView {
+    /// The line.
+    package let line = NSTextField(labelWithString: "")
+    /// Try Again.
+    package let retry = NSButton(title: L10n.mentionsOlderRetry(), target: nil, action: nil)
+
+    /// The end line saying `line`, with Try Again when `retry`.
+    init(line text: String, retry shown: Bool) {
+        super.init(frame: .zero)
+        line.stringValue = text
+        line.font = FabricFont.font(size: 12, weight: .regular, design: .standard)
+        line.alignment = .center
+        line.lineBreakMode = .byTruncatingTail
+        retry.bezelStyle = .inline
+        retry.isHidden = !shown
+        addSubview(line)
+        addSubview(retry)
+        refreshColours()
+    }
+
+    /// Cells are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The line centred, Try Again under it.
+    override package func layout() {
+        super.layout()
+        let width = max(bounds.width - MentionRowCell.inset * 2, 0)
+        let lineTop = retry.isHidden ? bounds.midY + 8 : bounds.height - 6
+        line.frame = CGRect(x: MentionRowCell.inset, y: lineTop - 16, width: width, height: 16)
+        let size = retry.fittingSize
+        retry.frame = CGRect(x: (bounds.width - size.width) / 2, y: 4, width: size.width, height: size.height)
+    }
+
+    /// Colours follow the appearance.
+    override package func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        refreshColours()
+    }
+
+    /// The line's colour in the current appearance.
+    private func refreshColours() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            line.textColor = FabricColor.color(.listMeta)
         }
     }
 }
