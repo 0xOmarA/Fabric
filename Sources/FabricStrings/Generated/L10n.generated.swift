@@ -1596,6 +1596,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The conversation header's Files tab.
     case headerTabFiles
 
+    /// VoiceOver name of the Files tab's switch between Photos & Videos and Documents.
+    case filesTabKinds
+
     /// The Files tab's segment of photos and videos.
     case filesTabPhotosAndVideos
 
@@ -6579,6 +6582,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .headerTabFiles:
             L10nTemplate(segments: [
                 .literal("Files"),
+            ])
+        case .filesTabKinds:
+            L10nTemplate(segments: [
+                .literal("File Types"),
             ])
         case .filesTabPhotosAndVideos:
             L10nTemplate(segments: [
@@ -15337,6 +15344,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func headerTabFiles(resolver: L10nResolver = .main) -> String {
         resolver.render(.headerTabFiles, arguments: [])
+    }
+
+    /// VoiceOver name of the Files tab's switch between Photos & Videos and Documents.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func filesTabKinds(resolver: L10nResolver = .main) -> String {
+        resolver.render(.filesTabKinds, arguments: [])
     }
 
     /// The Files tab's segment of photos and videos.
