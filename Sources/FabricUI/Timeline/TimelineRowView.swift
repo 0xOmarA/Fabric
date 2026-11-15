@@ -918,7 +918,11 @@ package final class TimelineRowView: NSTableRowView {
             return fixes
         }
         let actions = TimelineRowAction.available(for: configuration.item, in: configuration.context)
-        let menu = MessageMenu.menu(of: actions, target: self, selector: #selector(menuAction(_:))) { TimelineMenuAction(action: $0) } ?? NSMenu()
+        let item = configuration.item
+        let timeline = configuration.handler?.shownTimeline
+        let menu =
+            MessageMenu.menu(of: actions, target: self, selector: #selector(menuAction(_:))) { TimelineMenuAction(action: $0, item: item, timeline: timeline) }
+            ?? NSMenu()
         configuration.handler?.addReceipts(to: menu, for: configuration.item)
         return menu.items.isEmpty ? nil : menu
     }
@@ -944,7 +948,7 @@ package final class TimelineRowView: NSTableRowView {
     private func menuItem(for action: TimelineRowAction) -> NSMenuItem {
         let entry = NSMenuItem(title: action.title, action: #selector(menuAction(_:)), keyEquivalent: "")
         entry.target = self
-        entry.representedObject = TimelineMenuAction(action: action)
+        entry.representedObject = configuration.map { TimelineMenuAction(action: action, item: $0.item, timeline: $0.handler?.shownTimeline) }
         return entry
     }
 
@@ -1230,12 +1234,14 @@ package final class TimelineRowView: NSTableRowView {
         menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY + 2), in: button)
     }
 
-    /// A context-menu entry was chosen.
+    /// A menu entry was chosen: it acts on the message it was built for, and only while the timeline still shows the
+    /// conversation it was built in. A menu card left open while another conversation took the timeline's place (or while
+    /// this row view was reused for another message) never pairs its message with the room shown now.
     @objc private func menuAction(_ sender: NSMenuItem) {
-        guard let chosen = sender.representedObject as? TimelineMenuAction else {
+        guard let chosen = sender.representedObject as? TimelineMenuAction, let handler = configuration?.handler, handler.shownTimeline == chosen.timeline else {
             return
         }
-        perform(chosen.action)
+        handler.perform(chosen.action, on: chosen.item)
     }
 }
 
@@ -1309,6 +1315,8 @@ package struct TimelineRowConfiguration {
 /// Where a row's actions go: the timeline controller, which forwards them to the composer, menus and sheets. Class-bound,
 /// so a row's configuration holds it weakly and a row never owns its controller (CR-W13-170).
 package protocol TimelineRowHandling: AnyObject {
+    /// The timeline shown now (account, room and thread); a menu built in another one does not act.
+    var shownTimeline: TimelineKey? { get }
     /// Performs `action` on `item`.
     func perform(_ action: TimelineRowAction, on item: TimelineItem)
     /// Opens a link, pill or disclosure of a message.
@@ -1375,10 +1383,16 @@ extension TimelineRowView: NSMenuDelegate {
 private final class TimelineMenuAction: NSObject {
     /// The action.
     let action: TimelineRowAction
+    /// The message it acts on.
+    let item: TimelineItem
+    /// The timeline shown when the menu was built (nil for a handler that shows none).
+    let timeline: TimelineKey?
 
-    /// A box of `action`.
-    init(action: TimelineRowAction) {
+    /// A box of `action` on `item`, built while `timeline` showed.
+    init(action: TimelineRowAction, item: TimelineItem, timeline: TimelineKey?) {
         self.action = action
+        self.item = item
+        self.timeline = timeline
     }
 }
 
