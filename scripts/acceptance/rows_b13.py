@@ -225,8 +225,8 @@ def b13(t: Row) -> None:
         t.note(f"the old room still has a composer; the message sent there shows in the transcript as “{marked}”")
     else:
         t.note("the old room shows no composer after the upgrade")
-    t.check(not [m for m in bob.texts(old_room) if m["body"] == late],
-            f"the server holds no “{late}” in the old room")
+    absent, why = bob.text_absent(old_room, late)
+    t.check(absent, f"the server holds no “{late}” in the old room: {why}")
     leaked = scan.leaks([late])
     t.check(not leaked, f"the app's unified log holds no line with the message text ({len(leaked)} found: {leaked[:3]})")
 

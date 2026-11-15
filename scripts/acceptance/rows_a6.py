@@ -106,8 +106,8 @@ def send_from(t: Row, app: kit.App, sender: matrix.User, reader: matrix.User, ro
     found = t.wait(f"“{text}” on the server", lambda: [m for m in reader.texts(room) if m["body"] == text], 20)
     t.check([m["sender"] for m in found] == [sender.user_id],
             f"the server holds “{text}” once, sent by {sender.user_id} ({[m['sender'] for m in found]})")
-    t.check(not [m for m in other_reader.texts(other_room) if m["body"] == text],
-            "and not in the other account's room")
+    absent, why = other_reader.text_absent(other_room, text)
+    t.check(absent, f"and not in the other account's room: {why}")
 
 
 @row("A6", "Two accounts side by side and switching between them", unlocked=True)

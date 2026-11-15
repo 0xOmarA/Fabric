@@ -141,8 +141,11 @@ def g3(t: Row) -> None:
     t.wait("the header's Join to go", lambda: app.find(role="AXButton", exact="Join") is None
            and app.find(role="AXGroup", exact="Conversation header") is not None, 15)
     time.sleep(2)
-    fabric_answers = [e for e in callpeer.call_events(bob, room, "answer")
-                      if e["content"].get("call_id") == incoming and e["content"].get("party_id") != "ALICEPHONE"]
+    answers = [e for e in callpeer.call_events(bob, room, "answer") if e["content"].get("call_id") == incoming]
+    # The read that finds no answer of Fabric's must find the other device's: otherwise it read nothing.
+    t.check(any(e["content"].get("party_id") == "ALICEPHONE" for e in answers),
+            f"the server's history holds the answer of Alice's other device for {incoming}")
+    fabric_answers = [e for e in answers if e["content"].get("party_id") != "ALICEPHONE"]
     steps.find_absent(app, dict(role="AXGroup", exact="Conversation header"), role="AXButton", label="hangUp")
     t.check(not fabric_answers,
             "Alice's other device answered aiortc's call: the header's Join went, no call window opened and Fabric sent "

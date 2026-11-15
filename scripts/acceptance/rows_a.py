@@ -142,8 +142,15 @@ def a8(t: Row) -> None:
     t.wait("the agent to talk to the server", lambda: t.connected(owner, server.port), 30)
     t.check(owner == agent, f"after Quit: the agent that ran before it (pid {agent}) holds the account store for writing and "
                             f"has a connection to the server; no registration pass removed and loaded it again")
-    removals = t.log(f'processID == {app.pid} AND eventMessage BEGINSWITH "removed the agent job"')
-    t.check(not removals, "the app's log shows no removal of the agent job, through sign-in, its registration passes and Quit")
+    # One read holds both lines: the load of the agent job proves the read sees the app's registration lines, so no
+    # removal in it means none happened.
+    lines = [e["eventMessage"] for e in t.log(f'processID == {app.pid} AND (eventMessage BEGINSWITH "loaded the agent job" '
+                                              f'OR eventMessage BEGINSWITH "removed the agent job")')]
+    loads = [m for m in lines if m.startswith("loaded the agent job")]
+    removals = [m for m in lines if m.startswith("removed the agent job")]
+    t.check(bool(loads) and not removals,
+            f"the app's log shows the agent job loaded ({len(loads)} line(s)) and no removal of it, through sign-in, its "
+            f"registration passes and Quit" + (f"; removals: {removals[:2]}" if removals else ""))
     tiles += [dock_after(t, ended, 10), dock_after(t, ended, 60)]
     t.check(t.agent_pid() == agent and kit.alive(agent),
             f"{tiles[-1][0]:.0f} s after Quit the same agent (pid {agent}) still runs, so every Dock reading below was "
