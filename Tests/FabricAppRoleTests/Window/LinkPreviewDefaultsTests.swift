@@ -57,8 +57,12 @@ struct LinkPreviewDefaultsTests {
     /// Each stored state reads as the settings it stands for, and nothing stored keeps encrypted conversations off.
     @Test(arguments: cases)
     func storedLinkPreviewValuesReadAsTheyWereMade(_ stored: Stored) {
+        // Arrange
+        let shown = stored.shown.object
+        let encrypted = stored.encrypted.object
+
         // Act
-        let read = LinkPreviewSettings(storedShown: stored.shown.object, storedInEncryptedRooms: stored.encrypted.object)
+        let read = LinkPreviewSettings(storedShown: shown, storedInEncryptedRooms: encrypted)
 
         // Assert
         #expect(read == stored.expected)
