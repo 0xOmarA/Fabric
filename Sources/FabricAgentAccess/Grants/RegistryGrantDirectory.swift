@@ -85,12 +85,12 @@ package struct RegistryGrantDirectory: GrantDirectory {
     }
 
     /// The server's form of a verified grant, with every option a tool or the framework reads: the file step, the room
-    /// filter, the first-contact and joining steps, and the channel pushes.
+    /// filter, the ask choices, and the channel pushes.
     package static func grant(_ grant: VerifiedGrant, user: UserId) -> AccessGrant {
         AccessGrant(
             client: grant.client, account: grant.account, user: user, scope: grant.body.scope, consentedClasses: grant.body.consentedClasses,
             generation: grant.generation, files: grant.body.options.files == .ask ? .askEachTime : .sendWithoutAsking,
-            rooms: grant.body.options.encrypted == .included ? .everyRoom : .unencryptedOnly, newPeople: grant.body.options.newPeople,
-            joining: grant.body.options.joining, pushes: grant.body.options.pushes)
+            rooms: grant.body.options.encrypted == .included ? .everyRoom : .unencryptedOnly, asks: grant.body.options.asks,
+            pushes: grant.body.options.pushes)
     }
 }

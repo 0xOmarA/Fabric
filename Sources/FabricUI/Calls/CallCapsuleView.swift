@@ -34,7 +34,7 @@ package final class CallCapsuleView: NSView {
     /// The title.
     package let title = NSTextField(labelWithString: "")
     /// Show Call Window, Slack's pop-out square.
-    package let showWindowButton = NSButton(title: "", target: nil, action: nil)
+    package let showWindowButton = CallPressableButton(frame: .zero)
     /// Leave.
     package let endButton: CallFlatButton
     /// What a press asks for: `.more` stands for Show Call Window, `.hangUp` for Leave. The
@@ -63,6 +63,7 @@ package final class CallCapsuleView: NSView {
         title.font = CallType.dockTitle
         title.lineBreakMode = .byTruncatingTail
         title.hideFromVoiceOver()
+        showWindowButton.title = ""
         showWindowButton.isBordered = false
         showWindowButton.imagePosition = .imageOnly
         showWindowButton.wantsLayer = true

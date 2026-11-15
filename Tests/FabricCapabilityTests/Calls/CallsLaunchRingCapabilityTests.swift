@@ -35,28 +35,45 @@ struct CallsLaunchRingCapabilityTests {
 
     /// Bob calls while the app is quit and the agent rings; the app launches while the invite is still valid: after its
     /// first sync the ring mirror shows the call, Join answers it (tuwunel holds Alice's `m.call.answer`), and the Mac's
-    /// notification centre holds one ring for it, the agent's. The relaunched app takes the store over from the agent
-    /// meanwhile, and the answer waits for that hand-over, which escalates after 2 s, longer than a settle's patience, so
-    /// the clock is moved 3 s after Join.
+    /// notification centre holds one ring for it, the agent's.
+    ///
+    /// The order forced here is the one that left the answer unsent in whole runs of the suite: the answer prepares its
+    /// media with the homeserver's TURN credentials, and the relaunched app can fetch them only once it has taken the
+    /// account over from the agent, which may not have happened when Join is pressed. The listener holds
+    /// `/voip/turnServer` from before the launch, so the fetch never ends while the call is set up whatever the hand-over
+    /// does: Join waits for it `TurnCredentialCache.setupPatience` on the clock and no longer, the answer goes out without
+    /// TURN, and the answer reaches tuwunel once the store's owner sends it (the agent, or the app after the hand-over,
+    /// which escalates after the agent's idle threshold).
     @Test func inviteStillValidAtLaunchRingsOnceAndIsAnswerable() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
             let quit = try await Self.agentRinging(in: scenario)
-
-            // Act
+            _ = try await quit.app.listener.addRule(ProxyMatch(method: .get, path: "/voip/turnServer$"), .hold(name: Self.heldTurn, until: .release))
             let media = AnsweringCallMedia()
             let app = try await scenario.relaunchApp(after: quit.app, leaving: quit.alone, calls: media)
             try await app.settle("Alice's account shown again") { (try? app.session) != nil }
             try await app.pressInRing(.answer, of: quit.room)
-            try await scenario.server.timeline.advance(by: .seconds(3))
+            _ = try await app.settleCall(in: quit.room, "Alice's answer waiting for the TURN credentials") { phase in
+                if case .answering = phase { true } else { false }
+            }
+
+            // Act
+            try await scenario.server.timeline.advance(by: TurnCredentialCache.setupPatience)
             _ = try await app.settleCall(in: quit.room, "Alice's answer sent") { phase in
                 if case .connecting = phase { true } else { false }
             }
+            var answers = try await Self.answers(in: quit, from: scenario)
+            for _ in 0..<Self.handOverSeconds where answers.isEmpty {
+                try await scenario.server.timeline.advance(by: .seconds(1))
+                try await app.settle("the answer's send carried on") { true }
+                answers = try await Self.answers(in: quit, from: scenario)
+            }
+            try await app.listener.release(name: Self.heldTurn)
 
             // Assert
-            let answers = try await scenario.server.contentHistory(of: quit.room, as: quit.bob.account).filter { $0.type == "m.call.answer" }
             #expect(answers.map(\.sender) == [quit.alice.userID])
             #expect(answers.map(\.content["call_id"]) == [Self.bobCall])
+            #expect(media.engine.preparedServers == [[]], "the answer's media was prepared with TURN servers the listener never gave")
             let rings = try Self.rings(on: quit.mac)
             #expect(rings.count == 1, "\(rings)")
         }
@@ -188,6 +205,18 @@ struct CallsLaunchRingCapabilityTests {
             let everything = try app.mac.notifications.state().adds.map { "\($0.presenter) \($0.request.category) \($0.request.identifier.rawValue)" }
             #expect(rings.count == 1, "\(everything)")
         }
+    }
+
+    /// The name of the listener's hold on `/voip/turnServer`.
+    private static let heldTurn = "turn"
+    /// The most clock seconds the test lets pass, one at a time, for the answer's send to reach tuwunel after it left the
+    /// call: the agent sends it while it owns the store, and a yield it never finishes is escalated after its idle
+    /// threshold (10 s), when the app takes the store over and sends it.
+    private static let handOverSeconds = 15
+
+    /// The `m.call.answer` events tuwunel holds in the room, as Bob reads them.
+    private static func answers(in quit: QuitWithRing, from scenario: CapabilityScenario) async throws -> [CapabilityRoomEvent] {
+        try await scenario.server.contentHistory(of: quit.room, as: quit.bob.account).filter { $0.type == "m.call.answer" }
     }
 
     /// Bob's invite to Alice, valid for 90 s.

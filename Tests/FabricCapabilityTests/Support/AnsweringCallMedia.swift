@@ -60,6 +60,11 @@ final class AnsweringCallEngine: CallMediaEngine {
         state.withLock { $0.prepared }
     }
 
+    /// The ICE servers each session was prepared with, in order.
+    var preparedServers: [[IceServer]] {
+        state.withLock { $0.servers }
+    }
+
     /// The capture plans of the sessions prepared, in order.
     var preparedCaptures: [CapturePlan] {
         state.withLock { state in state.prepared.compactMap { state.captures[$0] } }
@@ -107,6 +112,7 @@ final class AnsweringCallEngine: CallMediaEngine {
             let session = MediaSessionID(UInt64(state.prepared.count + 1))
             state.prepared.append(session)
             state.captures[session] = request.capture
+            state.servers.append(request.iceServers)
             return session
         }
     }
@@ -215,6 +221,8 @@ private struct AnsweringEngineRecord {
     var prepared: [MediaSessionID] = []
     /// The capture plan of each session prepared.
     var captures: [MediaSessionID: CapturePlan] = [:]
+    /// The ICE servers of each session prepared, in order.
+    var servers: [[IceServer]] = []
     /// Sessions ended, in order.
     var ended: [MediaSessionID] = []
     /// The peer's offers answered, in order.

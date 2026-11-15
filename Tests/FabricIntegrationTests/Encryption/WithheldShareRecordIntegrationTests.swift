@@ -1,0 +1,113 @@
+import FabricCore
+import FabricE2EE
+import FabricJSON
+import FabricProtocol
+import FabricStore
+import FabricTestHarness
+import FabricTestScratchTesting
+import Foundation
+import Testing
+
+/// The record of who a message's key was withheld from (`withheld_share`, encryption store version 7), against tuwunel
+/// and nio: it is what a sent message's menu reads to say which people's devices cannot read it, so it must name the
+/// device the sharing policy refused, outlive the session's `key_share` rows when the session rotates, and let go of a
+/// device that receives the key later. The order of events is forced: each step settles before the next starts.
+@Suite(.scratchDirectory)
+struct WithheldShareRecordIntegrationTests {
+    /// Bob signs his laptop and not his phone. Alice's first message withholds its key from the phone (`m.unverified`)
+    /// and the record names the phone; the session then rotates, and the record of the first session still names the
+    /// phone though its shares are gone. Bob signs the phone: Alice's next message shares the current session with it
+    /// late, the phone decrypts that message, and the current session's record lets the phone go, while the first
+    /// session's record keeps it (the phone never got that key).
+    @Test
+    func theRecordNamesTheRefusedDeviceOutlivesRotationAndLetsGoOnceTheKeyArrives() async throws {
+        try await EncryptionScenario.with { scenario in
+            // Arrange
+            let bob = try await scenario.register("bob")
+            let laptop = try await scenario.nio(bob)
+            try await laptop.syncOnce()
+            _ = try await laptop.peer.send("ext_ei_xsign_bootstrap", .object(JSONObject()))
+            _ = try await laptop.peer.send("ext_ei_xsign_sign_device", ["device_id": .string(bob.deviceID.rawValue)])
+            let phoneAccount = try await scenario.secondDevice(of: bob)
+            let phone = try await scenario.nio(phoneAccount)
+            try await phone.syncOnce()
+            let room = try await scenario.encryptedRoom(createdBy: laptop)
+            try await scenario.device.settle()
+            let device = scenario.device
+            let refusedPhone = [RecordedRefusal(device: phoneAccount.deviceID.rawValue, code: WithheldCode.unverified.wireValue)]
+
+            // Act
+            let first = try await device.withEngine { engine in
+                try await SendDriver(device: device, engine: engine).send(try .text("before the rotation"), to: room).sent()
+            }
+            let recordedFirst = try await Self.record(of: first.encrypted.session, in: device.store)
+            try await Self.retire(room, in: device.store)
+            let second = try await device.withEngine { engine in
+                try await SendDriver(device: device, engine: engine).send(try .text("after the rotation"), to: room).sent()
+            }
+            let sharesOfFirst = try await EncryptionInspection.shares(of: first.encrypted.session, in: device.store)
+            let firstAfterRotation = try await Self.record(of: first.encrypted.session, in: device.store)
+            let recordedSecond = try await Self.record(of: second.encrypted.session, in: device.store)
+            _ = try await laptop.peer.send("ext_ei_xsign_sign_device", ["device_id": .string(phoneAccount.deviceID.rawValue)])
+            try await EncryptionInspection.markDirty(bob.userID, device: device)
+            try await device.settle()
+            let third = try await device.withEngine { engine in
+                try await SendDriver(device: device, engine: engine).send(try .text("once the phone is signed"), to: room).sent()
+            }
+            try await phone.syncOnce()
+            let readByPhone = try await phone.waitForMessage(body: "once the phone is signed")
+            let secondAfterSigning = try await Self.record(of: second.encrypted.session, in: device.store)
+            let firstAfterSigning = try await Self.record(of: first.encrypted.session, in: device.store)
+
+            // Assert
+            await laptop.stop()
+            await phone.stop()
+            #expect(recordedFirst == refusedPhone)
+            #expect(second.encrypted.session.sessionId != first.encrypted.session.sessionId)
+            #expect(sharesOfFirst.isEmpty)
+            #expect(firstAfterRotation == refusedPhone)
+            #expect(recordedSecond == refusedPhone)
+            #expect(third.encrypted.session.sessionId == second.encrypted.session.sessionId)
+            #expect(try readByPhone.data.decode(Bool.self, at: "decrypted"))
+            #expect(secondAfterSigning.isEmpty)
+            #expect(firstAfterSigning == refusedPhone)
+        }
+    }
+
+    /// The devices `session`'s key was withheld from, as the record keeps them.
+    static func record(of session: OutboundSessionRef, in store: E2EEStore) async throws -> [RecordedRefusal] {
+        try await store.read { txn throws(StoreFailure) in
+            try WithheldShareRecord.devices(of: session.sessionId, in: txn).map { RecordedRefusal(device: $0.device.rawValue, code: $0.code.wireValue) }
+        }
+    }
+
+    /// Marks `room`'s outbound session retiring, as a rotation trigger does; the next send replaces it.
+    static func retire(_ room: RoomId, in store: E2EEStore) async throws {
+        try await store.write { txn throws(StoreFailure) in
+            try txn.execute(RetireOutbound.room, try txn.intern(room), effect: .bookkeeping)
+        }
+    }
+}
+
+/// One device in the record, by ID, with the code its notice carried.
+struct RecordedRefusal: Equatable, Sendable {
+    /// The device.
+    let device: String
+    /// The withheld code.
+    let code: String
+}
+
+/// Marks a room's outbound session retiring.
+private enum RetireOutbound: StoreStatement {
+    /// By room.
+    case room
+
+    /// The room.
+    typealias Bindings = RoomNid
+
+    /// The SQL: `retirement` 2 is `SessionRetirement.retiring`.
+    var sql: StaticString { "UPDATE outbound_megolm SET retirement = 2 WHERE room_nid = ?" }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}

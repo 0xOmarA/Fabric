@@ -21,8 +21,28 @@ package class AccessibleTextField: NSTextField {
 
 /// A password field that takes a value set through Accessibility as an edit. AppKit's secure field stores such a value
 /// in its cell behind the field editor and never tells its delegate, so a form never saw it (a password manager's fill
-/// left Continue disabled); this one reports it as a typed change (`takeAccessibilityText`).
+/// left Continue disabled); this one reports it as a typed change (`takeAccessibilityText`). An assistive application
+/// out of process reaches the field's cell, not the field (`AccessibleSecureFieldCell`), which hands the field both ways
+/// such a client types: a value set, and text inserted at the field editor's selection.
 package class AccessibleSecureField: NSSecureTextField {
+    /// The cell an assistive application reaches.
+    override package class var cellClass: AnyClass? {
+        get { AccessibleSecureFieldCell.self }
+        set {}
+    }
+
+    /// A field whose cell knows it.
+    override package init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        (cell as? AccessibleSecureFieldCell)?.field = self
+    }
+
+    /// A field from an archive, whose cell knows it.
+    package required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        (cell as? AccessibleSecureFieldCell)?.field = self
+    }
+
     /// The most the field takes, and who hears of a larger entry: nil takes anything (a password). With a limit, a
     /// change that would make the text longer (a typed key, a paste, a drop, a value set through Accessibility) is
     /// refused before it reaches the field editor, so megabytes pasted into a recovery key field are never laid out or
@@ -53,6 +73,57 @@ package class AccessibleSecureField: NSSecureTextField {
         }
         limit.refused(RefusedEntry(replacement))
         return false
+    }
+}
+
+/// The cell of `AccessibleSecureField`: the element an assistive application out of process gets for the field (its
+/// AXTextField with the subrole AXSecureTextField; the field itself is not one). AppKit's secure cell takes a value a
+/// client sets into its own string without the field's editing path, so the form never heard of it, and refuses text a
+/// client inserts at the selection (VoiceOver's typing, dictation, a password manager: focus, then AXSelectedText),
+/// so a password typed that way landed nowhere and Continue stayed disabled. This cell hands both to its field: a value
+/// as the field's own Accessibility value (`AccessibleSecureField.setAccessibilityValue(_:)`, within its entry limit),
+/// an insertion into the field editor at its selection as typed text (refused there past the entry limit), or, while
+/// the field is not being edited, after the text it holds. Reading stays as AppKit's: the field's text is never read
+/// out.
+package class AccessibleSecureFieldCell: NSSecureTextFieldCell {
+    /// The two attributes a client types with.
+    private static let typed: Set<String> = [NSAccessibility.Attribute.value.rawValue, NSAccessibility.Attribute.selectedText.rawValue]
+
+    /// The field the cell draws, which a client's typing goes to; set by the field.
+    weak var field: AccessibleSecureField?
+
+    /// A client may set the value and insert text while the field is editable.
+    @available(macOS, deprecated: 10.10, message: "AppKit sends a client's request to an AppKit cell through this method")
+    nonisolated override package func accessibilityIsAttributeSettable(_ attribute: NSAccessibility.Attribute) -> Bool {
+        let typing = MainActor.assumeIsolated { Self.typed.contains(attribute.rawValue) ? field.map { $0.isEditable && $0.isEnabled } : nil }
+        return typing ?? super.accessibilityIsAttributeSettable(attribute)
+    }
+
+    /// A client's set: a value or an insertion reaches the field as an edit (`takeClientText`); anything else as AppKit
+    /// does.
+    @available(macOS, deprecated: 10.10, message: "AppKit sends a client's request to an AppKit cell through this method")
+    nonisolated override package func accessibilitySetValue(_ value: Any?, forAttribute attribute: NSAccessibility.Attribute) {
+        let text = value as? String
+        let name = attribute.rawValue
+        if !MainActor.assumeIsolated({ takeClientText(text, as: name) }) {
+            super.accessibilitySetValue(value, forAttribute: attribute)
+        }
+    }
+
+    /// Hands `text`, which a client set as the attribute `name`, to the field; answers false, changing nothing, for any
+    /// other attribute or value, or while the field is not editable.
+    func takeClientText(_ text: String?, as name: String) -> Bool {
+        guard Self.typed.contains(name), let text, let field, field.isEditable, field.isEnabled else {
+            return false
+        }
+        if name == NSAccessibility.Attribute.value.rawValue {
+            field.setAccessibilityValue(text)
+        } else if let editor = field.currentEditor() as? NSTextView {
+            editor.insertText(text, replacementRange: editor.selectedRange())
+        } else {
+            field.setAccessibilityValue(field.stringValue + text)
+        }
+        return true
     }
 }
 

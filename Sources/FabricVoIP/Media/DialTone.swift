@@ -70,3 +70,12 @@ package enum KeypadAvailability: Sendable, Hashable {
     /// Tones cannot be sent.
     case unavailable
 }
+
+/// Whether a keypad tone pressed went to the call.
+package enum ToneOutcome: Sendable, Equatable {
+    /// The call took the tone: it is sent after the tones pressed before it.
+    case taken
+    /// The call could not take it (not connected, on hold, reconnecting, or its audio carries no tones): nothing was
+    /// sent.
+    case notSent
+}
