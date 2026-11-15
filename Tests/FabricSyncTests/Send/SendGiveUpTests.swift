@@ -80,12 +80,14 @@ struct SendGiveUpTests {
     /// A send whose connection keeps failing while the Mac's path stays satisfied (twenty times, as a server that refuses
     /// connections or a Mac losing its network before the path monitor notices) never counts those failures toward the
     /// give-up, and waits the room-send profile's backoff before each next try, growing with each failure in a row (2, 4,
-    /// 8, 16, 32 s, then 60 s each), never trying again at once (backbone 4.6 `waitForConnectivity`); once a connection
-    /// succeeds the message goes out under its transaction ID and reads sent. (Were the failures counted, the profile
-    /// would give up after the eighth and the item would read failed; were they retried at once, no delay would be waited.)
+    /// 8, 16, 32 s, then 60 s each), never trying again at once (backbone 4.6 `waitForConnectivity`). The first request
+    /// that connects is answered `502`, the first counted failure, so it is retried after the first backoff; then the
+    /// message goes out under its transaction ID and reads sent. (Were the connection failures counted, that `502` would
+    /// find the profile's eight attempts spent and the item would read failed; were they retried at once, no delay would
+    /// be waited.)
     ///
-    /// The driver moves the clock past whatever delay the engine sleeps for and records it, twenty times at most: an
-    /// engine that sleeps a twenty-first time ends the run with the item still pending, so a broken guarantee fails the
+    /// The driver moves the clock past whatever delay the engine sleeps for and records it, twenty-one times at most:
+    /// an engine that sleeps once more ends the run with the item still pending, so a broken guarantee fails the
     /// assertions and never leaves the test waiting.
     @Test func connectionFailuresNeverCountTowardTheGiveUp() async throws {
         // Arrange
@@ -94,11 +96,13 @@ struct SendGiveUpTests {
         let send = try SendHarness.text("offline for a while")
         let failures = 20
         harness.server.failWithoutPath(failures)
+        harness.server.failTransiently(1)
         try await harness.submit(send)
         let backoffs = try (1...failures).map { ordinal throws -> Duration in
             RetryPolicy.backoff(profile: .roomSend, attempt: try RetryAttempt(ordinal), jitter: .none)
         }
-        let driver = ClockDriver.through(clock, budget: failures) {
+        let afterThe502 = RetryPolicy.backoff(profile: .roomSend, attempt: .first, jitter: .none)
+        let driver = ClockDriver.through(clock, budget: failures + 1) {
             _ = try? await harness.write { _ throws(StoreFailure) in }
         }
 
@@ -123,9 +127,9 @@ struct SendGiveUpTests {
 
         // Assert
         #expect(end == .ended(.sent(try EventId("$\(send.transaction.rawValue)"))))
-        #expect(waited == backoffs)
+        #expect(waited == backoffs + [afterThe502])
         #expect(harness.server.pathlessAttempts == failures)
-        #expect(harness.server.puts.map(\.transaction) == [send.transaction])
+        #expect(harness.server.puts.map(\.transaction) == [send.transaction, send.transaction])
         #expect(clock.parkedLeads.isEmpty)
     }
 
