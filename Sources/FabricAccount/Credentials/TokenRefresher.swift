@@ -205,12 +205,12 @@ package actor TokenRefresher {
         }
     }
 
-    /// How long the pause after a transiently failed refresh still lasts (`pace`), nil when there is none.
-    package func pauseRemaining() -> Duration? {
+    /// How long the pause after a transiently failed refresh still lasts (`pace`).
+    package func pauseRemaining() -> PauseLeft {
         guard case .until(let end, _, _) = pace, clock.now < end else {
-            return nil
+            return .none
         }
-        return clock.now.duration(to: end)
+        return .lasts(clock.now.duration(to: end))
     }
 
     /// Where the stored token stands on the account's clock (the server's `Date`, or the Mac's standing in while the

@@ -164,7 +164,9 @@ struct RefreshOrderIntegrationTests {
     /// The proactive refresh at half the 120 s lifetime is answered 503, then 429 with `Retry-After: 10`: the timer asks
     /// again 2 s after the 503 and 10 s after the 429, never sooner, and the third answer is the new pair. Requests carry
     /// the old token meanwhile and none fails. The coordinator's clock moves with the owner's: it holds the token
-    /// endpoint for the `Retry-After` too.
+    /// endpoint for the `Retry-After` too. Each step says whether it reaches the timer's deadline: a refresh the step woke
+    /// has ended once the timer is back waiting, so the log is read after that; a step that wakes nothing leaves nothing
+    /// in flight.
     @Test func aProactiveRefreshAnswered503Then429IsAskedAgainAtTheirPaceWhileTheOldTokenServes() async throws {
         try await SessionFixture.with(
             tokens: .shortLived(access: .seconds(120), refresh: .seconds(3_600), grace: .zero, expiredRefresh: .softLogout)
@@ -189,8 +191,6 @@ struct RefreshOrderIntegrationTests {
                 moments.continuation.yield(.firstSegmentCommitted)
                 await timer.waitUntilParked(1)
                 await fixture.ownerClocks.settle()
-                // Each step, and whether it reaches the timer's deadline: a refresh the step woke has ended once the timer
-                // is back waiting, so the log is read after that; a step that wakes nothing leaves nothing in flight.
                 let steps: [(Duration, wakes: Bool)] = [
                     (.seconds(61), true), (.milliseconds(1_999), false), (.milliseconds(1), true), (.milliseconds(9_999), false),
                     (.milliseconds(1), true),

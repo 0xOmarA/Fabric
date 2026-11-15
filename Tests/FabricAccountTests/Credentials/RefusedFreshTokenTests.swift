@@ -138,8 +138,11 @@ struct RefusedFreshTokenTests {
     /// The pace doubles from 2 s with each refusal in a row and stops at the `mustSucceed` cap of 300 s; the first refusal
     /// of a token waits nothing.
     @Test func thePaceDoublesFromTwoSecondsToFiveMinutes() {
+        // Arrange
+        let refusalsInARow = Array(0...10)
+
         // Act
-        let paces = (0...10).map(TokenRefresher.refusalPace)
+        let paces = refusalsInARow.map(TokenRefresher.refusalPace)
 
         // Assert
         #expect(paces == [0, 2, 4, 8, 16, 32, 64, 128, 256, 300, 300].map { Duration.seconds($0) })
