@@ -55,6 +55,8 @@ nonisolated package struct SecurityGateway: SecurityOperating {
     private let feed: ChangeFeed
     /// The clock that bounds that wait.
     private let clock: OpenedClock
+    /// The activity the wait's two children are tracked in.
+    private let activity: Activity
 
     /// How long Set Up Recovery waits for this Mac's cross-signing identity before it gives up (`identityStillPublishing`),
     /// well inside the action's own deadline of 120 seconds: right after a new account's sign-in the silent bootstrap
@@ -76,6 +78,7 @@ nonisolated package struct SecurityGateway: SecurityOperating {
         entered = EnteredRecoveryKey()
         self.feed = feed
         clock = .continuous(of: time)
+        activity = time.activity
     }
 
     /// Runs `action` to its end.
@@ -212,8 +215,8 @@ nonisolated package struct SecurityGateway: SecurityOperating {
             return nil
         }
         Log.identity.info("set up recovery waits for this Mac's cross-signing identity to be published")
-        let outcome = await withTaskGroup(of: IdentityWait.self) { group -> IdentityWait in
-            group.addTask {
+        let outcome = await withTrackedTaskGroup(in: activity, of: IdentityWait.self) { group -> IdentityWait in
+            group.addTask("recovery.identityPublished") {
                 let ready = await CommitWait.until(feed: feed) { () async -> Bool? in
                     switch await read() {
                     case .ready?, .identityNotHeld?: true
@@ -222,7 +225,7 @@ nonisolated package struct SecurityGateway: SecurityOperating {
                 }
                 return ready == true ? .ready : .cancelled
             }
-            group.addTask {
+            group.addTask("recovery.identityWait") {
                 do throws(CancellationError) {
                     try await clock.sleep(for: Self.identityWait)
                     return .gaveUp
