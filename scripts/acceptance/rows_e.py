@@ -16,10 +16,10 @@ from datetime import datetime
 
 import notify
 import steps
-from kit import NOTIFYING, Fail, Row, Skip, row
+from kit import DEFAULT_ATTENTION, NOTIFYING, Fail, Row, Skip, row
 
 
-def setup(t: Row, attention=None):
+def setup(t: Row, attention: str = DEFAULT_ATTENTION):
     """A server with alice and bob, the app signed in as alice in the background (with the stand-in person
     `attention`, `Row.launch`), and the system log of the account."""
     server = t.server()
