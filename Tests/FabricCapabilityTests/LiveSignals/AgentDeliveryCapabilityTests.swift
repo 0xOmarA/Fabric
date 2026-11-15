@@ -61,10 +61,11 @@ struct AgentDeliveryCapabilityTests {
         }
     }
 
-    /// Signed in, Alice is online at tuwunel. With the app quit, the agent's sync (proved by its notification of Bob's
-    /// message) sends `set_presence=offline`, never `online`: tuwunel reports her offline to Bob and nio's sync applies
-    /// it, so the agent running in the background never makes her look online.
-    @Test func agentSyncNeverPublishesAliceOnline() async throws {
+    /// Signed in, Alice is online at tuwunel. With the app quit, the background agent runs alone with nobody using
+    /// Fabric: its syncs (proved by its notification of Bob's message) say `set_presence=unavailable`, never `online` and
+    /// never left out (which the server takes as online), and it sends no presence request of its own, so tuwunel reports
+    /// her away to Bob, nio's sync applies it, and the agent never makes her look online.
+    @Test func agentAloneShowsAliceAwayNeverOnline() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
@@ -75,6 +76,7 @@ struct AgentDeliveryCapabilityTests {
             try await app.settle("the app at rest") { true }
             let whileTheAppRan = try await scenario.server.presence(of: alice.userID, as: bob.account).presence
             try await app.quit()
+            let quitMark = try await app.listener.logMark()
             let alone = try await agent.alone(after: app)
 
             // Act
@@ -82,11 +84,17 @@ struct AgentDeliveryCapabilityTests {
             try await alone.settle("the agent synced Bob's message") { (try? alone.posted().isEmpty) == false }
             let atTuwunel = try await scenario.server.presence(of: alice.userID, as: bob.account).presence
             let atNio = try await bob.signals(in: room).presence[alice.userID]
+            let agentRequests = try await app.listener.log(since: quitMark)
+            let agentSyncs = agentRequests.filter { $0.path == "/_matrix/client/v3/sync" }.map { $0.query["set_presence"] ?? "(absent)" }
+            let presenceRequests = agentRequests.filter { $0.path.contains("/presence/") && $0.method != "GET" }.map { "\($0.method) \($0.path)" }
 
             // Assert
             #expect(whileTheAppRan == "online")
-            #expect(atTuwunel == "offline")
-            #expect(atNio == "offline")
+            #expect(!agentSyncs.isEmpty)
+            #expect(Set(agentSyncs) == ["unavailable"], "the agent's syncs carried set_presence \(agentSyncs)")
+            #expect(presenceRequests == [], "the agent sent presence requests of its own: \(presenceRequests)")
+            #expect(atTuwunel == "unavailable")
+            #expect(atNio == "unavailable")
         }
     }
 }

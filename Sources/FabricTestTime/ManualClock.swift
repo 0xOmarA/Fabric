@@ -137,7 +137,7 @@ package final class ManualClock: ContinuousInstantClock, Sendable {
         let label = Activity.currentLabel
         try await withTaskCancellationHandler {
             try await TrackedContinuation.wait { (resumer: TrackedResumer<Void, CancellationError>) in
-                let sleeper = ParkedSleeper(ticket: ticket, deadline: deadline.offset, label: label, resumer: resumer)
+                let sleeper = ParkedSleeper(ticket: ticket, deadline: deadline.offset, tolerance: tolerance, label: label, resumer: resumer)
                 let arrival = steps.exclusive {
                     state.withLock { state in
                         let arrival = state.arrive(sleeper, cancelled: Task.isCancelled)
@@ -266,6 +266,9 @@ package struct SleeperInfo: Sendable, Hashable, CustomStringConvertible {
     package let clock: ManualClockKind
     /// The clock offset it wakes at.
     package let deadline: Duration
+    /// How late it may wake, as the sleeper asked; nil for the clock's default. A manual clock wakes it at its deadline
+    /// whatever it asked, so a test reads what a system clock would be allowed.
+    package let tolerance: Duration?
     /// The label of the tracked task that sleeps; absent for an untracked task.
     package let label: String?
     /// Its place in registration order among the sleepers of its source.
@@ -443,6 +446,8 @@ struct ParkedSleeper {
     let ticket: Int
     /// The clock offset it wakes at.
     let deadline: Duration
+    /// How late it may wake, as the sleeper asked (a manual clock wakes it at its deadline).
+    let tolerance: Duration?
     /// The label of the tracked task that sleeps.
     let label: String?
     /// Ends its sleep; counts its task busy before resuming it.
@@ -450,7 +455,7 @@ struct ParkedSleeper {
 
     /// The sleeper as tests see it.
     func info(on clock: ManualClockKind) -> SleeperInfo {
-        SleeperInfo(clock: clock, deadline: deadline, label: label, ticket: ticket)
+        SleeperInfo(clock: clock, deadline: deadline, tolerance: tolerance, label: label, ticket: ticket)
     }
 }
 
