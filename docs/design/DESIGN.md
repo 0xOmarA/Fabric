@@ -3926,7 +3926,8 @@ A notifications permission problem is not a line: it is the notifications banner
   the row as tall as the two lines and 7 pt under them and the glyph on the first line, and only then tail-truncates
   ("Your server is preparing your messages…" reads whole at the 1440 pt window's 260 pt pane); its whole sentence in
   the tooltip and the label; at most one action, drawn as Slack draws its sidebar's links ("Learn more" under the
-  sidebar's trial card, `sidebar/057`): 12.5 pt Lato Bold, underlined, in `listText`, borderless, never the system's
+  sidebar's trial card, `sidebar/057`): 12.5 pt Lato Bold, underlined, in `listText`, borderless, the pointing hand
+  over it and the first click from another app taken, never the system's
   push button, its trailing edge 16 pt from the pane's edge; in a pane too narrow for both it sits under the sentence
   at x 42.
 - Glyphs: waiting, a small spinning `NSProgressIndicator` (13 pt, the tone rule's appearance); offline, `wifi.slash`
@@ -3939,7 +3940,8 @@ A notifications permission problem is not a line: it is the notifications banner
   plain button 4 pt before the line's button, shown on hover and on keyboard focus, and a VoiceOver custom action
   "Dismiss".
 - At most two lines show, in 3.20's ranking with the highest on top. With three or more conditions the second line
-  becomes a plain button "2 more…" (the number of lines not shown) with `ellipsis.circle` as its glyph, opening
+  becomes a plain button "2 more…" (the number of lines not shown) with `ellipsis.circle` as its glyph (a radius-4
+  `listHover` plate under the pointer and the pointing hand, as the close ✕ of a dismissible line has), opening
   Fabric's own drawn card that lists every line with its glyph, text and link (`link` blue in the card). Details…
   opens the same card holding the line's whole sentence in 15 pt `bodyText`, 16 pt in. Slack draws its own surfaces,
   so the card is never the system's popover: `cardBackground`, radius 8, a 1 pt `controlEdge`, `cardShadow`, 320 pt
@@ -14947,7 +14949,8 @@ decides which lines exist and in what order:
   docked call bar while one shows), radius 6; the list pane and the cards stop above it. Centred in it, Slack's bell,
   the sentence in 15 pt Lato Bold `footBannerInk` ("Fabric needs your permission to show notifications." before
   Fabric has asked, "Notifications are off for Fabric." once they are off in System Settings) and the link "Turn on
-  notifications" in 15 pt Lato Bold `footBannerLink`, underlined in dark as Slack's; the close ✕ (14 pt, in
+  notifications" in 15 pt Lato Bold `footBannerLink`, underlined in dark as Slack's and in light while the pointer is
+  over it, with the pointing hand and the first click from another app (the shared link); the close ✕ (14 pt, in
   `footBannerInk`) centred 20 pt from the band's trailing edge. The link asks for the permission, or opens
   Notifications in System Settings; the ✕ dismisses the fact for this launch, as a closed card is (3.20.5). The quit
   dialog keeps naming the reason (3.30.4). Checks: `notificationsPermissionIsTheFootBanner` (the fact is the banner

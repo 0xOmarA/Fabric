@@ -78,7 +78,9 @@ struct FirstClickInventoryTests {
         "HeaderTabButton": "the conversation header's tabs",
         "HeaderTitleButton": "the conversation header's title, opening the details",
         "HeaderFirstClickButton": "the thread card's ⋮ and close",
+        "HealthLineDismissButton": "a footer line's close ✕, hiding the line for this person only",
         "HealthLineLink": "a footer line's link",
+        "HealthPlateButton": "the footer's \"N more…\", opening the card of every line",
         "HidePreviewButton": "a link preview's Hide Preview, which hides it for this person only",
         "HoverCellButton": "the bar over a message",
         "InlineEditorButton": "decides: an edit's Save refuses, its Cancel takes it",
@@ -120,6 +122,7 @@ struct FirstClickInventoryTests {
         "SuggestionCell": "an autocomplete suggestion, choosing it",
         "TimelineTableView": "the conversation's messages",
         "TintedPushButton": "a state's action button",
+        "UnreadMentionsCapsuleButton": "the Unread mentions capsule, scrolling the list to a mention",
     ]
 
     /// A class declaration: its name and the first name it inherits from.
