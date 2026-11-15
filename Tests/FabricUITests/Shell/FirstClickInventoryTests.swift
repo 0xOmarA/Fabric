@@ -69,6 +69,7 @@ struct FirstClickInventoryTests {
         "FormToggle": "a form's switch",
         "GalleryCollectionView": "the media gallery's grid",
         "HeaderGlyphButton": "the conversation header's buttons",
+        "HeaderShapedButton": "decides: the header's call button and its chevron refuse, the facepile takes it and opens the members",
         "HeaderTabButton": "the conversation header's tabs",
         "HeaderTitleButton": "the conversation header's title, opening the details",
         "HeaderFirstClickButton": "the thread card's ⋮ and close",
