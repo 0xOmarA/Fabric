@@ -14,8 +14,8 @@ import Testing
 @Suite(.scratchDirectory, .serialized)
 struct ObservedAccountServerClockTests {
     /// `fixture_step` (the `send` class, 1,000 a day) into a scratch room while the app owns alice's account: the call
-    /// answers its waiting operation, the agent stored one step, the call's activity row (`succeeded`: it started its
-    /// operation) is dated, and the step expires exactly 24 hours after that time on the same clock (4.7), with the agent
+    /// answers its waiting operation, the agent stored one step, the call's activity row (`asked`: it waits for the
+    /// user's approval) is dated, and the step expires exactly 24 hours after that time on the same clock (4.7), with the agent
     /// never having owned the account.
     @Test func quotaChargedCommandRunsWhileTheAppOwnsTheAccount() async throws {
         try await MCPScenario.with(owner: .app, catalog: .withFixtures) { kit in
@@ -45,7 +45,7 @@ struct ObservedAccountServerClockTests {
             let at: Int64? = rows.first.flatMap { try? $0.decode(Int64.self, at: "at") }
             let expiresAt: Int64? = steps.first.flatMap { try? $0.decode(Int64.self, at: "expiresAt") }
             #expect(steps.count == 1)
-            #expect(outcomes == ["succeeded"])
+            #expect(outcomes == ["asked"])
             #expect(at != nil)
             #expect(expiresAt.flatMap { expiry in at.map { expiry - $0 } } == Self.stepLifetime)
             #expect(!kit.agent.ownership(of: alice).map(\.state).contains("owning"))

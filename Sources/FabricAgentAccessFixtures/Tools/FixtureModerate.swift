@@ -64,8 +64,8 @@ enum FixtureModerate: CommandTool {
     static let actionClass = ActionClass.moderation
     /// The person's membership reaches a state.
     static let effect = ToolEffect.command(.reachesState)
-    /// It changes another member's membership.
-    static let othersSee: Set<VisibleEffect> = [.changesMembership]
+    /// It invites, removes, bans or unbans another member.
+    static let othersSee: Set<VisibleEffect> = [.changesMembership, .invitesPerson]
     /// The power each value needs, with the account joined.
     static let gate = ToolGate<Input>.all([
         .room(.membership([.joined]), at: \.conversation),
