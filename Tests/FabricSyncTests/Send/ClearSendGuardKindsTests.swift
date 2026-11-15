@@ -1,0 +1,416 @@
+import FabricAPI
+import FabricCore
+import FabricJSON
+import FabricProtocol
+import FabricRichText
+import FabricSQLite
+import FabricStore
+@testable import FabricSync
+import FabricTestScratchTesting
+import FabricWork
+import Foundation
+import Testing
+
+/// The last check before bytes in clear leave (`ClearSendGuard`, DC 9.4, 12.4) for every kind of thing the send path
+/// carries, not only a text message (2026-11-15 audit, A6). Each case queues the thing as the app builds it into a room
+/// confirmed unencrypted, runs its own steps up to the request that would carry its bytes in clear (the `PUT` of the event,
+/// the upload of the file or of its thumbnail), then changes the world at exactly that point: the room's
+/// `m.room.encryption` arrives, or the room becomes expected encrypted, or the store cannot be read. The step must answer
+/// `clearRefused` with no request made, and its recording must plan the send again from its prerequisites.
+///
+/// The decision upstream would never make such bytes for a room already encrypted; these cases are the room that changed
+/// after the decision, and the decision that was wrong. A kind added to `OutgoingKind` does not compile here until
+/// `Carried.listed(_:)` says what carries it.
+@Suite(.scratchDirectory)
+struct ClearSendGuardKindsTests {
+    /// Every outgoing kind is carried by at least one case here, or says why the send path never carries it; and every case
+    /// is of the kind it lists.
+    @Test func everyOutgoingKindIsListed() {
+        // Arrange
+        let kinds = OutgoingKind.allCases
+
+        // Act
+        let unlisted = kinds.filter { kind in
+            switch Carried.listed(kind) {
+            case .carried(let cases): cases.isEmpty || cases.contains { $0.kind != kind }
+            case .notThisPath: false
+            }
+        }
+        let listedTwice = Carried.allCases.filter { carried in kinds.filter { Self.cases(of: $0).contains(carried) }.count != 1 }
+
+        // Assert
+        #expect(unlisted.isEmpty, "kinds no case carries: \(unlisted)")
+        #expect(listedTwice.isEmpty, "cases not listed under exactly one kind: \(listedTwice)")
+    }
+
+    /// The event's bytes, frozen in clear while the room was unencrypted, never reach the server once the room is or is
+    /// expected encrypted, or while its store cannot be read; the send is planned again.
+    @Test(arguments: Carried.allCases, Refusal.allCases)
+    func frozenBytesInClearNeverLeave(_ carried: Carried, _ refusal: Refusal) async throws {
+        try await Self.refuses(carried, at: .transmit, refusal)
+    }
+
+    /// A file or thumbnail about to go up in plaintext never reaches the server once the room is or is expected encrypted,
+    /// or while its store cannot be read; the send is planned again.
+    @Test(arguments: Carried.allCases.flatMap { carried in carried.uploads.map { Upload(carried: carried, part: $0) } }, Refusal.allCases)
+    func plaintextUploadsNeverLeave(_ upload: Upload, _ refusal: Refusal) async throws {
+        try await Self.refuses(upload.carried, at: upload.part.step, refusal)
+    }
+
+    /// Once the room's encryption arrived, the send planned again uploads only ciphertext and is planned encrypted: the
+    /// refused plaintext is never retried as it was.
+    @Test(arguments: Carried.allCases.flatMap { carried in carried.uploads.map { Upload(carried: carried, part: $0) } })
+    func aRefusedUploadIsPlannedAgainInCiphertext(_ upload: Upload) async throws {
+        // Arrange
+        let harness = try await SendHarness.make(binding: .bound)
+        try await harness.createOlmAccount()
+        let staged = try upload.carried.staged(into: harness.staging)
+        let send = try upload.carried.command(staged)
+        try await harness.submit(send)
+        let stepper = try await SendStepper.start(send.transaction, in: harness)
+        let before = try await stepper.run(until: upload.part.step)
+        let plaintextUploads = harness.server.uploads.count
+        try await Refusal.encryptionSeen.apply(to: harness)
+
+        // Act
+        let refused = try await stepper.step(upload.part.step, before)
+        guard case .next(let next, let replanned) = refused else {
+            Issue.record("the refused upload was not planned again: \(refused)")
+            return
+        }
+        let ready = try await stepper.run(from: next, replanned, until: .prepareShares)
+        let later = harness.server.uploads.dropFirst(plaintextUploads)
+
+        // Assert
+        guard case .files(let uploads) = ready.media else {
+            Issue.record("the send lost its files: \(ready.media)")
+            return
+        }
+        #expect(uploads.mode == .ciphertext)
+        #expect(!later.isEmpty, "the files went up again")
+        #expect(later.allSatisfy { !staged.plaintexts.contains($0.bytes) }, "nothing uploaded after the refusal is plaintext")
+        #expect(harness.server.puts.isEmpty)
+    }
+
+    /// Queues `carried`, steps it to `step` in a room confirmed unencrypted, applies `refusal`, runs `step` and checks that
+    /// nothing went out and that the send goes back to its prerequisites.
+    static func refuses(_ carried: Carried, at step: SendRoomEventStep, _ refusal: Refusal) async throws {
+        // Arrange
+        let harness = try await SendHarness.make(binding: .bound, storage: refusal.storage)
+        let staged = try carried.staged(into: harness.staging)
+        let send = try carried.command(staged)
+        try await harness.submit(send)
+        let stepper = try await SendStepper.start(send.transaction, in: harness)
+        let payload = try await stepper.run(until: step)
+        let before = (puts: harness.server.puts.count, uploads: harness.server.uploads.count)
+        try await refusal.apply(to: harness)
+
+        // Act
+        let response = try await stepper.kind.runRemote(step, payload, trace: TraceID.random())
+        try refusal.lift(from: harness)
+        let recorded = try await harness.write { txn throws(StoreFailure) in try stepper.kind.record(step, response, payload, in: &txn) }
+
+        // Assert
+        #expect(harness.server.puts.count == before.puts, "no event was sent")
+        #expect(harness.server.uploads.count == before.uploads, "no file went up")
+        guard case .clearRefused = response else {
+            Issue.record("\(carried) at \(step) was not refused when \(refusal): \(response)")
+            return
+        }
+        guard case .next(.awaitPrerequisites, let next) = recorded else {
+            Issue.record("the refused send was not planned again: \(recorded)")
+            return
+        }
+        #expect(next.stage == .fresh)
+    }
+
+    /// The cases listed under `kind`.
+    static func cases(of kind: OutgoingKind) -> [Carried] {
+        switch Carried.listed(kind) {
+        case .carried(let cases): cases
+        case .notThisPath: []
+        }
+    }
+}
+
+/// One thing the send path carries, built as the app builds it (`ComposerContent`, the sticker and location builders,
+/// `AttachmentContent`; the reaction as `RoomActions` builds it).
+enum Carried: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    /// A text message.
+    case text
+    /// An emote (`/me`).
+    case emote
+    /// A reply.
+    case reply
+    /// A message in a thread.
+    case threadMessage
+    /// An edit of a sent message.
+    case edit
+    /// A reaction.
+    case reaction
+    /// A sticker.
+    case sticker
+    /// A location.
+    case location
+    /// A picture with its thumbnail.
+    case image
+    /// A file.
+    case file
+    /// A voice message.
+    case voice
+    /// A video with its thumbnail.
+    case video
+    /// An answer to a poll.
+    case pollResponse
+    /// A call's invite.
+    case callInvite
+    /// An in-room verification request.
+    case verificationRequest
+
+    /// The event the relations point at.
+    static let target = try! EventId("$target:example.org")
+
+    /// Where the send path carries each outgoing kind: a new kind does not compile until it is listed.
+    static func listed(_ kind: OutgoingKind) -> Listing {
+        switch kind {
+        case .message: .carried([.text, .emote, .reply, .threadMessage])
+        case .media: .carried([.image, .file, .voice, .video])
+        case .reaction: .carried([.reaction])
+        case .edit: .carried([.edit])
+        case .sticker: .carried([.sticker])
+        case .poll: .carried([.pollResponse])
+        case .callSignal: .carried([.callInvite])
+        case .location: .carried([.location])
+        case .verification: .carried([.verificationRequest])
+        case .redaction: .notThisPath("RedactKind's POST of m.room.redaction, which servers must read (DC 9.4's named exception)")
+        case .stateChange: .notThisPath("no outgoing row of this kind is queued; a state event goes through SetStateKind's PUT /state")
+        }
+    }
+
+    /// The outgoing kind of the case.
+    var kind: OutgoingKind {
+        switch self {
+        case .text, .emote, .reply, .threadMessage: .message
+        case .image, .file, .voice, .video: .media
+        case .reaction: .reaction
+        case .edit: .edit
+        case .sticker: .sticker
+        case .location: .location
+        case .pollResponse: .poll
+        case .callInvite: .callSignal
+        case .verificationRequest: .verification
+        }
+    }
+
+    /// The parts it uploads, in the order the send uploads them.
+    var uploads: [TransferPart] {
+        switch self {
+        case .image, .video: [.thumbnail, .original]
+        case .file, .voice: [.original]
+        case .text, .emote, .reply, .threadMessage, .edit, .reaction, .sticker, .location, .pollResponse, .callInvite, .verificationRequest: []
+        }
+    }
+
+    /// The name in a test's arguments.
+    var testDescription: String { rawValue }
+
+    /// The files it stages, if any.
+    func staged(into staging: URL) throws -> StagedFiles {
+        switch self {
+        case .image, .video:
+            let file = Data("the \(rawValue)'s plaintext".utf8)
+            let thumbnail = Data("the \(rawValue)'s thumbnail plaintext".utf8)
+            return StagedFiles(
+                file: try SendLimitFailureTests.stage(file, into: staging), thumbnail: try SendLimitFailureTests.stage(thumbnail, into: staging),
+                plaintexts: [Array(file), Array(thumbnail)])
+        case .file, .voice:
+            let file = Data("the \(rawValue)'s plaintext".utf8)
+            return StagedFiles(file: try SendLimitFailureTests.stage(file, into: staging), thumbnail: nil, plaintexts: [Array(file)])
+        case .text, .emote, .reply, .threadMessage, .edit, .reaction, .sticker, .location, .pollResponse, .callInvite, .verificationRequest:
+            return StagedFiles(file: nil, thumbnail: nil, plaintexts: [])
+        }
+    }
+
+    /// The command the app would submit for it into the harness's room.
+    func command(_ staged: StagedFiles) throws -> SendRoomEventCommand {
+        let room = SendHarness.room
+        switch self {
+        case .text: return try Self.composed(.text, .placed(.main))
+        case .emote: return try Self.composed(.emote, .placed(.main))
+        case .reply: return try Self.composed(.text, .placed(.reply(to: Self.target, .main)))
+        case .threadMessage: return try Self.composed(.text, .placed(.thread(root: Self.target)))
+        case .edit: return try Self.composed(.text, .edit(Self.target, mentions: DocumentMentions(users: [], room: .absent)))
+        case .reaction:
+            let relation = JSONObject(members: [
+                JSONObject.Member(key: "rel_type", value: "m.annotation"), JSONObject.Member(key: "event_id", value: .string(Self.target.rawValue)),
+                JSONObject.Member(key: "key", value: "👍"),
+            ])
+            return SendRoomEventCommand(
+                room: room, transaction: .generate(), eventType: try EventType("m.reaction"),
+                content: JSONObject(members: [JSONObject.Member(key: "m.relates_to", value: .object(relation))]), kind: .reaction, target: .event(Self.target))
+        case .sticker:
+            return try SendRoomEventCommand.sticker(
+                room: room, image: ImagePackImage(shortcode: "wave", url: try MxcUri("mxc://example.org/sticker"), body: "Waving hand"), relation: .none)
+        case .location:
+            let geo = try GeoURI(latitude: 51.5, longitude: -0.12, altitude: .unstated, uncertainty: .meters(20))
+            return try SendRoomEventCommand.location(room: room, geo: geo, body: "Where I am", relation: .none)
+        case .image, .file, .voice, .video:
+            guard let file = staged.file else {
+                throw SendStepperError.noPayload
+            }
+            let content = AttachmentContent.content(of: try prepared(file, thumbnail: staged.thumbnail), caption: .none)
+            return SendRoomEventCommand(
+                room: room, transaction: .generate(), eventType: try ComposerContent.messageType(), content: content, kind: .media,
+                attachment: .media(MediaFiles(file: file, thumbnail: staged.thumbnail)))
+        case .pollResponse:
+            let relation = JSONObject(members: [
+                JSONObject.Member(key: "rel_type", value: "m.reference"), JSONObject.Member(key: "event_id", value: .string(Self.target.rawValue)),
+            ])
+            return SendRoomEventCommand(
+                room: room, transaction: .generate(), eventType: try EventType("m.poll.response"),
+                content: JSONObject(members: [
+                    JSONObject.Member(key: "m.relates_to", value: .object(relation)), JSONObject.Member(key: "m.selections", value: ["answer-1"]),
+                ]),
+                kind: .poll, target: .event(Self.target))
+        case .callInvite:
+            let content = JSONObject(members: [
+                JSONObject.Member(key: "call_id", value: "call-1"), JSONObject.Member(key: "party_id", value: "SENDDEVICE"),
+                JSONObject.Member(key: "version", value: "1"), JSONObject.Member(key: "lifetime", value: 60000),
+                JSONObject.Member(key: "offer", value: .object(JSONObject(members: [
+                    JSONObject.Member(key: "type", value: "offer"), JSONObject.Member(key: "sdp", value: "v=0"),
+                ]))),
+            ])
+            return SendRoomEventCommand(
+                room: room, transaction: .generate(), lane: .call(try CallID("call-1")), eventType: try EventType("m.call.invite"), content: content,
+                kind: .callSignal)
+        case .verificationRequest:
+            let peer = UnreadFixture.alice
+            let content = RoomMessageContent(
+                body: "verify", kind: .keyVerificationRequest(InRoomVerificationRequest(fromDevice: try DeviceId("SENDDEVICE"), methods: [.sasV1], to: peer)))
+            guard case .object(let object) = content.jsonValue() else {
+                throw SendStepperError.noPayload
+            }
+            return SendRoomEventCommand(
+                room: room, transaction: .generate(), lane: .verification(.request(to: peer)), eventType: try EventType("m.room.message"), content: object,
+                kind: .verification)
+        }
+    }
+
+    /// A composer send of "on my way" as `msgtype` in `mode`.
+    private static func composed(_ msgtype: TextMsgtype, _ mode: ComposerContent.Mode) throws -> SendRoomEventCommand {
+        try ComposerContent.command(
+            room: SendHarness.room, own: SendHarness.me, document: RichDocument(blocks: [.paragraph([.text("on my way")])]), msgtype: msgtype, mode: mode,
+            fallback: .root, names: NoMentionNames())
+    }
+
+    /// The prepared attachment of the case's staged files.
+    private func prepared(_ file: StagedUpload, thumbnail: StagedUpload?) throws -> PreparedAttachment {
+        let kind: AttachmentKind
+        let mime: String
+        let name: String
+        switch self {
+        case .image: (kind, mime, name) = (.image, "image/png", "photo.png")
+        case .video: (kind, mime, name) = (.video, "video/mp4", "clip.mp4")
+        case .voice: (kind, mime, name) = (.audio, "audio/ogg", "voice.ogg")
+        case .file, .text, .emote, .reply, .threadMessage, .edit, .reaction, .sticker, .location, .pollResponse, .callInvite, .verificationRequest:
+            (kind, mime, name) = (.file, "application/pdf", "notes.pdf")
+        }
+        let thumbnailState: PreparedAttachmentThumbnail =
+            switch thumbnail {
+            case .some(let thumbnail): .staged(thumbnail, try PixelSize(width: 32, height: 24))
+            case .none: .unavailable(.notApplicable)
+            }
+        let duration: AttachmentDuration =
+            switch kind {
+            case .audio, .video: .measured(try MediaDuration(milliseconds: 4000))
+            case .image, .file: .none
+            }
+        return PreparedAttachment(
+            content: file, kind: kind, mimeType: try MIMEType(mime), size: try ByteCount(file.size),
+            geometry: kind == .image || kind == .video ? .pixels(try PixelSize(width: 640, height: 480)) : .none, duration: duration,
+            thumbnail: thumbnailState, name: SafeFileName(untrusted: name, sniffedExtension: .unknown))
+    }
+
+    /// Where a kind is carried.
+    enum Listing {
+        /// By these cases.
+        case carried([Carried])
+        /// Never by the send path's room event, for this reason.
+        case notThisPath(String)
+    }
+}
+
+/// The files a case staged, with their plaintexts.
+struct StagedFiles {
+    /// The file.
+    let file: StagedUpload?
+    /// Its thumbnail.
+    let thumbnail: StagedUpload?
+    /// The plaintext bytes of each.
+    let plaintexts: [[UInt8]]
+}
+
+/// One upload of a case.
+struct Upload: Sendable, CustomTestStringConvertible {
+    /// The case.
+    let carried: Carried
+    /// The part.
+    let part: TransferPart
+
+    /// The name in a test's arguments.
+    var testDescription: String { "\(carried.rawValue) \(part == .thumbnail ? "thumbnail" : "file")" }
+}
+
+extension TransferPart {
+    /// The step that uploads the part.
+    var step: SendRoomEventStep {
+        switch self {
+        case .thumbnail: .uploadThumbnail
+        case .original: .uploadFile
+        }
+    }
+}
+
+/// What the store says, at the moment the bytes would leave, about a room confirmed unencrypted when they were made.
+enum Refusal: String, CaseIterable, Sendable, CustomTestStringConvertible {
+    /// The room's `m.room.encryption` arrived in a complete snapshot.
+    case encryptionSeen
+    /// The room became expected encrypted (an invitation that showed encryption).
+    case expectedEncrypted
+    /// The store cannot be read.
+    case storeUnreadable
+
+    /// The name in a test's arguments.
+    var testDescription: String { rawValue }
+
+    /// The harness's storage: an unreadable store needs a world of its own.
+    var storage: HarnessStorage {
+        switch self {
+        case .encryptionSeen, .expectedEncrypted: .unobserved
+        case .storeUnreadable: .observed
+        }
+    }
+
+    /// Makes the store say it.
+    func apply(to harness: SendHarness) async throws {
+        let room = SendHarness.room
+        switch self {
+        case .encryptionSeen:
+            let encryption = try RoomEvents.state("m.room.encryption", "", #"{"algorithm":"m.megolm.v1.aes-sha2"}"#, id: "$encryption-late", in: room)
+            try await harness.join(room, state: try UnreadFixture.baseState(of: room) + [encryption])
+        case .expectedEncrypted:
+            try await harness.write { txn throws(StoreFailure) in
+                try ExpectedEncryption.expect(room, nid: try txn.intern(room), source: .invitedEncrypted, invitees: [], in: &txn)
+            }
+        case .storeUnreadable:
+            try harness.observedWorld().refuseReads()
+        }
+    }
+
+    /// Lets the store be read again, so the step's recording can commit.
+    func lift(from harness: SendHarness) throws {
+        if case .storeUnreadable = self {
+            try harness.observedWorld().allowReads()
+        }
+    }
+}
