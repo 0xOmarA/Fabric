@@ -178,7 +178,7 @@ struct LockedWindowTests {
             return
         }
         _ = try await open.scene.settled(throwing: { try await registry.transition(key, from: row.sequence, to: .softLoggedOut(.serverRequested)) })
-        await open.scene.settle { health.selection == .banner(.session(.softLoggedOut)) }
+        await open.scene.settle { health.selection == .banner(.session(.softLoggedOut(.serverRequested))) }
         let rested = await open.scene.rest()
         let before = window.lockedSlots.state
 

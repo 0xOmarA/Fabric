@@ -2232,6 +2232,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The window's foot banner while the account has no recovery: losing every device would lose its encrypted messages.
     case bannerRecoveryNotSetUp
 
+    /// The window's banner when the session ended because the server refused to renew it (its refresh token was refused): the person signs in again on the same device.
+    case bannerSessionRenewalStopped
+
+    /// The window's banner when a guest's upgrade to a full account was interrupted and the guest's session ended with it: the person signs in to finish creating the account.
+    case bannerSessionUpgradeInterrupted
+
     /// The link of the foot banner of an account without recovery, which opens the Set Up Recovery sheet.
     case bannerSetUpRecovery
 
@@ -7536,6 +7542,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .bannerRecoveryNotSetUp:
             L10nTemplate(segments: [
                 .literal("Recovery isn't set up, so you could lose your encrypted messages if you lose your devices."),
+            ])
+        case .bannerSessionRenewalStopped:
+            L10nTemplate(segments: [
+                .literal("The server stopped renewing this session. Sign in again; your messages and keys stay on this Mac."),
+            ])
+        case .bannerSessionUpgradeInterrupted:
+            L10nTemplate(segments: [
+                .literal("Creating your account was interrupted. Sign in to finish it; your messages and keys stay on this Mac."),
             ])
         case .bannerSetUpRecovery:
             L10nTemplate(segments: [
@@ -17203,6 +17217,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func bannerRecoveryNotSetUp(resolver: L10nResolver = .main) -> String {
         resolver.render(.bannerRecoveryNotSetUp, arguments: [])
+    }
+
+    /// The window's banner when the session ended because the server refused to renew it (its refresh token was refused): the person signs in again on the same device.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerSessionRenewalStopped(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerSessionRenewalStopped, arguments: [])
+    }
+
+    /// The window's banner when a guest's upgrade to a full account was interrupted and the guest's session ended with it: the person signs in to finish creating the account.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerSessionUpgradeInterrupted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerSessionUpgradeInterrupted, arguments: [])
     }
 
     /// The link of the foot banner of an account without recovery, which opens the Set Up Recovery sheet.
