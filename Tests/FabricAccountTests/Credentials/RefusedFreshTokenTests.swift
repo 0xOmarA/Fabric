@@ -85,6 +85,36 @@ struct RefusedFreshTokenTests {
         #expect(try await fixture.stage() == .active)
     }
 
+    /// A proactive refresh between two refusals does not start the row again: its token, refused before any request was
+    /// accepted, is the next in the row, and its refresh waits 2 s. A server that refuses every token is never asked faster
+    /// than the pace by the timer's refreshes either.
+    @Test func aProactiveRefreshBetweenRefusalsKeepsThePace() async throws {
+        // Arrange
+        let fixture = try await RefresherFixture.make()
+        fixture.estimate.observe(.known(RefresherFixture.issuedAt))
+        fixture.sender.script(.refresh, RefresherFixture.refreshed("access-1", "refresh-1", date: RefresherFixture.issuedAt))
+        fixture.sender.script(.refresh, RefresherFixture.refreshed("access-2", "refresh-2", date: RefresherFixture.issuedAt))
+        fixture.sender.script(.refresh, RefresherFixture.refreshed("access-3", "refresh-3", date: RefresherFixture.issuedAt))
+        let refresher = fixture.refresher
+        let two = try CredentialGeneration(2)
+        _ = await refresher.refresh(after: .initial, reported: .soft)
+        await fixture.time.advance(by: .seconds(61))
+        let proactive = await refresher.refreshIfDue()
+
+        // Act
+        let paced = Task { await refresher.refresh(after: two, reported: .soft) }
+        await fixture.time.continuous.sleepers(atLeast: 1)
+        await fixture.time.advance(by: .milliseconds(1_999))
+        let beforeThePace = fixture.sender.requests(.refresh).count
+        await fixture.time.advance(by: .milliseconds(1))
+        let outcome = await paced.value
+
+        // Assert
+        #expect(proactive == .attempted(.refreshed(two)))
+        #expect(beforeThePace == 2)
+        #expect(outcome == .refreshed(try CredentialGeneration(3)))
+    }
+
     /// A request resent with the token a refusal led to was accepted: that token works, so its next rejection is an
     /// expiry the server chose, and it is refreshed at once.
     @Test func aTokenARefusalLedToThatWasAcceptedIsRefreshedAtOnceAtItsNextRejection() async throws {

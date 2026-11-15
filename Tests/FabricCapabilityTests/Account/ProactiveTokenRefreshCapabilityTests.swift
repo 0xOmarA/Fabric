@@ -146,6 +146,56 @@ struct ProactiveTokenRefreshCapabilityTests {
         }
     }
 
+    /// A signed-in app left alone for an hour of virtual time on tuwunel and on Synapse, its tokens stated to live 60 s
+    /// and expired by the listener at most 60 s after they were issued (10 s before the end of their lifetime counted
+    /// from the first step that saw the answer that issued them): one refresh per token, ahead of its expiry, about 120
+    /// in the hour, every one answered, and not one request the app made after signing in failed: no 401, no 5xx, no
+    /// 429. A 404 is an answer, not a failure (no key backup, no account data of that kind yet), and the long poll open
+    /// at the end has no answer yet. On Synapse, which the shared harness runs
+    /// with its default five-minute refreshable tokens, the listener's stated lifetime and expiry are what the app sees.
+    @Test(arguments: HomeserverKind.allCases)
+    func anHourOfShortTokensFailsNoRequest(on server: HomeserverKind) async throws {
+        let configuration: ServerConfiguration =
+            switch server {
+            case .tuwunel: Self.configuration
+            case .synapse: .standard
+            }
+        try await CapabilityScenario.run(configuration: configuration, on: server) { scenario in
+            // Arrange
+            let lifetime = Duration.seconds(60)
+            let step = Duration.seconds(10)
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let app = try await scenario.launchApp()
+            let listener = app.listener
+            try await listener.setServerTime(age: .asServed, date: .fromVirtualClock)
+            _ = try await listener.addRule(.exactPath(Self.refreshPath), .record)
+            _ = try await listener.addRule(
+                ProxyMatch(method: .post, path: "^/_matrix/client/v3/(login|refresh)$"), .rewrite([.set(path: "expires_in_ms", value: 60_000)]))
+            let beforeSignIn = try await listener.logMark()
+            _ = try await app.signIn(alice)
+            let login = try #require(try await listener.log(since: beforeSignIn).compactMap(\.accessToken).first)
+            try await listener.expireAccessToken(login, after: lifetime - step, logout: .soft)
+            let mark = try await listener.logMark()
+
+            // Act
+            var expiring: Set<String> = [login]
+            for _ in 0..<360 {
+                try await scenario.server.timeline.advance(by: step)
+                for token in try await Self.refreshedTokens(listener) where expiring.insert(token).inserted {
+                    try await listener.expireAccessToken(token, after: lifetime - step, logout: .soft)
+                }
+            }
+            let entries = try await listener.log(since: mark).filter { $0.status != nil }
+
+            // Assert
+            let refreshes = entries.filter { $0.path == Self.refreshPath }
+            let failed = entries.filter { ($0.status ?? 0) >= 400 && $0.status != 404 }.map { "\($0.index) \($0.method) \($0.path) \($0.status ?? 0)" }
+            #expect((115...125).contains(refreshes.count), "\(refreshes.count) refreshes in an hour of 60 s tokens on \(server)")
+            #expect(refreshes.allSatisfy { $0.status == 200 }, "\(refreshes.map(\.status))")
+            #expect(failed == [], "requests that failed on \(server): \(failed)")
+        }
+    }
+
     /// The server refuses the proactive refresh at half-life, with 401 and `soft_logout` as tuwunel does or with 403
     /// `M_FORBIDDEN` and no `soft_logout` as Synapse does. That refresh token can never succeed: no refresh request
     /// follows the refused one, the app goes on with the access token while it works (no request is refused before its
@@ -240,10 +290,12 @@ struct ProactiveTokenRefreshCapabilityTests {
     }
 
     /// A server that refuses every fresh token while the `Date` is absent: the login's token expires at once, and the
-    /// refresh answers a pair the server never issued, so the server refuses the new token too. At the first refused
-    /// request the app refreshes once, resends once with the new token, and when that is refused the session ends softly
-    /// and the window says so ("Your session ended"). No further refresh comes, and no sync goes out in the 20 s after.
-    @Test func aServerThatRefusesEveryFreshTokenEndsTheSessionSoftlyAndSaysSo() async throws {
+    /// refresh answers a pair the server never issued, so the server refuses the new token too, and every one after it.
+    /// Fabric cannot tell that server from one that does not know a new token yet, and neither is the server ending the
+    /// session: the session stays open and the refreshes come at a growing pace (2 s, 4 s, 8 s, … after the second), five
+    /// or six in the first minute instead of one per refused request. (Until 2026-11-15 the session ended softly at the
+    /// second refusal: Fabric signed the person out on its own reading of a rejection.)
+    @Test func aServerThatRefusesEveryFreshTokenIsAskedAtAGrowingPaceAndTheSessionStaysOpen() async throws {
         try await CapabilityScenario.run(configuration: Self.configuration) { scenario in
             // Arrange
             let alice = try await scenario.server.registerUser(prefix: "alice")
@@ -268,23 +320,23 @@ struct ProactiveTokenRefreshCapabilityTests {
                 firstRefusal = try await listener.log(since: mark).first { $0.status == 401 }?.index
             }
             let refused = try #require(firstRefusal, "no request was refused within 40 s")
-            try await scenario.server.timeline.advance(by: .seconds(5))
-            let quiet = try await listener.logMark()
-            try await scenario.server.timeline.advance(by: .seconds(20))
-            let refreshes = try await listener.finishedLog(since: refused, where: { $0.path == Self.refreshPath })
-            let syncs = try await listener.log(since: quiet).filter { $0.path.hasSuffix("/sync") }.count
+            var counts: [Int] = []
+            for _ in 0..<60 {
+                try await scenario.server.timeline.advance(by: .seconds(1))
+                counts.append(try await listener.log(since: refused).filter { $0.path == Self.refreshPath }.count)
+            }
             let row = try await registry.account(key)
-            let banner = String(describing: app.composition.window?.session?.health.selection)
 
             // Assert
-            #expect(refreshes.map(\.status) == [200])
-            #expect(syncs == 0)
+            let arrivals = counts.indices.filter { $0 == 0 ? counts[0] > 0 : counts[$0] > counts[$0 - 1] }
+            let gaps = zip(arrivals.dropFirst(), arrivals).map { $0 - $1 }
+            #expect((4...7).contains(counts.last ?? 0), "\(counts.last ?? 0) refreshes in the minute after the first refusal: \(counts)")
+            #expect(zip(gaps.dropFirst(), gaps).allSatisfy { $0 + 1 >= $1 }, "the gaps between refreshes shrank: \(gaps)")
             guard case .found(let account) = row else {
                 Issue.record("the account is no longer registered")
                 return
             }
-            #expect(Self.softLoggedOut(account.stage), "\(account.stage)")
-            #expect(banner.contains("softLoggedOut") || banner.contains("sessionEnded"), "the window shows \(banner)")
+            #expect(account.stage == .active, "\(account.stage)")
         }
     }
 

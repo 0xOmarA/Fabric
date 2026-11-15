@@ -244,6 +244,10 @@ package enum TimeoutProfile: Sendable, Hashable {
     case transfer
     /// Discovery and login probes: 30 s first byte, cancellable by the user (A9).
     case discovery
+    /// A token answer (`POST /refresh`, an OAuth token endpoint): first byte 120 s, idle 30 s. Its grant is spent
+    /// once the server answered, and a resend after the server's reuse grace (tuwunel: 15 s) removes the device,
+    /// so a slow answer is waited for (EI 1.10 step 4).
+    case tokenRotation
 }
 
 The sync lane does not fix the profile of a `/sync` request: the sync engine

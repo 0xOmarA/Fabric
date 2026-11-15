@@ -120,8 +120,9 @@ package actor TokenRefresher {
     /// rejection may be one Fabric took for that token by mistake. Fabric cannot tell these apart, and none of them is the
     /// server ending the session, so the session never ends here: the next refresh waits `refusalPace(_:)`, growing with
     /// each such refusal in a row (2 s, 4 s, … up to 300 s), and every request that waits for it is held, not failed. Once a
-    /// resend with it was accepted (`accepted(_:)`), or a proactive refresh replaced it, a rejection is an expiry and is
-    /// refreshed at once.
+    /// resend with it was accepted (`accepted(_:)`), a rejection is an expiry and is refreshed at once. A proactive refresh
+    /// in between changes nothing: its token, refused before any request was accepted, counts as the next in the row, so a
+    /// server that refuses every token is never asked faster than the pace however the tokens were obtained.
     package func refresh(after rejected: CredentialGeneration, reported: SoftLogout = .hard) async -> RefreshOutcome {
         if known.generation > rejected {
             return .refreshed(known.generation)
@@ -131,7 +132,7 @@ package actor TokenRefresher {
         }
         let refusedInARow: Int
         switch reactive {
-        case .committed(let generation, let earlier) where generation == rejected: refusedInARow = earlier + 1
+        case .committed(let generation, let earlier) where rejected >= generation: refusedInARow = earlier + 1
         case .committed, .none: refusedInARow = 0
         }
         if refusedInARow > 0 {
@@ -156,7 +157,7 @@ package actor TokenRefresher {
     /// A request with `generation` was accepted after a resend: if a refusal led to it, a later rejection is an
     /// expiry and is refreshed as any other.
     func refusalLedTokenAccepted(_ generation: CredentialGeneration) {
-        if case .committed(let reactiveGeneration, _) = reactive, reactiveGeneration == generation {
+        if case .committed(let reactiveGeneration, _) = reactive, generation >= reactiveGeneration {
             reactive = .none
         }
     }
@@ -169,11 +170,7 @@ package actor TokenRefresher {
         guard generation == known.generation, case .expired = phase() else {
             return .usable
         }
-        let outcome = await singleFlight(.scheduled(generation))
-        if case .refreshed = outcome {
-            reactive = .none
-        }
-        return .attempted(outcome)
+        return .attempted(await singleFlight(.scheduled(generation)))
     }
 
     /// What the owner does before its first request of a lease or of a wake (EI 1.10): replays a refresh that
@@ -202,11 +199,7 @@ package actor TokenRefresher {
     package func refreshIfDue() async -> ProactiveAttempt {
         switch (known.refresh, phase()) {
         case (.refreshable, .due), (.refreshable, .expired):
-            let outcome = await singleFlight(.scheduled(known.generation))
-            if case .refreshed = outcome {
-                reactive = .none
-            }
-            return .attempted(outcome)
+            return .attempted(await singleFlight(.scheduled(known.generation)))
         case (.notRefreshable, _), (.refreshable, .notYetDue), (.refreshable, .unscheduled):
             return .notDue
         }
