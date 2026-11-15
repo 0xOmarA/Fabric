@@ -31,8 +31,13 @@ def frames(app: App, query: str) -> List[Dict[str, Any]]:
 
 
 def message_row(app: App, words: str) -> Optional[Dict[str, Any]]:
-    """The timeline row whose label holds `words`, with its height and custom actions; None while there is none."""
-    found = [f for f in frames(app, f"label={words}") if f["role"] in ("AXRow", "AXGroup", "AXCell")]
+    """The row of the open conversation's transcript (the table "Messages", `steps.conversation`) whose label holds
+    `words`, with its height and custom actions; None while there is none. Never the room list's cell, whose preview
+    quotes the last message."""
+    table = steps.conversation(app).table
+    if table is None:
+        return None
+    found = [f for f in frames(app, f"label={words};within={table}") if f["role"] in ("AXRow", "AXGroup", "AXCell")]
     # The innermost match is the row view itself; a table row and its cell carry the same label.
     return found[-1] if found else None
 

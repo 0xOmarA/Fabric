@@ -6,6 +6,7 @@ import secrets
 import struct
 import subprocess
 import sys
+import time
 import urllib.parse
 import zlib
 from pathlib import Path
@@ -57,6 +58,8 @@ def fetched(log: Path) -> list:
 
 
 # tuwunel previews no loopback page by default; these let it preview the pages this row serves on 127.0.0.1.
+# Seconds the encrypted room's message stays on screen before the row leaves the room.
+ENCRYPTED_DWELL = 5
 PREVIEW_CONFIG = ('url_preview_domain_explicit_allowlist = ["127.0.0.1"]', "ip_range_denylist = []")
 
 
@@ -91,10 +94,12 @@ def c4(t: Row) -> None:
             pages.wait(5)
 
 
-def card_gone(app: kit.App, message: str, card: str) -> bool:
-    """Whether one read of the window finds the message `message` and no preview card named `card`."""
+def card_gone(app: kit.App, room: str, message: str, card: str) -> bool:
+    """Whether one read of the window finds the message `message` in the transcript of `room` and no preview card
+    named `card`."""
     tree = app.tree()
-    return (kit.first_match(tree, role="AXCell", label=message) is not None
+    seen = steps.conversation(app, tree)
+    return (seen.is_of(room) and any(message in text for text in seen.texts)
             and kit.first_match(tree, role="AXLink", label=card) is None)
 
 
@@ -114,15 +119,25 @@ def previews(t: Row, server, alice, bob, base: str, tag: str, log: Path, first: 
     app.wait_for(f"the composer of “{secret_name}”", 15, role="AXTextArea", label=f"Message {secret_name}")
     secret_text = f"secret link {base}/secret.html {tag}"
     bob.send_text(secret_room, secret_text)
-    steps.wait_shows_anywhere(t, app, secret_text)
-    t.note("the encrypted room shows bob's message with a link")
+    # The message drawn in the encrypted room's transcript (not the room list's preview), and kept on screen for
+    # ENCRYPTED_DWELL seconds, read again each half second, so a preview the app would fetch had its time to start.
+    took = steps.wait_transcript_shows(t, app, secret_name, secret_text)
+    dwell = time.monotonic() + ENCRYPTED_DWELL
+    reads = 0
+    while time.monotonic() < dwell:
+        t.check(steps.transcript_shows(app, secret_name, secret_text),
+                f"the transcript of “{secret_name}” still shows bob's link {reads * 0.5:.1f} s after it was drawn")
+        reads += 1
+        time.sleep(0.5)
+    t.note(f"the encrypted room's transcript showed bob's message with a link {took:.1f} s after it was sent and "
+           f"kept it for {ENCRYPTED_DWELL} s ({reads} reads) before the row left the room")
 
     # An unencrypted room: the card comes from the homeserver, named by its title and site.
     steps.open_room(t, app, alice, bob, plain_name)
     app.wait_for(f"the composer of “{plain_name}”", 15, role="AXTextArea", label=f"Message {plain_name}")
     said = f"look at {base}/page.html {tag}"
     bob.send_text(t.room, said)
-    steps.wait_shows_anywhere(t, app, said)
+    steps.wait_transcript_shows(t, app, plain_name, said)
     try:
         card = app.wait_for(f"the preview card “{first}”", 30, role="AXLink", label=first)
     except kit.Fail:
@@ -137,7 +152,7 @@ def previews(t: Row, server, alice, bob, base: str, tag: str, log: Path, first: 
     # Hide Preview takes the card away, and it stays away after a relaunch.
     app.press("role=AXButton;exact=Hide Preview")
     # The card is gone from a read that finds the message it belonged to.
-    t.wait("the hidden card to go", lambda: card_gone(app, said, first), 10)
+    t.wait("the hidden card to go", lambda: card_gone(app, plain_name, said, first), 10)
     t.note("Hide Preview removed the card")
     app.quit()
     app = t.launch(agent=False)
