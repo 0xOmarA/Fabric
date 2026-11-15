@@ -11,7 +11,8 @@ import Testing
 /// Signing out of a password session whose access token expired before the logout went out, against tuwunel and
 /// Synapse (H-1): the fault proxy answers every request carrying the old token `401 M_UNKNOWN_TOKEN` with `soft_logout`,
 /// as both servers answer an expired token, while the device still exists at the server. The oracle is the server's own
-/// device list, read by another session of the user signed in straight at the server.
+/// device list, read by another session of the user signed in straight at the server. The coordinator sends a refresh
+/// only once the network path has been up for 5 s on its clock, which the test moves.
 @Suite(.serialized, .scratchDirectory)
 struct SignOutEndsTheSessionIntegrationTests {
     /// tuwunel issuing refresh tokens (hour-long access tokens; the proxy expires them), and Synapse's defaults, which
@@ -43,11 +44,22 @@ struct SignOutEndsTheSessionIntegrationTests {
 
             // Act
             await scenario.observe(.pathSatisfied(PrimaryInterface(name: "en0")))
+            _ = await PendingWaits.shared.awaiting("the logout meets the expired token and the refresh waits for a stable path") {
+                await scenario.time.activity.idle()
+            }
+            await scenario.time.advance(by: .seconds(5))
+            _ = await PendingWaits.shared.awaiting("the journal's online work goes idle") {
+                await scenario.time.activity.idle()
+            }
+            let row = try await scenario.registry.account(device.account)
+            let exchanges = try await scenario.proxy.log().map { "\($0.method) \($0.path) \($0.status.map(String.init) ?? "-")" }
+            finished.cancel()
             let progress = await finished.value
             let listedAfter = try await scenario.listedDevices(of: device)
 
             // Assert
             #expect(listedBefore.contains(device.user.deviceID.rawValue))
+            #expect(row == .confirmedAbsent, "the journal did not finish; the proxy saw \(exchanges)")
             #expect(progress == .completed(.sessionEnded))
             #expect(!listedAfter.contains(device.user.deviceID.rawValue))
             #expect(try await scenario.remains(of: device) == .nothing)
