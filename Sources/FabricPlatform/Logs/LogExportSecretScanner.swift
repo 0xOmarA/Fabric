@@ -124,7 +124,10 @@ package enum LogExportSecretScanner {
         }
 
         /// The token prefixes, as their three bytes.
-        private static let prefixes: [(UInt8, UInt8, UInt8)] = ["syt", "syr", "mat", "mar", "mct", "mcr"].map { word in
+        private static let prefixes: [(UInt8, UInt8, UInt8)] = ["syt", "syr", "mat", "mar", "mct", "mcr"].map(threeBytes)
+
+        /// The three bytes of a three-letter ASCII word.
+        private static func threeBytes(_ word: String) -> (UInt8, UInt8, UInt8) {
             let bytes = Array(word.utf8)
             return (bytes[0], bytes[1], bytes[2])
         }
