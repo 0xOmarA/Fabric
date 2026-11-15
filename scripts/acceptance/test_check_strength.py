@@ -207,6 +207,14 @@ class Transcript(unittest.TestCase):
         self.assertFalse(steps.transcript_shows(app, ROOM, "first thread reply"))
         self.assertTrue(steps.transcript_shows(app, ROOM, "root"))
 
+    def test_a_thread_card_drawn_before_the_transcript_is_still_not_it(self) -> None:
+        tree = window(ROOM, ["root"], [ROOM], thread=["first thread reply"])
+        card = [n for n in tree if n["path"].startswith("0/3")]
+        rest = [n for n in tree if not n["path"].startswith("0/3")]
+        app = FakeApp(rest[:2] + card + rest[2:])
+        self.assertFalse(steps.transcript_shows(app, ROOM, "first thread reply"))
+        self.assertTrue(steps.transcript_shows(app, ROOM, "root"))
+
     def test_the_message_in_the_open_conversations_transcript_counts(self) -> None:
         app = FakeApp(window(ROOM, ["live message 0 9f8e"], [f"{ROOM}, live message 0 9f8e"]))
         self.assertTrue(steps.transcript_shows(app, ROOM, "live message 0 9f8e"))
