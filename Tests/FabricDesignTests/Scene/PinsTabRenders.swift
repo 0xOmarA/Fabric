@@ -1,6 +1,8 @@
 import AppKit
+import FabricAPI
 import FabricAppRole
 import FabricCore
+import FabricJSON
 import FabricPresentation
 import FabricTestHarness
 import FabricTestScratchTesting
@@ -16,10 +18,10 @@ import Testing
 /// skeleton between the others. Each case clones the template of Design Review's relations, built before the suite's
 /// tests (`.designTemplates`), so a case's time is its clone's and its renders'.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .designTemplates([.seeded(PinsTabRenders.recipe)]))
+@Suite(.serialized, .scratchDirectory, .designTemplates([.seeded(PinsTabTemplate.recipe)]))
 struct PinsTabRenders {
-    /// What the cases seed: Design Review with its relations, whose last step pins two messages.
-    nonisolated static let recipe = CorpusRecipe(parts: [.designReview(.relations)])
+    /// What the cases seed.
+    nonisolated static let recipe = PinsTabTemplate.recipe
     /// The words of the two pinned messages, in the pinned list's order.
     static let pinnedWords = ["The toolbar items line up with the cards now.", "Here is the inset I used:"]
     /// A pin between the two whose event the store lacks, so the tab fetches it by ID.
@@ -131,4 +133,11 @@ struct PinsTabRenders {
             }
         }
     }
+}
+
+/// The template `PinsTabRenders`' cases clone (named apart from the suite, whose `@Suite` traits cannot read the
+/// suite's own members).
+enum PinsTabTemplate {
+    /// Design Review with its relations, whose last step pins two messages.
+    nonisolated static let recipe = CorpusRecipe(parts: [.designReview(.relations)])
 }
