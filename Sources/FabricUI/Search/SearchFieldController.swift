@@ -354,9 +354,13 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         confirm()
     }
 
-    /// Return, or an Accessibility confirm: opens the photo the arrows are on, else acts on the selected row.
+    /// Return, or an Accessibility confirm: grows Recent Photos when the arrows are on Show More (the keyboard then on
+    /// the first photo), opens the photo the arrows are on, else acts on the selected row.
     package func confirm() {
-        if let photo = suggestions.photoFocus {
+        if suggestions.showMoreFocused {
+            showMorePhotos()
+            suggestions.focusPhoto(0)
+        } else if let photo = suggestions.photoFocus {
             openPhoto(at: photo)
         } else {
             act(on: suggestions.selection)
@@ -374,17 +378,30 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
         onEscape()
     }
 
-    /// Moves the selection by `step`, within the selectable rows; ↓ past the last row goes on to Recent Photos, and ↑
-    /// and ↓ there move a row of photos, ↑ from the first row going back to the last conversation.
+    /// Moves the selection by `step`, within the selectable rows; ↓ past the last row goes on to Show More where Recent
+    /// Photos offers it, then to the photos, and ↑ and ↓ there move a row of photos, ↑ from the first row going back
+    /// through Show More to the last conversation.
     package func move(by step: Int) {
         let count = suggestions.content.selectableCount
         let photos = suggestions.photosRow?.photos.count ?? 0
+        let offersShowMore = suggestions.showMoreLink != nil
+        if suggestions.showMoreFocused {
+            if step > 0, photos > 0 {
+                suggestions.focusPhoto(0)
+            } else if step < 0, count > 0 {
+                suggestions.focusShowMore(false)
+                suggestions.select(count - 1)
+            }
+            return
+        }
         if let photo = suggestions.photoFocus {
             let target = photo + step * SearchSuggestionRules.photoRow
             if target >= 0 {
                 if target < photos {
                     suggestions.focusPhoto(target)
                 }
+            } else if offersShowMore {
+                suggestions.focusShowMore(true)
             } else if count > 0 {
                 suggestions.focusPhoto(nil)
                 suggestions.select(count - 1)
@@ -392,7 +409,9 @@ package final class SearchFieldController: NSObject, NSSearchFieldDelegate {
             return
         }
         if step > 0, photos > 0, count == 0 || suggestions.selection == count - 1 {
-            suggestions.focusPhoto(0)
+            if !suggestions.focusShowMore(true) {
+                suggestions.focusPhoto(0)
+            }
             return
         }
         guard count > 0 else {

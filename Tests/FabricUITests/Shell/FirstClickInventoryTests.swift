@@ -48,7 +48,7 @@ struct FirstClickInventoryTests {
         "BandSearchField": "the toolbar's search field",
         "CallControlButton": "decides by its control: the lead's exception, a live call's Mute, Camera, Share Screen, More and Leave, the incoming call's Join and Not Now and the ended window's Close take it; Call Back and any control not yet decided refuse",
         "CallFlatButton": "decides (a CallControlButton): the incoming call's Join and Not Now, Leave, and the ended window's Close take it, its Call Back refuses",
-        "CallPressableButton": "a live call's device chevron (microphone, camera), which only opens the device menu",
+        "CallPressableButton": "inside a live call (the lead's exception): a device chevron, the size button, a keypad key, the docked bar's Show Call Window",
         "ComposerBarButton": "decides: the invitation bar's Accept, Decline, Ask Again and Join New Room refuse, Go To New Room takes it",
         "ComposerBoxContentView": "the message box: the click puts the caret in it",
         "ComposerPlaceholderLabel": "the message box's placeholder, inside the box",
@@ -78,7 +78,9 @@ struct FirstClickInventoryTests {
         "HeaderTabButton": "the conversation header's tabs",
         "HeaderTitleButton": "the conversation header's title, opening the details",
         "HeaderFirstClickButton": "the thread card's ⋮ and close",
+        "HealthLineDismissButton": "a footer line's close ✕, hiding the line for this person only",
         "HealthLineLink": "a footer line's link",
+        "HealthPlateButton": "the footer's \"N more…\", opening the card of every line",
         "HidePreviewButton": "a link preview's Hide Preview, which hides it for this person only",
         "HoverCellButton": "decides: a quick reaction refuses; Add Reaction, Reply, Reply in Thread, Forward and More only open something and take it",
         "InlineEditorButton": "decides: an edit's Save refuses, its Cancel takes it",
@@ -121,6 +123,7 @@ struct FirstClickInventoryTests {
         "SuggestionCell": "an autocomplete suggestion, choosing it",
         "TimelineTableView": "the conversation's messages",
         "TintedPushButton": "a state's action button",
+        "UnreadMentionsCapsuleButton": "the Unread mentions capsule, scrolling the list to a mention",
     ]
 
     /// A class declaration: its name and the first name it inherits from.
@@ -228,6 +231,7 @@ struct FirstClickInventoryTests {
         "AccountForm.swift": (10, 5, "Sign Out or Remove Guest, Sign Out of All Devices, Deactivate, the password's Continue and Create Account refuse; Change Password…, Manage Account…, Try Again, Done and Cancel take it"),
         "AddContactSheet.swift": (5, 1, "the sheet's default button (send the code, verify the address others find you by) refuses; Add Email, Add Phone, Cancel and Resend take it"),
         "AgentActivitySheet.swift": (8, 0, "Show Activity, Remove (asks first), Clear History (asks first), Done, Show More, Try Again and the system dialog's buttons: none acts for others"),
+        "AgentStepsSection.swift": (2, 1, "the ask card's Allow, which lets a connected program take a step for the person, refuses; Don't Allow takes it"),
         "AgentsPane.swift": (7, 1, "Allow for a connected program refuses; Don't Allow, Copy Setup, Review, Forget All (asks first) and Try Again take it"),
         "DeviceListCard.swift": (4, 1, "a device's Sign Out refuses; Get Sign-In Code, Try Again and Rename (opens the name field) take it"),
         "FindMeRows.swift": (2, 1, "Continue, which makes the address findable, refuses; Cancel takes it"),

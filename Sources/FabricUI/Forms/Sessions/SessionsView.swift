@@ -153,7 +153,8 @@ struct SessionsView: View {
         .accessibilityLabel(SessionsCopy.title)
     }
 
-    /// One device: its tile, its name over "This Mac" or its ID, the chosen row filled.
+    /// One device: its tile, its name over "This Mac" or its ID, the chosen row filled, the row under the pointer in
+    /// `rowHover` with the pointing hand (`PrefsCardRow`).
     private func row(_ session: DeviceSession, chosen isChosen: Bool) -> some View {
         HStack(spacing: 10) {
             Image(nsImage: FabricSymbol.image(SymbolUse(session.isCurrent ? .laptopcomputer : .laptopcomputerAndIphone, 18)) ?? NSImage()).renderingMode(.template)
@@ -170,11 +171,7 @@ struct SessionsView: View {
             Spacer(minLength: 0)
         }
         .frame(minHeight: 44)
-        .background(
-            RoundedRectangle(cornerRadius: 6, style: .continuous).fill(isChosen ? Color(nsColor: FabricColor.color(.fixed(.selectedCardTint), contrast: contrast)) : .clear)
-                .padding(.horizontal, -6).padding(.vertical, 2)
-        )
-        .contentShape(Rectangle())
+        .prefsCardRow(chosen: isChosen)
         .onTapGesture { chosen = session.id }
         .accessibilityAddTraits(isChosen ? [.isSelected, .isButton] : .isButton)
         .accessibilityAction { chosen = session.id }
@@ -230,6 +227,50 @@ struct SessionsView: View {
     private func commitRename(_ device: DeviceId) {
         model.rename(device, to: newName)
         renaming = nil
+    }
+}
+
+/// A row of a Settings list card that a click chooses (a device in Devices, an app in Agents; DESIGN 3.24.3, 3.24.13):
+/// the chosen row in `selectedCardTint`, an unchosen row under the pointer in `rowHover` (Slack's hover tint on a card's
+/// rows, #F8F8F8 in `channel-management/023`), and the pointing hand over it, through SwiftUI's hover as the rest of
+/// the Settings window (`PrefsPointer`). The plate stands 6 pt out at the sides and 2 pt in at the top and bottom, so
+/// the hovered and the chosen row fill alike. A disabled card (a sign-out under way) neither lights nor shows the hand.
+struct PrefsCardRow: ViewModifier {
+    /// Whether the row is the chosen one.
+    let chosen: Bool
+    /// Whether the pointer is over the enabled row.
+    @State private var hovered = false
+    /// The display options' contrast.
+    @Environment(\.fabricContrast) private var contrast
+
+    /// The row on its plate, hearing the pointer.
+    func body(content: Content) -> some View {
+        content
+            .background(
+                RoundedRectangle(cornerRadius: 6, style: .continuous).fill(Self.fill(chosen: chosen, hovered: hovered, contrast: contrast))
+                    .padding(.horizontal, -6).padding(.vertical, 2)
+            )
+            .contentShape(Rectangle())
+            .prefsPointer { hovered = $0 }
+    }
+
+    /// The plate: the chosen tint over the hover tint over nothing.
+    static func fill(chosen: Bool, hovered: Bool, contrast: ContrastSetting) -> Color {
+        if chosen {
+            Color(nsColor: FabricColor.color(.fixed(.selectedCardTint), contrast: contrast))
+        } else if hovered {
+            Color(nsColor: FabricColor.color(.fixed(.rowHover), contrast: contrast))
+        } else {
+            .clear
+        }
+    }
+}
+
+/// Settings' list card rows take the pointer through `PrefsCardRow`.
+extension View {
+    /// This row on the plate a list card's row shows chosen, hovered or at rest, with the pointing hand (`PrefsCardRow`).
+    func prefsCardRow(chosen: Bool) -> some View {
+        modifier(PrefsCardRow(chosen: chosen))
     }
 }
 

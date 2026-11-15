@@ -20,7 +20,9 @@ extension MergeRun {
     ///
     /// An event of main that the batch repeats right after unknown events, while an event or a boundary already
     /// precedes it in main, anchors nothing before it (`withRepeatedAnchorsAhead`): the stream delivered it before, so
-    /// nothing the stream delivers now can belong before it, and the batch's unknown events are placed after it.
+    /// nothing the stream delivers now can belong before it, and the batch's unknown events are placed after it. A run
+    /// that the server withheld from the stream while the account ignored its sender is the exception: the stream never
+    /// delivered it, so it goes before the event, where the server's order puts it.
     mutating func mergeAtLiveEnd(
         _ resolved: [BatchEntry], batch: ServerOrderedBatch, edges: SyncTimelineEdges, evidence: LiveEndEvidence,
         _ txn: inout WriteTransaction
@@ -68,6 +70,14 @@ extension MergeRun {
     /// newest stored event at its end would otherwise place the new ones between the two). Only events in main before
     /// the merge are judged; an island event the batch names is spliced at the live end first, so a run before it stays before it
     /// (the permalink race of DC 7.3 step 3).
+    ///
+    /// A run whose every event the server withheld while the account ignored its sender (`UnignoredSenders`: a user no
+    /// longer ignored, an event no newer than the response that said so) is not news of the stream: the server left it
+    /// out of the stream and out of every page while the sender was ignored, and a snapshot or a sync computed after the
+    /// unignore carries it among the events the stream did deliver. The repeated event then anchors it as any known
+    /// neighbour does, so it goes right before that event, in the server's order (the Unblock answered by a late
+    /// bootstrap chunk, 2026-11-15); moved after it, the person's messages from the block would sit below newer ones at
+    /// the end of the conversation for good, since a placed event never moves.
     private func withRepeatedAnchorsAhead(_ entries: [BatchEntry], _ txn: borrowing WriteTransaction) throws(StoreFailure) -> [BatchEntry] {
         var kept: [BatchEntry] = []
         for entry in entries {
@@ -78,6 +88,10 @@ extension MergeRun {
                 continue
             }
             let runStart = kept.lastIndex { $0.origin != .unknown }.map { kept.index(after: $0) } ?? kept.startIndex
+            guard try !Self.withheldWhileIgnored(kept[runStart...], txn) else {
+                kept.append(entry)
+                continue
+            }
             let older = kept[..<runStart].last?.position
             guard let neighbour = older, neighbour.sequence == position.sequence, neighbour.order == previous.order else {
                 continue
@@ -85,6 +99,23 @@ extension MergeRun {
             kept.insert(entry, at: runStart)
         }
         return kept
+    }
+
+    /// Whether the server withheld every event of `run` from the account while it ignored the event's sender
+    /// (`UnignoredSenders.withheld`); false for an empty run. The table holds a row only for a user unignored since, so
+    /// the check costs one lookup per event of a run the rule above would otherwise move.
+    private static func withheldWhileIgnored(_ run: ArraySlice<BatchEntry>, _ txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
+        guard !run.isEmpty else {
+            return false
+        }
+        for entry in run {
+            guard case .interned(let sender) = try txn.lookup(entry.event.sender),
+                try UnignoredSenders.withheld(sender: sender, sentAt: entry.event.originTimestamp, in: txn)
+            else {
+                return false
+            }
+        }
+        return true
     }
 
     /// The room's main sequence, created with the room's membership epoch when the room has none yet.
