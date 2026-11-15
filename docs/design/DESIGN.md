@@ -11914,8 +11914,10 @@ The Members tab (`channel-management/025`, `channel-header/041`) lists everyone 
   whose version has knocking, 3.15's version-features rule), Joined, Invited.
 - Member row, 52 pt, 24 pt side insets: a 36 pt [C28 Avatar and monogram] avatar (radius 8) with its presence dot; 12 pt;
   the name in 14 pt Bold, "(you)" after the user's own in `metaText`, the seal (13 pt `accent`) after a verified
-  person's; under it the short presence (3.13.12) and the status message, "Online · In a meeting", 12.5 pt `metaText`,
-  one line, truncated; the role trailing in 12.5 pt `metaText`. Hover adds the `rowHover` fill and a 26 pt outlined ⋯
+  person's, and Slack's presence dot after the name; the row is one line, as Slack's member list rows are
+  (`channel-header/041`, `042`): the status message is the row's tooltip and follows the short presence in its
+  VoiceOver label ("Ava Chen, Online, In a meeting, Admin"); the role trailing in 12.5 pt `metaText`. Check:
+  `statusSetElsewhereShowsInTheMembersRow` (revised 2026-11-13, was: a second line "Online · In a meeting"). Hover adds the `rowHover` fill and a 26 pt outlined ⋯
   button (radius 6) at the trailing edge that opens the member menu, the role moving before it
   (`channel-management/026`). Duplicate display names carry the server part as a `metaText` suffix [D22].
 - Order within Joined: recent speakers, then admins, then the rest, as revision 2's grid ordered them. Typing a name
@@ -12187,13 +12189,15 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
   (`Date.RelativeFormatStyle` with `unitsStyle: .narrow`, which gives "2h ago" under en_US) and "Offline". The long
   form is for the profile and the card.
 - When no presence was ever received for the person (a server with presence off, or a guest account, whose runtime
-  does no presence under owner decision 13) there is no line and no dot, never a guessed "Offline".
+  does no presence under owner decision 13) there is no line and no dot, never a guessed "Offline". On a server the
+  account found to have presence switched off (3.24.1) no one's presence or status shows, even where a read answers
+  `offline` (Synapse with presence off reports everyone so).
 - The last-active time is the report's arrival time minus `last_active_ago` (W6.1 keeps both), in the system's
   relative style (`Date.RelativeFormatStyle`), refreshed as time passes without laying out other rows again. Reports
   arrive live from the runtime's ephemeral state (the W9.1 repair), so the line follows within one sync.
 - The status message (`status_msg`) follows: in the profile on its own line, at most two lines, truncated with the
-  full text as tooltip and accessibility value; in the card on one line; in a member row after the short presence,
-  "Online · In a meeting", one line, truncated; in a one-to-one conversation's header, in the topic's place, one
+  full text as tooltip and accessibility value; in the card on one line; in a member row as its tooltip and after the
+  short presence in its VoiceOver label (3.13.5); in a one-to-one conversation's header, in the topic's place, one
   line, tail-truncated (3.7.1).
 - Opening the Person kind or a person page asks the server once for the person's presence (`GET
   /presence/{userId}/status`, W6.1), so the line is current; the presence endpoints are in every spec version. A
@@ -16389,8 +16393,8 @@ answers, with its `account_management_uri` and `account_management_actions_suppo
 | Clearing the name | v1.16 or later (`deleteProfileField`) | an emptied field returns to the current name |
 | Photo: Choose Photo… | full account; `avatar_url` allowed by `m.profile_fields` (v1.16 or later) or by `m.set_avatar_url` (older) | the photo without "Edit", help text "example.org manages your photo."; a guest's form has no photo |
 | Remove Photo | as Choose Photo…; v1.16 or later; only while the account has a photo (`avatar_url` set), as 3.18 offers a room's Remove Photo | not in the photo menu |
-| Status field | full account (`setPresence` is not on `guest_access.md`'s list) | absent |
-| Show when I'm online | every account (a guest sets `set_presence` on `/sync`, ES 1.4.7) | |
+| Status field | full account (`setPresence` is not on `guest_access.md`'s list); the server keeps presence | absent; on a server with presence switched off, with Show when I'm online, under the one line of that row |
+| Show when I'm online | every account (a guest sets `set_presence` on `/sync`, ES 1.4.7); the server keeps presence: no spec version publishes it, so the account judges it from the server's answers, as switched off when its own presence read is refused (`M_FORBIDDEN`, tuwunel) or answers `offline` to a read asked after this session's sync asked to be online or away while the person shows when online (Synapse accepts and drops the updates), and as kept on any report of someone online or away; it asks again whenever Settings opens on the account. A guest's account makes no presence reads, so it is not judged | a server with presence switched off: Online status holds one status line, "example.org doesn't show who's online.", in place of the checkbox and the Status field, and the profile menu offers neither Status… nor Show When I'm Online (`presenceControlsAndLinesFollowWhatTheServerKeeps` on tuwunel and Synapse, `controlsComeBackWhenTheServerKeepsPresenceAgain`) |
 | Share my time zone | full account; v1.16 or later; `m.profile_fields` lets the user change `m.tz` | absent, and its section with it |
 | Email and phone list | full account | absent, and its section with it |
 | its add button and remove buttons | full account; legacy; `m.3pid_changes` absent or enabled | legacy with `enabled: false`: absent, help text "example.org doesn't allow changing these addresses or who can find you by them.", which also stands for the find-me checkboxes below; OAuth: absent, and the Account section's sentence covers them (3.24.2). The find-me checkboxes follow this capability too (3.24.2) |
@@ -16500,7 +16504,20 @@ A full account's Account Information on a legacy server, top to bottom (help tex
   `displayname`; an emptied field sends `deleteProfileField`). Matrix ID: a value row, selectable.
 - Online status section. Show when I'm online: a checkbox row with the help text "When this is off, people see you as
   offline." Off sends `set_presence=offline` on `/sync` (DC `sync.setPresence`); the choice survives a relaunch.
-  Guests have it too. Check: `showWhenOnlineSetsPresence`.
+  Guests have it too. While it is on, presence follows whether the person is using the Mac, as Slack's does: online
+  while there was keyboard or pointer input anywhere on the Mac in the last ten minutes, the screen unlocked and the
+  Mac awake; away (`unavailable`) from the tenth minute without input, and at once when the screen locks, another
+  user's session comes in front or the Mac goes to sleep; online again at the next input, noticed within about half a
+  minute (`PresenceAttendance`; the idle time is `CGEventSource`'s for the session, which needs no permission, read
+  every 30 seconds while away and only while a change could be told; nothing taps or monitors events). The
+  app's `/sync` says that (`online` or `unavailable`), `offline` while the checkbox is off; the background agent,
+  running with nobody using Fabric, says `unavailable` while it is on and `offline` while it is off, never `online`.
+  Each change of away or back is also sent once at the change (`PUT /presence` with the status message the server
+  holds), by the app only and never repeated, so others see it at once rather than after the long poll in flight; a
+  person with the checkbox off, or an account whose server never reported anyone online or away (presence switched
+  off), sends nothing. Checks: `showWhenOnlineSetsPresence`, `appSyncSaysUnavailableOnceThePersonIsIdle`,
+  `AttendancePresenceTests`, `windowSaysUnavailableWhileThePersonIsIdle`, `lockSendsAwayOnceAndCarolSeesIt` (tuwunel
+  and Synapse), `agentAloneNeverShowsThePersonOnline`, `presenceSwitchedOffStaysOffThroughTheAgent`.
 - Status: a field row, placeholder "Add a status", committed on Return or when it loses focus, cleared by emptying
   it; it sends the user's presence with `status_msg` (`setPresence`). While Show when I'm online is off it is disabled
   with the help text "People see your status only while Show when I'm online is on." Check:

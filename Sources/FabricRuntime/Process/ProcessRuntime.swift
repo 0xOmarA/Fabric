@@ -219,6 +219,9 @@ package actor ProcessRuntime {
         if case .app = environment.role.behaviour {
             let ownership = coordinator.stateChanges()
             helpers.append(ProcessHelper("guestUpgradeRecovery") { [self] in await self.recoverGuestUpgrades(ownership) })
+            let attendance = environment.attendance
+            let clock = OpenedClock.continuous(of: environment.time)
+            helpers.append(ProcessHelper("attendance") { await attendance.run(clock: clock) })
         }
         if case .agent(let noticer) = notices {
             let ownership = coordinator.stateChanges()
@@ -330,6 +333,9 @@ package actor ProcessRuntime {
             for await event in environment.systemEvents.events() {
                 defer { notices.poke() }
                 conditions.record(event)
+                if let change = event.attendanceChange {
+                    environment.attendance.sessionChanged(change)
+                }
                 await handle(event, owned: await coordinator.ownedRuntimes()) { continuation.yield($0) }
             }
             continuation.finish()
