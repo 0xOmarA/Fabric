@@ -171,6 +171,13 @@ final class PrefsChoiceMarkButton: NSButton {
         nil
     }
 
+    /// A first click from another app only brings the window forward: some of these switches change at once what other
+    /// people see (Show when I'm online, Share my time zone, Allow invitations, an address others can find me by), and
+    /// one mark serves every switch (the lead's rule of 2026-11-13 21:44: a first click never does what others see).
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        false
+    }
+
     /// The ring's shape: the whole mark.
     override var focusRingMaskBounds: NSRect {
         bounds

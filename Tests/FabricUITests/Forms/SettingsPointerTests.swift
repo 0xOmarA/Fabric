@@ -190,7 +190,7 @@ struct SettingsPointerTests {
     /// A checkbox's and a radio's mark show the pointing hand, and their title does too, since a click on it presses the
     /// mark; disabled, the mark shows the arrow. Keyboard focus draws the system's ring round the mark's own shape: the
     /// whole square for the checkbox, the circle for the radio (its corners stay out). VoiceOver still reads the mark as
-    /// a checkbox named by its title.
+    /// a checkbox named by its title. The mark refuses the first click from another app.
     @Test(arguments: [PrefsChoiceKind.checkbox, .radio])
     func choiceMarkShowsTheHandAndAFocusRing(kind: PrefsChoiceKind) throws {
         // Arrange
@@ -215,6 +215,7 @@ struct SettingsPointerTests {
         let handOnTitle = bench.cursor.shown
         let mask = try SettingsBench.focusMask(of: mark)
         let reading = (mark.cell?.accessibilityRole(), mark.cell?.accessibilityLabel())
+        let firstClick = mark.acceptsFirstMouse(for: nil)
         bench.close()
 
         // Assert
@@ -227,6 +228,7 @@ struct SettingsPointerTests {
         #expect(mask.corner == (kind == .checkbox), "\(mask)")
         #expect(reading.0 == (kind == .checkbox ? .checkBox : .radioButton), "\(String(describing: reading.0))")
         #expect(reading.1 == "Show when I'm online", "\(String(describing: reading.1))")
+        #expect(!firstClick, "a switch others may see must not act on the first click from another app")
     }
 
     /// The select shows the pointing hand while enabled and the arrow while disabled.

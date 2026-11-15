@@ -276,6 +276,9 @@ package final class SettingsModalController: NSViewController {
     /// Runs after each layout of the content: the window's owner hides the window buttons again there, since AppKit
     /// puts them back when it lays its titlebar out anew.
     package var didLayout: () -> Void = {}
+    /// The cursor the header's close × shows its pointer through: a test's recorder, or nil for the button's own
+    /// (`PrefsPointer`). Read when the view loads.
+    package var pointerCursor: PointerCursor?
 
     /// The header over `columns`; the close × and Escape run `close`.
     package init(columns: SettingsColumnsController, close: @escaping () -> Void) {
@@ -296,7 +299,7 @@ package final class SettingsModalController: NSViewController {
     override package func loadView() {
         let root = NSView(frame: NSRect(x: 0, y: 0, width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight))
         let close = close
-        let header = NSHostingView(rootView: SettingsModalHeader(close: { close() }))
+        let header = NSHostingView(rootView: SettingsModalHeader(close: { close() }).environment(\.prefsPointerCursor, pointerCursor))
         header.sizingOptions = []
         header.translatesAutoresizingMaskIntoConstraints = false
         addChild(columns)
