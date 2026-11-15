@@ -49,7 +49,8 @@ struct WebRTCToneBuffer: ToneBuffer {
 /// holds one wait here, in order, and the pacer looks again one tone's length and gap later (10 ms later while
 /// WebRTC still holds a tone). Tones that cannot be sent (the audio no longer carries tones, WebRTC refuses one, or
 /// WebRTC keeps a tone for `patience`) are given up, all of them, since the ones after a lost digit would enter a
-/// wrong number.
+/// wrong number, and `refused` hears of it, so the call's session can tell the person (`CallMediaEvent.tonesRefused`);
+/// tones given up because the call's media ended are not reported, as the call itself ends.
 @MainActor
 final class TonePacer {
     /// How long each tone sounds: WebRTC's and the W3C `insertDTMF` default.
@@ -71,6 +72,8 @@ final class TonePacer {
     private(set) var givenUp: [DialTone] = []
     /// WebRTC's sender now, if the call's audio has one.
     var buffer: () -> (any ToneBuffer)? = { nil }
+    /// Hears of the tones given up because the audio carried none, WebRTC refused one or WebRTC kept one too long.
+    var refused: ([DialTone]) -> Void = { _ in }
     /// The clock the pacer looks again on, and the activity its loop is counted in.
     private let time: TimeSource
     /// Which session the tones belong to, for the log.
@@ -100,7 +103,7 @@ final class TonePacer {
     func stop() {
         loop?.cancel()
         loop = nil
-        giveUp("the call's media ended")
+        giveUp("the call's media ended", reporting: false)
     }
 
     /// What one look at WebRTC's buffer did.
@@ -145,12 +148,12 @@ final class TonePacer {
                 let since = busySince ?? clock.now
                 busySince = since
                 guard clock.now < since.advanced(by: Self.patience) else {
-                    giveUp("WebRTC kept a tone")
+                    giveUp("WebRTC kept a tone", reporting: true)
                     continue
                 }
                 due = clock.now.advanced(by: Self.recheck)
             case .refused:
-                giveUp("the call's audio carries no tones or WebRTC refused one")
+                giveUp("the call's audio carries no tones or WebRTC refused one", reporting: true)
                 continue
             }
             guard !waiting.isEmpty else {
@@ -165,14 +168,18 @@ final class TonePacer {
         loop = nil
     }
 
-    /// Gives every waiting tone up.
-    private func giveUp(_ reason: String) {
+    /// Gives every waiting tone up, and tells `refused` when `reporting`.
+    private func giveUp(_ reason: String, reporting: Bool) {
         guard !waiting.isEmpty else {
             return
         }
         Log.voip.notice(
             "\(self.waiting.count, privacy: .public) keypad tones were not sent, \(reason, privacy: .public): \(self.session, privacy: .public)")
-        givenUp += waiting
+        let lost = waiting
+        givenUp += lost
         waiting = []
+        if reporting {
+            refused(lost)
+        }
     }
 }

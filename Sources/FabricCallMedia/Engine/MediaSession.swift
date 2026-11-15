@@ -93,6 +93,9 @@ final class MediaSession {
         tones.buffer = { [weak self] in
             self?.toneSender.map(WebRTCToneBuffer.init(sender:))
         }
+        tones.refused = { lost in
+            continuation.yield(.tonesRefused(lost.count))
+        }
     }
 
     /// Whether the peer connection has an audio transceiver that is not stopped.

@@ -62,10 +62,18 @@ import Testing
         }
     }
 
-    /// A pacer over `buffer` on `time`.
-    private func makePacer(_ buffer: RacingBuffer, _ time: ManualTimeSource) -> TonePacer {
+    /// The tones the pacer reported refused, each report in order.
+    @MainActor
+    final class Reports {
+        /// The reports.
+        var refused: [[DialTone]] = []
+    }
+
+    /// A pacer over `buffer` on `time`, reporting refusals to `reports`.
+    private func makePacer(_ buffer: RacingBuffer, _ time: ManualTimeSource, reporting reports: Reports = Reports()) -> TonePacer {
         let pacer = TonePacer(session: MediaSessionID(1), time: time.timeSource)
         pacer.buffer = { buffer }
+        pacer.refused = { reports.refused.append($0) }
         return pacer
     }
 
@@ -111,30 +119,34 @@ import Testing
     }
 
     /// A buffer WebRTC never empties holds the waiting tones back, and after `patience` they are given up, all of
-    /// them: nothing replaces what WebRTC holds.
+    /// them, in one report, so the person is told: nothing replaces what WebRTC holds.
     @Test func tonesWebRTCNeverTakesAreGivenUpAfterThePatience() async {
         // Arrange
         let time = ManualTimeSource()
         let buffer = RacingBuffer()
         buffer.takesAfterEveryRead = false
         buffer.held = "3"
-        let pacer = makePacer(buffer, time)
+        let reports = Reports()
+        let pacer = makePacer(buffer, time, reporting: reports)
 
         // Act
         pacer.send(.one)
         pacer.send(.two)
         await time.advance(by: .milliseconds(1900))
         let before = pacer.waiting
+        let reportedBefore = reports.refused
         await time.advance(by: .milliseconds(200))
 
         // Assert
         #expect(before == [.one, .two])
+        #expect(reportedBefore.isEmpty)
         #expect(pacer.waiting.isEmpty)
         #expect(pacer.givenUp == [.one, .two])
+        #expect(reports.refused == [[.one, .two]])
         #expect(buffer.inserts.isEmpty)
     }
 
-    /// When the audio carries no tones, or WebRTC refuses one, the waiting tones are given up at once.
+    /// When the audio carries no tones, or WebRTC refuses one, the waiting tones are given up at once, in one report.
     @Test(arguments: [false, true])
     func refusedTonesAreGivenUp(audioCarriesTones: Bool) async {
         // Arrange
@@ -142,7 +154,8 @@ import Testing
         let buffer = RacingBuffer()
         buffer.canInsertDtmf = audioCarriesTones
         buffer.acceptsInsert = false
-        let pacer = makePacer(buffer, time)
+        let reports = Reports()
+        let pacer = makePacer(buffer, time, reporting: reports)
 
         // Act
         pacer.send(.one)
@@ -151,16 +164,18 @@ import Testing
 
         // Assert
         #expect(pacer.givenUp == [.one, .two])
+        #expect(reports.refused == [[.one, .two]])
         #expect(pacer.handed.isEmpty)
         #expect(buffer.played.isEmpty)
     }
 
-    /// Ending the media gives the waiting tones up and stops the loop.
+    /// Ending the media gives the waiting tones up and stops the loop, and reports nothing: the call ends with it.
     @Test func stoppingGivesTheWaitingTonesUp() async {
         // Arrange
         let time = ManualTimeSource()
         let buffer = RacingBuffer()
-        let pacer = makePacer(buffer, time)
+        let reports = Reports()
+        let pacer = makePacer(buffer, time, reporting: reports)
 
         // Act
         pacer.send(.one)
@@ -172,6 +187,7 @@ import Testing
         // Assert
         #expect(pacer.handed == [.one])
         #expect(pacer.givenUp == [.two])
+        #expect(reports.refused.isEmpty)
         #expect(buffer.inserts == ["1"])
     }
 }

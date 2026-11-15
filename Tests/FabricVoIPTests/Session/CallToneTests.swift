@@ -102,6 +102,46 @@ import Testing
         #expect(harness.engine.operations.filter(Self.isTone) == [.sendTone(media, .four)])
     }
 
+    /// Tones the call took but its audio did not carry (WebRTC refused one or kept one too long) reach the call's state:
+    /// each report counts once in the media the window reads, also while a camera is being negotiated, and a report of a
+    /// media session the call no longer holds counts nothing.
+    @Test func tonesTheAudioDidNotCarryAreCountedForTheWindow() async {
+        // Arrange
+        let harness = SessionHarness()
+        await ConnectedCalls.asCallee(harness, in: room)
+        let media = ConnectedCalls.media
+        await harness.registry.deliver(.keypad(.available), from: media)
+        await harness.registry.sendTone(.one, in: room)
+
+        // Act
+        let before = await Self.toneRefusals(harness, in: room)
+        await harness.registry.deliver(.tonesRefused(1), from: media)
+        let once = await Self.toneRefusals(harness, in: room)
+        await harness.registry.deliver(.tonesRefused(3), from: MediaSessionID(99))
+        let stale = await Self.toneRefusals(harness, in: room)
+        let upgrading = await harness.registry.requestChange(.turnOnCamera(CameraSource.synthetic(.frameCounter)), in: room)
+        await harness.registry.deliver(.tonesRefused(2), from: media)
+        let duringCamera = await Self.toneRefusals(harness, in: room)
+        await harness.registry.hangUp(in: room)
+        _ = await upgrading.settledOutcome()
+
+        // Assert
+        #expect(before == 0)
+        #expect(once == 1)
+        #expect(stale == 1)
+        #expect(duringCamera == 2)
+    }
+
+    /// How many times the call of `room` was told its audio did not carry tones, as its snapshot shows it; nil without
+    /// a connected or renegotiating call.
+    private static func toneRefusals(_ harness: SessionHarness, in room: RoomId) async -> Int? {
+        switch await harness.registry.sessions().first(where: { $0.call.room == room })?.phase {
+        case .connected(_, let media): media.toneRefusals
+        case .renegotiating(_, let negotiation): negotiation.media.toneRefusals
+        default: nil
+        }
+    }
+
     /// Whether `operation` sent a tone.
     private static func isTone(_ operation: EngineOperation) -> Bool {
         if case .sendTone = operation { true } else { false }
