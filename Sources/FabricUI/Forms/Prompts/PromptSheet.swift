@@ -247,6 +247,19 @@ package final class PromptSheet: FormSheetController {
     private func footer(_ question: PromptQuestion) {
         let title = question.confirm
         let destructive = question.destructive
+        if case .cancel = question.defaultButton {
+            let confirm = FormKit.dialogButton(title, style: .outlined)
+            confirm.target = self
+            confirm.action = #selector(confirmPressed)
+            let cancel = FormKit.dialogFilledButton(question.cancel, style: .green)
+            cancel.target = self
+            cancel.action = #selector(cancelPressed)
+            cancel.keyEquivalent = "\r"
+            cancelButton = cancel
+            confirmButton = confirm
+            buttons = [confirm, cancel]
+            return
+        }
         let cancel = FormKit.dialogButton(question.cancel, style: .outlined)
         cancel.target = self
         cancel.action = #selector(cancelPressed)
@@ -316,15 +329,27 @@ nonisolated package struct PromptQuestion: Sendable, Equatable {
     package let cancel: String
     /// Whether confirming destroys something: the button is Slack's red and gives up Return.
     package let destructive: Bool
+    /// Which button Return presses.
+    package let defaultButton: PromptDefaultButton
 
     /// A question from its words.
-    package init(title: String, detail: String, confirm: String, cancel: String, destructive: Bool = false) {
+    package init(title: String, detail: String, confirm: String, cancel: String, destructive: Bool = false, defaultButton: PromptDefaultButton = .confirm) {
         self.title = title
         self.detail = detail
         self.confirm = confirm
         self.cancel = cancel
         self.destructive = destructive
+        self.defaultButton = defaultButton
     }
+}
+
+/// Which button of a question Return presses.
+nonisolated package enum PromptDefaultButton: Sendable, Equatable {
+    /// The confirming button (unless it destroys something): Cancel outlined, then the confirming button filled.
+    case confirm
+    /// Cancel, for a question whose safe answer is no (a link whose text shows another address): the confirming button
+    /// outlined, then Cancel filled in Slack's green, last, where the default button stands.
+    case cancel
 }
 
 /// The checkbox a `PromptSheet` asks with: its words, the line under it, and whether it starts ticked.

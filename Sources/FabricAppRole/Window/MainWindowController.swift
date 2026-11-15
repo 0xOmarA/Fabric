@@ -477,6 +477,9 @@ package final class MainWindowController: NSWindowController {
         pane.navigate = { [weak self] resolution in
             self?.open(resolution)
         }
+        pane.openLink = { [weak self] link in
+            self?.openMessageLink(link)
+        }
         pane.openExternal = { [weak self] url in
             self?.openExternal(url)
         }
@@ -923,6 +926,35 @@ package final class MainWindowController: NSWindowController {
         window.endSheet(attached)
     }
 
+    /// Opens a web link pressed in a message. A link whose text shows another address than the one it goes to
+    /// (`LinkDisclosure.destinationDiffers`), or whose address itself misleads (`misleadingAddress`: a name before an
+    /// `@`, a look-alike host), first asks, naming the real host, with Cancel the default; only Open Link opens it
+    /// (ES 1.7.4).
+    func openMessageLink(_ link: LinkTarget) {
+        let question: Confirmation
+        switch link.disclosure {
+        case .consistent:
+            open(.external(link.url))
+            return
+        case .destinationDiffers(let shown, let real):
+            question = AppCopy.mismatchedLink(shown: shown, real: real)
+        case .misleadingAddress(let real, let reads):
+            question = AppCopy.misleadingLink(real: real, reads: reads)
+        }
+        statistics.mismatchedLinksAsked += 1
+        let answer: @MainActor (PromptAnswer) -> Void = { [weak self] answer in
+            guard case .confirmed = answer else {
+                return
+            }
+            self?.open(.external(link.url))
+        }
+        if let ui = session?.ui {
+            ui.confirm(question, on: window, answer: answer)
+        } else {
+            parts.prompts.confirm(question, on: window, answer: answer)
+        }
+    }
+
     /// Opens what a clicked link leads to: a destination of the window, or a web link through `openExternal(_:)` (the
     /// default browser, a test copy's recorder, an in-process window's presentation recorder).
     func open(_ resolution: LinkResolution) {
@@ -1289,6 +1321,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var verificationSheets = 0
     /// Account-management links opened.
     package var externalLinksOpened = 0
+    /// Links whose text shows another address, asked about before opening.
+    package var mismatchedLinksAsked = 0
     /// Authentication sheets shown.
     package var authenticationSheets = 0
     /// Re-authentication sheets shown.

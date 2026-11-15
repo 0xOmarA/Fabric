@@ -223,13 +223,16 @@ nonisolated package struct Confirmation: Sendable, Equatable {
     /// Whether confirming destroys something that cannot be brought back (signing out deletes the account's message
     /// keys): the confirming button is Slack's red and Return does not press it (HIG Alerts).
     package let destructive: Bool
+    /// Which button Return presses: Cancel for a question whose safe answer is no.
+    package let defaultButton: PromptDefaultButton
 
     /// A question from its texts.
-    package init(message: String, detail: String, confirmTitle: String, destructive: Bool = false) {
+    package init(message: String, detail: String, confirmTitle: String, destructive: Bool = false, defaultButton: PromptDefaultButton = .confirm) {
         self.message = message
         self.detail = detail
         self.confirmTitle = confirmTitle
         self.destructive = destructive
+        self.defaultButton = defaultButton
     }
 }
 
@@ -340,7 +343,9 @@ package final class SheetPrompts: WindowPrompting {
 
     /// The sheet's words of `question`, with the app's Cancel.
     static func words(of question: Confirmation) -> PromptQuestion {
-        PromptQuestion(title: question.message, detail: question.detail, confirm: question.confirmTitle, cancel: AppCopy.cancel, destructive: question.destructive)
+        PromptQuestion(
+            title: question.message, detail: question.detail, confirm: question.confirmTitle, cancel: AppCopy.cancel, destructive: question.destructive,
+            defaultButton: question.defaultButton)
     }
 
     /// Begins `sheet` on `window` through the window's sheets, its presses ending it there, once the window is brought
