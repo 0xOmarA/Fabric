@@ -12,18 +12,17 @@ internal import os
 /// what the person is shown (`TrustGraph.ownIdentity`).
 ///
 /// Every caller that sends a secret or a key to an own device, accepts one from it, asks it, counts its signature on a
-/// backup, or asks whether this device itself is verified, asks here. `SendToDeviceKind` asks again in the transaction
-/// that encrypts a secret or a forwarded key, and again on a fresh snapshot before each attempt of its `PUT`, so the
-/// answer goes only to a device trusted at the moment it leaves, read from the store and not from the decision that
-/// queued it.
+/// backup, or asks whether this device itself is verified, asks here. `SendToDeviceKind` asks again on a fresh
+/// snapshot before each attempt of the `PUT` that carries a secret or a forwarded key, so the answer goes only to a
+/// device trusted at the moment it leaves, read from the store and not from the decision that queued it.
 ///
 /// ```swift
 /// let targets = try OwnTrustedDevices.others(of: own, in: txn)
 /// switch try OwnTrustedDevices.standing(of: requester, owner: own, in: txn) { ... }
 /// ```
 enum OwnTrustedDevices {
-    /// The to-device event types that carry a secret or a room key to an own device on request; they are encrypted
-    /// only for own devices trusted in the encrypting transaction.
+    /// The to-device event types that carry a secret or a room key to an own device on request; each attempt to send
+    /// one carries only the own devices trusted at that moment.
     static let ownTrustedOnly: Set<String> = ["m.secret.send", "m.forwarded_room_key"]
 
     /// The IDs of the own devices other than `device` that may be asked for keys, in ID order.

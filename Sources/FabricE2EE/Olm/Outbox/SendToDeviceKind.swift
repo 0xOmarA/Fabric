@@ -16,11 +16,10 @@ internal import os
 /// bytes, retried with the same ID by either process after a handover. Its recording transaction marks the
 /// key shares the request carried (`key_share.batch_id` naming this intent) as sent.
 ///
-/// A secret or a forwarded room key (`OwnTrustedDevices.ownTrustedOnly`) is encrypted only for the own devices trusted
-/// in the freezing transaction, whatever was true when the answer was queued: one that lost that trust meanwhile (a
-/// master key the server changed, a device no longer cross-signed or listed, other keys for its ID) is left out and
-/// logged, and nothing is sent when none is left. Each attempt of the `PUT` reads their trust again and carries only
-/// the devices still trusted (`runRemote`).
+/// A secret or a forwarded room key (`OwnTrustedDevices.ownTrustedOnly`) leaves only for the own devices trusted at
+/// the moment of each attempt, whatever was true when the answer was queued or frozen: before every `PUT` the send
+/// step reads their trust on a fresh snapshot, carries only the devices still trusted, and sends nothing when none is
+/// (`runRemote`).
 ///
 /// A recipient with no Olm session is left out of the body and logged: the caller claims keys first
 /// (`e2ee.claimKeys`) and depends on that intent. `ToDeviceOutbox` creates intents of at most 100 devices or
@@ -105,12 +104,8 @@ package struct SendToDeviceKind: IntentKind {
                     eventType: type, transaction: TransactionId.generate(), body: Self.plaintextBody(messages),
                     output: .noOutboundOutput)
             case .encrypted(let type, let content, let recipients):
-                let admitted = try OwnTrustedDevices.admitted(recipients, of: type, owner: device, in: txn)
-                guard !admitted.isEmpty else {
-                    return .succeeded
-                }
                 switch try ToDeviceEncryption.freeze(
-                    type: type, content: content, trace: payload.trace, recipients: admitted, from: device, in: &txn)
+                    type: type, content: content, trace: payload.trace, recipients: recipients, from: device, in: &txn)
                 {
                 case .frozen(let encrypted): frozen = encrypted
                 case .nothingToSend: return .succeeded
