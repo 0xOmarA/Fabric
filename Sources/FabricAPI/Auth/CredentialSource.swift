@@ -99,6 +99,10 @@ package struct TokenRejection: Sendable, Hashable {
 package protocol CredentialSource: Sendable {
     /// The credentials the account can use now.
     func current(for account: AccountKey) async -> CredentialRead
+    /// The credentials a request carries now (EI 1.10): as `current(for:)`, except that the owner first refreshes a token
+    /// its clock shows past its whole lifetime, so the request carries the new one instead of spending a certain
+    /// rejection, and every request that reads meanwhile waits for that one refresh.
+    func usable(for account: AccountKey) async -> CredentialRead
     /// Reports a rejected token and returns what to do about it: the owner re-reads and refreshes once, a
     /// reader waits for the owner.
     func tokenRejected(_ rejection: TokenRejection) async -> CredentialRecovery
@@ -127,4 +131,9 @@ package protocol CredentialSource: Sendable {
 extension CredentialSource {
     /// A source that keeps no refusal history takes nothing from an accepted resend.
     package func resentTokenAccepted(_ account: AccountKey, generation: CredentialGeneration) async {}
+
+    /// A source that keeps no schedule hands out what it reads.
+    package func usable(for account: AccountKey) async -> CredentialRead {
+        await current(for: account)
+    }
 }

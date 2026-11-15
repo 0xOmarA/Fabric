@@ -52,6 +52,21 @@ package struct IssuedTokens: Sendable, Equatable {
             lifetime: TokenLifetime(seconds: response.expiresIn), issuedAt: issuedAt)
     }
 
+    /// The same pair issued at `clock`, the account's clock read once the answer's `Date` was taken into it, or at the
+    /// answer's own `Date` while that clock tells no time (EI 1.10 step 3). The account's clock never goes back
+    /// (`ServerClockEstimate`), so after a server's clock was set back it runs ahead of the `Date` the answer carried; a
+    /// pair scheduled on that `Date` would read as due, or expired, the moment it was stored, and be refreshed again at
+    /// once, again and again. Scheduled on the clock that judges it, a refreshed pair is due half its lifetime after its
+    /// answer arrived, whatever the server's clock did.
+    package func issued(onAccountClock clock: Knowledge<ServerInstant>) -> IssuedTokens {
+        switch clock {
+        case .known:
+            IssuedTokens(access: access, refresh: refresh, lifetime: lifetime, issuedAt: clock)
+        case .confirmedAbsent, .unknown, .unavailable:
+            self
+        }
+    }
+
     /// The same pair with `issuedAt` replaced by `estimate` when the answer carried no `Date` header, so the
     /// schedule falls back to the newest homeserver time this process has seen (EI 1.10 step 3).
     package func issued(orEstimated estimate: Knowledge<ServerInstant>) -> IssuedTokens {

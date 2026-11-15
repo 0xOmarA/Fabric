@@ -12,7 +12,9 @@ internal import os
 /// that drops its `Date`, doubles it into a value that is no date, or garbles it never tells its time: once an answer
 /// came without a readable `Date` while none was ever seen (`observe(_:)` with an unknown date), the Mac's clock stands
 /// in (logged once), so a token issued then is scheduled as issued when its answer arrived and a send the user asked
-/// for goes ahead. The stand-in never goes back, and the first readable `Date` ends it. Before any answer the time is
+/// for goes ahead. The stand-in is the Mac's clock as it read at that first undated answer, advanced by the continuous
+/// clock since, so setting the Mac's clock forward or back afterwards moves nothing: a token is never seen due early, nor
+/// held back for as long as the clock was set back. The first readable `Date` ends it. Before any answer the time is
 /// unknown, and an estimate made without a Mac clock (`init(continuous:)`, a test's or tool's) never stands in. The
 /// continuous clock counts sleep, so a Mac that slept through a token's whole lifetime wakes with an estimate already
 /// past `expires_at`.
@@ -67,7 +69,7 @@ package final class ServerClockEstimate: Sendable {
             switch state.anchor {
             case .nothingSeen:
                 state.anchor = .seen(date, at: observedAt)
-                return state.undated ? .standInEnded : EstimateNotice.farOff(server: date, mac: macNow)
+                return state.standIn != nil ? .standInEnded : EstimateNotice.farOff(server: date, mac: macNow)
             case .seen(let previous, let previousAt):
                 if previous.advanced(by: previousAt.duration(to: observedAt)) <= date {
                     state.anchor = .seen(date, at: observedAt)
@@ -81,14 +83,15 @@ package final class ServerClockEstimate: Sendable {
     /// Takes into account an answer that carried no readable `Date`: the first such answer before any `Date` makes the
     /// Mac's clock stand in.
     private func observeUndated() {
-        guard mac != nil else {
+        guard let macNow = mac?.now() else {
             return
         }
+        let observedAt = clock.now
         let began = state.withLock { state -> Bool in
-            guard case .nothingSeen = state.anchor, !state.undated else {
+            guard case .nothingSeen = state.anchor, state.standIn == nil else {
                 return false
             }
-            state.undated = true
+            state.standIn = StandInAnchor(mac: macNow, at: observedAt)
             return true
         }
         if began {
@@ -104,18 +107,15 @@ package final class ServerClockEstimate: Sendable {
     /// The time now and which clock tells it.
     package var reading: ServerClockReading {
         let current = clock.now
-        let macNow = mac?.now()
         return state.withLock { state in
             switch state.anchor {
             case .seen(let date, let at):
                 return .server(date.advanced(by: at.duration(to: current)))
             case .nothingSeen:
-                guard state.undated, let macNow else {
+                guard let standIn = state.standIn else {
                     return .unknown
                 }
-                let standIn = max(macNow, state.standIn ?? macNow)
-                state.standIn = standIn
-                return .macStandIn(standIn)
+                return .macStandIn(standIn.mac.advanced(by: standIn.at.duration(to: current)))
             }
         }
     }
@@ -143,10 +143,16 @@ package enum ServerClockReading: Sendable, Equatable {
 private struct EstimateState {
     /// The observation the estimate extrapolates from.
     var anchor = ClockAnchor.nothingSeen
-    /// Whether an answer without a readable `Date` came while none was seen.
-    var undated = false
-    /// The latest stand-in time answered, so the stand-in never goes back when the Mac's clock is set back.
-    var standIn: ServerInstant?
+    /// Where the Mac's clock stood when the first answer without a readable `Date` came while none was seen; nil before.
+    var standIn: StandInAnchor?
+}
+
+/// The Mac's clock at the first undated answer, and when on the continuous clock it was read.
+private struct StandInAnchor {
+    /// The Mac's clock then.
+    let mac: ServerInstant
+    /// The continuous clock then.
+    let at: ClockReading
 }
 
 /// What the estimate extrapolates from.

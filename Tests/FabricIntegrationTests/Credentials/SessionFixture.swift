@@ -411,6 +411,11 @@ struct RejectionCountingCredentials: CredentialSource {
         await base.current(for: account)
     }
 
+    /// The store's credentials for a request: the owner refreshes a token past its lifetime first.
+    func usable(for account: AccountKey) async -> CredentialRead {
+        await base.usable(for: account)
+    }
+
     /// Counts the rejection, then lets the store answer it.
     func tokenRejected(_ rejection: TokenRejection) async -> CredentialRecovery {
         rejections.increment()

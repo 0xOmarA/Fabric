@@ -67,6 +67,7 @@ extension TokenRefresher {
             Log.identity.error("the refused refresh token could not be forgotten in the store: \(cases: error)")
         }
         record(known.withoutRefreshToken())
+        refreshRefused = true
         Log.identity.notice("the server refused the refresh token; it is forgotten and the access token is used until it stops working")
         return .retryLater(failure)
     }
@@ -74,12 +75,15 @@ extension TokenRefresher {
     /// A rejected token of a session without a refresh token (a legacy login whose server issued none, EI 1.9):
     /// `soft_logout: true` asks for the same-device re-login; otherwise `whoami` confirms before the device counts
     /// as gone.
+    /// A session whose refresh token this refresher saw refused ends as `refreshTokenExpired`, so the sign-in says the
+    /// server stopped renewing it rather than that the server signed it out.
     private func rejectedWithoutRefreshToken(_ row: CredentialsSnapshot, trigger: RefreshTrigger) async -> RefreshOutcome {
+        let cause: SoftLogoutCause = refreshRefused ? .refreshTokenExpired : .serverRequested
         switch trigger {
         case .rejected(_, .soft):
-            return await end(.softLoggedOut(.serverRequested))
+            return await end(.softLoggedOut(cause))
         case .rejected(_, .hard):
-            return await confirm(row, evidence: .hardLogout, softCause: .serverRequested, failure: .authentication(.notSignedIn))
+            return await confirm(row, evidence: .hardLogout, softCause: cause, failure: .authentication(.notSignedIn))
         case .scheduled, .replay:
             return .refreshed(row.generation)
         }
@@ -122,8 +126,9 @@ extension TokenRefresher {
         }
     }
 
-    /// Sends the refresh grant of `api` with `token` and returns the pair, its issue instant taken from the
-    /// answer's `Date` header or, without one, from the estimate.
+    /// Sends the refresh grant of `api` with `token` and returns the pair, issued at the account clock's reading once
+    /// the answer's `Date` was taken into it (`IssuedTokens.issued(onAccountClock:)`): the schedule and `phase()` then
+    /// read one clock, so a server whose clock was set back cannot hand out tokens the account's clock already shows due.
     private func send(_ token: RefreshToken, api: CredentialAPI) async -> Result<IssuedTokens, NetworkFailure> {
         let options = SendOptions(priority: .userInitiated, trace: .random())
         do throws(NetworkFailure) {
@@ -132,13 +137,13 @@ extension TokenRefresher {
                 let received = try await sender.send(
                     Refresh(request: RefreshRequest(refreshToken: token)), scope: .account(account), options: options)
                 estimate.observe(received.serverDate)
-                return .success(IssuedTokens(refresh: received.value, issuedAt: received.serverDate).issued(orEstimated: estimate.now))
+                return .success(IssuedTokens(refresh: received.value, issuedAt: received.serverDate).issued(onAccountClock: estimate.now))
             case .oauth(let session):
                 let request = OAuthTokenRequest(clientId: session.clientId, grant: .refreshToken(token))
                 let received = try await sender.send(
                     OAuthToken(endpoint: session.tokenEndpoint, request: request), scope: .account(account), options: options)
                 estimate.observe(received.serverDate)
-                return .success(IssuedTokens(oauth: received.value, issuedAt: received.serverDate).issued(orEstimated: estimate.now))
+                return .success(IssuedTokens(oauth: received.value, issuedAt: received.serverDate).issued(onAccountClock: estimate.now))
             }
         } catch {
             return .failure(error)

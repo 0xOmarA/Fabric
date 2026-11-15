@@ -125,7 +125,8 @@ TIMEOUT_BY_OPERATION = {
   'getContent' => '.transfer', 'getContentOverrideName' => '.transfer', 'getContentThumbnail' => '.transfer',
   'getContentAuthed' => '.transfer', 'getContentOverrideNameAuthed' => '.transfer',
   'getContentThumbnailAuthed' => '.transfer',
-  'identity.getVersions' => '.discovery', 'identity.pingV2' => '.discovery'
+  'identity.getVersions' => '.discovery', 'identity.pingV2' => '.discovery',
+  'refresh' => '.tokenRotation'
 }.freeze
 
 # Operations that take their timeout profile as a stored parameter: the sync engine chooses it per request

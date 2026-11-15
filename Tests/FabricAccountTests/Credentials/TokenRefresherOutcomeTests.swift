@@ -72,7 +72,8 @@ struct TokenRefresherOutcomeTests {
     }
 
     /// 503, a refused connection and an HTML 502 never end the session: each is `retryLater` with its failure, the
-    /// registry stays `active`, the tokens stay, and the refresh stays marked in flight for a replay (C58).
+    /// registry stays `active`, the tokens stay, and the refresh stays marked in flight for a replay (C58). Each attempt
+    /// comes after the pace the one before it set (`RefreshPaceTests`).
     @Test func transientRefreshFailuresRetryLaterAndKeepTheSessionTokensAndInFlightMark() async throws {
         // Arrange
         let fixture = try await RefresherFixture.make()
@@ -85,6 +86,7 @@ struct TokenRefresherOutcomeTests {
         var outcomes: [RefreshOutcome] = []
         for _ in failures {
             outcomes.append(await fixture.refresher.refresh(after: .initial))
+            await fixture.time.advance(by: .seconds(2))
         }
         let row = try await fixture.row()
         let stage = try await fixture.stage()
@@ -189,7 +191,8 @@ struct TokenRefresherOutcomeTests {
 
     /// A server that refuses the refresh token but accepts the access token: the refresh token is final and forgotten in
     /// the store, nothing ends while the access token works and the account stays `active`; the next soft rejection ends
-    /// the session softly without another refresh request or `whoami`.
+    /// the session softly without another refresh request or `whoami`, as `refreshTokenExpired`: the server stopped
+    /// renewing the session, which is what the sign-in has to say.
     @Test func aRefusedRefreshWhoseAccessTokenWhoamiAcceptsIsNeverSentAgain() async throws {
         // Arrange
         let fixture = try await RefresherFixture.make()
@@ -207,7 +210,7 @@ struct TokenRefresherOutcomeTests {
         #expect(outcome == .retryLater(.rejected(.unknownToken(.hard), status: 401)))
         #expect(stage == .active)
         #expect(row.refresh == .notIssued)
-        #expect(next == .ended(.softLoggedOut(.serverRequested)))
+        #expect(next == .ended(.softLoggedOut(.refreshTokenExpired)))
         #expect(fixture.sender.requests(.refresh).count == 1)
         #expect(fixture.sender.requests(.getTokenOwner).count == 1)
     }
