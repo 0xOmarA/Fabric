@@ -12054,14 +12054,41 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
   Photos", "3 Videos", "19 Items").
 - Photos & Videos: a grid of square thumbnails, as many columns as fit at 120 to 160 pt, 8 pt gaps, radius 8, a 1 pt
   `hairline` edge, newest first. Encrypted media show their decrypted thumbnails.
-- Documents: 56 pt rows: a 36 pt `QLThumbnailGenerator` thumbnail (radius 6), 12 pt, the name in 14 pt Semibold, one
-  line, truncated in the middle with the full name as tooltip, and "Ava Chen · Oct 12" in 12 pt `metaText`.
+- Documents: 56 pt rows: a 36 pt thumbnail (radius 6), 12 pt, the name in 14 pt Semibold, one line, truncated in the
+  middle with the full name as tooltip, and "Ava Chen · Oct 12" in 12 pt `metaText`. The thumbnail is the message's
+  own (`thumbnail_url` or `thumbnail_file` in its `info`, decrypted as every thumbnail is) where it carries one, and
+  otherwise the document glyph (`doc.fill`, `metaText`) on a `tileFill` tile; the file itself is never downloaded to
+  draw its row.
 - Double-click, Space or Return opens Quick Look over the tab's items.
+- Hover and selection (`channel-header/034`): the grid has one hover (`HoverTracker`), so at most one item shows it
+  and it is the item under the pointer, after moves and after scrolls under a resting pointer; the pointing hand shows
+  over an item. A hovered document row fills with `rowHover`. The selected tile's edge is 1.5 pt `accent` while the
+  grid holds the keyboard focus and 1.5 pt `metaText` without it; the selected row fills with `selectedCardTint`, with
+  a 1.5 pt `accent` edge while the grid holds the focus.
+- The item bar: the hovered item, or the selected one while the grid (or the bar) holds the keyboard focus, shows
+  [C51]'s bar (32 pt cells, 15 pt symbols, glass with a hairline edge): at a tile's top trailing corner 8 pt in, at a
+  row's trailing end 12 pt in, the row's two lines ending 8 pt before it. It holds Save… (`square.and.arrow.down`),
+  Forward… (`arrowshape.turn.up.right`, only while a conversation qualifies, 3.8.5), Show in Conversation
+  (`info.circle`) and More (`ellipsis`).
+- The item's menu, which More, a secondary click on the item and its VoiceOver actions all offer: Open in Quick Look,
+  Save…, Copy Image (images only), Copy Link, Forward… (as on the bar) and Show in Conversation. Save… and Copy Image
+  are 3.26.3's (the save panel as a sheet, the decrypted original; nothing decrypted stays on disk after); Copy Link
+  copies the message's permalink as the message menu's Copy Link does; Show in Conversation shows the Messages tab at
+  the message and flashes it, as a pin does (3.13.7). Every item acts on content already shown, so none is gated by
+  the server (owner decision 15); only Forward… needs somewhere to send.
+- Keyboard: the switch, the filter button and the grid are stops of the key-view loop after the header's tabs (the
+  switch and the filter button with Keyboard Navigation on, as the window's buttons). In the grid the arrow keys move
+  the selection and the bar with it; Tab from the grid walks the selected item's bar and then leaves the tab.
 - Loading: nothing for 150 ms, then skeleton tiles or rows. Empty: the text-only state, "No Photos" with "Photos and
   videos shared here appear here.", or "No Documents" with "Documents shared here appear here."
 - Checks: `filesTabShowsPhotosAndVideosThenDocuments` (replaces `photosTabIsThreeColumnsWithBottomBar` and
   `detailsTabsAreInfoPhotosDocuments`: the segmented control, the filter and count, the grid and the rows, Quick Look
-  over the items); renders of both segments, loading and empty.
+  over the items); renders of both segments, loading and empty. `FilesTabPointerTests` (one tile or row lit and it is
+  the one under the pointer, through moves, scrolls under a resting pointer and leaving; the lit bar button; the focus
+  edge); `FilesTabActionsTests` (Save… writes the decrypted original where the save panel's stand-in chose and keeps
+  no copy; the VoiceOver actions copy, forward, show and save; the keyboard's bar and Tab walk; the header's four tabs
+  with Files chosen; a document's own thumbnail or the glyph); `FilesMenuActionTests`; `FilesTabRenders` (both
+  segments in light and dark).
 
 #### 3.13.9 Settings tab, Room Settings and Space Settings
 
