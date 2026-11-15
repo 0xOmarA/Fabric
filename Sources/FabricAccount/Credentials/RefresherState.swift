@@ -34,7 +34,7 @@ struct KnownCredentials: Sendable {
 
     /// The same cache after the refused refresh token was forgotten (`CredentialsRecord.forgetRefreshToken`).
     func withoutRefreshToken() -> KnownCredentials {
-        KnownCredentials(generation: generation, refresh: .notRefreshable, refreshState: .idle, schedule: schedule)
+        KnownCredentials(generation: generation, refresh: .notRefreshable, refreshState: .refused, schedule: schedule)
     }
 
     /// The same cache with `refresh_state = inFlight` committed.

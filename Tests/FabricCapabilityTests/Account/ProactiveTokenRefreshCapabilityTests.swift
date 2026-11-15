@@ -245,7 +245,8 @@ struct ProactiveTokenRefreshCapabilityTests {
 
     /// The app sees its refresh refused (401 with `soft_logout`, or 403), quits, and the agent takes the account over:
     /// the agent reads the stored pair, which no longer holds a refresh token, so it sends no refresh request either;
-    /// it goes on with the access token, and once the listener expired it the session ends softly.
+    /// it goes on with the access token, and once the listener expired it the session ends softly as
+    /// `refreshTokenExpired`, the cause the app saw, read from the store (`refresh_state = refused`).
     @Test(arguments: RefreshRefusal.allCases)
     func aRefreshTokenTheAppSawRefusedIsNeverSentByTheAgent(_ refusal: RefreshRefusal) async throws {
         try await CapabilityScenario.run(configuration: Self.configuration) { scenario in
@@ -285,7 +286,59 @@ struct ProactiveTokenRefreshCapabilityTests {
                 Issue.record("the account is no longer registered")
                 return
             }
-            #expect(Self.softLoggedOut(ended.stage), "\(ended.stage)")
+            #expect(ended.stage == .softLoggedOut(.refreshTokenExpired), "\(ended.stage)")
+        }
+    }
+
+    /// The other direction: the app quits right after signing in, the agent alone sees the refresh at half-life refused
+    /// (401 with `soft_logout`, or 403), and the app is launched again and takes the account back while the session is
+    /// still open. The listener then expires the access token: the app sends no refresh request and ends the session as
+    /// `refreshTokenExpired`, the cause the agent saw, read from the store, never as `serverRequested`. (The token is
+    /// expired at once after the take-over rather than at the end of its 40 s: with the app quit and the agent alone, an
+    /// expiry set on the listener's clock fired while the Mac's clock had moved only half as far, 2026-11-15.)
+    @Test(arguments: RefreshRefusal.allCases)
+    func aRefreshTokenTheAgentSawRefusedEndsTheRelaunchedAppsSessionWithTheSameCause(_ refusal: RefreshRefusal) async throws {
+        try await CapabilityScenario.run(configuration: Self.configuration) { scenario in
+            // Arrange
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let (app, agent) = try await scenario.launchAppWithAgent()
+            let listener = app.listener
+            try await listener.setServerTime(age: .asServed, date: .fromVirtualClock)
+            _ = try await listener.addRule(
+                ProxyMatch(method: .post, path: "^/_matrix/client/v3/login$"), .rewrite([.set(path: "expires_in_ms", value: Self.statedLifetime)]))
+            _ = try await listener.addRule(.exactPath(Self.refreshPath), .replace(refusal.answer, forward: .never))
+            let signInStarted = app.time.continuous.now.offset
+            let session = try await app.signIn(alice)
+            let key = session.surface.account.key
+            let login = try #require(try await listener.log().compactMap(\.accessToken).first)
+            try await app.quit()
+            let alone = try await agent.alone(after: app)
+            let mark = try await listener.logMark()
+            _ = try await Self.advanceUntilRefreshAnswered(
+                scenario.server, listener, clock: agent.time, since: mark, before: signInStarted + Self.lifetime)
+            let refusedRefreshes = try await listener.finishedLog(since: mark, where: { $0.path == Self.refreshPath }).count
+
+            // Act
+            let relaunchMark = try await listener.logMark()
+            let relaunched = try await scenario.relaunchApp(after: app, leaving: alone, calls: RefusingCallMedia())
+            try await relaunched.settle("Alice's account shown again") { (try? relaunched.session) != nil }
+            let registry = try #require(relaunched.composition.process?.environment.registry)
+            let atTakeOver = try await registry.account(key)
+            try await listener.expireAccessToken(login, logout: .soft)
+            try await scenario.server.timeline.advance(by: Self.afterExpiry)
+            let appEntries = try await listener.finishedLog(since: relaunchMark, where: { $0.path == Self.refreshPath || $0.accessToken != nil })
+            let row = try await registry.account(key)
+
+            // Assert
+            guard case .found(let open) = atTakeOver, case .found(let ended) = row else {
+                Issue.record("the account is no longer registered")
+                return
+            }
+            #expect(open.stage == .active, "the session had ended before the app took it back: \(open.stage)")
+            #expect(refusedRefreshes == 1)
+            #expect(appEntries.contains { $0.accessToken == login && $0.status == 401 }, "the relaunched app never had the access token refused")
+            #expect(appEntries.filter { $0.path == Self.refreshPath }.count == 0)
+            #expect(ended.stage == .softLoggedOut(.refreshTokenExpired), "\(ended.stage)")
         }
     }
 
