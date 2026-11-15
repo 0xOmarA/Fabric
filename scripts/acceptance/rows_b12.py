@@ -420,11 +420,53 @@ def expect_report(t: Row, s: Scene, path: str, reason: str, what: str) -> None:
             f"{what}: the server received POST {path} with the typed reason, once, and answered {found[0]['status']}")
 
 
+def advertised_versions(s: Scene) -> List[str]:
+    """The versions the server advertises to the app: `GET /_matrix/client/versions` through the row's proxy."""
+    connection = http.client.HTTPConnection("127.0.0.1", s.proxy.port, timeout=30)
+    try:
+        connection.request("GET", "/_matrix/client/versions")
+        return list(json.loads(connection.getresponse().read() or b"{}").get("versions") or [])
+    finally:
+        connection.close()
+
+
+def advertises(versions: List[str], minor: int) -> bool:
+    """Whether `versions` holds v1.`minor` or a later v1 version (the gate DESIGN 3.13.10 sets on reports)."""
+    for version in versions:
+        major, _, rest = version.lstrip("v").partition(".")
+        if major == "1" and rest.isdigit() and int(rest) >= minor:
+            return True
+    return False
+
+
+def sheet_buttons(app: App) -> List[str]:
+    """The buttons the open sheets offer, by their names, for the evidence of a control that did not show."""
+    tree = app.tree()
+    sheets = [n["path"] for n in tree if n["role"] == "AXSheet"]
+    return [n.get("description") or n.get("title") or "" for n in tree
+            if n["role"] == "AXButton" and any(n["path"].startswith(p + "/") for p in sheets)]
+
+
 def part_report(t: Row, s: Scene, app: App) -> App:
-    """Details › Report conversation… and the person's More › Report…, each with a reason, received by the server."""
+    """Details › Report conversation… and the person's More › Report…, each with a reason, received by the server.
+    Report conversation… is offered on a server that advertises v1.13, which defined reporting a room, and on no other
+    (DESIGN 3.13.10); where the server lacks it, the row checks that the details offer none and leaves the part out."""
+    versions = advertised_versions(s)
+    room_reports = advertises(versions, 13)
+    t.note(f"the server advertises {versions[-1] if versions else 'no versions'}: reporting a room "
+           f"{'is' if room_reports else 'is not'} defined there")
     open_conversation(t, app, s.room_name)
-    report = show_details(t, app, s.room_name, lambda: app.find(role="AXButton", label="Report conversation"),
-                          "Report conversation… in the details")
+    if not room_reports:
+        show_details(t, app, s.room_name, lambda: app.find(role="AXRadioButton", label="Members"), "the details")
+        offered = app.find(role="AXButton", label="Report conversation")
+        t.check(offered is None, "the details offer no Report conversation… on a server without v1.13")
+        close_sheets(t, app)
+        raise Missing("the server does not advertise v1.13, so no room report is offered")
+    try:
+        report = show_details(t, app, s.room_name, lambda: app.find(role="AXButton", label="Report conversation"),
+                              "Report conversation… in the details")
+    except Fail as failure:
+        raise Fail(f"{failure}; the server advertises {versions}; the sheet's buttons: {sheet_buttons(app)}") from failure
     room_reason = f"room report {secrets.token_hex(3)}"
     app.press(f"path={report['path']}")
     report_form(t, app, room_reason)

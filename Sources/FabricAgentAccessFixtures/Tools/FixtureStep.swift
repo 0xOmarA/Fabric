@@ -58,6 +58,8 @@ enum FixtureStep: CommandTool {
     static let actionClass = ActionClass.converse
     /// A message is added.
     static let effect = ToolEffect.command(.adds)
+    /// It sends a message.
+    static let othersSee: Set<VisibleEffect> = [.sendsMessage]
     /// Only in a conversation the account has joined.
     static let gate = ToolGate<Input>.room(.membership([.joined]), at: \.conversation)
     /// The words of the fixture message, which the step's count slot names.

@@ -16,12 +16,12 @@ package import FabricStore
 package enum AgentModule: SchemaModule {
     /// `agent`.
     package static let id = SchemaModuleID.agentStatus
-    /// Version 5: version 4 with the catalog summary (CR-W12-109).
-    package static let currentVersion = SchemaVersion.fifth
-    /// Every build reads version 5: an older build never queries the new tables.
+    /// Version 6: version 5 with the display copy of each Fabric-side step the app's ask card reads.
+    package static let currentVersion = SchemaVersion.sixth
+    /// Every build reads version 6: an older build never queries the new tables.
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build writes version 5: an older build writes no operation, step, request, quota, activity or catalog row
-    /// (agent access does not run in it).
+    /// Every build writes version 6: an older build writes no operation, step, request, quota, activity, catalog or step
+    /// display row (agent access does not run in it), and an older agent's step has no display, which the card says.
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of PN 1.10.2 and 1.8.7, and agent access's operation index and steps.
     package static let creation: [StaticString] = [
@@ -73,14 +73,28 @@ package enum AgentModule: SchemaModule {
           url  TEXT    NOT NULL                 -- ActivationURL (store nids only); deleted 30 s after insertion
         ) STRICT
         """,
-    ] + versionTwo + versionThree + versionFour + versionFive
+    ] + versionTwo + versionThree + versionFour + versionFive + versionSix
     /// Version 1 to 2: the operation index; 2 to 3: the steps; 3 to 4: requests, quotas, activity and applied
-    /// controls; 4 to 5: the catalog summary; each created empty (schema only).
+    /// controls; 4 to 5: the catalog summary; 5 to 6: the step displays; each created empty (schema only).
     package static let steps: [MigrationStep] = [
         MigrationStep(from: .first, statements: versionTwo, followUp: .schemaOnly),
         MigrationStep(from: .second, statements: versionThree, followUp: .schemaOnly),
         MigrationStep(from: .third, statements: versionFour, followUp: .schemaOnly),
         MigrationStep(from: .fourth, statements: versionFive, followUp: .schemaOnly),
+        MigrationStep(from: .fifth, statements: versionSix, followUp: .schemaOnly),
+    ]
+
+    /// What version 6 adds: `access_step_display` (agent access 4.7), one row per step the agent stored, holding what the
+    /// app's ask card shows (`StepDisplay`) sealed under the account's sealing key for the step's id. Deleted with its
+    /// step's row. A `[StaticString]` list literal so lint L11 and the statement-plan scan read it as creation DDL.
+    package static let versionSix: [StaticString] = [
+        """
+        CREATE TABLE access_step_display (
+          step_id  BLOB  PRIMARY KEY,           -- StepID of an access_step row, 16 bytes
+          display  BLOB  NOT NULL,              -- sealed StepDisplay, agent|access_step_display|display|<step id hex>
+          CHECK (length(step_id) = 16)
+        ) STRICT
+        """
     ]
 
     /// What version 2 adds: `access_operation` (agent access 4.3, 6.3), an index that names the tool and account of each

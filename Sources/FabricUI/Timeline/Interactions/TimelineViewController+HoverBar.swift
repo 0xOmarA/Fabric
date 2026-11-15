@@ -369,12 +369,22 @@ extension TimelineViewController {
     }
 
     /// Adds the More actions menu's last section for `item` (owner 2026-11-08): the delivery row on the account's own
-    /// message, then the Seen by row, whose readers are read from the store now and filled in when the read lands (a
+    /// message with, under it once read, who cannot read it (this Mac withheld its key from their devices), then the Seen by
+    /// row, whose readers are read from the store now and filled in when the read lands (a
     /// receipt that arrives while the menu stays open is not followed). The message's sender never counts as a reader.
     package func addReceipts(to menu: NSMenu, for item: TimelineItem) {
         let today = rowContext.today
         let times = model?.formatter ?? .current
-        guard let section = MessageMenuReceipts.append(to: menu, item: item, times: times, today: today), section.seenBy != nil else {
+        guard let section = MessageMenuReceipts.append(to: menu, item: item, times: times, today: today) else {
+            return
+        }
+        if section.delivery != nil, case .item(.event(let sent)) = item.id, let model {
+            openReceipts = section
+            tasks.spawn {
+                section.showUnreadable(await model.unreadable(of: sent))
+            }
+        }
+        guard section.seenBy != nil else {
             return
         }
         guard let event = MessageMenuReceipts.seenEvent(of: item), let model else {

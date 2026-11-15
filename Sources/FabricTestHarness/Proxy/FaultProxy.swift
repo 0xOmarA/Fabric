@@ -272,6 +272,15 @@ package struct FaultProxy: Sendable {
         _ = try await host.send("expire_access_token", to: listener, Self.expiry(of: token, after: delay, logout: logout))
     }
 
+    /// Makes every access token an answer through the listener issues from now on (a login, a registration, a refresh)
+    /// expire `lifetime` after that answer on the listener's clock, as `expireAccessToken` does for one token: the instant
+    /// a server with that lifetime refuses it, with no command per token.
+    package func expireIssuedAccessTokens(after lifetime: Duration, logout: LogoutKind) async throws(HarnessFailure) {
+        _ = try await host.send(
+            "expire_issued_access_tokens", to: listener,
+            ["after_milliseconds": .number(JSONNumber(lifetime.wholeMilliseconds)), "soft_logout": .bool(logout == .soft)])
+    }
+
     /// Makes the refresh token `token` expire once the listener's clock has moved `delay` past now: every later
     /// `POST /refresh` naming it is answered 401 `M_UNKNOWN_TOKEN` with `soft_logout` as `logout` says, without reaching
     /// the server (a refresh token past `refresh_token_ttl`; `.hard` is `refresh_token_hard_logout`).

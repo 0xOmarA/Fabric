@@ -162,7 +162,8 @@ nonisolated package struct HealthCard: Sendable, Equatable {
     }
 }
 
-/// One footer line [C36] as it is drawn: its glyph, its sentence, at most one button and a progress fraction.
+/// One footer line [C36] as it is drawn: its glyph, its sentence, at most one button, a progress fraction, and the fact
+/// its close ✕ dismisses when the line is dismissible (only "This Mac isn't verified", 3.14.15).
 nonisolated package struct HealthLine: Sendable, Equatable {
     /// The glyph in the row's glyph column (C36).
     nonisolated package enum Glyph: Sendable, Equatable {
@@ -192,19 +193,22 @@ nonisolated package struct HealthLine: Sendable, Equatable {
     package let button: (title: String, action: Action)?
     /// The progress, 0 to 1, for a migration.
     package let progress: Double?
+    /// The fact the line's close ✕ dismisses, or nil for a line that goes only when its fact clears.
+    package let dismissal: HealthBanner?
 
     /// A line of its parts.
-    package init(glyph: Glyph, text: String, button: (title: String, action: Action)? = nil, progress: Double? = nil) {
+    package init(glyph: Glyph, text: String, button: (title: String, action: Action)? = nil, progress: Double? = nil, dismissal: HealthBanner? = nil) {
         self.glyph = glyph
         self.text = text
         self.button = button
         self.progress = progress
+        self.dismissal = dismissal
     }
 
     /// Lines are equal when they draw the same.
     package static func == (lhs: HealthLine, rhs: HealthLine) -> Bool {
         lhs.glyph == rhs.glyph && lhs.text == rhs.text && lhs.button?.title == rhs.button?.title && lhs.button?.action == rhs.button?.action
-            && lhs.progress == rhs.progress
+            && lhs.progress == rhs.progress && lhs.dismissal == rhs.dismissal
     }
 
     /// The line of a fact (MAP §20's wording): a tier-1 or tier-2 fact, or a lower-ranked tier-3 fact with its title and
@@ -242,7 +246,8 @@ nonisolated package struct HealthLine: Sendable, Equatable {
         case .delivery(.posterStalled):
             return details("Notifications are stuck", banner)
         case .thisMacUnverified:
-            return HealthLine(glyph: .attention, text: L10n.bannerThisMacUnverified(), button: (L10n.bannerVerifyThisMac(), .fix(.verifyThisMac)))
+            return HealthLine(
+                glyph: .attention, text: L10n.bannerThisMacUnverified(), button: (L10n.bannerVerifyThisMac(), .fix(.verifyThisMac)), dismissal: .thisMacUnverified)
         case .recoveryNotSetUp:
             return HealthLine(glyph: .attention, text: L10n.bannerRecoveryNotSetUp(), button: (L10n.bannerSetUpRecovery(), .fix(.setUpRecovery)))
         case .recoveryKeyNotSaved:

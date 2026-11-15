@@ -1,0 +1,315 @@
+import AppKit
+import FabricPresentation
+import FabricNotify
+import FabricRuntime
+import FabricStrings
+import Testing
+
+@testable import FabricUI
+
+/// The list pane's footer lines, the foot banner and the "Unread mentions" capsule under the pointer (DESIGN C36, 3.20.2,
+/// 3.4.8; the lead's rules of 2026-11-13), each in the window's real shell (`ShellRootController`: the footer as the list
+/// item's bottom accessory, as `WindowHealth` puts it, the banner in the shell's foot slot), the pointer moving through it
+/// as AppKit tracks it (`PointerPath`). What is drawn is read from the views' layers and titles, what the pointer shows
+/// from the shape each control decides by the window's own hit test.
+@MainActor
+@Suite(.serialized)
+struct FooterPointerTests {
+    /// The account's wording.
+    static let wording = HealthWording(server: "example.org", user: "@you:example.org")
+    /// A line with a link and no close ✕.
+    static let loginItems = HealthLine.of(.delivery(.loginItemNeedsApproval), wording: wording)
+    /// The one dismissible line.
+    static let unverified = HealthLine.of(.thisMacUnverified, wording: wording)
+
+    /// Two lines, the second dismissible: its ✕ is drawn only while the pointer is over its row, never over the other
+    /// row and never after the pointer leaves; the ✕'s plate lights only under the pointer; each link and the ✕ show the
+    /// pointing hand and the sentences the arrow; both orders of AppKit's exits and enters.
+    @Test(arguments: PointerPath.Order.allCases)
+    func theCloseMarkShowsOnlyOnTheRowUnderThePointer(order: PointerPath.Order) throws {
+        // Arrange
+        let bench = try FooterBench(lines: [Self.loginItems, Self.unverified], order: order)
+        let first = try #require(bench.footer.rows.first)
+        let second = try #require(bench.footer.rows.last)
+        let close = try #require(second.dismissButton)
+        let atRest = (first.dismissButton == nil, second.showsDismiss, try bench.plate(of: close))
+
+        // Act
+        bench.move(to: bench.point(in: first.label))
+        let overFirst = (second.showsDismiss, try bench.plate(of: close))
+        bench.move(to: bench.point(in: second.label))
+        let overSecondSentence = (second.showsDismiss, try bench.plate(of: close))
+        bench.move(to: bench.point(in: close))
+        let overClose = (second.showsDismiss, try bench.plate(of: close))
+        let hands = [first.button, second.button, close].map { control in control.map { bench.shape(of: $0) } }
+        let arrowOnSentence = (second.button as? HealthLineLink)?.pointerHand.shape(at: bench.point(in: second.label))
+        bench.move(to: bench.point(in: first.button ?? first))
+        let backOnFirst = (second.showsDismiss, try bench.plate(of: close))
+        bench.move(to: bench.outside)
+        let after = (second.showsDismiss, try bench.plate(of: close))
+        let hovered = bench.plateColour(.hovered, for: close)
+        bench.close()
+
+        // Assert
+        #expect(atRest.0 && !atRest.1 && atRest.2 == nil, "at rest: \(atRest)")
+        #expect(!overFirst.0 && overFirst.1 == nil, "over the other row: \(overFirst)")
+        #expect(overSecondSentence.0 && overSecondSentence.1 == nil, "over its sentence: \(overSecondSentence)")
+        #expect(overClose.0 && FooterBench.same(overClose.1, hovered), "over the ✕: \(overClose) against \(String(describing: hovered))")
+        #expect(hands == [.pointingHand, .pointingHand, .pointingHand], "\(hands)")
+        #expect(arrowOnSentence == .arrow)
+        #expect(!backOnFirst.0 && backOnFirst.1 == nil, "back on the other row: \(backOnFirst)")
+        #expect(!after.0 && after.1 == nil, "kept a look after the pointer left: \(after)")
+    }
+
+    /// The ✕ is drawn while it has keyboard focus with the pointer elsewhere, and goes when focus moves on; its press and
+    /// VoiceOver's "Dismiss" on the row each dismiss the line's fact, and its space is kept, so drawing it lays nothing
+    /// out. AppKit calls `becomeFirstResponder` and `resignFirstResponder` as Tab or a click gives the ✕ focus and takes
+    /// it away; the test calls them itself, since a window hands a button focus only while the Mac's keyboard navigation
+    /// is on, which no test depends on.
+    @Test func theCloseMarkShowsOnFocusAndDismissesTheFact() throws {
+        // Arrange
+        let bench = try FooterBench(lines: [Self.unverified], order: .exitsFirst)
+        var dismissed: [HealthBanner] = []
+        bench.footer.dismissed = { dismissed.append($0) }
+        bench.footer.show([])
+        bench.footer.show([Self.unverified])
+        bench.layout()
+        let row = try #require(bench.footer.rows.first)
+        let close = try #require(row.dismissButton)
+        let frameAtRest = close.frame
+        let linkAtRest = row.label.frame
+
+        // Act
+        let focused = close.becomeFirstResponder()
+        let whileFocused = row.showsDismiss
+        _ = close.resignFirstResponder()
+        let afterFocus = row.showsDismiss
+        bench.move(to: bench.point(in: row.label))
+        bench.layout()
+        let framesWhileShown = (close.frame, row.label.frame)
+        close.performClick(nil)
+        let actions = row.accessibilityCustomActions() ?? []
+        _ = actions.first?.handler?()
+        bench.close()
+
+        // Assert
+        #expect(focused && whileFocused, "the ✕ was not drawn with keyboard focus")
+        #expect(!afterFocus)
+        #expect(framesWhileShown.0 == frameAtRest && framesWhileShown.1 == linkAtRest)
+        #expect(close.frame.maxX + HealthLineRowView.dismissGap == row.button?.frame.minX)
+        #expect(close.frame.size == CGSize(width: HealthLineRowView.dismissSide, height: HealthLineRowView.dismissSide))
+        #expect(close.toolTip == "Dismiss" && close.accessibilityLabel() == "Dismiss")
+        #expect(actions.map(\.name) == ["Dismiss"])
+        #expect(dismissed == [.thisMacUnverified, .thisMacUnverified])
+        #expect(Self.loginItems.dismissal == nil && Self.unverified.dismissal == .thisMacUnverified)
+    }
+
+    /// With three lines the second row is "N more…": its plain button lights the pane's hover plate only while the
+    /// pointer is over it, shows the hand, takes the first click, and the first row's link stays as it was.
+    @Test func moreLightsItsPlateUnderThePointer() throws {
+        // Arrange
+        let bench = try FooterBench(lines: [Self.loginItems, HealthLine.of(.offline, wording: Self.wording), HealthLine.of(.ownershipBlocked, wording: Self.wording)], order: .exitsFirst)
+        let more = try #require(bench.footer.rows.last?.button as? HealthPlateButton)
+        let link = try #require(bench.footer.rows.first?.button)
+        let rest = try bench.plate(of: more)
+
+        // Act
+        bench.move(to: bench.point(in: link))
+        let overLink = try bench.plate(of: more)
+        bench.move(to: bench.point(in: more))
+        let overMore = try bench.plate(of: more)
+        let hand = bench.shape(of: more)
+        bench.move(to: bench.outside)
+        let after = try bench.plate(of: more)
+        let hovered = bench.plateColour(.hovered, for: more)
+        let appearance = DesignAppearance(more.effectiveAppearance)
+        let pressed = HealthPlateButton.plate(on: .listPane, in: .pressed, appearance: appearance)
+        let firstClick = more.acceptsFirstMouse(for: nil)
+        bench.close()
+
+        // Assert
+        #expect(rest == nil && overLink == nil, "\(String(describing: rest)), \(String(describing: overLink))")
+        #expect(FooterBench.same(overMore, hovered) && hovered != nil, "\(String(describing: overMore)) against \(String(describing: hovered))")
+        #expect(after == nil)
+        #expect(hand == .pointingHand)
+        #expect(pressed.alphaComponent > HealthPlateButton.plate(on: .listPane, in: .hovered, appearance: appearance).alphaComponent)
+        #expect(firstClick)
+    }
+
+    /// The foot banner's link in the shell's foot slot: in light it is underlined only while the pointer is over it, in
+    /// dark always; it shows the hand and takes the first click; the ✕ shows the hand and its plate under the pointer.
+    @Test(arguments: [NSAppearance.Name.aqua, .darkAqua])
+    func bannerLinkUnderlinesUnderThePointer(appearance: NSAppearance.Name) throws {
+        // Arrange
+        let bench = try FooterBench(lines: [], order: .exitsFirst, appearance: appearance)
+        let content = try #require(NotificationsBannerContent.of(.notificationsNotAuthorized(.denied)))
+        let banner = NotificationsBannerView(content: content) {} close: {}
+        bench.shell.footBanner = banner
+        bench.layout()
+        let dark = appearance == .darkAqua
+
+        // Act
+        let rest = banner.link.isUnderlined
+        bench.move(to: bench.point(in: banner.link))
+        let over = banner.link.isUnderlined
+        let linkHand = bench.shape(of: banner.link)
+        let closeAtRest = banner.close.isHovered
+        bench.move(to: bench.point(in: banner.close))
+        let overClose = (banner.close.isHovered, banner.link.isUnderlined, bench.shape(of: banner.close))
+        bench.move(to: bench.outside)
+        let after = (banner.link.isUnderlined, banner.close.isHovered)
+        let firstClick = banner.link.acceptsFirstMouse(for: nil)
+        bench.close()
+
+        // Assert
+        #expect(rest == dark)
+        #expect(over)
+        #expect(linkHand == .pointingHand)
+        #expect(!closeAtRest && overClose.0 && overClose.1 == dark && overClose.2 == .pointingHand, "\(overClose)")
+        #expect(after.0 == dark && !after.1, "kept a look after the pointer left: \(after)")
+        #expect(firstClick)
+    }
+
+    /// The capsule's button draws the system's focus ring round the capsule's shape, not round a rectangle and not
+    /// nowhere, shows the hand over the capsule, and is still the capsule's one element with its label.
+    @Test func capsuleTakesTheRingAlongItsShape() throws {
+        // Arrange
+        let capsule = UnreadMentionsCapsule()
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 300, height: 100), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        capsule.setFrameOrigin(CGPoint(x: 40, y: 30))
+        window.contentView?.addSubview(capsule)
+        capsule.layoutSubtreeIfNeeded()
+        let button = capsule.button
+
+        // Act
+        let mask = try Self.mask(of: button)
+        let hand = button.pointerHand.shape(at: button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil))
+        let ring = (button.focusRingType, button.isTransparent, button.focusRingMaskBounds == button.bounds)
+        let label = button.accessibilityLabel()
+        window.close()
+
+        // Assert
+        #expect(ring.0 == .exterior && !ring.1 && ring.2, "\(ring)")
+        #expect(mask.centre && mask.edgeMiddle && !mask.corner, "\(mask)")
+        #expect(hand == .pointingHand)
+        #expect(label == L10n.a11yUnreadMentionsBelow())
+    }
+
+    /// Where the button's focus ring mask fills, drawn 4 times its size: its centre, the middle of its leading edge, and
+    /// a point 1 pt in from its top leading corner, outside the capsule's round end.
+    static func mask(of button: UnreadMentionsCapsuleButton) throws -> (centre: Bool, edgeMiddle: Bool, corner: Bool) {
+        let canvas = CapsuleMaskCanvas(button: button, scale: 4)
+        let rep = try #require(canvas.bitmapImageRepForCachingDisplay(in: canvas.bounds))
+        canvas.cacheDisplay(in: canvas.bounds, to: rep)
+        let filled = { (x: Int, y: Int) in (rep.colorAt(x: x, y: y)?.alphaComponent ?? 0) > 0.5 }
+        return (filled(rep.pixelsWide / 2, rep.pixelsHigh / 2), filled(1, rep.pixelsHigh / 2), filled(4, 4))
+    }
+}
+
+/// A canvas that draws a capsule button's focus ring mask `scale` times its size, in black.
+private final class CapsuleMaskCanvas: NSView {
+    let button: UnreadMentionsCapsuleButton
+    let scale: CGFloat
+
+    init(button: UnreadMentionsCapsuleButton, scale: CGFloat) {
+        self.button = button
+        self.scale = scale
+        super.init(frame: CGRect(x: 0, y: 0, width: button.bounds.width * scale, height: button.bounds.height * scale))
+    }
+
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let transform = NSAffineTransform()
+        transform.scale(by: scale)
+        transform.concat()
+        NSColor.black.setFill()
+        button.drawFocusRingMask()
+    }
+}
+
+/// The window's shell with the footer as the list pane's bottom accessory, in a window that is never shown.
+@MainActor
+final class FooterBench {
+    let shell: ShellRootController
+    let window: NSWindow
+    let footer = HealthLinesView(actions: NoFooterActions())
+    let pointer: PointerPath
+
+    init(lines: [HealthLine], order: PointerPath.Order, appearance: NSAppearance.Name = .aqua) throws {
+        (shell, window) = FieldCoverTests.shell()
+        window.appearance = NSAppearance(named: appearance)
+        shell.split.listItem.addBottomAlignedAccessoryViewController(HealthLinesViewController(footer: footer))
+        footer.show(lines)
+        pointer = PointerPath(window: window, order: order)
+        layout()
+    }
+
+    /// Lays the window out.
+    func layout() {
+        shell.view.layoutSubtreeIfNeeded()
+        footer.layoutSubtreeIfNeeded()
+    }
+
+    /// The middle of `view`, in window coordinates.
+    func point(in view: NSView) -> CGPoint {
+        view.convert(CGPoint(x: view.bounds.midX, y: view.bounds.midY), to: nil)
+    }
+
+    /// A point in the conversation card, away from the footer and the banner.
+    var outside: CGPoint {
+        CGPoint(x: 900, y: 600)
+    }
+
+    /// Moves the pointer to `point` (window coordinates).
+    func move(to point: CGPoint) {
+        pointer.move(to: point)
+    }
+
+    /// The shape `control` decides at its middle, by the window's hit test.
+    func shape(of control: NSControl) -> PointerShape? {
+        let point = point(in: control)
+        switch control {
+        case let link as HealthLineLink: return link.pointerHand.shape(at: point)
+        case let button as KeyStopButton: return button.pointerHand.shape(at: point)
+        case let button as ContentButton: return button.pointerHand.shape(at: point)
+        default: return nil
+        }
+    }
+
+    /// The plate `button` draws now, nil when it draws none.
+    func plate(of button: NSView) throws -> NSColor? {
+        guard let colour = button.layer?.backgroundColor, let resolved = NSColor(cgColor: colour), resolved.alphaComponent > 0 else {
+            return nil
+        }
+        return resolved
+    }
+
+    /// The list pane's plate in `state`, as `button`'s appearance resolves it.
+    func plateColour(_ state: ContentButtonState, for button: NSView) -> NSColor? {
+        let colour = HealthPlateButton.plate(on: .listPane, in: state, appearance: DesignAppearance(button.effectiveAppearance))
+        return NSColor(cgColor: colour.cgColor)
+    }
+
+    /// Whether two colours match in sRGB within 1/255 on every channel, alpha included; two nils match.
+    static func same(_ one: NSColor?, _ other: NSColor?) -> Bool {
+        guard let one = one?.usingColorSpace(.sRGB), let other = other?.usingColorSpace(.sRGB) else {
+            return one == nil && other == nil
+        }
+        let a = [one.redComponent, one.greenComponent, one.blueComponent, one.alphaComponent]
+        let b = [other.redComponent, other.greenComponent, other.blueComponent, other.alphaComponent]
+        return zip(a, b).allSatisfy { abs($0 - $1) <= 1.0 / 255 }
+    }
+
+    func close() {
+        window.close()
+    }
+}
+
+/// Actions that do nothing.
+struct NoFooterActions: BannerActions {
+    func perform(_ button: BannerButton) {}
+}
