@@ -430,9 +430,13 @@ CREATE TABLE credentials (
   refresh_token  BLOB,               -- sealed RefreshToken; NULL when the server issued none (every legacy login asks for one, 1.9)
   oauth_session  BLOB,               -- sealed OAuthSession (issuer, client_id, token and revocation endpoints); NULL for legacy
   refresh_state  INTEGER NOT NULL,   -- RefreshState: 1 idle, 2 inFlight (a refresh request with this generation's refresh
-                                     --   token may have reached the server; the next owner replays it first, 1.10)
-  refresh_due_at INTEGER,            -- ServerInstant ms: issue time plus half the lifetime (`expires_in_ms`), from the token
-                                     --   response's Date header; NULL when the server gave the token no lifetime (1.10)
+                                     --   token may have reached the server; the next owner replays it first, 1.10),
+                                     --   3 refused (module version 4: the server refused the refresh token, now NULL; the
+                                     --   session ends as refreshTokenExpired at the access token's first rejection, in
+                                     --   whichever process owns it then)
+  refresh_due_at INTEGER,            -- ServerInstant ms: issue time plus half the lifetime (`expires_in_ms`), on the
+                                     --   account's clock once the response's Date was taken into it; NULL when the server
+                                     --   gave the token no lifetime (1.10)
   expires_at     INTEGER,            -- ServerInstant ms: issue time plus the lifetime; NULL exactly when refresh_due_at is
   access         INTEGER NOT NULL DEFAULT 1, -- TokenAccess of the token this row holds: 1 member, 2 guest; any other code
                                      --   reads as guest, the narrower rule (1.36)
@@ -1533,23 +1537,39 @@ Refresh sequence (single flight per account inside the owner):
    within its 15 s reuse grace and removes the device on a reuse after it, so a
    slow answer is waited for instead of being given up and the spent token
    resent. On `outcomeUnknown` (a connection lost after sending): retry the
-   same refresh token at once while the path stays satisfied. The spec keeps the old token valid
-   until the new one is used (S3); tuwunel narrows that to 15 s
-   (`refresh_token_reuse_grace`, T3). Whoever owns the account next (this
-   process after a restart, or the other process after a handover) finds
-   `refresh_state = inFlight` and replays the same refresh token as its very
-   first request, before sync or any intent (`TokenRefresher.prepareForRequests`,
-   which the owner's run calls before it starts its loops; a teardown requested
-   meanwhile settles it as below, CR-W13-103), so a kill, yield or `SIGTERM`
-   between the server's rotation and Fabric's commit is repaired within
-   seconds, inside the grace window (attack R1-P12). A yield waits up to 5 s for
-   an in-flight refresh to commit before closing the writer (backbone 3.3):
-   a refresh this owner is running (`finishInFlight(within:)`), never a stored
+   same refresh token at once while the path stays satisfied. The spec keeps the
+   old token valid until the new one is used (S3), so a replay is always safe
+   there and on Synapse; tuwunel narrows that to 15 s by default
+   (`refresh_token_reuse_grace`, T3) and, past it, takes a replayed token for a
+   stolen one and removes the device (`refresh_token_reuse_revoke`, on by
+   default). `refresh_state = inFlight` is committed before the request
+   leaves, and whoever owns the account next (this process after a restart, or
+   the other process after a hand-over) replays the same refresh token as its
+   very first request, before sync, any intent or any job
+   (`TokenRefresher.prepareForRequests`, called by the lease's run before it
+   starts a loop, in either role: `AccountRuntime.prepareRequests`; proved
+   through the production process runtime by
+   `TeardownRefreshSettleTests.quitDuringTheOwnersReplayStartsNoLoopAndLeavesTheMarkerForTheNextOwner`,
+   where the replay is the only request the server sees). A teardown requested
+   meanwhile settles it as below (CR-W13-103). A yield waits up to 5 s for an
+   in-flight refresh to commit before closing the writer (backbone 3.3): a
+   refresh this owner is running (`finishInFlight(within:)`), never a stored
    `inFlight` marker with no refresh running (a transient failure, a session
    the server ended, a predecessor's kill), which is left for the next owner.
-   The only remaining revocation is a lost response followed by a path outage
-   longer than 15 s; it is reported as `deviceRevoked` with the store kept and
-   salvaged on the next sign-in (1.11), never as data loss.
+   How soon the replay comes is how soon the next owner starts: at a quit, the
+   agent takes the lease once the yield ends (at most 5 s); after a crash of
+   the app, the agent, blocked on the account's lock, takes it as soon as the
+   kernel releases the dead process's lock; with no other process running, at
+   the next launch. The replay also waits for a satisfied path (step 2).
+   So a lost answer, or a kill between the server's answer and Fabric's
+   commit, followed by a replay more than 15 s after the server rotated, can
+   cost the device on a server with tuwunel's defaults: when nothing else of
+   Fabric runs and the app is launched later, or when the path stays down past
+   the grace. That is reported as `deviceRevoked` with the store kept and
+   salvaged on the next sign-in (1.11), never as data loss. Within one
+   process, a slow answer is waited for (`TimeoutProfile.tokenRotation`, 120 s)
+   rather than given up, so the spent token is not resent while the server is
+   merely slow.
 5. Definitive answers: `M_UNKNOWN_TOKEN` with `soft_logout: true` →
    `softLoggedOut(.serverRequested)`; `M_UNKNOWN_TOKEN` with `soft_logout`
    false or absent, or OAuth `invalid_grant` → confirm once with
