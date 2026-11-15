@@ -3076,7 +3076,7 @@ For readers of citations to revision 2's 2.9:
 | `loadingDelay` | 0.15 s | nothing is drawn, then skeletons (3.0) |
 | `pendingDelay` | 2 s | a send waits this long before its row shows "Sending…" [S12] |
 | `offlineDelay` | 3 s | the offline health line appears this long after the condition starts; every other line at once |
-| `controlsHide` | 3 s pointer idle, then fade `standard` | call controls |
+| `controlsHide` | 3 s pointer idle, then hide | call controls |
 
 | Event | Motion | Reduce Motion |
 |-------|--------|---------------|
@@ -17813,12 +17813,14 @@ Audio window (Slack's mini window, `huddles/031`, `huddles/032`):
 
 Controls hiding (video window only):
 
-- After `controlsHide` (3 s without pointer movement over the window) the control row, the name capsule and the
-  scrims fade out over `standard`; pointer movement brings them back over `quick`. They stay while VoiceOver or Full
-  Keyboard Access runs or a menu is open.
+- After `controlsHide` (3 s without pointer movement over the window, on the call's clock) the control row, the name
+  capsule, the size button and the bands hide at once and the stage fills the window; pointer movement over the window,
+  also while another app is active, brings them back at once and starts the 3 s again. While they show, a movement only
+  notes the time: nothing is laid out or drawn. No fade is drawn yet. They stay while VoiceOver or Full Keyboard Access
+  runs or a menu or the keypad is open; when the menu or the keypad closes the 3 s start again.
 - The tiles and the share preview's "Sharing Screen" capsule stay.
 - A failure text shows the name capsule for its 3 s even while the controls are hidden (3.25.5).
-- Check: `callControlsHideAfterThreeSecondsExceptUnderVoiceOver` (kept, on the injected clock).
+- Check: `CallControlsHidingTests` (on the injected clock).
 
 Ended (both layouts):
 
