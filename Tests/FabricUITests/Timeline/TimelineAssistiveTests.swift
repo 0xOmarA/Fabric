@@ -97,7 +97,8 @@ struct TimelineAssistiveTests {
     // MARK: Show Menu (row B8)
 
     /// A message lists Show Menu; Show Menu answers, then opens the message's menu as Slack's card with the items the
-    /// right click shows, ending with who has seen it, its corner at the message's text on the row's top.
+    /// right click shows, ending with who has seen it, its corner at the message's text on the row's top. The Seen by
+    /// row reads "Seen by" until the store answers, which may come between the test's menu and the card's.
     @Test func showMenuOnAMessageOpensItsMenuWithWhoHasSeenIt() async throws {
         // Arrange
         let scene = try await Self.scene()
@@ -120,7 +121,6 @@ struct TimelineAssistiveTests {
         #expect(listed.contains("AXShowMenu"), "the message's actions: \(listed)")
         #expect(answered)
         #expect(before == nil, "the card opened before Show Menu answered")
-        // The Seen by row reads "Seen by" until the store answers, which may come between the two menus.
         #expect(Array(shown.dropLast()) == Array(expected.dropLast()))
         #expect(shown.contains(L10n.actionReply()))
         #expect([L10n.actionsMenuSeenByReading(), L10n.actionsMenuNotSeenYet()].contains(shown.last ?? ""), "the card ends with \(String(describing: shown.last))")
@@ -278,7 +278,8 @@ struct TimelineAssistiveTests {
     /// Words set in the picker's search through Accessibility and Confirm choose the first emoji found, as Return does,
     /// asked through the field's NSAccessibility method (the in-app driver) and as AppKit hands a request from out of
     /// process (`accessibilityPerformAction:`); pressing an emoji's element in the grid chooses that emoji. Each choice
-    /// closes its picker.
+    /// closes its picker. The words reach the field as AppKit hands a client's value over (`AccessibleTextField`); the
+    /// test window is never shown, so AppKit's own check of whether a client may set it answers no here.
     @Test func confirmInTheSearchChoosesTheFirstFoundAndAnEmojiTakesItsPress() async throws {
         // Arrange
         let scene = try await Self.scene()
@@ -290,8 +291,6 @@ struct TimelineAssistiveTests {
         // Act
         let first = try #require(EmojiPicker.show(from: row, frequentlyUsed: []) { chosen.append($0) })
         let field = try #require(AccessibilityElement(first.view.searchField))
-        // A client's value reaches the field as AppKit hands it over (`AccessibleTextField`); the test window is never
-        // shown, so AppKit's own check of whether a client may set it answers no here.
         first.view.searchField.setAccessibilityValue("thumbs")
         let set = first.view.searchField.stringValue
         let found = first.view.sections(for: "thumbs").first?.emoji.first?.key
