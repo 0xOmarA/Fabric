@@ -22,14 +22,17 @@ struct WebRTCToneBuffer: ToneBuffer {
     /// The sender.
     let sender: any RTCDtmfSender
 
+    /// Whether WebRTC can send tones in the audio now.
     var canInsertDtmf: Bool {
         sender.canInsertDtmf
     }
 
+    /// The tones WebRTC holds and has not started.
     func remainingTones() -> String {
         sender.remainingTones()
     }
 
+    /// Replaces WebRTC's buffer with `tones`.
     func insertDtmf(_ tones: String, duration: TimeInterval, interToneGap: TimeInterval) -> Bool {
         sender.insertDtmf(tones, duration: duration, interToneGap: interToneGap)
     }
