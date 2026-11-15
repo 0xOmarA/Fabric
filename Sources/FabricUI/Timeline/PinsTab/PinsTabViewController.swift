@@ -503,17 +503,22 @@ package final class PinCardView: NSView {
             skeleton?.removeFromSuperview()
             skeleton = nil
             if showsSkeleton {
-                let shapes: [SkeletonShape] = [
-                    .block(origin: CGPoint(x: PinsTabViewController.padding, y: PinsTabViewController.padding), side: TimelineRowMetrics.avatarSide),
-                    .bar(origin: CGPoint(x: PinsTabViewController.padding + 48, y: 18), width: 160),
-                    .bar(origin: CGPoint(x: PinsTabViewController.padding + 48, y: 34), width: 240),
-                ]
-                let view = SkeletonView(shapes: shapes, surface: .card, frame: bounds)
-                view.hideFromVoiceOver(because: .loading)
-                addSubview(view, positioned: .below, relativeTo: target)
-                skeleton = view
+                skeleton = makeSkeleton()
             }
         }
+    }
+
+    /// A skeleton of an avatar and two bars over the card, under its element, out of what VoiceOver reads.
+    private func makeSkeleton() -> SkeletonView {
+        let inset = PinsTabViewController.padding
+        let shapes: [SkeletonShape] = [
+            .block(origin: CGPoint(x: inset, y: inset), side: TimelineRowMetrics.avatarSide),
+            .bar(origin: CGPoint(x: inset + 48, y: 18), width: 160), .bar(origin: CGPoint(x: inset + 48, y: 34), width: 240),
+        ]
+        let shown = SkeletonView(shapes: shapes, surface: .card, frame: bounds)
+        shown.hideFromVoiceOver(because: .loading)
+        addSubview(shown, positioned: .below, relativeTo: target)
+        return shown
     }
 
     /// A card with its row, its edge and its element.
