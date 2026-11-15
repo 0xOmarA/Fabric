@@ -15,8 +15,8 @@ import Testing
 struct ObservedAccountServerClockTests {
     /// `fixture_step` (the `send` class, 1,000 a day) into a scratch room while the app owns alice's account: the call
     /// answers its waiting operation, the agent stored one step, the call's activity row (`asked`: it waits for the
-    /// user's approval) is dated, and the step expires exactly 24 hours after that time on the same clock (4.7), with the agent
-    /// never having owned the account.
+    /// user's approval) is dated, and the step expires exactly 24 hours after that time on the same clock (4.7), with
+    /// the agent never having owned the account.
     @Test func quotaChargedCommandRunsWhileTheAppOwnsTheAccount() async throws {
         try await MCPScenario.with(owner: .app, catalog: .withFixtures) { kit in
             // Arrange
