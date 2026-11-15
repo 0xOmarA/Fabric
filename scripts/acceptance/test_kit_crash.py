@@ -182,9 +182,9 @@ class PlantedCrash(unittest.TestCase):
         row.keychain_run = "acceptance-7"
         row.instance = types.SimpleNamespace(label="app.fabric.acceptance.7.agent", launchd=None)
         with mock.patch.object(kit, "PLANTED_CRASH", None):
-            self.assertNotIn("FABRIC_CRASH_POINTS", row.launch_environment("timer", kit.DEFAULT_ATTENTION, False))
+            self.assertNotIn("FABRIC_CRASH_POINTS", row.launch_environment("timer", None, False))
         with mock.patch.object(kit, "PLANTED_CRASH", "sync.afterParse"):
-            self.assertEqual(row.launch_environment("timer", kit.DEFAULT_ATTENTION, False)["FABRIC_CRASH_POINTS"], "sync.afterParse=trap")
+            self.assertEqual(row.launch_environment("timer", None, False)["FABRIC_CRASH_POINTS"], "sync.afterParse=trap")
 
 
 if __name__ == "__main__":
