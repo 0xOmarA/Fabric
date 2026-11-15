@@ -40,9 +40,10 @@ struct BannedPeopleCapabilityTests {
             // Act
             let banned = try await carol.request(
                 .post, "/_matrix/client/v3/rooms/\(room.rawValue)/ban", body: ["user_id": .string(bob.user.rawValue), "reason": "spam"])
-            try await app.settle("Bob's row in Banned People") { Self.row(of: bob.user, in: window) != nil }
-            let row = try #require(Self.row(of: bob.user, in: window))
-            let spoken = row.accessibilityLabel() ?? ""
+            try? await app.settle("Bob's row in Banned People") { Self.row(of: bob.user, in: window) != nil }
+            let shown = Self.card(of: window).map { Self.words(in: $0) } ?? []
+            let row = try #require(Self.row(of: bob.user, in: window), "Banned People showed \(shown)")
+            let spoken = (row.accessibilityLabel() ?? "").filter { $0 != "\u{2068}" && $0 != "\u{2069}" }
             await app.act { row.button?.performClick(nil) }
             try await app.settle("Bob unbanned at the server", untilAsync: {
                 (try? await scenario.server.membership(of: bob.user, in: room, as: alice))?.string("membership") == "leave"
@@ -70,16 +71,12 @@ struct BannedPeopleCapabilityTests {
         }
     }
 
-    /// The Banned People row of `user`: the row whose sentence names them by name or user ID.
+    /// The Banned People row of `user`.
     static func row(of user: UserId, in window: MainWindowController) -> SettingsPersonRowView? {
         guard let card = card(of: window) else {
             return nil
         }
-        let local = String(user.rawValue.dropFirst().prefix { $0 != ":" })
-        return descendants(of: card).compactMap { $0 as? SettingsPersonRowView }.first {
-            let spoken = $0.accessibilityLabel() ?? ""
-            return spoken.hasPrefix(user.rawValue) || spoken.lowercased().hasPrefix(local.lowercased())
-        }
+        return descendants(of: card).compactMap { $0 as? SettingsPersonRowView }.first { $0.user == user.rawValue }
     }
 
     /// Every view under `view`.

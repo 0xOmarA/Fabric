@@ -1,11 +1,13 @@
 import AppKit
 import FabricAPI
+import FabricAccount
 import FabricAppRole
 import FabricCore
 import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
 import FabricUI
+import FabricWork
 import Foundation
 import Testing
 
@@ -78,9 +80,14 @@ struct BannedPeopleCompositionTests {
         view.subviews.flatMap { [$0] + descendants(of: $0) }
     }
 
-    /// The words under `view`'s labels, in order.
+    /// The words under `view`'s labels, in order, without the marks that isolate a name's direction.
     static func words(in view: NSView) -> [String] {
-        descendants(of: view).compactMap { ($0 as? NSTextField)?.stringValue }
+        descendants(of: view).compactMap { ($0 as? NSTextField)?.stringValue }.map(plain)
+    }
+
+    /// `text` without the first-strong and pop isolates (U+2068, U+2069) that set a name's direction apart.
+    static func plain(_ text: String) -> String {
+        text.filter { $0 != "\u{2068}" && $0 != "\u{2069}" }
     }
 
     /// An admin sees Bob's ban with its reason and Carol's without one, each row read as one sentence with an Unban
@@ -105,11 +112,11 @@ struct BannedPeopleCompositionTests {
         let sheetWindow = try #require(open.window.details.sheetWindow)
 
         // Act
-        let spoken = rows.map { $0.accessibilityLabel() ?? "" }
+        let spoken = rows.map { Self.plain($0.accessibilityLabel() ?? "") }
         let shownWords = Self.words(in: card)
         let menus = rows.map { $0.menu(for: Self.rightClick()) ?? NSMenu() }.map { $0.items.map(\.title) }
         let actions = rows.map { ($0.accessibilityCustomActions() ?? []).map(\.name) }
-        let bobs = try #require(rows.first { $0.accessibilityLabel()?.hasPrefix("Bob Stone") == true })
+        let bobs = try #require(rows.first { $0.user == Self.bob.rawValue }, "\(spoken)")
         let button = try #require(bobs.button)
         let firstClick = button.acceptsFirstMouse(for: nil)
         let hit = sheetWindow.contentView?.hitTest(button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil))
@@ -153,16 +160,19 @@ struct BannedPeopleCompositionTests {
         // Act
         let tab = try await Self.openSettings(of: open)
         let rows = Self.rows(of: try #require(Self.card(in: tab)))
-        let bobs = rows.first { $0.accessibilityLabel()?.hasPrefix("Bob Stone") == true }
-        let carols = rows.first { $0.accessibilityLabel()?.hasPrefix("Carol Diaz") == true }
+        let spoken = rows.map { $0.accessibilityLabel() ?? "" }
+        let bobs = try #require(rows.first { $0.user == Self.bob.rawValue }, "\(spoken)")
+        let carols = try #require(rows.first { $0.user == Self.carol.rawValue }, "\(spoken)")
+        let bobsMenu = bobs.menu(for: Self.rightClick())
+        let bobsActions = bobs.accessibilityCustomActions() ?? []
+        let carolsButton = carols.button?.title
         await open.close()
 
         // Assert
-        #expect(bobs != nil && carols != nil)
-        #expect(bobs?.button == nil, "Unban offered on a person above the moderator")
-        #expect(bobs?.menu(for: Self.rightClick()) == nil)
-        #expect((bobs?.accessibilityCustomActions() ?? []).isEmpty)
-        #expect(carols?.button?.title == "Unban")
+        #expect(bobs.button == nil, "Unban offered on a person above the moderator")
+        #expect(bobsMenu == nil)
+        #expect(bobsActions.isEmpty)
+        #expect(carolsButton == "Unban")
     }
 
     /// A room with no bans: the card reads "No one is banned." and offers no Unban.
@@ -182,24 +192,34 @@ struct BannedPeopleCompositionTests {
         #expect(rows.isEmpty)
     }
 
-    /// The server refuses Bob's unban (403 `M_FORBIDDEN`): the window says so once the server answered.
+    /// The server refuses Bob's unban (403 `M_FORBIDDEN`, and his membership read back is still `ban`): the window says
+    /// so once the server answered, and the refused unban leaves the room's lane.
     @Test func anUnbanTheServerRefusesIsSaid() async throws {
         // Arrange
         let open = try await OpenWindow.launch(
             rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#), Self.ban(Self.bob, name: "Bob Stone", reason: nil)]]
         ) { scene, _ in
             scene.transport.answer(.post, Self.unbanPath, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"no"}"#)
+            // After a refusal the app reads Bob's membership back; it is still a ban, so the refusal stands.
+            scene.transport.answer(.get, "/_matrix/client/v3/rooms/!room0:fabric.test/state/m.room.member/@bob:fabric.test", status: 200, body: #"{"membership":"ban"}"#)
         }
         let tab = try await Self.openSettings(of: open)
-        let row = try #require(Self.rows(of: try #require(Self.card(in: tab))).first)
+        let card = try #require(Self.card(in: tab))
+        let row = try #require(Self.rows(of: card).first)
+        let button = try #require(row.button, "\(row.accessibilityLabel() ?? "")")
 
         // Act
-        row.button?.performClick(nil)
+        button.performClick(nil)
         await open.scene.settle { !open.scene.prompts.informations.isEmpty }
         let said = open.scene.prompts.informations
+        // A failed intent's state is 5 (`IntentState.failed`); a dismissed one is no longer failed.
+        let states = try await open.scene.waitForIntentStates(MembershipKind.id.rawValue, of: open.account.key, feed: open.session.surface.feed) {
+            !$0.contains(5)
+        }
         await open.close()
 
         // Assert
-        #expect(said.count == 1, "\(said)")
+        #expect(said == [RoomAdminCopy.failure(.connection(.refused(.forbidden)))], "\(said)")
+        #expect(!states.contains(5), "the refused unban stayed failed on the room's lane: \(states)")
     }
 }

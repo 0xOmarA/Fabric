@@ -91,7 +91,8 @@ extension MainWindowController {
     /// Submits `moderation` of `user` in `room` with `reason` on the room's lane, through the path `/kick`, `/ban` and
     /// `/unban` take: the one place every Remove, Ban and Unban of the window goes, the member menu's after its question
     /// and Room Settings' Banned People's Unban at once (3.18.8: an unban asks nothing). The rules are read from the
-    /// store again first; a refusal, a failure to record it and the server's refusal once it answers are said.
+    /// store again first; a refusal, a failure to record it and the server's refusal once it answers are said, and a
+    /// change the server refused is then taken off the room's lane (`FailedIntentDismissal`).
     func moderate(_ user: UserId, _ moderation: Moderation, reason: UserText, in room: RoomId) {
         guard let session else {
             return
@@ -99,6 +100,7 @@ extension MainWindowController {
         let surface = session.surface
         let ui = session.ui
         let follower = surface.admin.roomSettings.follower
+        let dismissal = FailedIntentDismissal(owner: surface.owner)
         let landed = MemberMembershipLanded(moderation, of: user, in: room, account: surface.account.userId)
         let slash = RoomSlashCommands(user: surface.account.userId, commands: surface.commands, readers: surface.readers, settings: surface.forms.settings)
         moderations.run { [weak self] in
@@ -106,10 +108,13 @@ extension MainWindowController {
                 let receipt = try await slash.moderate(user, moderation, reason: reason, in: room)
                 self?.details.memberships[user] = moderation == .ban ? .ban : .leave
                 ui.spawn { [weak self] ui in
-                    guard case .failed(let failure) = await follower.end(of: IntentID(receipt.id), shownBy: landed) else {
+                    let intent = IntentID(receipt.id)
+                    guard case .failed(let failure) = await follower.end(of: intent, shownBy: landed) else {
                         return
                     }
                     ui.inform(RoomAdminCopy.failure(failure), on: self?.window)
+                    // Said once: the failed change leaves the room's lane, so it holds no later change of the room.
+                    await dismissal.dismiss(intent)
                 }
             } catch {
                 switch error {

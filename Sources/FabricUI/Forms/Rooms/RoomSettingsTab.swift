@@ -55,10 +55,13 @@ package struct SettingsPersonRow {
 package final class SettingsPersonRowView: NSView {
     /// The trailing button, when the row has one.
     package let button: FormButton?
+    /// The person's user ID.
+    package let user: String
 
     /// A row showing `row`, its button sending to `target`.
     init(row: SettingsPersonRow, target: AnyObject?) {
         button = row.button.map { FormKit.button($0.title, style: .outlined) }
+        user = row.user
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
         let inset = DetailsMetrics.rowInset
