@@ -97,6 +97,51 @@ struct TimelineMergeTests {
         #expect(shape.islands.isEmpty)
     }
 
+    /// The catch-up of 2026-11-15 in forced order: a first sync from the room's creation (the room start, no gap above
+    /// it), 500 messages missed, a catch-up sync of the 50 newest, then the gap filled backward page by page, with and
+    /// without the `to` bound, the creation's page with and without an `end`, in small and full pages. Neither
+    /// room-start rule ends history early or drops the gap: every case ends with the server's whole order under the
+    /// room start, and no gap.
+    @Test func catchUpAfterAFirstSyncFromTheCreationFillsToTheServersWholeOrder() async throws {
+        for bounded in [true, false] {
+            for endWithCreation in [true, false] {
+                for size in [7, 50] {
+                    // Arrange
+                    let fixture = try await TimelineFixture.make()
+                    var server = try ServerRoom(tag: "catch-up-\(bounded)-\(endWithCreation)-\(size)", head: 12)
+                    let first = try server.sync(since: nil, limit: 50, epoch: 1)
+                    server.head = 512
+                    let catchUp = try server.sync(since: 12, limit: 50, epoch: 1)
+                    let scripted = server
+
+                    // Act
+                    let result = try await fixture.write { txn throws(StoreFailure) in
+                        try TimelineFixture.createRoom(scripted.room, &txn)
+                        _ = try TimelineFixture.applySync(first, &txn)
+                        _ = try TimelineFixture.applySync(catchUp, &txn)
+                        let before = try ShapeReader.read(scripted.room, tag: scripted.tag, txn)
+                        var pages = 0
+                        while let gap = try ShapeReader.read(scripted.room, tag: scripted.tag, txn).gaps.first, pages < 200 {
+                            let page = try Fixture.make {
+                                try scripted.backwardPage(
+                                    from: gap.gap.backward ?? 0, to: bounded ? gap.gap.forward : nil, size: size, endWithCreation: endWithCreation)
+                            }
+                            _ = try TimelineFixture.applyPage(page, into: gap.id, .backward, &txn)
+                            pages += 1
+                        }
+                        return CaseResult(reports: [], before: before.shape, after: try ShapeReader.read(scripted.room, tag: scripted.tag, txn).shape)
+                    }
+
+                    // Assert
+                    #expect(result.before.main.first == .boundary(.roomStart))
+                    #expect(result.before.main.filter { if case .gap = $0 { true } else { false } }.count == 1)
+                    #expect(result.after.main == [.boundary(.roomStart)] + (0..<512).map(ShapeItem.event), "bounded \(bounded), end \(endWithCreation), size \(size)")
+                    #expect(result.after.islands.isEmpty)
+                }
+            }
+        }
+    }
+
     /// C21 unit variant: a proxy rewrites `limited: true` to `false` on a sync that skipped 30 events (limit 10,
     /// 10 events delivered); the batch proves nothing, a `suspectedSkip` gap is recorded after the old live end,
     /// and two `to`-bounded pages recover exactly the 30 skipped events, closing the gap.
