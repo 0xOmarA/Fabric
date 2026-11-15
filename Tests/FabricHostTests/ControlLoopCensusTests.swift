@@ -1,10 +1,11 @@
 import FabricCore
 @testable import FabricHostKit
 import FabricTestTime
+import Synchronization
 import Testing
 
-/// The host's control loop counts each line from its read until its handler returned (`host.controlLines`, backbone
-/// 6.4, CR-W13-70) and each handler that returned (`answered`): a held line keeps the live count at one and the answered
+/// The host's control loop counts each line from its read until its answer is about to be written (`host.controlLines`,
+/// backbone 6.4, CR-W13-70) and each answer written (`answered`): a held line keeps the live count at one and the answered
 /// count at zero, and once every handler returned the census is back where it started. The loop's end is awaited,
 /// never a clock.
 struct ControlLoopCensusTests {
@@ -19,7 +20,12 @@ struct ControlLoopCensusTests {
         let (input, feed) = AsyncStream<String>.makeStream()
         let before = census.snapshot()
         let loop = ControlLoop(census: census)
-        let running = Task { await loop.run(lines: input) { _ in await gate.pass() } }
+        let running = Task {
+            await loop.run(lines: input) { _ in
+                await gate.pass()
+                return {}
+            }
+        }
         feed.yield("held")
         await gate.untilHeld(atLeast: 1)
         let whileHeld = census.snapshot()[Self.lines]
@@ -52,6 +58,7 @@ struct ControlLoopCensusTests {
             await loop.run(lines: input) { _ in
                 await gate.pass()
                 answered.increment()
+                return {}
             }
         }
         for index in 0..<200 {
@@ -79,7 +86,7 @@ struct ControlLoopCensusTests {
         let census = ResourceCensus.standalone()
         let (input, feed) = AsyncStream<String>.makeStream()
         let loop = ControlLoop(census: census)
-        let running = Task { await loop.run(lines: input) { _ in } }
+        let running = Task { await loop.run(lines: input) { _ in {} } }
         for index in 0..<50 {
             feed.yield("line \(index)")
         }
@@ -96,5 +103,35 @@ struct ControlLoopCensusTests {
         #expect(answered == 50)
         #expect(live == 0)
         #expect(census.snapshot()[Self.lines] == 0)
+    }
+
+    /// A line stops counting before its answer is written, so a client that reads the census as its next line once the
+    /// answer arrived never finds the line before still counted. The answer's writer reads the census as it writes, the
+    /// earliest any client could read it: it finds no line live and none answered. Closing the count after the write
+    /// let a census read on a loaded Mac see the answered line (`AgentAccessConnectionCountTests`, 2026-11-15).
+    @Test func aLineStopsCountingBeforeItsAnswerIsWritten() async throws {
+        // Arrange
+        let census = ResourceCensus.standalone()
+        let (input, feed) = AsyncStream<String>.makeStream()
+        let before = census.snapshot()
+        let loop = ControlLoop(census: census)
+        let atWrite = Mutex<[[Int]]>([])
+        let running = Task {
+            await loop.run(lines: input) { _ in
+                { atWrite.withLock { $0.append([census.snapshot()[Self.lines], loop.answered]) } }
+            }
+        }
+
+        // Act
+        feed.yield("status")
+        let wait = await loop.untilAnswered(1)
+        feed.finish()
+        await running.value
+
+        // Assert
+        #expect(wait == .reached)
+        #expect(atWrite.withLock { $0 } == [[0, 0]])
+        #expect(loop.answered == 1)
+        #expect(try census.snapshot().difference(from: before).isEmpty)
     }
 }
