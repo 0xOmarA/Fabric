@@ -6,7 +6,9 @@ internal import FabricStore
 /// The prerequisites of a send (DC 12.4 `awaitPrerequisites`), read through `RoomFactsSource`, the functions EI
 /// reads (C35, C50). First, a send confined to unencrypted rooms (`SendConfinement`) in a room known encrypted is
 /// withheld, whatever else holds, so a readiness wait for anything else ends as soon as the room is known encrypted.
-/// Then the own join observed, the encryption state known, and for an encrypted room a complete
+/// Then the own join observed; for a room the account expects encrypted (`ExpectedEncryption`: created with encryption,
+/// or invited with it), its `m.room.encryption` stored and every user its creation invited present, whatever the
+/// stored encryption says meanwhile; the encryption state known, and for an encrypted room a complete
 /// member list and a writable custody mirror (EI 1.7, attack R3-INTEGRITY-11). A room awaiting a state refresh, whose
 /// `state_after` lagged its own timeline (DC 6.10), waits for the refresh rather than reading the members: the refresh
 /// completes the list and corrects the history visibility, while a member read would leave the recipients unknown and
@@ -38,6 +40,9 @@ struct SendGate {
         case .known(.left), .known(.banned): return .notJoined
         case .known(.invited), .known(.knocked), .confirmedAbsent, .unknown, .unavailable: return .wait(.ownJoinObserved)
         }
+        if let pending = try ExpectedEncryption.pending(payload.room, in: txn) {
+            return .awaitCreation(pending)
+        }
         switch EncryptionDecision.of(try context.facts.encryption(of: payload.room, in: txn), eventType: payload.eventType) {
         case .awaitState: return .fetchEncryption
         case .refuse(.unsupportedAlgorithm(let algorithm)): return .refuse(algorithm)
@@ -64,6 +69,9 @@ struct SendGate {
         case .known(.joined): break
         case .known(.left), .known(.banned): return .notJoined
         case .known(.invited), .known(.knocked), .confirmedAbsent, .unknown, .unavailable: return .wait(.ownJoinObserved)
+        }
+        if let pending = try ExpectedEncryption.pending(payload.room, in: snapshot) {
+            return .awaitCreation(pending)
         }
         switch try facts.encryption(of: payload.room, in: snapshot) {
         case .unknown:
@@ -105,6 +113,9 @@ enum GateVerdict: Sendable, Equatable {
     case ready(SendForm)
     /// A prerequisite that resolves without a request is unmet.
     case wait(Prerequisite)
+    /// The room is expected encrypted and sync has not shown all of it yet (`ExpectedEncryption`): the send waits for
+    /// it, within `SendSteps.creationBound` of time online, and is never planned in clear meanwhile.
+    case awaitCreation(PendingEncryption)
     /// The encryption state is unknown: read it from the state endpoint (C86).
     case fetchEncryption
     /// The member list is not complete: read it (C17).

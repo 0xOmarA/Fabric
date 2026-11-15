@@ -22,9 +22,10 @@ package enum SearchModule: SchemaModule {
     ///
     /// A `sync` migration must bump this value together with a review of those statements; a test fails while
     /// it differs from `SyncModule.currentVersion`, and `StatementPlanTests` re-prepares the statements against
-    /// the migrated schema. Version 8 adds only the arrival journal's tables, version 9 only `refused_knock` and version 10
-    /// only `unignored_user`, which FabricSearch never reads.
-    package static let syncVersion = SchemaVersion.tenth
+    /// the migrated schema. Version 8 adds only the arrival journal's tables, version 9 only `refused_knock`, version 10
+    /// only `unignored_user` and version 11 only `room_expected_encryption` and `room_creation_invitee`, which
+    /// FabricSearch never reads.
+    package static let syncVersion = SchemaVersion.eleventh
     /// The tables of DC 3.6.
     package static let creation: [StaticString] = [
         """

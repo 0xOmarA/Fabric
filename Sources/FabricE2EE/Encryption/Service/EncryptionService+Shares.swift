@@ -25,6 +25,19 @@ extension EncryptionService {
         return preparation
     }
 
+    /// How long, in time online, `send` has waited for a room expected encrypted to show its whole creation (DC's
+    /// `SendGate`): the clock starts at the first call and ends when the send's shares are prepared. It counts like the
+    /// wait for the server's time, so a message into a room whose state never comes is marked not sent as late as one
+    /// whose server never answers, never earlier and never in clear.
+    package func serverWait(of send: IntentID) -> Duration {
+        context.waits.onlineElapsed(.roomState, of: send, online: context.onlineTime())
+    }
+
+    /// The bound of `serverWait(of:)`: the wait for the server's time.
+    package var serverWaitBound: Duration {
+        context.bounds.serverTime
+    }
+
     /// `preparation`, or its failure once a wait that cannot be gone around (the server's time, the identity gate) lasted
     /// its bound in time online: time without a network path does not count, as a plain send does not give up offline
     /// (`RetryProfile.roomSend`); the engine runs the step only on a path, so the wait is read again once one returns.

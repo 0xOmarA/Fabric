@@ -72,6 +72,10 @@ struct SendRecording {
             return .succeeded
         case (.createMedia, .refused(let failure)), (.uploadFile, .refused(let failure)), (.transmit, .refused(let failure)):
             return try refused(failure, payload, in: &txn)
+        case (.uploadThumbnail, .clearRefused), (.uploadFile, .clearRefused), (.transmit, .clearRefused):
+            // The bytes in clear never left: the item is planned again from its prerequisites, which find the room
+            // encrypted or wait for it, and restart any upload in ciphertext.
+            return .next(.awaitPrerequisites, payload.at(.fresh))
         default:
             return .failed(.localFault)
         }
