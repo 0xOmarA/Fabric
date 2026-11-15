@@ -66,6 +66,17 @@ package enum BackupStateStore {
         return change
     }
 
+    /// Records what a version read said of the keys the backup holds (`etag`, `count`), replacing the mark of any earlier
+    /// read. The write marks `keyBackup`, so the retry timer of the on-demand fetch looks at it (`BackupFetchRetries`).
+    package static func recordKeys(_ mark: BackupKeysMark, in txn: inout WriteTransaction) throws(StoreFailure) {
+        try txn.execute(MarkUpsert.upsert, Parameters(mark.version.rawValue, mark.etag, mark.count), effect: Self.effect)
+    }
+
+    /// The mark the last version read that named a version left, absent before the first.
+    package static func keysMark<Source: CryptoStateSource & ~Copyable>(in source: borrowing Source) throws(StoreFailure) -> BackupKeysMark? {
+        try source.query(MarkQuery.current, NoBindings()).first
+    }
+
     /// Records a newly evaluated trust for the version held.
     package static func setTrust(_ trust: BackupTrustCode, in txn: inout WriteTransaction) throws(StoreFailure) {
         try ensureRow(in: &txn)
@@ -320,6 +331,78 @@ private enum PreferenceUpdate: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "UPDATE backup_state SET preference = ? WHERE id = 1" }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// What one read of the current backup version said of the keys it holds: the version, its `etag` and its `count`. Two
+/// marks of the same version that differ mean the backup's keys changed between the reads (spec: the etag changes
+/// whenever the keys change).
+package struct BackupKeysMark: Sendable, Equatable, SQLRowDecodable {
+    /// The version read.
+    package let version: BackupVersion
+    /// Its etag, opaque.
+    package let etag: String
+    /// Its count of keys.
+    package let count: Int64
+
+    /// A mark from its parts.
+    package init(version: BackupVersion, etag: String, count: Int64) {
+        self.version = version
+        self.etag = etag
+        self.count = count
+    }
+
+    /// Decodes `version, etag, key_count`.
+    package init(row: borrowing RowCursor) throws(StoreFailure) {
+        guard let version = try? BackupVersion(try row.text(0)) else {
+            throw row.failure(0, .outOfRange)
+        }
+        self.version = version
+        etag = try row.text(1)
+        count = try row.int64(2)
+    }
+
+    /// Whether `later`, read after this mark, shows the backup's keys changed: the same version with another etag or count.
+    /// A mark of another version is no change of this backup (a new version is asked through its own fetches).
+    package func changed(to later: BackupKeysMark) -> Bool {
+        later.version == version && (later.etag != etag || later.count != count)
+    }
+}
+
+/// Reads the mark.
+private enum MarkQuery: StoreQuery {
+    /// The one row.
+    case current
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// The mark.
+    typealias Row = BackupKeysMark
+
+    /// The SQL.
+    var sql: StaticString { "SELECT version, etag, key_count FROM backup_keys_mark WHERE id = 1" }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Writes the mark.
+private enum MarkUpsert: StoreStatement {
+    /// The upsert.
+    case upsert
+
+    /// Version, etag, count.
+    typealias Bindings = Parameters<String, String, Int64>
+
+    /// The SQL.
+    var sql: StaticString {
+        """
+        INSERT INTO backup_keys_mark (id, version, etag, key_count) VALUES (1, ?1, ?2, ?3)
+        ON CONFLICT (id) DO UPDATE SET version = excluded.version, etag = excluded.etag, key_count = excluded.key_count
+        """
+    }
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }
