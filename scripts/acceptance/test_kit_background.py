@@ -373,8 +373,8 @@ class OwnAgentJob(Scratch):
     def test_a_launch_asks_the_runner_unless_it_loads_its_own_agent_job(self) -> None:
         row = self.row()
         with mock.patch.object(kit, "job", return_value=None):
-            asked = row.launch_environment("timer", None, False)
-            own = row.launch_environment("timer", None, True)
+            asked = row.launch_environment("timer", kit.DEFAULT_ATTENTION, False)
+            own = row.launch_environment("timer", kit.DEFAULT_ATTENTION, True)
         self.assertEqual(asked.get(kit.LAUNCHD_VARIABLE), str(row.instance.launchd.socket))
         self.assertNotIn(kit.LAUNCHD_VARIABLE, own)
         self.assertEqual({key: value for key, value in asked.items() if key != kit.LAUNCHD_VARIABLE}, own)
@@ -383,9 +383,53 @@ class OwnAgentJob(Scratch):
         row = self.row()
         with mock.patch.object(kit, "job", return_value={"pid": "123"}):
             with self.assertRaises(kit.SetupError):
-                row.launch_environment("timer", None, True)
-            self.assertIn(kit.LAUNCHD_VARIABLE, row.launch_environment("timer", None, False))
+                row.launch_environment("timer", kit.DEFAULT_ATTENTION, True)
+            self.assertIn(kit.LAUNCHD_VARIABLE, row.launch_environment("timer", kit.DEFAULT_ATTENTION, False))
 
+
+
+class DefaultStandIn(Scratch):
+    """No copy reads the owner's own input idle time, lock or sleep: a launch that names no stand-in person gets
+    `kit.DEFAULT_ATTENTION`, and no launch can go without one."""
+
+    def row(self) -> "kit.Row":
+        row = kit.Row.__new__(kit.Row)
+        row.root = self.base / "fa" / "7" / "R1" / "root"
+        row.keychain_run = "acceptance-7-check"
+        row.instance = types.SimpleNamespace(label="app.fabric.acceptance.7.agent", launchd=None)
+        row.driver = None
+        row.place = object()
+        row.background = object()
+        row.frames = "timer"
+        row.hidden = True
+        row.bundle = self.base / "Fabric.app"
+        return row
+
+    def launched_environment(self, **launch: object) -> dict:
+        """The `--env` pairs of the driver command `launch(**launch)` would run (the command is caught, never run)."""
+        caught: list = []
+
+        def catch(command: list, **_: object) -> None:
+            caught.append(command)
+            raise RuntimeError("caught")
+
+        with mock.patch.object(kit, "run", side_effect=catch), mock.patch.object(kit.Row, "refuse_unless_contained", return_value=None):
+            with self.assertRaises(RuntimeError):
+                self.row().launch(**launch)
+        command = caught[0]
+        pairs = [command[i + 1] for i, part in enumerate(command) if part == "--env"]
+        return dict(pair.split("=", 1) for pair in pairs)
+
+    def test_a_row_that_says_nothing_gets_the_attended_stand_in(self) -> None:
+        self.assertEqual(kit.DEFAULT_ATTENTION, "attended")
+        self.assertEqual(self.launched_environment()["FABRIC_SUITE_ATTENTION"], "attended")
+
+    def test_a_row_that_needs_nobody_there_says_so(self) -> None:
+        self.assertEqual(self.launched_environment(attention="idle")["FABRIC_SUITE_ATTENTION"], "idle")
+
+    def test_no_launch_goes_without_a_stand_in(self) -> None:
+        with self.assertRaises(kit.SetupError):
+            self.row().launch_environment("timer", None, False)
 
 if __name__ == "__main__":
     unittest.main()

@@ -104,6 +104,10 @@ WINDOW_SLOTS = 48
 FRAME_SOURCES = ("timer", "display")
 # The values of a test copy's attention stand-in (`FABRIC_SUITE_ATTENTION`, `t.launch(attention=...)`).
 ATTENTION_VALUES = ("attended", "idle")
+# The stand-in every copy starts with unless its row names another: someone at the Mac looking at the window, so that
+# presence, read receipts and focus never depend on what the owner is doing at this Mac (a copy without a stand-in
+# would read his own input idle time, lock and sleep). A row that needs nobody there launches with attention="idle".
+DEFAULT_ATTENTION = "attended"
 LSREGISTER = ("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/"
               "Support/lsregister")
 
@@ -2364,7 +2368,7 @@ class Row:
         self.keychain_run = f"acceptance-{self.instance.number}-{secrets.token_hex(4)}"
         return self.root
 
-    def launch_environment(self, frames: str, attention: Optional[str], own_agent_job: bool) -> Dict[str, str]:
+    def launch_environment(self, frames: str, attention: str, own_agent_job: bool) -> Dict[str, str]:
         """The test settings a launch of the row's copy gets (`launch`): its data root, keychain run, display and agent
         label, the runner's launchd socket unless `own_agent_job` (which needs the instance's job unloaded), the frame
         source, the attention stand-in and the in-app driver's socket."""
@@ -2378,10 +2382,10 @@ class Row:
             env[LAUNCHD_VARIABLE] = str(self.instance.launchd.socket)
         if frames == "timer":
             env["FABRIC_SUITE_FRAMES"] = "timer"
-        if attention is not None:
-            if attention not in ATTENTION_VALUES:
-                raise SetupError(f"attention must be one of {', '.join(ATTENTION_VALUES)}, not {attention!r}")
-            env["FABRIC_SUITE_ATTENTION"] = attention
+        if attention not in ATTENTION_VALUES:
+            # No launch reads the owner's own facts: a copy always has a stand-in person (`DEFAULT_ATTENTION`).
+            raise SetupError(f"attention must be one of {', '.join(ATTENTION_VALUES)}, not {attention!r}")
+        env["FABRIC_SUITE_ATTENTION"] = attention
         env["FABRIC_SUITE_DRIVER"] = str(self.root / "driver" / "socket")
         if PLANTED_CRASH:
             env["FABRIC_CRASH_POINTS"] = f"{PLANTED_CRASH}=trap"
@@ -2389,7 +2393,7 @@ class Row:
 
     def launch(self, agent: bool = True, extra_env: Optional[Dict[str, str]] = None, hidden: bool = False,
                frames: Optional[str] = None, arguments: Optional[List[str]] = None,
-               attention: Optional[str] = None, own_agent_job: bool = False) -> App:
+               attention: str = DEFAULT_ATTENTION, own_agent_job: bool = False) -> App:
         """Launches a new UI-role process of the row's bundle on the row's data root, in the background (`hidden`:
         with its windows hidden, so no display shows them). `frames` overrides the row's frame source for this launch:
         "timer" refreshes the window whether or not a display shows it (`FABRIC_SUITE_FRAMES=timer`), "display" keeps
@@ -2398,9 +2402,9 @@ class Row:
         (`-AppleInterfaceStyle Dark`). No row registers anything through Service Management, which would change the
         owner's own background-item record: the agent is always the instance's launchd job (`refuse_unless_contained`).
         `attention` starts the copy with a stand-in person (`FABRIC_SUITE_ATTENTION`): "attended" counts the main window
-        as looked at (active, key, recent input) so read receipts go out, "idle" as nobody there; `App.set_attention`
-        switches it while the app runs. Without it the copy reads the Mac's own facts, and a test copy, never the active
-        application, sends no receipt.
+        as looked at (active, key, recent input) so read receipts go out and the person is online, "idle" as nobody
+        there (away, no receipt); `App.set_attention` switches it while the app runs. A launch that names none gets
+        `DEFAULT_ATTENTION`: no copy ever reads the owner's own input idle time, lock or sleep.
 
         `own_agent_job`: the copy runs its agent job's launchctl commands itself instead of asking the runner
         (`LaunchdRunner`), so the job is tied to the copy's process, as the shipping app's own registration ties its

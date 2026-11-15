@@ -227,9 +227,8 @@ def b9_outgoing(t: Row, app: kit.App, alice: matrix.User, room: str, feed: Feed)
 def b19(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
-    # A stand-in person at the Mac: presence follows input (away after ten minutes without it), and a test copy never
-    # reads the owner's own.
-    app = t.launch(agent=False, attention="attended")
+    # The copy's default stand-in person is at the Mac (`kit.DEFAULT_ATTENTION`): alice is online whatever the owner does.
+    app = t.launch(agent=False)
     steps.sign_in(t, app, server, alice)
     name = f"Presence room {secrets.token_hex(2)}"
     room = steps.open_room(t, app, alice, bob, name)
@@ -362,7 +361,7 @@ def b19_own(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User, room: st
         if app.alive():
             dump(t, app, "quit")
     t.note(f"the app quit {took:.1f} s after Quit")
-    relaunched = t.launch(agent=False, attention="attended")
+    relaunched = t.launch(agent=False)
     t.wait("the relaunched app to sync (connected to the server)",
            lambda: t.connected(relaunched.pid, t.servers[0].port), 60)
     second = f"after relaunch {secrets.token_hex(3)}"
