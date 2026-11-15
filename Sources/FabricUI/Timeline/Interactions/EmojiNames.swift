@@ -14,6 +14,7 @@ nonisolated package enum EmojiNames {
     /// Every emoji's short name, keyed by the emoji without U+FE0F.
     private static let table: [String: String] = Dictionary(
         rows.split(separator: "\n").compactMap { row -> (String, String)? in
+            /// The emoji and its name.
             let fields = row.split(separator: "|", maxSplits: 1)
             guard fields.count == 2 else {
                 return nil
