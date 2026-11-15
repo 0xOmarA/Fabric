@@ -147,12 +147,12 @@ struct ProactiveTokenRefreshCapabilityTests {
     }
 
     /// A signed-in app left alone for an hour of virtual time on tuwunel and on Synapse, its tokens stated to live 60 s
-    /// and expired by the listener at most 60 s after they were issued (10 s before the end of their lifetime counted
-    /// from the first step that saw the answer that issued them): one refresh per token, ahead of its expiry, about 120
-    /// in the hour, every one answered, and not one request the app made after signing in failed: no 401, no 5xx, no
-    /// 429. A 404 is an answer, not a failure (no key backup, no account data of that kind yet), and the long poll open
-    /// at the end has no answer yet. On Synapse, which the shared harness runs
-    /// with its default five-minute refreshable tokens, the listener's stated lifetime and expiry are what the app sees.
+    /// and expired by the listener exactly 60 s after the answer that issued each (`expireIssuedAccessTokens`, on the
+    /// listener's clock): one refresh per token, ahead of its expiry, about 120 in the hour, every one answered, and not
+    /// one request the app made after signing in failed: no 401, no 5xx, no 429. A 404 is an answer, not a failure (no
+    /// key backup, no account data of that kind yet), and the long poll open at the end has no answer yet. On Synapse,
+    /// which the shared harness runs with its default five-minute refreshable tokens, the listener's stated lifetime and
+    /// expiry are what the app sees. The hour is one advance of the time line, which steps through every deadline in order.
     @Test(arguments: HomeserverKind.allCases)
     func anHourOfShortTokensFailsNoRequest(on server: HomeserverKind) async throws {
         let configuration: ServerConfiguration =
@@ -163,28 +163,18 @@ struct ProactiveTokenRefreshCapabilityTests {
         try await CapabilityScenario.run(configuration: configuration, on: server) { scenario in
             // Arrange
             let lifetime = Duration.seconds(60)
-            let step = Duration.seconds(10)
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let app = try await scenario.launchApp()
             let listener = app.listener
             try await listener.setServerTime(age: .asServed, date: .fromVirtualClock)
-            _ = try await listener.addRule(.exactPath(Self.refreshPath), .record)
             _ = try await listener.addRule(
                 ProxyMatch(method: .post, path: "^/_matrix/client/v3/(login|refresh)$"), .rewrite([.set(path: "expires_in_ms", value: 60_000)]))
-            let beforeSignIn = try await listener.logMark()
+            try await listener.expireIssuedAccessTokens(after: lifetime, logout: .soft)
             _ = try await app.signIn(alice)
-            let login = try #require(try await listener.log(since: beforeSignIn).compactMap(\.accessToken).first)
-            try await listener.expireAccessToken(login, after: lifetime - step, logout: .soft)
             let mark = try await listener.logMark()
 
             // Act
-            var expiring: Set<String> = [login]
-            for _ in 0..<360 {
-                try await scenario.server.timeline.advance(by: step)
-                for token in try await Self.refreshedTokens(listener) where expiring.insert(token).inserted {
-                    try await listener.expireAccessToken(token, after: lifetime - step, logout: .soft)
-                }
-            }
+            try await scenario.server.timeline.advance(by: .seconds(3_600))
             let entries = try await listener.log(since: mark).filter { $0.status != nil }
 
             // Assert
