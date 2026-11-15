@@ -140,6 +140,13 @@ nonisolated package enum AppCopy {
     package static let deleteConfirm = "Delete"
     /// A row's View Source when the store no longer holds the event.
     package static let sourceUnavailable = "Fabric no longer keeps this event's source."
+    /// What a pressed link that opened nothing says (DESIGN 3.0: no press ends without a word).
+    package static func linkRefused(_ refusal: LinkRefusal) -> String {
+        switch refusal {
+        case .unreadable: "Fabric can't open this link. It doesn't name a person, conversation or message that Fabric can show."
+        case .noAccount: "Sign in to Fabric to open this link."
+        }
+    }
     /// A room link names an address the server does not know.
     package static let aliasUnknown = "Fabric couldn't find this room. Check the address, or try again when you're online."
     /// The question of a link to a room the account has not joined.

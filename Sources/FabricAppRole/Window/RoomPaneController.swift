@@ -577,11 +577,14 @@ extension RoomPaneController: TimelineActionHandling {
     }
 
     /// A pill opens its destination in the timeline's account, a person's profile in the timeline's conversation; a web
-    /// link opens in the default browser.
+    /// link opens in the default browser. `@room` names everyone in the conversation, not a place, so it opens nothing
+    /// and is not a link to say anything about.
     package func open(_ target: RegionTarget, in timeline: TimelineKey) {
         switch target {
         case .mention(.user(let user), nil) where showPerson != nil:
             showPerson?(user, timeline)
+        case .mention(.roomNotification, _):
+            Log.ui.debug("an @room pill was pressed; it names no place to open")
         case .mention(let mention, let action):
             navigate(DestinationParser.resolve(MatrixLink(target: mention, action: action), in: timeline.account))
         case .link(let link):
