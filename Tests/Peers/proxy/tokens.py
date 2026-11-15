@@ -6,6 +6,10 @@ keeps an expiry table: ``expire_access_token`` makes every request carrying the 
 server; ``expire_refresh_token`` does the same for a ``POST /refresh`` whose body names the refresh token. tuwunel still
 holds both tokens valid, so the refresh that follows a soft logout reaches it and it issues new tokens as it would.
 
+``expire_issued_access_tokens`` does it for every access token an answer through the listener issues from then on (a
+login, a registration, a refresh): each expires its lifetime after the answer left, on the listener's clock, the instant
+a server with that lifetime would refuse it, so a test that runs a session for an hour needs no command per token.
+
 ``POST /refresh`` is exempt from the access-token check: the spec does not authenticate it, so an expired access token
 a client still sends with it must not stop the refresh it needs.
 """
@@ -24,12 +28,33 @@ class TokenExpiries:
     def __init__(self):
         self._access = {}
         self._refresh = {}
+        # ``(after, soft_logout)`` for the access tokens answers issue from now on, or ``None``.
+        self._issued = None
 
     def expire_access(self, token, at, soft_logout):
         self._access[_checked(token)] = (at, _flag(soft_logout))
 
     def expire_refresh(self, token, at, soft_logout):
         self._refresh[_checked(token)] = (at, _flag(soft_logout))
+
+    def expire_issued(self, after, soft_logout):
+        """Expires every access token a 200 answer issues from now on, ``after`` milliseconds after that answer."""
+        if not isinstance(after, int) or isinstance(after, bool) or after < 1:
+            raise RuleError("after_milliseconds must be a whole number of milliseconds, at least 1")
+        self._issued = (after, _flag(soft_logout))
+
+    def issued(self, status, payload, now):
+        """Takes note of a 200 answer of a token-issuing path, written at ``now``: its access token expires as set."""
+        if self._issued is None or status != 200:
+            return
+        try:
+            document = json.loads(payload)
+        except ValueError:
+            return
+        token = document.get("access_token") if isinstance(document, dict) else None
+        if isinstance(token, str) and token:
+            after, soft_logout = self._issued
+            self._access[token] = (now + after, soft_logout)
 
     def rejection(self, method, path, token, body, now):
         """The 401 document for a request that carries a token expired at ``now``, or ``None``."""

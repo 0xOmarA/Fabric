@@ -3064,8 +3064,15 @@ No phase needs the network, a keychain prompt or another server to advance
 ### 1.14 Log export (PN implements, ES shows the menu item)
 
 - `OSLogExporter` (FabricPlatform) reads `OSLogStore.local()` with the predicate
-  `subsystem == <bundle id>` for the last 24 hours; for admin users this
-  includes the agent and earlier and crashed app instances (backbone 7.6).
+  `subsystem == <bundle id> AND process IN <the bundle's process names>` (the
+  app's and agent's executable, and `fabric-mcp`) for the last 24 hours; for
+  admin users this includes the agent and earlier and crashed app instances
+  (backbone 7.6). The process names keep out every test executable, which
+  shares a test build's subsystem: on 2026-11-15 they wrote 577,000 entries an
+  hour against 407 of a test copy, and a test copy's export ran over five
+  minutes. The secret scan runs each pattern only on a line one pass over its
+  bytes shows could hold that shape, so a line costs about 8 µs to write
+  instead of 200 µs.
 - Non-admin users (`AppLogExport`, `AgentLogExportResponder`): the app exports
   its own process store to `log-export-app-<id>.log` in the data root, writes
   `log-export-request` (the request's ID and the start of the window), then

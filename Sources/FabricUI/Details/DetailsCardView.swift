@@ -241,6 +241,10 @@ package final class DetailsCardView: NSView {
     package let hover: HoverTracker<DetailsCardHover>
     /// The pointing hand over the hovered row, through the system cursor or a test's recorder.
     package let cursor = PointerCursor()
+    /// Schedules the departure of a confirmation a row shows ("Link copied") on the window's clock.
+    package var schedule: DetailsDepartureSchedule? {
+        didSet { rowViews.forEach { $0.schedule = schedule } }
+    }
     /// The clip view's scrolling, followed so a row moving under a still pointer takes the hover.
     private var scrolling: NotificationObservation?
     /// The clip view followed.
@@ -313,9 +317,13 @@ package final class DetailsCardView: NSView {
         case .row(let index)? where rowViews.indices.contains(index):
             rowViews[index].showHover(false)
         case .link(let index)? where rowViews.indices.contains(index):
+            rowViews[index].pointerOnLink = false
             rowViews[index].dropCopied()
         default:
             break
+        }
+        if case .link(let index)? = new, rowViews.indices.contains(index) {
+            rowViews[index].pointerOnLink = true
         }
         if case .row(let index)? = new, rowViews.indices.contains(index) {
             rowViews[index].showHover(true)
@@ -491,6 +499,13 @@ package final class DetailsRowView: NSView {
     package let topicLinks: [DetailsTopicLink]
     /// "Link copied" beside Copy link after a click on it, until it leaves.
     package private(set) var copiedBubble: DetailsCopiedBubble?
+    /// Schedules "Link copied"'s departure on the window's clock, as the window's toasts are; none keeps it until the
+    /// pointer leaves the link.
+    package var schedule: DetailsDepartureSchedule?
+    /// The departure of the "Link copied" showing.
+    private var departure: ToastDeparture?
+    /// Whether the pointer is on the trailing link, as the card's hover decides: "Link copied" stays while it is.
+    package var pointerOnLink = false
     /// Whether the pointer is over the pressable row where a click reaches it, as its card's hover decides.
     package private(set) var isHovered = false
     /// Whether the mouse is down on the pressable row.
@@ -1195,11 +1210,13 @@ package final class DetailsRowView: NSView {
         command(.openLink(sender.address))
     }
 
-    /// Shows "Link copied" (C70's words for Copy Link) before the link until the pointer leaves the link, as Slack confirms
-    /// a copied link beside it (`channel-header/040`), and announces it to VoiceOver; a second copy replaces the first. It shows in
-    /// the sheet, where the copy happened: C70's toast sits over the conversation card, which the sheet covers.
+    /// Shows "Link copied" (C70's words for Copy Link) before the link, as Slack confirms a copied link beside it
+    /// (`channel-header/040`), and announces it to VoiceOver; a second copy replaces the first. It leaves after C70's
+    /// `ToastView.onScreen` on the window's clock (`schedule`), staying while the pointer is on the link as a toast stays
+    /// under the pointer, and at once when the pointer leaves the link. It shows in the sheet, where the copy happened:
+    /// C70's toast sits over the conversation card, which the sheet covers.
     private func showCopied() {
-        copiedBubble?.removeFromSuperview()
+        dropCopied()
         guard let link else {
             return
         }
@@ -1209,10 +1226,21 @@ package final class DetailsRowView: NSView {
         addSubview(bubble)
         copiedBubble = bubble
         SystemAccessibilityPoster().announce(bubble.text, priority: .medium, from: link)
+        departure = schedule?(ToastView.onScreen) { [weak self, weak bubble] in
+            guard let self, let bubble, self.copiedBubble === bubble else {
+                return
+            }
+            self.departure = nil
+            if !self.pointerOnLink {
+                self.dropCopied()
+            }
+        }
     }
 
-    /// "Link copied" leaves: the pointer left the link it confirms, as Slack's confirmation leaves with the pointer.
+    /// "Link copied" leaves: its time is up, or the pointer left the link it confirms.
     package func dropCopied() {
+        departure?.cancel()
+        departure = nil
         copiedBubble?.removeFromSuperview()
         copiedBubble = nil
     }
@@ -1288,6 +1316,9 @@ package enum DetailsNotificationMenuBuilder {
         }
     }
 }
+
+/// Schedules a details confirmation's departure after a duration on the window's clock; returns what cancels it.
+package typealias DetailsDepartureSchedule = @MainActor (Duration, @escaping @MainActor () -> Void) -> ToastDeparture
 
 /// What a details card's hover is on: a pressable row, or the trailing link of a label row (Edit, Copy link), by index.
 nonisolated package enum DetailsCardHover: Sendable, Hashable {

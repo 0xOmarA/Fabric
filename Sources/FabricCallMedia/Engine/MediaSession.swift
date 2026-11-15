@@ -67,6 +67,8 @@ final class MediaSession {
     private(set) var power = PowerActivity.idle
     /// The quality sampler.
     let sampler: StatisticsSampler
+    /// The keypad tones on their way to WebRTC, one at a time.
+    let tones: TonePacer
     /// The `call.setup` interval.
     private var setup = SetupInterval.notStarted
 
@@ -74,7 +76,7 @@ final class MediaSession {
     init(
         id: MediaSessionID, peerConnection: RTCPeerConnection, bridge: DelegateBridge, local: LocalMedia,
         continuation: TrackedStream<CallMediaEvent>.Continuation, deliver: @escaping @Sendable (BridgeEvent) -> Void,
-        powerReason: String, offerTransceivers: [RTCRtpTransceiver], stream: String, sampler: StatisticsSampler
+        powerReason: String, offerTransceivers: [RTCRtpTransceiver], stream: String, sampler: StatisticsSampler, time: TimeSource
     ) {
         self.sampler = sampler
         self.id = id
@@ -87,6 +89,13 @@ final class MediaSession {
         self.offerTransceivers = offerTransceivers
         self.stream = stream
         renderers = [.userMedia: [FirstFrameWatcher(deliver: deliver)], .screenShare: []]
+        tones = TonePacer(session: id, time: time)
+        tones.buffer = { [weak self] in
+            self?.toneSender.map(WebRTCToneBuffer.init(sender:))
+        }
+        tones.refused = { lost in
+            continuation.yield(.tonesRefused(lost.count))
+        }
     }
 
     /// Whether the peer connection has an audio transceiver that is not stopped.
@@ -269,23 +278,11 @@ final class MediaSession {
         continuation.yield(.keypad(keypad))
     }
 
-    /// Sends `tone` as an RFC 4733 telephone event of `toneLength`, queued after any tone still playing; nothing when the
-    /// audio cannot carry tones. WebRTC times the tone on its own worker thread.
+    /// Sends `tone` as an RFC 4733 telephone event after every tone pressed before it, exactly once (`TonePacer`);
+    /// WebRTC times each tone on its own thread.
     func send(_ tone: DialTone) {
-        guard let sender = toneSender, sender.canInsertDtmf else {
-            Log.voip.notice("a keypad tone was not sent: the call's audio carries no tones: \(self.id, privacy: .public)")
-            return
-        }
-        let queued = sender.remainingTones() + String(tone.character)
-        if !sender.insertDtmf(queued, duration: Self.toneLength, interToneGap: Self.toneGap) {
-            Log.voip.notice("WebRTC refused a keypad tone: \(self.id, privacy: .public)")
-        }
+        tones.send(tone)
     }
-
-    /// How long each tone sounds: WebRTC's and the W3C `insertDTMF` default.
-    static let toneLength: TimeInterval = 0.1
-    /// The silence between queued tones: WebRTC's and the W3C `insertDTMF` default.
-    static let toneGap: TimeInterval = 0.07
 
     /// Retains `track` and moves it to the renderers of `view`, or to none.
     private func feed(_ track: RTCVideoTrack, of receiver: String, to view: RemoteVideoPurpose?) {
@@ -333,6 +330,7 @@ final class MediaSession {
     /// Releases everything: sampling, power, renderers and retained tracks, the peer connection, capture, and
     /// the event streams.
     func release() async {
+        tones.stop()
         sampler.pause()
         power.end()
         for retained in remoteVideo.values {

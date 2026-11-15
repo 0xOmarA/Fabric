@@ -24,6 +24,10 @@ package final class DetailsSheetController: NSViewController, NSMenuItemValidati
     package let aboutScroll = NSScrollView()
     /// The About tab's cards.
     package private(set) var aboutCards: [DetailsCardView] = []
+    /// Schedules the departure of a confirmation the About tab shows ("Link copied") on the window's clock.
+    package var schedule: DetailsDepartureSchedule? {
+        didSet { aboutCards.forEach { $0.schedule = schedule } }
+    }
     /// The Members tab.
     package let members: DetailsMembersView
     /// Hands the header's and the Members tab's commands to the sheet.
@@ -198,11 +202,23 @@ package final class DetailsSheetController: NSViewController, NSMenuItemValidati
         return !pages.isEmpty
     }
 
-    /// Builds the About tab's cards.
+    /// Builds the About tab's cards. A card the new content holds unchanged keeps its view, so a refresh of the details
+    /// (a presence report, a member joining) leaves its rows' hover, keyboard focus and "Link copied" where they are;
+    /// only the cards that changed are made again.
     private func buildAbout() {
-        aboutCards.forEach { $0.removeFromSuperview() }
-        aboutCards = content.about.map { DetailsCardView(card: $0) { [weak self] command in self?.handle(command) } }
-        aboutCards.forEach { aboutScroll.documentView?.addSubview($0) }
+        var unused = aboutCards
+        var made: [DetailsCardView] = []
+        aboutCards = content.about.map { card in
+            if let index = unused.firstIndex(where: { $0.card == card }) {
+                return unused.remove(at: index)
+            }
+            let view = DetailsCardView(card: card) { [weak self] command in self?.handle(command) }
+            view.schedule = schedule
+            made.append(view)
+            return view
+        }
+        unused.forEach { $0.removeFromSuperview() }
+        made.forEach { aboutScroll.documentView?.addSubview($0) }
         view.needsLayout = true
     }
 
