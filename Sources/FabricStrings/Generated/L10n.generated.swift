@@ -792,6 +792,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The text when a file could not be opened and nothing more is known.
     case mediaOpenFailed
 
+    /// The text when a received file is web content (SVG, HTML and the like), which Fabric never previews (hostile-input audit).
+    case mediaOpenWebContent
+
     /// The text when the message names no file to open.
     case mediaOpenNoFile
 
@@ -2681,6 +2684,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// A file card's kind line when the file's name has no extension (DESIGN C42).
     case timelineFileKind
+
+    /// A file card's kind line when the file's extension is one macOS runs, installs or mounts (an app, a script, Terminal settings, a disk image, a shortcut, an installer package); the kind is the system's name for it (hostile-input audit A5).
+    case timelineFileRunsKind
+
+    /// A file card's kind line when the type the sender declared differs from the one the file's name gives; the first is the name's type, the second the declared one (hostile-input audit A5).
+    case timelineFileTypeDiffersKind
 
     /// Typing line under the composer when one other person is typing (DESIGN C59).
     case typingOne
@@ -5664,6 +5673,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("The file could not be opened"),
             ])
+        case .mediaOpenWebContent:
+            L10nTemplate(segments: [
+                .literal("This file is a web page or drawing, which Fabric doesn’t preview. Save it to open it in another app."),
+            ])
         case .mediaOpenNoFile:
             L10nTemplate(segments: [
                 .literal("This message has no file to open"),
@@ -8355,6 +8368,17 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .timelineFileKind:
             L10nTemplate(segments: [
                 .literal("File"),
+            ])
+        case .timelineFileRunsKind:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" · Can run on this Mac"),
+            ])
+        case .timelineFileTypeDiffersKind:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" · Sent as "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
             ])
         case .typingOne:
             L10nTemplate(segments: [
@@ -13655,6 +13679,14 @@ package enum L10n {
         resolver.render(.mediaOpenFailed, arguments: [])
     }
 
+    /// The text when a received file is web content (SVG, HTML and the like), which Fabric never previews (hostile-input audit).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaOpenWebContent(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaOpenWebContent, arguments: [])
+    }
+
     /// The text when the message names no file to open.
     ///
     /// - Parameters:
@@ -18813,6 +18845,25 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func timelineFileKind(resolver: L10nResolver = .main) -> String {
         resolver.render(.timelineFileKind, arguments: [])
+    }
+
+    /// A file card's kind line when the file's extension is one macOS runs, installs or mounts (an app, a script, Terminal settings, a disk image, a shortcut, an installer package); the kind is the system's name for it (hostile-input audit A5).
+    ///
+    /// - Parameters:
+    ///   - kind: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineFileRunsKind(kind: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineFileRunsKind, arguments: [.plain(kind)])
+    }
+
+    /// A file card's kind line when the type the sender declared differs from the one the file's name gives; the first is the name's type, the second the declared one (hostile-input audit A5).
+    ///
+    /// - Parameters:
+    ///   - kind: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - declared: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineFileTypeDiffersKind(kind: String, declared: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineFileTypeDiffersKind, arguments: [.plain(kind), .plain(declared)])
     }
 
     /// Typing line under the composer when one other person is typing (DESIGN C59).

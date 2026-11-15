@@ -221,6 +221,19 @@ nonisolated package enum AppCopy {
     /// The Media pane's clear button.
     package static let clearMediaCache = "Clear Media Cache…"
     /// The question before the media cache is cleared.
+    /// The question before opening `name`, a received file `warning` describes (hostile-input audit A5): what kind of file
+    /// it is, and that opening it can run it.
+    package static func openReceivedFileQuestion(_ name: String, _ warning: ReceivedFileWarning) -> Confirmation {
+        let detail: String =
+            switch warning {
+            case .runs(let kind):
+                "“\(name)” is \(kind), which can run commands or install software on this Mac. Open it only if you trust the person who sent it."
+            case .typeDiffers(let kind, let declared):
+                "“\(name)” was sent as \(declared), but its name makes it \(kind). Open it only if you trust the person who sent it."
+            }
+        return Confirmation(message: "Open “\(name)”?", detail: detail, confirmTitle: "Open")
+    }
+
     package static let clearMediaCacheQuestion = Confirmation(
         message: "Clear the media cache?", detail: "Downloaded pictures, videos and files are removed from this Mac. Fabric downloads them again when you open them.",
         confirmTitle: "Clear Media Cache")

@@ -861,6 +861,9 @@
 /* The text when a file could not be opened and nothing more is known. */
 "mediaOpenFailed" = "The file could not be opened";
 
+/* The text when a received file is web content (SVG, HTML and the like), which Fabric never previews (hostile-input audit). */
+"mediaOpenWebContent" = "This file is a web page or drawing, which Fabric doesn’t preview. Save it to open it in another app.";
+
 /* The text when the message names no file to open. */
 "mediaOpenNoFile" = "This message has no file to open";
 
@@ -2856,6 +2859,14 @@
 
 /* A file card's kind line when the file's name has no extension (DESIGN C42). */
 "timelineFileKind" = "File";
+
+/* A file card's kind line when the file's extension is one macOS runs, installs or mounts (an app, a script, Terminal settings, a disk image, a shortcut, an installer package); the kind is the system's name for it (hostile-input audit A5). */
+/* @args kind:text */
+"timelineFileRunsKind" = "%1$@ · Can run on this Mac";
+
+/* A file card's kind line when the type the sender declared differs from the one the file's name gives; the first is the name's type, the second the declared one (hostile-input audit A5). */
+/* @args kind:text, declared:text */
+"timelineFileTypeDiffersKind" = "%1$@ · Sent as %2$@";
 
 /* Typing line under the composer when one other person is typing (DESIGN C59). */
 /* @args person:user */

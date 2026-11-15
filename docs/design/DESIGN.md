@@ -18606,6 +18606,20 @@ Fabric-drawn viewer and no separate gallery window.
 - Share: the system share submenu (`NSSharingServicePicker.standardShareMenuItem`) over the decrypted temporary copy.
 - Dragging an image, a video or a file card out of the transcript, the photo grid or the Files tab uses
   `NSFilePromiseProvider` and writes the decrypted file at drop time (ES 1.5.9).
+- Received files are handled as a browser handles downloads (hostile-input audit A5). Every file Fabric writes where
+  the person or another app can open it carries the quarantine mark (`com.apple.quarantine`, written by
+  `ReceivedFileMark`: quarantined, downloaded, the time, Fabric as the agent; no origin, which only the person's
+  quarantine events database could hold and Fabric does not write): the copy Quick Look and the
+  player read (which Quick Look's Open With hands on), Save…, a file dragged out and a file shared. A file that cannot
+  take the mark is handed to nobody. The name shown on the card, in the Files tab, in Quick Look's title and offered for
+  saving is one name, `MediaMessage.fileName(body:)`: `filename`, else `body`, through `SafeFileName` (no path, no
+  leading dot, no control, directional or invisible characters, each run of spaces one space, at most 200 bytes). When
+  the name's extension is one macOS runs, installs or mounts (an app, a script, Terminal settings, a disk image, a
+  shortcut, an installer package), the card's kind line reads "Terminal Settings · Can run on this Mac" (the system's
+  name for the type); when the declared type differs from the name's, "PDF document · Sent as PNG image"; and Open (a
+  click on the card, the Files tab, search's files) asks "Open “run.command”?" first. SVG, HTML and other web content,
+  by declared type, extension or first bytes, is never handed to Quick Look or the player: opening it says "This file
+  is a web page or drawing, which Fabric doesn't preview. Save it to open it in another app."
 - Every item acts on content already shown, so none is gated by the server, the room or the account kind (owner
   decision 15). Open in Quick Look is always enabled (3.26.2 shows the loading state). Save…, Save All…, Copy Image
   and Share are disabled only while the file has not finished downloading and decrypting (a temporary state), with
