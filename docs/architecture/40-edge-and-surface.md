@@ -4590,8 +4590,9 @@ against itself; nio and tuwunel remain the counterparts behind the app.
   `ui.mainThreadStall` (6.4).
 - Export Logs… (Help menu, and Settings → Advanced): a SwiftUI sheet states
   what is included and that private values are redacted; `NSSavePanel`; PN's
-  exporter writes the file off-main from `OSLogStore.local()`, which includes
-  earlier and crashed instances of the app and the agent for admin users, and
+  exporter writes the file off-main from `OSLogStore.local()`, kept to the
+  bundle's own processes, which includes earlier and crashed instances of the
+  app and the agent for admin users, and
   falls back to the running processes' stores with a note otherwise (backbone
   7.6). ES tests: `exportLogsAfterAppCrashContainsCrashedInstanceEntries`
   (system suite: the app host logs a marker, is killed with SIGKILL, relaunches
