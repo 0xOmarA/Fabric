@@ -299,6 +299,13 @@ package final class MainWindowController: NSWindowController {
     package var dropReplacedMessage: @MainActor (AccountSession, TransactionId, RoomId) async throws -> Void = { session, transaction, room in
         try await session.actions.discardOutgoing(transaction, in: room)
     }
+    /// Runs once New Message looked up the conversation with the people in "To:" and before the answer shows
+    /// (`showConversation(with:in:)`); nothing in the app. Tests hold a lookup here, as a slow store would, and let a later
+    /// one land first.
+    package var newMessageLookup: @MainActor ([UserId]) async -> Void = { _ in }
+    /// Runs once a profile card's person was read and before the card shows (`showProfileCard`); nothing in the app. Tests
+    /// hold the read here, as a slow store would, and let a later card's read land first.
+    package var profileCardRead: @MainActor (UserId) async -> Void = { _ in }
     /// Reads the stored JSON View Source shows: the account's `source(of:)`. Tests hold it, as a slow store would, so the
     /// account can leave while it reads.
     package var sourceRead: @MainActor (RoomActions, EventId) async -> EventSourceReading = { actions, event in
