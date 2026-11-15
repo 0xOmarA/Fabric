@@ -11723,8 +11723,10 @@ button.
     focus ring the row inset 3 pt inside the card, and Space or Return presses it. A label row's trailing link is the
     shared link button, underlined while hovered; each web link of a topic is a control laid over the lines the value
     draws it on, underlined while hovered, a key-view stop, taking the first click as links do. After Copy Link, "Link
-    copied" shows beside it until the pointer leaves the link (Slack's confirmation beside the link,
-    `channel-header/040`) and VoiceOver hears it. Shared conversations' Show More is a link row and its Try Again a small outlined button ([C67]).
+    copied" shows beside it (Slack's confirmation beside the link, `channel-header/040`) and VoiceOver hears it; it
+    leaves after [C70]'s 2.5 s on the window's clock, stays while the pointer is on the link, and leaves at once when
+    the pointer leaves the link. A refresh of the details keeps every card that did not change, so a row's hover, its
+    keyboard focus and this confirmation stay. Shared conversations' Show More is a link row and its Try Again a small outlined button ([C67]).
     Checks: `DetailsPointerTests`, `DetailsPointerCompositionTests`.
   Check: `detailsCardRowFormsFollowTheGeometry` (replaces `groupedBoxRowFormsFollowTheGeometry`).
 - Pushed pages (the person page, Encryption, Shared conversations, Server Administration): the title row shows a 28 pt
@@ -11995,7 +11997,9 @@ The Members tab (`channel-management/025`, `channel-header/041`) lists everyone 
   3.13.10), Server Administration (3.13.16) | Remove From Conversation… and Ban… on a joined member, Cancel
   Invitation… and Ban… on an invited one, in `destructive`. The destructive group ends the menu, and the person items
   sit together as the invite bar groups Block with its decline [C60]. Each moderation item shows exactly when the
-  room's power rules allow it, and is absent otherwise, never disabled: Remove From Conversation… and Cancel
+  room's power rules allow it, and is absent otherwise, never disabled. The keyboard reaches the menu as the pointer
+  does: Control-Return or the menu key on the member the keyboard selected opens it under that row's ⋯, and VoiceOver
+  offers its items as the row's actions (a submenu's as "Role, Admin"): Remove From Conversation… and Cancel
   Invitation… on `RoomCapabilities.kick(target)` (the user's power reaches the `kick` level and the target's is
   strictly lower, so a moderator never sees it on an equal or higher member or on a room creator); Ban… on
   `ban(target)` (the same with the `ban` level). A guest moves people through the state write as power levels allow
@@ -12005,7 +12009,8 @@ The Members tab (`channel-management/025`, `channel-header/041`) lists everyone 
 - Role offers the roles [S18]'s Roles list offers, Admin (100), Moderator (50) and Member (the room's
   `users_default`), with a checkmark on the member's current one; a member at another level shows a checked "Custom
   (75)" first, which changes nothing when chosen. The submenu shows when `RoomCapabilities.sendState` allows
-  `m.room.power_levels` and the member is the user or has less power than the user; it is absent for a creator in room
+  `m.room.power_levels` and the member has less power than the user (not on the user's own row yet: lowering one's
+  own role needs [S18]'s question, which the Roles card does not offer either); it is absent for a creator in room
   version 12 or later, whose power is fixed. Each role is present only when `RoomCapabilities.powerLevelChange`
   accepts giving it to that member, so no one is offered a role above their own (rooms v12). Choosing one writes
   through `SharedDocumentEdit.powerLevels`, the backend [S18] uses, and the trailing role text moves on the echo;
