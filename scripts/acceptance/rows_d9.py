@@ -60,6 +60,19 @@ def requests_from(peer: d3.NioPeer, user: matrix.User, mac: str) -> List[Dict[st
     return to_device(peer, REQUEST, user.user_id, mac)
 
 
+# Seconds after a verification request before the requests at the phone are counted, the phone syncing each second.
+REQUEST_QUIET_S = 15
+
+
+def settled_requests(peer: d3.NioPeer, user: matrix.User, mac: str) -> int:
+    """How many verification requests from the Mac the phone holds once it has synced for REQUEST_QUIET_S seconds."""
+    quiet = time.monotonic()
+    while time.monotonic() - quiet < REQUEST_QUIET_S:
+        requests_from(peer, user, mac)
+        time.sleep(1)
+    return len(requests_from(peer, user, mac))
+
+
 def surfaces(tree: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Every verification surface in one tree read: sheets and windows named "Verify"."""
     return [n for n in tree if n.get("role") in ("AXSheet", "AXWindow") and n.get("title") == steps.VERIFICATION_TITLE]
@@ -148,11 +161,12 @@ def d9(t: Row) -> None:
             f"front of it (paths {seen['paths']}); no window of its own")
     try:
         app.press("role=AXButton;exact=Use Another Device")  # Accessibility reaches the page's button under the sheet
-    except kit.Fail:
-        t.note("the page's Use Another Device could not be pressed again while the sheet covers it")
-    time.sleep(2)  # a second request would reach the phone within a sync
-    t.check(len(requests_from(phone, alice, mac)) == 1,
-            f"one request in all after a second press at the page: the phone saw {len(requests_from(phone, alice, mac))}")
+    except kit.Fail as failure:
+        raise kit.Fail(f"the page's Use Another Device could not be pressed a second time while the sheet covers it, "
+                       f"so “one request per flow” was not tested: {failure}") from None
+    count = settled_requests(phone, alice, mac)
+    t.check(count == 1, f"one request in all {REQUEST_QUIET_S} s and several phone syncs after a second press at the "
+                        f"page: the phone saw {count}")
 
     # 2. Cancel on the sheet cancels at the phone at once.
     flow = d3.PeerFlow(t, phone, alice, mac, None, request["transaction_id"])
@@ -169,7 +183,9 @@ def d9(t: Row) -> None:
     d7.open_privacy(t, app)
     d7.press_in_settings(t, app, "Verify This Mac…")
     second = t.wait("a new request at the phone", lambda: (lambda all_: all_[1:] or None)(requests_from(phone, alice, mac)), 90)
-    t.check(len(second) == 1, f"Verify This Mac… sent one request ({len(second)} new)")
+    count = settled_requests(phone, alice, mac) - 1
+    t.check(count == 1, f"Verify This Mac… sent one request ({count} new, counted {REQUEST_QUIET_S} s and several "
+                        f"phone syncs after the first arrived)")
     request = second[0]
     t.wait("the verification sheet on the main window", lambda: d3.sheet_says(app, WAITING), 60)
     seen = placement(app)
