@@ -336,6 +336,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Agent activity result: the action waits for the user.
     case agentsResultWaiting
 
+    /// Agent activity result: the app's action is not finished yet (queued until the server can be reached, or still running).
+    case agentsResultInProgress
+
+    /// Agent activity result: Fabric asked the user to approve the app's action and nobody has answered yet.
+    case agentsResultAsked
+
+    /// Agent activity result: the app's operation was cancelled.
+    case agentsResultCancelled
+
+    /// Agent activity result: the user refused an action the app asked to do, so it was not done.
+    case agentsResultNotDoneRefused
+
+    /// Agent activity result: nobody answered the app's request in time, so it was not done.
+    case agentsResultNotDoneTimedOut
+
+    /// Agent activity result: the app withdrew its request before the user answered, so it was not done.
+    case agentsResultNotDoneWithdrawn
+
+    /// Agent activity entry: the user allowed an action the app asked to do.
+    case agentsResultAllowedByYou
+
+    /// Agent activity entry: the user refused an action the app asked to do.
+    case agentsResultRefusedByYou
+
     /// Agent activity result: the action failed, with what happened in plain words (an agentsReason string).
     case agentsResultFailed
 
@@ -4999,6 +5023,38 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .agentsResultWaiting:
             L10nTemplate(segments: [
                 .literal("Waiting for you"),
+            ])
+        case .agentsResultInProgress:
+            L10nTemplate(segments: [
+                .literal("In progress"),
+            ])
+        case .agentsResultAsked:
+            L10nTemplate(segments: [
+                .literal("Waiting for your approval"),
+            ])
+        case .agentsResultCancelled:
+            L10nTemplate(segments: [
+                .literal("Cancelled"),
+            ])
+        case .agentsResultNotDoneRefused:
+            L10nTemplate(segments: [
+                .literal("Not done: you refused it"),
+            ])
+        case .agentsResultNotDoneTimedOut:
+            L10nTemplate(segments: [
+                .literal("Not done: not answered in time"),
+            ])
+        case .agentsResultNotDoneWithdrawn:
+            L10nTemplate(segments: [
+                .literal("Not done: withdrawn before you answered"),
+            ])
+        case .agentsResultAllowedByYou:
+            L10nTemplate(segments: [
+                .literal("Allowed by you"),
+            ])
+        case .agentsResultRefusedByYou:
+            L10nTemplate(segments: [
+                .literal("Refused by you"),
             ])
         case .agentsResultFailed:
             L10nTemplate(segments: [
@@ -12345,6 +12401,70 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func agentsResultWaiting(resolver: L10nResolver = .main) -> String {
         resolver.render(.agentsResultWaiting, arguments: [])
+    }
+
+    /// Agent activity result: the app's action is not finished yet (queued until the server can be reached, or still running).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsResultInProgress(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsResultInProgress, arguments: [])
+    }
+
+    /// Agent activity result: Fabric asked the user to approve the app's action and nobody has answered yet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsResultAsked(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsResultAsked, arguments: [])
+    }
+
+    /// Agent activity result: the app's operation was cancelled.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsResultCancelled(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsResultCancelled, arguments: [])
+    }
+
+    /// Agent activity result: the user refused an action the app asked to do, so it was not done.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsResultNotDoneRefused(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsResultNotDoneRefused, arguments: [])
+    }
+
+    /// Agent activity result: nobody answered the app's request in time, so it was not done.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsResultNotDoneTimedOut(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsResultNotDoneTimedOut, arguments: [])
+    }
+
+    /// Agent activity result: the app withdrew its request before the user answered, so it was not done.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsResultNotDoneWithdrawn(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsResultNotDoneWithdrawn, arguments: [])
+    }
+
+    /// Agent activity entry: the user allowed an action the app asked to do.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsResultAllowedByYou(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsResultAllowedByYou, arguments: [])
+    }
+
+    /// Agent activity entry: the user refused an action the app asked to do.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsResultRefusedByYou(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsResultRefusedByYou, arguments: [])
     }
 
     /// Agent activity result: the action failed, with what happened in plain words (an agentsReason string).

@@ -133,7 +133,8 @@ struct AgentAccessControlsCapabilityTests {
     /// Show Activity… lists what the app did, newest first: its refused first call before approval, its read of
     /// Plans and its send there, each naming the app, Alice's account, the action, the conversation by the name the
     /// room list shows and the result, and VoiceOver reads each row's columns. No row, and nothing VoiceOver reads,
-    /// holds the text of a message the app read or sent.
+    /// holds the text of a message the app read or sent. The send answers queued (no wait), so its row reads "In
+    /// progress" until the agent learns it was sent and settles it to Done, which the test waits for in the store.
     @Test func activitySheetListsWhatTheAppDidWithoutMessageText() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
@@ -153,6 +154,12 @@ struct AgentAccessControlsCapabilityTests {
                 "the send at tuwunel",
                 untilAsync: {
                     ((try? await scenario.server.history(of: room, as: bob.account)) ?? []).contains { $0.type == "m.room.message" && $0.sender == alice.userID }
+                })
+            let store = try #require(app.composition.process?.agentStore)
+            try await app.settle(
+                "the send's row settled",
+                untilAsync: {
+                    ((try? await Self.actions(in: store)) ?? []).contains { $0.tool == "send_message" && $0.outcome == .succeeded }
                 })
             let agents = try app.agentsPane
             let id = try app.chooseApp(named: "capability-agent", in: agents)

@@ -178,7 +178,15 @@ extension CommandGateway {
             case .done: .queued
             case .refused, .withdrawn, .expired: .cancelled
             }
-        return OperationRecord(command: id, kind: kind, origin: .agentAccess(origin), payload: payload, status: status)
+        let approval: StepApproval? =
+            switch settled.state {
+            case .pending, .allowed: .waiting(until: settled.expiresAt)
+            case .done: nil
+            case .refused: .refused
+            case .withdrawn: .withdrawn
+            case .expired: .timedOut(at: settled.expiresAt)
+            }
+        return OperationRecord(command: id, kind: kind, origin: .agentAccess(origin), payload: payload, status: status, approval: approval)
     }
 
     /// The cancel route for a step (7.3): an open step of the caller's is withdrawn, so a later Allow submits nothing;
@@ -328,7 +336,8 @@ extension CommandGateway {
         let stored: AccessStepRow
         do {
             try await index.record(AccessOperationEntry(command: command, account: account, tool: tool))
-            stored = try await steps.store.insertStep(row)
+            let display = steps.displays?.sealed(body, id: id, account: account, clientName: clientName)
+            stored = try await steps.store.insertStep(row, display: display)
         } catch {
             throw ToolError(store: error)
         }
