@@ -94,7 +94,7 @@ extension MainWindowController {
                 own: OwnDevice(user: session.surface.account.userId, device: session.surface.account.deviceId, account: session.surface.key),
                 reader: session.surface.readers, feed: session.surface.feed,
                 scheduler: scheduler, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale), history: session.surface.threads,
-                events: session.surface.events))
+                events: session.surface.events, clock: parts.time.continuous))
         pane.showTabContent(threads)
     }
 
