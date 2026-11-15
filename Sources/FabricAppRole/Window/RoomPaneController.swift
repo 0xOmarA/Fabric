@@ -543,7 +543,7 @@ extension RoomPaneController: TimelineActionHandling {
 
     /// Copy Link: the event's permalink from the one permalink writer (`Permalink`, percent-encoded), routed through the
     /// room's `via` servers, once the store has said which they are.
-    private func copyLink(to event: EventId, in room: RoomId) {
+    func copyLink(to event: EventId, in room: RoomId) {
         let servers = permalinkServers
         linkReads.spawn { [weak self] in
             let via = await servers(room)
