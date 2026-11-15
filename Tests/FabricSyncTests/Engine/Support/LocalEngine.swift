@@ -112,12 +112,12 @@ struct LocalEngine: Sendable {
     func parts(
         role: SyncRole = .app, observer: any SyncObserver = SilentSyncObserver(), contexts: CommitContextSource = .withoutAttention,
         ephemeral: EphemeralState = EphemeralState(), machine: MachineClock = .unavailable, budget: SegmentBudget = .standard,
-        log: SyncLogSink = .unified, census: ResourceCensus = .standalone(), attendance: PresenceAttendance = .fixed(.present)
+        log: SyncLogSink = .unified, census: ResourceCensus = .standalone()
     ) -> SyncEngineParts {
         SyncEngineParts(
             store: fixture.store, writer: writer, readers: readers, sender: server, bytes: NoResponseBytes(), crypto: crypto,
             verification: verification, kinds: kinds, user: Self.me, role: role, time: time.timeSource, observer: observer, contexts: contexts,
-            ephemeral: ephemeral, jitter: .none, machine: machine, budget: budget, log: log, census: census, attendance: attendance)
+            ephemeral: ephemeral, jitter: .none, machine: machine, budget: budget, log: log, census: census)
     }
 
     /// The engine's parts of the app role sending through `sender` instead of the scripted server, on `time`, publishing

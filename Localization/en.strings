@@ -4326,16 +4326,6 @@
 /* The line when an address could not be removed. */
 "contactRemoveFailed" = "Fabric couldn't remove this address.";
 
-/* Settings > Account Information: the one line in the Online status section on a server that has presence switched off, in place of Show when I'm online and the Status field. */
-/* @args server:text */
-"accountPresenceOff" = "%1$@ doesn't show who's online.";
-
-/* Settings > Account Information: the line under Share my time zone when the profile shares a zone another device set, which Fabric never writes over on its own. */
-/* @args zone:text */
-"accountTimeZoneElsewhere" = "Your profile shares %1$@, set on another device.";
-
-/* Settings > Account Information: the button that replaces a time zone set on another device with this Mac's. */
-"accountUseThisMacsTimeZone" = "Use This Mac's Time Zone";
 /* Settings > Accounts > Server Settings: the identity server section's title. */
 "identityServerTitle" = "Identity server";
 

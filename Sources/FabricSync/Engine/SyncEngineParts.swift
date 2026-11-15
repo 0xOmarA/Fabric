@@ -34,8 +34,6 @@ package struct SyncEngineParts: Sendable {
     package let user: UserId
     /// The role: its live filter and `set_presence`.
     package let role: SyncRole
-    /// Whether the person is at the Mac, which turns an `online` choice into `unavailable` while they are away.
-    package let attendance: PresenceAttendance
     /// The clocks of backoff and request timing (backbone 3.7).
     package let time: TimeSource
     /// Where activity, progress, health and freshness go.
@@ -66,8 +64,7 @@ package struct SyncEngineParts: Sendable {
     /// The process's census, where each response's cursor meters the to-device events it holds (backbone 6.4).
     package let census: ResourceCensus
 
-    /// Parts from their values; `attendance` reads the person as always at the Mac unless the composition passes the
-    /// process's (`PresenceAttendance`); `activity` holds nothing unless the role's composition root asks for assertions, and
+    /// Parts from their values; `activity` holds nothing unless the role's composition root asks for assertions, and
     /// `machine` stamps nothing unless it passes the machine's clock (every receipt of another engine instance then
     /// starts an `unobserved` window). `budget`, `bootstrapSpill`, `timing` and `log` are the production values unless a
     /// test lowers a bound to exercise it with a handful of events or kilobytes, or records the log lines.
@@ -78,10 +75,9 @@ package struct SyncEngineParts: Sendable {
         activity: any ActivityAssertions = NoActivityAssertions(), machine: MachineClock = .unavailable,
         absentRooms: AbsentRoomReconciliation = .joinedRoomsList, directAcceptance: DirectAcceptance = .listedInAccountData,
         budget: SegmentBudget = .standard, bootstrapSpill: SpillThreshold = .standard, timing: SyncTiming = .standard,
-        log: SyncLogSink = .unified, census: ResourceCensus = .standalone(), attendance: PresenceAttendance = .fixed(.present)
+        log: SyncLogSink = .unified, census: ResourceCensus = .standalone()
     ) {
         self.census = census
-        self.attendance = attendance
         self.store = store
         self.writer = writer
         self.readers = readers
