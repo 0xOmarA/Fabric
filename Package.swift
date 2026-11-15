@@ -1,4 +1,5 @@
 // swift-tools-version: 6.2
+import Foundation
 import PackageDescription
 
 /// Settings applied to every target so the conventions of BB 0.2 are compiler-enforced (BB F12).
@@ -157,10 +158,22 @@ func closure(of root: String) -> Set<String> {
     return seen
 }
 
+/// Ends the evaluation with `message` unless `condition` holds: the manifest writes the message and exits with status
+/// 1, and SwiftPM refuses the package showing it. It exits rather than trapping as `precondition` does, because a trap
+/// is a crash the system reports: each refused edit of `ManifestGraphTests` (several per tooling run) left a
+/// `<folder>-manifest` crash report in `~/Library/Logs/DiagnosticReports` (282 on 2026-11-15).
+func require(_ condition: Bool, _ message: String) {
+    guard !condition else {
+        return
+    }
+    FileHandle.standardError.write(Data("error: \(message)\n".utf8))
+    exit(1)
+}
+
 for node in nodes {
     for dep in directDeps(node) {
-        precondition(byName[dep] != nil, "unknown dependency \(node.name) -> \(dep)")
-        precondition(byName[dep]!.level < node.level, "layering violation: \(node.name) -> \(dep)")  // G1
+        require(byName[dep] != nil, "unknown dependency \(node.name) -> \(dep)")
+        require(byName[dep].map { $0.level < node.level } ?? false, "layering violation: \(node.name) -> \(dep)")  // G1
     }
 }
 let agentForbidden: Set<String> = [
@@ -168,16 +181,16 @@ let agentForbidden: Set<String> = [
     "FabricAppRole", "FabricTestHarness", "FabricTestDoubles", "FabricTestScratch", "FabricTestScratchTesting", "FabricTestBeeps",
     "FabricTestTime", "FabricTestStore", "FabricTestServer", "FabricMCPTesting", "FabricHostKit", "FabricAgentAccessFixtures",
 ]
-precondition(
+require(
     closure(of: "FabricAgentRole").isDisjoint(with: agentForbidden),
     "agent role reaches app-only code")  // G3
 let testSupport: Set<String> = [
     "FabricTestHarness", "FabricTestDoubles", "FabricTestScratch", "FabricTestScratchTesting", "FabricTestBeeps", "FabricTestTime",
     "FabricTestStore", "FabricTestServer", "FabricMCPTesting", "FabricHostKit", "FabricAgentAccessFixtures",
 ]
-precondition(closure(of: "Fabric").isDisjoint(with: testSupport), "bundled executable links test support")  // G4
-precondition(
-    byName["Fabric"]!.deps.sorted() == ["FabricAgentRole", "FabricAppRole"],
+require(closure(of: "Fabric").isDisjoint(with: testSupport), "bundled executable links test support")  // G4
+require(
+    byName["Fabric"]?.deps.sorted() == ["FabricAgentRole", "FabricAppRole"],
     "the executable only dispatches roles")  // G8
 
 /// Every debug build of a Sources target writes the target's symbol graph (private symbols and extension blocks
