@@ -97,9 +97,10 @@ final class CapabilityScenario {
     func launchApp(
         on mac: CapabilityMac? = nil, calls: any CallMediaMaking = RefusingCallMedia(), display: DisplayOptions = .standard,
         location: any LocationSource = FixedLocationSource(.refused(.restricted)),
-        wire: @escaping (any HTTPTransport, FaultProxy) -> any HTTPTransport = { transport, _ in transport }
+        wire: @escaping (any HTTPTransport, FaultProxy) -> any HTTPTransport = { transport, _ in transport }, sessionEvents: SessionEventSource = .none
     ) async throws -> CapabilityApp {
-        let app = try await CapabilityApp.launch(on: server, mac: mac, calls: calls, display: display, location: location, wire: wire)
+        let app = try await CapabilityApp.launch(
+            on: server, mac: mac, calls: calls, display: display, location: location, wire: wire, sessionEvents: sessionEvents)
         apps.append(app)
         return app
     }
