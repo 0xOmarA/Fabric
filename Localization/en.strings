@@ -4697,6 +4697,32 @@
 /* Said when Location was chosen and the message could not be saved to be sent. */
 "locationNotRecorded" = "Fabric couldn't save your location's message. Try again.";
 
+/* The letter after a received location's degrees of latitude north of the equator, in its card and its VoiceOver label ("51.5008° N"). */
+"locationLatitudeNorth" = "N";
+
+/* The letter after a received location's degrees of latitude south of the equator, in its card and its VoiceOver label ("51.5008° S"). */
+"locationLatitudeSouth" = "S";
+
+/* The letter after a received location's degrees of longitude east of Greenwich, in its card and its VoiceOver label ("51.5008° E"). */
+"locationLongitudeEast" = "E";
+
+/* The letter after a received location's degrees of longitude west of Greenwich, in its card and its VoiceOver label ("51.5008° W"). */
+"locationLongitudeWest" = "W";
+
+/* How far off a received location may be, after its coordinates in its card and its VoiceOver label. */
+/* @args metres:int */
+"locationAccuracy" = "within %1$d m";
+
+/* A received location's VoiceOver label after the sender and time; the argument is the sender's description of the place. */
+/* @args place:user */
+"a11yLocation" = "Location: %1$@";
+
+/* The button on a received location's card, its message menu item and its VoiceOver action: shows the place in the Maps app. */
+"actionOpenInMaps" = "Open in Maps";
+
+/* Tooltip and VoiceOver help of a location card's Open in Maps button. */
+"timelineOpenInMapsHelp" = "Shows this place in the Maps app. Nothing is looked up until you choose this.";
+
 /* The message menu's item on a picture, video, audio or file message: saves its original to a place the user chooses. */
 "actionSaveToFile" = "Save to File…";
 

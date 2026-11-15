@@ -746,7 +746,12 @@ package final class TimelineRowView: NSTableRowView {
         inlineActionButton.attributedTitle = NSAttributedString(
             string: control.title, attributes: [.font: RowLineStyle.failure.font, .foregroundColor: FabricColor.color(.link)])
         inlineActionButton.setVoiceOverLabel(control.title)
-        let help = control.action == .showMessage ? L10n.timelineShowMessageHelp() : L10n.timelineEncryptionSettingsHelp()
+        let help =
+            switch control.action {
+            case .showMessage: L10n.timelineShowMessageHelp()
+            case .openInMaps: L10n.timelineOpenInMapsHelp()
+            default: L10n.timelineEncryptionSettingsHelp()
+            }
         inlineActionButton.toolTip = help
         inlineActionButton.setAccessibilityHelp(help)
         inlineActionButton.frame = control.frame
