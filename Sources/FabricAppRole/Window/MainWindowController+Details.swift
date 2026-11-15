@@ -83,6 +83,8 @@ package final class WindowDetails {
     var panelPresence: EphemeralWatch?
     /// The time zones the people of the open panel or person page share, as read once each opened (3.13.13).
     var timeZones: [UserId: SharedTimeZone] = [:]
+    /// Room Settings' directory switch: the server's last answer, a change being sent, and a refusal to say.
+    var directory = DirectorySwitchState()
     /// The minute tick that keeps a shown Local Time line current, while a profile shows one (3.13.13).
     var localTimeTick: ModelTasks?
     /// Follows the person of the open panel or pushed person page: their name, photo and time zone changed on any device.
@@ -598,6 +600,7 @@ extension MainWindowController {
         details.presenceWatch = nil
         details.panelPresence = nil
         details.timeZones = [:]
+        details.directory = DirectorySwitchState()
         details.localTimeTick = nil
         details.personWatch = nil
         details.owner?.personActivated = nil

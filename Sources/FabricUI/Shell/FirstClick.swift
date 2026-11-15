@@ -85,8 +85,17 @@ extension FormButton {
 
     /// A button that joins a room, asks to or sends does not act on the first click; Ask to Join where it only opens
     /// the request's popover refuses it too, so the same word never acts on a first click in one place and not in another.
+    /// A card's Try Again in Room Settings sends a refused change again, so it refuses it as well.
     override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        !Self.refusingFirstClick.contains(title)
+        !Self.refusingFirstClick.contains(title) && !(title == L10n.roomAdminTryAgain() && FirstClick.lies(self, inside: { $0 is FormWeatherLine }))
+    }
+}
+
+extension DetailsCheckbox {
+    /// A Room Settings switch (Allow guests, Visible in the Room Directory) writes its change at once, which other people
+    /// see: its first click only brings the window forward. A details setting's checkbox takes it.
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        !FirstClick.lies(self, inside: { $0 is SettingsCardView })
     }
 }
 

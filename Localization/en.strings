@@ -1530,6 +1530,19 @@
 /* Title of Room Settings' card of the conversation's addresses. */
 "roomAdminAddressesTitle" = "Addresses";
 
+/* Title of Room Settings' card holding the room directory switch. */
+"roomAdminDirectoryTitle" = "Room Directory";
+
+/* The switch that lists the conversation in its server's room directory. */
+"roomAdminDirectorySwitch" = "Visible in the Room Directory";
+
+/* The line under the room directory switch, naming the account's server. */
+/* @args server:text */
+"roomAdminDirectoryLine" = "People on %1$@ can find this conversation in the room directory.";
+
+/* The button that sends a refused or failed Room Settings change again. */
+"roomAdminTryAgain" = "Try Again";
+
 /* The conversation's main published address. */
 "roomAdminPublishedAddress" = "Published address";
 

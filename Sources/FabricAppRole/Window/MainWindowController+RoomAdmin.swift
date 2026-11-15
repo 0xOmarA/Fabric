@@ -20,9 +20,11 @@ internal import os
 extension MainWindowController {
     /// Reads the room's permissions and addresses and shows their cards under `tab`'s.
     func loadRoomAdmin(into tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
+        let listing = directoryListingRead(of: room, session: session)
         let admin = session.surface.admin.roomSettings
         let upgrader = session.surface.admin.upgrader
         session.ui.spawn { [weak self, weak tab, weak session] _ in
+            let listed = await listing?()
             let permissions = await admin.permissions(of: room)
             let addresses = await admin.addresses(of: room)
             let plan = await upgrader.plan(of: room)
@@ -31,6 +33,9 @@ extension MainWindowController {
             }
             let actions = RoomAdminActions()
             var cards: [NSView] = []
+            if let directory = self.directoryCard(read: listed, actions: actions, tab: tab, room: room, session: session) {
+                cards.append(directory)
+            }
             if case .read(.known(let permissions)) = permissions {
                 cards += self.permissionCards(permissions, actions: actions, tab: tab, room: room, session: session)
             }
@@ -317,15 +322,17 @@ extension MainWindowController {
     }
 
     /// A card titled `title` of `rows`, each Edit, Change, Remove or Add of it running the next of `handlers` in order.
-    func adminCard(_ title: String, rows: [SettingsRow], handlers: [@MainActor () -> Void], actions: RoomAdminActions) -> NSView {
-        let card = SettingsCardView(rows: rows, target: actions, readOnly: false)
+    func adminCard(
+        _ title: String, rows: [SettingsRow], handlers: [@MainActor () -> Void], actions: RoomAdminActions, readOnly: Bool = false, footer: NSView? = nil
+    ) -> NSView {
+        let card = SettingsCardView(rows: rows, target: actions, readOnly: readOnly)
         card.setAccessibilityLabel(title)
         let heading = FormKit.label(title, font: FabricFont.font(size: 15, weight: .bold, design: .standard), ink: .bodyText)
         let buttons = Self.buttons(in: card).filter { $0.action == #selector(RoomAdminActions.fire(_:)) }
         for (button, handler) in zip(buttons, handlers) {
             button.tag = actions.add(handler)
         }
-        let column = FormKit.column([heading, card], spacing: 8)
+        let column = FormKit.column([heading, card] + [footer].compactMap(\.self), spacing: 8)
         FormKit.fillWidth(column)
         card.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
         return column
