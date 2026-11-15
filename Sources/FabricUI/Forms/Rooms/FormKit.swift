@@ -242,6 +242,12 @@ package class FormButton: NSButton, PointerHoverable {
     }
     /// The window's first responder, followed while the ring follows focus.
     private var focusObservation: NSKeyValueObservation?
+    /// Whether the button's row is hovered and the button turns green for it (3.16.1: a directory row's Join, Ask to
+    /// Join and Ask Again fill `primaryGreen` with `onPrimary` text while their row is hovered): an outlined button is then
+    /// drawn as a green one, with the green button's hover and pressed looks. A disabled button stays as it is.
+    package var litByRow = false {
+        didSet { if litByRow != oldValue { applyLook() } }
+    }
     /// The 1 pt edge.
     private let edgeLayer = InsideEdgeLayer()
     /// Whether the button draws Slack's focus ring round it, as Slack's confirm dialogs open with their primary button
@@ -417,12 +423,17 @@ package class FormButton: NSButton, PointerHoverable {
         DesignAppearance(effectiveAppearance)
     }
 
+    /// The style the button draws now: green while its row lights an enabled outlined button, else its own.
+    package var drawnStyle: ContentButtonStyle {
+        litByRow && isEnabled && style.hasEdge ? .green : style
+    }
+
     /// The edge and, while it shows, the focus ring and the fill inside it, in the current appearance.
     private func placeEdge() {
         let appearance = designAppearance
         let shape = surface
         edgeLayer.place(
-            in: shape, radius: style.radius, width: style.hasEdge ? 1 : 0, colour: FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
+            in: shape, radius: style.radius, width: drawnStyle.hasEdge ? 1 : 0, colour: FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
         fillLayer.isHidden = !drawsFocusRing
         ringLayer.isHidden = !drawsFocusRing
         guard drawsFocusRing else {
@@ -444,7 +455,8 @@ package class FormButton: NSButton, PointerHoverable {
     /// else the style's (a filled button darkens its own role, `fillColour`).
     package var fill: ColourRole? {
         let disabledPrimary = !isEnabled && style == .green
-        return disabledPrimary ? .primaryDisabledFill : lookState != .rest && (style.hasEdge || style == .plain) ? .rowHover : style.fill
+        let drawn = drawnStyle
+        return disabledPrimary ? .primaryDisabledFill : lookState != .rest && (drawn.hasEdge || drawn == .plain) ? .rowHover : drawn.fill
     }
 
     /// The fill drawn now in `appearance`: Slack's disabled primary, else `ContentButtonLook`'s fill of the style in the
@@ -453,7 +465,7 @@ package class FormButton: NSButton, PointerHoverable {
         guard isEnabled || style != .green else {
             return FabricColor.resolved(.primaryDisabledFill, in: appearance).color
         }
-        return ContentButtonLook.fill(of: style, in: isEnabled ? lookState : .rest, appearance: appearance)
+        return ContentButtonLook.fill(of: drawnStyle, in: isEnabled ? lookState : .rest, appearance: appearance)
     }
 
     /// Applies the fill, edge, radius and title colour.
@@ -466,7 +478,7 @@ package class FormButton: NSButton, PointerHoverable {
         layer?.backgroundColor = drawsFocusRing ? nil : fillColour(in: appearance)?.cgColor
         alphaValue = isEnabled || disabledPrimary ? 1 : 0.45
         placeEdge()
-        let colour = FabricColor.resolved(disabledPrimary ? .primaryDisabledText : ink, in: appearance).color
+        let colour = FabricColor.resolved(disabledPrimary ? .primaryDisabledText : drawnStyle == style ? ink : drawnStyle.ink, in: appearance).color
         contentTintColor = colour
         if !title.isEmpty {
             attributedTitle = NSAttributedString(string: title, attributes: [.font: titleFont, .foregroundColor: colour, .paragraphStyle: Self.centred])
