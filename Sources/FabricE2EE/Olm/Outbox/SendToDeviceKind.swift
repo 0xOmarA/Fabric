@@ -19,15 +19,15 @@ internal import os
 /// A secret or a forwarded room key (`OwnTrustedDevices.ownTrustedOnly`) is encrypted only for the own devices trusted
 /// in the freezing transaction, whatever was true when the answer was queued: one that lost that trust meanwhile (a
 /// master key the server changed, a device no longer cross-signed or listed, other keys for its ID) is left out and
-/// logged, and nothing is sent when none is left. Every later attempt of the `PUT` passes through `freeze` again
-/// (`resumption`), which checks once more and takes the devices no longer trusted out of the frozen body.
+/// logged, and nothing is sent when none is left. Each attempt of the `PUT` reads their trust again and carries only
+/// the devices still trusted (`runRemote`).
 ///
 /// A recipient with no Olm session is left out of the body and logged: the caller claims keys first
 /// (`e2ee.claimKeys`) and depends on that intent. `ToDeviceOutbox` creates intents of at most 100 devices or
 /// about 60 KiB each.
 ///
 /// ```swift
-/// try kinds.register(SendToDeviceKind(device: own, sender: coordinator, custody: mirror))
+/// try kinds.register(SendToDeviceKind(device: own, sender: coordinator, custody: mirror, readers: readers))
 /// let ids = try outbox.sendEncrypted(type: roomKey, content: content, to: recipients, in: &txn)
 /// ```
 package struct SendToDeviceKind: IntentKind {
@@ -50,12 +50,15 @@ package struct SendToDeviceKind: IntentKind {
     private let sender: any RequestSender
     /// The custody mirror and identity gate.
     private let custody: any OutboundCustody
+    /// The owner's readers, on which each attempt of a secret or forwarded key reads its recipients' trust.
+    private let readers: ReaderPool
 
-    /// A kind sending from `device` through `sender`, gated by `custody`.
-    package init(device: OwnDevice, sender: any RequestSender, custody: any OutboundCustody) {
+    /// A kind sending from `device` through `sender`, gated by `custody`, reading trust through `readers`.
+    package init(device: OwnDevice, sender: any RequestSender, custody: any OutboundCustody, readers: ReaderPool) {
         self.device = device
         self.sender = sender
         self.custody = custody
+        self.readers = readers
     }
 
     /// `freeze` commits the request; `send` is the idempotent `PUT`.
@@ -92,17 +95,8 @@ package struct SendToDeviceKind: IntentKind {
         throws(StoreFailure) -> StepResult<SendToDeviceStep, SendToDevicePayload>
     {
         switch (step, payload.stage) {
-        case (.freeze, .frozen(let frozen)):
-            guard case .encrypted(let type, _, let recipients) = payload.message,
-                OwnTrustedDevices.ownTrustedOnly.contains(type.rawValue)
-            else {
-                return .next(.send, payload)
-            }
-            let admitted = try OwnTrustedDevices.admitted(recipients, of: type, owner: device, in: txn)
-            guard let kept = frozen.keeping(admitted) else {
-                return .succeeded
-            }
-            return .next(.send, SendToDevicePayload(batch: payload.batch, trace: payload.trace, message: payload.message, stage: .frozen(kept)))
+        case (.freeze, .frozen):
+            return .next(.send, payload)
         case (.freeze, .planned):
             let frozen: FrozenToDevice
             switch payload.message {
@@ -130,15 +124,42 @@ package struct SendToDeviceKind: IntentKind {
         }
     }
 
-    /// Issues the frozen `PUT` once the mirror holds its watermark.
+    /// Issues the frozen `PUT` once the mirror holds its watermark. A secret or a forwarded room key
+    /// (`OwnTrustedDevices.ownTrustedOnly`) first reads, on a fresh snapshot, which of its recipients this Mac still
+    /// trusts, and the attempt carries only their messages, under the same transaction ID; with none left nothing is
+    /// sent and the intent ends. Every retry passes here, so an answer held by an outage never leaves on the trust it
+    /// was queued or frozen with (an identity reset, a master key the server changed, a device signed out), and the
+    /// engine's growing pause between attempts is kept.
     package func runRemote(_ step: SendToDeviceStep, _ payload: SendToDevicePayload, trace: TraceID) async throws(RemoteFailure)
         -> ToDeviceDelivery
     {
         guard case .send = step, case .frozen(let frozen) = payload.stage else {
             throw .classified(.localFault)
         }
-        try await ToDeviceDelivery.send(frozen, from: device, sender: sender, custody: custody, trace: trace)
+        guard let leaving = try await trusted(frozen, of: payload.message) else {
+            return ToDeviceDelivery()
+        }
+        try await ToDeviceDelivery.send(leaving, from: device, sender: sender, custody: custody, trace: trace)
         return ToDeviceDelivery()
+    }
+
+    /// `frozen` as it may leave now: unchanged for anything but a secret or a forwarded key, else carrying only the
+    /// recipients trusted on a fresh snapshot; nil when none is.
+    private func trusted(_ frozen: FrozenToDevice, of message: ToDeviceMessage) async throws(RemoteFailure) -> FrozenToDevice? {
+        guard case .encrypted(let type, _, let recipients) = message, OwnTrustedDevices.ownTrustedOnly.contains(type.rawValue) else {
+            return frozen
+        }
+        let device = self.device
+        let admitted: [ToDeviceRecipient]
+        do {
+            admitted = try await readers.read { snapshot throws(StoreFailure) in
+                try OwnTrustedDevices.admitted(recipients, of: type, owner: device, in: snapshot)
+            }.value
+        } catch {
+            Log.crypto.error("the trust of a held answer's recipients could not be read: \(cases: error)")
+            throw .notSent(.storageTransient)
+        }
+        return frozen.keeping(admitted)
     }
 
     /// Marks the shares the request carried as sent.
@@ -169,16 +190,10 @@ package struct SendToDeviceKind: IntentKind {
         .notYet
     }
 
-    /// Every attempt after the first, and a send that may have left before a restart or a handover, goes back to
-    /// `freeze`, which keeps the frozen bytes and their transaction ID, so the request stays idempotent. For a secret
-    /// or a forwarded room key it checks the recipients' trust again in that transaction and drops the devices no
-    /// longer trusted (an identity reset, a master key the server changed, a device signed out), so an answer that
-    /// waits out an outage never leaves on the trust it was queued with.
+    /// The frozen bytes are resent as they are; a secret or forwarded key leaves out, at each attempt, the devices no
+    /// longer trusted (`runRemote`).
     package func resumption(of step: SendToDeviceStep) -> Resumption<SendToDeviceStep> {
-        switch step {
-        case .freeze: .resendCommittedBytes
-        case .send: .rebaseFrom(.freeze)
-        }
+        .resendCommittedBytes
     }
 
     /// `{"messages": {user: {device: content}}}` of plaintext messages, users and devices in the given order.

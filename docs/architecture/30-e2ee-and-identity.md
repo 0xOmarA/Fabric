@@ -2100,10 +2100,9 @@ treated as no identity with a warning. The master key feeds `identity_pin`
   up to 100 devices or 60 KiB, commits every successor session state with the
   complete request body and a fresh `TransactionId` (E2); the remote step is
   `PUT /sendToDevice/{eventType}/{txnId}` with exactly those bytes, retried
-  with the same ID by either process after a handover. Each retry passes
-  through the local step again, which keeps the bytes; for a secret or a
-  forwarded room key it first drops the own devices no longer trusted (1.24,
-  "Answering secret requests"). Plaintext to-device
+  with the same ID by either process after a handover. For a secret or a
+  forwarded room key each attempt first drops the own devices no longer
+  trusted (1.24, "Answering secret requests"). Plaintext to-device
   messages (withheld notices, key and secret requests, verification messages)
   use the same kind without the Olm step.
 - `e2ee.claimKeys` (profile `mustSucceed`): `POST /keys/claim` with
@@ -2974,9 +2973,9 @@ trusts (`OwnTrustedDevices`, 1.23) is answered with an Olm-encrypted
 and logged (C70). The answer is checked again in the transaction that
 encrypts it (`SendToDeviceKind`'s freeze, after any key claim it waited for),
 from the store and not from the decision that queued it, and again before
-every later attempt of its `PUT /sendToDevice` (the send step resumes from
-`freeze`, which keeps the frozen bytes and transaction ID and takes out the
-devices no longer trusted): a device that lost that trust meanwhile (an
+every attempt of its `PUT /sendToDevice` (the send step reads its recipients'
+trust on a fresh snapshot and carries only those still trusted, under the
+same transaction ID, keeping the engine's growing pause between attempts): a device that lost that trust meanwhile (an
 identity reset here or elsewhere, a master key the server changed, the device
 signed out) gets nothing, and so does a forwarded room key
 (`OwnTrustedDevices.ownTrustedOnly`). A request is decided only once the own

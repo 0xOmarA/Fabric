@@ -13,8 +13,9 @@ internal import os
 ///
 /// Every caller that sends a secret or a key to an own device, accepts one from it, asks it, counts its signature on a
 /// backup, or asks whether this device itself is verified, asks here. `SendToDeviceKind` asks again in the transaction
-/// that encrypts a secret or a forwarded key, so the answer goes only to a device trusted at that moment, read from the
-/// store in that transaction and not from the decision that queued it.
+/// that encrypts a secret or a forwarded key, and again on a fresh snapshot before each attempt of its `PUT`, so the
+/// answer goes only to a device trusted at the moment it leaves, read from the store and not from the decision that
+/// queued it.
 ///
 /// ```swift
 /// let targets = try OwnTrustedDevices.others(of: own, in: txn)
@@ -68,18 +69,18 @@ enum OwnTrustedDevices {
     /// The recipients of an encrypted to-device event of `type` that may receive it now: every recipient for a type
     /// outside `ownTrustedOnly`; for a secret or a forwarded key, only the own devices whose stored row still carries
     /// the recipient's keys and that are trusted in `txn`.
-    static func admitted(_ recipients: [ToDeviceRecipient], of type: EventType, owner device: OwnDevice, in txn: borrowing WriteTransaction)
-        throws(StoreFailure) -> [ToDeviceRecipient]
-    {
+    static func admitted<Source: TrustSource & ~Copyable>(
+        _ recipients: [ToDeviceRecipient], of type: EventType, owner device: OwnDevice, in source: borrowing Source
+    ) throws(StoreFailure) -> [ToDeviceRecipient] {
         guard ownTrustedOnly.contains(type.rawValue) else {
             return recipients
         }
         var admitted: [ToDeviceRecipient] = []
         for recipient in recipients {
-            guard recipient.user == device.user, case .interned(let user) = try txn.lookup(device.user),
-                case .found(let stored) = try DeviceStore.device(recipient.device, of: user, in: txn),
+            guard recipient.user == device.user, case .interned(let user) = try source.lookup(device.user),
+                case .found(let stored) = try DeviceStore.device(recipient.device, of: user, in: source),
                 stored.curve25519 == recipient.curve25519, stored.ed25519 == recipient.ed25519,
-                case .trusted = try standing(of: stored, owner: device, in: txn)
+                case .trusted = try standing(of: stored, owner: device, in: source)
             else {
                 continue
             }
