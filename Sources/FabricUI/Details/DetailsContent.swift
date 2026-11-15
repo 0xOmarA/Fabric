@@ -466,8 +466,10 @@ nonisolated package enum DetailsCommand: Sendable, Hashable {
     case call
     /// A member row: the person page.
     case member(UserId)
-    /// Go to Earlier Conversation: the conversation this one replaced.
+    /// Go to Earlier Conversation: the conversation this one replaced, which the account is in; sends nothing.
     case goToEarlierConversation
+    /// Join Earlier Conversation: joins the conversation this one replaced, which the account is not in, and opens it.
+    case joinEarlierConversation
     /// Approve on an Asked to Join row: invite the person.
     case approveRequest(UserId)
     /// Decline on an Asked to Join row: refuse the person's request.
@@ -486,4 +488,15 @@ nonisolated package enum DetailsCommand: Sendable, Hashable {
     case tryAgain
     /// A link of the topic was clicked: open it as a clicked link of a message opens.
     case openLink(String)
+}
+
+extension DetailsCommand {
+    /// What a row doing the command says in its tooltip and its VoiceOver help, where its words alone do not say all it
+    /// does: a join the people of the room see.
+    package var help: String? {
+        switch self {
+        case .joinEarlierConversation: L10n.detailsJoinEarlierConversationHelp()
+        default: nil
+        }
+    }
 }

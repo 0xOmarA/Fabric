@@ -1,0 +1,43 @@
+{
+  "account" : {
+    "deviceKeys" : "{\"fixture\":\"device keys\"}",
+    "identityKey" : "HgaXYclBb9fEXv+TuRrjhOOfK7dBjVhfhUY+cgx5JXE"
+  },
+  "megolm" : {
+    "body" : "AwgAEiBKp6Y7Jxro8RnZTsgkOB2V3ENXyfzskKPS23OqbevSLfmuFdaOyUaI8hwbcPPoPr8NlLzp34IXnPr193Ogpj7QU5QBD0\/zURiN1KbvTWgfotdw7j2e99ETco6H6tdOKoIpoCATte8zCA",
+    "plaintext" : "Zml4dHVyZSBtZWdvbG0gbWVzc2FnZQ",
+    "sessionId" : "9eyLRRebws1r5PlRqGXZlGmALy3qoy3mLR9zBtjGlUE"
+  },
+  "olm" : {
+    "body" : "Awog5jDhuIhi2XHLaw2Aai47jpqR3tf8y5mHfzQJayvEaDYQACIg10\/\/5555E6N3fbEVPhIgWtI7OzlS+bkC49l6jGoI9u6Mb\/onbtIRRA",
+    "peerIdentity" : "cIFSv2c19bhcCcqWGdK06H854HXtc9f5WDXnWMqi8hc",
+    "plaintext" : "Zml4dHVyZSBvbG0gcmVwbHk",
+    "sessionId" : "M9lNQ2AUpXh5s5raLbQ6c\/+jrbtbKiqlYPwzCrk1EwQ",
+    "type" : 1
+  },
+  "outbound" : {
+    "messages" : 1,
+    "nextIndex" : 1,
+    "roomId" : "!fixture:example.org",
+    "sessionId" : "NUhDjXTSRTbWtCsL6FFDhQCs9WoteIh24KqIgKs+280"
+  },
+  "preKeys" : [
+    {
+      "keyId" : "AAAAAAAAAAA",
+      "kind" : 1,
+      "publicKey" : "XCCq+QmCLHApT9XAdbY77Vpsp0QQXEQO4bN6H\/EE3iE"
+    },
+    {
+      "keyId" : "AAAAAAAAAAE",
+      "kind" : 2,
+      "publicKey" : "IGDTH32pmyW4sv3T+JOUpV2pBJk\/m0VkPOQjlng7Q2Q"
+    }
+  ],
+  "privateKey" : {
+    "publicKey" : "Bwc",
+    "secret" : "hVq4zxPTDj+CvUNm85EBmlwkMm7jUJLYhDyW2g4W8pY",
+    "usage" : 2
+  },
+  "sealingKeyLabel" : "fabric e2ee crypto-state fixtures",
+  "watermark" : 1
+}

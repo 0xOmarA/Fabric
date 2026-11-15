@@ -67,13 +67,16 @@ struct SyncEngineKeyDeliveryTests {
 
     /// Attack R2-PERFORMANCE-11 through a real sync response (DC 18.3; W5.1's transaction-level variant runs on
     /// vodozemac alone), on a lowered inline budget: Bob sends 16 messages in 4 Megolm sessions of 4, whose keys nio
-    /// shares with Alice's second device (a nio peer cross-signed by Alice's identity) but not with her Fabric device.
+    /// shares with Alice's second device (a nio peer cross-signed by Alice's identity, which also signs her Fabric device)
+    /// but not with her Fabric device.
     /// Fabric stores the 16 events undecryptable and asks its cross-signed own device for each session; nio answers
     /// with 4 `m.forwarded_room_key` events, which arrive in one response and are imported in one head unit: exactly
     /// the inline budget's 8 of the 16 waiting events they unlock decrypt in that transaction, the 4 notification
     /// candidates among them first, every session with events left over becomes `redecrypt_mark` work, and
-    /// `e2ee.redecrypt` drains the other 8 events in two chunks of 4. The budget and the chunk are lowered from the
-    /// production 200 and 100 (`DecryptionBudget`, `RedecryptLimits`), so 16 events cross them as 400 do in production.
+    /// `e2ee.redecrypt` drains the other 8 events in two chunks of 4. Each request went out before its key arrived, so
+    /// each now owes its cancellation (`cancelling`), which `e2ee.cancelKeyRequests` sends at its pace; no job runs here.
+    /// The budget and the chunk are lowered from the production 200 and 100 (`DecryptionBudget`, `RedecryptLimits`), so
+    /// 16 events cross them as 400 do in production.
     @Test
     func sixteenEventsUnlockedByOneResponseDecryptEightInlineAndTheRestInChunksOfFour() async throws {
         try await EngineFixture.with(proxyClock: .virtual) { fixture in
@@ -89,12 +92,14 @@ struct SyncEngineKeyDeliveryTests {
             let room = try await fixture.sharedRoom(with: bob, encrypted: true)
             try await second.syncOnce()
             try await second.crossSignOwnDevice()
+            try await second.crossSign(device)
             try await second.verify(device, of: alice)
             try await bob.syncOnce()
             let secondDevice = second.account.deviceID
             try await owner.syncOnce { snapshot throws(StoreFailure) in try EngineProbes.ownMembership(of: room, snapshot) == 1 }
             try await owner.settleIntents(prefix: "e2ee.queryKeys")
             try await ForwardedKeyScenario.learnCrossSigned(secondDevice, of: alice, owner: owner)
+            try await ForwardedKeyScenario.learnCrossSigned(device, of: alice, owner: owner)
             let sent = try await ForwardedKeyScenario.sendWithheld(
                 16, perSession: 4, from: bob, to: room, owner: owner, relevance: relevance, withholdingFrom: device, of: alice)
             let events = sent.map(\.event)
@@ -109,7 +114,7 @@ struct SyncEngineKeyDeliveryTests {
             // Act
             try await owner.syncOnce { snapshot throws(StoreFailure) in
                 let states = try EngineProbes.keyRequestStates(snapshot)
-                return !states.isEmpty && states.allSatisfy { $0 == 3 }
+                return !states.isEmpty && states.allSatisfy { $0 == 5 }
             }
             let inline = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.decrypted(events, snapshot) }
             let marked = try await owner.read { snapshot throws(StoreFailure) in try EngineProbes.redecryptMarks(snapshot) }

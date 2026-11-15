@@ -114,8 +114,8 @@ struct StallWatchTests {
 
     /// After the stalled thread's own stack the report lists every thread of the process, each read by the watch with
     /// its name, run state and stack: a thread that never registered and blocks the stall signal (it was started from a
-    /// worker of the cooperative pool, whose mask it inherits) is shown waiting in the function it is parked in, and
-    /// the main thread is marked.
+    /// worker of the cooperative pool, whose mask it inherits) is shown waiting in the function it is parked in, the
+    /// main thread is marked, and the machine's runnable threads are counted by scheduler priority.
     @Test func aReportListsEveryThreadWithItsStackEvenOneThatBlocksTheSignal() throws {
         // Arrange
         let parked = ParkedThread(named: "stall test unregistered", registering: false)
@@ -139,6 +139,7 @@ struct StallWatchTests {
         #expect(lines[header].contains(": waiting, "), "\(lines[header])")
         #expect(stack.contains { $0.contains("parkedForTheStallDump") }, "\(stack)")
         #expect(lines.contains { $0.hasPrefix("thread ") && $0.contains(" (main) ") }, "\(lines)")
+        #expect(lines.contains { $0.hasPrefix("test process stall: runnable threads on the machine by scheduler priority: ") }, "\(lines)")
     }
 
     /// The process's first font requests were made, one at a time, before this test, as before any main-actor test:
@@ -202,6 +203,23 @@ struct StallWatchTests {
             "",
         ])
         #expect(parked.hasPrefix("parked\ntest process stall: parked: every thread waits; "))
+    }
+
+    /// The report counts the machine's runnable threads by scheduler priority from every process it may read, the
+    /// calling thread among them, and says them in one line.
+    @Test func theReportCountsTheMachinesRunnableThreadsByPriority() {
+        // Arrange
+        let fixed = RunnableThreads(bands: [61, 3, 40, 2, 1], read: 412, processes: 731)
+
+        // Act
+        let now = RunnableThreads.now()
+
+        // Assert
+        #expect(now.bands.count == 5)
+        #expect(now.bands.reduce(0, +) >= 1, "this thread runs: \(now)")
+        #expect(now.read >= 1 && now.processes >= now.read, "\(now)")
+        #expect(fixed.line == "test process stall: runnable threads on the machine by scheduler priority: 0 to 4 (background) 61, "
+            + "5 to 19 3, 20 to 30 40, 31 to 36 2, 37 up 1; 412 of 731 processes read")
     }
 
     /// A stall's usage with little processor time on a machine with processors to spare.

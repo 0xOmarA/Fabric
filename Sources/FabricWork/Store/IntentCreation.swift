@@ -22,6 +22,12 @@ package struct IntentCreator: Sendable {
         self.kinds = kinds
     }
 
+    /// Whether intents of `Kind` can be created here: a composition that runs work another composition starts (a decryption
+    /// that may start a backup fetch) asks first rather than fail where the kind is not registered.
+    package func registers<Kind: IntentKind>(_ kind: Kind.Type) -> Bool {
+        kinds.kind(Kind.id) != nil
+    }
+
     /// Inserts a new intent unless the same work is already live.
     package func insert<Kind: IntentKind>(_ new: NewIntent<Kind>, in txn: inout WriteTransaction)
         throws(StoreFailure) -> IntentInsertion

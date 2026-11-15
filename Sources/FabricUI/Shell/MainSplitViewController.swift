@@ -72,9 +72,10 @@ package final class MainSplitViewController: NSSplitViewController {
     package var windowWidth: CGFloat = 0
     /// The observation of the split view's item resizes.
     private var resizes: NotificationObservation?
-    /// Whether the window narrowed the right card away (it holds its thread or profile and comes back when the window is
-    /// wide enough again).
-    package private(set) var rightCardNarrowedAway = false
+    /// Whether the right card takes the conversation card's place: the window is too narrow for both at their minimums
+    /// (400 and 320 pt), so the thread or the profile shows where the conversation was, as Slack's narrow window shows
+    /// a thread, until the card closes (its close button, Escape) or the window is wide enough for both again.
+    package private(set) var rightCardStacked = false
     /// The view of the list the pane shows, which picks its width.
     package private(set) var listView = ListPaneWidthKind.home
     /// The width each view of the list was last given, by dragging or by default.
@@ -96,6 +97,8 @@ package final class MainSplitViewController: NSSplitViewController {
     package static let rightCardRange = MetricToken.rightCardWidth.numbers[1]...MetricToken.rightCardWidth.numbers[2]
     /// The window width below which opening the right card collapses the list pane.
     package static let listCollapseWidth = FabricMetric[.listCollapseWidth]
+    /// The right card's holding priority beside the conversation card: AppKit's default for a plain item.
+    package static let rightCardHolding = NSLayoutConstraint.Priority(rawValue: 250)
     /// Half the gutter: the drag area reaches this far either side of a divider.
     package static let dragReach = FabricMetric[.cardGutter] / 2
 
@@ -188,10 +191,11 @@ package final class MainSplitViewController: NSSplitViewController {
     }
 
     /// Fits the panes into a split view `width` wide, as the window narrows or widens (3.3.3), so no pane is ever
-    /// squeezed below its minimum: narrowing closes the right card first, while the list pane, the conversation card
-    /// and the right card no longer fit at 200, 400 and 320 pt, then collapses the list pane, while it and the
-    /// conversation card no longer fit; widening brings the list pane back first, then the right card. Only the panes
-    /// the window took away come back. The shell calls it before it sizes the split view.
+    /// squeezed below its minimum: narrowing first stacks an open right card in the conversation card's place, while the
+    /// list pane, the conversation card and the right card no longer fit at 200, 400 and 320 pt, then collapses the list
+    /// pane, while it and the conversation card's 400 pt no longer fit; widening brings the list pane back first, then
+    /// the right card beside the conversation. Only what the window took away comes back. The shell calls it before it
+    /// sizes the split view.
     package func fitPanes(width: CGFloat) {
         guard width > 0 else {
             return
@@ -199,30 +203,53 @@ package final class MainSplitViewController: NSSplitViewController {
         let card = Self.rightCardRange.lowerBound
         let content = Self.contentMinimum
         let list = Self.listMinimum
-        if !rightCardItem.isCollapsed, width < (listItem.isCollapsed ? 0 : list) + content + card {
-            rightCardNarrowedAway = true
-            rightCardItem.isCollapsed = true
+        if !rightCardItem.isCollapsed, !rightCardStacked, width < (listItem.isCollapsed ? 0 : list) + content + card {
+            stackRightCard(true)
         }
         if !listItem.isCollapsed, width < list + content {
             listCollapse = .narrowWindow
             listItem.isCollapsed = true
         }
-        if listCollapse == .narrowWindow, width >= list + content + (rightCardItem.isCollapsed ? 0 : card) {
+        if listCollapse == .narrowWindow, width >= list + content + (rightCardItem.isCollapsed || rightCardStacked ? 0 : card) {
             listCollapse = .shown
             listItem.isCollapsed = false
         }
-        if rightCardNarrowedAway, width >= (listItem.isCollapsed ? 0 : list) + content + card {
-            rightCardNarrowedAway = false
-            rightCardItem.isCollapsed = false
+        if rightCardStacked, width >= (listItem.isCollapsed ? 0 : list) + content + card {
+            stackRightCard(false)
+        }
+    }
+
+    /// Puts the right card in the conversation card's place, filling it, or back beside the conversation card within its
+    /// 320 to 520 pt.
+    private func stackRightCard(_ stacked: Bool) {
+        guard stacked != rightCardStacked else {
+            return
+        }
+        rightCardStacked = stacked
+        if stacked {
+            // In the conversation card's place the card is held as the conversation card is: at least 400 pt, and the
+            // pane that takes the window's extra width rather than the list pane.
+            rightCardItem.minimumThickness = Self.contentMinimum
+            rightCardItem.maximumThickness = NSSplitViewItem.unspecifiedDimension
+            rightCardItem.holdingPriority = conversationItem.holdingPriority
+            conversationItem.canCollapse = true
+            conversationItem.isCollapsed = true
+        } else {
+            conversationItem.isCollapsed = false
+            conversationItem.canCollapse = false
+            rightCardItem.holdingPriority = Self.rightCardHolding
+            rightCardItem.minimumThickness = Self.rightCardRange.lowerBound
+            rightCardItem.maximumThickness = Self.rightCardRange.upperBound
         }
     }
 
     /// Opens or closes the right card. Opening it in a window narrower than 1100 pt collapses the list pane first, so
-    /// the conversation card keeps its 400 pt; closing it brings the pane back only when that collapse was the
-    /// shell's.
+    /// the conversation card keeps its 400 pt; in a window too narrow for both cards the right card takes the
+    /// conversation card's place (`rightCardStacked`). Closing it brings the conversation card back, and the list pane
+    /// only when that collapse was the shell's.
     package func showRightCard(_ shown: Bool) {
-        rightCardNarrowedAway = false
         guard shown else {
+            stackRightCard(false)
             rightCardItem.isCollapsed = true
             if listCollapse == .automatic {
                 listCollapse = .shown
@@ -235,6 +262,10 @@ package final class MainSplitViewController: NSSplitViewController {
             listItem.isCollapsed = true
         }
         rightCardItem.isCollapsed = false
+        fitPanes(width: splitView.bounds.width)
+        guard !rightCardStacked else {
+            return
+        }
         splitView.layoutSubtreeIfNeeded()
         let index = splitViewItems.count - 2
         splitView.setPosition(splitView.bounds.width - Self.rightCardWidth, ofDividerAt: index)

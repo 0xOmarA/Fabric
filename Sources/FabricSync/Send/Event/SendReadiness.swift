@@ -60,7 +60,8 @@ struct SendReadiness {
         let subscription = context.feed.subscribeToEveryCommit()
         let gate = SendGate(context: context)
         let readers = context.readers
-        guard case .wait(let unmet) = (try? await readers.read({ snapshot throws(StoreFailure) in try gate.evaluate(payload, in: snapshot) }).value)
+        guard let unmet = (try? await readers.read({ snapshot throws(StoreFailure) in try gate.evaluate(payload, in: snapshot) }).value),
+            Self.waits(unmet)
         else {
             return
         }
@@ -71,12 +72,12 @@ struct SendReadiness {
                     continue
                 }
                 let verdict = try? await readers.read({ snapshot throws(StoreFailure) in try gate.evaluate(payload, in: snapshot) }).value
-                if verdict != .wait(unmet) {
+                if verdict != unmet {
                     return
                 }
             }
         }
-        guard case .custodyMirrorWritable = unmet else {
+        guard case .wait(.custodyMirrorWritable) = unmet else {
             await SendRace.first(within: Self.prerequisiteBound, time: context.time, changed)
             return
         }
@@ -137,6 +138,14 @@ struct SendReadiness {
                     return
                 }
             }
+        }
+    }
+
+    /// Whether `verdict` is one the step waits on without a request.
+    private static func waits(_ verdict: GateVerdict) -> Bool {
+        switch verdict {
+        case .wait, .awaitCreation: true
+        case .ready, .fetchEncryption, .fetchMembers, .notJoined, .refuse, .withhold: false
         }
     }
 

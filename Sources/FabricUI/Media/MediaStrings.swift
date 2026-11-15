@@ -4,6 +4,8 @@ internal import FabricStrings
 nonisolated enum MediaStrings {
     /// The Files tab's name.
     static var filesTab: String { L10n.headerTabFiles() }
+    /// The VoiceOver name of the Files tab's switch.
+    static var fileKinds: String { L10n.filesTabKinds() }
     /// The Files tab's segment of photos and videos.
     static var photosAndVideos: String { L10n.filesTabPhotosAndVideos() }
     /// The Files tab's segment of documents.

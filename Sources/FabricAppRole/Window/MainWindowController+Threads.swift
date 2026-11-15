@@ -9,10 +9,17 @@ package import FabricUI
 /// reaction, Add Reaction opens the picker, the replies bar and Reply in Thread open the thread card beside the
 /// conversation, and a reply's quote shows its original.
 extension MainWindowController {
-    /// Connects the thread card to the window: its actions fall back to the pane, its composer's host calls too, and its
-    /// close button and Escape close it.
+    /// Connects the thread card to the window: its actions fall back to the pane, which acts on its rows while the card
+    /// is drawn (beside the conversation or the Threads tab), its composer's host calls too, and its close button and
+    /// Escape close it.
     func configureThreadCard() {
         threadCard.fallback = pane
+        pane.drawsThread = { [weak self] key in
+            guard let self, let card = self.threadCard.timeline.model?.key, card == key, self.split.isRightCardShown else {
+                return false
+            }
+            return !self.threadCard.timeline.view.isHiddenOrHasHiddenAncestor
+        }
         threadCard.composerHost = pane
         threadCard.composerPrompts = pane
         threadCard.onClose = { [weak self] in

@@ -142,6 +142,17 @@ final class FakeEngine: CallMediaEngine {
         state.withLock { $0.operations.append(.sendTone(session, tone)) }
     }
 
+    /// What the media says of tones when asked again; nil tells nothing.
+    var keypadNow: KeypadAvailability? {
+        get { state.withLock { $0.keypadNow } }
+        set { state.withLock { $0.keypadNow = newValue } }
+    }
+
+    /// Answers as the media would now (`keypadNow`).
+    func keypad(of session: MediaSessionID) async -> KeypadAvailability? {
+        keypadNow
+    }
+
     /// Records a screen shared again, or throws the pending failure.
     func shareScreen(_ session: MediaSessionID, _ selection: ScreenShareSelection) async throws(CallMediaFailure) {
         try state.withLock { state throws(CallMediaFailure) in
@@ -264,6 +275,8 @@ private struct EngineState: Sendable {
     var operations: [EngineOperation] = []
     /// The failure the next throwing operation reports.
     var failure: CallMediaFailure?
+    /// What the media says of tones when asked again.
+    var keypadNow: KeypadAvailability?
     /// Whether the next held operation parks.
     var hold: OperationHold = .none
     /// A test waiting for a `prepare` to park.

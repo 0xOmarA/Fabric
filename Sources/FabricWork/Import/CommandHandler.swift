@@ -24,6 +24,10 @@ package protocol CommandHandler: Sendable {
     static func decodePayload(_ json: JSONView, version: PayloadVersion) throws(JSONDecodingError) -> Payload
     /// Creates the command's intents and echo rows.
     func handle(_ command: ImportedCommand<Payload>, in txn: inout WriteTransaction) throws(StoreFailure)
+    /// Imports the command as `handle` does and says how the import ended, which an agent-access command's kept row
+    /// records (`AgentCommands`): a handler whose import can decline what the command asks (a cancel that comes too
+    /// late) reports it here, so the command's status reads `failed` with its kind's meaning instead of `succeeded`.
+    func handleReporting(_ command: ImportedCommand<Payload>, in txn: inout WriteTransaction) throws(StoreFailure) -> ImportEnd
 }
 
 extension CommandHandler {
@@ -31,6 +35,21 @@ extension CommandHandler {
     package static func decodePayload(_ json: JSONView, version: PayloadVersion) throws(JSONDecodingError) -> Payload {
         try Payload(json: json)
     }
+
+    /// `handle`, and the import did what the command asked.
+    package func handleReporting(_ command: ImportedCommand<Payload>, in txn: inout WriteTransaction) throws(StoreFailure) -> ImportEnd {
+        try handle(command, in: &txn)
+        return .done
+    }
+}
+
+/// How an imported command's import ended (`CommandHandler.handleReporting`).
+package enum ImportEnd: Sendable, Equatable {
+    /// The import did what the command asked, or made the intents that will.
+    case done
+    /// The import declined what the command asked; an agent-access command's status then reads `failed` with
+    /// `reason`, whose meaning its kind's registration gives (`RegisteredCommandPayload.failure(of:)`).
+    case declined(TerminalReason)
 }
 
 /// A command read from the inbox and decoded for its handler.
@@ -111,10 +130,10 @@ struct RegisteredHandler: Sendable {
 
 /// A command handler with its payload type erased.
 protocol ErasedCommandHandler: Sendable {
-    /// Decodes the payload and runs the handler.
+    /// Decodes the payload and runs the handler; returns how the import ended.
     func handle(
         context: ImportedCommandContext, payload: JSONView, version: PayloadVersion, in txn: inout WriteTransaction
-    ) throws(CommandHandlingFailure)
+    ) throws(CommandHandlingFailure) -> ImportEnd
 }
 
 /// The erasing box of one handler.
@@ -125,7 +144,7 @@ struct HandlerBox<Handler: CommandHandler>: ErasedCommandHandler {
     /// Decodes the payload at its version and runs the handler.
     func handle(
         context: ImportedCommandContext, payload: JSONView, version: PayloadVersion, in txn: inout WriteTransaction
-    ) throws(CommandHandlingFailure) {
+    ) throws(CommandHandlingFailure) -> ImportEnd {
         let decoded: Handler.Payload
         do {
             decoded = try Handler.decodePayload(payload, version: version)
@@ -133,7 +152,7 @@ struct HandlerBox<Handler: CommandHandler>: ErasedCommandHandler {
             throw .undecodablePayload(error)
         }
         do {
-            try handler.handle(ImportedCommand(context: context, payload: decoded), in: &txn)
+            return try handler.handleReporting(ImportedCommand(context: context, payload: decoded), in: &txn)
         } catch {
             throw .store(error)
         }

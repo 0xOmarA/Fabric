@@ -82,19 +82,18 @@ extension MainWindowController {
         }
         let regions: [(FocusRegion, NSView)] = [
             (.rightCard, shell.rightCard.view), (.conversation, shell.conversationCard.view), (.list, shell.listPane.view), (.rail, shell.rail),
-            (.rail, shell.rail.spaceColumn),
         ]
         return regions.first { focused.isDescendant(of: $0.1) }?.0
     }
 
     /// The regions of the window's key-view loop after the toolbar, in DESIGN.md 3.32.5's order, each as the parts
-    /// `KeyViewLoop` reads in turn: the rail (the account tile, the tabs, the space column, then the + and the own
-    /// avatar), then the split's items as they sit, the list pane with its footer lines, the conversation card with
+    /// `KeyViewLoop` reads in turn: the rail (the account tile, the tabs, the spaces under them, then the + and the
+    /// own avatar), then the split's items as they sit, the list pane with its footer lines, the conversation card with
     /// its composer's text view before the composer's buttons, the right card with its thread composer's the same way,
     /// and any card the split holds between them (search's results).
     func keyViewRegions() -> [[NSView]] {
         let rail = shell.rail
-        var regions: [[NSView]] = [[rail.accountTile] + rail.tabTiles + [rail.spaceColumn, rail]]
+        var regions: [[NSView]] = [[rail.accountTile] + rail.tabTiles + [rail.spaceRegion, rail]]
         for item in split.splitViewItems {
             var parts: [NSView] = [item.viewController.view]
             if item === split.listItem {

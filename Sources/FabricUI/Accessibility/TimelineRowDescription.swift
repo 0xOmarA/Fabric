@@ -88,9 +88,11 @@ package struct TimelineRowDescription {
         case .edited, .editNotDecrypted: parts.append(L10n.a11yEdited())
         case .unedited: break
         }
-        if !header.reactions.isEmpty {
-            let reactions = header.reactions.map { L10n.a11yReaction(key: $0.key, count: Int(clamping: $0.count)) }
-            parts.append(L10n.a11yReactions(list: reactions.formatted(.list(type: .and).locale(context.locale))))
+        // Who reacted with each reaction, as the pills' tooltips say it (C49): "Alice reacted with Red Heart; 3 people
+        // reacted with Thumbs Up".
+        let reactions = header.reactions.map { ReactionWords.whoReacted($0, locale: context.locale) }
+        if let first = reactions.first {
+            parts.append(reactions.dropFirst().reduce(first) { L10n.a11yReactionsJoined(first: $0, rest: $1) })
         }
         if case .root(let replies, _) = header.thread {
             let count = Int(clamping: replies.shownCount)
@@ -196,6 +198,8 @@ nonisolated package struct TimelineRowContext: Equatable {
     /// The presence of a one-to-one conversation's person, which the intro marks after their name (C29); nil while
     /// they are offline, their presence is unknown or the conversation is not one-to-one.
     package let introPresence: PresenceMark?
+    /// What the account has that could bring an unreadable message's key, which its row names (`UndecryptableText`).
+    package let remedies: UndecryptableRemedies
 
     /// A context from its parts; a full account's unless `capabilities` says otherwise, with the room's power rules
     /// not read unless `room` gives them, Forward…'s destinations not read unless `forwarding` gives them, in the main timeline unless `thread` says otherwise, with the day not known
@@ -205,8 +209,9 @@ nonisolated package struct TimelineRowContext: Equatable {
         locale: Locale, capabilities: AccountCapabilities = .member, room: RowRoomCapabilities = .notRead, forwarding: ForwardReach = .unknown,
         thread: ThreadSelection = .main,
         today: TranscriptToday = .unknown, intro: TranscriptIntroState = .unknown, liveCall: TimelineRowID? = nil,
-        introPresence: PresenceMark? = nil
+        introPresence: PresenceMark? = nil, remedies: UndecryptableRemedies = .unknown
     ) {
+        self.remedies = remedies
         self.intro = intro
         self.liveCall = liveCall
         self.introPresence = introPresence
@@ -240,6 +245,7 @@ nonisolated package struct TimelineRowContext: Equatable {
             lhs.thread == rhs.thread, lhs.today == rhs.today, lhs.intro == rhs.intro,
             lhs.liveCall == rhs.liveCall,
             lhs.introPresence == rhs.introPresence,
+            lhs.remedies == rhs.remedies,
             same(lhs.backward, rhs.backward),
             lhs.gaps.count == rhs.gaps.count
         else {
@@ -354,7 +360,12 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
 
     /// `available(for:capabilities:room:forwarding:thread:)` with the parts of `context`.
     package static func available(for item: TimelineItem, in context: TimelineRowContext) -> [TimelineRowAction] {
-        available(for: item, capabilities: context.capabilities, room: context.room, forwarding: context.forwarding, thread: context.thread)
+        let actions = available(for: item, capabilities: context.capabilities, room: context.room, forwarding: context.forwarding, thread: context.thread)
+        guard case .undecryptable(_, let reason) = item.content, UndecryptableText.remedy(of: reason, remedies: context.remedies) == nil else {
+            return actions
+        }
+        // The remedy link only where the row names a remedy the account has.
+        return actions.filter { $0 != .openEncryptionSettings }
     }
 
     /// The actions a row offers to an account of `capabilities` in a room of `room`: those of `available(for:)` that the

@@ -98,6 +98,9 @@ struct SendRequests {
         guard case .files(let uploads) = payload.media, case .file(let thumbnail) = uploads.thumbnail else {
             throw .classified(.localFault)
         }
+        if uploads.mode == .plaintext, await ClearSendGuard(readers: context.readers).refuses(payload.room) {
+            return .clearRefused
+        }
         do {
             switch try await MediaTransfer(context: context).upload(thumbnail, mode: uploads.mode, progress: progress(payload, .thumbnail), trace: trace) {
             case .uploaded(let uri): return .uploaded(uri)
@@ -114,6 +117,9 @@ struct SendRequests {
     private func uploadFile(_ payload: SendRoomEventPayload, trace: TraceID) async throws(RemoteFailure) -> SendResponse {
         guard case .files(let uploads) = payload.media else {
             throw .classified(.localFault)
+        }
+        if uploads.mode == .plaintext, await ClearSendGuard(readers: context.readers).refuses(payload.room) {
+            return .clearRefused
         }
         switch try await MediaTransfer(context: context).upload(uploads.file, mode: uploads.mode, progress: progress(payload, .original), trace: trace) {
         case .uploaded(let uri): return .uploaded(uri)
@@ -143,6 +149,9 @@ struct SendRequests {
         }
         if case .fail = SendCrashPoints.afterFreezeBeforePut.reach() {
             throw .classified(.ownershipLost)
+        }
+        if ClearSendGuard.isClear(frozen.wireType), await ClearSendGuard(readers: context.readers).refuses(payload.room) {
+            return .clearRefused
         }
         let event: EventId
         do {

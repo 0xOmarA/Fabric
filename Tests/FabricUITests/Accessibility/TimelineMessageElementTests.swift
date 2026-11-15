@@ -83,7 +83,7 @@ struct TimelineMessageElementTests {
         let parts = (linkedElement.accessibilityChildren() ?? []).compactMap { $0 as? any NSAccessibilityProtocol }
         let link = parts.first { $0.accessibilityRole() == .link }
         let linkAskedAgain = (linkedElement.accessibilityChildren() ?? []).first { ($0 as? any NSAccessibilityProtocol)?.accessibilityRole() == .link }
-        let pill = parts.first { $0.accessibilityRole() == .button && $0.accessibilityLabel()?.contains("👍") == true }
+        let pill = parts.first { $0.accessibilityRole() == .button && $0.accessibilityLabel()?.contains("Thumbs Up") == true }
         let rootParts = (rootElement.accessibilityChildren() ?? []).compactMap { $0 as? any NSAccessibilityProtocol }
         let bar = rootParts.first { $0 is RepliesBarView }
         let linkPressed = link?.accessibilityPerformPress() ?? false

@@ -14,7 +14,9 @@ internal import os
 /// says who may do each action; Roles lists the people with a role; Addresses shows the published address and the
 /// alternatives. Every Edit, Change, Remove and Add is offered only where the room's rules let the account make that
 /// change (`RoomPermissions.setting(_:to:)`, the `m.room.canonical_alias` level), and the values stay readable to anyone.
-/// Each change is queued through `RoomSettingsAdmin`, and the cards are read again once the server took it.
+/// Each change is queued through `RoomSettingsAdmin`, and the cards are read again once the server took it. The tab keeps
+/// the cards' handlers (`RoomAdminActions`), so a handler holds the tab and the session weakly: a strong one would keep
+/// both, and the session's model tasks, alive after the window closed.
 extension MainWindowController {
     /// Reads the room's permissions and addresses and shows their cards under `tab`'s.
     func loadRoomAdmin(into tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
@@ -60,8 +62,11 @@ extension MainWindowController {
                     label: line.title, value: RoomAdminWords.permission(line.level, levels: levels), placeholder: false, line: nil, glyph: nil,
                     link: editable ? (FormsCopy.edit, #selector(RoomAdminActions.fire(_:))) : nil, monospaced: false))
             if editable {
-                handlers.append { [weak self] in
-                    self?.askLevel(
+                handlers.append { [weak self, weak tab, weak session] in
+                    guard let self, let tab, let session else {
+                        return
+                    }
+                    self.askLevel(
                         of: line.target, title: line.title, detail: L10n.roomAdminPermissionDetail(), choices: choices, current: line.level, tab: tab, room: room,
                         session: session)
                 }
@@ -89,8 +94,11 @@ extension MainWindowController {
                     label: name, value: RoomAdminWords.role(level, levels: levels), placeholder: false, line: name == user.rawValue ? nil : user.rawValue,
                     glyph: nil, link: editable ? (L10n.roomAdminChangeRole(), #selector(RoomAdminActions.fire(_:))) : nil, monospaced: false))
             if editable {
-                roleHandlers.append { [weak self] in
-                    self?.askLevel(
+                roleHandlers.append { [weak self, weak tab, weak session] in
+                    guard let self, let tab, let session else {
+                        return
+                    }
+                    self.askLevel(
                         of: .user(user), title: L10n.roomAdminChangeRoleQuestion(name: UserText(name)), detail: L10n.roomAdminRoleDetail(), choices: choices,
                         current: level, tab: tab, room: room, session: session)
                 }
@@ -103,8 +111,11 @@ extension MainWindowController {
         } ?? false
         if grantable {
             roleRows.append(.action(symbol: .personBadgePlus, title: L10n.roomAdminAddRole(), action: #selector(RoomAdminActions.fire(_:))))
-            roleHandlers.append { [weak self] in
-                self?.askNewRole(levels: levels, permissions: permissions, tab: tab, room: room, session: session)
+            roleHandlers.append { [weak self, weak tab, weak session] in
+                guard let self, let tab, let session else {
+                    return
+                }
+                self.askNewRole(levels: levels, permissions: permissions, tab: tab, room: room, session: session)
             }
         }
         guard !roleRows.isEmpty else {
@@ -180,8 +191,11 @@ extension MainWindowController {
         ]
         var handlers: [@MainActor () -> Void] = []
         if editable {
-            handlers.append { [weak self] in
-                self?.askAddress(main: true, current: addresses.main?.rawValue ?? "", addresses: addresses, tab: tab, room: room, session: session)
+            handlers.append { [weak self, weak tab, weak session] in
+                guard let self, let tab, let session else {
+                    return
+                }
+                self.askAddress(main: true, current: addresses.main?.rawValue ?? "", addresses: addresses, tab: tab, room: room, session: session)
             }
         }
         for alias in addresses.alternatives {
@@ -190,15 +204,21 @@ extension MainWindowController {
                     label: L10n.roomAdminAlternativeAddress(), value: alias.rawValue, placeholder: false, line: nil, glyph: nil,
                     link: editable ? (L10n.roomAdminRemove(), #selector(RoomAdminActions.fire(_:))) : nil, monospaced: false))
             if editable {
-                handlers.append { [weak self] in
-                    self?.confirmRemoval(of: alias, tab: tab, room: room, session: session)
+                handlers.append { [weak self, weak tab, weak session] in
+                    guard let self, let tab, let session else {
+                        return
+                    }
+                    self.confirmRemoval(of: alias, tab: tab, room: room, session: session)
                 }
             }
         }
         if editable {
             rows.append(.action(symbol: .plus, title: L10n.roomAdminAddAlternative(), action: #selector(RoomAdminActions.fire(_:))))
-            handlers.append { [weak self] in
-                self?.askAddress(main: false, current: "", addresses: addresses, tab: tab, room: room, session: session)
+            handlers.append { [weak self, weak tab, weak session] in
+                guard let self, let tab, let session else {
+                    return
+                }
+                self.askAddress(main: false, current: "", addresses: addresses, tab: tab, room: room, session: session)
             }
         }
         return adminCard(L10n.roomAdminAddressesTitle(), rows: rows, handlers: handlers, actions: actions)

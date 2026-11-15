@@ -28,8 +28,10 @@ package final class SearchResultsHeaderView: NSView {
     private var query = ""
     /// The scope control.
     package let scope = SearchScopeControl()
-    /// The tab buttons, in `SearchTab`'s order.
-    package let tabs: [NSButton] = SearchTab.allCases.map { _ in NSButton() }
+    /// The tab buttons, in `SearchTab`'s order: window buttons (`KeyStopButton`), so they show the pointing hand, and,
+    /// as AppKit's buttons do, they act on the first click into a window that is not the active one (the lead's list of
+    /// 2026-11-13: the header's tabs).
+    package let tabs: [NSButton] = SearchTab.allCases.map { _ in KeyStopButton() }
     /// The tab group VoiceOver reads the tabs in, named "Result Types".
     private lazy var tabGroup = VoiceOverGroup(role: .tabGroup, label: L10n.a11ySearchTabs(), host: self, members: tabs)
     /// The selected tab.

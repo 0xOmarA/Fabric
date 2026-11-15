@@ -4,6 +4,7 @@ internal import FabricJSON
 internal import FabricStore
 internal import FabricWork
 internal import Foundation
+internal import os
 
 /// The local steps of `sync.sendRoomEvent` (DC 12.4, 12.5), each one fenced transaction that reads the item's
 /// `outgoing` row and writes its phase with the step's result.
@@ -40,7 +41,10 @@ struct SendSteps {
     }
 
     /// `awaitPrerequisites`: the gate's verdict decides the next step; an unmet prerequisite that resolves
-    /// without a request writes the waiting phase once and waits for a later commit (`SendReadiness`). A send confined to
+    /// without a request writes the waiting phase once and waits for a later commit (`SendReadiness`). A room expected
+    /// encrypted whose creation sync has not shown in full waits the same way, as long as an encrypted send waits for the
+    /// server (`EncryptionService.serverWaitBound`, time online), then fails as not sent because the server did not
+    /// answer; it is never sent in clear instead. A send confined to
     /// unencrypted rooms (`SendConfinement`) whose room is known encrypted ends here, before any request, its outgoing
     /// row deleted, as `preconditionFailed`; `freeze` sends a room that turned encrypted after this step back here.
     func prerequisites(_ payload: SendRoomEventPayload, in txn: inout WriteTransaction) throws(StoreFailure) -> Result {
@@ -56,6 +60,14 @@ struct SendSteps {
             return .next(form.freezingStep, payload.at(.fresh))
         case .wait(let prerequisite):
             try showPhase(.waiting(prerequisite), of: record, in: &txn)
+            return .next(.awaitPrerequisites, payload.at(.waiting(since: try PendingCommit.read(in: txn))))
+        case .awaitCreation(let pending):
+            guard context.encryption.serverWait(of: record.intent) < context.encryption.serverWaitBound else {
+                Log.sync.notice("a send into a room expected encrypted gave up: the room's encryption or invitations never arrived")
+                try OutgoingRows.setPhase(.failed(.serverNotAnswering), of: record, in: &txn)
+                return .failed(.gaveUp)
+            }
+            try showPhase(.waiting(pending == .encryption ? .encryptionKnown : .completeMembership), of: record, in: &txn)
             return .next(.awaitPrerequisites, payload.at(.waiting(since: try PendingCommit.read(in: txn))))
         case .fetchEncryption:
             try showPhase(.waiting(.encryptionKnown), of: record, in: &txn)

@@ -31,10 +31,19 @@ enum SidebarLook {
         }
     }
 
-    /// The shown section headers of the list pane, top to bottom.
+    /// The section headers the list pane draws, top to bottom: those shown inside the scrolling list's visible area.
+    ///
+    /// The table keeps row views for rows outside its visible rows, not hidden and never drawn: the rows AppKit
+    /// prepared around them and, after the window shrinks, those of the taller list until AppKit next prepares its
+    /// content, at a moment of its own that the scene's rest does not see. A render at 760 x 480 straight after one at
+    /// 1440 x 900 held a "Low priority" header 446 pt below the list's foot in 12 of 20 runs and none in the others;
+    /// counting it compared AppKit's cache, not what either render draws.
     static func headers(in sidecar: RenderSidecar) -> [Header] {
         let views = sidecar.views
-        return views.filter { $0.className == headerClass && $0.visibility == .shown }.sorted { $0.frame.y < $1.frame.y }.map { header in
+        guard let scroll = listScroll(in: sidecar) else {
+            return []
+        }
+        return views.filter { $0.className == headerClass && $0.visibility == .shown && !$0.frame.intersection(scroll.frame).isEmpty }.sorted { $0.frame.y < $1.frame.y }.map { header in
             let children = views.filter { $0.parent == header.id }
             let caret = children.first { $0.className == caretClass }
             let run = children.lazy.flatMap(\.textRuns).first

@@ -96,12 +96,13 @@ nonisolated package struct RoomActions: Sendable {
     /// Receipts is off, public where it is on, and of the account's choice where it was never turned (as reading does,
     /// `InboxReceipts.receiptKind`).
     package func markRead(_ room: RoomId) async throws(CommandSubmitFailure) {
-        let receipt: OwnReceiptKind =
+        let conversation: ConversationReceiptSwitch =
             switch conversationReceipts(room) {
-            case false?: .readPrivate
-            case true?: .read
-            case nil: await receiptKind()
+            case false?: .off
+            case true?: .on
+            case nil: .untouched
             }
+        let receipt = ReceiptKindRule.kind(conversation: conversation, account: await receiptKind())
         let mark = MarkRoomReadCommand(room: room, receipt: receipt, evidence: ReadEvidence(userAction: .markRoomRead))
         _ = try await commands.submit(try RoomCommands.command(mark, lane: .independent))
     }
@@ -145,9 +146,11 @@ nonisolated package struct RoomActions: Sendable {
     }
 
     /// The standing bar's Accept: joins the room the account is invited to, by room ID (a guest's join can carry no
-    /// `via` servers, DC 9.10), on the room's lane so it works offline.
-    package func accept(_ room: RoomId) async throws(CommandSubmitFailure) {
-        _ = try await commands.submit(try RoomCommands.command(MembershipCommand(room: room, action: .join(via: [])), lane: .serial(.room(room))))
+    /// `via` servers, DC 9.10), on the room's lane so it works offline; returns the join's intent, which the bar follows
+    /// to its end.
+    @discardableResult
+    package func accept(_ room: RoomId) async throws(CommandSubmitFailure) -> IntentID {
+        IntentID(try await commands.submit(try RoomCommands.command(MembershipCommand(room: room, action: .join(via: [])), lane: .serial(.room(room)))).id)
     }
 
     /// The standing bar's Ask Again: asks to join the room again after a refused request (`POST /knock/{roomIdOrAlias}`
@@ -379,8 +382,8 @@ nonisolated package struct RoomActions: Sendable {
         }
     }
 
-    /// The receipt type the account sends: public unless the user chose private.
-    private func receiptKind() async -> OwnReceiptKind {
+    /// The receipt type the account chose; nil when it could not be read (`ReceiptKindRule` makes that private).
+    private func receiptKind() async -> OwnReceiptKind? {
         do {
             let visibility = try await readers.read { snapshot throws(StoreFailure) in try LedgerPreferences.read(in: snapshot).receipts }.value
             switch visibility {
@@ -389,7 +392,7 @@ nonisolated package struct RoomActions: Sendable {
             }
         } catch {
             Log.ui.error("the receipt preference could not be read: \(cases: error)")
-            return .read
+            return nil
         }
     }
 }

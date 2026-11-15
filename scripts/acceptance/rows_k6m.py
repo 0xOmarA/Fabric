@@ -112,7 +112,8 @@ def k6m(t: Row) -> None:
     bob.send_text(room, last)
     steps.wait_shows(t, app, last)
     t.wait("the reaction on the linked message",
-           lambda: (m := message(app.tree(), link_text)) and "🎉" in m.get("description", ""), 15)
+           lambda: (m := message(app.tree(), link_text)) and ("Party Popper" in m.get("description", "")
+                                                             or "🎉" in m.get("description", "")), 15)
     nodes = dump(t, app, "parts")
 
     # Reading: one element per message, its actions once, its parts as children.
@@ -126,7 +127,7 @@ def k6m(t: Row) -> None:
     t.check(bool(web), f"the link “{link_text}” is an AXLink inside its message (parts: {shown(parts)})")
     pill_links = [n for n in parts if n["role"] == "AXLink" and n not in web]
     t.check(bool(pill_links), f"the room permalink's pill is an AXLink inside its message (parts: {shown(parts)})")
-    reactions = [n for n in parts if n["role"] == "AXButton" and "🎉" in words(n)]
+    reactions = [n for n in parts if n["role"] == "AXButton" and ("Party Popper" in words(n) or "🎉" in words(n))]
     t.check(bool(reactions) and "AXPress" in reactions[0]["actions"],
             f"the 🎉 reaction is a pressable AXButton inside its message (parts: {shown(parts)})")
     root_node = message(nodes, root_text)

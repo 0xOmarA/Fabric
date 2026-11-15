@@ -130,6 +130,9 @@ nonisolated package struct SourceEvent: Sendable {
     package var keywords: KeywordHighlights = .none
     /// The sender's picture in the room, which the row's avatar shows (C28): their member event's `avatar_url`.
     package var senderAvatar: MxcUri? = nil
+    /// The first reactors other than the account of each reaction group, by its grouping key, named as the row's sender
+    /// is (DESIGN.md C49); a group of a row read without them has no entry.
+    package var reactors: [String: [SenderLabel]] = [:]
     /// Whether the room's pinned list names it: a timeline page sets it from the room's `m.room.pinned_events` in the
     /// page's snapshot; a quoted event has none.
     package var pinned: PinnedMark = .notPinned
@@ -594,6 +597,9 @@ nonisolated struct SourceEventReader {
             rooting: Self.rooting(of: columns), repliers: repliers,
             keywords: highlight == .highlighted ? depth.keywords : .none,
             senderAvatar: try names.avatar(of: columns.sender, in: room, snapshot: snapshot))
+        if rowRelations, !event.reactions.isEmpty {
+            event.reactors = try ReactorsRead.reactors(of: nid.value, except: own.user, in: room, names: &names, snapshot: snapshot)
+        }
         if depth.isRow, columns.redaction == .none, case .request(let to) = Self.verificationRequest(of: columns, decryption: decryption.source) {
             let read = try VerificationRequestLines.read(of: columns.id, sender: columns.sender, to: to, own: own, in: snapshot)
             let peer: UserText =

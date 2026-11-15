@@ -65,8 +65,8 @@ package final class ShellWindow: NSWindow {
 
     /// The style mask of the main window.
     package static let style: NSWindow.StyleMask = [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView]
-    /// The smallest content size: the space column, the rail and the conversation card at its minimum; a narrower window
-    /// first closes the right card, then collapses the list pane (3.3.3).
+    /// The smallest content size: the rail, which holds the spaces, and the conversation card at its minimum; a narrower window
+    /// first shows an open right card in the conversation card's place, then collapses the list pane (3.3.3).
     package static let minimumSize = NSSize(width: MetricToken.windowMinimum.numbers[0], height: MetricToken.windowMinimum.numbers[1])
 
     /// A window of content size `size`, with 3.3.1's chrome.
@@ -263,6 +263,6 @@ nonisolated package enum ShellIdentifier {
     package static let railTile = NSUserInterfaceItemIdentifier("fabric.design.rail fabric.part.rail-tile")
     /// The + circle: in the rail, but a circle, not one of the 10 pt tiles.
     package static let railCreate = NSUserInterfaceItemIdentifier("fabric.design.rail")
-    /// The space column left of the rail, Slack's workspace switcher: no region of its own (its tiles name the rail's).
-    package static let spaceColumn = NSUserInterfaceItemIdentifier("fabric.shell.space-column")
+    /// The rail's space region under its tabs: no region of its own (its tiles name the rail's).
+    package static let spaceRegion = NSUserInterfaceItemIdentifier("fabric.shell.space-region")
 }

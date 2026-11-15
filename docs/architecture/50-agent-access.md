@@ -3269,9 +3269,15 @@ status.
   runs no class check and needs no step whatever the operation's class: while the operation still waits for a
   Fabric-side step (nothing submitted yet) it sets the `access_step` row to `withdrawn`, so the step sheet and notice
   show the withdrawn text and a later Allow submits nothing, and the report is `cancelled`; while the command is only
-  in the inbox it submits `work.withdrawCommand`; once imported it submits the kind's `CancelRule` value (sends:
-  `sync.cancelOutgoing` while queued or waiting), or answers `not_cancellable`. A finished operation returns its final
-  report unchanged. `fixture_step` and `fixture_command {hold_steps}` cover the first two, and the fixture kinds'
+  in the inbox it submits `work.withdrawCommand` and follows the command until the owner imported one of the two (an
+  owner that imported the command first leaves the withdrawal nothing to remove, and the command is then cancelled as
+  an imported one); once imported it submits the kind's `CancelRule` value (sends:
+  `sync.cancelOutgoing` while queued, waiting, or frozen with no byte of it written, as the transmission marker proves,
+  backbone 4.4), or answers `not_cancellable`. A send that may already have been delivered answers
+  `too_late_to_cancel` ("This message may already have been delivered, so it can no longer be cancelled. If it was
+  not delivered, Fabric will still send it. Call get_operation for its state."), and `get_operation` keeps reporting
+  it as it goes; a cancel that meets a request on the wire is submitted again once it ended, up to three times. A
+  finished operation returns its final report unchanged. `fixture_step` and `fixture_command {hold_steps}` cover the first two, and the fixture kinds'
   cancel rules the third.
 - `cancel_operation` is listed only while some registered kind has a `CancelRule`, so it appeared with the first
   cancellable kind and needs no catalog edit later.
@@ -4820,8 +4826,12 @@ The whole definition is in 5.11.
   step, whatever the operation's class.
 - Edges: a finished operation returns its final report unchanged; an operation waiting for a Fabric-side step is
   `cancelled` and its step `withdrawn`, so a later Allow submits nothing; a kind without a cancel rule is
-  `not_cancellable`; another client's handle is `operation_not_found`.
+  `not_cancellable`; another client's handle is `operation_not_found`; a send that may already have been delivered is
+  the tool's domain failure `too_late_to_cancel` (`CancelOperationFailure`, final), while one whose only attempts
+  ended before a byte was written is `cancelled` (backbone 4.4).
 - Tests: `cancelWithdrawsAQueuedSendBeforeItLeaves` (nio never sees it), `cancelOfASentMessageReturnsItsFinalReport`,
+  `cancelOfASendStillQueuedCancelsItAndItNeverArrives`, `cancelOfASendWhoseOnlyAttemptWasRefusedCancelsItAndItNeverArrives`
+  and `cancelOfASendWrittenThenCutIsTooLateAndItArrivesOnce` (the fault proxy refuses or cuts the send),
   `cancelWithdrawsAPendingStep` (a `message_person` waiting for its first-contact step: cancelled, the step withdrawn,
   an Allow afterwards submits nothing). As built (CR-W12-110 (9)) they run over `fixture_step` until W12.8's tools; a
   send still in the inbox answers its report as committed data shows it (`queued`) and reads `cancelled` once the owner

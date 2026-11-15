@@ -58,6 +58,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
     /// Whether the rows shown reach the live end, so rows appended after them are messages that arrived, not a page of
     /// history loaded forward.
     var shownReachLiveEnd = false
+    /// Whether the rows shown hold the timeline's newest rows (the live end, or a thread's newest reply), which a viewport
+    /// at the last row follows.
+    var shownHoldsNewest = false
     /// The space kept free under the newest row, for what floats over the bottom of the card: the call capsule's 36 pt
     /// and 8 pt (DESIGN.md 3.25.2). A view pinned to the newest row stays pinned when it changes.
     package var bottomInset: CGFloat = 0 {
@@ -81,6 +84,15 @@ package final class TimelineViewController: NSViewController, FrameClient {
         didSet {
             if openThreadRoot != oldValue, isViewLoaded {
                 retintThreadRoots(oldValue, openThreadRoot)
+            }
+        }
+    }
+    /// What the account has that could bring an unreadable message's key (this Mac verified or not, key storage or not),
+    /// which the window sets from the account's security overview: those rows name the remedy at once.
+    package var undecryptableRemedies = UndecryptableRemedies.unknown {
+        didSet {
+            if undecryptableRemedies != oldValue, isViewLoaded {
+                requestFrame()
             }
         }
     }
@@ -218,8 +230,15 @@ package final class TimelineViewController: NSViewController, FrameClient {
     package var onOriginalUnreachable: (EventId, OriginalUnreachable) -> Void = { _, _ in }
     /// Where gaps inside the window are filled from: the account's pagination controller.
     var history: (any PaginationRequesting)?
-    /// The timeline's own requests for gaps inside the window, by gap.
+    /// The timeline's own requests for the gaps of the window, by gap.
     var gapRequests: [HistoryGap: PaginationActivity] = [:]
+    /// The update at which each gap's last request began: a gap is asked for again only once the rows changed since.
+    var gapAsked: [HistoryGap: UInt64] = [:]
+    /// Whether an update is being applied: the table's scrolls meanwhile pass through positions the update then leaves, so
+    /// history is asked for only from the position it ends at.
+    var applyingUpdate = false
+    /// What the transcript says about the linked message it was opened at while that message is not on screen.
+    package let jumpStatus = TimelineJumpStatusView()
     /// The custom rotors, retained for the table.
     var rotorSet: TimelineRotors?
     /// Counts for tests and diagnostics.
@@ -290,6 +309,9 @@ package final class TimelineViewController: NSViewController, FrameClient {
         }
         container.addSubview(scrollView)
         container.addSubview(stickyDate)
+        jumpStatus.retry.target = self
+        jumpStatus.retry.action = #selector(retryJump(_:))
+        container.addSubview(jumpStatus)
         installHoverBar(in: container)
         view = container
         scrollObservation = NotificationObservation(
@@ -323,6 +345,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
         let resized = scrollView.frame.size != frame.size
         let pinned = resized && isPinnedToLiveEdge
         scrollView.frame = frame
+        jumpStatus.frame = frame
         if pinned {
             scrollView.tile()
             scrollToLiveEdge()
@@ -364,6 +387,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             environment.people?.releaseAll()
             environment.previews?.releaseAll()
             gapRequests = [:]
+            gapAsked = [:]
             displayed = []
             heights = [:]
             visibility.reset()
@@ -372,6 +396,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
             olderAsked = .never
             newerAsked = .never
             shownReachLiveEnd = false
+            shownHoldsNewest = false
             hideJumpPill()
             jumpTracker = JumpPillTracker()
             showAbovePills(.none)
@@ -411,6 +436,18 @@ package final class TimelineViewController: NSViewController, FrameClient {
         environment.publisher.timelineChanged(.none, in: environment.slot)
     }
 
+    /// The history request a gap row of the window shows: the timeline's own, else the model's (tests and diagnostics).
+    package func historyActivity(of gap: HistoryGap) -> PaginationActivity {
+        gapRequests[gap] ?? model?.backward ?? .idle
+    }
+
+    /// Whether the off-main measurement of rows the model holds is under way: the table shows them once it ends, at the
+    /// frame it asks for (tests and diagnostics). The typesetting of visible rows that follows a scroll is not counted:
+    /// it changes no row, and asks for no frame when it ends.
+    package var isPreparingRows: Bool {
+        if case .running = layoutJob { true } else { false }
+    }
+
     /// The number of the timeline's own gap requests in flight (tests and diagnostics).
     package var gapRequestsInFlight: Int {
         gapRequests.values.filter { if case .loading = $0 { true } else { false } }.count
@@ -438,12 +475,13 @@ package final class TimelineViewController: NSViewController, FrameClient {
             return
         }
         let (target, today) = observedRows(of: model)
+        defer { updateJumpStatus(of: model) }
         let context = TimelineRowContext(
             backward: model.backward, gaps: gapRequests, freshness: model.freshness, names: environment.textLayout.mentionNames,
             locale: environment.locale, capabilities: model.capabilities.current, room: .read(model.roomCapabilities.current),
             forwarding: model.forwardReach, thread: model.key.thread, today: today,
             intro: Self.intro(model.intro?.state ?? .unknown, among: target), liveCall: Self.liveCall(among: target, key: model.key, live: liveCalls),
-            introPresence: introPresence)
+            introPresence: introPresence, remedies: undecryptableRemedies)
         guard let width = layoutWidth else {
             return
         }
@@ -458,8 +496,10 @@ package final class TimelineViewController: NSViewController, FrameClient {
         if target.map(\.id) == displayed.map(\.id), target == displayed {
             // The intro's height follows what it shows (a direct conversation's View Profile button, its encryption line).
             let introChanged = context.intro != rowContext.intro
+            // An unreadable row's sentence follows the account's remedies, and its height with it.
+            let remediesChanged = context.remedies != rowContext.remedies
             refreshContext(context)
-            if heightsWidth != .width(width) || isRestyled || introChanged {
+            if heightsWidth != .width(width) || isRestyled || introChanged || remediesChanged {
                 refreshHeights(width: width, model: model)
             }
             /* A history request that ended without new rows (the thread's start reached) changes no row: Show Original
@@ -486,6 +526,7 @@ package final class TimelineViewController: NSViewController, FrameClient {
     private func observedRows(of model: TimelineModel) -> ([TimelineItem], TranscriptToday) {
         withObservationTracking {
             _ = model.backward
+            _ = model.focus
             _ = model.freshness
             _ = model.capabilities.current
             _ = model.roomCapabilities.current
@@ -1002,6 +1043,11 @@ extension TimelineViewController: NSTableViewDataSource, NSTableViewDelegate {
     /// and its parts (`TimelineRowCell`).
     package func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
         tableView.makeView(withIdentifier: TimelineRowCell.reuseIdentifier, owner: nil) as? TimelineRowCell ?? TimelineRowCell()
+    }
+
+    /// A pointer press selects no message (`TimelineSelection`); the arrow keys and assistive applications do.
+    package func tableView(_ tableView: NSTableView, selectionIndexesForProposedSelection proposedSelectionIndexes: IndexSet) -> IndexSet {
+        TimelineSelection.allowed(proposedSelectionIndexes, pointer: table.pointer)
     }
 
     /// Keyboard focus follows the selected row while the table is first responder.

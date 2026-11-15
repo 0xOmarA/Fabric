@@ -40,7 +40,8 @@ struct SideHeaderTests {
         let (lock, _) = try Self.thread(.privateRoom)
         var colour: UInt32?
         channel.effectiveAppearance.performAsCurrentDrawingAppearance {
-            colour = channel.room.textColor?.usingColorSpace(.sRGB).map { SRGBValue(red: $0.redComponent, green: $0.greenComponent, blue: $0.blueComponent).hex }
+            let ink = (try? AttributedString(channel.room.attributedTitle, including: \.appKit))?.runs.first?.appKit.foregroundColor
+            colour = ink?.usingColorSpace(.sRGB).map { SRGBValue(red: $0.redComponent, green: $0.greenComponent, blue: $0.blueComponent).hex }
         }
         let titleBaseline = channel.title.frame.minY + channel.title.firstBaselineOffsetFromTop
         let roomBaseline = channel.room.frame.minY + channel.room.firstBaselineOffsetFromTop
@@ -48,10 +49,10 @@ struct SideHeaderTests {
         // Assert
         try #require(runs.count >= 3, "\(runs)")
         #expect(abs((runs[1].lowerBound - runs[0].upperBound) - 11) <= 0.75, "\(runs)")
-        #expect(channel.room.stringValue == "# design-review" && channel.room.font?.pointSize == 13)
+        #expect(channel.room.title == "# design-review" && channel.room.titleFont.pointSize == 13)
         #expect(colour == 0x616061)
         #expect(abs(roomBaseline - titleBaseline) <= 0.5)
-        #expect(lock.room.stringValue == "design-review" && !lock.padlock.isHidden && channel.padlock.isHidden)
+        #expect(lock.room.title == "design-review" && !lock.padlock.isHidden && channel.padlock.isHidden)
         #expect(lock.padlock.frame.minX >= lock.title.frame.maxX && lock.room.frame.minX >= lock.padlock.frame.maxX)
         #expect(Self.markedRowsUnderTheTitle(grid).isEmpty, "a rule under the title row")
     }
@@ -77,12 +78,12 @@ struct SideHeaderTests {
             repliesWords: "4 replies")
 
         // Assert
-        #expect(direct.padlock.isHidden && direct.room.stringValue == "Ava Chen")
-        #expect(directRuns.count >= 2 && directRuns[1].lowerBound >= direct.room.frame.minX, "\(directRuns)")
-        #expect(unknown.padlock.isHidden && unknown.room.stringValue.isEmpty)
+        #expect(direct.padlock.isHidden && direct.room.title == "Ava Chen")
+        #expect(directRuns.count >= 2 && directRuns[1].lowerBound >= direct.room.frame.minX - 0.5, "\(directRuns) \(direct.room.frame)")
+        #expect(unknown.padlock.isHidden && unknown.room.title.isEmpty)
         #expect(unknownRuns.allSatisfy { $0.upperBound <= titleInkEnd + 0.5 }, "\(unknownRuns)")
         #expect(unnamed.padlock.isHidden)
-        #expect(unnamedChannel.room.stringValue.isEmpty)
+        #expect(unnamedChannel.room.title.isEmpty)
         #expect(subject.composerSubject.glyph == nil)
     }
 

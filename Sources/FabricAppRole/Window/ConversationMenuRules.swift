@@ -2,6 +2,7 @@ internal import FabricAPI
 internal import FabricCore
 internal import FabricProtocol
 package import FabricPresentation
+package import FabricNotify
 package import FabricSync
 internal import FabricStrings
 package import FabricUI
@@ -331,12 +332,16 @@ nonisolated package struct JoinedConversationFacts: Sendable, Equatable {
     package let placing: CallPlacing
     /// Its notification setting.
     package let alerts: AlertsReading
+    /// Its notification state as read (its own setting and its default level), which the header's bell opens the
+    /// notification level menu of (DESIGN.md 3.13.4); nil before the first read.
+    package let notifications: RoomNotificationState?
 
     /// The facts of a joined conversation.
-    package init(tags: StoredRoomTags, placing: CallPlacing, alerts: AlertsReading) {
+    package init(tags: StoredRoomTags, placing: CallPlacing, alerts: AlertsReading, notifications: RoomNotificationState? = nil) {
         self.tags = tags
         self.placing = placing
         self.alerts = alerts
+        self.notifications = notifications
     }
 }
 

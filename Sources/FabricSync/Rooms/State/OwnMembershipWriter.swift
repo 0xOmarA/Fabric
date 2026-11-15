@@ -56,6 +56,21 @@ enum OwnMembershipWriter {
         let effect = StatementEffect.changes([.membership: [.room(room)]])
         try txn.execute(InviteUpsert.upsert, Parameters(nid, kind, array, inviter, digest, commit), effect: effect)
         try txn.execute(StaleDismissalDelete.otherDigest, Parameters(nid, digest), effect: effect)
+        if Self.showsEncryption(stripped) {
+            try ExpectedEncryption.expect(room, nid: nid, source: .invitedEncrypted, invitees: [], in: &txn)
+        }
+    }
+
+    /// Whether the stripped state carries a valid `m.room.encryption` with state key `""`: the room was seen encrypted,
+    /// so no later source confirms it unencrypted (`ExpectedEncryption`). Stripped state is the inviting server's word,
+    /// and believing it can only make a send wait, never let one out in clear.
+    private static func showsEncryption(_ stripped: StrippedRoomState) -> Bool {
+        stripped.events.contains { decoded in
+            guard case .valid(let event, _) = decoded, event.type.rawValue == StateTypes.encryption, event.stateKey.rawValue.isEmpty else {
+                return false
+            }
+            return (try? RoomEncryptionContent(json: event.content.view)) != nil
+        }
     }
 
     /// The epochs after `transition`: both move on a transition into an active membership.

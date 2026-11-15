@@ -47,6 +47,9 @@ final class MemoryOperations: AccountOperations {
     private struct State {
         /// The records by command.
         var records: [CommandID: OperationRecord] = [:]
+        /// The statuses submitted commands of each kind take at once, as the account's owner importing them answers, in
+        /// order, the last one for every later command; a kind not named stays `queued`.
+        var imports: [CommandKindID: [KindStatus]] = [:]
         /// The commands submitted, in order.
         var submitted: [Command] = []
         /// The senders of events.
@@ -64,6 +67,9 @@ final class MemoryOperations: AccountOperations {
         var hiddenLookups = 0
         /// A failure every lookup answers, when set.
         var lookupFailure: StoreFailure?
+        /// The status a command takes once a withdrawal of it is submitted, as the owner's import leaves it: `cancelled`
+        /// when the withdrawal removed it, another status when the owner imported it just before the withdrawal.
+        var whenWithdrawn: (target: CommandID, status: KindStatus)?
     }
 
     /// One waiter for a count.
@@ -110,9 +116,16 @@ final class MemoryOperations: AccountOperations {
                 return .success(CommandReceipt(id: command.id, placement: .alreadyPresent))
             }
             state.submitted.append(command)
+            if command.kind == WithdrawCommand.kind, let imported = state.whenWithdrawn,
+                let target = state.records[imported.target]
+            {
+                state.records[imported.target] = OperationRecord(
+                    command: target.command, kind: target.kind, origin: target.origin, payload: target.payload, status: imported.status)
+            }
             Self.release(&state)
             state.records[command.id] = OperationRecord(
-                command: command.id, kind: command.kind, origin: command.origin, payload: command.payload, status: .queued)
+                command: command.id, kind: command.kind, origin: command.origin, payload: command.payload,
+                status: Self.imported(command.kind, in: &state) ?? .queued)
             return .success(CommandReceipt(id: command.id, placement: .appended(InboxSequence(value: Int64(state.submitted.count)))))
         }
         notify()
@@ -224,6 +237,36 @@ final class MemoryOperations: AccountOperations {
     /// Puts a record in place, as another client's command would be.
     func insert(_ record: OperationRecord) {
         state.withLock { $0.records[record.command] = record }
+    }
+
+    /// Makes every command of `kind` submitted from now on read `status` at once, as the owner's import of it would
+    /// answer (a cancel the owner imported, or one its import declined).
+    func importSubmissions(of kind: CommandKindID, as status: KindStatus) {
+        importSubmissions(of: kind, as: [status])
+    }
+
+    /// Makes `target` read `status` once a withdrawal is submitted, as the owner's import leaves it: `cancelled` when the
+    /// withdrawal removed it, another status when the owner imported it just before the withdrawal reached the inbox,
+    /// which then removes nothing.
+    func whenWithdrawn(_ target: CommandID, reads status: KindStatus) {
+        state.withLock { $0.whenWithdrawn = (target, status) }
+    }
+
+    /// Makes the commands of `kind` submitted from now on read `statuses` at once, in order, the last for every later one.
+    func importSubmissions(of kind: CommandKindID, as statuses: [KindStatus]) {
+        state.withLock { $0.imports[kind] = statuses }
+    }
+
+    /// The status the next submitted command of `kind` takes, consuming it unless it is the last.
+    private static func imported(_ kind: CommandKindID, in state: inout State) -> KindStatus? {
+        guard var statuses = state.imports[kind], let first = statuses.first else {
+            return nil
+        }
+        if statuses.count > 1 {
+            statuses.removeFirst()
+            state.imports[kind] = statuses
+        }
+        return first
     }
 
     /// Makes the store know `sender` sent `event`.

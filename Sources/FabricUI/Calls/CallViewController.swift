@@ -2,7 +2,7 @@ package import AppKit
 package import FabricCore
 internal import CoreImage
 internal import FabricPresentation
-internal import FabricVoIP
+package import FabricVoIP
 internal import QuartzCore
 
 /// The content of the call window (DESIGN.md 3.25.4): Slack's huddle window, large and small.
@@ -102,6 +102,8 @@ package final class CallViewController: NSViewController {
     private var attached: MediaSessionID?
     /// The keypad, while it is open, and the popover it shows in.
     package private(set) var keypad: CallKeypadController?
+    /// Whether the call's audio carries tones as the more menu last read them from its media, until a newer report.
+    private var checkedKeypad: KeypadAvailability?
     /// The popover of the open keypad.
     private var keypadPopover: NSPopover?
     /// Tones pressed and not yet handed to the call, in the order pressed; one task at a time sends them and ends when
@@ -292,8 +294,10 @@ package final class CallViewController: NSViewController {
     }
 
     /// The more menu as it opens now: Hold Call or Resume Call where the call can renegotiate, Show Keypad where the
-    /// call's audio carries telephone tones, a separator, then the device menu.
-    package func makeMoreMenu() -> NSMenu {
+    /// call's audio carries telephone tones (`keypad`, read from the call's media as the menu opens, else the last
+    /// report), a separator, then the device menu.
+    package func makeMoreMenu(keypad live: KeypadAvailability? = nil) -> NSMenu {
+        checkedKeypad = live
         let menu = deviceMenu.makeMenu()
         var items: [NSMenuItem] = []
         if let hold = content.holdItem {
@@ -302,7 +306,7 @@ package final class CallViewController: NSViewController {
             item.isEnabled = hold.enabled
             items.append(item)
         }
-        if content.offersKeypad {
+        if offersKeypad {
             let item = NSMenuItem(title: CallStrings.showKeypad, action: #selector(keypadChosen(_:)), keyEquivalent: "")
             item.target = self
             items.append(item)
@@ -318,10 +322,16 @@ package final class CallViewController: NSViewController {
         return menu
     }
 
+    /// Whether the keypad is offered now: the call allows it and its audio carries tones, as the more menu last read
+    /// them from the media, or else as the media last reported.
+    private var offersKeypad: Bool {
+        content.keypadAllowed && (checkedKeypad ?? content.keypadReported) == .available
+    }
+
     /// Opens the keypad below the more control while the call offers it; an open keypad stays as it is.
     package func showKeypad() {
         loadViewIfNeeded()
-        guard content.offersKeypad, keypad == nil else {
+        guard offersKeypad, keypad == nil else {
             return
         }
         let room = content.facts.room
@@ -468,6 +478,10 @@ package final class CallViewController: NSViewController {
 
     /// Applies new content.
     package func apply(_ content: CallWindowContent) {
+        if content.keypadReported != self.content.keypadReported {
+            // A newer report of the media than the more menu's own reading.
+            checkedKeypad = nil
+        }
         self.content = content
         if isViewLoaded {
             show(content)
@@ -526,8 +540,13 @@ package final class CallViewController: NSViewController {
         case .decline:
             tasks.spawn { await actions.decline(in: room) }
         case .more:
-            if let anchor = circles[.more]?.button {
-                menus.show(makeMoreMenu(), below: anchor)
+            // The media may carry tones by now without having said so: ask it, then open the menu with the answer.
+            tasks.spawn { [weak self] in
+                let keypad = await actions.recheckKeypad(in: room)
+                guard let self, let anchor = self.circles[.more]?.button else {
+                    return
+                }
+                self.menus.show(self.makeMoreMenu(keypad: keypad), below: anchor)
             }
         case .close:
             closeWindow()
@@ -646,7 +665,7 @@ package final class CallViewController: NSViewController {
 
     /// Shows the content: the bands, the words, the controls and the pictures.
     private func show(_ content: CallWindowContent) {
-        if !content.offersKeypad, keypad != nil {
+        if !offersKeypad, keypad != nil {
             closeKeypad()
         }
         let name = name

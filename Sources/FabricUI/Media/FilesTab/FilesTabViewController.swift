@@ -120,6 +120,8 @@ package final class FilesTabViewController: NSViewController, NSCollectionViewDe
         segments.selectedSegment = 0
         segments.target = self
         segments.action = #selector(segmentChanged)
+        // The choices read as radio buttons of the group VoiceOver names "File Types", each with its label and selection.
+        segments.setVoiceOverLabel(MediaStrings.fileKinds)
         filterButton.isBordered = false
         filterButton.bezelStyle = .regularSquare
         filterButton.imagePosition = .imageOnly

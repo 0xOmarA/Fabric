@@ -10,9 +10,8 @@ package import FabricUI
 /// videos and documents (3.13.8). Choosing another conversation, or opening one from a link, a search result or a
 /// notification, shows its Messages tab. View › Threads chooses the Threads tab as a click on it does.
 extension MainWindowController {
-    /// The tabs whose content the window shows: Messages, Threads and Files. Pins is left out until its list is
-    /// connected, so the header never shows a tab that only changes its highlight.
-    static let servedTabs: Set<HeaderTab> = [.messages, .threads, .files]
+    /// The tabs whose content the window shows: all four, Messages, Threads, Pins and Files.
+    static let servedTabs: Set<HeaderTab> = [.messages, .threads, .pins, .files]
 
     /// Gives the header's tabs their action and the tabs the window serves.
     func configureTabs() {
@@ -30,6 +29,11 @@ extension MainWindowController {
     /// The Files tab while it shows (tests and the acceptance checks read it).
     package var filesTab: FilesTabViewController? {
         pane.tabContent as? FilesTabViewController
+    }
+
+    /// The Pins tab while it shows (tests and the acceptance checks read it).
+    package var pinsTab: PinsTabViewController? {
+        pane.tabContent as? PinsTabViewController
     }
 
     /// The Threads tab's list while it shows (tests and the acceptance checks read it).
@@ -60,8 +64,7 @@ extension MainWindowController {
         case .threads:
             showThreadsTab()
         case .pins:
-            // Not served yet (`servedTabs`): the header never selects it.
-            pane.showTabContent(nil)
+            showPinsTab()
         case .files:
             showFilesTab()
         }
@@ -128,4 +131,89 @@ extension MainWindowController {
             formatter: formatter, clock: parts.clock, actions: actions)
         pane.showTabContent(files)
     }
+
+    /// Follows the pinned messages of `room` in `session`'s account (none without one), unless they are followed already:
+    /// the header's Pins tab shows their count from the first displayable pin on (3.7.3), and the tab lists them.
+    func followPins(of room: RoomId?, in session: AccountSession?) {
+        guard let room, let session else {
+            shownPins = nil
+            header.pinCount = nil
+            return
+        }
+        let surface = session.surface
+        if let shownPins, shownPins.account == surface.key, shownPins.model.room == room {
+            return
+        }
+        let model = PinnedListModel(
+            room: room, own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), reader: surface.readers,
+            feed: surface.feed, scheduler: scheduler, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale), events: surface.events,
+            clock: parts.time.continuous)
+        shownPins = ShownPins(account: surface.key, model: model)
+        header.pinCount = nil
+        followPinCount(of: model)
+    }
+
+    /// Gives the header the count of `model`'s displayable pins, and again at each change while it is the shown one.
+    private func followPinCount(of model: PinnedListModel) {
+        let count = withObservationTracking {
+            model.content.output?.count
+        } onChange: { [weak self, weak model] in
+            MainActor.assumeIsolated {
+                self?.tasks.onNextTurn { [weak self, weak model] in
+                    guard let self, let model, self.shownPins?.model === model else {
+                        return
+                    }
+                    self.followPinCount(of: model)
+                }
+            }
+        }
+        header.pinCount = count
+    }
+
+    /// The Pins tab (DESIGN.md 3.13.7): the shown room's pinned messages in the list's order, each drawn by the
+    /// transcript's row view over the window's text layout, media and people's pictures. A pin goes to its message as a
+    /// link to it does (`showStoredEvent`), which flashes as a search result does; Unpin edits the list through the
+    /// account's pins as the message menu's Unpin does; Copy Link copies the message's permalink as the message menu's
+    /// does. Showing it reads the store and fetches pins by ID; the timeline is set aside meanwhile, so no read receipt
+    /// goes out.
+    private func showPinsTab() {
+        guard let session, let room = session.shownRoom else {
+            return
+        }
+        followPins(of: room, in: session)
+        guard let pins = shownPins?.model else {
+            return
+        }
+        if let shown = pinsTab, shown.model === pins {
+            return
+        }
+        let account = session.surface.key
+        let conversation = TimelineKey(account: account, room: room, thread: .main)
+        let rows = PinsTabRows(
+            timeline: conversation, textLayout: textLayout, media: TimelineMediaInterest(source: mediaInterest),
+            people: TimelinePeoplePhotos(source: peoplePhotos), locale: parts.locale)
+        let tab = PinsTabViewController(
+            model: pins, rows: rows, scheduler: scheduler, clock: parts.time.continuous,
+            open: { [weak self] event in self?.showPinnedMessage(event, in: room, of: account) },
+            unpin: { [weak self] event in self?.editPins(event, .unpin, in: conversation) },
+            copyLink: { [weak self] event in self?.pane.copyLink(to: event, in: room) })
+        pane.showTabContent(tab)
+    }
+
+    /// Shows `event` of `room` as a link to it shows it: the Messages tab, the conversation around the event (or its
+    /// thread beside it), and the event's flash (3.13.7).
+    func showPinnedMessage(_ event: EventId, in room: RoomId, of account: AccountKey) {
+        tasks.spawn { [weak self] in
+            await self?.showStoredEvent(event, in: room, of: account)
+            self?.timeline.flashSearchResult(event, marks: [])
+        }
+    }
+}
+
+/// The pinned messages the window follows: the shown conversation's, in its account.
+struct ShownPins {
+    /// The account.
+    let account: AccountKey
+    /// The pins.
+    let model: PinnedListModel
 }

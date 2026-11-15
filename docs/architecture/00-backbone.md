@@ -497,8 +497,8 @@ cost run; a slow test is never flaky and never deleted for time. No test has a t
 runs under a no-progress watchdog that fires when no test ends for 5 minutes, ends the call and writes a hang report
 naming every unfinished test with the waits the harness journals for it (`PendingWaits`); a hang is a work item,
 never an outcome (CR-W13-62). A call stopped while its test process starved (the stall watch's verdict: threads could
-run and the machine's load reached its processors) is no hang: its unfinished tests run once more when the load
-allows, and that one rerun judges them. Tests take their folders from `FabricTestScratch` (lint L16); without
+run and the machine's load reached its processors) is no hang: its unfinished tests run once more when processors
+are free (a tenth of the processor time idle, or after 180 s), and that one rerun judges them. Tests take their folders from `FabricTestScratch` (lint L16); without
 `FABRIC_RUN_DIR` the harness's run folder lies in the test process's scratch folder. No automated test registers an `SMAppService`
 item or touches the login keychain except the opt-in `scripts/test.sh
 keychain` suite, which deletes what it creates.
@@ -521,7 +521,7 @@ says the same).
 | `Sources/FabricCrypto/Primitives/SharedSecretBytes.swift` | CryptoKit `SharedSecret` exposes bytes only through `withUnsafeBytes` (Olm's triple Diffie-Hellman). | The bytes are copied out inside the closure, so the buffer CryptoKit lends never outlives it. |
 | `Sources/FabricAccount/Keychain/KeychainCalls.swift` | `SecItemCopyMatching`/`SecItemAdd` result out-pointers. | `SecItemCopyMatching` writes into a local `CFTypeRef?` that outlives the call, and Swift owns the object it returns; the item's bytes go straight into `SecretBytes`. |
 | `Sources/FabricAccount/Platform/HostIdentity.swift` | `gethostuuid()` and `sysctlbyname("kern.bootsessionuuid")` take raw buffers (EI H1, F20). | `gethostuuid` writes the 16 bytes of a local `uuid_t`, and `sysctlbyname` is told the size of its local buffer and writes no more than that. |
-| `Sources/FabricTextLayout/CoreTextBridge.swift` | Core Text out-pointer and buffer APIs; and the fonts every thread shares (`FontTable`): Apple documents Core Text's font objects (`CTFont`, `CTFontDescriptor`) as safe to use from several threads at once and its layout objects (typesetter, framesetter, line, run, frame) as not, but Swift marks none `Sendable`, so a lock cannot hand a font to another thread without its retained pointer (`KeptFont`). | Every buffer Core Text fills is a local array sized from the run's glyph count or a local value, read only inside its call; the colour is narrowed to `CGColor` only after its type identifier says it is one; a run delegate's reference is retained once and released once, by the delegate's own deallocation callback or at once when Core Text refuses the delegate; and a kept font is retained once and never released, so its pointer names a live font for the life of the process, and only `CoreTextBridge.keep(_:)` makes one, from a `CTFont`: only fonts go through `KeptFont`, never a layout object (`FontTableTests` shows eight threads sharing one font made once). |
+| `Sources/FabricTextLayout/CoreTextBridge.swift` | Core Text out-pointer and buffer APIs; and the fonts every thread shares (`FontTable`): Apple documents Core Text's font objects (`CTFont`, `CTFontDescriptor`) as safe to use from several threads at once and its layout objects (typesetter, framesetter, line, run, frame) as not, but Swift marks none `Sendable`, so a lock cannot hand a font to another thread without its retained pointer (`KeptFont`). | Every buffer Core Text fills is a local array sized from the run's glyph count or a local value, read only inside its call; the colour is narrowed to `CGColor` and a run's font to `CTFont` only after the type identifier says so; a run delegate's reference is retained once and released once, by the delegate's own deallocation callback or at once when Core Text refuses the delegate; and a kept font is retained once and never released, so its pointer names a live font for the life of the process, and only `CoreTextBridge.keep(_:)` makes one, from a `CTFont`: only fonts go through `KeptFont`, never a layout object (`FontTableTests` shows eight threads sharing one font made once). |
 | `Sources/FabricCallMedia/Capture/SyntheticFrameSource.swift` | `CVPixelBufferCreate` out-pointer and pixel writes for test frames (ES E4), and the unsafe read of `dataY` that reads the frame-counter picture back from received I420 frames (CR-W8-1). | Writes stay inside the locked buffer this file created: rows are `bytesPerRow` apart and each fill ends within the row's `width` × 4 bytes; reads touch only the 3 × 3 patches around the centres of the four coded bands' cells, which the size guard (at least two pixels per cell, `strideY` at least the width) keeps inside the `strideY` × `height` luma plane. |
 | `Sources/FabricCore/Process/ProcessKernelCalls.swift` | `proc_pid_rusage(getpid(), RUSAGE_INFO_V4)` fills a `rusage_info_v4` through a pointer rebound to `rusage_info_t`, and `proc_pidinfo(PROC_PIDTBSDINFO)` fills a `proc_bsdinfo` through a pointer; no other interface answers a process's physical footprint, parent or start time. One copy of each call for the whole package (`ProcessKernel`): the app's own footprint for `app.memory` and `app.mediaScroll` (`AppFootprint`, ES 1.10, CR-W12-10), the test host's for its `footprint` control line (`OwnFootprint`, CR-W11-13), a test process's for the report suites (`ProcessFootprint`, CR-W13-94), the agent-access client measurement's parent pid and start time (`SystemProcessTable`, AA 3.5) and the harness's process status (`ProcessStatus`, CR-W13-22). `proc_pidpath` and `sysctl(KERN_PROCARGS2)` write a process's executable path and arguments into a local buffer through a pointer; no other interface answers them for a process LaunchServices does not know, as the headless role is: `RunningProcessProbe` confirms a holder with them before anything signals it (PN 1.2.3, 1.3.3; `ProcessKernel.executablePath(of:)`, `ProcessKernel.arguments(of:)`). The figures leave as plain values; each reader folds its own high-water mark. The host's live heap (`OwnHeap`) is read with `mstats()`, which returns its figures by value and needs no island. | Each call fills a local structure of exactly the type its flavor writes, `proc_pidinfo` is told that structure's size, and an answer shorter than the structure counts as none. `proc_pidpath` and `sysctl` are told the size of the local buffer they write, and only the bytes they report written are read; `ProcessArguments` parses the arguments as plain bytes. |
 | `Sources/FabricSync/Send/Media/Prepare/CipherDataIsland.swift` | Core Graphics offers the decrypting `CGDataProvider` and the encrypting `CGDataConsumer` that keep a picture's rewrite without its location from ciphertext to ciphertext only as C callbacks over raw buffers (AA 7.7, CR-W12-101; ES 1.5.7). The location checks that read the staged result back (`LocationGate`, FabricAPI) and the hand rewrite of a container (`ContainerStrip`) need no unsafe code. | The info pointer is a box retained once when the provider or consumer is made and released once by its release callback, and each callback reads or writes at most the `count` bytes Core Graphics hands it. |
@@ -2701,6 +2701,15 @@ command submitted (any process, inbox commit, echo visible)
   as possibly delivered: whether an earlier attempt reached the server is never
   known after a crash, restart or handover (nothing records it in memory that
   survives), so no later change rewrites bytes bound to that transaction ID.
+  The one exception is a cancel, which reads committed data, never memory:
+  the transmission marker (`intent_transmission`, DC 5.1) is written `clear`
+  by the freeze, `armed` by the step's `RequestStartGate` right before
+  FabricNet starts a request of the frozen bytes (after admission and the
+  slot, EI 1.3.1), back to `clear` when that request ends with
+  `RemoteFailure.notSent` (the transport's own metrics prove no byte was
+  written: no path, DNS, a refused connection, TLS, a connect timeout), and
+  deleted by any other end of a started request and by a gate that finds it
+  still `armed` (a crash or handover mid-request). Edits never read it.
 - Readiness waits are not parks (attack R3-INTEGRITY-11). A remote step may
   first await a condition that resolves without the user (a satisfied path,
   a credential generation change, `CustodyMirror.ensure(atLeast:)` for an
@@ -2714,7 +2723,11 @@ command submitted (any process, inbox commit, echo visible)
   kind decides the compensating action after the step records (for a room
   message: an edit becomes an `m.replace`, a cancel becomes "send, then redact
   with the user's consent", DC 12.7). The in-memory knowledge "a request has
-  not started" is never used, because it does not survive a handover.
+  not started" is never used, because it does not survive a handover. A
+  cancel of a frozen intent removes it while its transmission marker is
+  `clear` (nothing of it can have left this Mac), answers `attemptInFlight`
+  while it is `armed` (a request is starting or on the wire; the caller may
+  ask again once it ended) and `bytesFrozen` once the marker is gone.
   A cancel that removes an intent's row while a step of it runs stops that
   step: the engine's next reconcile finds the running intent's row gone and
   cancels the step's task, which closes a request it has on the wire (an
@@ -2747,7 +2760,7 @@ CR-W9-17, CR-W13-163). No other code chooses a delay or decides to give up.
 
 | `FailureClass` | Decision |
 |----------------|----------|
-| `connectivity` | `waitForConnectivity`: wait until `NWPathMonitor` reports a satisfied path, then retry at once. Attempts are not counted while the path is unsatisfied. |
+| `connectivity` | `waitForConnectivity`: on an unsatisfied path, wait until `NWPathMonitor` reports a satisfied one, then retry at once; on a satisfied path (the server refuses or does not answer connections), retry after the backoff of the profile, growing with each such failure in a row (the coordinator's own attempt for its reads, the engine's in-memory local attempt for steps), so a server that refuses connections is never retried in a hot loop. Not counted toward give-up, so a message waiting for a reachable server never gives up. |
 | `outcomeUnknown` | `idempotent`: retry with backoff. `requiresVerification`: `verifyThenRetry`. |
 | `rateLimited(retryAfter)` | Retry after `Retry-After` (header), else `retry_after_ms`, else 5 s, capped at 1 h. The coordinator pauses the request's operation (keyed by `RequestScope` and `OperationID`, ES 1.3.5) for every caller for that time; other operations, including those of the same rate class, continue. Not counted toward give-up. |
 | `serverTransient`, `protocolViolation` (on side-effecting steps treated as `outcomeUnknown`), `storageTransient`, `storageFull` | Retry with backoff. |

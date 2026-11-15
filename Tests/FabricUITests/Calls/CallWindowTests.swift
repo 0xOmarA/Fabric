@@ -42,6 +42,7 @@ struct CallWindowTests {
         let pressed = [CallControl.microphone, .camera, .screenShare, .hangUp].compactMap { window.controller.button(for: $0) }.filter(\.isEnabled)
         pressed.forEach { $0.performClick(nil) }
         window.controller.button(for: .more)?.performClick(nil)
+        _ = await window.menus.next()
         let requests = await window.actions.next(pressed.count)
 
         // Assert
@@ -166,10 +167,12 @@ struct CallWindowTests {
 
         // Act
         window.controller.button(for: .more)?.performClick(nil)
+        _ = await window.menus.next()
         let chose = window.menus.choose("Hold Call")
         let holding = chose ? await window.actions.next(1) : []
         window.controller.apply(held)
         window.controller.button(for: .more)?.performClick(nil)
+        _ = await window.menus.next()
         let choseResume = window.menus.choose("Resume Call")
         let resuming = choseResume ? await window.actions.next(1) : []
 
@@ -188,6 +191,7 @@ struct CallWindowTests {
 
         // Act
         window.controller.button(for: .more)?.performClick(nil)
+        _ = await window.menus.next()
         let offered = window.menus.shown.last?.map(\.title).prefix(2)
         let chose = window.menus.choose("Show Keypad")
         let keypad = try #require(window.controller.keypad)
@@ -198,6 +202,7 @@ struct CallWindowTests {
         window.controller.apply(
             CallWindowContent(.test(.connected(.good), streams: CallMediaFacts(hold: .remote, negotiated: Self.offered, keypad: .available))))
         window.controller.button(for: .more)?.performClick(nil)
+        _ = await window.menus.next()
         let heldTitles = window.menus.shown.last?.map(\.title) ?? []
 
         // Assert
@@ -230,13 +235,50 @@ struct CallWindowTests {
         window.close()
     }
 
+    /// The media can start carrying tones a moment after the description that negotiated them was applied, with nothing
+    /// reporting it (G5 on Synapse): the more menu asks the media as it opens, offers Show Keypad after Hold Call, and the
+    /// keypad opens, although the last report said the audio carried no tones.
+    @Test func moreOffersTheKeypadWhenTheMediaCarriesTonesSinceItsLastReport() async throws {
+        // Arrange
+        let window = makeWindow(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, keypad: .unavailable)))
+        window.actions.keypadNow = .available
+
+        // Act
+        window.controller.button(for: .more)?.performClick(nil)
+        let offered = await window.menus.next().map(\.title)
+        let chose = window.menus.choose("Show Keypad")
+
+        // Assert
+        #expect(Array(offered.prefix(2)) == ["Hold Call", "Show Keypad"], "\(offered)")
+        #expect(chose)
+        #expect(window.controller.keypad != nil)
+    }
+
+    /// The other way round: the last report said the audio carried tones, the media says it no longer does; the more
+    /// menu offers no keypad, and Show Keypad opens nothing.
+    @Test func moreNeverOffersTheKeypadWhenTheMediaCannotCarryTones() async {
+        // Arrange
+        let window = makeWindow(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, keypad: .available)))
+        window.actions.keypadNow = .unavailable
+
+        // Act
+        window.controller.button(for: .more)?.performClick(nil)
+        let offered = await window.menus.next().map(\.title)
+        window.controller.showKeypad()
+
+        // Assert
+        #expect(!offered.contains("Show Keypad"), "\(offered)")
+        #expect(window.controller.keypad == nil)
+    }
+
     /// A connected call whose audio carries no tones offers no keypad, and Show Keypad opens nothing.
-    @Test func keypadIsNotOfferedWithoutTones() {
+    @Test func keypadIsNotOfferedWithoutTones() async {
         // Arrange
         let window = makeWindow(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered)))
 
         // Act
         window.controller.button(for: .more)?.performClick(nil)
+        _ = await window.menus.next()
         window.controller.showKeypad()
 
         // Assert

@@ -32,9 +32,11 @@ struct SidebarRenders {
     /// collapsed and Low Priority expanded, at 760 x 480 where Trail Planning's mention is below the visible rows (the
     /// capsule shows), in the Fabric Design space's scope (its name in the header), and in the DMs
     /// view ("Direct messages", no sections); every render's list pane shows its conversation rows, and the sections
-    /// follow 3.4.3's order. Read from the sidecars: each state's light and dark renders draw the section headers in one
-    /// treatment (`SidebarLook.sectionHeaderProblems`: the caret shown, the same caret, font and start), and no render
-    /// holds glass outside a host (`GlassAudit`: the capsule sits in the pane's `list-capsule-host`).
+    /// follow 3.4.3's order. Appearance changes colours, never content: the list holds the same sections after a state's
+    /// light render as after its dark one, those scrolled out of view included. Read from the sidecars: each state's
+    /// light and dark renders draw the same section headers in the list's visible rows, in one treatment
+    /// (`SidebarLook.sectionHeaderProblems`: the caret shown, the same caret, font and start), and no render holds glass
+    /// outside a host (`GlassAudit`: the capsule sits in the pane's `list-capsule-host`).
     @Test func homeListRendersItsSectionsInLightAndDark() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "sidebar")
@@ -80,20 +82,22 @@ struct SidebarRenders {
             var capsule: [String: Bool] = [:]
             var headers: [String] = []
             var ringed: [String: Bool] = [:]
+            var listed: [String: [[SidebarSectionID]]] = [:]
             for (state, size, change) in states {
                 await scene.operate("scene.\(state)", change)
                 for appearance in RenderSet.a.appearances {
                     try await ShellRenders.appear(appearance, in: scene)
                     let key = try RenderKey(surface: "s4", state: state, appearance: appearance, size: size)
                     outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                    listed[state, default: []].append(list.rows.compactMap { row in if case .header(let header) = row { header.section } else { nil } })
                 }
                 sections.append(list.rows.compactMap { row in if case .header(let header) = row { header.section } else { nil } })
                 capsule[state] = !list.mentionsCapsule.isHidden
                 headers.append(list.header.title)
-                ringed[state] = session.rail.tiles.contains { $0.ringBounds != nil && Self.visible($0, in: session.rail) }
+                ringed[state] = session.rail.tiles.contains { $0.plateBounds != nil && Self.visible($0, in: session.rail) }
             }
             _ = try DesignAudits.write(outputs, surface: "s4-home", context: .other, into: folder)
-            return SidebarRun(outputs: outputs, sections: sections, headers: headers, capsule: capsule, ringed: ringed)
+            return SidebarRun(outputs: outputs, sections: sections, listed: listed, headers: headers, capsule: capsule, ringed: ringed)
         }
 
         // Assert
@@ -116,6 +120,8 @@ struct SidebarRenders {
             let light = try #require(pair.first { $0.render.appearance == .light }), dark = try #require(pair.first { $0.render.appearance == .dark })
             let problems = SidebarLook.sectionHeaderProblems(light: light, dark: dark)
             #expect(problems.isEmpty, "\(state): \(problems)")
+            let listed = try #require(run.value.listed[state])
+            #expect(listed.count == 2 && Set(listed).count == 1, "\(state): the list's sections by appearance \(listed)")
         }
         let home = try #require(run.value.sections.first)
         #expect(home == home.sorted())
@@ -198,6 +204,9 @@ struct SidebarRun {
     let outputs: [RenderOutput]
     /// The sections each state listed, top to bottom.
     let sections: [[SidebarSectionID]]
+    /// The sections the list held after each of a state's renders, light then dark, top to bottom: the whole list,
+    /// the sections scrolled out of the visible rows included.
+    let listed: [String: [[SidebarSectionID]]]
     /// The list header's name after each state.
     let headers: [String]
     /// Whether the "Unread mentions" capsule showed after each state's renders.

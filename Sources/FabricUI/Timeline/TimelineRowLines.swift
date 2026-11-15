@@ -360,7 +360,7 @@ nonisolated package enum TimelineRowLines {
             drawing.marks.append(
                 RowMark(frame: NSRect(x: leading, y: line + 3, width: 16, height: 16), shape: .symbol(.xmarkShield, size: 13, weight: .regular, colour: .metaText)))
             let text = TimelineText.summary(of: item.content, context: context)
-            if let remedy = UndecryptableText.remedy(of: reason) {
+            if let remedy = UndecryptableText.remedy(of: reason, remedies: context.remedies) {
                 linkedLine(text, link: remedy, leading: leading + 20, top: top, height: height, width: max(textWidth - 20, 0), into: &drawing)
             } else {
                 drawing.lines.append(RowLine(text: text, frame: NSRect(x: leading + 20, y: top, width: max(textWidth - 20, 0), height: height), style: .placeholder))

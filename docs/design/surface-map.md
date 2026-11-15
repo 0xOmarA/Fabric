@@ -1823,9 +1823,11 @@ Unknown Senders, so DESIGN.md revision 2 drops the list and its DC change.)
   `m.ignored_user_list` and declines; a decline that finds the invite
   already rejected by the server counts as done. Guests get Decline and Join
   only.
-- Go to New Room, on the bar, joins the successor via the tombstone
-  sender's server and selects it; "Joining…" keeps its Cancel link while
-  the join queue retries. It has one gate, `offer(for:)`. On a v1.15
+- Join New Room, on the bar where the user is not in the successor, joins
+  it via the tombstone sender's server and selects it, its tooltip and
+  VoiceOver help saying the people there will see the join; Go to New Room,
+  where the user is in it, selects it and sends nothing. "Joining…" keeps its
+  Cancel link while the join queue retries. It has one gate, `offer(for:)`. On a v1.15
   server Fabric reads the successor's summary first and runs the join conditions on it: a version the user's server
   doesn't offer gives "This conversation continues in a new room
   example.org can't join", an invitation-only successor "This conversation

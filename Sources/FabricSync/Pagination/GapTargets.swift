@@ -35,6 +35,18 @@ struct GapTarget: Sendable, Equatable {
     }
 }
 
+extension GapTarget {
+    /// The request a page into this gap sends when it is paged in `direction` where it can be: forward from the older
+    /// side, bounded by the backward token, when `direction` is forward and the gap has a forward token; otherwise
+    /// `plan`.
+    func plan(preferring direction: PaginationDirection) -> PagePlan {
+        switch (direction, record.tokens.forward) {
+        case (.forward, .some(let forward)): PagePlan(target: self, direction: .forward, from: forward, to: record.tokens.backward)
+        case (.forward, .none), (.backward, _): plan
+        }
+    }
+}
+
 /// What one page request sends, and what its commit checks.
 struct PagePlan: Sendable, Equatable {
     /// The gap and the facts captured with it.
