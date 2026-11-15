@@ -69,6 +69,8 @@ package actor SignInFlows {
         switch answer {
         case .ended:
             return
+        case .expired:
+            Log.identity.notice("the server found a discarded sign-in session's new token expired; the session was not ended")
         case .refused(let status):
             Log.identity.notice("the server refused to end a discarded sign-in session: status \(status, privacy: .public)")
         case .failed(let failure):

@@ -1103,6 +1103,8 @@ package struct SettingsWindowParts {
     /// The registry's signed-in accounts (`active` or `softLoggedOut`), in the registry's order, or that the registry
     /// cannot be read now.
     package let accounts: () async -> AccountsReading
+    /// The users of the accounts signed out of this Mac whose session the server still lists (`AppProcess.unendedSessions`).
+    package var unendedSessions: () async -> [UserId] = { [] }
     /// Opens an account's session for its panes without showing it in the main window.
     package let openSession: (AccountKey) async -> AccountSession?
     /// Whether the link preview rows have anything to set for the signed-in accounts (3.24.7).
