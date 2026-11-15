@@ -212,6 +212,14 @@ package actor TokenRefresher {
         }
     }
 
+    /// How long the pause after a transiently failed refresh still lasts (`pace`), nil when there is none.
+    package func pauseRemaining() -> Duration? {
+        guard case .until(let end, _, _) = pace, clock.now < end else {
+            return nil
+        }
+        return clock.now.duration(to: end)
+    }
+
     /// Where the stored token stands on the account's clock (the server's `Date`, or the Mac's standing in while the
     /// server tells none). A pair without a refresh token, of a session the server ended or of a lease that closed, is
     /// never due, so the timer never asks for a refresh that cannot happen. A scheduled pair while that clock tells no time yet is due, so it is refreshed once at the

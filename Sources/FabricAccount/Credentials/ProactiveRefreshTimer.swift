@@ -175,7 +175,11 @@ package actor ProactiveRefreshTimer {
                 case .until(_, let previous): previous.next
                 case .none, .untilNextMoment: .first
                 }
-            inputs.pause = Self.pause(after: failure.failureClass, attempt: attempt, now: clock.now)
+            if let remaining = await target.pauseRemaining() {
+                inputs.pause = .until(clock.now.advanced(by: remaining), attempt: attempt)
+            } else {
+                inputs.pause = Self.pause(after: failure.failureClass, attempt: attempt, now: clock.now)
+            }
             Log.identity.notice("proactive refresh failed transiently; paused")
         }
     }
@@ -213,12 +217,22 @@ package protocol RefreshTarget: Sendable {
     func phase() async -> TokenPhase
     /// Refreshes when the stored token is due, at a moment the timer chose.
     func refreshIfDue() async -> ProactiveAttempt
+    /// How long the pause after a transiently failed refresh still lasts, nil when there is none: the timer waits that
+    /// long, so it never asks before the refresher would send again.
+    func pauseRemaining() async -> Duration?
     /// The schedules of the pairs committed from now on.
     func scheduleChanges() -> TrackedStream<TokenSchedule>
 }
 
 /// The owner's refresher is the timer's target.
 extension TokenRefresher: RefreshTarget {}
+
+extension RefreshTarget {
+    /// A target that keeps no pause leaves the timer to the central retry policy.
+    package func pauseRemaining() async -> Duration? {
+        nil
+    }
+}
 
 /// What the runtime tells the timer about the owner's moments (EI 1.10's quiet-moment rule).
 package enum RefreshMoment: Sendable, Equatable {
