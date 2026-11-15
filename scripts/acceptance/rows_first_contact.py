@@ -190,19 +190,41 @@ class Connections:
     """Every TCP and UDP endpoint the row's app processes (anything running from the row's bundle copy: the window's
     process, the agent, helper tools) hold, polled from lsof every second (the list of processes every 5 s). A connection to anything but the proxy is
     a request to a third party. Weak spot: a connection that opens and closes within a second, or a refused one
-    (nothing listening on that host), can be missed; the recorder and the unified log scan cover part of that."""
+    (nothing listening on that host), can be missed; the recorder and the unified log scan cover part of that.
+
+    The watcher proves it looked (`problems`, judged at every stage): a poll that fails (an lsof or ps that timed out
+    on a loaded Mac) is recorded, never the end of the thread; each stage must have at least one poll per
+    `POLL_EVERY_S` seconds it lasted; and one of the stage's polls must have seen a connection the row itself made the
+    app open, to the proxy on this Mac, before the stage may conclude that no other connection was there."""
+
+    # The most seconds a stage may last per lsof poll that answered (a poll takes 1 s plus lsof's own time).
+    POLL_EVERY_S = 5.0
 
     def __init__(self, t: Row, allowed_ports: List[int]):
         self.t = t
         self.allowed = {f"127.0.0.1:{p}" for p in allowed_ports} | {f"[::1]:{p}" for p in allowed_ports}
         self.found: Dict[str, str] = {}
         self.every_pid: Dict[int, str] = {}
-        self.stage = "before"
+        self._stage = "before"
+        self.stage_started = time.monotonic()
         self.polls = 0
+        # Per stage: the lsof polls that answered for the row's pids, and those that saw a connection to the proxy.
+        self.stage_polls: Dict[str, int] = {}
+        self.stage_proven: Dict[str, int] = {}
+        self.errors: List[str] = []
         self.running = True
         self.thread = threading.Thread(target=self._poll, daemon=True)
         self.thread.start()
         t.watches.append(self)
+
+    @property
+    def stage(self) -> str:
+        return self._stage
+
+    @stage.setter
+    def stage(self, stage: str) -> None:
+        self._stage = stage
+        self.stage_started = time.monotonic()
 
     def pids(self) -> List[int]:
         prefix = os.path.realpath(self.t.bundle) + "/"
@@ -212,24 +234,60 @@ class Connections:
         pids: List[int] = []
         listed = 0.0
         while self.running:
-            if time.monotonic() - listed > 5:
-                pids, listed = self.pids(), time.monotonic()
-                for pid in pids:
-                    self.every_pid.setdefault(pid, os.path.basename(kit.executable(pid)))
-            if pids:
-                out = kit.run(["/usr/sbin/lsof", "-a", "-n", "-P", "-p", ",".join(map(str, pids)), "-i", "-F", "pcPn"],
-                              check=False, timeout=30).stdout
-                command = ""
-                for line in out.splitlines():
-                    if line.startswith("c"):
-                        command = line[1:]
-                    elif line.startswith("n"):
-                        name = line[1:]
-                        remote = name.split("->", 1)[1] if "->" in name else ""
-                        if remote and remote not in self.allowed and remote not in self.found:
-                            self.found[remote] = f"{self.stage}: {command} -> {remote}"
-                self.polls += 1
+            try:
+                if time.monotonic() - listed > 5:
+                    pids, listed = self.pids(), time.monotonic()
+                    for pid in pids:
+                        self.every_pid.setdefault(pid, os.path.basename(kit.executable(pid)))
+                if pids:
+                    self.read(kit.run(["/usr/sbin/lsof", "-a", "-n", "-P", "-p", ",".join(map(str, pids)), "-i",
+                                       "-F", "pcPn"], check=False, timeout=30).stdout, pids)
+            except Exception as error:  # noqa: BLE001 - a failed poll is recorded and judged, never the watcher's end
+                self.errors.append(f"{self._stage}: {type(error).__name__}: {str(error)[:160]}")
             time.sleep(1.0)
+
+    def read(self, out: str, pids: List[int]) -> None:
+        """Takes one lsof answer: the remote ends other than the proxy, and whether it named the row's processes and
+        saw a connection to the proxy."""
+        stage = self._stage
+        command = ""
+        named = False
+        proven = False
+        for line in out.splitlines():
+            if line.startswith("p") and line[1:].isdigit() and int(line[1:]) in pids:
+                named = True
+            elif line.startswith("c"):
+                command = line[1:]
+            elif line.startswith("n"):
+                name = line[1:]
+                remote = name.split("->", 1)[1] if "->" in name else ""
+                if remote in self.allowed:
+                    proven = True
+                elif remote and remote not in self.found:
+                    self.found[remote] = f"{stage}: {command} -> {remote}"
+        if named:
+            self.polls += 1
+            self.stage_polls[stage] = self.stage_polls.get(stage, 0) + 1
+            self.stage_proven[stage] = self.stage_proven.get(stage, 0) + (1 if proven else 0)
+
+    def problems(self, stage: str) -> List[str]:
+        """Why the watcher cannot vouch that `stage` made no connection to a third party; none when it can."""
+        found: List[str] = []
+        lasted = time.monotonic() - self.stage_started
+        polls = self.stage_polls.get(stage, 0)
+        needed = max(1, int(lasted // self.POLL_EVERY_S))
+        if not self.thread.is_alive():
+            found.append("the lsof watcher's thread has ended")
+        errors = [e for e in self.errors if e.startswith(stage + ":")]
+        if errors:
+            found.append(f"{len(errors)} lsof polls failed during the stage (first: {errors[0]})")
+        if polls < needed:
+            found.append(f"lsof answered for the row's processes {polls} times in {lasted:.0f} s, fewer than the "
+                         f"{needed} a poll every {self.POLL_EVERY_S:g} s gives")
+        if not self.stage_proven.get(stage, 0):
+            found.append("no lsof poll of the stage saw the app's connection to the proxy, so none proves the watcher "
+                         "sees the app's connections")
+        return found
 
     def stop(self) -> None:
         self.running = False
@@ -828,12 +886,18 @@ class Judge:
             entry = next((name for name, match, _ in ALLOWED if match(request, self.c)), None)
             (ok_writes if entry else bad_writes).append(describe(request, self.c) + (f"  [allowed: {entry}]" if entry else ""))
         third = [v for v in self.links.found.values() if v.startswith(stage + ":")]
+        # The watcher must have looked, and been seen to see the app's connections, before "no third party" counts.
+        blind = self.links.problems(stage)
+        if blind:
+            self.failures.append(f"{stage}: the connection watcher cannot vouch for the stage: {'; '.join(blind)}")
         hits = list(self.recorder.hits[self.hits_seen:])
         self.hits_seen += len(hits)
         third += [f"recorder (identity server / integration manager URL): {h}" for h in hits]
         self.emit(f"\n## Stage {stage}: {what}\n")
         self.emit(f"{len(everything)} requests through the proxy ({len(writes)} writes); {len(changes)} differences "
-                  f"from the stage before; lsof polls so far {self.links.polls}")
+                  f"from the stage before; lsof polls so far {self.links.polls}, this stage "
+                  f"{self.links.stage_polls.get(stage, 0)} ({self.links.stage_proven.get(stage, 0)} seeing the proxy)"
+                  + (f"; WATCHER: {'; '.join(blind)}" if blind else ""))
         for title, items in (("NOT ALLOWED differences", bad_changes), ("NOT ALLOWED writes", bad_writes),
                              ("allowed differences", ok_changes), ("allowed writes", ok_writes),
                              ("third-party requests (lsof and the recorder)", third)):
