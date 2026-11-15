@@ -16,13 +16,31 @@ internal import FabricStrings
 // view under the click.
 //
 // The other way round (the lead's decision of 2026-11-13 21:44): a first click never does something other people see
-// at once. The controls that do so answer false, so that click only brings the window forward: Call on a profile (the
-// details panel's and the details sheet's), Approve and Decline on a request to join, Join, Join All, Ask to Join and
-// Send Request in the forms, Send Location, Send in the message box and the thread's reply box, Save in an edited
-// message's editor (its Cancel takes the click: it changes nothing for others), and an invitation's Accept and Decline,
-// Ask Again and Join New Room in the bar in the composer's place. The one exception is the incoming call's Join and Not
-// Now (`CallFlatButton`), which act on the first click, as AppKit's buttons do. `FirstClickInventoryTests` lists every
-// view type that may take the first click, so a new one is a decision, not an accident.
+// at once: it never sends, calls, joins, invites, creates or saves something others see. The controls that do so answer
+// false, so that click only brings the window forward: Call on a profile (the details panel's and the details sheet's),
+// Approve and Decline on a request to join, Join, Join All, Ask to Join and Send Request in the forms, Send Location,
+// Send in the message box and the thread's reply box, Save in an edited message's editor (its Cancel takes the click:
+// it changes nothing for others), an invitation's Accept and Decline, Ask Again and Join New Room in the bar in the
+// composer's place, Room Settings' Save Changes and Allow Guests (every details checkbox refuses it), Add People's Add
+// and its rows' Try Again, Create Room's Create and its Try Again, the confirming button of a prompt whose confirm others
+// see (Leave, Remove, Forward, a role's or an address's Save Changes), a failed message's inline fix where it sends
+// (Try Again, Send as File, and whatever else is not on `TimelineRowAction.takesFirstClick`'s list), Delete in Delete
+// Message, a quick reaction on the bar over a message, a details row that joins, verifies or places a conversation, and
+// the ended call window's Call Back.
+//
+// Two exceptions, decided by the lead: the incoming call's Join and Not Now act on the first click, as AppKit's buttons
+// do; and in a live call's window, Mute, Camera, Share Screen, More and Leave act on it too, as in Slack and FaceTime,
+// because that window floats over other apps and is made to be used while another app is in front. Anything in a call
+// window that starts a new call or invites someone refuses it. `FirstClickInventoryTests` lists every view type that may
+// take the first click, so a new one is a decision, not an accident; a type with uses of both kinds decides per use.
+
+/// Whom a control's act reaches, where one type of control serves acts of both kinds.
+nonisolated package enum FirstClickReach: Sendable, Equatable {
+    /// Only this person, on this Mac (a local choice, opening something): the control takes the first click.
+    case onlyHere
+    /// Other people see it at once: the control refuses the first click.
+    case others
+}
 
 extension ListScopeButton {
     /// The scope name's label is the button's, not a target of its own, so the button takes the click.
@@ -76,17 +94,29 @@ extension DetailsPillButton {
 }
 
 extension FormButton {
-    /// The titles of the form buttons that join a room, ask to, or send (the room preview's and the join sheet's footer
-    /// button, the space browser's Join All and its rows', the directory's rows', the request popover's Send Request, the
-    /// Location sheet's Send Location).
+    /// The titles of the form buttons that join a room, ask to, send or save a room's setting (the room preview's and the
+    /// join sheet's footer button, the space browser's Join All and its rows', the directory's rows', the request popover's
+    /// Send Request, the Location sheet's Send Location, Room Settings' and the role and address prompts' Save Changes).
     package static let refusingFirstClick: Set<String> = [
-        FormsCopy.join, FormsCopy.joinAll, FormsCopy.askToJoin, FormsCopy.sendRequest, L10n.locationSend(),
+        FormsCopy.join, FormsCopy.joinAll, FormsCopy.askToJoin, FormsCopy.sendRequest, L10n.locationSend(), FormsCopy.saveChanges,
     ]
 
-    /// A button that joins a room, asks to or sends does not act on the first click; Ask to Join where it only opens
-    /// the request's popover refuses it too, so the same word never acts on a first click in one place and not in another.
+    /// A button that joins a room, asks to, sends, invites, creates a room or saves a setting others see does not act on
+    /// the first click (`refusesFirstClick`, set where the button is made, or one of the titles above); Ask to Join where
+    /// it only opens the request's popover refuses it too, so the same word never acts on a first click in one place and
+    /// not in another.
     override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
-        !Self.refusingFirstClick.contains(title)
+        !refusesFirstClick && !Self.refusingFirstClick.contains(title)
+    }
+}
+
+extension DetailsCheckbox {
+    /// A details checkbox saves at once: Room Settings' Allow Guests writes the room's guest access, which every member
+    /// sees, and the details' Send Read Receipts changes what others are told. Its first click only brings the window
+    /// forward, wherever it is used (the quit dialog's "Don't ask again" too, which loses nothing by it), as DESIGN's
+    /// checkbox says.
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        false
     }
 }
 

@@ -255,6 +255,7 @@ package final class PromptSheet: FormSheetController {
         confirm.target = self
         confirm.action = #selector(confirmPressed)
         confirm.keyEquivalent = destructive ? "" : "\r"
+        confirm.refusesFirstClick = question.reach == .others
         cancelButton = cancel
         confirmButton = confirm
         buttons = [cancel, confirm]
@@ -316,14 +317,19 @@ nonisolated package struct PromptQuestion: Sendable, Equatable {
     package let cancel: String
     /// Whether confirming destroys something: the button is Slack's red and gives up Return.
     package let destructive: Bool
+    /// Whom confirming reaches: a question whose confirm others see (Leave, Remove, Save Changes, Forward, Send Location,
+    /// the default) has a confirming button that refuses the first click from another app (`FirstClick.swift`); one that
+    /// only acts on this Mac (Jump to Date's Go, a link's Apply) takes it.
+    package let reach: FirstClickReach
 
     /// A question from its words.
-    package init(title: String, detail: String, confirm: String, cancel: String, destructive: Bool = false) {
+    package init(title: String, detail: String, confirm: String, cancel: String, destructive: Bool = false, reach: FirstClickReach = .others) {
         self.title = title
         self.detail = detail
         self.confirm = confirm
         self.cancel = cancel
         self.destructive = destructive
+        self.reach = reach
     }
 }
 
