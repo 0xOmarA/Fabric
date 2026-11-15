@@ -86,7 +86,8 @@ struct EditOpensCapabilityTests {
 
     /// The editor opened by a right-click: at the centre of where each of its controls is drawn (Save, Cancel, the text,
     /// Aa, Emoji, and each formatting cell once Aa showed the bar), the window's own hit test finds that control, a button
-    /// there takes the first click from another app, and the frame Accessibility reports for it (the one VoiceOver's
+    /// there takes the first click from another app except Save, which refuses it (an edit is seen by everyone in the
+    /// room, so that click only brings the window forward, `FirstClick.swift`), and the frame Accessibility reports for it (the one VoiceOver's
     /// cursor and an assistive application's click use) has its centre on the control: for Save, Cancel and the text, the
     /// drawn frame's own centre (a button's cell reports its 1 pt bezel round it); for the symbol buttons, AppKit reports
     /// the symbol's frame inside the 28 pt square. Measured before typing, after a short text and after a text that wraps, set as
@@ -122,7 +123,11 @@ struct EditOpensCapabilityTests {
             #expect(found.count > first.count, "the formatting bar shows no cells")
             for part in found {
                 #expect(part.isHit, "\(part.name) drawn at \(part.drawn): the window's hit test finds \(part.hitName)")
-                #expect(part.takesFirstClick != false, "\(part.name) does not take the first click")
+                if part.name == "Save" {
+                    #expect(part.takesFirstClick == false, "Save takes the first click from another app")
+                } else {
+                    #expect(part.takesFirstClick != false, "\(part.name) does not take the first click")
+                }
                 #expect(part.reportedCentreHits, "\(part.name) drawn at \(part.drawn), Accessibility reports \(part.reported), whose centre misses it")
             }
             for part in found.prefix(3) {
@@ -131,10 +136,13 @@ struct EditOpensCapabilityTests {
         }
     }
 
-    /// A click at the centre of where Save is drawn saves the edit: the window's own hit test there finds Save, which
-    /// takes a first click (a person coming from another app reaches it with one click), and the click on the view hit
-    /// sends the `m.replace` the server holds, and the editor goes.
-    @Test func aClickAtSavesDrawnCentreSaves() async throws {
+    /// A click at the centre of where Save is drawn reaches Save, and saves the edit only once the window is the one the
+    /// person works in: the window's own hit test there finds Save; the first click from another app (the test's window
+    /// is never key) is refused by Save, so AppKit spends it on bringing the window forward and nothing is sent, the
+    /// editor stays and the server holds no replacement; the next click at the same point, which AppKit delivers to the
+    /// key window's view without asking, presses the view hit, which sends the `m.replace` the server holds, and the
+    /// editor goes.
+    @Test func aClickAtSavesDrawnCentreSavesOnlyAfterTheFirstClickFromAnotherApp() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
             let (app, original, held) = try await Self.aliceSent("Lunch at noon?", in: scenario)
@@ -144,12 +152,15 @@ struct EditOpensCapabilityTests {
             await app.act { editor.composer.textView.setDocument(CapabilityApp.document("Lunch at one?")) }
             let save = editor.view.saveButton
             let drawn = save.convert(save.bounds, to: nil)
-
-            // Act
             let centre = NSPoint(x: drawn.midX, y: drawn.midY)
             let hit = Self.hit(centre, in: window)
-            let firstClick = try hit?.acceptsFirstMouse(for: Self.mouseDown(at: centre, in: window))
-            await app.act { Self.click(hit) }
+
+            // Act
+            let fromAnotherApp = !window.isKeyWindow
+            let firstDelivered = try await Self.click(hit, at: centre, in: window, windowIsKey: false, app: app)
+            try await app.settle("the app at rest after the first click") { true }
+            let afterFirst = (editorOpen: (try? app.window.pane.inlineEditor) != nil, edits: try await held().filter { $0.relation?.type == "m.replace" })
+            let secondDelivered = try await Self.click(hit, at: centre, in: window, windowIsKey: true, app: app)
             try await app.settle("the edited text in Alice's row") {
                 (try? app.shownMessages().contains { $0.event == original && $0.text == "Lunch at one?" }) == true
             }
@@ -157,7 +168,10 @@ struct EditOpensCapabilityTests {
             // Assert
             let edits = try await held().filter { $0.relation?.type == "m.replace" }
             #expect(hit === save, "the window's hit test at Save's centre \(centre) finds \(hit.map { String(describing: type(of: $0)) } ?? "nothing")")
-            #expect(firstClick == true)
+            #expect(fromAnotherApp, "the test's window is key, so its first click is not one from another app")
+            #expect(!firstDelivered, "Save took the first click from another app")
+            #expect(afterFirst.editorOpen && afterFirst.edits.isEmpty, "after the first click: editor open \(afterFirst.editorOpen), replacements \(afterFirst.edits.count)")
+            #expect(secondDelivered)
             #expect(edits.map(\.newBody) == ["Lunch at one?"])
             #expect(try app.window.pane.inlineEditor == nil)
         }
@@ -304,11 +318,22 @@ struct EditOpensCapabilityTests {
         ))
     }
 
-    /// Clicks the view the window's hit test found, when it is a button: the click its mouse-down and mouse-up make. A
+    /// Clicks at `point` the view the window's hit test found there, by AppKit's rule for a click: while the window is
+    /// not key (`windowIsKey` false: the click that brings it forward from another app) the view gets the click only
+    /// when it takes the first click (`acceptsFirstMouse(for:)`), else the click only brings the window forward; in the
+    /// key window it always gets it. A button that gets it is pressed: the click its mouse-down and mouse-up make. A
     /// button's own mouse-down tracks the mouse until a real mouse-up, which never comes to a test (as the timeline's
-    /// table does, `SenderProfileClickTests.click`); a real click is row A16's.
-    static func click(_ hit: NSView?) {
-        (hit as? NSButton)?.performClick(nil)
+    /// table does, `SenderProfileClickTests.click`); a real click is row A16's. Whether the view got the click.
+    static func click(_ hit: NSView?, at point: NSPoint, in window: NSWindow, windowIsKey: Bool, app: CapabilityApp) async throws -> Bool {
+        guard let hit else {
+            return false
+        }
+        let down = try mouseDown(at: point, in: window)
+        guard windowIsKey || hit.acceptsFirstMouse(for: down) else {
+            return false
+        }
+        await app.act { (hit as? NSButton)?.performClick(nil) }
+        return true
     }
 
     /// Chooses Edit message in the message menu card the window shows, as a click on the item does.
