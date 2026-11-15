@@ -230,6 +230,16 @@ def message_rows(app: kit.App, text: str) -> List[str]:
     return [f"{n['role']}: {label(n).strip()}" for n in tree if text in label(n) and not n["path"].startswith(base)]
 
 
+def warned_cells(app: kit.App) -> List[str]:
+    """The timeline's message elements outside the room list whose label carries a warning, as "role: label". A message
+    is an AXCell inside AppKit's empty AXRow (TimelineRowCell), so both roles are read; a collapsed message from an
+    unverified device reads "Hidden: sent from a device bob hasn't verified." and never its text."""
+    tree = app.tree()
+    base = (room_list_path(tree) or "\0") + "/"
+    return [f"{n['role']}: {label(n).strip()}" for n in tree
+            if n["role"] in ("AXRow", "AXCell") and not n["path"].startswith(base) and WARNING.search(label(n))]
+
+
 def open_room_by_name(t: Row, app: kit.App, name: str) -> None:
     steps.wait_shows(t, app, name, timeout=90)
     app.select(f"role=AXCell;label={name}")
@@ -466,6 +476,7 @@ def d6(t: Row) -> None:
     bad = f"from bob's unsigned phone {secrets.token_hex(3)}"
     t.wait("bob's phone to have the room", lambda: (unsigned.sync() or True)
            and room in unsigned.call("joined_rooms").get("rooms", []), 60)
+    cells_before = warned_cells(app)
     unsigned.call("send_text", room=room, body=bad)
     t.wait("the room list or the conversation to show bob's phone's message",
                     lambda: UNVERIFIED_PREVIEW in room_row(app, name) or steps.shows(app, bad), 90)
@@ -473,7 +484,11 @@ def d6(t: Row) -> None:
                      lambda: (UNVERIFIED_PREVIEW in room_row(app, name) or bad in room_row(app, name)) and room_row(app, name), 30)
     e.expect(UNVERIFIED_PREVIEW in preview, f"bad case: the room list reads “{preview}” for the message from bob's "
                                             f"unsigned phone")
-    rows = message_rows(app, bad) or [r for r in (label(n) for n in app.tree() if n["role"] == "AXRow") if WARNING.search(r)]
+    try:
+        rows = t.wait("the phone's message in the conversation, marked or with its text",
+                      lambda: message_rows(app, bad) or [c for c in warned_cells(app) if c not in cells_before], 30)
+    except Fail:
+        rows = []
     e.expect(any(WARNING.search(r) for r in rows),
              f"bad case: the message row from bob's unsigned phone is marked as from an unverified device; "
              f"the row reads {rows[-1:] or 'nothing'}")

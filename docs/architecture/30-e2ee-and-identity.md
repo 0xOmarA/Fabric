@@ -611,6 +611,14 @@ CREATE TABLE key_share (                 -- the key-distribution outbox (C39)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX key_share_open ON key_share (state, session_id);
 
+CREATE TABLE withheld_share (            -- every device a session's key was withheld from, kept after rotation (1.18), version 7
+  session_id     TEXT    NOT NULL,       -- written with the withheld key_share row; removed when the share becomes encrypted (a late share)
+  user_nid       INTEGER NOT NULL,       -- never removed at rotation: a sent message's menu names who cannot read it
+  device_id      TEXT    NOT NULL,       -- (UnreadableDevicesRead); it holds no key and no message
+  withheld_code  TEXT    NOT NULL,       -- WithheldCode raw value
+  PRIMARY KEY (session_id, user_nid, device_id)
+) STRICT, WITHOUT ROWID;
+
 CREATE TABLE deferred_recipient (        -- users with no device list when the bounded wait expired; notified with m.no_olm to all devices (1.17)
   session_id     TEXT    NOT NULL,
   user_nid       INTEGER NOT NULL,
