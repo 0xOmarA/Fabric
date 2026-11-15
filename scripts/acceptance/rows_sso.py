@@ -323,7 +323,10 @@ def selected_servers() -> List[str]:
     return names
 
 
-@row("A3", "Sign in through the browser: single sign-on and OAuth, with a stand-in for Google", unlocked=True)
+# The title says what is proven: the sign-in through the suite's loopback browser. The system browser session the
+# owner's Mac uses (ASWebAuthenticationSession, SystemWebAuthSessionStarter.swift) is not driven by any row.
+@row("A3", "Sign in through the loopback browser (not the system browser session): single sign-on and OAuth, with a "
+           "stand-in for Google", unlocked=True)
 def a3(t: Row) -> None:
     servers = selected_servers()
     google = StandInGoogle(t.folder)
