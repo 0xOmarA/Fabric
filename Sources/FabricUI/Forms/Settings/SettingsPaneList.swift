@@ -433,10 +433,10 @@ package final class SettingsPaneTable: NSTableView {
 }
 
 /// A row view that draws the chosen row as a rounded `prefsNavSelected` fill from 16 pt in to the list's trailing
-/// edge, the unemphasised system fill while the window is not key, `prefsNavHover` under the pointer, and the keyboard
-/// focus ring inside the chosen row's fill. It says what the row reads, whether it is chosen and what a press does;
-/// its cell's element (`SettingsRowElement`) answers an assistive application with it, since AppKit never shows a
-/// row view to one.
+/// edge, the unemphasised system fill while the window is not key, `prefsNavHover` and the pointing hand under the
+/// pointer on a row a click acts on, and the keyboard focus ring inside the chosen row's fill. It says what the row
+/// reads, whether it is chosen and what a press does; its cell's element (`SettingsRowElement`) answers an assistive
+/// application with it, since AppKit never shows a row view to one.
 final class SettingsPaneRowView: NSTableRowView {
     /// Whether the pointer is over the row.
     private var hovering = false {
@@ -446,6 +446,18 @@ final class SettingsPaneRowView: NSTableRowView {
     private var row = SettingsListRow.separator
     /// The table the row is in, for its keyboard focus and Add Account…'s press.
     weak var table: SettingsPaneTable?
+
+    /// The pointer's shape over the row: the pointing hand over a row a click acts on.
+    let cursor = PointerCursor()
+
+    /// Whether a click on the row acts: an account, Add Account… and a pane do; the line under accounts that cannot be
+    /// read and the hairline take none, so they neither light nor show the hand.
+    var takesClick: Bool {
+        switch row {
+        case .account, .addAccount, .pane: true
+        case .accountsUnreadable, .separator: false
+        }
+    }
 
     /// The rounded rectangle the selection and hover fill.
     var pill: NSRect {
@@ -599,7 +611,7 @@ final class SettingsPaneRowView: NSTableRowView {
     /// fill (the selection's dark blue would also be under 3:1 on the dark card).
     override func drawBackground(in dirtyRect: NSRect) {
         let radius = SettingsListMetrics.selectionRadius
-        if hovering, !isSelected, row != .separator {
+        if hovering, !isSelected, takesClick {
             FabricColor.color(.prefsNavHover).setFill()
             NSBezierPath(roundedRect: pill, xRadius: radius, yRadius: radius).fill()
         }
@@ -629,11 +641,11 @@ final class SettingsPaneRowView: NSTableRowView {
     /// No separators between rows.
     override func drawSeparator(in dirtyRect: NSRect) {}
 
-    /// Tracks the pointer for hover.
+    /// Tracks the pointer for hover and the pointer's shape.
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
         trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self))
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .cursorUpdate, .activeInKeyWindow, .inVisibleRect], owner: self))
     }
 
     /// The pointer entered.
@@ -641,9 +653,15 @@ final class SettingsPaneRowView: NSTableRowView {
         hovering = true
     }
 
-    /// The pointer left.
+    /// The pointer left: a hand the row showed goes back to the arrow.
     override func mouseExited(with event: NSEvent) {
         hovering = false
+        cursor.leave()
+    }
+
+    /// The pointer came over the row: the hand over a row a click acts on, the arrow over the others.
+    override func cursorUpdate(with event: NSEvent) {
+        cursor.follow(takesClick ? .pointingHand : .arrow)
     }
 
 }
