@@ -105,7 +105,8 @@ extension MainWindowController {
     /// in Quick Look over the tab's items through the path a message's photo group takes. An item's Save… goes through
     /// the save panel as a message's does, Copy Image and Copy Link write the window's pasteboard as the message menu's
     /// do, Forward… asks for a conversation as the message menu's does and is offered while the account's forward reach
-    /// says one qualifies, and Show in Conversation shows the message as a pin does. Showing it reads the store and asks
+    /// says one qualifies, Share offers the system's services over the original, fetched and decrypted only when one asks
+    /// for it, and Show in Conversation shows the message as a pin does. Showing it reads the store and asks
     /// for history; the timeline is set aside meanwhile, so no read receipt goes out for the messages its files came
     /// from.
     private func showFilesTab() {
@@ -124,6 +125,7 @@ extension MainWindowController {
         let reach = session.forwardReach()
         let actions = FilesTabActions(
             open: { [weak self] entries, index in self?.openQuickLook(entries, at: index, account: account) },
+            shareItem: { [weak self] entry in self?.shareMenuItem(for: entry, account: account) },
             save: { [weak self] entry in self?.saveMedia(entry, account: account) },
             forward: { [weak self] entry in self?.forwardEvent(entry.id, in: TimelineKey(account: account, room: room, thread: .main)) },
             show: { [weak self] entry in self?.showPinnedMessage(entry.id, in: room, of: account) },
