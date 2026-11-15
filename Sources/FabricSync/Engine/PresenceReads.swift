@@ -41,8 +41,13 @@ package actor PresenceReads {
         self.time = time
     }
 
-    /// Reads `user`'s presence from the server, or joins the read already under way for them.
-    package func refresh(_ user: UserId) async -> PresenceReadOutcome {
+    /// Reads `user`'s presence from the server, or joins the read already under way for them; `askedAnew` always sends
+    /// a read of its own, whose answer the server built after this call (a caller that must know what the server holds
+    /// since something it did, such as a `/sync` that set presence).
+    package func refresh(_ user: UserId, joining: PresenceReadJoining = .joiningAnyUnderWay) async -> PresenceReadOutcome {
+        if case .askedAnew = joining {
+            return await Self.read(user, asked: time.continuousNow, sender: sender, scope: scope, into: ephemeral)
+        }
         if inFlight[user] != nil {
             joined(user)
             return await TrackedContinuation.wait { (resumer: TrackedResumer<PresenceReadOutcome, Never>) in
@@ -86,10 +91,13 @@ package actor PresenceReads {
         _ user: UserId, asked: ContinuousClock.Instant, sender: any RequestSender, scope: RequestScope, into ephemeral: EphemeralState
     ) async -> PresenceReadOutcome {
         let answer: GetPresenceResponse
-        do {
+        do throws(NetworkFailure) {
             answer = try await sender.read(
                 GetPresence(userId: user), scope: scope, options: ReadOptions(base: SendOptions(priority: .userInitiated, trace: TraceID.random()))
             ).value
+        } catch .rejected(.forbidden, _) {
+            Log.sync.notice("the server refused a presence read")
+            return .refused
         } catch {
             Log.sync.notice("a presence read failed: \(cases: error)")
             return .unavailable
@@ -105,6 +113,14 @@ package actor PresenceReads {
     }
 }
 
+/// Whether an on-demand presence read may join one under way for the same user.
+package enum PresenceReadJoining: Sendable, Equatable {
+    /// It joins a read under way, whose answer may predate the call.
+    case joiningAnyUnderWay
+    /// It sends a read of its own.
+    case askedAnew
+}
+
 /// How an on-demand presence read ended.
 package enum PresenceReadOutcome: Sendable, Equatable {
     /// The answer replaced the user's entry.
@@ -113,6 +129,9 @@ package enum PresenceReadOutcome: Sendable, Equatable {
     case olderThanKnown
     /// The server could not be read now; the entry is unchanged.
     case unavailable
+    /// The server refused it (`M_FORBIDDEN`), as a server with presence switched off refuses every presence request;
+    /// the entry is unchanged.
+    case refused
 }
 
 /// A caller of `awaitCallers` waiting.
