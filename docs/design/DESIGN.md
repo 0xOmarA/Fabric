@@ -17786,8 +17786,18 @@ Audio window (Slack's mini window, `huddles/031`, `huddles/032`):
   microphone live, the camera on, a share running): a `callControlOn` disc fills the circle, a plain layer inside the
   glass's `contentView`, with the glyph in `callControlOnGlyph`: `mic.fill`, `video.fill`, `rectangle.on.rectangle`.
   Off: the bare glass with the glyph in `labelColor`: `mic.slash.fill`, `video.slash.fill`, `rectangle.on.rectangle`.
-  Turn On Camera in a voice call is the camera's off form. More is `ellipsis` and shows a pressed fill while its menu
-  is open. The disc and the slash both carry the state, so it never rests on colour alone.
+  Turn On Camera in a voice call is the camera's off form. More is `ellipsis`. The disc and the slash both carry the
+  state, so it never rests on colour alone.
+- Pointer (Slack's huddle toolbar draws no hover look: the hovered button keeps its fill and shows only its tooltip,
+  `huddles/024`, `huddles/029`): no hover fill. While AppKit holds a segment pressed it is 24 percent darker, black at
+  0.24 laid over it; the flat buttons (Leave, the ended window's Close and Call Back, the ring mirror's Join and Not
+  Now, the docked bar's Leave) take their fill 24 percent darker. While its menu is open, More (also while the keypad
+  below it is open) and the microphone's and the camera's chevron segment take the `callControlOn` fill with the glyph
+  in `callControlOnGlyph` on that segment alone, as Slack's open overflow and chevron do (`huddles/025`, `huddles/023`);
+  on a segment already drawn on, the open menu darkens it by the pressed step instead. Every control, the chevrons and
+  the title show the pointing hand. A participant tile and a small camera tile name the person in a tooltip, as
+  Slack's tiles do (`huddles/020`); the share tiles show their words and have none; VoiceOver reads the name once, as
+  the tile's label. Check: `CallPressedLookTests`.
 - End: an 84 x 44 pt glass capsule (`NSButton`, `bezelStyle = .glass`, `borderShape = .capsule`), `bezelColor =
   systemRed`, `tintProminence = .primary`, holding `phone.down.fill` 15 pt and "End" in 15 pt Bold in the tinted
   button's own label colour, 6 pt apart: Slack's labelled Leave, in Fabric's word.
