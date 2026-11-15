@@ -61,13 +61,18 @@ struct DockBadgeTests {
             [.joined(Room.group(notifications: 0, highlights: .max)), .invited(.notIgnored)],
             [.joined(Room.direct(notifications: .max)), .joined(Room.direct(notifications: .max, highlights: .max))],
             [.invited(.notIgnored), .joined(Room.group(notifications: .max, highlights: .max, alerts: .hidden))],
+            // A sum that wrapped would land on zero here and hide the badge.
+            [
+                .joined(Room.group(notifications: 0, highlights: .max)), .joined(Room.group(notifications: 0, highlights: .max)),
+                .invited(.notIgnored), .invited(.notIgnored),
+            ],
         ]
 
         // Act
         let values = cases.map(DockBadge.value)
 
         // Assert
-        #expect(values == [.overflow, .overflow, .overflow])
+        #expect(values == [.overflow, .overflow, .overflow, .overflow])
     }
 }
 

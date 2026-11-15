@@ -6,7 +6,8 @@
 #
 # In the production targets of Sources/ (not the test-support targets of Lint::SwiftText, FabricBench, FabricHostKit,
 # FabricAgentAccessFixtures), a line that decodes an integer from JSON (`Int64.self`, `Int.self` and the other fixed
-# widths, `.int64()`) is a finding unless it goes through `WireNumber.` or `HintField.readCount(` on the same line, when
+# widths, `.int64()`, or in a wire model an assignment `name = HintField.read(` to a property the file declares
+# `HintField<Int64>`, which decodes an integer without naming it) is a finding unless it goes through `WireNumber.` or `HintField.readCount(` on the same line, when
 # it is
 #
 # - in a wire model, Sources/FabricProtocol/ or Sources/FabricAPI/ (FabricAPI's generated models get theirs from
@@ -48,10 +49,12 @@ return {
         my $model = $rel =~ m{^Sources/(?:FabricProtocol|FabricAPI)/} ? 1 : 0;
         my $lines = Lint::SwiftText::full($file);
         my $code = Lint::SwiftText::text($file);
+        my %hinted = map { $_ => 1 } join("\n", @$lines) =~ /\b(?:let|var)\s+([A-Za-z_][A-Za-z0-9_]*)\s*:\s*HintField<Int64>/ga;
         my @findings;
         for my $index (0 .. $#$lines) {
             my $line = $lines->[$index];
-            next unless $line =~ $DECODE;
+            my $hint = $model && $line =~ /\b([A-Za-z_][A-Za-z0-9_]*)\s*=\s*HintField\.read\(/a && $hinted{$1};
+            next unless $hint || $line =~ $DECODE;
             next if $line =~ $BOUNDED;
             my ($key) = $line =~ /(?:at:\s*|member\(\s*|\(\s*)"([^"]*)"/a;
             next unless $model || (defined $key && $key =~ $WIRE_KEY);
