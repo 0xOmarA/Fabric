@@ -63,5 +63,6 @@ FabricPlatformChecks                     platform
 FabricCallMediaTests.AiortcMediaCallsTests calls
 FabricCallMediaTests.AiortcNegotiationCallsTests calls
 FabricCoreTests.WrapperCompilerTests     process
+FabricCapabilityTests.KeyHoldersUnloggableTests process
 FabricMCPRelayTests.RelayWrapperCompilerTests process
 FabricAgentAccessTests.FreeTextEncoderCompilerTests process
