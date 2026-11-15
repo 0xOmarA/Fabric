@@ -182,6 +182,12 @@ def d9(t: Row) -> None:
     steps.skip_first_run(t, app)
     app.wait_for("the main window", 60, role="AXRadioButton", label="Home")
     d7.open_privacy(t, app)
+    # Before it is verified, the pane says so: a pane that always reads "This Mac is verified." would pass otherwise.
+    before = t.wait("Privacy & security to say whether this Mac is verified",
+                    lambda: [s for s in d7.settings_texts(app) if s.startswith(("This Mac isn't verified", "This Mac is verified"))]
+                    or None, 60)
+    t.check(any(s.startswith("This Mac isn't verified") for s in before) and "This Mac is verified." not in before,
+            f"before the verification Privacy & security says “{before[0]}”")
     d7.press_in_settings(t, app, "Verify This Mac…")
     second = t.wait("a new request at the phone", lambda: (lambda all_: all_[1:] or None)(requests_from(phone, alice, mac)), 90)
     count = settled_requests(phone, alice, mac) - 1
