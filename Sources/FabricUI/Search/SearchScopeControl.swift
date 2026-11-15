@@ -115,8 +115,10 @@ package final class SearchScopeControl: NSControl {
 
 /// One chip of the scope control, as Slack draws a search filter: 28 pt, radius 6, 10 pt side padding, its words in 13 pt
 /// Semibold. Unchosen it sits on `cardBackground` with a 1 pt `controlEdge` and `bodyText` words, `rowHover` under the
-/// pointer; chosen it is filled with `filterChipChosen` and its words are `filterChipChosenText`.
-package final class SearchScopeChip: NSButton {
+/// pointer; chosen it is filled with `filterChipChosen` and its words are `filterChipChosenText`. The hover follows the
+/// click rule (`PointerHover`): the chip lights only where a click would reach it, never under the suggestions panel
+/// where it lies over the chips in a narrow window. As a window button (`KeyStopButton`) it shows the pointing hand.
+package final class SearchScopeChip: KeyStopButton, PointerHoverable {
     /// The chip's height.
     package static let height: CGFloat = 28
     /// The radius.
@@ -145,16 +147,19 @@ package final class SearchScopeChip: NSButton {
             needsLayout = true
         }
     }
-    /// Whether the pointer is over the chip.
-    private var hovered = false {
+    /// Whether the pointer is over the chip where a click would reach it.
+    package private(set) var isHovered = false {
         didSet { needsLayout = true }
     }
+    /// The hover: only where the pointer is over the chip and a click there would reach it.
+    private let pointerHover = PointerHover()
     /// The outline.
     private let edge = InsideEdgeLayer()
 
     /// An empty chip.
     init() {
         super.init(frame: CGRect(x: 0, y: 0, width: 100, height: Self.height))
+        pointerHover.install(on: self)
         isBordered = false
         title = ""
         setButtonType(.momentaryChange)
@@ -168,7 +173,6 @@ package final class SearchScopeChip: NSButton {
         words.hideFromVoiceOver()
         addSubview(words)
         setVoiceOverRole(.radioButton)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect], owner: self))
     }
 
     /// Chips are built in code only.
@@ -192,14 +196,16 @@ package final class SearchScopeChip: NSButton {
         return min((string.size().width + 2 * Self.padding).rounded(.up), Self.maximumWidth)
     }
 
-    /// The pointer entered.
-    override package func mouseEntered(with event: NSEvent) {
-        hovered = true
+    /// Shows or drops the hover fill as the pointer hover changed: one look change, one layout of this chip.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        HoverWork.lookChanges += 1
+        isHovered = hovered
     }
 
-    /// The pointer left.
-    override package func mouseExited(with event: NSEvent) {
-        hovered = false
+    /// Follows the pointer over the chip's bounds.
+    override package func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        pointerHover.install(on: self)
     }
 
     /// The words centred on the chip's height, and the colours in the chip's appearance.
@@ -216,7 +222,7 @@ package final class SearchScopeChip: NSButton {
         words.frame = CGRect(x: inset, y: ((bounds.height - words.frame.height) / 2).rounded(), width: min(words.frame.width, width), height: words.frame.height)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        let fill: ColourRole = isChosen ? .filterChipChosen : hovered ? .rowHover : .cardBackground
+        let fill: ColourRole = isChosen ? .filterChipChosen : isHovered ? .rowHover : .cardBackground
         layer?.backgroundColor = FabricColor.resolved(fill, in: appearance).color.cgColor
         edge.place(in: bounds, radius: Self.radius, width: 1, colour: isChosen ? nil : FabricColor.resolved(.controlEdge, in: appearance).color.cgColor)
         CATransaction.commit()
