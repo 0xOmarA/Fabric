@@ -29,8 +29,9 @@ struct GuestHandoverRequestsSystemTests {
     /// `m.room_key_request`, `m.forwarded_room_key` or `m.room_key.withheld`. The agent posted exactly one notification
     /// for the mention, one for the invite and one for Pat's message in the direct chat, which the last app found shown
     /// and did not post again. Reply put the guest's reply into the room; Mark as Read held the guest's
-    /// public read receipt at the mention on the Mac, as a guest's read positions stay until it is a member (DC 9.10),
-    /// so the guest's token sent no receipt or read marker; Accept joined the guest to the direct chat; and the last app
+    /// read receipt at the mention on the Mac, private (a notification's process cannot read the conversation's Send Read
+    /// Receipts switch yet, `ReceiptKindRule`), and no public one, as a guest's read positions stay until it is a member
+    /// (DC 9.10), so the guest's token sent no receipt or read marker; Accept joined the guest to the direct chat; and the last app
     /// owns the guest.
     @Test func aGuestHandedToTheAgentAndBackSendsOnlyGuestListedRequestsAndItsResponsesReachTheServer() async throws {
         try await HostRig.with(named: "guest-handover") { rig in
@@ -49,7 +50,7 @@ struct GuestHandoverRequestsSystemTests {
             #expect(round.welcomeAdds == 1)
             #expect(round.outcomes == ["submitted(sync.sendRoomEvent)", "submitted(sync.markRead)", "submitted(sync.membership)"])
             #expect(round.replies == [GuestHandover.reply])
-            #expect(round.heldReadPosition == [round.mention.rawValue])
+            #expect(round.heldReadPosition == ["2:\(round.mention.rawValue)"])
             #expect(round.receiptRequests == [])
             #expect(round.directMembership == "join")
             #expect(round.ownedByTheLastApp)
@@ -219,14 +220,14 @@ struct GuestHandover {
         }.map { "\($0.method.rawValue) \($0.path)" }
     }
 
-    /// The event of the guest store's held public read receipt (`receipt_outbox` kind 1) in the shared room, read by the
-    /// system's `sqlite3` (`StoreRows`).
+    /// The guest store's held read receipts in the shared room, each as its `receipt_outbox` kind (1 public, 2 private)
+    /// and event, read by the system's `sqlite3` (`StoreRows`).
     private func heldReadPosition() throws -> [String] {
         let store = StoreRows(file: rig.root.appending(path: "accounts/\(guest.rawValue)/store.sqlite", directoryHint: .notDirectory))
         return try store.values(
             """
-            SELECT e.event_id FROM receipt_outbox AS o JOIN event_ref AS e ON e.event_nid = o.event_nid JOIN room_ref AS r ON r.room_nid = o.room_nid
-            WHERE o.kind = 1 AND r.room_id = '\(room.rawValue)'
+            SELECT o.kind || ':' || e.event_id FROM receipt_outbox AS o JOIN event_ref AS e ON e.event_nid = o.event_nid
+            JOIN room_ref AS r ON r.room_nid = o.room_nid WHERE o.kind IN (1, 2) AND r.room_id = '\(room.rawValue)' ORDER BY o.kind
             """)
     }
 

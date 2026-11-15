@@ -2701,6 +2701,15 @@ command submitted (any process, inbox commit, echo visible)
   as possibly delivered: whether an earlier attempt reached the server is never
   known after a crash, restart or handover (nothing records it in memory that
   survives), so no later change rewrites bytes bound to that transaction ID.
+  The one exception is a cancel, which reads committed data, never memory:
+  the transmission marker (`intent_transmission`, DC 5.1) is written `clear`
+  by the freeze, `armed` by the step's `RequestStartGate` right before
+  FabricNet starts a request of the frozen bytes (after admission and the
+  slot, EI 1.3.1), back to `clear` when that request ends with
+  `RemoteFailure.notSent` (the transport's own metrics prove no byte was
+  written: no path, DNS, a refused connection, TLS, a connect timeout), and
+  deleted by any other end of a started request and by a gate that finds it
+  still `armed` (a crash or handover mid-request). Edits never read it.
 - Readiness waits are not parks (attack R3-INTEGRITY-11). A remote step may
   first await a condition that resolves without the user (a satisfied path,
   a credential generation change, `CustodyMirror.ensure(atLeast:)` for an
@@ -2714,7 +2723,11 @@ command submitted (any process, inbox commit, echo visible)
   kind decides the compensating action after the step records (for a room
   message: an edit becomes an `m.replace`, a cancel becomes "send, then redact
   with the user's consent", DC 12.7). The in-memory knowledge "a request has
-  not started" is never used, because it does not survive a handover.
+  not started" is never used, because it does not survive a handover. A
+  cancel of a frozen intent removes it while its transmission marker is
+  `clear` (nothing of it can have left this Mac), answers `attemptInFlight`
+  while it is `armed` (a request is starting or on the wire; the caller may
+  ask again once it ended) and `bytesFrozen` once the marker is gone.
   A cancel that removes an intent's row while a step of it runs stops that
   step: the engine's next reconcile finds the running intent's row gone and
   cancels the step's task, which closes a request it has on the wire (an
@@ -2747,7 +2760,7 @@ CR-W9-17, CR-W13-163). No other code chooses a delay or decides to give up.
 
 | `FailureClass` | Decision |
 |----------------|----------|
-| `connectivity` | `waitForConnectivity`: wait until `NWPathMonitor` reports a satisfied path, then retry at once. Attempts are not counted while the path is unsatisfied. |
+| `connectivity` | `waitForConnectivity`: on an unsatisfied path, wait until `NWPathMonitor` reports a satisfied one, then retry at once; on a satisfied path (the server refuses or does not answer connections), retry after the backoff of the profile, growing with each such failure in a row (the coordinator's own attempt for its reads, the engine's in-memory local attempt for steps), so a server that refuses connections is never retried in a hot loop. Not counted toward give-up, so a message waiting for a reachable server never gives up. |
 | `outcomeUnknown` | `idempotent`: retry with backoff. `requiresVerification`: `verifyThenRetry`. |
 | `rateLimited(retryAfter)` | Retry after `Retry-After` (header), else `retry_after_ms`, else 5 s, capped at 1 h. The coordinator pauses the request's operation (keyed by `RequestScope` and `OperationID`, ES 1.3.5) for every caller for that time; other operations, including those of the same rate class, continue. Not counted toward give-up. |
 | `serverTransient`, `protocolViolation` (on side-effecting steps treated as `outcomeUnknown`), `storageTransient`, `storageFull` | Retry with backoff. |

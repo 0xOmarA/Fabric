@@ -14,8 +14,9 @@ package protocol DestinationResolving: Sendable {
     func room(_ nid: RoomNid, of account: AccountKey) async -> Resolved<RoomId>
     /// The event of `nid` in `account`'s store.
     func event(_ nid: EventNid, of account: AccountKey) async -> Resolved<EventId>
-    /// The receipt kind the user chose (`notify_prefs.receipt_visibility`), read at the moment of reading.
-    func receiptKind(of account: AccountKey) async -> OwnReceiptKind
+    /// The receipt kind the user chose (`notify_prefs.receipt_visibility`), read at the moment of reading; nil when the
+    /// store did not answer (`ReceiptKindRule` counts that as private).
+    func receiptKind(of account: AccountKey) async -> OwnReceiptKind?
     /// The call a ring's invite started.
     func call(invite nid: EventNid, of account: AccountKey) async -> Resolved<RingingCall>
     /// The verification flow of an alert digest.
@@ -90,8 +91,8 @@ package struct StoreDestinationResolver: DestinationResolving {
         }
     }
 
-    /// The receipt kind; public when the preference cannot be read (the spec default).
-    package func receiptKind(of account: AccountKey) async -> OwnReceiptKind {
+    /// The receipt kind; nil when the preference cannot be read, never a guess (`ReceiptKindRule`).
+    package func receiptKind(of account: AccountKey) async -> OwnReceiptKind? {
         let resolved: Resolved<ReceiptChoice> = await read(account) { snapshot throws(StoreFailure) in
             switch try LedgerPreferences.read(in: snapshot).receipts {
             case .publicReceipt: .found(.publicReceipt)
@@ -100,7 +101,8 @@ package struct StoreDestinationResolver: DestinationResolving {
         }
         switch resolved {
         case .found(.privateReceipt): return .readPrivate
-        case .found(.publicReceipt), .unresolvable: return .read
+        case .found(.publicReceipt): return .read
+        case .unresolvable: return nil
         }
     }
 

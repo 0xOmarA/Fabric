@@ -108,6 +108,20 @@ final class SteppedClock: ContinuousInstantClock, Sendable {
             await parked.wait(since: generation)
         }
     }
+
+    /// How far ahead of the clock the nearest parked sleeper's deadline lies, once one is parked; `nil` when the calling
+    /// task is cancelled first. For a driver that moves the clock through whatever delays the engine waits and records
+    /// them, so a delay the test did not expect is reported by its assertions instead of leaving the engine asleep.
+    func nearestSleeperLead() async -> Duration? {
+        while !Task.isCancelled {
+            let generation = parked.generation
+            if let lead = parkedLeads.first {
+                return lead
+            }
+            await parked.wait(since: generation)
+        }
+        return nil
+    }
 }
 
 /// The parked sleepers of a `SteppedClock`.

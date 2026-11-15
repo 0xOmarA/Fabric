@@ -297,7 +297,9 @@ package struct FaultProxy: Sendable {
     }
 
     /// Closes the listening socket, so new connections are refused (connectivity before a send), and keeps its port
-    /// taken by a socket that does not listen, so no other listener can take the port before `accept()`.
+    /// taken by a socket that does not listen, so no other listener can take the port before `accept()`. The
+    /// connections clients keep alive are closed too (an idle one at once, a busy one after its answer), so every
+    /// request made from now on is refused before a byte of it is written.
     package func refuse() async throws(HarnessFailure) {
         _ = try await host.send("refuse", to: listener)
     }

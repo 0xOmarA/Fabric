@@ -116,7 +116,7 @@ struct TimelineAccessibilityTests {
         #expect(rows.values.allSatisfy { $0.role == .group && !$0.label.isEmpty })
         #expect(hello.label.hasPrefix("Alice, "))
         #expect(hello.label.contains("see https://example.org now"))
-        #expect(hello.label.contains("reactions: 👍 1"))
+        #expect(TypingLineTests.withoutIsolates(hello.label).contains("You reacted with Thumbs Up"), "\(hello.label)")
         #expect(hello.actions == ["Reply", "React", "Reply in Thread", "Copy", "Copy Link", "Forward…", "View Source", "Report Message…", "Show Profile"])
         #expect(rows[Self.row("$mine")]?.label.contains("typo, edited") == true)
         #expect(rows[Self.row("$mine")]?.actions == ["Reply", "React", "Reply in Thread", "Edit", "Copy", "Copy Link", "Forward…", "Delete", "View Source", "Show Profile"])

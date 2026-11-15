@@ -1,4 +1,5 @@
 import AppKit
+import FabricCore
 import FabricUI
 import Foundation
 import SwiftUI
@@ -46,18 +47,23 @@ struct SkeletonTintAndRowTests {
         #expect(firstTwoBlocks[1].allSatisfy { $0.radius == 6 })
     }
 
-    /// 3.5.10 and 3.31.2: while the space hierarchy loads, the rail shows two skeleton space tiles, Slack's workspace
-    /// switcher tiles: 36 pt on the 52 pt space pitch at radius 8, drawn with continuous corners.
-    @Test func railSkeletonIsTwoSpaceTilesAtTheTilesRadius() {
+    /// 3.5.10 and 3.31.2: while the space hierarchy loads, the rail shows two skeleton space tiles as the single rail
+    /// column draws its space tiles (D8): 32 pt on the 44 pt space pitch at radius 8, drawn with continuous corners, the
+    /// same side, spacing and radius as the drawn tiles.
+    @Test func railSkeletonIsTwoSpaceTilesAtTheTilesRadius() throws {
         // Arrange
         let shapes = SkeletonView.railTiles
+        let drawnPitch = RailSpaceLayout.tileTop(at: 1) - RailSpaceLayout.tileTop(at: 0)
+        let drawnRadius = RailTileButton.radius(of: .space(try RoomId("!space:example.org")))
 
         // Act
-        let view = SkeletonView(shapes: shapes, surface: .field, label: "Loading", frame: CGRect(x: 0, y: 0, width: 36, height: 88))
+        let view = SkeletonView(shapes: shapes, surface: .field, label: "Loading", frame: CGRect(x: 0, y: 0, width: 32, height: 76))
 
         // Assert
-        #expect(shapes.map(\.frame) == [CGRect(x: 0, y: 0, width: 36, height: 36), CGRect(x: 0, y: 52, width: 36, height: 36)])
-        #expect(view.shapeLayers.map(\.cornerRadius) == [8, 8])
+        #expect(shapes.map(\.frame) == [CGRect(x: 0, y: 0, width: 32, height: 32), CGRect(x: 0, y: 44, width: 32, height: 32)])
+        #expect(shapes.map(\.frame.width) == [FabricMetric[.railSpaceTile], FabricMetric[.railSpaceTile]])
+        #expect(shapes[1].frame.minY - shapes[0].frame.minY == drawnPitch)
+        #expect(view.shapeLayers.map(\.cornerRadius) == [drawnRadius, drawnRadius] && drawnRadius == 8)
         #expect(view.shapeLayers.allSatisfy { $0.cornerCurve == .continuous })
     }
 

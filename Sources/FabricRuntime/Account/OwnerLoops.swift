@@ -233,6 +233,30 @@ package struct VerificationDeadlinesLoop: SupervisedLoop {
     }
 }
 
+/// The on-demand backup fetch's retry timer as a supervised loop (EI 1.27 "On-demand fetch"): one per member owner, run
+/// for the lease and cancelled when it ends; a restart starts the pace anew, as a new lease does.
+package struct BackupFetchRetriesLoop: SupervisedLoop {
+    /// `backupFetchRetries`.
+    package static let name = LoopName("backupFetchRetries")
+
+    /// The lease's timer.
+    private let retries: BackupFetchRetries
+
+    /// A loop over `retries`.
+    package init(retries: BackupFetchRetries) {
+        self.retries = retries
+    }
+
+    /// Runs until cancelled.
+    package func run(liveness: LivenessReporter) async throws(LoopExit) {
+        do {
+            try await retries.run()
+        } catch {
+            throw LoopExit(error)
+        }
+    }
+}
+
 /// The bootstrap of a new stream as a supervised loop, app only (DC 6.5, backbone 10.3 `appOnly`): drains every
 /// pending room at the lease's start and again after each committed skeleton, which may plan new rooms.
 package struct BootstrapLoop: SupervisedLoop {

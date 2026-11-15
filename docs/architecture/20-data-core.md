@@ -1149,6 +1149,11 @@ CREATE TABLE intent_watch (              -- scopes an awaitingObservation intent
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX intent_watch_scope ON intent_watch (scope, kind);
 
+CREATE TABLE intent_transmission (      -- version 3: whether a request of a frozen intent may have left (backbone 4.4)
+  intent_id  BLOB    PRIMARY KEY,
+  state      INTEGER NOT NULL CHECK (state IN (0, 1))  -- 0 clear: nothing left; 1 armed: a request started, not ended
+) STRICT, WITHOUT ROWID;                 -- no row: a request may have reached the server, or nothing is frozen
+
 CREATE TABLE job_mark (                  -- durable work marks of deferred jobs not owning a dedicated table
   job       TEXT    NOT NULL,            -- JobName
   item      BLOB    NOT NULL,            -- job-defined key
@@ -2746,10 +2751,20 @@ package enum RoomEncryption: Sendable, Equatable {
 | Valid `m.room.encryption` (any source, including the timeline) | `encrypted` | `encrypted` | unchanged (settings of the first event kept; a later event with a different algorithm is ignored for sending and logged) |
 | Complete snapshot without the key, or `GET /state/m.room.encryption/` answered 404 | `unencrypted` | `unencrypted` | `encrypted(downgrade: .encryptionStateMissingOrInvalid)` |
 | Invalid `m.room.encryption` content, redaction of it | `unknown` | `unknown` | `encrypted(downgrade: ...)` |
-| Fabric created the room with encryption in `initial_state` | `encrypted` once observed in sync (the create intent's observation step), never assumed before | | |
+| Fabric created the room with encryption in `initial_state`, or joined it by an invitation whose state shows encryption | expected encrypted from the transaction that queues the creation or records the invitation, with the people invited: no snapshot, gap fill, state reset or 404 writes `unencrypted` for such a room, and its state counts as complete only with the encryption event and a member event for every invited person | | |
+
+(Until 2026-11-15 the last row read "`encrypted` once observed in sync, never
+assumed before". A sync answered between the creator's join and the
+encryption event then wrote `unencrypted` from a partial state, and the first
+message queued at creation went out in clear.)
 
 A send never chooses plaintext unless the state is `unencrypted`; `unknown`
-makes the send intent fetch the state event first (C86). The decision itself
+makes the send intent fetch the state event first (C86). A send into a room
+expected encrypted waits for that complete state, asks the state endpoint
+once, and ends "not sent" at its normal bound; it is never planned in clear.
+The last check before a room event or a plain upload reaches the network
+refuses cleartext for a room that is encrypted, expected encrypted, or whose
+store cannot be read; redactions stay clear, as servers must read them. The decision itself
 is EI's single function (`EncryptionService`), fed by `RoomFactsSource`.
 
 ### 9.5 DMs

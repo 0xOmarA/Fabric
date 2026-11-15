@@ -404,17 +404,18 @@ def b5(t: Row) -> None:
 
     parts.run("react from the picker", react)
 
-    def pill(key: str) -> Optional[Dict[str, Any]]:
-        # A pill reads "<emoji> <count>" with the emoji in Unicode isolation marks (U+2068, U+2069), which VoiceOver
-        # does not speak, and with or without U+FE0F as its key was sent.
+    def pill(name: str) -> Optional[Dict[str, Any]]:
+        # A pill reads "<reaction's name>, <count>" (DESIGN.md C49, "Party Popper, 3") with the name in Unicode isolation
+        # marks (U+2068, U+2069), which VoiceOver does not speak.
         return next((n for n in app.tree() if n["role"] == "AXButton"
-                     and bare(n.get("description", "").replace("\u2068", "").replace("\u2069", "")).startswith(bare(key))
+                     and n.get("description", "").replace("\u2068", "").replace("\u2069", "").startswith(name + ",")
                      and "AXPress" in n.get("actions", [])), None)
 
     def react_by_pill() -> str:
         send(bob, t.room, "m.reaction", {"m.relates_to": {"rel_type": "m.annotation", "event_id": bob_event, "key": "🎉"}})
-        t.wait("bob's 🎉 on his message in the window", lambda: any("🎉" in n.get("description", "") for n in app.tree()), 30)
-        button = t.wait("the 🎉 pill as a button Accessibility can press", lambda: pill("🎉"), 15)
+        t.wait("bob's 🎉 on his message in the window",
+               lambda: any("Party Popper" in n.get("description", "").replace("\u2068", "").replace("\u2069", "") for n in app.tree()), 30)
+        button = t.wait("the 🎉 pill as a button Accessibility can press", lambda: pill("Party Popper"), 15)
         app.press(f"path={button['path']}")
         found = t.wait("alice's 🎉 on bob's message on the server",
                        lambda: own_reaction(bob, t.room, alice.user_id, bob_event, "🎉"), 30)[0]
@@ -434,7 +435,7 @@ def b5(t: Row) -> None:
     def take_back() -> str:
         if "id" not in reaction:
             raise Fail("no reaction of alice's to take back (both react parts failed)")
-        button = t.wait("alice's 🎉 pill", lambda: pill("🎉"), 20)
+        button = t.wait("alice's 🎉 pill", lambda: pill("Party Popper"), 20)
         app.press(f"path={button['path']}")
         t.wait(f"the server to redact the reaction {reaction['id']}", lambda: redacted(bob, t.room, reaction["id"]), 30)
         return f"pressing the pill “{button['description']}” again redacted {reaction['id']} on the server"

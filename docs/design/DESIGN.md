@@ -3457,9 +3457,13 @@ every tile is centred on x 36. Its layout is 3.3.4's table, kept here so the com
   └───────────────────────┘
 ```
 
-Every tile is 36 pt with radius 10 and continuous corners, takes the system focus ring along its shape
-(`focusRingMaskBounds`, `drawFocusRingMask()`), has a tooltip, and carries its marks [C29] at its top trailing corner
-with a 2 pt cut-out. Five kinds:
+Every tile is 36 pt with radius 10 and continuous corners, draws its keyboard focus ring itself: 2 pt in `railGlyph`
+along its shape, its inner edge 2 pt outside the tile, in place of the system's accent ring (3.32.5), only while it holds
+the key window's focus. Every tile has a tooltip, shows the pointing hand while hovered and enabled, and carries its
+marks [C29] at its top trailing corner with a 2 pt cut-out. The rail marks the account tile, the + circle and the own
+avatar as open while their menu shows, so their open looks below hold for exactly as long. Check:
+`RailTilePointerTests` (each kind's hover and pressed look, the open looks, the turn and its Reduce Motion swap, the
+hand, the ring). Five kinds:
 
 - Tab tile (Home, DMs, Mentions; [Rail tile]). The glyph 17 x 17 pt in `railGlyph`: Slack's house and speech bubbles
   as vectors (2.8; outlined at rest, filled when selected) and `at` at 16.5 pt, Regular, Semibold when selected. The label in
@@ -3844,9 +3848,18 @@ Title row, leading to trailing, vertically centred on y 22:
   - The bell, Find and More: bare 28 pt buttons (`HeaderGlyphButton`), no box and no fill at rest: `bell`, or
     `bell.slash` while alerts are hidden (absent for a guest and over a held conversation); `magnifyingglass` (Find in
     Conversation ⌥⌘F); Slack's vertical ellipsis (the header menu, with leading symbols [D54]), its glyph centred
-    25 pt from the trailing edge. Tooltips with key equivalents after 0.5 s.
+    25 pt from the trailing edge. Tooltips with key equivalents after 0.5 s; the bell, which opens a menu and has
+    none, reads "Notifications".
   - Hover: a hovered button shows `rowHover` behind it (6 pt corners on the bare buttons, the box's 8 pt on the
-    outlined ones).
+    outlined ones). The Join pill and the green in-call button draw a fill of their own over the box, so their
+    `rowHover` lies over that fill, under the glyphs.
+  - Focus: the title button, the facepile and the call segment are transparent buttons over a drawn shape, so each
+    rings that shape (its bounds at the hover's or the box's corners) instead of AppKit's empty ring (3.32.5).
+  - First click: the call split button (its segment, the Join pill, the in-call button and the chevron) refuses the
+    first click from another app, which only brings the window forward, since a call started, answered or joined by
+    mistake is seen by everyone in the room; every other header control, the tabs included, acts on it (the lead's
+    decision of 2026-11-13). Checks: `HeaderFirstClickCompositionTests` (in the real window, the hit test finds each
+    control and reads its answer), `HeaderPointerTests` (tab hover, the one-stop tabs, the rings, the fill's hover).
 - Tab row, in the second row: 14 pt leading inset, tabs 20 pt apart, each a 12.5 pt symbol, 5 pt, and a 13 pt
   Semibold label, centred in the 33 pt above the hairline.
 
@@ -5362,9 +5375,13 @@ of the message's More actions menu [C65].
   an image-pack key by the pack image's `body`, or else its shortcode
   without colons ("Party Parrot"); any other text key by the text in quotes
   (""+1""). The tooltip, VoiceOver and the reactions popover use the same
-  names.
-- VoiceOver: the reactions are part of the message's label ("Alice reacted
-  with Red Heart; 3 people reacted with Thumbs Up"), not separate stops. The
+  names. The short names are CLDR's, from Unicode's `emoji-test.txt`
+  (`scripts/gen-emoji-names.rb`), matched without variation selectors.
+- VoiceOver: the reactions are part of the message's label, each the
+  tooltip's first line, joined by semicolons ("Alice reacted with Red Heart;
+  Ava Chen, Ben Ortiz, and 2 others reacted with Thumbs Up"; "3 people
+  reacted with Thumbs Up" only where the row was read without its reactors),
+  not separate stops. The
   message gains one custom action per reaction the user may take back
   ("Remove Red Heart Reaction"), one per key of others the user may add
   ("React with Party Popper"), and "Add Reaction…", under the gating above.
@@ -9833,7 +9850,8 @@ as Slack fills none of its header's buttons (revised 2026-11-10; owner/02, galle
 - Actions: bare 28 pt buttons, no box and no fill at rest, `rowHover` with 6 pt corners while hovered, as Slack's
   current header (gallery 2026):
   - Notifications: `bell`, or `bell.slash` while Hide Alerts is on (`channel-header/010`). It opens the notification
-    level menu of 3.13.4. Absent for a guest and over a held conversation.
+    level menu of 3.13.4, never Hide Alerts on a press; its tooltip and label read "Notifications". Absent for a guest
+    and over a held conversation. Check: `theBellOpensTheNotificationLevelMenuAndItsChoiceWritesTheRule`.
   - Find in Conversation: `magnifyingglass`, ⌥⌘F. It scopes the toolbar's search field to this conversation (3.6.1).
   - More: Slack's vertical ellipsis, the header menu below.
   Each has a tooltip with its key equivalent after 0.5 s and an accessibility label.
@@ -16948,7 +16966,9 @@ sections with full-width hairlines and never box a section's contents.
   (below). For a guest the This Mac, Recovery and Key backup slots report nothing and take no space, and Message keys
   stays (3.24.1). This Mac comes first because 3.14's Settings badge for an unverified Mac leads to this pane and must
   land on a row that fixes it; Recovery follows because its repair button is the other one the user may need;
-  exporting keys is a rare manual step and the policy a choice made once.
+  exporting keys is a rare manual step and the policy a choice made once. Import Keys… ends with one line that says the
+  import finished and how many keys it imported, held until a message needs them, and refused, then those already on
+  this Mac when there were any and each reason for a refusal with its count (`SecurityCopy.importFinished`).
 - The group's anatomy, which 3.14.12 leaves to this section: the group's title in `prefsLabel`; 4 pt; the slot's
   view, laid out in the measure (496 pt); 20 pt to the next group. A slot view holds one
   status line in `prefsDescription` (a sentence ending with a period), at most one push button at `.regular` size (24
@@ -17524,6 +17544,11 @@ Rules:
   or returning to a call places nothing. The placing items hide meanwhile. When the call ends, the button follows
   the facts again and is not drawn if one fails. A failed placing fact hides the ready button and the placing items,
   never Join or the in-call state.
+- The header draws Join from the rule as it read at its last redraw, and a press reads the rule again. So the
+  header's call button never outlives its conversation: while another conversation's facts are being read, the
+  header still shows the one before but its call button takes the rule as it reads now. A press the rule refuses
+  anyway redraws the button as the rule reads and, offline, says the offline line; it is never dropped without a
+  word. Checks: `JoinPillCompositionTests`.
 - The header's Join pill and green button, the docked call bar's Show Call Window and the ring mirror's Accept call
   one action. While the call rings for the user it is the ring mirror's answer action (3.25.3); otherwise it shows
   the call window, unminimising it or ordering it front. So the menu bar needs no Join item: its counterparts are the

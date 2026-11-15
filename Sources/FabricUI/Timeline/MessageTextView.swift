@@ -436,7 +436,7 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         switch target {
         case .spoiler(let spoiler):
             reveal(spoiler)
-        case .disclosure(let block) where tryToPerform(#selector(TimelineViewController.toggleDetails(_:)), with: DetailsBlockClick(block: block, text: self)):
+        case .disclosure(let block) where tryToPerform(#selector(TimelineViewController.toggleDetailsBlock(_:)), with: DetailsBlockClick(block: block, text: self)):
             return
         case .link, .mention, .disclosure:
             onActivate(target)

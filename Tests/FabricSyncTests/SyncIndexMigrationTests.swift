@@ -13,8 +13,8 @@ import Testing
 /// it is migrated, not only once it is recreated.
 @Suite(.scratchDirectory)
 struct SyncIndexMigrationTests {
-    /// The version-5 fixture has none of the three indexes; its pending steps are `work`'s step from 1 (agent access's
-    /// command tables), then `sync`'s steps from 5, 6 and 7 (the last adds the arrival journal's tables), and afterwards the store is at the current version and holds all three, with the definitions a new store
+    /// The version-5 fixture has none of the three indexes; its pending steps are `work`'s steps from 1 (agent access's
+    /// command tables) and from 2 (the transmission markers' table), then `sync`'s steps from 5, 6 and 7 (the last adds the arrival journal's tables), and afterwards the store is at the current version and holds all three, with the definitions a new store
     /// creates. Each step's statements, applied alone to another copy, build exactly their own indexes: the step from 5
     /// the successor and gap indexes and not the own member one, the step from 6 the own member index alone, so the one
     /// unit of the upgrade that reads every event (DC 17) carries nothing else and nothing else carries it. The
@@ -43,11 +43,15 @@ struct SyncIndexMigrationTests {
 
         // Assert
         #expect(before == 0)
-        #expect(report.applied.map(\.module) == [WorkModule.id, SyncModule.id, SyncModule.id, SyncModule.id, SyncModule.id, SyncModule.id])
+        #expect(
+            report.applied.map(\.module) == [
+                WorkModule.id, WorkModule.id, SyncModule.id, SyncModule.id, SyncModule.id, SyncModule.id, SyncModule.id, SyncModule.id,
+            ])
         #expect(
             report.applied.map(\.kind) == [
-                .stepped(from: .first, .schemaOnly), .stepped(from: .fifth, .schemaOnly), .stepped(from: .sixth, .schemaOnly),
+                .stepped(from: .first, .schemaOnly), .stepped(from: .second, .schemaOnly), .stepped(from: .fifth, .schemaOnly), .stepped(from: .sixth, .schemaOnly),
                 .stepped(from: .seventh, .schemaOnly), .stepped(from: .eighth, .schemaOnly), .stepped(from: .ninth, .schemaOnly),
+                .stepped(from: .tenth, .schemaOnly),
             ])
         #expect(fromFive == ["room_summary_successor", "timeline_gap_sequence"])
         #expect(fromSix == ["event_member_key"])
