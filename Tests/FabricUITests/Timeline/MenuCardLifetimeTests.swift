@@ -80,4 +80,31 @@ struct MenuCardLifetimeTests {
         #expect(kept, "an update that kept the message closed its menu")
         #expect(afterLeaving == (false, false), "\(afterLeaving)")
     }
+
+    /// A row view's own menu (a secondary click's, the hover bar's More) kept while another room took the timeline's place
+    /// and AppKit reused the row view for that room's message: Reply chosen from it then performs nothing, neither on the
+    /// message it was opened for nor on the one the row view shows now.
+    @Test func aRowsMenuChosenAfterItsViewShowsAnotherRoomsMessageActsOnNothing() async throws {
+        // Arrange
+        let scene = try await Self.scene()
+        let timeline = scene.window.timeline
+        let row = try #require(timeline.shownRowView(of: scene.first) as? TimelineRowView)
+        let menu = try #require(row.messageMenu())
+        let reply = try #require(menu.items.firstIndex { $0.title == TimelineRowAction.reply.title }, "no Reply in \(menu.items.map(\.title))")
+        scene.card.close(.cancelled)
+
+        // Act
+        _ = await scene.window.show(Self.next)
+        let elsewhere = try #require(timeline.displayed.firstIndex { $0.id == .item(.event(try EventId("$elsewhere"))) })
+        row.prepareForReuse()
+        row.configure(try #require(timeline.configuration(at: elsewhere)))
+        menu.performActionForItem(at: reply)
+        let performed = scene.window.actions.performed
+        scene.window.close()
+        await scene.store.release()
+
+        // Assert
+        #expect(performed.isEmpty, "\(performed)")
+    }
 }
+

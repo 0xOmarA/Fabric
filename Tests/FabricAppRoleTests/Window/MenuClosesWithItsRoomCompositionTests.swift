@@ -85,22 +85,32 @@ struct MenuClosesWithItsRoomCompositionTests {
         #expect(shown == (false, false, false), "\(way): shown \(shown.0), registered \(shown.1), in the window \(shown.2)")
     }
 
-    /// Pin and Delete kept from the first room's menu and performed after the second room took the transcript's place act
-    /// on nothing: no pinned list and no redaction reach the server, for either room, and no confirmation opens.
+    /// Pin and Delete kept from the first room's menus (the card's, whose items the row view takes, and the timeline's
+    /// own, which the thread card's ⋯ opens and whose items outlive the room, the audit's order) and performed after the
+    /// second room took the transcript's place act on nothing: no pinned list and no redaction reach the server, for
+    /// either room, and no confirmation opens.
     @Test func anItemChosenLateInAnotherConversationSendsNothing() async throws {
         // Arrange
         let open = try await Self.launch()
         let card = try await Self.openMenuInFirstRoom(open)
-        let menu = card.view.cardMenu
-        let pin = try #require(menu.items.firstIndex { $0.title == L10n.messageMenuPin() }, "no Pin in \(menu.items.map(\.title))")
-        let delete = try #require(menu.items.firstIndex { $0.title == L10n.messageMenuDelete() }, "no Delete in \(menu.items.map(\.title))")
+        let timeline = open.window.timeline
+        let message = try #require(timeline.displayed.first { if case .message = $0.content { true } else { false } }).id
+        let menus = [card.view.cardMenu, try #require(timeline.messageMenu(of: message))]
+        let chosen = try menus.map { menu in
+            (
+                menu, try #require(menu.items.firstIndex { $0.title == L10n.messageMenuPin() }, "no Pin in \(menu.items.map(\.title))"),
+                try #require(menu.items.firstIndex { $0.title == L10n.messageMenuDelete() }, "no Delete in \(menu.items.map(\.title))")
+            )
+        }
         let transport = open.scene.transport
 
         // Act
         try await open.showRoomWithRows(open.rooms[1])
         await open.scene.settled {
-            menu.performActionForItem(at: pin)
-            menu.performActionForItem(at: delete)
+            for (menu, pin, delete) in chosen {
+                menu.performActionForItem(at: pin)
+                menu.performActionForItem(at: delete)
+            }
         }
         await open.commandsSettled()
         _ = await open.scene.rest()
