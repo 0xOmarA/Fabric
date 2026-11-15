@@ -2032,6 +2032,7 @@ and follows its mode, as Slack's does (`huddles/038` light, `huddles/032` dark):
 | `callTileEdge` | 0.5 pt white 18%, as dark | 0.5 pt white 18%, renders #434649 on the stage | 1 pt white 50% | 1 pt white 50%, renders #8C8E90 | the screen share's small tiles | decorative | 3.25 [Call tile] |
 | `callPill` | black 75%, as dark | black 75% | black 85% | black 85% | a tile, the stage | white text 4.5:1 over any picture | 3.25 the tiles' name pills, the status pill |
 | `callInvitedDim` | black 50%, as dark | black 50% | black 60% | black 60% | a tile's picture or avatar | decorative | 3.25 the veil over the tile of a peer the call still rings for (`huddles/037`) |
+| `callControlPressed` | black 24%, as dark | black 24% | black 24% | black 24% | a call control's fill | decorative | 3.25.4 the shade over a call control's segment while it is pressed: the filled button's pressed step, 24 percent darker |
 | `callLeave` | #E01E5A, as dark | #E01E5A | #C0144B | #C0144B | the call window | white text 4.6 | 3.25 Leave in the call window |
 | `callDockLeave` | #E01E5A | #B4143F | #C0144B | #9E0F36 | the docked call bar | white text 4.6 L, 6.6 D | 3.25 Leave on the docked call bar |
 | `ringAcceptInk` | #1264A3, as dark | #1264A3 | #0B4F84 | #0B4F84 | `callControlOn` | text 5.6 | 3.25 the ring mirror's Join |
