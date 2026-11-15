@@ -245,8 +245,8 @@ struct SidebarListControllerTests {
             window.window.appearance = appearance
             list.table.reloadData()
             window.window.layoutIfNeeded()
-            let header = list.table.rowView(atRow: 0, makeIfNecessary: true) as? SidebarSectionHeaderView
-            let row = list.table.rowView(atRow: 1, makeIfNecessary: true) as? RoomListRowView
+            let header = list.table.rowView(atRow: try checkedRow(0, of: list.table.numberOfRows, "the sidebar"), makeIfNecessary: true) as? SidebarSectionHeaderView
+            let row = list.table.rowView(atRow: try checkedRow(1, of: list.table.numberOfRows, "the sidebar"), makeIfNecessary: true) as? RoomListRowView
             drawn.append((design, Self.hex(header?.titleColor, in: appearance), Self.hex(row?.nameColor, in: appearance)))
         }
         window.close()
@@ -1013,7 +1013,7 @@ struct SidebarListControllerTests {
         let clip = try #require(list.table.enclosingScrollView?.contentView)
         clip.scroll(to: NSPoint(x: 0, y: list.table.bounds.height - clip.bounds.height))
         window.window.layoutIfNeeded()
-        let unloaded = list.table.rowView(atRow: 0, makeIfNecessary: false) == nil
+        let unloaded = list.table.rowView(atRow: try checkedRow(0, of: list.table.numberOfRows, "the sidebar"), makeIfNecessary: false) == nil
         let firstHeight = list.table.rect(ofRow: 0).height
 
         // Act
@@ -1055,7 +1055,9 @@ struct SidebarListControllerTests {
                 return false
             }
             window.window.layoutIfNeeded()
-            after = (list.table.rowView(atRow: 0, makeIfNecessary: false)?.frame, list.table.rect(ofRow: 0), list.table.rowView(atRow: 1, makeIfNecessary: false)?.frame)
+            after = (
+                list.table.rowView(atRow: try checkedRow(0, of: list.table.numberOfRows, "the sidebar"), makeIfNecessary: false)?.frame, list.table.rect(ofRow: 0),
+                list.table.rowView(atRow: try checkedRow(1, of: list.table.numberOfRows, "the sidebar"), makeIfNecessary: false)?.frame)
             return true
         }
         window.close()

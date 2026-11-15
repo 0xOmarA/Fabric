@@ -106,6 +106,14 @@ PLATFORM="$(xcrun --show-sdk-platform-path)" && SDK="$(xcrun --show-sdk-path)" |
 mkdir -p "$REPO_ROOT/.build/test-tmp" || fail "cannot create .build/test-tmp"
 RUN_TMP="$(mktemp -d "$REPO_ROOT/.build/test-tmp/target-XXXXXXXX")" || fail "cannot create a run folder in .build/test-tmp"
 trap 'rm -rf "$RUN_TMP"' EXIT
+# A stop sent to this run's process group (the machine limiter cancelling or timing out the job) reaches stall-stop.py
+# too, which passes it on to the test process's own session and returns once that process ended. Bash runs a trap only
+# after its foreground command returns, so with these the run folder above is deleted after the test process ended,
+# never under it; without them bash would end at once, and on 2026-11-15 a cancelled run's test process went on alone
+# without its folder, its stores failing, until it aborted with a crash report.
+trap 'exit 143' TERM
+trap 'exit 130' INT
+trap 'exit 129' HUP
 mkdir -p "$RUN_TMP/tmp" "$RUN_TMP/test-scratch" || fail "cannot create the run folder $RUN_TMP"
 
 failed=()

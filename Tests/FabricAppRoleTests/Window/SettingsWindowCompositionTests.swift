@@ -82,7 +82,7 @@ struct SettingsWindowCompositionTests {
         let popUp = model.showsAccountPopUp
 
         // Act
-        listing.rows = [listing.rows[0]]
+        listing.rows = [try checked(0, of: listing.rows, "the listing's rows")]
         process.signals.post(.accountsChanged)
         await open.scene.settle { model.accounts.count == 1 }
         let remaining = model.accounts.map(\.key)

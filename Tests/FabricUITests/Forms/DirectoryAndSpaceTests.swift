@@ -10,6 +10,7 @@ import FabricTestTime
 import Testing
 
 @testable import FabricUI
+import FabricTestScratchTesting
 
 /// The directory and the space explorer: paging, stale results, joining, and "Join all".
 @MainActor
@@ -453,10 +454,10 @@ struct DirectoryAndSpaceTests {
         await model.settled()
         let all = model.state
         try #require(all.children.count == 3)
-        model.join(all.children[0])
+        model.join(try checked(0, of: all.children, "the space's rooms"))
         await model.settled()
         let joined = model.state
-        model.join(all.children[1])
+        model.join(try checked(1, of: all.children, "the space's rooms"))
         await model.settled()
         await time.settle()
 

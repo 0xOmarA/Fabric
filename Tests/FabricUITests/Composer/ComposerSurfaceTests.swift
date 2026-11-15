@@ -2,6 +2,7 @@ import AppKit
 import FabricCore
 import FabricUI
 import Testing
+import FabricTestScratchTesting
 
 /// The message box's layout rules (DESIGN.md 3.11.2), Slack's numbers measured from its composer at 1x: how tall the
 /// box is, where the tools stand, how it grows and where it stops.
@@ -324,7 +325,7 @@ struct ComposerSurfaceTests {
         let fixture = ComposerControllerFixture()
         let surface = Self.surface(fixture)
         let shown = (
-            glass: surface.glassContainer.frame, bar: surface.formattingRow.frame, bold: surface.formattingRow.cells[0].frame, text: surface.placeholderField.frame,
+            glass: surface.glassContainer.frame, bar: surface.formattingRow.frame, bold: try checked(0, of: surface.formattingRow.cells, "the formatting row").frame, text: surface.placeholderField.frame,
             plus: surface.plusButton.frame, aa: surface.formattingButton.frame, rule: surface.toolRule.frame, commands: surface.commandsButton.frame,
             send: surface.sendButton.frame, strip: surface.strip.frame, height: surface.frame.height
         )

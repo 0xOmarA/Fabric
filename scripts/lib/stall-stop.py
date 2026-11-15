@@ -10,6 +10,12 @@ On that verdict, or when no test ended for FABRIC_TARGET_STALL_SECONDS (default 
 interval: a process without the stall watch, or one too stuck to print it), it stops the whole session (SIGTERM, then
 SIGKILL after 10 s) and writes VERDICT: the verdict's word (`none` when the bound ran out without one), the verdict
 line and the tests-not-ended line, one per line. Exits with COMMAND's status, or 124 when it stopped the process.
+
+COMMAND's session is not the caller's, so a stop sent to the caller's process group (the machine limiter cancelling or
+timing out a job) does not reach it by itself. A SIGTERM, SIGINT or SIGHUP to this script goes on to COMMAND's whole
+session, SIGKILL follows after FABRIC_STALL_STOP_GRACE_SECONDS (10) if anything of it is left, and the script exits
+128 + the signal only once COMMAND has ended. On 2026-11-15 a cancelled run's test process went on alone after its
+runner had deleted its temporary folder: every store it held failed, and it aborted with a crash report.
 """
 import os
 import re
@@ -27,7 +33,26 @@ def main():
     stream, console, verdict_path = sys.argv[1:4]
     command = sys.argv[sys.argv.index("--") + 1:]
     bound = int(os.environ.get("FABRIC_TARGET_STALL_SECONDS", "300") or 300)
+    grace = float(os.environ.get("FABRIC_STALL_STOP_GRACE_SECONDS", "10") or 10)
+    asked = []
+    started = []
+
+    def pass_on(number, _frame=None):
+        if not asked:
+            asked.append((number, time.monotonic()))
+        for child in started:
+            try:
+                os.killpg(child.pid, number)
+            except ProcessLookupError:
+                pass
+
+    # The handlers come first, so a stop that arrives while COMMAND starts is held and passed on once it runs.
+    for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(number, pass_on)
     process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, start_new_session=True)
+    started.append(process)
+    if asked:
+        pass_on(asked[0][0])
     found = {"verdict": None, "verdict_line": "", "running_line": ""}
     done = threading.Event()
 
@@ -53,6 +78,13 @@ def main():
     stopped = False
     while process.poll() is None:
         done.wait(1)
+        if asked:
+            if time.monotonic() - asked[0][1] >= grace:
+                try:
+                    os.killpg(process.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+            continue
         if found["running_line"]:
             stopped = True
             break
@@ -85,8 +117,9 @@ def main():
         with open(verdict_path, "w") as out:
             out.write(f"{found['verdict'] or 'none'}\n{found['verdict_line']}\n{found['running_line']}\n")
         return 124
-    reader.join()
-    return process.wait()
+    reader.join(timeout=5 if asked else None)
+    status = process.wait()
+    return 128 + asked[0][0] if asked else status
 
 
 if __name__ == "__main__":

@@ -152,7 +152,10 @@ struct RoomAdminCompositionTests {
             await open.close()
             return
         }
-        let joins = [await spaces.join(page.children[0]), await spaces.join(page.children[page.children.count - 1])]
+        let joins = [
+            await spaces.join(try checked(0, of: page.children, "the space's rooms")),
+            await spaces.join(try #require(page.children.last, "the space lists no rooms")),
+        ]
         try await open.untilEveryRecordedCommandIsImported()
         let memberships = try await open.recordedPayloads(of: MembershipKind.self)
         await open.close()

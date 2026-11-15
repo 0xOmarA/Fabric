@@ -54,8 +54,21 @@
             let report =
                 "test process: a log message repeated \(emissions) times within \(window), a loop that does not wait: \(key)\n"
                 + "the emitting thread's stack:\n" + Thread.callStackSymbols.joined(separator: "\n") + "\n"
-            FileHandle.standardError.write(Data(report.utf8))
+            _ = write(report, to: FileHandle.standardError)
             exit(70)
+        }
+
+        /// Writes `report` to `handle`; whether it was written. The guard may trip in a test process whose runner has
+        /// ended and closed the reading end of its standard error (2026-11-15: a cancelled run's test process went on
+        /// alone): `FileHandle.write(_:)` raises there, and the uncaught exception aborts the process with a crash report
+        /// instead of the exit with status 70. The throwing write reports the failure, and the guard exits all the same.
+        static func write(_ report: String, to handle: FileHandle) -> Bool {
+            do {
+                try handle.write(contentsOf: Data(report.utf8))
+                return true
+            } catch {
+                return false
+            }
         }
     }
 

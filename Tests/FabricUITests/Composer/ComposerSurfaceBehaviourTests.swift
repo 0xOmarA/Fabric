@@ -43,7 +43,7 @@ struct ComposerSurfaceBehaviourTests {
         let list = try #require(content.subviews.compactMap { $0 as? NSScrollView }.first)
         let table = try #require(list.documentView as? NSTableView)
         let visible = list.contentView.documentVisibleRect
-        let cell = table.view(atColumn: 0, row: 0, makeIfNecessary: true)
+        let cell = table.view(atColumn: 0, row: try checkedRow(0, of: table.numberOfRows, "the table"), makeIfNecessary: true)
         cell?.layoutSubtreeIfNeeded()
         let title = (cell as? SuggestionCell)?.label
         window.close()
@@ -277,7 +277,7 @@ struct ComposerSurfaceBehaviourTests {
         // Assert
         #expect(focused == [.composerText] + Array(repeating: ColourRole.composerFormatGlyph, count: ComposerFormattingRow.items.count - 1))
         #expect(unfocused == Array(repeating: ColourRole.composerGlyphIdle, count: ComposerFormattingRow.items.count))
-        #expect(surface.formattingRow.cells[0].isOn)
+        #expect(try checked(0, of: surface.formattingRow.cells, "the formatting row").isOn)
     }
 
     /// The Add menu has Photos… (photos and videos) and Files…, whose chosen files become chips; a guest's Add menu

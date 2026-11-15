@@ -1,6 +1,7 @@
 import AppKit
 import FabricUI
 import Testing
+import FabricTestScratchTesting
 
 /// The key-view loop of DESIGN.md 3.32.5 as `KeyViewLoop` and `ShellWindow` build it: stops in reading order (rows from
 /// the top, each from the leading edge, mirrored right to left), parts in their order with a nested part taking its own
@@ -144,7 +145,7 @@ struct KeyViewLoopTests {
         window.close()
 
         // Assert
-        #expect(stops.map(ObjectIdentifier.init) == [selectable, search, disabled, focusable, focusable.subviews[0]].map(ObjectIdentifier.init), "\(Self.titles(stops))")
+        #expect(try stops.map(ObjectIdentifier.init) == [selectable, search, disabled, focusable, checked(0, of: focusable.subviews, "the focusable view's subviews")].map(ObjectIdentifier.init), "\(Self.titles(stops))")
     }
 
     /// The toolbar's views come first, then the regions, then every stop of the content view no part claims (a banner

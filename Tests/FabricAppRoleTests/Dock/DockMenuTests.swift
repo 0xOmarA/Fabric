@@ -3,6 +3,7 @@ import FabricAppRole
 import FabricCore
 import Foundation
 import Testing
+import FabricTestScratchTesting
 
 /// The Dock menu as built from its facts (DESIGN.md 3.28.2, 3.28.3): the order of its sections, the accounts' submenu,
 /// the Not Delivered section, the temporary states and what VoiceOver reads from each item.
@@ -42,8 +43,8 @@ struct DockMenuTests {
             ])
         #expect(single.items.allSatisfy { $0.image == nil && $0.state == .off })
         #expect(Self.titles(several) == ["[Mentions]", "Design", "Book Club", "Show All Mentions", "---", "New Message"])
-        #expect(several.items[1].subtitle == "Ada" && several.items[2].subtitle == "Omar")
-        let submenu = several.items[3].submenu
+        #expect(try checked(1, of: several.items, "the Dock menu").subtitle == "Ada" && checked(2, of: several.items, "the Dock menu").subtitle == "Omar")
+        let submenu = try checked(3, of: several.items, "the Dock menu").submenu
         #expect(submenu?.items.map(\.title) == ["Omar", "Ada"])
         #expect(submenu?.items.map(\.subtitle) == ["@me:example.org", "@ada:work.example"])
         #expect(submenu?.items.allSatisfy { $0.state == .off && $0.isEnabled } == true)
@@ -82,10 +83,10 @@ struct DockMenuTests {
                 "[Not Delivered]", "Failed 5", "Failed 4", "Failed 3", "Failed 2", "Failed 1", "---", "[Mentions]", "Show All Mentions", "---",
                 "New Message",
             ])
-        #expect(menu.items[1].subtitle == "Omar")
-        #expect(menu.items[8].submenu?.items.map(\.isEnabled) == [true, false])
+        #expect(try checked(1, of: menu.items, "the Dock menu").subtitle == "Omar")
+        #expect(try checked(8, of: menu.items, "the Dock menu").submenu?.items.map(\.isEnabled) == [true, false])
         #expect(Self.titles(single) == ["[Mentions]", "Show All Mentions", "---", "New Message"])
-        #expect(single.items[1].isEnabled == false && single.items[3].isEnabled == false)
+        #expect(try checked(1, of: single.items, "the Dock menu").isEnabled == false && checked(3, of: single.items, "the Dock menu").isEnabled == false)
         #expect(Self.titles(none) == ["[Mentions]", "Show All Mentions", "---", "New Message"])
     }
 
@@ -208,7 +209,7 @@ struct DockMenuTests {
 
         // Assert
         #expect(Self.titles(menu) == ["New Message"])
-        #expect(menu.items[0].isEnabled == false)
+        #expect(try checked(0, of: menu.items, "the Dock menu").isEnabled == false)
     }
 
     /// The menu of `facts`, with actions that do nothing.
