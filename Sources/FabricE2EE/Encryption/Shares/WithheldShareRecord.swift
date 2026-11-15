@@ -12,7 +12,10 @@ package import FabricStore
 /// (`KeyRefusalReason.of`):
 /// - `KeyShareStore`: a share that becomes `withheld` or `withheldRetrying` records its device, and a share that later
 ///   becomes `encrypted` (a late share: the key is encrypted to that device in a to-device request, which goes out by the
-///   outbox's own retries) removes it, since that device can read the session after all. `pending` leaves the record as
+///   outbox's own retries) removes it when the share starts at or before the index the record names, since that device
+///   can read every message it was owed after all; a share that starts later (a device its owner signed after the fact
+///   gets the key from the next message on) keeps the row and marks `readable_from`, so the earlier messages still name
+///   it (the upgrades audit's U-A-3). `pending` leaves the record as
 ///   it is: the device cannot read anything yet, and every share starts there, so it costs no statement. (`sent` is
 ///   written in bulk by the outbox, from `encrypted`.)
 /// - `DeferredRecipientStore`: a user whose device list had not arrived when the send stopped waiting records one row
@@ -45,7 +48,11 @@ package enum WithheldShareRecord {
         case .withheldRetrying:
             try record(session: session, user: row.user, target: row.device.rawValue, code: .noOlm, fromIndex: row.fromIndex, reason: .noChannelYet, in: &txn)
         case .encrypted, .sent:
-            try txn.execute(WithheldShareDelete.one, Parameters(session.rawValue, row.user, row.device.rawValue), effect: .bookkeeping)
+            // The device gets the key from `row.fromIndex`: the record goes only if that covers every message it was owed;
+            // otherwise it keeps naming the device for the messages before (a late share starts at the next message).
+            let index = Int64(row.fromIndex)
+            try txn.execute(WithheldShareDeleteCovered.covered, Parameters(session.rawValue, row.user, row.device.rawValue, index), effect: .bookkeeping)
+            try txn.execute(WithheldShareReadable.from, Parameters(session.rawValue, row.user, row.device.rawValue, index), effect: .bookkeeping)
         case .pending:
             break
         }
@@ -133,20 +140,24 @@ package struct WithheldShare: Sendable, Equatable, SQLRowDecodable {
     package let fromIndex: UInt32
     /// Why it did not get the key.
     package let reason: KeyRefusalReason
+    /// The index from which the device got the key later, nil while it has none.
+    package let readableFrom: UInt32?
 
     /// A record from its parts.
-    package init(user: UserNid, target: DeviceTarget, code: WithheldCode, fromIndex: UInt32, reason: KeyRefusalReason) {
+    package init(user: UserNid, target: DeviceTarget, code: WithheldCode, fromIndex: UInt32, reason: KeyRefusalReason, readableFrom: UInt32? = nil) {
         self.user = user
         self.target = target
         self.code = code
         self.fromIndex = fromIndex
         self.reason = reason
+        self.readableFrom = readableFrom
     }
 
-    /// Whether this row counts against the message at `index` of its session: only from the index the device was
-    /// entitled to the key from; a device added later never had the earlier messages to miss.
+    /// Whether this row counts against the message at `index` of its session: from the index the device was entitled to
+    /// the key from (a device added later never had the earlier messages to miss), and below the index it got the key
+    /// from later, if it did.
     package func counts(against index: MessageIndex) -> Bool {
-        fromIndex <= index.value
+        fromIndex <= index.value && readableFrom.map { index.value < $0 } ?? true
     }
 
     /// Decodes `user_nid, device_id, withheld_code, from_index, reason`.
@@ -168,6 +179,12 @@ package struct WithheldShare: Sendable, Equatable, SQLRowDecodable {
         }
         fromIndex = index
         reason = try row.code(KeyRefusalReason.self, 4)
+        readableFrom = try row.optionalInt64(5).map { value throws(StoreFailure) in
+            guard let readable = UInt32(exactly: value) else {
+                throw row.failure(5, .outOfRange)
+            }
+            return readable
+        }
     }
 }
 
@@ -191,7 +208,7 @@ private enum WithheldShareQuery: StoreQuery {
     /// The SQL; the primary key's prefix serves it.
     var sql: StaticString {
         """
-        SELECT user_nid, device_id, withheld_code, from_index, reason FROM withheld_share
+        SELECT user_nid, device_id, withheld_code, from_index, reason, readable_from FROM withheld_share
         WHERE session_id = ? ORDER BY user_nid, device_id
         """
     }
@@ -231,6 +248,38 @@ private enum WithheldShareDelete: StoreStatement {
 
     /// The SQL.
     var sql: StaticString { "DELETE FROM withheld_share WHERE session_id = ? AND user_nid = ? AND device_id = ?" }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Removes a record whose device got the key from at or before the first index it was owed.
+private enum WithheldShareDeleteCovered: StoreStatement {
+    /// One device of one session.
+    case covered
+
+    /// Session, user, device and the index the key goes from.
+    typealias Bindings = Parameters<String, UserNid, String, Int64>
+
+    /// The SQL.
+    var sql: StaticString { "DELETE FROM withheld_share WHERE session_id = ?1 AND user_nid = ?2 AND device_id = ?3 AND from_index >= ?4" }
+
+    /// `e2ee`.
+    var module: SchemaModuleID { .e2ee }
+}
+
+/// Marks from which index a recorded device got the key, when that is after the first index it was owed.
+private enum WithheldShareReadable: StoreStatement {
+    /// One device of one session.
+    case from
+
+    /// Session, user, device and the index the key goes from.
+    typealias Bindings = Parameters<String, UserNid, String, Int64>
+
+    /// The SQL.
+    var sql: StaticString {
+        "UPDATE withheld_share SET readable_from = ?4 WHERE session_id = ?1 AND user_nid = ?2 AND device_id = ?3 AND from_index < ?4"
+    }
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }

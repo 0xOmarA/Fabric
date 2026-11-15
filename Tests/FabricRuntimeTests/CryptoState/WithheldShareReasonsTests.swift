@@ -36,6 +36,8 @@ struct WithheldShareReasonsTests {
         let reason: KeyRefusalReason
         /// The first index.
         let fromIndex: UInt32
+        /// From which index it got the key later.
+        var readableFrom: UInt32? = nil
     }
 
     /// The record of the session, by user.
@@ -51,7 +53,7 @@ struct WithheldShareReasonsTests {
                     case .device(let id): id.rawValue
                     case .allDevices: "*"
                     }
-                rows[user, default: []].append(Row(device: device, reason: share.reason, fromIndex: share.fromIndex))
+                rows[user, default: []].append(Row(device: device, reason: share.reason, fromIndex: share.fromIndex, readableFrom: share.readableFrom))
             }
             return rows
         }
@@ -61,7 +63,8 @@ struct WithheldShareReasonsTests {
     /// saying his server did not answer, Carol's that her devices are on their way. Dave publishes no identity, so his
     /// phone is withheld as having no verification, and his tablet, with no encrypted channel, as waiting for one; each
     /// row keeps the index the device was entitled to the key from. Carol's list then arrives and her row goes; Dave's
-    /// tablet gets the key late and its row goes; the others stay.
+    /// tablet gets the key late from the index it was owed and its row goes; his phone gets it only from index 6 (allowed
+    /// later, from the next message on), so its row stays, readable from 6; Bob's stays.
     @Test func eachRowSaysWhyAndGoesWhenTheKeyCanFollow() async throws {
         // Arrange
         let store = try await CryptoStore.fresh()
@@ -94,6 +97,9 @@ struct WithheldShareReasonsTests {
             try KeyShareStore.update(
                 KeyShareRow(user: try txn.intern(Self.dave), device: Self.tablet, progress: .encrypted(batch: IntentID.random()), fromIndex: 2),
                 session: Self.session, room: Self.room, in: &txn)
+            try KeyShareStore.update(
+                KeyShareRow(user: try txn.intern(Self.dave), device: Self.phone, progress: .encrypted(batch: IntentID.random()), fromIndex: 6),
+                session: Self.session, room: Self.room, in: &txn)
         }
         let after = try await Self.rows(store)
         await writer.release()
@@ -107,6 +113,6 @@ struct WithheldShareReasonsTests {
             ])
         #expect(after[Self.bob] == recorded[Self.bob])
         #expect(after[Self.carol] == nil)
-        #expect(after[Self.dave] == [Row(device: "PHONE", reason: .ownerHasNoIdentity, fromIndex: 2)])
+        #expect(after[Self.dave] == [Row(device: "PHONE", reason: .ownerHasNoIdentity, fromIndex: 2, readableFrom: 6)])
     }
 }

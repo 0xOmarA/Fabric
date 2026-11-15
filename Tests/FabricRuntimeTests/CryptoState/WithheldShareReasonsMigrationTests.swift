@@ -14,7 +14,8 @@ import Testing
 struct WithheldShareReasonsMigrationTests {
     /// The checked-in version 7 fixture, given a recorded device, is migrated by the owner to version 8: the row is kept,
     /// with `from_index` 0 (it counts against every message of its session, as version 7 read it) and `reason` 0, the
-    /// mark of a row recorded before reasons were kept, which the menu reads from its code and today's trust.
+    /// mark of a row recorded before reasons were kept, which the menu reads from its code and today's trust; and
+    /// `readable_from` empty (the device got no key later).
     @Test func versionSevenRowsKeepTheirDeviceAndReadAsRecordedBeforeReasons() async throws {
         // Arrange
         let store = try CryptoStore.copyOfFixture(E2EEModule.id, .seventh)
@@ -28,7 +29,7 @@ struct WithheldShareReasonsMigrationTests {
         await writer.release()
         let version = try RawFile.integer("SELECT version FROM schema_module WHERE module = 'e2ee'", on: file)
         let kept = try RawFile.integer(
-            "SELECT count(*) FROM withheld_share WHERE device_id = 'PHONE' AND from_index = 0 AND reason = \(KeyRefusalReason.recordedBeforeReasons.rawValue)",
+            "SELECT count(*) FROM withheld_share WHERE device_id = 'PHONE' AND from_index = 0 AND reason = \(KeyRefusalReason.recordedBeforeReasons.rawValue) AND readable_from IS NULL",
             on: file)
 
         // Assert

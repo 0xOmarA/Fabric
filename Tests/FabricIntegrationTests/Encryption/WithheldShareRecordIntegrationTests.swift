@@ -1,4 +1,5 @@
 import FabricCore
+import FabricCrypto
 import FabricE2EE
 import FabricJSON
 import FabricProtocol
@@ -17,10 +18,11 @@ struct WithheldShareRecordIntegrationTests {
     /// Bob signs his laptop and not his phone. Alice's first message withholds its key from the phone (`m.unverified`)
     /// and the record names the phone; the session then rotates, and the record of the first session still names the
     /// phone though its shares are gone. Bob signs the phone: Alice's next message shares the current session with it
-    /// late, the phone decrypts that message, and the current session's record lets the phone go, while the first
-    /// session's record keeps it (the phone never got that key).
+    /// late, from that message on: the phone decrypts it, and the current session's record keeps naming the phone for the
+    /// message before (marked readable from the third), while the first session's record keeps it whole (the phone never
+    /// got that key).
     @Test
-    func theRecordNamesTheRefusedDeviceOutlivesRotationAndLetsGoOnceTheKeyArrives() async throws {
+    func theRecordNamesTheRefusedDeviceOutlivesRotationAndKeepsItForMessagesBeforeALateShare() async throws {
         try await EncryptionScenario.with { scenario in
             // Arrange
             let bob = try await scenario.register("bob")
@@ -58,6 +60,9 @@ struct WithheldShareRecordIntegrationTests {
             let readByPhone = try await phone.waitForMessage(body: "once the phone is signed")
             let secondAfterSigning = try await Self.record(of: second.encrypted.session, in: device.store)
             let firstAfterSigning = try await Self.record(of: first.encrypted.session, in: device.store)
+            let secondShare = try await device.store.read { txn throws(StoreFailure) in
+                try WithheldShareRecord.devices(of: second.encrypted.session.sessionId, in: txn).first
+            }
 
             // Assert
             await laptop.stop()
@@ -69,7 +74,15 @@ struct WithheldShareRecordIntegrationTests {
             #expect(recordedSecond == refusedPhone)
             #expect(third.encrypted.session.sessionId == second.encrypted.session.sessionId)
             #expect(try readByPhone.data.decode(Bool.self, at: "decrypted"))
-            #expect(secondAfterSigning.isEmpty)
+            #expect(
+                secondAfterSigning
+                    == [
+                        RecordedRefusal(
+                            device: phoneAccount.deviceID.rawValue, code: WithheldCode.unverified.wireValue, reason: .deviceNotVerified,
+                            readableFrom: third.encrypted.index)
+                    ])
+            #expect(secondShare?.counts(against: MessageIndex(second.encrypted.index)) == true)
+            #expect(secondShare?.counts(against: MessageIndex(third.encrypted.index)) == false)
             #expect(firstAfterSigning == refusedPhone)
         }
     }
@@ -83,7 +96,7 @@ struct WithheldShareRecordIntegrationTests {
                     case .device(let id): id.rawValue
                     case .allDevices: "*"
                     }
-                return RecordedRefusal(device: device, code: share.code.wireValue, reason: share.reason)
+                return RecordedRefusal(device: device, code: share.code.wireValue, reason: share.reason, readableFrom: share.readableFrom)
             }
         }
     }
@@ -104,6 +117,8 @@ struct RecordedRefusal: Equatable, Sendable {
     let code: String
     /// Why, as recorded.
     let reason: KeyRefusalReason
+    /// From which index the device got the key later, if it did.
+    var readableFrom: UInt32? = nil
 }
 
 /// Marks a room's outbound session retiring.

@@ -52,8 +52,8 @@ struct UnverifiedDeviceWarningsCapabilityTests {
     /// him for one device, Alice's message is withheld from the phone and its menu names Bob with what to do, and the
     /// phone's message is collapsed with VoiceOver hearing why. A tablet he never signs makes it two devices, and Alice's
     /// next message names both, while her first still names one: the tablet was never meant to read it. Bob signs
-    /// both: the composer goes quiet, Alice's next message reaches the phone and names no one, and neither does the first
-    /// one, whose session the phone now holds too.
+    /// both: the composer goes quiet, and Alice's next message reaches the phone and names no one, while her first still
+    /// names Bob's phone: a device allowed later gets the key from the next message on, never the earlier ones.
     @Test(arguments: HomeserverKind.allCases) func devicesBobNeverSignedAreNamedAndMarkedUntilHeSignsThem(on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
             // Arrange
@@ -143,7 +143,7 @@ struct UnverifiedDeviceWarningsCapabilityTests {
             #expect(cannotReadFirstAfterTablet.map(\.reason) == [.unsignedDevices(1)])
             #expect(cannotReadSecond.isEmpty)
             #expect(phoneReads == [NioReceived(event: second, sender: alice.userID, body: "Now every device reads this", decrypted: true)])
-            #expect(cannotReadFirstStill.isEmpty)
+            #expect(cannotReadFirstStill.map(\.reason) == [.unsignedDevices(1)])
         }
     }
 

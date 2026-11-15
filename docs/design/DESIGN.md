@@ -5247,7 +5247,8 @@ of the message's More actions menu [C65].
     "…yet: Fabric is still getting their devices" over "Fabric sends the key as soon as their devices arrive." The
     reason is the one recorded when the key was withheld (`withheld_share.reason`), and a device counts against a
     message only from the message it was entitled to the key from (`from_index`): a device added later never had the
-    earlier messages to miss. At most five people, then
+    earlier messages to miss; and a device given the key later (its owner signed it) is named on the messages before the
+    one it got the key from (`readable_from`), since a late share starts at the next message. At most five people, then
     "3 more people can't read this on some of their devices". The row in the transcript stays an ordinary sent message:
     a send never alarms. The account's own devices are not listed (Settings speaks of them).
   - Seen by, on every stored message, the account's own or anyone else's: "Seen by" (not clickable) while the read
