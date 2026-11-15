@@ -362,7 +362,7 @@ struct SecurityRecoveryCompositionTests {
             context: UIAContext(homeserver: surface.account.homeserver, user: .user(surface.account.userId.rawValue)), opener: RecordedPages())
         return SecurityGateway(
             device: device, owner: surface.owner, readers: surface.readers, operations: operations, commands: surface.commands,
-            verify: { _ in .stoppedWaiting })
+            feed: surface.feed, time: open.scene.time.timeSource, verify: { _ in .stoppedWaiting })
     }
 
     /// The held backup key's source and the version's trust.

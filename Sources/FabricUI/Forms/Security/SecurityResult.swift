@@ -43,6 +43,9 @@ nonisolated package enum SecurityRefusal: Sendable, Equatable {
     case keyFileRejected
     /// The account has no cross-signing identity, which the action needs.
     case noIdentity
+    /// This Mac's new cross-signing identity was not published within the wait Set Up Recovery gives it
+    /// (`SecurityGateway.identityWait`): recovery protects that identity's keys, so it cannot be made before them.
+    case identityStillPublishing
     /// The account is not offered the action (a guest's cross-signing, recovery and backup, ES 1.4.7); nothing ran.
     case needsFullAccount(AccountAction)
 }
