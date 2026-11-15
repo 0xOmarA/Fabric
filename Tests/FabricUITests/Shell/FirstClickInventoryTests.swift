@@ -48,6 +48,7 @@ struct FirstClickInventoryTests {
         "BandSearchField": "the toolbar's search field",
         "CallControlButton": "a call window's control, in a call the person is already in",
         "CallFlatButton": "the exception: the incoming call's Join and Not Now",
+        "CallPressableButton": "a call window's control or device chevron, in a call the person is already in",
         "ComposerBarButton": "decides: the invitation bar's Accept, Decline, Ask Again and Join New Room refuse, Go To New Room takes it",
         "ComposerBoxContentView": "the message box: the click puts the caret in it",
         "ComposerPlaceholderLabel": "the message box's placeholder, inside the box",
