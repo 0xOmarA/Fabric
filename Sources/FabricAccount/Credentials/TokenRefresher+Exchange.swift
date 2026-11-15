@@ -49,19 +49,41 @@ extension TokenRefresher {
             return await rejectedWithoutRefreshToken(row, trigger: trigger)
         case .send(let row, let token):
             record(KnownCredentials(row).markedInFlight())
-            return await exchange(row, token: token)
+            return await exchange(row, token: token, trigger: trigger)
         }
+    }
+
+    /// The server refused `row`'s refresh token (401 or 403) while its access token still works (EI 1.10): that refresh
+    /// token can never succeed, so it is forgotten in the store, where every later owner, app or agent, reads a pair
+    /// without one and never sends it; the access token is used while it works, and its first rejection ends the session
+    /// as for a pair without a refresh token (softly on `soft_logout`). A network failure or a 5xx is no refusal and
+    /// keeps its backoff.
+    private func refusedWhileUsable(_ row: CredentialsSnapshot, _ failure: NetworkFailure) async -> RefreshOutcome {
+        do {
+            _ = try await writer.write(.job(Self.jobName, TraceID.random()), context: Self.commitContext(time)) { txn throws(StoreFailure) in
+                try CredentialsRecord.forgetRefreshToken(in: &txn)
+            }
+        } catch {
+            Log.identity.error("the refused refresh token could not be forgotten in the store: \(cases: error)")
+        }
+        record(known.withoutRefreshToken())
+        refreshRefused = true
+        Log.identity.notice("the server refused the refresh token; it is forgotten and the access token is used until it stops working")
+        return .retryLater(failure)
     }
 
     /// A rejected token of a session without a refresh token (a legacy login whose server issued none, EI 1.9):
     /// `soft_logout: true` asks for the same-device re-login; otherwise `whoami` confirms before the device counts
     /// as gone.
+    /// A session whose refresh token this refresher saw refused ends as `refreshTokenExpired`, so the sign-in says the
+    /// server stopped renewing it rather than that the server signed it out.
     private func rejectedWithoutRefreshToken(_ row: CredentialsSnapshot, trigger: RefreshTrigger) async -> RefreshOutcome {
+        let cause: SoftLogoutCause = refreshRefused ? .refreshTokenExpired : .serverRequested
         switch trigger {
         case .rejected(_, .soft):
-            return await end(.softLoggedOut(.serverRequested))
+            return await end(.softLoggedOut(cause))
         case .rejected(_, .hard):
-            return await confirm(row, evidence: .hardLogout, softCause: .serverRequested, failure: .authentication(.notSignedIn))
+            return await confirm(row, evidence: .hardLogout, softCause: cause, failure: .authentication(.notSignedIn))
         case .scheduled, .replay:
             return .refreshed(row.generation)
         }
@@ -69,15 +91,15 @@ extension TokenRefresher {
 
     /// Steps 2 to 5: sends the refresh, resends an answer lost after sending at once with the same refresh
     /// token (at most `maximumResends` times), then commits, ends or reports the transient failure.
-    private func exchange(_ row: CredentialsSnapshot, token: RefreshToken) async -> RefreshOutcome {
+    private func exchange(_ row: CredentialsSnapshot, token: RefreshToken, trigger: RefreshTrigger) async -> RefreshOutcome {
         if case .fail = CrashPoint("account.afterRefreshMarkedInFlight").reach() {
             return .retryLater(.cancelled)
         }
-        return await exchange(row, token: token, resends: 0)
+        return await exchange(row, token: token, trigger: trigger, resends: 0)
     }
 
     /// One send of the refresh and what its answer leads to.
-    private func exchange(_ row: CredentialsSnapshot, token: RefreshToken, resends: Int) async -> RefreshOutcome {
+    private func exchange(_ row: CredentialsSnapshot, token: RefreshToken, trigger: RefreshTrigger, resends: Int) async -> RefreshOutcome {
         switch await send(token, api: row.api) {
         case .success(let tokens):
             if case .fail = CrashPoint("account.afterTokenResponseBeforeCommit").reach() {
@@ -88,10 +110,13 @@ extension TokenRefresher {
             switch Self.verdict(on: failure) {
             case .resend where resends < Self.maximumResends:
                 Log.identity.notice("refresh answer lost after sending; resending the same refresh token")
-                return await exchange(row, token: token, resends: resends + 1)
+                return await exchange(row, token: token, trigger: trigger, resends: resends + 1)
             case .resend, .transient:
                 return .retryLater(failure)
             case .softEnd:
+                guard case .rejected = trigger else {
+                    return await refusedWhileUsable(row, failure)
+                }
                 return await end(.softLoggedOut(.refreshTokenExpired))
             case .confirm where softSignal == .seen(row.generation):
                 return await end(.softLoggedOut(.refreshTokenExpired))
@@ -101,8 +126,9 @@ extension TokenRefresher {
         }
     }
 
-    /// Sends the refresh grant of `api` with `token` and returns the pair, its issue instant taken from the
-    /// answer's `Date` header or, without one, from the estimate.
+    /// Sends the refresh grant of `api` with `token` and returns the pair, issued at the account clock's reading once
+    /// the answer's `Date` was taken into it (`IssuedTokens.issued(onAccountClock:)`): the schedule and `phase()` then
+    /// read one clock, so a server whose clock was set back cannot hand out tokens the account's clock already shows due.
     private func send(_ token: RefreshToken, api: CredentialAPI) async -> Result<IssuedTokens, NetworkFailure> {
         let options = SendOptions(priority: .userInitiated, trace: .random())
         do throws(NetworkFailure) {
@@ -111,13 +137,13 @@ extension TokenRefresher {
                 let received = try await sender.send(
                     Refresh(request: RefreshRequest(refreshToken: token)), scope: .account(account), options: options)
                 estimate.observe(received.serverDate)
-                return .success(IssuedTokens(refresh: received.value, issuedAt: received.serverDate).issued(orEstimated: estimate.now))
+                return .success(IssuedTokens(refresh: received.value, issuedAt: received.serverDate).issued(onAccountClock: estimate.now))
             case .oauth(let session):
                 let request = OAuthTokenRequest(clientId: session.clientId, grant: .refreshToken(token))
                 let received = try await sender.send(
                     OAuthToken(endpoint: session.tokenEndpoint, request: request), scope: .account(account), options: options)
                 estimate.observe(received.serverDate)
-                return .success(IssuedTokens(oauth: received.value, issuedAt: received.serverDate).issued(orEstimated: estimate.now))
+                return .success(IssuedTokens(oauth: received.value, issuedAt: received.serverDate).issued(onAccountClock: estimate.now))
             }
         } catch {
             return .failure(error)
@@ -171,8 +197,7 @@ extension TokenRefresher {
                 GetTokenOwner(), scope: .provisional(ProvisionalCredential(homeserver: homeserver, token: row.access)),
                 options: ReadOptions(base: SendOptions(priority: .userInitiated, trace: .random())))
             estimate.observe(received.serverDate)
-            Log.identity.fault("the server refused the refresh token but accepts the access token; treated as transient")
-            return .retryLater(.serverUnavailable(status: Self.contradictionStatus))
+            return await refusedWhileUsable(row, failure)
         } catch {
             switch error {
             case .rejected(.unknownToken(.soft), _), .authentication(.tokenRejected(_, .soft)):
@@ -191,7 +216,7 @@ extension TokenRefresher {
     /// holds a `guest_upgrade` row, every definitive end is `softLoggedOut(.upgradeInterrupted)`, never a retirement: the
     /// server may have replaced the guest's token with the upgraded account's, which only the app's upgrade journal can
     /// tell (EI 1.10 step 5, 1.36), and a retired row would never be owned again.
-    private func end(_ requested: SessionEnd) async -> RefreshOutcome {
+    func end(_ requested: SessionEnd) async -> RefreshOutcome {
         let end: SessionEnd
         switch await upgradeJournal() {
         case .found:
@@ -276,8 +301,6 @@ extension TokenRefresher {
     /// How often a lost registry race is retried.
     private static let registryAttempts = 3
 
-    /// The status reported when the server refuses the refresh token but accepts the access token.
-    private static let contradictionStatus = 200
 }
 
 /// What the fenced read decided.

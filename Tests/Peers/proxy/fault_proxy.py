@@ -443,7 +443,11 @@ class Listener:
 
     def profiles_for(self, context):
         """The profiles that apply to the request of ``context``."""
-        if self.profile_clients is None or context.user_agent.startswith(self.profile_clients):
+        return self.profiles_for_agent(context.user_agent)
+
+    def profiles_for_agent(self, user_agent):
+        """The profiles that apply to a request whose ``User-Agent`` is ``user_agent``."""
+        if self.profile_clients is None or user_agent.startswith(self.profile_clients):
             return self.profiles
         return []
 
@@ -831,16 +835,19 @@ class Listener:
         its last byte was handed to the connection. An answer the listener made up (a fault's, an expired token's)
         carries the virtual clock's ``Date`` when the listener answers server time from it."""
         await self._gate()
-        if self.date_source == "virtual_clock" and _header(headers, "Date", None) is None:
+        undated = profile_module.undated(self.profiles_for_agent(request.headers.get("User-Agent", "")))
+        if undated:
+            headers = {name: value for name, value in headers.items() if name.lower() != "date"}
+        elif self.date_source == "virtual_clock" and _header(headers, "Date", None) is None:
             headers = {**headers, "Date": self.clock.http_date()}
         entry.status = status
         entry.bytes_out = len(payload)
         if plan.plain:
-            response = web.Response(status=status, headers=headers, body=payload)
+            response = (UndatedResponse if undated else web.Response)(status=status, headers=headers, body=payload)
             await response.prepare(request)
             await response.write_eof()
             return response
-        response = web.StreamResponse(status=status, headers=headers)
+        response = (UndatedStreamResponse if undated else web.StreamResponse)(status=status, headers=headers)
         response.content_length = len(payload)
         await response.prepare(request)
         if plan.body_delay is not None:
@@ -909,6 +916,23 @@ class _PortHolder:
             self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
         self.socket.close()
         self.anchor.close()
+
+
+class UndatedResponse(web.Response):
+    """A response without a ``Date`` field: aiohttp adds one to every answer while it prepares the headers, so it is
+    removed right after (the ``no-date`` profile)."""
+
+    async def _prepare_headers(self):
+        await super()._prepare_headers()
+        self.headers.popall(aiohttp.hdrs.DATE, None)
+
+
+class UndatedStreamResponse(web.StreamResponse):
+    """A streamed response without a ``Date`` field (``UndatedResponse``)."""
+
+    async def _prepare_headers(self):
+        await super()._prepare_headers()
+        self.headers.popall(aiohttp.hdrs.DATE, None)
 
 
 class WritePlan:
