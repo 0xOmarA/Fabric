@@ -1238,7 +1238,16 @@ def a12_body(t: Row, server: kit.Server, proxy: Proxy, recorder: Recorder) -> No
     judge.stage(stage, "; ".join(results) + f"; idle {waited:.0f} s")
     t.leak_scan.mark()
 
+    # Stage final quit: the window quits again and the agent runs alone; what either sends now is judged too, not
+    # filed under a stage already judged.
+    stage = "final quit"
+    proxy.set_stage(stage)
+    links.stage = stage
     d7.quit_app(t, app)
+    agent = t.wait("the background agent to run after the final Quit", t.agent_pid, 60)
+    waited = idle(t, proxy, stage, minimum=AGENT_ALONE_S)
+    syncs = sum(1 for r in proxy.seen(stage) if r["path"].endswith("/sync"))
+    judge.stage(stage, f"the window quit; the agent (pid {agent}) alone for {waited:.0f} s, {syncs} syncs")
 
     # The unified log of every process of the row's bundle: network endpoints other than the proxy, and secrets or
     # message texts (matched here, never in a predicate).
