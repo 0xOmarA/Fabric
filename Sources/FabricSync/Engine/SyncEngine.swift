@@ -84,7 +84,7 @@ package actor SyncEngine {
             }
             reportStored(snapshot.stream)
             let plan = timing.plan(
-                snapshot.position, lifecycle: snapshot.lifecycle, role: parts.role, chosen: snapshot.presence, idle: parts.attendance.isIdle,
+                snapshot.position, lifecycle: snapshot.lifecycle, role: parts.role, chosen: snapshot.presence, attendance: parts.attendance.now(),
                 issuedAt: snapshot.commit)
             parts.observer.activity(.polling(plan.phase))
             switch await issue(plan) {

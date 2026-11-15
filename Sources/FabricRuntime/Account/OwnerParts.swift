@@ -277,7 +277,7 @@ struct OwnerParts: Sendable {
     }
 
     /// The sync engine's parts of one run: the watched sender and observer, the role's filter and presence, whether the
-    /// person is at the Mac (the session's input idle time), the attention-carrying commit contexts, the environment's
+    /// person is at the Mac (`RuntimeEnvironment.attendance`), the attention-carrying commit contexts, the environment's
     /// backoff jitter and the machine's clock.
     func syncParts(_ liveness: LivenessReporter) -> SyncEngineParts {
         let paths = environment.paths
@@ -298,7 +298,7 @@ struct OwnerParts: Sendable {
             ephemeral: ephemeral, jitter: environment.syncJitter, activity: environment.activity, machine: environment.machine,
             absentRooms: context.access.dataCore.absentRooms,
             directAcceptance: context.access.dataCore.directAcceptance, census: environment.resources,
-            attendance: SyncAttendance(input: environment.attention.idleSource))
+            attendance: environment.attendance)
     }
 
     /// The owner's background work: the intent engine, the deferred-job drain, the cross-signing readiness and the backup

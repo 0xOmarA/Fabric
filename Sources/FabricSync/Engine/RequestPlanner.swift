@@ -82,12 +82,12 @@ struct RequestTiming: Sendable, Equatable {
     }
 
     /// The plan from `position`, for a store in `lifecycle`, in `role`, issued at `issuedAt`, for a user who chose
-    /// `chosen` as their presence and is `idle` or not.
+    /// `chosen` as their presence and whose `attendance` is as given.
     func plan(
-        _ position: StoredStreamPosition, lifecycle: StoreLifecycle, role: SyncRole, chosen: OwnPresence, idle: Bool, issuedAt: CommitSeq
+        _ position: StoredStreamPosition, lifecycle: StoreLifecycle, role: SyncRole, chosen: OwnPresence, attendance: Attendance, issuedAt: CommitSeq
     ) -> RequestPlan {
         let planned = position.planned
-        let presence = Self.setPresence(role: role, chosen: chosen, idle: idle)
+        let presence = Self.setPresence(role: role, chosen: chosen, attendance: attendance)
         switch planned {
         case .skeleton:
             let kind: SkeletonKind = lifecycle == .initialized ? .afterContinuityLoss : .initialLogin
@@ -105,15 +105,16 @@ struct RequestTiming: Sendable, Equatable {
 
     /// `set_presence` of a request (DC 6.3 step 2). The person's own choice wins: hidden (`offline`) or away
     /// (`unavailable`) is sent as chosen, so syncing never makes them look online against it. Without such a choice the
-    /// app sends `online` only while the person is at the Mac and `unavailable` once they are idle (`presence.md` "Idle
-    /// timeout"), so a window left untouched does not keep them online. The agent always sends `offline`, which the spec
-    /// defines as syncing without being marked online: it runs while the person is not at the app.
-    static func setPresence(role: SyncRole, chosen: OwnPresence, idle: Bool) -> SyncSetPresence {
-        switch (role, chosen) {
-        case (.agent, _): .offline
-        case (.app, .online): idle ? .unavailable : .online
-        case (.app, .unavailable): .unavailable
-        case (.app, .offline): .offline
+    /// app sends `online` only while the person is at the Mac (`PresenceAttendance`: input within ten minutes, the
+    /// screen unlocked, the Mac awake) and `unavailable` while they are away, so Fabric left running with nobody at the
+    /// Mac does not keep them online. The background part runs while nobody uses Fabric: it sends `unavailable` for a
+    /// person who shows when they are online, and their choice otherwise, never `online`.
+    static func setPresence(role: SyncRole, chosen: OwnPresence, attendance: Attendance) -> SyncSetPresence {
+        switch (role, chosen, attendance) {
+        case (_, .offline, _): .offline
+        case (_, .unavailable, _): .unavailable
+        case (.agent, .online, _), (.app, .online, .away): .unavailable
+        case (.app, .online, .present): .online
         }
     }
 

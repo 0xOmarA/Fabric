@@ -112,7 +112,7 @@ struct LocalEngine: Sendable {
     func parts(
         role: SyncRole = .app, observer: any SyncObserver = SilentSyncObserver(), contexts: CommitContextSource = .withoutAttention,
         ephemeral: EphemeralState = EphemeralState(), machine: MachineClock = .unavailable, budget: SegmentBudget = .standard,
-        log: SyncLogSink = .unified, census: ResourceCensus = .standalone(), attendance: SyncAttendance = .alwaysPresent
+        log: SyncLogSink = .unified, census: ResourceCensus = .standalone(), attendance: PresenceAttendance = .fixed(.present)
     ) -> SyncEngineParts {
         SyncEngineParts(
             store: fixture.store, writer: writer, readers: readers, sender: server, bytes: NoResponseBytes(), crypto: crypto,

@@ -8,9 +8,9 @@ import Testing
 /// The app's `/sync` requests carry the presence the user chose as `set_presence` (DC 6.3 step 2, 12.1
 /// `sync.presence`, `presence.md`): syncing never makes a user who chose to look offline or away appear online, and
 /// without such a choice the app says `online` only while the person is at the Mac, `unavailable` once they have been
-/// idle for five minutes (`presence.md` "Idle timeout"). The
-/// agent's requests always carry `offline` (BB 2.6, DC 6.5): it syncs while the user is away from the app, so its
-/// syncing never makes the user look online or away, whatever they chose.
+/// idle for ten minutes (`PresenceAttendance`). The agent's requests never carry `online` (BB 2.6, DC 6.5): it syncs
+/// while nobody uses Fabric, so it says `unavailable` for a person who shows when they are online and `offline` for one
+/// who does not.
 @Suite(.scratchDirectory)
 struct SyncPresenceTests {
     /// A store whose user never chose a presence syncs as `online`.
@@ -70,10 +70,12 @@ struct SyncPresenceTests {
         #expect(local.server.chunkPresences == [expected])
     }
 
-    /// The agent's stream, the skeleton and the polls after it, sends `offline` whatever the user chose: a choice of
-    /// `online` or `unavailable` that the agent passed on would make the user look present while the app is closed.
-    @Test(arguments: [OwnPresence?.none, .online, .unavailable])
-    func agentSyncSendsOfflineWhateverTheChoice(_ chosen: OwnPresence?) async throws {
+    /// The agent's stream, the skeleton and the polls after it, says `unavailable` for a person who shows when they are
+    /// online (Fabric running in the background with nobody using it is away, never online) and their choice otherwise.
+    @Test(arguments: [
+        (OwnPresence?.none, SyncSetPresence.unavailable), (.online, .unavailable), (.unavailable, .unavailable), (.offline, .offline),
+    ])
+    func agentSyncSaysAwayNeverOnline(_ chosen: OwnPresence?, _ expected: SyncSetPresence) async throws {
         // Arrange
         let local = try await LocalEngine.make()
         if let chosen {
@@ -88,14 +90,16 @@ struct SyncPresenceTests {
         try await local.apply(through: "s1", role: .agent)
 
         // Assert
-        #expect(server.requests.map(\.presence) == [.offline, .offline])
+        #expect(server.requests.map(\.presence) == [expected, expected])
     }
 
-    /// An agent's bootstrap chunk sends `offline` like the agent's stream, whatever the user chose: tuwunel sets the
-    /// requesting device's presence from every `/sync` (F-PN9), so a chunk that passed on `online` or `unavailable`
-    /// would make the user look present during the agent's bootstrap.
-    @Test(arguments: [OwnPresence?.none, .online, .unavailable])
-    func agentBootstrapChunkSendsOfflineWhateverTheChoice(_ chosen: OwnPresence?) async throws {
+    /// An agent's bootstrap chunk says what the agent's stream says: tuwunel sets the requesting device's presence from
+    /// every `/sync` (F-PN9), so a chunk that passed on `online` would make the person look present during the agent's
+    /// bootstrap.
+    @Test(arguments: [
+        (OwnPresence?.none, SyncSetPresence.unavailable), (.online, .unavailable), (.unavailable, .unavailable), (.offline, .offline),
+    ])
+    func agentBootstrapChunkSaysAwayNeverOnline(_ chosen: OwnPresence?, _ expected: SyncSetPresence) async throws {
         // Arrange
         let local = try await LocalEngine.make()
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [Self.skeletonRoom()])))
@@ -112,16 +116,16 @@ struct SyncPresenceTests {
 
         // Assert
         #expect(report.rooms == 1)
-        #expect(local.server.chunkPresences == [.offline])
+        #expect(local.server.chunkPresences == [expected])
     }
 
-    /// Without a choice, the app's stream says `online` while the last input is under five minutes old and
-    /// `unavailable` from five minutes on, so a Mac left untouched does not keep the person online; a chosen `offline`
-    /// stays `offline` and the agent stays `offline` whatever the idle time.
+    /// Without a choice, the app's stream says `online` while the last input is under ten minutes old and
+    /// `unavailable` from ten minutes on, so a Mac left untouched does not keep the person online; a chosen `offline`
+    /// stays `offline` whatever the idle time, and the agent never says `online`.
     @Test(arguments: [
-        (SyncRole.app, OwnPresence?.none, Duration.seconds(299), SyncSetPresence.online), (.app, .none, .seconds(300), .unavailable),
+        (SyncRole.app, OwnPresence?.none, Duration.seconds(599), SyncSetPresence.online), (.app, .none, .seconds(600), .unavailable),
         (.app, .online, .seconds(3_600), .unavailable), (.app, .offline, .seconds(3_600), .offline), (.app, .offline, .zero, .offline),
-        (.agent, .none, .zero, .offline), (.agent, .none, .seconds(3_600), .offline),
+        (.agent, .none, .zero, .unavailable), (.agent, .offline, .zero, .offline),
     ])
     func appSyncSaysUnavailableOnceThePersonIsIdle(_ role: SyncRole, _ chosen: OwnPresence?, _ idle: Duration, _ expected: SyncSetPresence) async throws {
         // Arrange
@@ -133,7 +137,7 @@ struct SyncPresenceTests {
         }
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1")))
         let server = local.server
-        let parts = local.parts(role: role, attendance: SyncAttendance(input: FixedIdle(idle: idle)))
+        let parts = local.parts(role: role, attendance: PresenceAttendance(input: FixedIdle(idle: idle)))
 
         // Act
         _ = try await local.start(parts).stop(whenParkedFrom: "s1", sleeps: .fail)
@@ -149,7 +153,7 @@ struct SyncPresenceTests {
         local.server.answer(since: nil, with: .body(SyntheticSync.response(nextBatch: "s1", joined: [Self.skeletonRoom()])))
         try await local.apply(through: "s1")
         local.server.answerOtherChunks { room in SyntheticSync.room(room, state: Self.state(of: room), timeline: []) }
-        let parts = local.parts(attendance: SyncAttendance(input: FixedIdle(idle: .seconds(600))))
+        let parts = local.parts(attendance: PresenceAttendance(input: FixedIdle(idle: .seconds(600))))
 
         // Act
         let report = try await BootstrapJob(parts: parts, stop: SyncStopSwitch()).drain()

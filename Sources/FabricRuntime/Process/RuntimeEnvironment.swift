@@ -42,6 +42,10 @@ package struct RuntimeEnvironment: Sendable {
     package let board: HealthBoard
     /// The attention facts (`.none` in the agent).
     package let attention: AttentionSource
+    /// Whether the person is at the Mac, as their presence shows it: judged from `attention`'s input idle time and the
+    /// session's lock and sleep in a role that behaves as the app, `away` throughout in one that behaves as the
+    /// background part (`PresenceAttendance`).
+    package let attendance: PresenceAttendance
     /// The clocks.
     package let time: TimeSource
     /// Stamps every owner's sync receipts with the machine's clock (backbone 2.3, CR-W13-4), so the next owner's first
@@ -165,6 +169,10 @@ package struct RuntimeEnvironment: Sendable {
         self.authorization = authorization
         self.board = board
         self.attention = attention
+        switch role.behaviour {
+        case .app: attendance = PresenceAttendance(input: attention.idleSource)
+        case .agent: attendance = .fixed(.away)
+        }
         self.time = time
         self.build = build
         self.renderer = renderer

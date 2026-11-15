@@ -62,6 +62,11 @@ extension OwnerParts {
             { await owner.firstSegments.run() },
             { await poster.run() },
         ]
+        if case .app = context.role.behaviour, case .member = context.access {
+            let attendance = AttendancePresence(
+                attendance: environment.attendance, user: context.user, account: account, sender: context.sender, readers: readers, ephemeral: ephemeral)
+            helpers.append { await attendance.run() }
+        }
         if case .agent(let store, _) = crashLoop {
             helpers.append { await owner.publishYieldLiveness(store: store, requested: requested) }
         }

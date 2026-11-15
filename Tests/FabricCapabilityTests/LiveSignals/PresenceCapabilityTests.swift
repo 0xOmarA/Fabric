@@ -96,14 +96,19 @@ struct PresenceCapabilityTests {
             #expect(atTuwunel.statusMessage == "In a meeting")
             #expect(Self.member(bob.user, in: window)?.presence == .online)
             #expect(row.toolTip == "In a meeting")
-            #expect(row.accessibilityLabel()?.contains("Online, In a meeting") == true)
-            #expect(row.accessibilityRole() == .row)
+            #expect(Self.spoken(in: row)?.contains(", Online, In a meeting") == true, "the row reads \(Self.spoken(in: row) ?? "nothing")")
         }
     }
 
     /// `user`'s row in the Members tab the details sheet shows now; nil while it lists no such member.
     static func member(_ user: UserId, in window: MainWindowController) -> DetailsMember? {
         window.details.feed?.shown?.groups.flatMap(\.members).first { $0.id == user }
+    }
+
+    /// What VoiceOver and an outside driver read for a member row: the one element of the cell, a cell (a row a person
+    /// chooses), whose label starts with the name; the row view itself is not read.
+    static func spoken(in cell: NSView) -> String? {
+        cell.subviews.first { $0.isAccessibilityElement() && $0.accessibilityRole() == .cell }?.accessibilityLabel()
     }
 
     /// The drawn cell of `user`'s row in the Members tab, laid out.

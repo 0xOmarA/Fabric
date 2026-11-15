@@ -68,6 +68,9 @@ final class CapabilityApp {
     let surfaces: SurfaceRecorder
     /// The time since the last input in the Mac's session, which the test moves to make the person idle.
     let input: SessionInput
+    /// The session's lock, unlock, sleep and wake, which the test posts; nil for an app launched with none
+    /// (`SessionEventSource.none`), whose runtime's event stream ends at once.
+    let events: PostedSystemEvents?
     /// The operating-system parts.
     let system: AppSystem
     /// The Mac the app runs on: its notification center, Keychain, data root and signals.
@@ -115,7 +118,7 @@ final class CapabilityApp {
         on server: CapabilityServer, mac: CapabilityMac? = nil, calls: any CallMediaMaking = RefusingCallMedia(), display: DisplayOptions = .standard,
         browser: any WebAuthSessionStarting = RecordedBrowser(), location: any LocationSource = FixedLocationSource(.refused(.restricted)),
         wire: @escaping (any HTTPTransport, FaultProxy) -> any HTTPTransport = { transport, _ in transport },
-        reusing reused: FaultProxy? = nil
+        reusing reused: FaultProxy? = nil, sessionEvents: SessionEventSource = .none
     ) async throws -> CapabilityApp {
         let listener: FaultProxy
         if let reused {
@@ -125,7 +128,7 @@ final class CapabilityApp {
         }
         let app = try CapabilityApp(
             server: server, listener: listener, mac: try mac ?? CapabilityMac(), calls: calls, display: display, browser: browser, location: location,
-            wire: wire)
+            wire: wire, sessionEvents: sessionEvents)
         try await server.join(app.host, through: listener)
         return app
     }
@@ -138,7 +141,7 @@ final class CapabilityApp {
         alone.host.end()
         let app = try CapabilityApp(
             server: quit.server, listener: quit.listener, mac: quit.mac, calls: calls, display: .standard, browser: RecordedBrowser(),
-            location: FixedLocationSource(.refused(.restricted)), wire: { transport, _ in transport })
+            location: FixedLocationSource(.refused(.restricted)), wire: { transport, _ in transport }, sessionEvents: .none)
         try await quit.server.join(app.host, through: quit.listener)
         return app
     }
@@ -147,7 +150,8 @@ final class CapabilityApp {
     /// clock.
     private init(
         server: CapabilityServer, listener: FaultProxy, mac: CapabilityMac, calls: any CallMediaMaking, display: DisplayOptions,
-        browser: any WebAuthSessionStarting, location: any LocationSource, wire: (any HTTPTransport, FaultProxy) -> any HTTPTransport
+        browser: any WebAuthSessionStarting, location: any LocationSource, wire: (any HTTPTransport, FaultProxy) -> any HTTPTransport,
+        sessionEvents: SessionEventSource
     ) throws {
         self.server = server
         self.mac = mac
@@ -160,11 +164,17 @@ final class CapabilityApp {
         let census = ResourceCensus(activity: time.activity)
         let input = SessionInput()
         self.input = input
+        let events: PostedSystemEvents? =
+            switch sessionEvents {
+            case .none: nil
+            case .posted: PostedSystemEvents()
+            }
+        self.events = events
         let system = AppSystem(
             paths: paths, namespace: mac.namespace, keychain: mac.keychain,
             transport: wire(systemTransport(appVersion: "capability", census: census), listener),
             presenter: RecordingPresenter(center: mac.notifications, build: build, label: "app"), platformSignals: mac.signals.app,
-            systemEvents: NoSystemEvents(), inputIdle: input, host: FixedHost(), build: build, probe: mac.probe,
+            systemEvents: events.map { $0 as any SystemEvents } ?? NoSystemEvents(), inputIdle: input, host: FixedHost(), build: build, probe: mac.probe,
             registration: mac.registration, migrations: .current, time: time.timeSource, syncJitter: .none,
             location: location, census: census)
         self.system = system

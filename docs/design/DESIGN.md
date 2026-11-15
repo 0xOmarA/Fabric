@@ -16484,13 +16484,19 @@ A full account's Account Information on a legacy server, top to bottom (help tex
   `displayname`; an emptied field sends `deleteProfileField`). Matrix ID: a value row, selectable.
 - Online status section. Show when I'm online: a checkbox row with the help text "When this is off, people see you as
   offline." Off sends `set_presence=offline` on `/sync` (DC `sync.setPresence`); the choice survives a relaunch.
-  Guests have it too. What the app's `/sync` sends: `online` while it is on and there was keyboard or pointer input
-  anywhere on the Mac in the last five minutes (the spec's example idle timeout); `unavailable` after five minutes
-  without input (a locked screen counts); `offline` while it is off; the background agent always sends `offline`, the
-  spec's way to sync without being marked online, so the agent never shows the person online. A change rides on the
-  next `/sync`. Checks: `showWhenOnlineSetsPresence`, `appSyncSaysUnavailableOnceThePersonIsIdle`,
-  `windowSaysUnavailableWhileThePersonIsIdle`, `agentAloneNeverShowsThePersonOnline`,
-  `presenceSwitchedOffStaysOffThroughTheAgent`.
+  Guests have it too. While it is on, presence follows whether the person is using the Mac, as Slack's does: online
+  while there was keyboard or pointer input anywhere on the Mac in the last ten minutes, the screen unlocked and the
+  Mac awake; away (`unavailable`) from the tenth minute without input, and at once when the screen locks, another
+  user's session comes in front or the Mac goes to sleep; online again at the next input (`PresenceAttendance`; the
+  idle time is `CGEventSource`'s for the session, which needs no permission; nothing taps or monitors events). The
+  app's `/sync` says that (`online` or `unavailable`), `offline` while the checkbox is off; the background agent,
+  running with nobody using Fabric, says `unavailable` while it is on and `offline` while it is off, never `online`.
+  Each change of away or back is also sent once at the change (`PUT /presence` with the status message the server
+  holds), by the app only and never repeated, so others see it at once rather than after the long poll in flight; a
+  person with the checkbox off, or an account whose server never reported anyone online or away (presence switched
+  off), sends nothing. Checks: `showWhenOnlineSetsPresence`, `appSyncSaysUnavailableOnceThePersonIsIdle`,
+  `AttendancePresenceTests`, `windowSaysUnavailableWhileThePersonIsIdle`, `lockSendsAwayOnceAndCarolSeesIt` (tuwunel
+  and Synapse), `agentAloneNeverShowsThePersonOnline`, `presenceSwitchedOffStaysOffThroughTheAgent`.
 - Status: a field row, placeholder "Add a status", committed on Return or when it loses focus, cleared by emptying
   it; it sends the user's presence with `status_msg` (`setPresence`). While Show when I'm online is off it is disabled
   with the help text "People see your status only while Show when I'm online is on." Check:
