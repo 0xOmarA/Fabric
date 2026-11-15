@@ -1,4 +1,5 @@
 import FabricTestScratchTesting
+import Synchronization
 import Testing
 
 /// The reads a test makes of a collection the app produced: an element or row that is there is handed back, one past
@@ -22,18 +23,18 @@ struct CheckedReadsTests {
         let items = ["Show"]
 
         // Act
-        var refused: [String] = []
+        let refused = Mutex<[String]>([])
         for index in [1, -1] {
             withKnownIssue {
                 _ = try checked(index, of: items, "the Dock menu")
             } matching: { issue in
-                refused += issue.comments.map(\.rawValue)
+                refused.withLock { $0 += issue.comments.map(\.rawValue) }
                 return true
             }
         }
 
         // Assert
-        #expect(refused == ["the Dock menu has 1 element, so it has none at 1", "the Dock menu has 1 element, so it has none at -1"])
+        #expect(refused.withLock { $0 } == ["the Dock menu has 1 element, so it has none at 1", "the Dock menu has 1 element, so it has none at -1"])
     }
 
     /// Every row of a table is a row, the last included; the count itself and anything below zero are not.
@@ -43,18 +44,18 @@ struct CheckedReadsTests {
 
         // Act
         let rows = (0..<count).map { try? checkedRow($0, of: count, "the sidebar") }
-        var refused: [String] = []
+        let refused = Mutex<[String]>([])
         for index in [count, -1] {
             withKnownIssue {
                 _ = try checkedRow(index, of: count, "the sidebar")
             } matching: { issue in
-                refused += issue.comments.map(\.rawValue)
+                refused.withLock { $0 += issue.comments.map(\.rawValue) }
                 return true
             }
         }
 
         // Assert
         #expect(rows == [0, 1, 2])
-        #expect(refused == ["the sidebar has 3 rows, so it has no row 3", "the sidebar has 3 rows, so it has no row -1"])
+        #expect(refused.withLock { $0 } == ["the sidebar has 3 rows, so it has no row 3", "the sidebar has 3 rows, so it has no row -1"])
     }
 }
