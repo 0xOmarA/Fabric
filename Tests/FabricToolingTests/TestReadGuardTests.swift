@@ -18,6 +18,10 @@ import Testing
 ///   `rows`, `cells`, `accessibilityChildren()` (a line that checks `indices.contains(` itself is left alone);
 /// - `NSTableView.view(atColumn:row:makeIfNecessary:)` or `rowView(atRow:makeIfNecessary:)` at a row given as a number,
 ///   which raise for a row past the table's last.
+///
+/// The same collections read by a bare name (`rows[3]` of a local copy, `items[0]` of an array handed back) are counted
+/// too. There were 115 on 2026-11-16, spread over tests other work was changing that night; the count may only go down
+/// (`bareReadsCeiling`), so no new one comes in while the old ones are rewritten.
 @Suite(.scratchDirectory)
 struct TestReadGuardTests {
     /// This file, which names the patterns it looks for.
@@ -37,15 +41,27 @@ struct TestReadGuardTests {
         ),
     ]
 
-    /// Every read under `root/Tests` that traps on a shorter collection, as `path:line: read: what to do instead`.
-    static func uncheckedReads(under root: URL) async throws -> [String] {
-        let joined = reads.map(\.pattern).joined(separator: "|")
+    /// The collections of `reads` read by a bare name rather than as a member.
+    static let bareReads: [(pattern: String, instead: String)] = [
+        (
+            #"(^|[^.A-Za-z0-9_])(subviews|arrangedSubviews|items|itemArray|windows|orderedWindows|children|sublayers|tableColumns|rows|cells)\[([0-9]+|[A-Za-z0-9_.()?! ]*\.count - [0-9]+)\]"#,
+            "read it with try checked(n, of: …, \"what it is\")"
+        )
+    ]
+
+    /// The most reads by a bare name the test targets may hold: the count of 2026-11-16, to be lowered as they go.
+    static let bareReadsCeiling = 115
+
+    /// Every read of `kinds` under `root/Tests` that traps on a shorter collection, as `path:line: read: what to do
+    /// instead`.
+    static func uncheckedReads(under root: URL, of kinds: [(pattern: String, instead: String)] = reads) async throws -> [String] {
+        let joined = kinds.map(\.pattern).joined(separator: "|")
         let result = try await Tooling.run(
             URL(filePath: "/usr/bin/grep"), arguments: ["-rnE", "--include=*.swift", joined, "Tests"], currentDirectory: root)
         guard result.status <= 1 else {
             throw ToolingError.scratchSetupFailed("grep: \(result.standardError)")
         }
-        let patterns = try reads.map { (try Regex($0.pattern), $0.instead) }
+        let patterns = try kinds.map { (try Regex($0.pattern), $0.instead) }
         return result.standardOutput.split(separator: "\n").flatMap { line -> [String] in
             let parts = line.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false)
             guard parts.count == 3, String(parts[0]) != ownFile, !parts[0].hasPrefix(fixtures) else {
@@ -70,6 +86,15 @@ struct TestReadGuardTests {
         #expect(found.isEmpty, "\(found.count) unchecked reads in the test targets:\n\(found.joined(separator: "\n"))")
     }
 
+    /// Reads by a bare name do not grow past the ceiling; a failure lists every one found.
+    @Test func readsByABareNameDoNotGrow() async throws {
+        // Act
+        let found = try await Self.uncheckedReads(under: Tooling.repositoryRoot, of: Self.bareReads)
+
+        // Assert
+        #expect(found.count <= Self.bareReadsCeiling, "\(found.count) reads by a bare name, above \(Self.bareReadsCeiling):\n\(found.joined(separator: "\n"))")
+    }
+
     /// The walk finds each kind of read in a planted test file, and none of the checked forms beside them, so the
     /// repository's empty answer means it looked.
     @Test func theWalkFindsEachKindOfReadAndNoCheckedOne() async throws {
@@ -89,6 +114,7 @@ struct TestReadGuardTests {
             let i = table.view(atColumn: 0, row: try checkedRow(3, of: table.numberOfRows, "the table"), makeIfNecessary: false)
             let j = rows.indices.contains(1) ? rows[1] : nil
             let k = values[0]
+            let m = rows[3]
             // let l = menu.items[2]
 
             """
@@ -96,9 +122,11 @@ struct TestReadGuardTests {
 
         // Act
         let found = try await Self.uncheckedReads(under: root)
+        let bare = try await Self.uncheckedReads(under: root, of: Self.bareReads)
 
         // Assert
         #expect(found.map { $0.split(separator: ":").prefix(2).joined(separator: ":") } == (1...6).map { "Tests/PlantedTests/Planted.swift:\($0)" })
+        #expect(bare.map { $0.split(separator: ":").prefix(2).joined(separator: ":") } == ["Tests/PlantedTests/Planted.swift:12"], "\(bare)")
         #expect(found.first?.hasSuffix(": .first!: use try #require(….first) or #require(….last)") == true, "\(found)")
     }
 }
