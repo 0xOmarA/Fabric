@@ -50,6 +50,38 @@ extension MainWindowController {
         }
     }
 
+    /// Writes the original of `entry` of `account` at `destination`, the place a drop of the Files tab's file promise
+    /// names (DESIGN.md 3.26.3): fetched as opening it fetches it, at that moment and not before, decrypted for an
+    /// encrypted room into the private temporary area, copied there, and the decrypted copy deleted whatever the outcome.
+    /// A fetch or a write that fails is said, and the drop is told it failed.
+    func writeMedia(_ entry: GalleryEntry, account: AccountKey, to destination: URL, finished: @escaping @Sendable (FileWriteOutcome) -> Void) {
+        guard let session, session.surface.key == account, session.ui.isLive else {
+            finished(.failed)
+            return
+        }
+        let opener = session.mediaOpener
+        session.ui.spawn { [weak self] ui in
+            let file: OpenedFile
+            do throws(MediaOpenFailure) {
+                file = try await opener.open(entry)
+            } catch {
+                self?.mediaOpenFailed(error, in: ui)
+                finished(.failed)
+                return
+            }
+            defer { file.close() }
+            do {
+                try Self.write(file, to: destination)
+                self?.statistics.mediaDraggedOut += 1
+                finished(.written)
+            } catch {
+                Log.media.error("a dragged file could not be written: \(cases: error)")
+                ui.inform(L10n.mediaNotSaved(), on: self?.window)
+                finished(.failed)
+            }
+        }
+    }
+
     /// Writes the bytes of `file` to `destination`, replacing the file there, which the save panel asked about.
     private static func write(_ file: OpenedFile, to destination: URL) throws {
         if case .memory(let data) = file.plaintext {
