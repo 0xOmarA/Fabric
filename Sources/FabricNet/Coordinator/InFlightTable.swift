@@ -87,8 +87,8 @@ struct ExchangeAttachment: Sendable {
     let ticket: Int
 }
 
-/// The identity of a shareable read: scope, operation, encoded path and canonical query, and the SHA-256 of
-/// the body (ES 1.3.5).
+/// The identity of a shareable read: scope, operation, encoded path and canonical query, the SHA-256 of the body
+/// (ES 1.3.5), and the token generation it is sent with.
 struct SingleFlightKey: Sendable, Hashable {
     /// Whose request.
     let scope: RequestScope
@@ -98,6 +98,8 @@ struct SingleFlightKey: Sendable, Hashable {
     let canonicalTarget: String
     /// The SHA-256 of the body bytes.
     let bodyDigest: [UInt8]
+    /// The token generation the read carries (`sent(with:)`); `none` until the coordinator granted its authorization.
+    private(set) var authorization = AuthorizationUsed.none
 
     /// The key of a read of `operation` with `path`, `query` and `body`.
     init(scope: RequestScope, operation: OperationID, path: String, query: [QueryItem], body: [UInt8]) {
@@ -106,6 +108,15 @@ struct SingleFlightKey: Sendable, Hashable {
         let sortedQuery = query.sorted { $0.name != $1.name ? $0.name < $1.name : $0.value < $1.value }
         canonicalTarget = path + "?" + sortedQuery.map(\.encoded).joined(separator: "&")
         bodyDigest = body.isEmpty ? Self.emptyDigest : Array(SHA256.hash(data: Data(body)))
+    }
+
+    /// The key of this read sent with `used`. Reads share an exchange only when they carry the same token generation:
+    /// the answer to a request sent with an older token is that token's answer, and a caller holding a newer one that
+    /// took it would report a rejection of the older token as one of its own, refreshing a token nobody rejected.
+    func sent(with used: AuthorizationUsed) -> SingleFlightKey {
+        var key = self
+        key.authorization = used
+        return key
     }
 }
 
