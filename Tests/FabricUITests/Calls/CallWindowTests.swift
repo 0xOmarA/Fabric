@@ -182,6 +182,35 @@ struct CallWindowTests {
         #expect(resuming == [.setHold(false, window.controller.content.facts.room)])
     }
 
+    /// A tone the call could not take is not dropped without a word: the window shows "Couldn't send the keypad tone",
+    /// and the tones pressed after it are not sent, since without the missing digit they would enter a wrong number.
+    @Test func aToneTheCallCouldNotTakeIsShownAndTheTonesAfterItAreNotSent() async throws {
+        // Arrange
+        let window = makeWindow(.test(.connected(.good), streams: CallMediaFacts(negotiated: Self.offered, keypad: .available)))
+        let room = window.controller.content.facts.room
+        window.actions.toneOutcomes = [.taken, .notSent]
+        window.controller.showKeypad()
+        let keypad = try #require(window.controller.keypad)
+
+        // Act
+        for tone in [DialTone.seven, .star, .zero] {
+            keypad.key(for: tone)?.performClick(nil)
+        }
+        let sent = await window.actions.next(2)
+        // The window's sending task hears the refusal on the main actor's next turns; bounded, no clock involved.
+        for _ in 0..<1000 where window.controller.failureText == nil {
+            await Task.yield()
+        }
+        let failure = window.controller.failureText
+        keypad.key(for: .one)?.performClick(nil)
+        let next = await window.actions.next(1)
+
+        // Assert
+        #expect(sent == [.sendTone(.seven, room), .sendTone(.star, room)])
+        #expect(failure == "Couldn't send the keypad tone")
+        #expect(next == [.sendTone(.one, room)], "the tone pressed after the refused one was sent: \(next)")
+    }
+
     /// While the call's audio carries telephone tones the more menu offers Show Keypad after Hold Call; the keypad's keys
     /// ask for their tones in the order pressed, and the keypad closes and leaves the menu when the peer holds the call.
     @Test func keypadOfTheMoreMenuSendsTonesUntilTheCallIsHeld() async throws {

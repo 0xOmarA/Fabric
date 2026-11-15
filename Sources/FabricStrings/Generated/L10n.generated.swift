@@ -675,6 +675,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The failure text of a screen share that could not start: the picker could not be shown, capture or the negotiation failed.
     case callShareFailed
 
+    /// The failure text of a keypad tone the call could not take (not connected, on hold, reconnecting, or its audio carries no tones); the tones pressed after it are not sent either.
+    case callToneNotSent
+
     /// Title of the alert shown when macOS's privacy setting refuses Fabric screen recording.
     case callScreenAccessTitle
 
@@ -5358,6 +5361,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .callShareFailed:
             L10nTemplate(segments: [
                 .literal("Couldn't share your screen"),
+            ])
+        case .callToneNotSent:
+            L10nTemplate(segments: [
+                .literal("Couldn't send the keypad tone"),
             ])
         case .callScreenAccessTitle:
             L10nTemplate(segments: [
@@ -12970,6 +12977,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callShareFailed(resolver: L10nResolver = .main) -> String {
         resolver.render(.callShareFailed, arguments: [])
+    }
+
+    /// The failure text of a keypad tone the call could not take (not connected, on hold, reconnecting, or its audio carries no tones); the tones pressed after it are not sent either.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callToneNotSent(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callToneNotSent, arguments: [])
     }
 
     /// Title of the alert shown when macOS's privacy setting refuses Fabric screen recording.

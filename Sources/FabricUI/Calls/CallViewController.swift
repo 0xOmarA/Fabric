@@ -404,9 +404,18 @@ package final class CallViewController: NSViewController {
         let actions = actions
         tasks.spawn { [weak self] in
             while let next = self?.nextTone() {
-                await actions.sendTone(next, in: room)
+                if await actions.sendTone(next, in: room) == .notSent {
+                    self?.toneNotSent()
+                }
             }
         }
+    }
+
+    /// The call could not take a tone: the person is told, and the tones pressed after it are dropped too, since
+    /// without the missing digit they would enter a wrong number.
+    private func toneNotSent() {
+        pendingTones = []
+        showFailure(CallStrings.toneNotSent)
     }
 
     /// The next queued tone, or none, which ends the sending task.
