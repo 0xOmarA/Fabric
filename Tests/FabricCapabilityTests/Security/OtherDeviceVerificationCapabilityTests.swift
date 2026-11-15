@@ -286,7 +286,9 @@ struct OtherDeviceVerificationCapabilityTests {
 
     /// Both devices start SAS, in each order forced: both starts go out, so the spec's tie rule decides, the start of
     /// the device with the smaller ID winning, on both sides alike. Whichever wins, the person sees one sheet go from
-    /// the choice to the numbers to verified, and the server lists the Mac signed.
+    /// the choice to the numbers to verified, and the server lists the Mac signed. In the second order the Mac's first
+    /// start is answered 503 and retried after its backoff, which only the test's clock moves; the long poll open when the
+    /// other client starts returns with that start, and the next one the Mac opens shows it was read before the retry.
     @Test(arguments: StartOrder.allCases, HomeserverKind.allCases)
     func bothStartsInEitherOrderEndVerifiedInOneSheet(_ order: StartOrder, on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
@@ -328,7 +330,6 @@ struct OtherDeviceVerificationCapabilityTests {
                 })
                 let beforeTheirs = try await app.listener.logMark()
                 try await other.startSas()
-                // The long poll open when the other client started returns with its start; the Mac then opens the next one.
                 try await app.settle("the Mac's sync bringing the other client's start", untilAsync: {
                     ((try? await app.listener.log(since: beforeTheirs)) ?? []).contains { $0.path == "/_matrix/client/v3/sync" }
                 })
