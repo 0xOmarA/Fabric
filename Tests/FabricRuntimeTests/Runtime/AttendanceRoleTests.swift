@@ -51,6 +51,13 @@ struct AttendanceRoleTests {
         (.willSleep, .willSleep), (.didWake, .didWake), (.displaysAsleep, nil), (.displaysAwake, nil), (.path(.unsatisfied), nil),
     ])
     func sessionEventsReachTheAttendance(_ event: SystemEvent, _ change: AttendanceSessionChange?) {
-        #expect(event.attendanceChange == change)
+        // Arrange
+        let expected = change
+
+        // Act
+        let reached = event.attendanceChange
+
+        // Assert
+        #expect(reached == expected)
     }
 }
