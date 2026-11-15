@@ -11,7 +11,7 @@ from typing import Any, Dict, List, Optional
 import kit
 import matrix
 import steps
-from kit import App, Row, row
+from kit import App, Fail, Row, row
 
 
 def member_event(viewer: matrix.User, room: str, user_id: str) -> Optional[Dict[str, Any]]:
@@ -82,6 +82,17 @@ def controls(app: App, words: List[str]) -> List[str]:
 def details(t: Row, app: App, name: str) -> str:
     """Opens the shown conversation's details sheet by the header's room name (a window-level menu item does nothing
     while the app is not frontmost, and the runner never brings it forward); returns the sheet's tree path."""
+    def title() -> Optional[Dict[str, Any]]:
+        return app.find(role="AXButton", exact=name)
+
+    try:
+        t.wait(f"the header's title button “{name}”", title, 20)
+    except Fail:
+        header = next((n for n in app.tree() if n["role"] == "AXGroup" and n.get("description") == "Conversation header"), None)
+        shown = [f"{n['role']} “{n.get('description') or n.get('title') or n.get('value') or ''}”" for n in app.tree()
+                 if header and n["path"].startswith(header["path"] + "/")]
+        raise Fail(f"the header of “{name}” offers no title button to open the details within 20 s; the header shows "
+                   f"{shown if header else 'no group described “Conversation header”'}")
     app.press(f"role=AXButton;exact={name}")
     sheet = t.wait(f"the details of “{name}”", lambda: app.find(role="AXGroup", exact="Conversation Details"), 20)
     return sheet["path"]

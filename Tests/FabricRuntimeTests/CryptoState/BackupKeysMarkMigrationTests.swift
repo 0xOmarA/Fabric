@@ -13,8 +13,8 @@ import Testing
 /// with a store this build moved to version 6.
 @Suite(.serialized, .scratchDirectory)
 struct BackupKeysMarkMigrationTests {
-    /// The checked-in version 5 fixture, given a session a fetch already asked for, is migrated by the owner to version
-    /// 6: the mark's table exists and is empty (the next version read fills it, and a first mark is never taken for a
+    /// The checked-in version 5 fixture, given a session a fetch already asked for, is migrated by the owner through
+    /// version 6 to the current version: the mark's table exists and is empty (the next version read fills it, and a first mark is never taken for a
     /// change), and the asked row is kept, so the retry timer asks for that session again at its first lease.
     @Test func versionFiveGainsAnEmptyMarkAndKeepsTheAskedSessions() async throws {
         // Arrange
@@ -31,8 +31,8 @@ struct BackupKeysMarkMigrationTests {
         let asked = try RawFile.integer("SELECT count(*) FROM backup_fetch_asked WHERE session_id = 'c2Vzc2lvbg'", on: file)
 
         // Assert
-        #expect(version == 6)
-        #expect(E2EEModule.currentVersion == .sixth)
+        #expect(version == E2EEModule.currentVersion.value)
+        #expect(E2EEModule.currentVersion.value >= 6)
         #expect(marks == 0)
         #expect(asked == 1)
     }

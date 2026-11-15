@@ -44,6 +44,8 @@ enum FixtureMisclassed: CommandTool {
     static let actionClass = ActionClass.membership
     /// A membership changes.
     static let effect = ToolEffect.command(.reachesState)
+    /// It removes a member; the gateway refuses its class before anything is submitted.
+    static let othersSee: Set<VisibleEffect> = [.changesMembership]
     /// Only in a conversation the account has joined.
     static let gate = ToolGate<Input>.room(.membership([.joined]), at: \.conversation)
 

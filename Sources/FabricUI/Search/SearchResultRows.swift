@@ -196,6 +196,22 @@ package class SearchRowView: NSTableRowView {
     /// Re-resolves layer colours in the row's appearance.
     func refreshColours() {}
 
+    /// Shows the hover look when `target`, the list's hover, is this row's result; rows that are no result have none.
+    func showHover(of target: SearchHoverTarget?) {}
+
+    /// Whether the arrows put the list's selection on this row, which is no result (the server row, the unavailable
+    /// state's row): its button shows the keyboard's ring, and Return presses it.
+    var keyboardChosen = false {
+        didSet {
+            if keyboardChosen != oldValue {
+                keyboardChosenChanged()
+            }
+        }
+    }
+
+    /// The row shows or drops the keyboard's ring on its button.
+    func keyboardChosenChanged() {}
+
     /// The cgColor of `role` in the row's appearance.
     func cg(_ role: ColourRole) -> CGColor {
         var colour = CGColor.clear
@@ -245,25 +261,20 @@ final class SearchNoteRowView: SearchRowView {
 final class SearchGroupHeaderView: SearchRowView {
     /// The title.
     private let title = searchLabel(FabricFont.font(size: 13, weight: .bold, design: .standard))
-    /// "Show All n".
-    let showAll = NSButton(title: "", target: nil, action: nil)
+    /// "Show All n": the shared link, underlined under the pointer, with the pointing hand and the first click.
+    let showAll: ContentLinkButton
     /// The group's tab.
     let tab: SearchTab
 
     /// A header of `tab`'s group, cut at `count` when given.
     init(tab: SearchTab, showAll count: Int?, target: AnyObject?, action: Selector?) {
         self.tab = tab
+        showAll = ContentLinkButton(title: count.map { L10n.searchShowAll(count: $0) } ?? "", font: FabricFont.font(size: 12.5, weight: .semibold, design: .standard))
         super.init(frame: .zero)
         title.stringValue = SearchWords.tab(tab)
         title.textColor = FabricColor.color(.bodyText)
         addSubview(title)
-        showAll.isBordered = false
         showAll.isHidden = count == nil
-        if let count {
-            showAll.attributedTitle = NSAttributedString(
-                string: L10n.searchShowAll(count: count),
-                attributes: [.font: FabricFont.font(size: 12.5, weight: .semibold, design: .standard), .foregroundColor: FabricColor.color(.link)])
-        }
         showAll.target = target
         showAll.action = action
         addSubview(showAll)
@@ -304,6 +315,14 @@ final class SearchConversationRowView: SearchRowView {
     /// Whether the row is chosen.
     var chosen = false {
         didSet { refreshColours() }
+    }
+    /// Whether the pointer is over the row.
+    private(set) var hovered = false {
+        didSet {
+            if hovered != oldValue {
+                refreshColours()
+            }
+        }
     }
 
     /// A row of `conversation` with `query`'s matches marked.
@@ -370,10 +389,15 @@ final class SearchConversationRowView: SearchRowView {
         line.frame = CGRect(x: lineX, y: 25, width: max(bounds.width - lineX - inset, 0), height: 16)
     }
 
-    /// The tile's fill and the chosen row's tint.
+    /// The pointer is over this conversation's row or not.
+    override func showHover(of target: SearchHoverTarget?) {
+        hovered = target == .conversation(conversation.room)
+    }
+
+    /// The tile's fill, the chosen row's tint, and `rowHover` under the pointer (C64).
     override func refreshColours() {
         tile.layer?.backgroundColor = cg(.tileFill)
-        layer?.backgroundColor = chosen ? cg(.selectedCardTint) : CGColor.clear
+        layer?.backgroundColor = chosen ? cg(.selectedCardTint) : hovered ? cg(.rowHover) : CGColor.clear
     }
 }
 
@@ -408,6 +432,14 @@ package final class SearchMessageCardView: SearchRowView {
     /// Whether the card is chosen.
     package var chosen = false {
         didSet { refreshColours() }
+    }
+    /// Whether the pointer is over the card.
+    package private(set) var hovered = false {
+        didSet {
+            if hovered != oldValue {
+                refreshColours()
+            }
+        }
     }
 
     /// A card showing `card`.
@@ -521,13 +553,23 @@ package final class SearchMessageCardView: SearchRowView {
         body.frame = CGRect(x: textX, y: bodyTop, width: textWidth, height: max(frame.height - bodyTop - SearchRowMetrics.cardBottom + 2, 0))
     }
 
-    /// The card's fill, edge and tint.
+    /// The tint the card draws over its surface now: the chosen tint, `rowHover`, or clear (tests read what is drawn).
+    package var drawnTint: CGColor? {
+        tint.backgroundColor
+    }
+
+    /// The pointer is over this card or not.
+    override func showHover(of target: SearchHoverTarget?) {
+        hovered = target == .message(card.hit.event)
+    }
+
+    /// The card's fill, edge and tint: the chosen card's, else `rowHover` under the pointer.
     override func refreshColours() {
         guard let layer = surface.layer else {
             return
         }
         layer.backgroundColor = cg(.resultCard)
-        tint.backgroundColor = chosen ? cg(.selectedCardTint) : CGColor.clear
+        tint.backgroundColor = chosen ? cg(.selectedCardTint) : hovered ? cg(.rowHover) : CGColor.clear
         layer.borderColor = chosen ? cg(.accent) : cg(.resultCardEdge)
         layer.borderWidth = chosen ? 1.5 : 1
         chip.layer?.backgroundColor = cg(.tileFill)
@@ -563,6 +605,7 @@ package final class SearchVisualsRowView: SearchRowView {
             tile.setAccessibilityElement(true)
             tile.setAccessibilityRole(.button)
             tile.setAccessibilityLabel(file.name)
+            tile.toolTip = file.name
             tile.clicked = { [weak self] count in self?.tileClicked(index, count) }
             let glyph = DecorativeImageView()
             glyph.image = FabricSymbol.image(SymbolUse(.photoFill, 22))
@@ -587,6 +630,11 @@ package final class SearchVisualsRowView: SearchRowView {
     /// Rows are built in code only.
     package required init?(coder: NSCoder) {
         nil
+    }
+
+    /// The index of the tile at `point` (the row's coordinates), if one is there.
+    package func tileIndex(at point: CGPoint) -> Int? {
+        tiles.firstIndex { $0.0.frame.contains(point) }
     }
 
     /// The tile of the file at `index`, for tests and VoiceOver.
@@ -663,6 +711,18 @@ final class SearchDocumentRowView: SearchRowView {
     private let line = searchLabel(FabricFont.font(size: 12, weight: .regular, design: .standard))
     /// The file.
     let file: SearchFileResult
+    /// Whether the document is the chosen result.
+    var chosen = false {
+        didSet { refreshColours() }
+    }
+    /// Whether the pointer is over the row.
+    private(set) var hovered = false {
+        didSet {
+            if hovered != oldValue {
+                refreshColours()
+            }
+        }
+    }
 
     /// A row of `file`, `query`'s matches marked.
     init(file: SearchFileResult, query: String) {
@@ -700,9 +760,15 @@ final class SearchDocumentRowView: SearchRowView {
         line.frame = CGRect(x: x, y: 27, width: max(bounds.width - x - inset, 0), height: 16)
     }
 
-    /// The thumbnail's fill.
+    /// The pointer is over this document's row or not.
+    override func showHover(of target: SearchHoverTarget?) {
+        hovered = target == .document(file.event)
+    }
+
+    /// The thumbnail's fill, the chosen row's tint as a conversation row's, and `rowHover` under the pointer.
     override func refreshColours() {
         tile.layer?.backgroundColor = cg(.tileFill)
+        layer?.backgroundColor = chosen ? cg(.selectedCardTint) : hovered ? cg(.rowHover) : CGColor.clear
     }
 }
 
@@ -798,10 +864,44 @@ package final class SearchEmptyRowView: SearchRowView {
     }
 }
 
-/// An outlined button: a 1 pt `controlEdge` capsule of radius `radius` around its title.
-package final class SearchOutlinedButton: NSButton {
+/// An outlined button: a 1 pt `controlEdge` capsule of radius `radius` around its title; `rowHover` while the pointer is
+/// over it where a click reaches it and that fill once more while it is pressed (C67's outlined button), the pointing
+/// hand there, and the keyboard's 2 pt `focusRing` edge while the arrows have its row selected.
+package final class SearchOutlinedButton: NSButton, PointerHoverable {
     /// The corner radius.
     private let radius: CGFloat
+    /// The hover: only where the pointer is over the button and a click there would reach it.
+    private let pointerHover = PointerHover(activity: .activeInActiveApp)
+    /// The pointing hand where a click on the button acts.
+    package let pointerHand = PointerHand()
+    /// Whether the pointer is over the button.
+    package private(set) var isHovered = false {
+        didSet { refresh() }
+    }
+    /// Whether the mouse is down on it: the cell's tracking highlights it.
+    package private(set) var isPressed = false {
+        didSet { refresh() }
+    }
+    /// Whether the arrows have its row selected.
+    package var keyboardChosen = false {
+        didSet { refresh() }
+    }
+
+    /// Shows or drops the hover fill as the pointer hover changed.
+    package func pointerHoverChanged(_ hovered: Bool) {
+        isHovered = hovered && isEnabled
+    }
+
+    /// The cell's tracking highlights or unhighlights the button: the pressed fill follows.
+    override package func highlight(_ flag: Bool) {
+        super.highlight(flag)
+        isPressed = flag
+    }
+
+    /// The state the button draws: pressed over hovered over rest.
+    package var lookState: ContentButtonState {
+        isPressed ? .pressed : isHovered ? .hovered : .rest
+    }
 
     /// An outlined button titled `title` with `symbol` before it.
     init(title: String, symbol: SymbolName?, radius: CGFloat, target: AnyObject?, action: Selector?) {
@@ -820,6 +920,8 @@ package final class SearchOutlinedButton: NSButton {
         font = FabricFont.font(size: 13, weight: .semibold, design: .standard)
         self.target = target
         self.action = action
+        pointerHover.install(on: self)
+        pointerHand.install(on: self)
         refresh()
     }
 
@@ -834,15 +936,26 @@ package final class SearchOutlinedButton: NSButton {
         refresh()
     }
 
-    /// Whether the button can be pressed; a disabled one draws at the system's disabled look.
+    /// Whether the button can be pressed; a disabled one draws at the system's disabled look and takes no hover.
     override package var isEnabled: Bool {
-        didSet { refresh() }
+        didSet {
+            if !isEnabled {
+                isHovered = false
+            }
+            refresh()
+        }
     }
 
-    /// The edge and the title in the button's appearance.
+    /// The edge, the fill and the title in the button's appearance.
     func refresh() {
+        let appearance = DesignAppearance(effectiveAppearance)
+        // At rest the button keeps no fill of its own, as before, so the card shows through; hovered and pressed take the
+        // outlined button's fills.
+        let fill = lookState == .rest ? nil : ContentButtonLook.fill(of: .outlined, in: lookState, appearance: appearance)
+        layer?.backgroundColor = (fill ?? .clear).cgColor
+        layer?.borderWidth = keyboardChosen ? 2 : 1
         effectiveAppearance.performAsCurrentDrawingAppearance {
-            layer?.borderColor = FabricColor.color(.controlEdge).cgColor
+            layer?.borderColor = keyboardChosen ? FabricColor.color(.focusRing).cgColor : FabricColor.color(.controlEdge).cgColor
             let ink = FabricColor.color(isEnabled ? .bodyText : .metaText)
             contentTintColor = ink
             attributedTitle = NSAttributedString(
@@ -924,6 +1037,12 @@ package final class SearchServerRowView: SearchRowView {
         }
         shown.performClick(nil)
         return true
+    }
+
+    /// The arrows' selection shows on the button the row offers.
+    override func keyboardChosenChanged() {
+        button.keyboardChosen = keyboardChosen
+        retry.keyboardChosen = keyboardChosen
     }
 
     /// Hides every part: the list holds no server row.
@@ -1009,6 +1128,11 @@ final class SearchUnavailableRowView: SearchRowView {
     /// Rows are built in code only.
     required init?(coder: NSCoder) {
         nil
+    }
+
+    /// The arrows' selection shows on Try Again.
+    override func keyboardChosenChanged() {
+        retry.keyboardChosen = keyboardChosen
     }
 
     /// Centres the sentence and Try Again.

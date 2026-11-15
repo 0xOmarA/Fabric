@@ -189,7 +189,7 @@ extension DesignCorpus {
         for match in matches {
             world.server.answerAlways(match, with: .response(refusal))
         }
-        let soft = BannerSelection.banner(.session(.softLoggedOut))
+        let soft = BannerSelection.banner(.session(.softLoggedOut(.serverRequested)))
         try await scene.settle("the re-authentication tier") { health.selection == soft }
         return try mainWindowEntry(selection: .reauthentication, drawn: .banner) {
             for match in matches {
