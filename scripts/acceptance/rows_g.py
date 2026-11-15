@@ -12,12 +12,14 @@ the conversation header's Join, which is the same action, and its ring is checke
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import secrets
 import socket
 import struct
 import threading
 import time
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 import callpeer
 import kit
@@ -153,13 +155,18 @@ def g3(t: Row) -> None:
 
 class TurnStub:
     """A UDP listener in place of a TURN server: answers each unauthenticated Allocate with a 401 challenge (REALM,
-    NONCE) and records the USERNAME of each authenticated retry, which is the credential WebRTC was handed."""
+    NONCE) and records the USERNAME of each authenticated retry, which is the credential WebRTC was handed, with the
+    whole request, so its MESSAGE-INTEGRITY can be checked against the password (`integrity_holds`)."""
+
+    REALM = b"fabric"
 
     def __init__(self, port: int):
         self.sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.sock.bind(("127.0.0.1", port))
         self.sock.settimeout(0.5)
         self.usernames: List[str] = []
+        # Each authenticated Allocate: its USERNAME and the request's bytes.
+        self.authenticated: List[Tuple[str, bytes]] = []
         self.allocates = 0
         self.running = True
         self.thread = threading.Thread(target=self._serve, daemon=True)
@@ -183,8 +190,9 @@ class TurnStub:
             username = self._attribute(data[20:20 + length], 0x0006)
             if username is not None:
                 self.usernames.append(username.decode(errors="replace"))
+                self.authenticated.append((username.decode(errors="replace"), bytes(data)))
             attributes = self._encode(0x0009, struct.pack("!HBB", 0, 4, 1) + b"Unauthorized")
-            attributes += self._encode(0x0014, b"fabric")
+            attributes += self._encode(0x0014, self.REALM)
             attributes += self._encode(0x0015, b"nonce" + secrets.token_hex(4).encode())
             header = struct.pack("!HHI", 0x0113, len(attributes), 0x2112A442) + transaction
             self.sock.sendto(header + attributes, peer)
@@ -198,6 +206,22 @@ class TurnStub:
                 return body[offset + 4:offset + 4 + length]
             offset += 4 + length + (-length % 4)
         return None
+
+    @classmethod
+    def integrity_holds(cls, message: bytes, username: str, password: str) -> bool:
+        """Whether `message`'s MESSAGE-INTEGRITY (0x0008) is the HMAC-SHA1 of the message up to it, under the long-term
+        credential key MD5(username:realm:password) (RFC 5389 15.4, 10.2.2): the header's length counts up to the end
+        of that attribute, as the sender computed it before any FINGERPRINT."""
+        offset = 20
+        while offset + 4 <= len(message):
+            kind, length = struct.unpack("!HH", message[offset:offset + 4])
+            if kind == 0x0008 and length == 20:
+                end = offset + 4 + 20
+                covered = message[:2] + struct.pack("!H", end - 20) + message[4:offset]
+                key = hashlib.md5(f"{username}:{cls.REALM.decode()}:{password}".encode()).digest()
+                return hmac.compare_digest(hmac.new(key, covered, hashlib.sha1).digest(), message[offset + 4:end])
+            offset += 4 + length + (-length % 4)
+        return False
 
     @staticmethod
     def _encode(kind: int, value: bytes) -> bytes:
@@ -237,6 +261,13 @@ def g4(t: Row) -> None:
             f"TURN Allocate requests there, the authenticated ones with the homeserver's time-limited username "
             f"(“{names[0]}”, the server issues “<expiry>:{expected_user}”). No relay is allocated: the listener only "
             f"challenges, as no TURN server is among the test tools")
+    # The username alone does not show WebRTC got the password: each authenticated Allocate must carry a
+    # MESSAGE-INTEGRITY made with the homeserver's password for that username.
+    signed = [(name, TurnStub.integrity_holds(data, name, issued["password"])) for name, data in stub.authenticated]
+    t.check(bool(signed) and all(ok for _, ok in signed),
+            f"each of the {len(signed)} authenticated Allocates carries a MESSAGE-INTEGRITY made with the password the "
+            f"homeserver issued for its username (HMAC-SHA1 under MD5(username:fabric:password)): "
+            f"{[ok for _, ok in signed]}")
     callpeer.wait_phase(t, peer, "connected", 30)
     app.press("role=AXButton;id=hangUp")
 
