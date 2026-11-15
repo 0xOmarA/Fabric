@@ -16,6 +16,12 @@ internal import os
 /// bytes, retried with the same ID by either process after a handover. Its recording transaction marks the
 /// key shares the request carried (`key_share.batch_id` naming this intent) as sent.
 ///
+/// A secret or a forwarded room key (`OwnTrustedDevices.ownTrustedOnly`) is encrypted only for the own devices trusted
+/// in the freezing transaction, whatever was true when the answer was queued: one that lost that trust meanwhile (a
+/// master key the server changed, a device no longer cross-signed or listed, other keys for its ID) is left out and
+/// logged, and nothing is sent when none is left. Every later attempt of the `PUT` passes through `freeze` again
+/// (`resumption`), which checks once more and takes the devices no longer trusted out of the frozen body.
+///
 /// A recipient with no Olm session is left out of the body and logged: the caller claims keys first
 /// (`e2ee.claimKeys`) and depends on that intent. `ToDeviceOutbox` creates intents of at most 100 devices or
 /// about 60 KiB each.
@@ -86,8 +92,17 @@ package struct SendToDeviceKind: IntentKind {
         throws(StoreFailure) -> StepResult<SendToDeviceStep, SendToDevicePayload>
     {
         switch (step, payload.stage) {
-        case (.freeze, .frozen):
-            return .next(.send, payload)
+        case (.freeze, .frozen(let frozen)):
+            guard case .encrypted(let type, _, let recipients) = payload.message,
+                OwnTrustedDevices.ownTrustedOnly.contains(type.rawValue)
+            else {
+                return .next(.send, payload)
+            }
+            let admitted = try OwnTrustedDevices.admitted(recipients, of: type, owner: device, in: txn)
+            guard let kept = frozen.keeping(admitted) else {
+                return .succeeded
+            }
+            return .next(.send, SendToDevicePayload(batch: payload.batch, trace: payload.trace, message: payload.message, stage: .frozen(kept)))
         case (.freeze, .planned):
             let frozen: FrozenToDevice
             switch payload.message {
@@ -96,8 +111,12 @@ package struct SendToDeviceKind: IntentKind {
                     eventType: type, transaction: TransactionId.generate(), body: Self.plaintextBody(messages),
                     output: .noOutboundOutput)
             case .encrypted(let type, let content, let recipients):
+                let admitted = try OwnTrustedDevices.admitted(recipients, of: type, owner: device, in: txn)
+                guard !admitted.isEmpty else {
+                    return .succeeded
+                }
                 switch try ToDeviceEncryption.freeze(
-                    type: type, content: content, trace: payload.trace, recipients: recipients, from: device, in: &txn)
+                    type: type, content: content, trace: payload.trace, recipients: admitted, from: device, in: &txn)
                 {
                 case .frozen(let encrypted): frozen = encrypted
                 case .nothingToSend: return .succeeded
@@ -150,9 +169,16 @@ package struct SendToDeviceKind: IntentKind {
         .notYet
     }
 
-    /// The frozen bytes are resent as they are.
+    /// Every attempt after the first, and a send that may have left before a restart or a handover, goes back to
+    /// `freeze`, which keeps the frozen bytes and their transaction ID, so the request stays idempotent. For a secret
+    /// or a forwarded room key it checks the recipients' trust again in that transaction and drops the devices no
+    /// longer trusted (an identity reset, a master key the server changed, a device signed out), so an answer that
+    /// waits out an outage never leaves on the trust it was queued with.
     package func resumption(of step: SendToDeviceStep) -> Resumption<SendToDeviceStep> {
-        .resendCommittedBytes
+        switch step {
+        case .freeze: .resendCommittedBytes
+        case .send: .rebaseFrom(.freeze)
+        }
     }
 
     /// `{"messages": {user: {device: content}}}` of plaintext messages, users and devices in the given order.
@@ -216,4 +242,30 @@ private enum ShareSent: StoreStatement {
 
     /// `e2ee`.
     var module: SchemaModuleID { .e2ee }
+}
+
+extension FrozenToDevice {
+    /// The same request carrying only the messages for `recipients`' devices, with the same transaction ID and
+    /// watermark; nil when it would carry none.
+    func keeping(_ recipients: [ToDeviceRecipient]) -> FrozenToDevice? {
+        guard case .object(let root) = body, case .object(let messages)? = root["messages"] else {
+            return nil
+        }
+        var users = JSONObject()
+        for user in messages.members {
+            guard case .object(let byDevice) = user.value else {
+                continue
+            }
+            let devices = byDevice.members.filter { device in
+                recipients.contains { $0.user.rawValue == user.key.rawValue && $0.device.rawValue == device.key.rawValue }
+            }
+            if !devices.isEmpty {
+                users[user.key] = .object(JSONObject(members: devices))
+            }
+        }
+        guard !users.members.isEmpty else {
+            return nil
+        }
+        return FrozenToDevice(eventType: eventType, transaction: transaction, body: ["messages": .object(users)], output: output)
+    }
 }

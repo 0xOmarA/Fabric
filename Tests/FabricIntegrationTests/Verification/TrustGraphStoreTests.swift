@@ -97,7 +97,8 @@ struct TrustGraphStoreTests {
 
     /// The own identity state stays `loading` until the own list and the secret-storage data are loaded, then
     /// reports no identity, then an unverified device with the other signed device as verifier and recovery set
-    /// up, then verified once this device is signed and holds the self-signing key.
+    /// up; this device signed and holding the self-signing key is still unverified (the published master key could sign
+    /// that key without being this account's, C64), and it is verified once this Mac records the master key as verified.
     @Test func ownIdentityLoadsThenOffersVerifiersThenVerifies() async throws {
         // Arrange
         let account = try AccountKey("0123456789abcdef0123456789abcdef")
@@ -138,6 +139,9 @@ struct TrustGraphStoreTests {
         try await store.write { txn throws(StoreFailure) in
             try PrivateKeyStore.store(material, as: .selfSigning, publicKey: identity.selfSigning.publicKey.bytes, source: .secretShare, in: &txn)
         }
+        let selfSigningHeld = try await state(.loaded(.configured))
+        let master = identity.master.publicKey
+        try await store.write { txn throws(StoreFailure) in _ = try IdentityPins.markVerified(own.user, master: master, in: &txn) }
         let verified = try await state(.loaded(.configured))
 
         // Assert
@@ -146,6 +150,7 @@ struct TrustGraphStoreTests {
         #expect(storageNotLoaded == .loading)
         #expect(unverified == .thisDeviceUnverified(VerificationOptions(verifiers: [other], recovery: .configured)))
         #expect(signedWithoutKeys == .thisDeviceUnverified(VerificationOptions(verifiers: [other], recovery: .configured)))
+        #expect(selfSigningHeld == .thisDeviceUnverified(VerificationOptions(verifiers: [other], recovery: .configured)))
         #expect(verified == .verified)
     }
 }
