@@ -1226,7 +1226,7 @@ package struct SessionServices {
     func context(for surface: AccountSurface, capabilities: LiveCapabilities, forwarding: ForwardReachModel?) -> TimelineContext {
         TimelineContext(
             account: surface.key, ownUser: surface.account.userId, ownDevice: surface.account.deviceId, reader: surface.readers, feed: surface.feed, scheduler: scheduler,
-            pagination: surface.pagination, events: surface.events, echoes: surface.echoes, freshness: freshness, warm: warm,
+            pagination: surface.pagination, events: surface.events, retryClock: surface.time.continuous, echoes: surface.echoes, freshness: freshness, warm: warm,
             formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: locale), capabilities: capabilities, uploads: surface.uploads,
             clock: echoClock, forwarding: forwarding)
     }

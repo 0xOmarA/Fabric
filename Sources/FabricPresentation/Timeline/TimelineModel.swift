@@ -18,8 +18,10 @@ internal import Observation
 /// uploading echo's phase is live, the bytes its row records plus what the process's transfer board counts of its files
 /// (`UploadProgressSource`, `LiveUploadCounts`; ES 1.3.8, CR-W13-162), followed only while it uploads. A
 /// reply whose target the store lacks quotes a placeholder, and the model asks the account's `EventLoader` for the
-/// target once per window (DC 8.6, 8.8); the fetched event arrives as a commit and the quote resolves at the next
-/// frame, as does a remembered `notFound` or `forbidden`. A window focused on an event (a permalink, a search result)
+/// target through `MissingEventFetches` (DC 8.6, 8.8), in the background and again at the best-effort backoff (2 s
+/// doubling, capped at 600 s) while a fetch could not be answered and the rows still quote it, so a quiet conversation's
+/// quote is not left missing; the fetched event arrives as a commit and the quote resolves at the next frame, as does a
+/// remembered `notFound` or `forbidden`. A window focused on an event (a permalink, a search result)
 /// reads the event's own sequence, `main` or an island; an event the store has not placed is asked for once through
 /// `PaginationDemand.focus`, whose `/context` island arrives as a commit (DC 7.5). The outcome is the model's
 /// `focus` state: placed (an edit's original when the link named an edit, which the window then centres), not
@@ -69,6 +71,8 @@ package final class TimelineModel: Observable {
     private let pagination: any PaginationRequesting
     /// Where events the rows refer to but the store lacks are fetched by ID.
     private let events: any EventFetching
+    /// The fetches of the reply targets the store lacks, each tried again at the best-effort backoff until it ends.
+    private let replyTargets: MissingEventFetches
     /// Where echoes are read.
     private let echoSource: any EchoSource
     /// Where the live byte counts of the echoes' uploads are read: the process's transfer board.
@@ -113,8 +117,6 @@ package final class TimelineModel: Observable {
     private var lastEchoRead: UInt64 = 0
     /// The number of the echo read shown.
     private var shownEchoRead: UInt64 = 0
-    /// The reply targets whose fetch this model asked for and that have not answered yet.
-    private var fetching: Set<EventId> = []
     /// Whether this model asked DC to place the event it is focused on.
     private var focusRequest = FocusRequest.notAsked
     /// Where the focus on an event stands.
@@ -176,6 +178,7 @@ package final class TimelineModel: Observable {
         reader = context.reader
         pagination = context.pagination
         events = context.events
+        replyTargets = MissingEventFetches(events: context.events, clock: context.retryClock, census: context.feed.census)
         echoSource = context.echoes
         uploadSource = context.uploads
         board = context.freshness
@@ -443,7 +446,12 @@ package final class TimelineModel: Observable {
 
     /// The tasks the model owns, the followers of its uploading echoes included (tests check none outlives it).
     package var runningTasks: Int {
-        uploads.values.reduce(tasks.count + query.runningTasks) { $0 + $1.followers.count }
+        uploads.values.reduce(tasks.count + query.runningTasks + replyTargets.runningTasks) { $0 + $1.followers.count }
+    }
+
+    /// How many fetches of missing reply targets were asked of the loader, retries included (tests).
+    package var replyTargetFetchesAsked: Int {
+        replyTargets.asked
     }
 
     /// The tasks the model's rows query owns: its listener and any running read.
@@ -951,18 +959,13 @@ package final class TimelineModel: Observable {
         refreshFreshness()
     }
 
-    /// Asks the loader for every reply target the rows quote as missing and still to be fetched, unless this model's
-    /// request for it has not answered (DC 8.8); the answer arrives as a commit, so only the bookkeeping waits here.
+    /// Hands the reply targets the rows quote as missing and still to be fetched to `replyTargets`, which starts what is
+    /// new, stops what the rows no longer quote, and tries one that could not be answered again at the best-effort
+    /// backoff, capped at 600 s (DC 8.8): a quiet conversation's quote is never left missing for good, and never asked
+    /// for in a flood. The answer arrives as a commit, which reads the rows again.
     private func fetchMissingTargets(of items: [TimelineItem]) {
-        for target in Self.missingTargets(of: items) where !fetching.contains(target) {
-            fetching.insert(target)
-            let events = events
-            let room = room
-            tasks.spawn { [weak self] in
-                _ = await events.fetch(target, in: room)
-                self?.fetching.remove(target)
-            }
-        }
+        let room = room
+        replyTargets.want(Set(Self.missingTargets(of: items).map { PinnedEventReference(room: room, event: $0) }))
     }
 
     /// The reply targets of `items` that are missing and need a fetch, each once, in row order, whatever the replying
@@ -1408,6 +1411,8 @@ package struct TimelineContext {
     package let pagination: any PaginationRequesting
     /// Where reply targets the store lacks are fetched by ID.
     package let events: any EventFetching
+    /// The clock a reply target's failed fetch waits on before it is asked again: the environment's continuous clock.
+    package let retryClock: any Clock<Duration>
     /// Where echoes are read.
     package let echoes: any EchoSource
     /// The freshness reports.
@@ -1432,11 +1437,12 @@ package struct TimelineContext {
     /// unless `forwarding` gives the account's.
     package init(
         account: AccountKey, ownUser: UserId, ownDevice: DeviceId, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling,
-        pagination: any PaginationRequesting, events: any EventFetching, echoes: any EchoSource, freshness: FreshnessBoard, warm: WarmTimelines,
-        formatter: TimeFormatter, capabilities: LiveCapabilities = LiveCapabilities(.member), uploads: any UploadProgressSource = NoUploadProgress(),
-        clock: any EchoClock = SystemEchoClock(), forwarding: ForwardReachModel? = nil
+        pagination: any PaginationRequesting, events: any EventFetching, retryClock: any Clock<Duration>, echoes: any EchoSource, freshness: FreshnessBoard,
+        warm: WarmTimelines, formatter: TimeFormatter, capabilities: LiveCapabilities = LiveCapabilities(.member),
+        uploads: any UploadProgressSource = NoUploadProgress(), clock: any EchoClock = SystemEchoClock(), forwarding: ForwardReachModel? = nil
     ) {
         self.clock = clock
+        self.retryClock = retryClock
         self.forwarding = forwarding
         self.capabilities = capabilities
         self.uploads = uploads
