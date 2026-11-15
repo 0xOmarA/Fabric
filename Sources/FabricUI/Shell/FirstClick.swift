@@ -168,6 +168,18 @@ package final class RowFixButton: KeyStopButton {
     }
 }
 
+extension CallControlButton {
+    /// The call window's controls (the lead's decision, written above): in a live call Mute, Camera, Share Screen, More
+    /// and Leave act on the first click, the incoming call's Join and Not Now and the ended window's Close too; Call Back
+    /// rings another person and refuses it, as does any control added later until it is decided here.
+    override package func acceptsFirstMouse(for event: NSEvent?) -> Bool {
+        switch control {
+        case .microphone, .camera, .screenShare, .more, .hangUp, .answer, .decline, .close: true
+        default: false
+        }
+    }
+}
+
 /// Where a control lies, read from its window down, as a view's `superview` is not safe to read here.
 @MainActor
 enum FirstClick {
