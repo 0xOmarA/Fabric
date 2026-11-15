@@ -6,6 +6,7 @@ import FabricSync
 import FabricTestScratchTesting
 import FabricWork
 import Foundation
+import Synchronization
 import Testing
 
 /// Room sends against a server that keeps failing (`instant_messaging.md` 143 to 147: retry with exponential backoff
@@ -76,34 +77,54 @@ struct SendGiveUpTests {
         #expect(Set(harness.server.puts.map(\.body)).count == 1)
     }
 
-    /// A send that keeps failing without a network path (twenty times, as a Mac going offline mid-request) never counts
-    /// those failures toward the give-up and waits no retry delay: once the path is back the message goes out under its
-    /// transaction ID and reads sent. (Were they counted, the clock driven through the room-send backoffs would let the
-    /// profile give up after the eighth.)
+    /// A send whose connection keeps failing while the Mac's path stays satisfied (twenty times, as a server that refuses
+    /// connections or a Mac losing its network before the path monitor notices) never counts those failures toward the
+    /// give-up, and waits the room-send profile's backoff before each next try, growing with each failure in a row (2, 4,
+    /// 8, 16, 32 s, then 60 s each), never trying again at once (backbone 4.6 `waitForConnectivity`); once a connection
+    /// succeeds the message goes out under its transaction ID and reads sent. (Were the failures counted, the profile
+    /// would give up after the eighth and the item would read failed; were they retried at once, no delay would be waited.)
+    ///
+    /// The driver moves the clock past whatever delay the engine sleeps for and records it, twenty times at most: an
+    /// engine that sleeps a twenty-first time ends the run with the item still pending, so a broken guarantee fails the
+    /// assertions and never leaves the test waiting.
     @Test func connectionFailuresNeverCountTowardTheGiveUp() async throws {
         // Arrange
         let harness = try await SendHarness.make()
         let clock = SteppedClock()
         let send = try SendHarness.text("offline for a while")
-        harness.server.failWithoutPath(20)
+        let failures = 20
+        harness.server.failWithoutPath(failures)
         try await harness.submit(send)
-        let driver = Self.drive(clock)
+        let backoffs = try (1...failures).map { ordinal throws -> Duration in
+            RetryPolicy.backoff(profile: .roomSend, attempt: try RetryAttempt(ordinal), jitter: .none)
+        }
+        let driver = ClockDriver.through(clock, budget: failures) {
+            _ = try? await harness.write { _ throws(StoreFailure) in }
+        }
 
         // Act
-        let phase = try await harness.runEngine(on: clock.timeSource) { snapshot throws(StoreFailure) -> OutgoingPhase? in
-            guard case .found(let record) = try OutgoingRows.record(of: send.transaction, in: snapshot) else {
+        let end = try await harness.runEngine(on: clock.timeSource) { snapshot throws(StoreFailure) -> ConnectionRunEnd? in
+            let lookup = try OutgoingRows.record(of: send.transaction, in: snapshot)
+            if case .found(let record) = lookup {
+                switch record.phase {
+                case .sent, .failed, .withdrawn: return .ended(record.phase)
+                case .queued, .waiting, .uploading, .sending, .blocked: break
+                }
+            }
+            guard driver.overran else {
                 return nil
             }
-            switch record.phase {
-            case .sent, .failed, .withdrawn: return record.phase
-            case .queued, .waiting, .uploading, .sending, .blocked: return nil
+            guard case .found(let record) = lookup else {
+                return .stillWaiting(nil)
             }
+            return .stillWaiting(record.phase)
         }
-        driver.cancel()
+        let waited = await driver.stop()
 
         // Assert
-        #expect(phase == .sent(try EventId("$\(send.transaction.rawValue)")))
-        #expect(harness.server.pathlessAttempts == 20)
+        #expect(end == .ended(.sent(try EventId("$\(send.transaction.rawValue)"))))
+        #expect(waited == backoffs)
+        #expect(harness.server.pathlessAttempts == failures)
         #expect(harness.server.puts.map(\.transaction) == [send.transaction])
         #expect(clock.parkedLeads.isEmpty)
     }
@@ -152,4 +173,68 @@ struct GiveUpRead: Sendable {
     let terminal: ReasonColumn<TerminalReason>
     /// The room's send queue.
     let sendQueue: SendQueueState?
+}
+
+/// How a run of a send whose connection keeps failing ended.
+enum ConnectionRunEnd: Sendable, Equatable {
+    /// The item reached this phase for good.
+    case ended(OutgoingPhase)
+    /// The engine slept once more than the driver moves the clock for, with the item in this phase (`nil`: no row).
+    case stillWaiting(OutgoingPhase?)
+}
+
+/// Moves a `SteppedClock` past each delay the engine sleeps for, nearest first, up to `budget` delays, and records them.
+/// When the engine sleeps once more, the driver marks the run overrun and calls `nudge`, which commits to the store, so
+/// a run that reads the store on every commit reads again, sees `overran` and ends.
+struct ClockDriver: Sendable {
+    /// The task moving the clock, answering the delays it moved past.
+    let task: Task<[Duration], Never>
+    /// Whether the engine slept once more than the budget.
+    private let overrun: OverrunFlag
+
+    /// Whether the engine slept once more than the budget.
+    var overran: Bool {
+        overrun.isSet
+    }
+
+    /// Starts moving `clock` past up to `budget` delays.
+    static func through(_ clock: SteppedClock, budget: Int, nudge: @escaping @Sendable () async -> Void) -> ClockDriver {
+        let overrun = OverrunFlag()
+        let task = Task { () -> [Duration] in
+            var waited: [Duration] = []
+            while let lead = await clock.nearestSleeperLead() {
+                guard waited.count < budget else {
+                    overrun.set()
+                    await nudge()
+                    return waited
+                }
+                waited.append(lead)
+                clock.advance(by: lead)
+            }
+            return waited
+        }
+        return ClockDriver(task: task, overrun: overrun)
+    }
+
+    /// Stops the driver and answers the delays it moved past.
+    func stop() async -> [Duration] {
+        task.cancel()
+        return await task.value
+    }
+}
+
+/// Whether a `ClockDriver`'s engine slept once more than its budget, shared between the driver's task and the run's reads.
+final class OverrunFlag: Sendable {
+    /// The flag.
+    private let state = Mutex(false)
+
+    /// Whether it is set.
+    var isSet: Bool {
+        state.withLock { $0 }
+    }
+
+    /// Sets it.
+    func set() {
+        state.withLock { $0 = true }
+    }
 }
