@@ -323,3 +323,18 @@ def g6(t: Row) -> None:
     missed = log.wait_post("the missed call once the 30 s invite ran out unanswered", sent, timeout=45, category="missedCall")[0]
     t.check(missed.kind == "k", log.describe(missed, sent) + "; nobody answered, so the ring ended as a missed call")
 
+    # Answered on Alice's other device: the ring's notification is first read in Notification Center, then leaves it.
+    sent = time.time()
+    placed = peer.send("call", {"room": room, "video": False, "invitee": alice.user_id, "lifetime_ms": 60000})
+    ring = log.wait_post("the ring notification of aiortc's second call", sent, category="ring")[0]
+    t.wait("the ring in Notification Center's delivered list",
+           lambda: [n for n in t.delivered() if n.get("identifier") == ring.req], 15)
+    alice.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/send/m.call.answer/{secrets.token_hex(8)}",
+               {"call_id": placed["call_id"], "party_id": "ALICEPHONE", "version": "1",
+                "answer": {"type": "answer", "sdp": "v=0\r\n"}})
+    left = time.monotonic()
+    t.wait("the ring to leave Notification Center after Alice's other device answered",
+           lambda: not [n for n in t.delivered() if n.get("identifier") == ring.req], 20)
+    t.note(f"answered on Alice's other device: the ring {ring.req} was in Notification Center's delivered list and "
+           f"left it {time.monotonic() - left:.1f} s after the answer")
+

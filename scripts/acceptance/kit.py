@@ -2544,7 +2544,11 @@ class Row:
         process of that identifier (the only kind that may list them): identifier, category, thread, title, subtitle,
         body, activation (the x-fabric-open URL) and deliveredMilliseconds."""
         lines = self.self_test("delivered-notifications")
-        return next((line["notifications"] for line in lines if line.get("event") == "delivered"), [])
+        listed = next((line["notifications"] for line in lines if line.get("event") == "delivered"), None)
+        if listed is None:
+            # A self-test that listed nothing is no read of Notification Center: never "no notification there".
+            raise Fail(f"the delivered-notifications self-test answered no list: {[l.get('event') for l in lines][:6]}")
+        return listed
 
     def remove_notifications(self) -> int:
         """Removes every delivered and pending notification of the row's identifier; returns how many the center still
