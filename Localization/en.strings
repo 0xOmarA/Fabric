@@ -1347,6 +1347,25 @@
 /* Person menu item that lifts a person's ban, offered where the user's power level allows it. */
 "detailsUnbanPerson" = "Unban…";
 
+/* Member menu item that withdraws an invited person's invitation, in place of Remove, offered where the user's power level allows it. */
+"detailsCancelInvitation" = "Cancel Invitation…";
+
+/* Member menu item that puts the person's mention in the conversation's message box; it sends nothing. */
+"detailsMentionPerson" = "Mention";
+
+/* Member menu submenu of the roles the user may give the person. */
+"detailsRoleMenu" = "Role";
+
+/* The question before withdrawing a person's invitation to the conversation. */
+/* @args name:user */
+"moderationCancelInvitationQuestion" = "Cancel %1$@'s invitation to this conversation?";
+
+/* What withdrawing an invitation does. */
+"moderationCancelInvitationDetail" = "They can still join if the conversation lets them without an invitation.";
+
+/* The button that withdraws a person's invitation. */
+"moderationCancelInvitationConfirm" = "Cancel Invitation";
+
 /* The question before removing a person from the conversation. */
 /* @args name:user */
 "moderationRemoveQuestion" = "Remove %1$@ from this conversation?";

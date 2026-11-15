@@ -1275,6 +1275,24 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Person menu item that lifts a person's ban, offered where the user's power level allows it.
     case detailsUnbanPerson
 
+    /// Member menu item that withdraws an invited person's invitation, in place of Remove, offered where the user's power level allows it.
+    case detailsCancelInvitation
+
+    /// Member menu item that puts the person's mention in the conversation's message box; it sends nothing.
+    case detailsMentionPerson
+
+    /// Member menu submenu of the roles the user may give the person.
+    case detailsRoleMenu
+
+    /// The question before withdrawing a person's invitation to the conversation.
+    case moderationCancelInvitationQuestion
+
+    /// What withdrawing an invitation does.
+    case moderationCancelInvitationDetail
+
+    /// The button that withdraws a person's invitation.
+    case moderationCancelInvitationConfirm
+
     /// The question before removing a person from the conversation.
     case moderationRemoveQuestion
 
@@ -6169,6 +6187,32 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .detailsUnbanPerson:
             L10nTemplate(segments: [
                 .literal("Unban…"),
+            ])
+        case .detailsCancelInvitation:
+            L10nTemplate(segments: [
+                .literal("Cancel Invitation…"),
+            ])
+        case .detailsMentionPerson:
+            L10nTemplate(segments: [
+                .literal("Mention"),
+            ])
+        case .detailsRoleMenu:
+            L10nTemplate(segments: [
+                .literal("Role"),
+            ])
+        case .moderationCancelInvitationQuestion:
+            L10nTemplate(segments: [
+                .literal("Cancel "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s invitation to this conversation?"),
+            ])
+        case .moderationCancelInvitationDetail:
+            L10nTemplate(segments: [
+                .literal("They can still join if the conversation lets them without an invitation."),
+            ])
+        case .moderationCancelInvitationConfirm:
+            L10nTemplate(segments: [
+                .literal("Cancel Invitation"),
             ])
         case .moderationRemoveQuestion:
             L10nTemplate(segments: [
@@ -14579,6 +14623,55 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsUnbanPerson(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsUnbanPerson, arguments: [])
+    }
+
+    /// Member menu item that withdraws an invited person's invitation, in place of Remove, offered where the user's power level allows it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsCancelInvitation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsCancelInvitation, arguments: [])
+    }
+
+    /// Member menu item that puts the person's mention in the conversation's message box; it sends nothing.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsMentionPerson(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsMentionPerson, arguments: [])
+    }
+
+    /// Member menu submenu of the roles the user may give the person.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsRoleMenu(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsRoleMenu, arguments: [])
+    }
+
+    /// The question before withdrawing a person's invitation to the conversation.
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func moderationCancelInvitationQuestion(name: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationCancelInvitationQuestion, arguments: [.user(name)])
+    }
+
+    /// What withdrawing an invitation does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func moderationCancelInvitationDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationCancelInvitationDetail, arguments: [])
+    }
+
+    /// The button that withdraws a person's invitation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func moderationCancelInvitationConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationCancelInvitationConfirm, arguments: [])
     }
 
     /// The question before removing a person from the conversation.
