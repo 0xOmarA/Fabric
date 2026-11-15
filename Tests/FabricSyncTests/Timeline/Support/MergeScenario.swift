@@ -299,7 +299,10 @@ private struct ScenarioState {
         let response: PageResponse =
             switch direction {
             case .backward:
-                try Fixture.make { try server.backwardPage(from: stored.gap.backward ?? 0, to: stored.gap.forward, size: size, overlap: overlap) }
+                // Every other page size gives the page holding the room's creation an `end`, as tuwunel and Synapse do.
+                try Fixture.make {
+                    try server.backwardPage(from: stored.gap.backward ?? 0, to: stored.gap.forward, size: size, overlap: overlap, endWithCreation: size % 2 == 0)
+                }
             case .forward:
                 try Fixture.make { try server.forwardPage(from: stored.gap.forward ?? 0, to: stored.gap.backward, size: size) }
             }

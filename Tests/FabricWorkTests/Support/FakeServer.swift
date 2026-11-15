@@ -24,6 +24,14 @@ actor FakeServer {
     private(set) var joined: Set<String> = []
     /// Scripted replies per operation, consumed in order.
     private var scripts: [ServerOperation: [ServerReply]] = [:]
+    /// What a refused connection also does to the client's conditions (its path drops), so the engine waits for the
+    /// path instead of trying again at once.
+    private var onRefusal: (@Sendable () -> Void)?
+
+    /// Runs `action` whenever a scripted `refuseConnection` is answered.
+    func whenRefused(_ action: @escaping @Sendable () -> Void) {
+        onRefusal = action
+    }
 
     /// Queues replies for the next requests of `operation`.
     func script(_ operation: ServerOperation, _ replies: [ServerReply]) {
@@ -127,6 +135,9 @@ actor FakeServer {
             return key
         case .failBeforeDelivery(let failure):
             throw .classified(failure)
+        case .refuseConnection:
+            onRefusal?()
+            throw .notSent(.connectivity)
         case .needUser(let reason):
             throw .needsUser(reason)
         case .reject(let code):
@@ -180,6 +191,9 @@ enum ServerReply: Sendable, Equatable {
     case acknowledgeWithoutEffect
     /// Fail before the effect, with this class.
     case failBeforeDelivery(FailureClass)
+    /// Refuse the connection, so no byte of the request is written: a connectivity failure the transport proved
+    /// unsent (`RemoteFailure.notSent`).
+    case refuseConnection
     /// Reject with this error code.
     case reject(String)
     /// Fail before the effect with a reason the kind knows (`RemoteFailure.needsUser`).

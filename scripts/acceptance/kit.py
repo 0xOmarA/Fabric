@@ -104,6 +104,12 @@ WINDOW_SLOTS = 48
 FRAME_SOURCES = ("timer", "display")
 # The values of a test copy's attention stand-in (`FABRIC_SUITE_ATTENTION`, `t.launch(attention=...)`).
 ATTENTION_VALUES = ("attended", "idle")
+# The stand-in every copy starts with unless its row names another: nobody at the Mac, nobody looking at the window and
+# no input, so presence is away and nothing is read. A copy's window was never looked at before stand-ins existed (the
+# runner never makes a copy the active application), and the rows were written and recorded on that; this keeps their
+# meaning while no copy reads the owner's own input idle time, lock or sleep. A row whose check needs someone at the
+# Mac (online presence, a read receipt, focus) launches with attention="attended".
+DEFAULT_ATTENTION = "idle"
 LSREGISTER = ("/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/"
               "Support/lsregister")
 
@@ -944,6 +950,31 @@ def supports_permission_self_tests(bundle: Path) -> bool:
         return False
 
 
+SOURCE_RECORD = "source.json"
+
+
+def source_state() -> Dict[str, Any]:
+    """The checkout the shared bundle is assembled from, read before the build: its commit and whether the app's sources
+    (Sources, Package.swift) differ from it."""
+    commit = run(["/usr/bin/git", "-C", str(REPO), "rev-parse", "HEAD"], check=False).stdout.strip()
+    changed = run(["/usr/bin/git", "-C", str(REPO), "status", "--porcelain", "--", "Sources", "Package.swift"],
+                  check=False).stdout.strip()
+    return {"commit": commit or "unknown", "uncommitted": bool(changed)}
+
+
+def built_from(copy: Path) -> str:
+    """The commit a test copy was assembled from, as `build_shared` recorded it beside the shared debug bundle, for a
+    row's evidence; says so when the record is missing or belongs to another build (a release copy's included)."""
+    record = WORK / "bundle" / SOURCE_RECORD
+    try:
+        source = json.loads(record.read_text())
+    except (OSError, ValueError):
+        return "an unknown commit (the shared bundle was assembled before the runner recorded its source)"
+    if source.get("buildID") != plist_value(copy, "FabricBuildID"):
+        return "an unknown commit (the recorded source belongs to another build of the shared bundle)"
+    return f"commit {source['commit']}" + (" with uncommitted changes to the app's sources" if source.get("uncommitted") else "")
+
+
 def build_shared(skip_build: bool, configuration: str = "debug") -> Path:
     """The gui-suite bundle of this folder, assembled under `SHARED` unless `skip_build` and it exists."""
     if configuration not in CONFIGURATIONS:
@@ -952,9 +983,11 @@ def build_shared(skip_build: bool, configuration: str = "debug") -> Path:
     output = WORK / f"bundle{suffix}"
     shared = output / "Fabric.app"
     if not skip_build or not shared.exists():
+        source = source_state()
         queue([str(REPO / "scripts" / "bundle.sh"), "assemble", "--suite", "gui", "--configuration", configuration,
                "--identity-plist", str(shared_identity_plist()), "--scratch-path", str(REPO / ".build" / "b"),
                "--output", str(output)], f"acceptance-bundle{suffix}")
+        (output / SOURCE_RECORD).write_text(json.dumps(dict(source, buildID=plist_value(shared, "FabricBuildID"))) + "\n")
     if plist_value(shared, "FabricTestSuite") != SUITE:
         raise SetupError(f"{shared} was not assembled with --suite {SUITE}; refusing it")
     if plist_value(shared, "CFBundleIdentifier") != SHARED:
@@ -2337,7 +2370,7 @@ class Row:
         self.keychain_run = f"acceptance-{self.instance.number}-{secrets.token_hex(4)}"
         return self.root
 
-    def launch_environment(self, frames: str, attention: Optional[str], own_agent_job: bool) -> Dict[str, str]:
+    def launch_environment(self, frames: str, attention: str, own_agent_job: bool) -> Dict[str, str]:
         """The test settings a launch of the row's copy gets (`launch`): its data root, keychain run, display and agent
         label, the runner's launchd socket unless `own_agent_job` (which needs the instance's job unloaded), the frame
         source, the attention stand-in and the in-app driver's socket."""
@@ -2351,10 +2384,10 @@ class Row:
             env[LAUNCHD_VARIABLE] = str(self.instance.launchd.socket)
         if frames == "timer":
             env["FABRIC_SUITE_FRAMES"] = "timer"
-        if attention is not None:
-            if attention not in ATTENTION_VALUES:
-                raise SetupError(f"attention must be one of {', '.join(ATTENTION_VALUES)}, not {attention!r}")
-            env["FABRIC_SUITE_ATTENTION"] = attention
+        if attention not in ATTENTION_VALUES:
+            # No launch reads the owner's own facts: a copy always has a stand-in person (`DEFAULT_ATTENTION`).
+            raise SetupError(f"attention must be one of {', '.join(ATTENTION_VALUES)}, not {attention!r}")
+        env["FABRIC_SUITE_ATTENTION"] = attention
         env["FABRIC_SUITE_DRIVER"] = str(self.root / "driver" / "socket")
         if PLANTED_CRASH:
             env["FABRIC_CRASH_POINTS"] = f"{PLANTED_CRASH}=trap"
@@ -2362,7 +2395,7 @@ class Row:
 
     def launch(self, agent: bool = True, extra_env: Optional[Dict[str, str]] = None, hidden: bool = False,
                frames: Optional[str] = None, arguments: Optional[List[str]] = None,
-               attention: Optional[str] = None, own_agent_job: bool = False) -> App:
+               attention: str = DEFAULT_ATTENTION, own_agent_job: bool = False) -> App:
         """Launches a new UI-role process of the row's bundle on the row's data root, in the background (`hidden`:
         with its windows hidden, so no display shows them). `frames` overrides the row's frame source for this launch:
         "timer" refreshes the window whether or not a display shows it (`FABRIC_SUITE_FRAMES=timer`), "display" keeps
@@ -2371,9 +2404,10 @@ class Row:
         (`-AppleInterfaceStyle Dark`). No row registers anything through Service Management, which would change the
         owner's own background-item record: the agent is always the instance's launchd job (`refuse_unless_contained`).
         `attention` starts the copy with a stand-in person (`FABRIC_SUITE_ATTENTION`): "attended" counts the main window
-        as looked at (active, key, recent input) so read receipts go out, "idle" as nobody there; `App.set_attention`
-        switches it while the app runs. Without it the copy reads the Mac's own facts, and a test copy, never the active
-        application, sends no receipt.
+        as looked at (active, key, recent input) so read receipts go out and the person is online, "idle" as nobody
+        there (away, no receipt, the window not looked at, as a copy's window always was); `App.set_attention` switches
+        it while the app runs. A launch that names none gets `DEFAULT_ATTENTION`, "idle": no copy ever reads the owner's
+        own input idle time, lock or sleep.
 
         `own_agent_job`: the copy runs its agent job's launchctl commands itself instead of asking the runner
         (`LaunchdRunner`), so the job is tied to the copy's process, as the shipping app's own registration ties its

@@ -321,6 +321,15 @@ package final class WebRTCCallEngine {
         sessions[session]?.send(tone)
     }
 
+    /// Whether the session's audio can carry tones now: WebRTC's `canInsertDtmf` read again, a change reported too.
+    package func keypad(of session: MediaSessionID) async -> KeypadAvailability? {
+        guard let media = sessions[session] else {
+            return nil
+        }
+        media.reportKeypad()
+        return media.keypad
+    }
+
     /// Shares the content `selection` names in the session's screen track (the restart from the picker in a call
     /// placed by sharing): the capture switches to it and the track sends again, with no renegotiation. A session
     /// ended while the capture started stops it again, so no capture outlives its session.

@@ -77,16 +77,35 @@ package struct LocationSends {
         self.capabilities = capabilities
     }
 
-    /// Reads one fix and sends it as a location of `room` placed as `placement` says.
+    /// Reads one fix and sends it as a location of `room` placed as `placement` says, with the coordinates as its body.
     package func send(in room: RoomId, placement: MessagePlacement) async -> PlacedSendOutcome {
+        switch await fix() {
+        case .fix(let fix): await send(fix, description: "", in: room, placement: placement)
+        case .needsFullAccount(let action): .needsFullAccount(action)
+        case .refused(let authorization): .locationRefused(authorization)
+        case .failed(let failure): .locationFailed(failure)
+        }
+    }
+
+    /// One fix to show the user before anything is sent (the Location sheet): asking the system for permission the
+    /// first time; nothing for an account not offered locations.
+    package func fix() async -> LocationReading {
         guard capabilities.offers(.location) else {
             return .needsFullAccount(.location)
         }
-        let fix: LocationFix
         switch await source.oneFix() {
-        case .fix(let read): fix = read
-        case .refused(let authorization): return .locationRefused(authorization)
-        case .failed(let failure): return .locationFailed(failure)
+        case .fix(let fix): return .fix(fix)
+        case .refused(let authorization): return .refused(authorization)
+        case .failed(let failure): return .failed(failure)
+        }
+    }
+
+    /// Sends `fix` as a location of `room` placed as `placement` says: its `body` is `description` when the user wrote
+    /// one (the spec's description of the place), else the word for a location with the coordinates, so a client that
+    /// shows no locations still shows where.
+    package func send(_ fix: LocationFix, description: String, in room: RoomId, placement: MessagePlacement) async -> PlacedSendOutcome {
+        guard capabilities.offers(.location) else {
+            return .needsFullAccount(.location)
         }
         let geo: GeoURI
         do throws(GeoURIError) {
@@ -97,7 +116,8 @@ package struct LocationSends {
         }
         let relation = placement.relation(fallback: await PlacedSendRelation.fallback(of: placement, in: room, reading: fallback))
         do throws(CommandSubmitFailure) {
-            let send = try SendRoomEventCommand.location(room: room, geo: geo, body: Self.body(of: geo), relation: relation)
+            let written = description.trimmingCharacters(in: .whitespacesAndNewlines)
+            let send = try SendRoomEventCommand.location(room: room, geo: geo, body: written.isEmpty ? Self.body(of: geo) : written, relation: relation)
             _ = try await sends.submit(send, origin: .ui)
             return .sent
         } catch {
@@ -121,6 +141,18 @@ package struct LocationSends {
     static func body(of geo: GeoURI) -> String {
         "\(L10n.previewLocation()) (\(geo.coordinates.replacingOccurrences(of: ",", with: ", ")))"
     }
+}
+
+/// What reading one fix for the Location sheet gave.
+package enum LocationReading: Sendable, Equatable {
+    /// The position, to show before sending.
+    case fix(LocationFix)
+    /// The account is not offered location messages (ES 1.4.7).
+    case needsFullAccount(AccountAction)
+    /// The user has not allowed location.
+    case refused(LocationAuthorization)
+    /// Location is allowed but no fix came.
+    case failed(LocationFailure)
 }
 
 /// How a sticker or location send ended.

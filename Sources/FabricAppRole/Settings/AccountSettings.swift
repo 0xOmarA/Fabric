@@ -7,6 +7,7 @@ internal import FabricNotify
 package import FabricPresentation
 package import FabricRuntime
 internal import FabricStore
+internal import FabricSync
 package import FabricUI
 package import Foundation
 internal import os
@@ -76,13 +77,16 @@ package final class AccountSettings {
 
     /// What the account may do: the panes leave a guest's rows that need a full account disabled (ES 1.4.7).
     private let capabilities: LiveCapabilities
+    /// The stream standing of the window's accounts, whose `live` says this session's sync engine applied a response.
+    private let freshness: FreshnessBoard
 
     /// The panes of `surface`'s account of `capabilities` over `context`; `verify` asks for a verification through the
     /// account's flows.
     package init(
-        surface: AccountSurface, context: SettingsContext, capabilities: LiveCapabilities,
+        surface: AccountSurface, context: SettingsContext, capabilities: LiveCapabilities, freshness: FreshnessBoard = FreshnessBoard(),
         verify: @escaping @Sendable (VerificationTarget) async -> VerificationRequestOutcome
     ) {
+        self.freshness = freshness
         tasks = ModelTasks(census: surface.feed.census)
         self.surface = surface
         self.capabilities = capabilities
@@ -290,8 +294,12 @@ package final class AccountSettings {
         }
         let reads = surface.presence
         let user = surface.account.userId
-        let reports = OwnPresenceReports(user: user, ephemeral: surface.ephemeral) {
-            _ = await reads.refresh(user)
+        let board = freshness
+        let key = surface.key
+        let reports = OwnPresenceReports(
+            user: user, ephemeral: surface.ephemeral, synced: { board.freshness(of: key) == .live }, syncChanges: { board.changes(of: key) }
+        ) { joining in
+            await reads.refresh(user, joining: joining)
         }
         let model = PresenceSetting(readers: surface.readers, feed: surface.feed, commands: surface.commands, reports: reports)
         presenceModel = model
@@ -408,7 +416,8 @@ package final class AccountSettings {
             return securityActionsModel
         }
         let gateway = SecurityGateway(
-            device: device, owner: surface.owner, readers: surface.readers, operations: operations, commands: surface.commands, verify: verify)
+            device: device, owner: surface.owner, readers: surface.readers, operations: operations, commands: surface.commands, feed: surface.feed,
+            time: context.environment.time, verify: verify)
         let model = SecurityActionModel(
             account: surface.key, gateway: gateway, stages: stages, capabilities: capabilities, time: context.environment.time, census: surface.feed.census)
         securityActionsModel = model

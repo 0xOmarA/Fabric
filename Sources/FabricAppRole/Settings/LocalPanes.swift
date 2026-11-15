@@ -143,6 +143,12 @@ package final class SettingsAccountModels {
         storedLine.value
     }
 
+    /// Settings opened again on the account: whether its server keeps presence is asked again, so a server that switched
+    /// presence on or off since shows it (the profile is read again for every open account, `rereadOwnProfiles()`).
+    func reopened() {
+        session.settings.presence.recheck()
+    }
+
     /// Starts following the account's settings; `renamed` runs when the display name or the access changes, so the pane
     /// list follows.
     func start(renamed: @escaping @MainActor () -> Void) {
@@ -353,8 +359,9 @@ package final class SettingsAccountModels {
             switch settings.presence.showOnline {
             case .shown: true
             case .hidden: false
-            case .notRead, .unreadable: nil
+            case .notRead, .unreadable, .notKeptByServer: nil
             }
+        let presenceOff = settings.presence.showOnline == .notKeptByServer
         let zone: Bool? =
             switch settings.profile.timeZoneSharing {
             case .on: true
@@ -379,11 +386,11 @@ package final class SettingsAccountModels {
             contacts: contacts, password: password, signOut: true, createAccount: guest && parts.guestUpgrades.isFilled,
             signOutAll: departures && actions.signOutEverywhere == .native,
             deactivate: departures && actions.deactivation != .unknown && Self.offered(actions.deactivation),
-            status: guest ? nil : settings.presence.statusMessage, failure: formFailure,
+            status: guest || presenceOff ? nil : settings.presence.statusMessage, failure: formFailure,
             addsContacts: !guest && Self.offered(settings.contacts.changes) && contacts != .loading, removalBlocked: guest && upgradeRunning,
             asksCurrentPassword: session.signIn != .withoutPassword, photoEditable: photo.editable, photoManaged: photo.managed,
             hasPhoto: photo.removable, photo: guest ? nil : Self.ownPhoto(settings.profile.profile), photoUploading: photoUploading,
-            removesContacts: !guest && settings.contacts.changes == .native)
+            removesContacts: !guest && settings.contacts.changes == .native, presenceOff: presenceOff)
         facts.contactChanges = Self.contactChanges(settings.contacts.changes)
         facts.identityServer = guest ? nil : identityServer.facts
         facts.findMe = guest ? nil : findMe.facts

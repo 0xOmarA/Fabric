@@ -264,8 +264,9 @@ package actor CommandImporter {
             id: row.id, origin: envelope.origin, sequence: row.sequence, trace: row.trace)
         do throws(StoreFailure) {
             return try txn.isolated(.account) { txn throws(StoreFailure) -> RowImport in
+                let end: ImportEnd
                 do throws(CommandHandlingFailure) {
-                    try handler.box.handle(context: context, payload: envelope.payload, version: row.payloadVersion, in: &txn)
+                    end = try handler.box.handle(context: context, payload: envelope.payload, version: row.payloadVersion, in: &txn)
                 } catch {
                     switch error {
                     case .undecodablePayload:
@@ -278,7 +279,7 @@ package actor CommandImporter {
                 }
                 try txn.execute(TombstoneStatement.insert, row.id.bytes, effect: .bookkeeping)
                 if case .agentAccess = envelope.origin {
-                    try Self.keep(row, payload: envelope.payload, origin: envelope.origin, in: &txn)
+                    try Self.keep(row, payload: envelope.payload, origin: envelope.origin, end: end, in: &txn)
                 }
                 return .imported
             }
@@ -297,7 +298,10 @@ extension CommandImporter {
     /// Keeps the payload and origin of an imported (or withdrawn) agent-access command, which its status and its client
     /// are read from once its intent is gone (`AgentCommands`); the handler already decoded it, so a payload that does
     /// not re-encode is a fault, logged, and leaves the command's later status `unknown`.
-    private static func keep(_ row: InboxRow, payload: JSONView, origin: CommandOrigin, in txn: inout WriteTransaction) throws(StoreFailure) {
+    /// A declined import (`ImportEnd.declined`) is kept as the command's end, which its status reads.
+    private static func keep(_ row: InboxRow, payload: JSONView, origin: CommandOrigin, end: ImportEnd = .done, in txn: inout WriteTransaction)
+        throws(StoreFailure)
+    {
         let value: JSONValue
         do throws(JSONDecodingError) {
             value = try payload.value()
@@ -306,6 +310,9 @@ extension CommandImporter {
             return
         }
         try AgentCommands.record(row.id, kind: row.kind, payload: value, origin: origin, in: &txn)
+        if case .declined(let reason) = end {
+            try AgentCommands.recordDeclined(row.id, reason: reason, in: &txn)
+        }
     }
 }
 

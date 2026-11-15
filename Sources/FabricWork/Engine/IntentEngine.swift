@@ -306,7 +306,8 @@ package actor IntentEngine {
             case .settled(let outcome): settle(id, outcome)
             case .localRetry(let delay, _): retryCheck(id, after: delay, mailbox: mailbox, group: &group)
             case .notObserved: tracking[id]?.localAttempt = .first
-            case .advanced, .awaitingObservation, .retry, .waitForPath, .waitForCredentials, .superseded: break
+            case .advanced, .awaitingObservation, .retry, .waitForPath, .waitForConnectivity, .waitForCredentials, .superseded:
+                break
             }
         case .timerFired(let id, let token):
             switch tracking[id]?.activity {
@@ -372,6 +373,14 @@ package actor IntentEngine {
             startTimer(id, after: delay, then: action, mailbox: mailbox, group: &group)
         case .waitForPath(let action):
             tracking[id]?.activity = path == .satisfied ? .due(action) : .waitingForPath(then: action)
+        case .waitForConnectivity(let backoff, let action):
+            guard case .satisfied = path else {
+                tracking[id]?.activity = .waitingForPath(then: action)
+                break
+            }
+            let next = (tracking[id]?.localAttempt ?? .first).next
+            tracking[id]?.localAttempt = next
+            startTimer(id, after: backoff, then: action, mailbox: mailbox, group: &group)
         case .waitForCredentials(let epoch, let action):
             tracking[id]?.activity =
                 credentials == epoch ? .waitingForCredentials(after: epoch, then: action) : .due(action)

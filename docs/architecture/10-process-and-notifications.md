@@ -764,10 +764,27 @@ package protocol InputIdleSource: Sendable {
   touching Fabric but uses the mouse or keyboard anywhere in the session is
   attentive; a user who touches nothing is idle by the clock, whether or not
   anything republished (attack R1-B2; round 2: R2-NOTIFICATIONS-06).
-- The agent's `/sync` requests carry `set_presence=offline`; the app's carry
-  `online`, or `unavailable` after 5 minutes of system-wide input idle (F-PN9;
-  the same threshold as focus suppression, 1.7.9). An
-  always-running agent therefore never makes the user look online.
+- Presence follows the person's attendance (`PresenceAttendance`, FabricSync;
+  one per process in `RuntimeEnvironment.attendance`): in the app, present
+  while the system-wide input idle time is under 10 minutes, the session is
+  unlocked and in front and the Mac awake, away otherwise; the agent's is away
+  throughout. The process feeds it `sessionInactive`, `sessionActive`,
+  `willSleep` and `didWake` (a test copy with a stand-in person ignores them,
+  `AttendanceSession.standIn`). Every request reads it fresh; in the app a
+  process helper also judges it on a timer, but only while some account needs
+  a change told at once (a user who shows when online, on a server whose
+  reports show it keeps presence, `setDemand`): one deadline at the instant the
+  idle time reaches 10 minutes while present, and while away for want of input
+  a re-reading every 30 seconds with 10 seconds of leeway
+  (`SleepLeeway.upTo`), so a Mac left alone overnight wakes for it at most
+  twice a minute. Locked or asleep, presence off, a server without presence or
+  no account: no timer at all. A user who shows when online has `/sync` carry
+  `online` while present and `unavailable` while away (the agent's therefore
+  `unavailable`, never `online`); a hidden user's carry `offline` (F-PN9). In
+  the app each lease of a full account also sends one `PUT /presence` per
+  change of the attendance (`AttendancePresence`), only for a user who shows
+  when online and only once the account's reports show the server keeps
+  presence; the agent sends none.
 
 
 Change record CR-W3-3: `SystemEvent.path` carries the primary interface (`NWPath.availableInterfaces.first`) alongside the satisfied or unsatisfied status, because the request coordinator starts a network epoch when the primary interface changes (ES 1.3.7).
@@ -3575,13 +3592,17 @@ lease acquisition waiting for another holder's `owner.lock`, so an agent host
 settles while an app host runs. A local external wait (a Keychain lane, a child
 process, a lease's SQLite work or first lock attempt) answers on its own and
 would make the host busy after it had answered. An exchange's callers count busy
-before it leaves the in-flight table, so `untilExchanges` never answers before a
-delivered response is used (BB 3.7, CR-W13-87). The reading of `advanceClock`,
+before it leaves the in-flight table, and `settle` reads the in-flight count only
+while the host stays settled and answers with that count, so neither a plain
+`settle` nor `untilExchanges` answers before a delivered response is used (BB
+3.7, CR-W13-87). The reading of `advanceClock`,
 `clock` and `settle` is `{"continuous", "suspending"}` in milliseconds,
 `nextDeadline` (the awake advance, rounded up to a millisecond, that wakes the
 first sleeper, or `null`) with `nextDeadlineClock`, `sleepers`, `running` (the
 busy tracked tasks) and `exchangesInFlight`; every answer, refusals included,
-states `exchangesInFlight`, which a timeline sums across hosts. Events carry
+states `exchangesInFlight`, which a timeline sums across hosts: `settle`'s is the
+count it read while settled, any other the count as the answer was made.
+Events carry
 `at`, real milliseconds since the host started (a `Stopwatch` reading), for the
 transcript only.
 Each line runs in its own child task of a discarding task group, so a slow line
@@ -3589,9 +3610,13 @@ never holds back the next and an answered line leaves nothing behind in the
 host: a plain task group keeps every ended child until it is awaited, about
 2.9 KB of live heap a line, which PN-S28c's former soak read as time-driven
 growth (BB CR-W13-14). The control loop counts each line in the host's census
-until its handler returns, so the gate is an exact count: held lines count once
-each and answered lines leave the census at its baseline
-(`ControlLoopCensusTests`, FabricHostTests; BB CR-W13-70). The census alone
+from its read until its answer is about to be written, so the gate is an exact
+count: held lines count once each and answered lines leave the census at its
+baseline (`ControlLoopCensusTests`, FabricHostTests; BB CR-W13-70). The count
+closes before the answer is written, never after, so a census read as the next
+line once an answer arrived never counts the line answered: closing it after
+the write let a loaded Mac's census see that line, one higher or lower than a
+baseline (`AgentAccessConnectionCountTests`, 2026-11-15). The census alone
 cannot see a kept child, whose handler has returned, so each line runs as a
 tracked child of the caller's activity and `ControlLoopTests` (FabricHostTests)
 reads the activity too: after 4,000 answered lines every handler ran as a

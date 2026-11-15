@@ -466,7 +466,8 @@ package struct PrefsListCard<Row: View>: View {
         Color(nsColor: FabricColor.color(.fixed(role), contrast: contrast))
     }
 
-    /// A row's remove button: the glyph centred on its 24 pt target, always visible.
+    /// A row's remove button: the glyph centred on its 24 pt target, always visible, on a plate while the pointer is over
+    /// it (`PrefsPlainButtonStyle`).
     private func removeButton(for title: String, removal: PrefsRowRemoval) -> some View {
         let label = removal.label(title)
         return Button { removal.action(title) } label: {
@@ -474,12 +475,16 @@ package struct PrefsListCard<Row: View>: View {
                 .foregroundStyle(colour(.metaText))
                 .frame(width: Self.removeTarget, height: Self.removeTarget).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).help(label).accessibilityLabel(label)
+        .buttonStyle(PrefsPlainButtonStyle()).help(label).accessibilityLabel(label)
     }
 }
 
-/// A quiet link (C69): `link` text with no border and the link role, as Slack's Edit and Learn more links (#1264A3).
-package struct PrefsQuietLink: View {
+/// A quiet link (C69): `link` text with no border and the link role, as Slack's Edit and Learn more links (#1264A3),
+/// in `prefsBody`. It is the window's shared link (`ContentLinkButton`): underlined while the pointer is over it where a
+/// click reaches it and while it is pressed, the pointing hand there, and it acts on the first click while the Settings
+/// window is not the active one (DESIGN 3.22.2, C41; the lead's rules of 2026-11-13). Disabled, it is plain and takes no
+/// hover; VoiceOver reads it as a link named by its title.
+package struct PrefsQuietLink: NSViewRepresentable {
     /// The title.
     let title: String
     /// The action.
@@ -492,9 +497,49 @@ package struct PrefsQuietLink: View {
     }
 
     /// The link.
-    package var body: some View {
-        Button(action: action) { PrefsText(title, role: .prefsBody, colour: .fixed(.link)) }.buttonStyle(.plain)
-            .accessibilityAddTraits(.isLink)
+    package func makeNSView(context: Context) -> ContentLinkButton {
+        let link = ContentLinkButton(title: title, font: FabricFont.font(.prefsBody))
+        link.target = context.coordinator
+        link.action = #selector(Coordinator.followed(_:))
+        return link
+    }
+
+    /// Follows the title, the action, the contrast and whether the link can be followed.
+    package func updateNSView(_ link: ContentLinkButton, context: Context) {
+        context.coordinator.action = action
+        if link.title != title {
+            link.title = title
+        }
+        link.setVoiceOverLabel(title)
+        link.contrast = context.environment.fabricContrast
+        link.isEnabled = context.environment.isEnabled
+    }
+
+    /// The title's size.
+    package func sizeThatFits(_ proposal: ProposedViewSize, nsView link: ContentLinkButton, context: Context) -> CGSize? {
+        link.intrinsicContentSize
+    }
+
+    /// The coordinator that runs the action.
+    package func makeCoordinator() -> Coordinator {
+        Coordinator(action: action)
+    }
+
+    /// Runs the link's action.
+    @MainActor
+    package final class Coordinator: NSObject {
+        /// The action.
+        var action: () -> Void
+
+        /// A coordinator running `action`.
+        init(action: @escaping () -> Void) {
+            self.action = action
+        }
+
+        /// The link was followed.
+        @objc func followed(_ sender: Any?) {
+            action()
+        }
     }
 }
 

@@ -207,8 +207,8 @@ struct FixtureCommandToolTests {
     }
 
     /// A run holding the first of five steps is cancelled with `cancel_operation`: the cancel route submits the kind's
-    /// cancel value, the run reads `cancelled` once it is imported, and moving the clock past its remaining steps holds
-    /// none of them.
+    /// cancel value and answers once the owner imported it (the test carries that import while the call runs), the run
+    /// reads `cancelled`, and moving the clock past its remaining steps holds none of them.
     @Test func heldRunIsWithdrawnByCancelOperationThroughTheKindsCancelRule() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
             // Arrange
@@ -218,7 +218,8 @@ struct FixtureCommandToolTests {
             let held = try await started.read(through: client)
 
             // Act
-            let cancel = ToolCallAnswer(try await client.callTool("cancel_operation", arguments: ["operation": .string(started.operation)]))
+            let answer = try await kit.cancelCarryingImports(started.operation, through: client)
+            let cancel = ToolCallAnswer(answer)
             try await kit.settle()
             let cancelled = try await started.read(through: client)
             for _ in 0..<5 {
@@ -232,6 +233,7 @@ struct FixtureCommandToolTests {
             // Assert
             #expect(try FixtureCommandRun.progress(of: held) == "running 0/5")
             #expect(cancel == ToolCallAnswer(isError: false, leadingCode: ""))
+            #expect(try answer.member("structured").decode(String.self, at: "state") == "cancelled")
             #expect(try cancelled.decode(String.self, at: "state") == "cancelled")
             #expect(try later.decode(String.self, at: "state") == "cancelled")
             #expect(live == [])

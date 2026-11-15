@@ -12,27 +12,30 @@ import Testing
 
 /// Location through the app as it ships (DESIGN.md C57): Alice shares a room with Bob, a nio client, and chooses Location
 /// in the composer's Add menu. Positions come from a stand-in location source, never from macOS, so no test asks for
-/// permission or reads a real device. Bob's nio reads what arrived.
+/// permission or reads a real device. The position is shown in the window's Location sheet (the scripted prompts answer
+/// it as Alice would) and nothing is sent until she confirms. Bob's nio and tuwunel say what arrived.
 ///
 /// Breakage (recorded 2026-11-13): without the window's location sender, the Add menu holds Photos… and Files… only, and
 /// the first test stops at "the Add menu's Location".
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct LocationCapabilityTests {
-    /// What Alice is told when macOS does not let Fabric read her location.
-    static let refusal = "Fabric can't use your location. Allow it in System Settings › Privacy & Security › Location Services."
+    /// The position the stand-in source reports.
+    static let source = FixedLocationSource.at(latitude: 51.5007, longitude: -0.1246, accuracy: 35)
 
-    /// A fix of 51.5007, -0.1246 within 35 m: Bob's nio receives one `m.location` from Alice whose `geo_uri` carries the
-    /// position and its uncertainty, and whose body names it.
-    @Test func locationFromTheAddMenuReachesNioAsAGeoURI() async throws {
+    /// A fix of 51.5007, -0.1246 within 35 m: the sheet shows that position, Alice writes "Meeting point" and sends, and
+    /// Bob's nio receives one `m.location` from Alice whose `geo_uri` carries the position and its uncertainty and whose
+    /// body is her description.
+    @Test func locationFromTheAddMenuIsShownThenReachesNioWithItsDescription() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let alice = try await scenario.server.registerUser(prefix: "alice")
             let room = try await bob.createRoom(named: "Meet", members: [alice])
-            let app = try await scenario.launchApp(location: FixedLocationSource.at(latitude: 51.5007, longitude: -0.1246, accuracy: 35))
+            let app = try await scenario.launchApp(location: Self.source)
             _ = try await app.signIn(alice)
             try await app.open(room)
+            app.prompts.locationDescription = "Meeting point"
 
             // Act
             try await app.chooseLocation()
@@ -42,15 +45,64 @@ struct LocationCapabilityTests {
 
             // Assert
             let received = try await bob.locations(in: room)
-            #expect(received.map(\.sender) == [alice.userID])
-            #expect(received.map(\.geo) == ["geo:51.5007,-0.1246;u=35"])
-            #expect(received.allSatisfy { $0.body.contains("51.5007") && $0.body.contains("-0.1246") })
+            #expect(app.prompts.locationPreviews.map(\.coordinates) == ["51.5007, -0.1246"])
+            #expect(app.prompts.locationPreviews.map(\.metres) == [35])
+            #expect(received == [ReceivedLocation(sender: alice.userID, geo: "geo:51.5007,-0.1246;u=35", body: "Meeting point")])
             #expect(app.prompts.informations.isEmpty)
         }
     }
 
-    /// Location is refused by macOS: nothing reaches Bob, and Alice is told how to allow it.
-    @Test func refusedLocationSendsNothingAndSaysWhy() async throws {
+    /// Sent with no description, the body names the place as a location with its coordinates, so a client that shows no
+    /// locations still says where.
+    @Test func locationWithoutADescriptionHasTheCoordinatesAsItsBody() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let room = try await bob.createRoom(named: "Meet", members: [alice])
+            let app = try await scenario.launchApp(location: Self.source)
+            _ = try await app.signIn(alice)
+            try await app.open(room)
+            app.prompts.locationDescription = ""
+
+            // Act
+            try await app.chooseLocation()
+            try await app.settle("Bob's nio received the location", untilAsync: {
+                (try? await bob.locations(in: room).isEmpty) == false
+            })
+
+            // Assert
+            let received = try await bob.locations(in: room)
+            #expect(received.map(\.geo) == ["geo:51.5007,-0.1246;u=35"])
+            #expect(received.map(\.body) == ["Location (51.5007, -0.1246)"])
+        }
+    }
+
+    /// Alice closes the sheet without sending: the position was shown, and nothing reaches tuwunel.
+    @Test func cancelledLocationSheetSendsNothing() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let room = try await bob.createRoom(named: "Meet", members: [alice])
+            let app = try await scenario.launchApp(location: Self.source)
+            _ = try await app.signIn(alice)
+            try await app.open(room)
+            app.prompts.locationDescription = nil
+
+            // Act
+            try await app.chooseLocation()
+            try await app.settle("the Location sheet shown") { app.prompts.locationPreviews.count == 1 }
+
+            // Assert
+            let history = try await scenario.server.history(of: room, as: bob.account)
+            #expect(!history.contains { $0.type == "m.room.message" && $0.sender == alice.userID })
+        }
+    }
+
+    /// Location is refused by macOS: nothing reaches Bob, Alice is told how to allow it, and the sheet's button opens
+    /// Privacy & Security › Location Services.
+    @Test func refusedLocationSendsNothingAndOpensLocationServices() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
@@ -59,15 +111,47 @@ struct LocationCapabilityTests {
             let app = try await scenario.launchApp(location: FixedLocationSource(.refused(.denied)))
             _ = try await app.signIn(alice)
             try await app.open(room)
+            let panes = try #require(app.parts.systemSettings as? RecordedSettingsPanes)
 
             // Act
             try await app.chooseLocation()
-            try await app.settle("Alice told why") { app.prompts.informations == [Self.refusal] }
+            try await app.settle("Alice told why") { !app.prompts.confirmations.isEmpty }
 
             // Assert
             let history = try await scenario.server.history(of: room, as: bob.account)
+            #expect(app.prompts.confirmations.map(\.message) == ["Fabric can't use your location"])
+            #expect(app.prompts.confirmations.map(\.detail) == ["Allow Fabric in System Settings › Privacy & Security › Location Services, then choose Location again."])
+            #expect(panes.opened == [.locationPrivacy])
+            #expect(app.prompts.locationPreviews.isEmpty)
             #expect(try await bob.locations(in: room).isEmpty)
             #expect(!history.contains { $0.type == "m.room.message" && $0.sender == alice.userID })
+        }
+    }
+
+    /// Where the room's power levels refuse Alice's messages, the Add menu offers no Location once her app has read
+    /// them; in a room that takes her messages it does.
+    @Test func locationIsOfferedOnlyWhereTheRoomTakesTheMessage() async throws {
+        try await CapabilityScenario.run { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let alice = try await scenario.server.registerUser(prefix: "alice")
+            let open = try await bob.createRoom(named: "Meet", members: [alice])
+            let readOnly = try await bob.createRoom(named: "Announcements", members: [alice])
+            try await scenario.server.setEventLevel(of: "m.room.message", to: 100, in: readOnly, as: bob.account)
+            let app = try await scenario.launchApp(location: Self.source)
+            _ = try await app.signIn(alice)
+            let surface = try app.window.pane.composerSurface
+
+            // Act
+            try await app.open(open)
+            let inOpen = surface.addMenu().items.map(\.title)
+            try await app.open(readOnly)
+            try await app.settle("the room's power levels read") { surface.dropAcceptance == .refused(.cannotSend) }
+            let inReadOnly = surface.addMenu().items.map(\.title)
+
+            // Assert
+            #expect(inOpen.contains("Location"))
+            #expect(!inReadOnly.contains("Location"))
         }
     }
 }

@@ -40,7 +40,7 @@ struct SecurityActionModelTests {
     nonisolated private static let injected: [SecurityResult] =
         [
             .completed(.done), .completed(.recoveryKeyCreated(RecoveryKeyText("EsTc aaaa"))), .completed(.recoveryKeyCreated(nil)),
-            .completed(.recoveryUnlocked), .completed(.exported(sessions: 3)), .completed(.imported(sessions: 0)),
+            .completed(.recoveryUnlocked), .completed(.exported(sessions: 3)), .completed(.imported(KeyImportCounts())),
             .completed(.verificationStarted(try! FlowID("flow-1"))), .completed(.verificationWithdrawn),
         ] + IdentityOperationEnd.allCases.map { SecurityResult.identityOperationEnded($0) } + [
             .cancelledByUser, .refused(.recoveryNotLoaded), .refused(.recoveryKeyMalformed), .refused(.recoveryInputWrong),

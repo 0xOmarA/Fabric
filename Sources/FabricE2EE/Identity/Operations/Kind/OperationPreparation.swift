@@ -1,7 +1,7 @@
 internal import FabricCore
 internal import FabricCrypto
 internal import FabricProtocol
-internal import FabricStore
+package import FabricStore
 internal import FabricWork
 internal import os
 
@@ -159,5 +159,48 @@ struct OperationPreparation {
             }
         }
         return true
+    }
+}
+
+/// Whether this Mac can write secret storage now (Set Up Recovery, a new recovery key): `OperationPreparation.secretStorage`
+/// needs the account's cross-signing keys held here and published. Right after a new account's sign-in they are neither
+/// until the silent bootstrap publishes the identity (`CrossSigningDriver`, after this device's keys are uploaded and the
+/// own keys read), so a Set Up Recovery started at once must wait for it instead of ending `crossSigningKeysNotHeld`.
+///
+/// ```swift
+/// switch try SecretStorageReadiness.of(own, in: snapshot) { case .ready, .identityNotHeld: start(); case .waitingForIdentity: wait() }
+/// ```
+package enum SecretStorageReadiness: Sendable, Equatable {
+    /// The keys are held and published: secret storage can be written.
+    case ready
+    /// The account has a published identity whose keys this Mac does not hold: only verifying this Mac or entering the
+    /// recovery key changes that, waiting does not.
+    case identityNotHeld
+    /// No identity is published yet (or the own keys were never read): the silent bootstrap publishes one.
+    case waitingForIdentity
+
+    /// Where `own` stands in `snapshot`: the keys `OperationPreparation.secretStorage` requires (every cross-signing key
+    /// held here and published with the same public key), a published master this Mac does not hold, or neither.
+    package static func of(_ own: OwnDevice, in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> SecretStorageReadiness {
+        guard case .interned(let nid) = try snapshot.lookup(own.user) else {
+            return .waitingForIdentity
+        }
+        var holdsEvery = true
+        for role in CrossSigningRole.allCases {
+            guard case .found(let held) = try PrivateKeyStore.key(role.privateKeyUsage, in: snapshot),
+                case .found(let published) = try CrossSigningKeys.key(role, of: nid, in: snapshot), published.validity == .valid,
+                published.publicKey == held.publicKey
+            else {
+                holdsEvery = false
+                break
+            }
+        }
+        if holdsEvery {
+            return .ready
+        }
+        guard case .found(let master) = try CrossSigningKeys.key(.master, of: nid, in: snapshot), master.validity == .valid else {
+            return .waitingForIdentity
+        }
+        return .identityNotHeld
     }
 }

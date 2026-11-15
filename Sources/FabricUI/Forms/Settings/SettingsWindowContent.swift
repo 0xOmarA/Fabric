@@ -223,7 +223,8 @@ struct SettingsAccountHeaderView: View {
 
 /// The Settings window's header across its whole width, as Slack's Preferences modal draws it (`preferences/003`,
 /// `004`): the window's name in 22/28 Black 28 pt in, the close × centred on it 38 pt from the trailing edge, and a
-/// 1 pt `hairline` under the 76 pt header. Settings has no window chrome of its own; the × closes the window as ⌘W does.
+/// 1 pt `hairline` under the 76 pt header. Settings has no window chrome of its own; the × closes the window as ⌘W does,
+/// and shows Slack's grey chip while the pointer is over it (`preferences/025`, `PrefsPlainButtonStyle`).
 struct SettingsModalHeader: View {
     /// Closes the window.
     let close: () -> Void
@@ -244,7 +245,7 @@ struct SettingsModalHeader: View {
                         .foregroundStyle(colour(.bodyText))
                         .frame(width: SettingsColumnMetrics.closeTarget, height: SettingsColumnMetrics.closeTarget).contentShape(Rectangle())
                 }
-                .buttonStyle(.plain).accessibilityLabel(SettingsCopy.close).help(SettingsCopy.close)
+                .buttonStyle(PrefsPlainButtonStyle()).accessibilityLabel(SettingsCopy.close).help(SettingsCopy.close)
             }
             .padding(.leading, SettingsColumnMetrics.modalTitleInset)
             .padding(.trailing, SettingsColumnMetrics.closeCentre - SettingsColumnMetrics.closeTarget / 2)
@@ -275,6 +276,9 @@ package final class SettingsModalController: NSViewController {
     /// Runs after each layout of the content: the window's owner hides the window buttons again there, since AppKit
     /// puts them back when it lays its titlebar out anew.
     package var didLayout: () -> Void = {}
+    /// The cursor the header's close × shows its pointer through: a test's recorder, or nil for the button's own
+    /// (`PrefsPointer`). Read when the view loads.
+    package var pointerCursor: PointerCursor?
 
     /// The header over `columns`; the close × and Escape run `close`.
     package init(columns: SettingsColumnsController, close: @escaping () -> Void) {
@@ -295,7 +299,7 @@ package final class SettingsModalController: NSViewController {
     override package func loadView() {
         let root = NSView(frame: NSRect(x: 0, y: 0, width: SettingsColumnMetrics.windowWidth, height: SettingsColumnMetrics.windowHeight))
         let close = close
-        let header = NSHostingView(rootView: SettingsModalHeader(close: { close() }))
+        let header = NSHostingView(rootView: SettingsModalHeader(close: { close() }).environment(\.prefsPointerCursor, pointerCursor))
         header.sizingOptions = []
         header.translatesAutoresizingMaskIntoConstraints = false
         addChild(columns)
@@ -330,7 +334,8 @@ package final class SettingsModalController: NSViewController {
 
 /// An account's tab row (3.24.2, as Slack draws its Preferences and details tabs, `preferences/026`'s "Slack themes",
 /// `channel-management/021`'s "About"): 13 pt Bold, `metaText` and the chosen tab `bodyText` over a 2 pt
-/// `tabUnderline`, 24 pt between tabs.
+/// `tabUnderline`, 24 pt between tabs. A tab shows the pointing hand and no hover look (Slack's tab hover is not
+/// established; the lead's rules of 2026-11-13).
 struct SettingsTabRow: View {
     /// The chosen tab.
     let chosen: AccountSettingsTab
@@ -361,6 +366,7 @@ struct SettingsTabRow: View {
                     .fixedSize()
                 }
                 .buttonStyle(.plain)
+                .prefsPointer()
                 .accessibilityLabel(SettingsCopy.tab(tab))
                 .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
             }

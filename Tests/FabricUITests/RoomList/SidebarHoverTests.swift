@@ -185,31 +185,34 @@ struct SidebarHoverTests {
     /// Each change of the hovered row is traced in the `hover` log category at info level, by kinds and the hit view's
     /// class only: ten changes in one burst write at most four lines, the first names the sidebar, a row, the move and
     /// the class the window's hit test returned, and no line carries a room's name or identifier.
-    @Test func hoverChangesAreTracedByKindAtMostFourLinesASecond() async throws {
-        // Arrange
-        let (window, store) = try await Self.scene()
-        let list = window.list
-        let scroll = try #require(list.table.enclosingScrollView)
-        let shown = scroll.contentView.convert(scroll.contentView.bounds, to: nil)
-        let pointer = Pointer(list)
-        let points = (0..<10).map { CGPoint(x: 60, y: shown.minY + shown.height * (0.15 + 0.08 * Double($0))) }
+    @Test(.enabled(if: LogLines.tapped, "skipped in release: it reads the app's log lines through LogTap, which FabricCore builds in debug only"))
+    func hoverChangesAreTracedByKindAtMostFourLinesASecond() async throws {
+        #if DEBUG
+            // Arrange
+            let (window, store) = try await Self.scene()
+            let list = window.list
+            let scroll = try #require(list.table.enclosingScrollView)
+            let shown = scroll.contentView.convert(scroll.contentView.bounds, to: nil)
+            let pointer = Pointer(list)
+            let points = (0..<10).map { CGPoint(x: 60, y: shown.minY + shown.height * (0.15 + 0.08 * Double($0))) }
 
-        // Act
-        let lines = await LogTap.listen { tap in
-            for point in points {
-                pointer.move(to: point)
+            // Act
+            let lines = await LogTap.listen { tap in
+                for point in points {
+                    pointer.move(to: point)
+                }
+                return tap.records.filter { $0.category == .hover && $0.text.contains("sidebar") }
             }
-            return tap.records.filter { $0.category == .hover && $0.text.contains("sidebar") }
-        }
-        window.close()
-        await store.release()
+            window.close()
+            await store.release()
 
-        // Assert
-        #expect(!lines.isEmpty && lines.count <= 4, "\(lines.map(\.publicText))")
-        #expect(lines.allSatisfy { $0.level == .info })
-        #expect(lines.first?.publicText.contains("sidebar hover row after move; hit") == true, "\(lines.first?.publicText ?? "")")
-        #expect(lines.first.map { !$0.publicText.contains("hit nothing") && $0.publicText.contains("_NS") || $0.publicText.contains("View") } == true, "the hit view's class: \(lines.first?.publicText ?? "")")
-        #expect(lines.allSatisfy { !$0.text.contains("busy") && !$0.text.contains("example.org") }, "\(lines.map(\.text))")
+            // Assert
+            #expect(!lines.isEmpty && lines.count <= 4, "\(lines.map(\.publicText))")
+            #expect(lines.allSatisfy { $0.level == .info })
+            #expect(lines.first?.publicText.contains("sidebar hover row after move; hit") == true, "\(lines.first?.publicText ?? "")")
+            #expect(lines.first.map { !$0.publicText.contains("hit nothing") && $0.publicText.contains("_NS") || $0.publicText.contains("View") } == true, "the hit view's class: \(lines.first?.publicText ?? "")")
+            #expect(lines.allSatisfy { !$0.text.contains("busy") && !$0.text.contains("example.org") }, "\(lines.map(\.text))")
+        #endif
     }
 
     /// Over a row the pointer is the pointing hand, as over anything a click acts on (Slack shows it over a hovered row);
@@ -237,4 +240,16 @@ struct SidebarHoverTests {
         // Assert
         #expect(shapes == [.pointingHand, .arrow], "\(shapes)")
     }
+}
+
+/// Whether this build can read the app's log lines in a test (`LogTap`, debug builds only).
+private enum LogLines {
+    /// True in a debug build.
+    static let tapped: Bool = {
+        #if DEBUG
+            true
+        #else
+            false
+        #endif
+    }()
 }

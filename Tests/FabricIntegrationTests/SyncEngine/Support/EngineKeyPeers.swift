@@ -101,4 +101,10 @@ extension NioPeer {
         _ = try await peer.send("ext_ei_xsign_bootstrap", ["password": .string(account.password)])
         _ = try await peer.send("ext_ei_xsign_sign_device", ["device_id": .string(account.deviceID.rawValue)])
     }
+
+    /// Signs `device`, another device of this peer's user, with the identity `crossSignOwnDevice` uploaded: that device
+    /// is then verified, as a phone makes a new Mac verified, and its key requests are answered.
+    func crossSign(_ device: DeviceId) async throws {
+        _ = try await peer.send("ext_ei_xsign_sign_device", ["device_id": .string(device.rawValue)])
+    }
 }

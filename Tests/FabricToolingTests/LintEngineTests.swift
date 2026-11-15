@@ -175,7 +175,8 @@ struct LintEngineTests {
     }
 
     /// `--changed` hands per-file rules only the files that differ from the base's merge base, untracked ones
-    /// included; an unchanged file with the same violation is not read.
+    /// included; an unchanged file with the same violation is not read. Three tools run: `git merge-base --all`
+    /// (one merge base, so `git diff --merge-base` as ever), the diff and the untracked files.
     @Test func changedScanReadsOnlyTheFilesThatDifferFromTheBase() async throws {
         // Arrange
         let root = try LintRoot.make()
@@ -197,6 +198,47 @@ struct LintEngineTests {
             result.standardOutput
                 == "L4 Sources/FabricCore/B.swift:2: \(message)\nL4 Sources/FabricCore/C.swift:1: \(message)\n")
         #expect(result.status == 1)
-        #expect(result.standardError.contains("lint: read 2 files once, started 2 tools"))
+        #expect(result.standardError.contains("lint: read 2 files once, started 3 tools"))
+    }
+
+    /// A branch with two merge bases with the base (it took in another branch and the base, and the base took in that
+    /// branch later) is compared with the newest merge base on the base's first-parent line: the branch's own change is
+    /// read and reported, a violation the base made after the branch took it in is not, and the run is no internal
+    /// error, where `git diff --merge-base` refuses such a branch.
+    @Test func changedScanOfABranchWithTwoMergeBasesComparesWithTheBasesFirstParentLine() async throws {
+        // Arrange
+        let root = try LintRoot.make()
+        try root.write("Sources/FabricCore/A.swift", "func a() {}\n")
+        try await root.git(["init", "-q", "-b", "develop"])
+        try await root.git(["add", "-A"])
+        try await root.git(["commit", "-q", "-m", "base"])
+        try await root.git(["checkout", "-q", "-b", "side"])
+        try root.write("Sources/FabricCore/S.swift", "func s() {}\n")
+        try await root.git(["add", "-A"])
+        try await root.git(["commit", "-q", "-m", "side"])
+        try await root.git(["checkout", "-q", "-b", "work"])
+        try root.write("Sources/FabricCore/W.swift", "func w() { print(1) }\n")
+        try await root.git(["add", "-A"])
+        try await root.git(["commit", "-q", "-m", "work"])
+        try await root.git(["checkout", "-q", "develop"])
+        try root.write("Sources/FabricCore/D.swift", "func d() {}\n")
+        try await root.git(["add", "-A"])
+        try await root.git(["commit", "-q", "-m", "develop"])
+        try await root.git(["checkout", "-q", "work"])
+        try await root.git(["merge", "-q", "--no-edit", "develop"])
+        try await root.git(["checkout", "-q", "develop"])
+        try await root.git(["merge", "-q", "--no-edit", "side"])
+        try root.write("Sources/FabricCore/D.swift", "func d() { print(2) }\n")
+        try await root.git(["commit", "-q", "-am", "develop after"])
+        try await root.git(["checkout", "-q", "work"])
+        let message = "forbidden logging call, use os.Logger through Log (BB 7)"
+
+        // Act
+        let result = try await root.lint(["--rules", "L4", "--changed", "--base", "develop"])
+
+        // Assert
+        #expect(result.standardOutput == "L4 Sources/FabricCore/W.swift:1: \(message)\n")
+        #expect(result.status == 1)
+        #expect(!result.standardError.contains("internal error"))
     }
 }

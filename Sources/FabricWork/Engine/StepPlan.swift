@@ -76,6 +76,12 @@ enum StepCompletion: Sendable, Equatable {
     case localRetry(after: Duration, then: RetryAction)
     /// Wait for a satisfied path, then do the action.
     case waitForPath(then: RetryAction)
+    /// A request failed for want of connectivity (`RetryDecision.waitForConnectivity`): on an unsatisfied path wait for
+    /// it, then do the action; on a satisfied one (the server refuses or does not answer connections) do the action
+    /// after this backoff, computed from the plan's kind profile and local attempt, as FabricNet waits for its own
+    /// reads, so a server that refuses connections is never retried in a hot loop (backbone 4.6). The attempt is not
+    /// counted toward the profile's give-up, so a message waiting for a reachable server never gives up.
+    case waitForConnectivity(backoff: Duration, then: RetryAction)
     /// Wait for a credential generation after `epoch`, then do the action.
     case waitForCredentials(after: CredentialEpoch, then: RetryAction)
     /// The intent settled.
@@ -97,7 +103,8 @@ enum StepCompletion: Sendable, Equatable {
     var remoteOrigin: RemoteOrigin {
         switch self {
         case .advanced(let origin): origin
-        case .awaitingObservation, .retry, .localRetry, .waitForPath, .waitForCredentials, .settled, .notObserved,
+        case .awaitingObservation, .retry, .localRetry, .waitForPath, .waitForConnectivity, .waitForCredentials, .settled,
+            .notObserved,
             .superseded, .ownershipLost:
             .possiblyAttempted
         }

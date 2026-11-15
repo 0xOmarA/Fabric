@@ -83,7 +83,8 @@ struct LocalEngine: Sendable {
             UnignoreRefetchKind(
                 sender: server, account: fixture.store.account, writer: writer,
                 settlement: FetchedEventSettlement(account: me, payloads: NoStoredPayloads()), time: time.timeSource))
-        try kinds.register(UnignoreMembershipKind(sender: server, account: fixture.store.account, kinds: kinds, time: time.timeSource))
+        try kinds.register(UnignoreMembershipKind(
+                sender: server, account: fixture.store.account, kinds: kinds, time: time.timeSource, versions: AdvertisedVersions.unknown))
         try kinds.register(ResolveSendersKind(sender: server, account: fixture.store.account))
         try kinds.register(VerifyOwnMembershipKind(sender: server, account: fixture.store.account, user: me, kinds: kinds))
         try kinds.register(QueryKeysKind(device: own, sender: server))
@@ -111,12 +112,12 @@ struct LocalEngine: Sendable {
     func parts(
         role: SyncRole = .app, observer: any SyncObserver = SilentSyncObserver(), contexts: CommitContextSource = .withoutAttention,
         ephemeral: EphemeralState = EphemeralState(), machine: MachineClock = .unavailable, budget: SegmentBudget = .standard,
-        log: SyncLogSink = .unified, census: ResourceCensus = .standalone()
+        log: SyncLogSink = .unified, census: ResourceCensus = .standalone(), attendance: PresenceAttendance = .fixed(.present)
     ) -> SyncEngineParts {
         SyncEngineParts(
             store: fixture.store, writer: writer, readers: readers, sender: server, bytes: NoResponseBytes(), crypto: crypto,
             verification: verification, kinds: kinds, user: Self.me, role: role, time: time.timeSource, observer: observer, contexts: contexts,
-            ephemeral: ephemeral, jitter: .none, machine: machine, budget: budget, log: log, census: census)
+            ephemeral: ephemeral, jitter: .none, machine: machine, budget: budget, log: log, census: census, attendance: attendance)
     }
 
     /// The engine's parts of the app role sending through `sender` instead of the scripted server, on `time`, publishing

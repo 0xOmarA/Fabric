@@ -23,7 +23,7 @@ package enum SetAStates {
         ]),
         StateTableKeys(section: "3.4.4", states: [
             "read", "unread-with-alerts-on", "unread-with-alerts-hidden", "alerts-hidden-read", "invitation", "knocked", "selected",
-            "selected-window-not-key", "hover", "typing", "not-delivered", "degraded", "leaving", "held", "new-message", "keyboard-focus",
+            "selected-window-not-key", "hover", "typing", "not-delivered", "degraded", "leaving", "held", "keyboard-focus",
         ]),
         StateTableKeys(section: "3.4.9", states: [
             "loading", "empty-account", "empty-filter-or-scope", "offline", "degraded-room", "not-delivered", "unencrypted-unverified",

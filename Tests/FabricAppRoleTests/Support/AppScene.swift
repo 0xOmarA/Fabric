@@ -130,6 +130,9 @@ final class AppScene {
     /// (`holdLeaseAsForeignProcess(of:as:)`) and the Keychain lane while the test holds the sealing reads
     /// (`holdSealingReads(of:)`).
     private(set) var testEndedWaits: Set<String>
+    /// How often a wait of the scene parked for its next event (a milestone, a request, a frame, rest): a test that runs a
+    /// wait in a task of its own learns from it that the wait parked instead of returning.
+    let parkedWaits = CountWaiters()
     /// The exchanges the process's coordinator has on the wire (`net.inFlight` of `system.census`).
     private let inFlight: LiveCounter
     /// The requests the scene's wire holds unanswered now: the held wire's held requests, or those the homeserver
@@ -387,6 +390,12 @@ final class AppScene {
     /// run after its first repetition).
     func settleEnding(until done: () -> Bool) async -> SceneSettleEnd {
         await settleEnding(observing: { observing(done) }, plain: { done() })
+    }
+
+    /// `settleEnding(until:)` for a condition that reads actor state (an ownership state, a store row): the same events
+    /// wake it, except observed changes, and it ends the same ways, recording nothing.
+    func settleEnding(untilAsync done: () async -> Bool) async -> SceneSettleEnd {
+        await settleEnding(observing: done, plain: done)
     }
 
     /// Settles until the composition is at rest with no deadline within the patience, recording nothing: how the wait
@@ -682,6 +691,7 @@ final class AppScene {
 
     /// The first of the next wake after `generation` and the composition's rest.
     private func nextEvent(since generation: Int) async -> SceneEvent {
+        _ = parkedWaits.increment()
         let wake = wake
         let activity = time.activity
         let quiet = testEndedWaits
