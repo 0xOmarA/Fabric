@@ -17,7 +17,7 @@ struct JoinConversationToolTests {
     func joinByAliasJoinsOnceThenIsAlreadyDone(owner: MCPOwner) async throws {
         try await MCPScenario.with(owner: owner) { kit in
             // Arrange
-            let client = try await kit.client(.readAndSend)
+            let client = try await kit.client(.readAndSend, asks: .nothing)
             let local = kit.rig.tenant.name("join")
             let room = try await kit.createRoom(by: kit.world.bob, ["preset": "public_chat", "room_alias_name": .string(local)])
             let alias = "#\(local):\(kit.rig.tenant.serverName)"
@@ -52,7 +52,7 @@ struct JoinConversationToolTests {
     @Test func joinByRoomIdThroughViaAndOfAnInvitedRoom() async throws {
         try await MCPScenario.with { kit in
             // Arrange
-            let client = try await kit.client(.readAndSend)
+            let client = try await kit.client(.readAndSend, asks: .nothing)
             let alice = kit.world.alice.user.userID
             let open = try await kit.createRoom(by: kit.world.bob, ["preset": "public_chat"])
             var invited: RoomId?
@@ -92,7 +92,7 @@ struct JoinConversationToolTests {
     @Test func joinOfAnEncryptedRoomIsHiddenByAGrantThatExcludesThem() async throws {
         try await MCPScenario.with { kit in
             // Arrange
-            let client = try await kit.client(.readAndSend, encrypted: .excluded)
+            let client = try await kit.client(.readAndSend, encrypted: .excluded, asks: .nothing)
             let room = try await kit.createRoom(
                 by: kit.world.bob,
                 [
@@ -122,7 +122,7 @@ struct JoinConversationToolTests {
     @Test func joinWaitsForTheUserWhenAskIsOn() async throws {
         try await MCPScenario.with { kit in
             // Arrange
-            let client = try await kit.client(.readAndSend, joining: .ask)
+            let client = try await kit.client(.readAndSend, asks: .only(.joining))
             let room = try await kit.createRoom(by: kit.world.bob, ["preset": "public_chat"])
             let mark = try await kit.requestMark()
 
@@ -158,7 +158,7 @@ struct JoinConversationToolTests {
     @Test func joinOfAJoinedRoomAsksNothingWhenAskIsOn() async throws {
         try await MCPScenario.with { kit in
             // Arrange
-            let client = try await kit.client(.readAndSend, joining: .ask)
+            let client = try await kit.client(.readAndSend, asks: .only(.joining))
             let mark = try await kit.requestMark()
 
             // Act
@@ -185,7 +185,7 @@ struct JoinConversationToolTests {
     @Test func joinWhileBannedFailsWithForbidden() async throws {
         try await MCPScenario.with { kit in
             // Arrange
-            let client = try await kit.client(.readAndSend)
+            let client = try await kit.client(.readAndSend, asks: .nothing)
             let room = try await kit.createRoom(by: kit.world.bob, ["preset": "public_chat"])
             _ = try await kit.rig.tenant.request(
                 RawAdminRequest(method: .post, path: "/_matrix/client/v3/rooms/\(room.rawValue)/ban", body: ["user_id": .string(kit.world.alice.user.userID.rawValue)]),

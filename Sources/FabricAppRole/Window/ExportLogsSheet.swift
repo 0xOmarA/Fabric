@@ -17,8 +17,9 @@ package final class ExportLogsSheet: NSViewController {
     private let chooser: any FileChoosing
     /// Called when the user closes the sheet.
     private let close: (ExportLogsSheet) -> Void
-    /// The Close button.
-    package let closeButton = NSButton(title: "Close", target: nil, action: nil)
+    /// The Close button: C67's outlined content button (`ContentButton`), with its hover and pressed look and the
+    /// pointing hand, as the sheets' other buttons.
+    package let closeButton = ContentButton(title: "Close", style: .outlined)
 
     /// A sheet over `model`, choosing the file with `chooser`, ending through `close`.
     package init(model: LogExportModel, chooser: any FileChoosing, close: @escaping (ExportLogsSheet) -> Void) {

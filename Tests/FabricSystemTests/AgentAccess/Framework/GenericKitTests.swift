@@ -186,7 +186,7 @@ struct GenericKitTests {
     @Test func caseWithABrokenEffectProbeIsReported() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
             // Arrange
-            let client = try await kit.client(.readAndSend)
+            let client = try await kit.client(.readAndSend, asks: .nothing)
             let broken = ToolCase(
                 "fixture_room_gated", arguments: ["conversation": .room(.scratch), "gate": .literal("send_state")],
                 effect: .stateEvent("app.fabric.fixture.other", in: .scratch))
@@ -352,7 +352,7 @@ struct GenericKitTests {
     @Test func searchTermAndEventCursorBindToWhatTheCaseReads() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
             // Arrange
-            let client = try await kit.client(.read)
+            let client = try await kit.client(.read, asks: .nothing)
             let listing = try await client.listing()
             let search = try ListedTool.named("search_public_rooms", in: listing)
             let wait = try ListedTool.named("wait_for_events", in: listing)
@@ -383,7 +383,7 @@ struct GenericKitTests {
     @Test func everyCaseAndEveryUnregisteredToolBinds() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
             // Arrange
-            let client = try await kit.client(.readAndSend)
+            let client = try await kit.client(.readAndSend, asks: .nothing)
             let listing = try await client.listing()
             let cases = GenericCases.all + Set(GenericCases.all.map(\.tool)).sorted().map { ToolCase($0) }
 
@@ -521,7 +521,7 @@ struct GenericKitTests {
         })
         try await MCPScenario.with(catalog: .withFixtures) { kit in
             // Arrange
-            let client = try await kit.client(.readAndSend)
+            let client = try await kit.client(.readAndSend, asks: .nothing)
             let room = try await kit.witnessRoom()
             try await kit.asBob("PUT", "/_matrix/client/v3/rooms/\(room.rawValue)/state/app.fabric.fixture/", Self.fixtureState)
             try await kit.settle()
@@ -548,7 +548,7 @@ struct GenericKitTests {
     @Test func eventTriggersProduceTheirKinds() async throws {
         try await MCPScenario.with { kit in
             // Arrange
-            let client = try await kit.client(.read)
+            let client = try await kit.client(.read, asks: .nothing)
             var cursor = try await kit.eventCursor(through: client)
 
             // Act
@@ -575,7 +575,7 @@ struct GenericKitTests {
     @Test func commandCaseRunsUnderTheAgentOwner() async throws {
         try await MCPScenario.with(owner: .agent, catalog: .withFixtures) { kit in
             // Arrange
-            let client = try await kit.client(.readAndSend)
+            let client = try await kit.client(.readAndSend, asks: .nothing)
 
             // Act
             let findings = try await kit.annotationFindings(of: FixtureStepToolTests.toolCase, client: client)
@@ -593,7 +593,7 @@ struct GenericKitTests {
     @Test func allowedStepWhoseCommandTheServerRefusesFailsAtOnce() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
             // Arrange
-            let client = try await kit.client(.readAndSend)
+            let client = try await kit.client(.readAndSend, asks: .nothing)
             try await kit.refuseSends()
 
             // Act
@@ -622,7 +622,7 @@ struct GenericKitTests {
             // Act
             var names: [String] = []
             for profile in profiles {
-                let client = try await kit.client(.read, profile: profile)
+                let client = try await kit.client(.read, profile: profile, asks: .nothing)
                 names.append(contentsOf: try await kit.requestNames())
                 try await client.disconnect()
                 await client.stop()

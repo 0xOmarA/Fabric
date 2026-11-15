@@ -46,6 +46,8 @@ package final class SpaceBrowserPageController: NSViewController {
     private var follower: FormFollower?
     /// The state last drawn.
     private var drawn: SpaceExplorerState?
+    /// The rows' and the group header's one hover (3.16.3: the directory's rows, and [C33]'s pill on the header).
+    package let hover = RoomRowsHover(container: .spaceBrowser)
     /// The header's second row: the space's topic, or its main address when it has no topic.
     private let subtitle = FormKit.label("", font: FormKit.metaFont, ink: .metaText)
 
@@ -86,6 +88,7 @@ package final class SpaceBrowserPageController: NSViewController {
             root.addSubview(view)
         }
         let clip = scroll.contentView
+        hover.follow(scroll)
         NSLayoutConstraint.activate([
             header.topAnchor.constraint(equalTo: root.topAnchor),
             header.leadingAnchor.constraint(equalTo: root.leadingAnchor),
@@ -143,6 +146,12 @@ package final class SpaceBrowserPageController: NSViewController {
         super.updateViewConstraints()
     }
 
+    /// Decides the rows' hover again for the laid-out rows.
+    override package func viewDidLayout() {
+        super.viewDidLayout()
+        hover.laidOut()
+    }
+
     /// The header's second row: the topic, else the space's main address, else nothing (DESIGN.md 3.16.3).
     package static func secondRow(topic: String?, address: String?) -> String {
         if let topic, !topic.isEmpty {
@@ -192,6 +201,8 @@ package final class SpaceBrowserPageController: NSViewController {
         drawn = state
         column.arrangedSubviews.forEach { $0.removeFromSuperview() }
         var views: [NSView] = []
+        var hoverable: [any RoomRowsHoverable] = []
+        defer { hover.show(hoverable) }
         let joinable = model.joinable
         if state.activity == .loading && state.children.isEmpty {
             views.append(DirectoryPageController.container(rows: (0..<6).map { _ in SkeletonRowView() }))
@@ -207,9 +218,13 @@ package final class SpaceBrowserPageController: NSViewController {
             empty.edgeInsets = NSEdgeInsets(top: 32, left: 0, bottom: 0, right: 0)
             views.append(empty)
         } else if !state.children.isEmpty {
-            views.append(groupHeader(spaceName.isEmpty ? FormsCopy.conversationsTitle : spaceName, count: state.children.count))
+            let header = groupHeader(spaceName.isEmpty ? FormsCopy.conversationsTitle : spaceName, count: state.children.count)
+            views.append(header)
+            hoverable.append(header)
             if !collapsed {
-                var rows: [NSView] = state.children.map { row($0, state: state) }
+                let roomRows = state.children.map { row($0, state: state) }
+                hoverable += roomRows
+                var rows: [NSView] = roomRows
                 if state.activity == .loading {
                     rows += (0..<3).map { _ in SkeletonRowView() }
                 }
@@ -254,11 +269,11 @@ package final class SpaceBrowserPageController: NSViewController {
     }
 
     /// The group's header ([C33]): a 9.5 pt chevron and the space's name in 13 pt Semibold, 28 pt; a click collapses it.
-    private func groupHeader(_ title: String, count: Int) -> NSView {
+    private func groupHeader(_ title: String, count: Int) -> GroupHeaderView {
         let chevron = FormKit.symbol(collapsed ? .chevronRight : .chevronDown, size: 9.5, weight: .semibold, ink: .metaText)
         let label = FormKit.label(title, font: FabricFont.font(size: 13, weight: .semibold, design: .standard), ink: .bodyText)
         let row = FormKit.row([chevron, label], spacing: 6)
-        let button = GroupHeaderView(row: row)
+        let button = GroupHeaderView(row: row, title: title)
         button.onClick = { [weak self] in
             guard let self else {
                 return
@@ -276,6 +291,7 @@ package final class SpaceBrowserPageController: NSViewController {
     private func row(_ child: SpaceChild, state: SpaceExplorerState) -> RoomRowView {
         let joined = child.joined || state.joined.contains(child.id)
         var trailing: [NSView] = []
+        var lit: [FormButton] = []
         var caption: String?
         if state.activity == .joining(child.id) {
             let spinner = NSProgressIndicator()
@@ -287,8 +303,8 @@ package final class SpaceBrowserPageController: NSViewController {
             caption = FormsCopy.requestSent
         } else if !joined {
             switch child.offer(in: model.space) {
-            case .join: trailing.append(button(FormsCopy.join, for: child, action: #selector(joinPressed(_:))))
-            case .askToJoin: trailing.append(button(FormsCopy.askToJoin, for: child, action: #selector(askPressed(_:))))
+            case .join: lit.append(button(FormsCopy.join, for: child, action: #selector(joinPressed(_:))))
+            case .askToJoin: lit.append(button(FormsCopy.askToJoin, for: child, action: #selector(askPressed(_:))))
             case .needsInvitation: caption = FormsCopy.needsInvitation
             case .membersOnly(let name): caption = FormsCopy.membersOnly(name?.revealForDisplay())
             }
@@ -297,7 +313,7 @@ package final class SpaceBrowserPageController: NSViewController {
         let row = RoomRowView(
             RoomRowContent(
                 id: child.id.rawValue, name: name, glyph: JoinRuleGlyph.of(child.joinRule), memberCount: child.memberCount,
-                topic: child.topic?.revealForDisplay(), joined: joined, caption: caption, trailing: trailing))
+                topic: child.topic?.revealForDisplay(), joined: joined, caption: caption, trailing: trailing + lit, litWithRow: lit))
         if remove != nil {
             let menu = NSMenu()
             let item = NSMenuItem(title: L10n.spaceRemoveFromSpace(), action: #selector(removePressed(_:)), keyEquivalent: "")
@@ -364,28 +380,67 @@ private final class SpaceRowButton: FormButton {
     var child: SpaceChild?
 }
 
-/// A collapsible group header.
-private final class GroupHeaderView: NSView {
-    /// Called on a click.
+/// A group's header (3.16.3, [C33]): the chevron and the space's name, 28 pt; a click collapses or expands the group.
+/// While the page's hover puts the pointer on it, it shows [C33]'s pill in the content's `rowHover`, radius 6, over its
+/// whole width (the chevron sits 4 pt in, so the list pane's 8 pt inset would cut it); the pointing hand shows over it.
+final class GroupHeaderView: NSView, RoomRowsHoverable {
+    /// What a click does.
     var onClick: (() -> Void)?
+    /// What the page's hover knows the header by: its space's name.
+    let hoverElement: RoomRowsHover.Element
+    /// The pointing hand over the header while a click collapses or expands it.
+    let pointerHand = PointerHand()
+    /// Whether the header shows its pill.
+    private(set) var isHovered = false
 
-    /// A 28 pt header holding `row`.
-    init(row: NSView) {
+    /// A header holding `row`, the header of the group titled `title`.
+    init(row: NSView, title: String) {
+        hoverElement = .group(title)
         super.init(frame: .zero)
         translatesAutoresizingMaskIntoConstraints = false
+        wantsLayer = true
+        layer?.cornerRadius = 6
+        layer?.cornerCurve = .continuous
         addSubview(row)
         NSLayoutConstraint.activate([
             heightAnchor.constraint(equalToConstant: 28),
             row.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
             row.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
+        pointerHand.install(on: self) { [weak self] in self?.onClick != nil }
         setAccessibilityElement(true)
         setAccessibilityRole(.disclosureTriangle)
     }
 
-    /// Headers are never decoded from archives.
+    /// Headers are built in code only.
     required init?(coder: NSCoder) {
         nil
+    }
+
+    /// The header's labels and chevron are the header's, so the header takes the click and the hover.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        super.hitTest(point) == nil ? nil : self
+    }
+
+    /// Shows or drops the pill.
+    func showHover(_ on: Bool) {
+        guard on != isHovered else {
+            return
+        }
+        isHovered = on
+        HoverWork.lookChanges += 1
+        applyPill()
+    }
+
+    /// Re-resolves the pill.
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyPill()
+    }
+
+    /// The pill's fill in the current appearance, or none.
+    private func applyPill() {
+        layer?.backgroundColor = isHovered ? FabricColor.resolved(.rowHover, in: DesignAppearance(effectiveAppearance)).color.cgColor : nil
     }
 
     /// A click collapses or expands the group.
