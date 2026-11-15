@@ -85,7 +85,7 @@ package struct StateItem: Sendable, Equatable {
         }
         guard let eventId = try? root.decode(EventId.self, at: "event_id"), let type = try? root.decode(EventType.self, at: "type"),
             let stateKey = try? root.decode(StateKey.self, at: "state_key"), let sender = try? root.decode(UserId.self, at: "sender"),
-            let timestamp = try? root.decode(Int64.self, at: "origin_server_ts")
+            let timestamp = (try? root.decode(Int64.self, at: "origin_server_ts")).map(WireNumber.pinnedInstant)?.milliseconds
         else {
             return .skipped(.envelopeUnreadable)
         }

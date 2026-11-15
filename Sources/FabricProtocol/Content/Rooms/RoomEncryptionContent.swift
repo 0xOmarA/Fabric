@@ -1,3 +1,4 @@
+internal import FabricCore
 package import FabricJSON
 
 /// The content of an `m.room.encryption` state event.
@@ -28,8 +29,8 @@ package struct RoomEncryptionContent: JSONCodable, Sendable, Hashable {
     package init(json: JSONView) throws(JSONDecodingError) {
         var fields = try ContentFields(json)
         algorithm = try fields.required("algorithm", as: EncryptionAlgorithm.self)
-        rotationPeriodMs = fields.lenient("rotation_period_ms", as: Int64.self)
-        rotationPeriodMsgs = fields.lenient("rotation_period_msgs", as: Int64.self)
+        rotationPeriodMs = fields.lenient("rotation_period_ms", as: Int64.self).map(WireNumber.milliseconds)
+        rotationPeriodMsgs = fields.lenient("rotation_period_msgs", as: Int64.self).map(WireNumber.count)
         extensions = try fields.extensions()
     }
 

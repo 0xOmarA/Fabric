@@ -41,7 +41,7 @@ package struct OpenIdTokenResponse: JSONCodable, Equatable {
         accessToken = try json.decode(AccessToken.self, at: "access_token")
         tokenType = try json.decode(String.self, at: "token_type")
         matrixServerName = try json.decode(String.self, at: "matrix_server_name")
-        expiresIn = try json.decode(Int64.self, at: "expires_in")
+        expiresIn = WireNumber.integer(try json.decode(Int64.self, at: "expires_in"))
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)
     }
 
