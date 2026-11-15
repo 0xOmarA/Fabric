@@ -199,7 +199,8 @@ package final class PresenceSetting {
     /// Reads the account's own presence from the server and judges what the server does with presence: a refusal
     /// switches it off; an answer of online or away keeps it; an answer of offline switches it off only when the read
     /// was asked after a `/sync` of this session asked to be online or away (the person shows when they are online),
-    /// since an answer from before may say only that the account was not online yet.
+    /// since an answer from before may say only that the account was not online yet; the entry it reads may be a report
+    /// that arrived after the read was asked, which is as late.
     private func probe() async {
         guard let reports else {
             return
@@ -213,7 +214,10 @@ package final class PresenceSetting {
         case .read(.merged), .read(.olderThanKnown):
             switch state {
             case .online?, .unavailable?: judge(.kept)
-            case .offline? where afterSync && outcome == .read(.merged) && choice == .shown: judge(.switchedOff(.readBackOffline))
+            // The entry read now is this answer or a report that arrived after the read was asked (`olderThanKnown`,
+            // also when the clock has not moved since the last read): either way the server's word after this
+            // session's sync.
+            case .offline? where afterSync && choice == .shown: judge(.switchedOff(.readBackOffline))
             case .offline?, .unknown?, nil: break
             }
         case .read(.unavailable), .notOwnedHere, .notOffered:
