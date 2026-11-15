@@ -99,6 +99,6 @@ struct TestReadGuardTests {
 
         // Assert
         #expect(found.map { $0.split(separator: ":").prefix(2).joined(separator: ":") } == (1...6).map { "Tests/PlantedTests/Planted.swift:\($0)" })
-        #expect(found.first?.hasSuffix("rows.first!: use try #require(….first) or #require(….last)") == true, "\(found)")
+        #expect(found.first?.hasSuffix(": .first!: use try #require(….first) or #require(….last)") == true, "\(found)")
     }
 }
