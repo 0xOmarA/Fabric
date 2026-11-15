@@ -1,4 +1,4 @@
-internal import CoreFoundation
+internal import Foundation
 
 /// Where a quit the app starts by itself begins: on a turn of the main run loop of its own, never inside a job of the
 /// main dispatch queue (A13, 2026-11-16).
