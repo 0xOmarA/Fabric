@@ -4002,12 +4002,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Settings > Account Information: the one line in the Online status section on a server that has presence switched off, in place of Show when I'm online and the Status field.
     case accountPresenceOff
 
-    /// Settings > Account Information: the line under Share my time zone when the profile shares a zone another device set, which Fabric never writes over on its own.
-    case accountTimeZoneElsewhere
-
-    /// Settings > Account Information: the button that replaces a time zone set on another device with this Mac's.
-    case accountUseThisMacsTimeZone
-
     /// Settings > Accounts > Server Settings: the identity server section's title.
     case identityServerTitle
 
@@ -10184,16 +10178,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" doesn't show who's online."),
-            ])
-        case .accountTimeZoneElsewhere:
-            L10nTemplate(segments: [
-                .literal("Your profile shares "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(", set on another device."),
-            ])
-        case .accountUseThisMacsTimeZone:
-            L10nTemplate(segments: [
-                .literal("Use This Mac's Time Zone"),
             ])
         case .identityServerTitle:
             L10nTemplate(segments: [
@@ -22119,23 +22103,6 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func accountPresenceOff(server: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.accountPresenceOff, arguments: [.plain(server)])
-    }
-
-    /// Settings > Account Information: the line under Share my time zone when the profile shares a zone another device set, which Fabric never writes over on its own.
-    ///
-    /// - Parameters:
-    ///   - zone: Text for `%1$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func accountTimeZoneElsewhere(zone: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(.accountTimeZoneElsewhere, arguments: [.plain(zone)])
-    }
-
-    /// Settings > Account Information: the button that replaces a time zone set on another device with this Mac's.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func accountUseThisMacsTimeZone(resolver: L10nResolver = .main) -> String {
-        resolver.render(.accountUseThisMacsTimeZone, arguments: [])
     }
 
     /// Settings > Accounts > Server Settings: the identity server section's title.
