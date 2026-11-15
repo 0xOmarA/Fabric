@@ -2589,6 +2589,12 @@ thread list of the account), so all views share one single flight and one set of
 slots and none holds the writer of an ended lease; a fetch asked while another
 process owns answers `unavailable(.ownershipLost)` and stores nothing, and the
 view asks again at a later frame (CR-W10-7).
+The thread list hands the roots it lacks to `MissingEventFetches`, which fetches
+each in the background, so no read of the list waits on a request, and asks
+again for one that answered `unavailable` after the `bestEffort` backoff of its
+attempt (capped at 600 s) on the process's continuous clock: a failed root is
+never left a placeholder for good, and the loader's retry instants still decide
+whether a request goes out.
 
 ### 8.9 Bundled aggregations
 
