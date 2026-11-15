@@ -449,6 +449,17 @@ def upload(user: matrix.User, data: bytes, content_type: str = "image/png") -> s
         return json.loads(answer.read())["content_uri"]
 
 
+def download(user: matrix.User, mxc: str) -> bytes:
+    """The bytes the server serves for `mxc`, fetched as `user` (authenticated media)."""
+    import urllib.request
+
+    server_name, media = mxc[len("mxc://"):].split("/", 1)
+    req = urllib.request.Request(f"{user.base}/_matrix/client/v1/media/download/{server_name}/{media}")
+    req.add_header("Authorization", "Bearer " + user.token)
+    with urllib.request.urlopen(req, timeout=30) as answer:
+        return answer.read()
+
+
 def profile(user: matrix.User, of: str) -> Dict[str, Any]:
     return user.call("GET", f"/_matrix/client/v3/profile/{matrix.quote(of)}")
 
@@ -537,7 +548,12 @@ def b20_body(t: Row, server: kit.Server, proxy: TokenProxy) -> None:
     # downloads from a change it does not follow.
     first = upload(elsewhere, png(colour=b"\xe2\x7a\x2a"))
     elsewhere.call("PUT", f"/_matrix/client/v3/profile/{me}/avatar_url", {"avatar_url": first})
-    app = t.launch(agent=False)
+    # Choose Photo… answers this file from the test copy's chooser folder (FABRIC_SUITE_CHOOSE), so no open panel shows.
+    source = t.folder / "photo-source"
+    source.mkdir(exist_ok=True)
+    chosen = source / "chosen.png"
+    chosen.write_bytes(png(side=128, colour=b"\x1f\xb4\x5c"))
+    app = t.launch(agent=False, extra_env=t.choose_files(chosen))
     steps.sign_in(t, app, Via(proxy.url), alice)
     app.wait_for("the main window", 30, role="AXRadioButton", label="Home")
     open_account_information(t, app, alice)
@@ -601,10 +617,48 @@ def b20_body(t: Row, server: kit.Server, proxy: TokenProxy) -> None:
            f"({', '.join(fetched(proxy, mxc, set_at)[:2])})")
     media = sorted({r["path"].split("/media/")[1].split("/")[0] for r in proxy.seen() if "/media/" in r["path"]})
     t.note(f"media requests the app made in the whole run, by kind: {media}")
+    # Picture from the app: the photo's VoiceOver actions, as VoiceOver offers them (a press would pop up its menu,
+    # which the runner never does). Choose Photo takes the chooser folder's file, the Photo sheet's Save uploads it;
+    # Remove Photo clears it. The server's profile and bob's view of alice's member event are the outside view.
     actions = photo_actions(app)
-    t.note(f"the profile photo offers {actions} through Accessibility; its Choose Photo and Remove Photo actions "
-           f"are not among them (a defect, recorded), and its menu is not part of a window the driver reads")
-    problems.append("not automatable yet: choosing or removing a picture in the app. Choose Photo… opens the "
-                    "system open panel, which the suite bundle offers no stand-in for, and neither picture action "
-                    "is reachable through Accessibility (see the defect file)")
-    raise Fail(" | ".join(problems))
+    named = {a.split("\n")[0][len("Name:"):]: a for a in actions if a.startswith("Name:")}
+    if "Choose Photo" not in named or "Remove Photo" not in named:
+        problems.append(f"the profile photo, which has a picture, offers {actions} through Accessibility: not both of "
+                        f"its actions Choose Photo and Remove Photo, so VoiceOver can neither choose nor remove one")
+        raise Fail(" | ".join(problems))
+    t.note(f"the profile photo offers {sorted(named)} as actions through Accessibility, besides {[a for a in actions if not a.startswith('Name:')]}")
+    chose_at = time.monotonic()
+    act(app, "action", PHOTO, named["Choose Photo"])
+    save = t.wait("the Photo sheet with its Save after Choose Photo", lambda: next(
+        (n for n in app.tree() if n["role"] == "AXButton" and n.get("title") == "Save"
+         and any(n["path"].startswith(s["path"] + "/") for s in app.tree() if s["role"] == "AXSheet")), None), 20)
+    t.note("Choose Photo took the chooser folder's file (no open panel) and opened the Photo sheet")
+    act(app, "press", f"path={save['path']}")
+
+    def uploaded() -> Optional[str]:
+        held = profile(bob, alice.user_id).get("avatar_url")
+        return held if held and held not in (first, mxc) else None
+
+    if expect("the server's profile to hold the picture saved in the app", uploaded, 45,
+              "the Photo sheet's Save: the server's profile holds a new picture"):
+        saved = uploaded() or ""
+        uploads = [r["path"] for r in proxy.seen(chose_at) if "/media/" in r["path"] and "upload" in r["path"]]
+        kind = (lambda d: "PNG" if d.startswith(b"\x89PNG") else "JPEG" if d.startswith(b"\xff\xd8") else f"{d[:4]!r}")(
+            download(elsewhere, saved))
+        t.check(bool(uploads), f"the app uploaded it ({', '.join(uploads[:2])}) as {saved}, which the server serves as a {kind} image")
+        expect("bob's view of alice's member event to carry the saved picture",
+               lambda: bob.call("GET", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/state/m.room.member/{me}"
+                                ).get("avatar_url") == saved, 30,
+               "alice's member event in the room, read by bob, carries the saved picture")
+        actions = t.wait("the photo's Remove Photo action after the save", lambda: (lambda found: found or None)(
+            [a for a in photo_actions(app) if a.startswith("Name:Remove Photo\n")]), 20)
+        act(app, "action", PHOTO, actions[0])
+        expect("the server's profile to hold no picture after Remove Photo",
+               lambda: not profile(bob, alice.user_id).get("avatar_url"), 30,
+               "Remove Photo in the app: the server's profile holds no picture")
+        expect("bob's view of alice's member event to carry no picture",
+               lambda: not bob.call("GET", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/state/m.room.member/{me}"
+                                    ).get("avatar_url"), 30,
+               "alice's member event in the room, read by bob, carries no picture")
+    if problems:
+        raise Fail(" | ".join(problems))
