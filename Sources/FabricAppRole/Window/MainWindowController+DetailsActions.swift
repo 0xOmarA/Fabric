@@ -297,6 +297,9 @@ extension MainWindowController {
         if DetailsPlan.reportsUsers(account) {
             items.append(DetailsMenuItem(title: L10n.detailsReportPerson()) { [weak self] in self?.presentReport(.user(user)) })
         }
+        if let administration = serverAdministrationItem(of: user, name: name, session: session) {
+            items.append(administration)
+        }
         if !items.isEmpty {
             menu.addItem(.separator())
             items.forEach(menu.addItem)

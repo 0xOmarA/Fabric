@@ -79,6 +79,10 @@ package final class WindowDetails {
     package internal(set) var addable: [DetailsConversationEntry] = []
     /// Follows the account's presence reports while the Members tab is open, so each member's dot follows them.
     var presenceWatch: EphemeralWatch?
+    /// What the account's server lets it do to its users (`m.account_moderation`), for the menus' Server Administration.
+    var administered: Set<ModerationKind> = []
+    /// The Server Administration sheet shown, if any.
+    package internal(set) var administration: ServerAdministrationSheet?
     /// Follows the account's presence reports while the profile panel is open, so its presence line and status follow.
     var panelPresence: EphemeralWatch?
     /// The time zones the people of the open panel or person page share, as read once each opened (3.13.13).
@@ -350,6 +354,7 @@ extension MainWindowController {
             details.feed = feed
         }
         requestRoomPhoto(facts, in: session)
+        readServerAdministration(in: session)
         details.watch = DetailsWatch(session: session, room: room, first: facts) { [weak self] facts in
             self?.detailsChanged(facts, of: room)
         }
@@ -420,6 +425,7 @@ extension MainWindowController {
         sideCard.slots.fill(.header, with: panel.headerController)
         split.showRightCard(true)
         followPanelPresence(of: peer, in: session)
+        readServerAdministration(in: session)
         readTimeZone(of: peer, in: session)
         if let photo = facts.peer?.avatar {
             requestProfilePhoto(photo, in: session)
@@ -596,6 +602,8 @@ extension MainWindowController {
     /// Ends what the open details followed: the watch, the pages, the photos, the facts.
     private func endDetails() {
         details.presenceWatch = nil
+        details.administered = []
+        details.administration = nil
         details.panelPresence = nil
         details.timeZones = [:]
         details.localTimeTick = nil
