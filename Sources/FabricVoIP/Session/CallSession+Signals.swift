@@ -204,7 +204,7 @@ extension CallSession {
             enter(.connecting(party.offered(description), since: since))
             out.append(.answer(party.session, description))
         case (.offer, .connected(let party, let media)):
-            enter(.connected(party.offered(description), media))
+            enter(.connected(party.offered(description), media.linking(media.link.answeredPeer(at: now))))
             out.append(.answer(party.session, description))
         case (.offer, .renegotiating(let party, let negotiation)):
             guard case .callee = party.role else {

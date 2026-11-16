@@ -193,7 +193,7 @@ def b8(t: Row) -> None:
     other = f"Lobby {secrets.token_hex(2)}"
     other_room = bob.create_room(other, invite=[alice.user_id])
     alice.join(other_room)
-    steps.wait_shows(t, app, other)
+    steps.wait_shows_anywhere(t, app, other)
     app.select(f"role=AXCell;label={other}")
     app.wait_for(f"the composer of “{other}”", 15, role="AXTextArea", label="Message")
 
@@ -297,7 +297,7 @@ def b8(t: Row) -> None:
     def seen_by() -> None:
         text = f"read me {secrets.token_hex(3)}"
         mine = alice.send_text(room, text)
-        steps.wait_shows(t, app, text, timeout=20)
+        steps.wait_shows_anywhere(t, app, text, timeout=20)
         # The message is a cell of the transcript's table; the sidebar's cell of the room quotes it as its preview.
         def message_cell() -> Optional[Dict[str, Any]]:
             return next((n for n in app.tree() if n["role"] == "AXCell" and text in n.get("description", "")
@@ -317,7 +317,7 @@ def b8(t: Row) -> None:
                        f"{sorted(set(actions))}, none of which opens More actions or Seen by, so other people's "
                        f"receipts cannot be reached through Accessibility")
         try:
-            t.wait("the More actions card to read “Not seen yet”", lambda: steps.shows(app, "Not seen yet"), 15)
+            t.wait("the More actions card to read “Not seen yet”", lambda: steps.shows_anywhere(app, "Not seen yet"), 15)
         except Fail as failure:
             raise Fail(f"{failure}: Show Menu on the message cell opened no card that Accessibility reads; its "
                        f"actions are {sorted(set(actions))}, none of which opens More actions or Seen by") from None
@@ -329,7 +329,7 @@ def b8(t: Row) -> None:
         def reopened_says() -> bool:
             # The card reads its readers when it opens; a second card replaces the first (MenuCard.show).
             show_menu()
-            return steps.shows(app, "Seen by 1")
+            return steps.shows_anywhere(app, "Seen by 1")
         t.wait("the More actions card to read “Seen by 1”", reopened_says, 30, interval=2)
         t.note(f"after bob's receipt at {mine} the card reads “Seen by 1”")
     part("other people's receipts", seen_by)

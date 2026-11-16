@@ -118,8 +118,21 @@ PLATFORM="$(xcrun --show-sdk-platform-path)" && SDK="$(xcrun --show-sdk-path)" |
 
 mkdir -p "$REPO_ROOT/.build/test-tmp" || fail "cannot create .build/test-tmp"
 RUN_TMP="$(mktemp -d "$REPO_ROOT/.build/test-tmp/target-XXXXXXXX")" || fail "cannot create a run folder in .build/test-tmp"
-trap 'rm -rf "$RUN_TMP"' EXIT
+# On exit: the bundle checks' agent jobs a stopped test left loaded (scripts/lib/gui-bundle.sh), then the folder.
+trap 'declare -F gui_bundle_jobs_sweep >/dev/null && gui_bundle_jobs_sweep "$RUN_TMP"; rm -rf "$RUN_TMP"' EXIT
 mkdir -p "$RUN_TMP/tmp" "$RUN_TMP/test-scratch" || fail "cannot create the run folder $RUN_TMP"
+
+# A run that holds FabricSystemTests holds its bundle checks, which copy the gui-suite bundle (scripts/lib/gui-bundle.sh):
+# assembled once from this run's build, before the tests start, and named to them in FABRIC_GUI_BUNDLE.
+GUI_BUNDLE=()
+for target in "${TARGETS[@]}"; do
+    [[ "$target" == FabricSystemTests ]] || continue
+    # shellcheck source=lib/gui-bundle.sh
+    source "$SCRIPT_DIR/lib/gui-bundle.sh" || fail "cannot read scripts/lib/gui-bundle.sh"
+    bundle="$(gui_bundle_assemble "${SCRATCH[1]:-}" "$RUN_TMP/gui-bundle" "${CONFIGURATION[1]:-debug}")" \
+        || fail "assembling the gui-suite bundle the bundle checks copy failed"
+    GUI_BUNDLE=("FABRIC_GUI_BUNDLE=$bundle")
+done
 
 failed=()
 starved=()
@@ -135,7 +148,7 @@ for target in "${TARGETS[@]}"; do
     [[ -x "$executable" ]] || fail "no test bundle at $executable"
     echo "test-target.sh: running $target" >&2
     /usr/bin/env TMPDIR="$RUN_TMP/tmp" FABRIC_TEST_SCRATCH_ROOT="$RUN_TMP/test-scratch" FABRIC_REPO_ROOT="$REPO_ROOT" \
-        FABRIC_RUN_DIR="$RUN_TMP" FABRIC_HOST_BIN="$BIN_PATH/FabricHost" \
+        FABRIC_RUN_DIR="$RUN_TMP" FABRIC_HOST_BIN="$BIN_PATH/FabricHost" ${GUI_BUNDLE[@]+"${GUI_BUNDLE[@]}"} \
         FABRIC_TUWUNEL="${FABRIC_TUWUNEL:-$TOOLS/bin/tuwunel}" FABRIC_PYTHON="${FABRIC_PYTHON:-$TOOLS/venv/bin/python}" \
         SDKROOT="$SDK" FABRIC_STALL_STACK_SECONDS="$STALL_STACK_SECONDS" FABRIC_TARGET_STALL_SECONDS="$STALL_SECONDS" \
         FABRIC_STALL_VERDICT="$RUN_TMP/stall-$target.txt" \
