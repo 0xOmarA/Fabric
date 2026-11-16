@@ -150,6 +150,27 @@ nonisolated package struct MediaViewerSequence: Sendable, Equatable {
         return true
     }
 
+    /// The sequence over `newItems` (the conversation's pictures read again: older ones fetched, one removed), still
+    /// showing the shown picture; when it is gone, the next of its old neighbours that is still there, else the previous
+    /// one, as a removal does; nil when nothing is left.
+    package func replacing(_ newItems: [MediaViewerItem]) -> MediaViewerSequence? {
+        guard !newItems.isEmpty else {
+            return nil
+        }
+        func place(of id: EventId) -> Int? {
+            newItems.firstIndex { $0.id == id }
+        }
+        let neighbours = [current.id] + items[(index + 1)...].map(\.id) + items[..<index].reversed().map(\.id)
+        let shown = neighbours.lazy.compactMap(place(of:)).first ?? min(index, newItems.count - 1)
+        return MediaViewerSequence(items: newItems, index: shown)
+    }
+
+    /// The pictures of a room's gallery (`GalleryOutput.entries`, newest first) in the viewer's order, oldest first;
+    /// stickers, audio and files are left out.
+    package static func gallery(newestFirst items: [MediaItem]) -> [MediaViewerItem] {
+        items.reversed().compactMap(MediaViewerItem.init)
+    }
+
     /// The sequence without `event` (its message was removed): the shown picture moves to the next one, or the previous
     /// when it was the last; nil when nothing is left.
     package func removing(_ event: EventId) -> MediaViewerSequence? {

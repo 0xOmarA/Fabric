@@ -202,6 +202,15 @@ package final class MediaViewerView: NSView {
         needsLayout = true
     }
 
+    /// Takes the shown picture's new place among the pictures (older pictures arrived, or one left): the arrows and
+    /// VoiceOver's place follow; the picture stays as it is.
+    package func updatePlace(position: Int, count: Int, hasPrevious: Bool, hasNext: Bool) {
+        place = (position, count)
+        previousButton.isHidden = !hasPrevious
+        nextButton.isHidden = !hasNext
+        updatePictureAccessibility()
+    }
+
     /// Shows the original `image` of the shown picture in place of its preview, in one crossfade, keeping the zoom.
     package func showOriginal(_ image: NSImage) {
         guard let item else {
@@ -250,7 +259,7 @@ package final class MediaViewerView: NSView {
             retry.isHidden = !canRetry
         }
         let loaded = phase == .shown
-        for button in [saveButton, copyButton, shareButton] {
+        for button in [saveButton, copyButton] {
             button.isEnabled = loaded
             button.toolTip = loaded ? button.accessibilityLabel() : MediaStrings.viewerAvailableAfterDownload
         }

@@ -78,6 +78,31 @@ struct MediaViewerModelTests {
         #expect(afterSingle == nil)
     }
 
+    /// The gallery's pages replace the pictures without moving off the shown one: older pictures fetched before it keep
+    /// it shown at its new place; a gallery that lost it shows the picture now at its place; an empty one closes.
+    @Test func galleryPagesKeepTheShownPicture() throws {
+        // Arrange
+        let rows = try ["$c", "$d"].map { try Self.row($0, .image) }
+        let sequence = try #require(MediaViewerSequence.conversation(rows, opening: try EventId("$d")))
+        let newestFirst = try ["$d", "$c", "$b", "$a"].map { id -> MediaItem in
+            guard case .media(let media) = try Self.row(id, .image).content else {
+                throw MediaViewerFixtureError.notMedia
+            }
+            return media
+        }
+
+        // Act
+        let paged = sequence.replacing(MediaViewerSequence.gallery(newestFirst: newestFirst))
+        let lost = sequence.replacing(MediaViewerSequence.gallery(newestFirst: Array(newestFirst.dropFirst())))
+        let empty = sequence.replacing([])
+
+        // Assert
+        #expect(paged?.items.map(\.id.rawValue) == ["$a", "$b", "$c", "$d"])
+        #expect(paged?.current.id.rawValue == "$d" && paged?.hasPrevious == true && paged?.hasNext == false)
+        #expect(lost?.current.id.rawValue == "$c")
+        #expect(empty == nil)
+    }
+
     /// The header's facts come from the message: the file name line (`filename`, never the caption), the sender's name and
     /// the row's time; the declared size is the event's `w` and `h`.
     @Test func headerFactsAreTheMessagesOwn() throws {
@@ -231,4 +256,10 @@ struct MediaViewerModelTests {
             authenticity: .notEncrypted)
         return TimelineItem(id: .item(.event(event)), content: .redacted(header))
     }
+}
+
+/// A fixture that is not what the test built.
+enum MediaViewerFixtureError: Error {
+    /// A media row was expected.
+    case notMedia
 }

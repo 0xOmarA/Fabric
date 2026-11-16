@@ -24,6 +24,9 @@ package protocol MediaViewerSource: AnyObject {
     var callConnected: Bool { get }
     /// The player of the video file at `url` (tests give one that records and never plays).
     func player(for url: URL) -> any MediaViewerPlayer
+    /// The Share item over `item`'s original (its submenu holds the system's services); nil where the window cannot
+    /// share, and then the viewer shows no Share.
+    func shareItem(for item: MediaViewerItem) -> NSMenuItem?
     /// Whether this process may play through the Mac's speakers at all: only the shipping app (`SystemDeviceGate`); a test
     /// process or a suite bundle never does, so its videos stay paused.
     var speakersAllowed: Bool { get }
@@ -33,6 +36,11 @@ extension MediaViewerSource {
     /// The system's player of the file, with the file's own sound.
     package func player(for url: URL) -> any MediaViewerPlayer {
         SystemVideoPlayer(url: url)
+    }
+
+    /// No Share.
+    package func shareItem(for item: MediaViewerItem) -> NSMenuItem? {
+        nil
     }
 
     /// The process's standing: the shipping app only.
@@ -149,6 +157,7 @@ package final class MediaViewer {
             return viewer.key(event) ? nil : event
         }
         content.layoutSubtreeIfNeeded()
+        viewer.retitleClose()
         viewer.showCurrent()
         window.makeFirstResponder(viewer.view)
         AccessibilityNotificationIsland.post(.created, for: viewer.view)
@@ -184,7 +193,7 @@ package final class MediaViewer {
         case .tryAgain: load()
         case .save: act(.save, from: view.saveButton)
         case .copy: act(.copy, from: view.copyButton)
-        case .share: act(.share, from: view.shareButton)
+        case .share: showShareMenu()
         case .more: showMoreMenu()
         }
     }
@@ -206,6 +215,25 @@ package final class MediaViewer {
         sequence = moved
         showCurrent()
         AccessibilityNotificationIsland.post(.layoutChanged, for: view)
+    }
+
+    /// The conversation's pictures read again (`MediaViewerSequence.replacing`): the shown picture stays shown at its new
+    /// place, or, when it is gone, its nearest neighbour shows; the viewer closes when nothing is left.
+    package func replaceItems(_ items: [MediaViewerItem]) {
+        guard isShown else {
+            return
+        }
+        guard let replaced = sequence.replacing(items) else {
+            close()
+            return
+        }
+        let shownBefore = sequence.current.id
+        sequence = replaced
+        if replaced.current.id == shownBefore {
+            view.updatePlace(position: replaced.index + 1, count: replaced.items.count, hasPrevious: replaced.hasPrevious, hasNext: replaced.hasNext)
+        } else {
+            showCurrent()
+        }
     }
 
     /// The picture whose message was removed leaves; the viewer shows the next one, or closes when none is left.
@@ -276,7 +304,7 @@ package final class MediaViewer {
     private func showCurrent() {
         releasePlayer()
         let item = sequence.current
-        view.shareButton.isHidden = !(source?.offers(.share) ?? false)
+        view.shareButton.isHidden = source?.shareItem(for: item) == nil
         view.show(
             item, preview: source?.preview(of: item), position: sequence.index + 1, count: sequence.items.count, hasPrevious: sequence.hasPrevious,
             hasNext: sequence.hasNext)
@@ -391,6 +419,61 @@ package final class MediaViewer {
         openFile = nil
     }
 
+    // MARK: Menus
+
+    /// File › Close Window's item and the title it had before the viewer named it Close Viewer.
+    private var closeItem: (item: NSMenuItem, title: String)?
+
+    /// File › Close Window reads Close Viewer while the viewer shows (its delegate closes the viewer, not the window).
+    private func retitleClose() {
+        guard let item = Self.closeWindowItem(in: NSApp.mainMenu) else {
+            return
+        }
+        closeItem = (item, item.title)
+        item.title = MediaStrings.viewerCloseViewer
+    }
+
+    /// Puts File › Close Window's own title back.
+    private func restoreCloseTitle() {
+        if let closeItem, closeItem.item.title == MediaStrings.viewerCloseViewer {
+            closeItem.item.title = closeItem.title
+        }
+        closeItem = nil
+    }
+
+    /// The menu bar's item that sends `performClose:`.
+    private static func closeWindowItem(in menu: NSMenu?) -> NSMenuItem? {
+        for item in menu?.items ?? [] {
+            if item.action == #selector(NSWindow.performClose(_:)) {
+                return item
+            }
+            if let found = closeWindowItem(in: item.submenu) {
+                return found
+            }
+        }
+        return nil
+    }
+
+    /// Whether the View menu's zoom items apply: the shown picture is an image (a video has none).
+    package var zoomsAnImage: Bool {
+        sequence.current.kind == .image
+    }
+
+    /// Whether Zoom In can act now.
+    package var canZoomIn: Bool {
+        zoomsAnImage && (view.picture.zoom?.canZoomIn ?? false)
+    }
+
+    /// Whether Zoom Out can act now.
+    package var canZoomOut: Bool {
+        zoomsAnImage && (view.picture.zoom?.canZoomOut ?? false)
+    }
+
+    /// Whether Actual Size can act now: the picture is not at actual size.
+    package var canShowActualSize: Bool {
+        zoomsAnImage && view.picture.zoom.map { abs($0.scale - 1) > 0.001 } ?? false
+    }
+
     // MARK: More
 
     /// The More menu: Show in Conversation, Open in Preview (or QuickTime Player), Save…, Copy, Share.
@@ -405,7 +488,6 @@ package final class MediaViewer {
             (item.kind == .video ? MediaStrings.viewerOpenInQuickTime : MediaStrings.viewerOpenInPreview, .openInApp, loaded),
             (MediaStrings.viewerSave, .save, loaded),
             (MediaStrings.viewerCopy, .copy, loaded && item.kind == .image),
-            (MediaStrings.viewerShare, .share, loaded),
         ]
         for (index, entry) in entries.enumerated() where !(entry.1 == .copy && item.kind != .image) && (source?.offers(entry.1) ?? false) {
             if index == 2 {
@@ -417,8 +499,21 @@ package final class MediaViewer {
             menuItem.isEnabled = entry.2
             menu.addItem(menuItem)
         }
+        if let share = source?.shareItem(for: item) {
+            menu.addItem(share)
+        }
         menu.autoenablesItems = false
         return menu
+    }
+
+    /// The Share button: the system's sharing services over the shown picture, from the window's share path, which
+    /// writes the file only when a service asks for it.
+    private func showShareMenu() {
+        guard let submenu = source?.shareItem(for: sequence.current)?.submenu else {
+            return
+        }
+        let button = view.shareButton
+        submenu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.maxY + 4), in: button)
     }
 
     /// The target of the More menu's items, made with the menu.
@@ -443,6 +538,7 @@ package final class MediaViewer {
             return
         }
         isShown = false
+        restoreCloseTitle()
         loading?.cancel()
         loading = nil
         tasks.cancelAll()

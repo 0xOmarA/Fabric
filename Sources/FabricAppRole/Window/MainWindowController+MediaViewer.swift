@@ -1,23 +1,33 @@
 internal import AppKit
 internal import FabricCore
+internal import FabricE2EE
 internal import FabricPresentation
 internal import FabricSync
 internal import FabricUI
 internal import FabricVoIP
 
 /// Images and video open in Fabric's own media viewer inside the main window (DESIGN.md C71, the owner's order of
-/// 2026-11-16): never Quick Look and never a window of their own. The viewer opens at once with the picture the row
-/// draws, asks the account's media for the original at the person's priority, pages through the conversation's
-/// pictures as the timeline holds them, and closes back onto the row it came from.
+/// 2026-11-16): never Quick Look and never a window of their own, from a message (the conversation and the thread
+/// card), the Files tab and search's files. The viewer opens at once with the picture the row or tile draws, asks the
+/// account's media for the original at the person's priority, pages through the conversation's pictures as the room's
+/// gallery reads them (older pictures fetched as the gallery goes back through history), and closes back onto the
+/// view it came from.
 extension MainWindowController {
     /// Opens `item` of `timeline` in the media viewer when it is an image or a video; false for anything else (a sticker,
     /// audio, a file), which the viewer never shows.
     @discardableResult
     func openViewer(_ item: MediaItem, in timeline: TimelineKey) -> Bool {
-        guard let session, session.surface.key == timeline.account, let window, MediaViewerKind(item.kind) != nil else {
+        openViewer(item, room: timeline.room, account: timeline.account, rows: timelineController(showing: timeline)?.displayed ?? [])
+    }
+
+    /// Opens `item` of `room` of `account` in the media viewer, its first pages from `rows` (the pictures the opening
+    /// view already holds, oldest first) until the room's gallery reads the conversation's pictures; false for what the
+    /// viewer never shows, or another account's.
+    @discardableResult
+    func openViewer(_ item: MediaItem, room: RoomId, account: AccountKey, rows: [TimelineItem]) -> Bool {
+        guard let session, session.surface.key == account, let window, MediaViewerKind(item.kind) != nil else {
             return false
         }
-        let rows = timelineController(showing: timeline)?.displayed ?? []
         let sequence =
             MediaViewerSequence.conversation(rows, opening: item.header.event)
             ?? MediaViewerItem(item).flatMap { MediaViewerSequence(items: [$0], index: 0) }
@@ -25,14 +35,39 @@ extension MainWindowController {
             return false
         }
         statistics.mediaOpens += 1
-        let source = WindowMediaViewerSource(window: self, timeline: timeline)
+        let source = WindowMediaViewerSource(window: self, room: room, account: account, gallery: galleryContext(of: session))
         mediaViewerSource = source
-        MediaViewer.show(sequence, in: window, source: source) { [weak self, weak source] in
+        let viewer = MediaViewer.show(sequence, in: window, source: source) { [weak self, weak source] in
             if let self, self.mediaViewerSource === source {
                 self.mediaViewerSource = nil
             }
         }
+        source.follow(viewer)
         return true
+    }
+
+    /// The Files tab's open (DESIGN.md 3.13.8): a photo or a video in the media viewer, a document in Quick Look over the
+    /// tab's documents.
+    func openFilesTabItem(_ entries: [GalleryEntry], at index: Int, room: RoomId, account: AccountKey) {
+        guard entries.indices.contains(index) else {
+            return
+        }
+        if openViewer(entries[index].item, room: room, account: account, rows: Self.rows(of: entries)) {
+            return
+        }
+        let documents = entries.filter { MediaViewerKind($0.kind) == nil }
+        openQuickLook(documents, at: documents.firstIndex { $0.id == entries[index].id } ?? 0, account: account)
+    }
+
+    /// Search's files (3.6): a photo or a video in the media viewer over its own conversation's pictures; false for any
+    /// other file, which keeps search's Quick Look.
+    func openSearchResult(_ item: MediaItem, room: RoomId, account: AccountKey) -> Bool {
+        openViewer(item, room: room, account: account, rows: [])
+    }
+
+    /// The timeline rows of gallery entries (newest first), oldest first, for the viewer's first pages.
+    static func rows(of entries: [GalleryEntry]) -> [TimelineItem] {
+        entries.reversed().map { TimelineItem(id: .item(.event($0.id)), content: .media($0.item)) }
     }
 
     /// Closes the media viewer, letting its original go: the account it showed left the window.
@@ -40,10 +75,9 @@ extension MainWindowController {
         MediaViewer.showing(in: window)?.close()
     }
 
-    /// Closes the media viewer when the conversation shown is not the one its pictures came from any more (C71: switching
-    /// conversation closes it).
+    /// Closes the media viewer when the conversation shown changes (C71: switching conversation closes it).
     func closeViewerOutsideShownRoom() {
-        guard let source = mediaViewerSource, source.timeline.room != session?.shownRoom || source.timeline.account != session?.surface.key else {
+        guard let source = mediaViewerSource, source.room != session?.shownRoom || source.account != session?.surface.key else {
             return
         }
         closeViewer()
@@ -54,6 +88,15 @@ extension MainWindowController {
         [pane.timeline, threadCard.timeline].first { $0.model?.key == key }
     }
 
+    /// What a gallery of `session`'s account reads from, as the Files tab's does.
+    func galleryContext(of session: AccountSession) -> GalleryContext {
+        let surface = session.surface
+        return GalleryContext(
+            own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), reader: surface.readers, feed: surface.feed,
+            scheduler: scheduler, pagination: surface.pagination, eviction: surface.media.repository,
+            formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale))
+    }
+
     /// Whether a call of the shown account is connected now, so a video opens paused (C71).
     var callConnected: Bool {
         session?.calls.live.values.contains { snapshot in
@@ -61,31 +104,73 @@ extension MainWindowController {
             return phase == .connected || phase == .renegotiating
         } ?? false
     }
+
+    /// The picture a view of the window draws for `event` now: a row of the conversation or the thread card, or a tile
+    /// of the Files tab.
+    func drawnPicture(of event: EventId) -> CGImage? {
+        for timeline in [pane.timeline, threadCard.timeline] {
+            if let image = timeline.environment.media?.image(for: .item(.event(event))) {
+                return image
+            }
+        }
+        return filesTab?.thumbnail(of: event)
+    }
 }
 
-/// What the window gives its media viewer: each row's drawn picture, the account's originals, the window's Save…, Copy,
-/// Share and Show in Conversation, and the account's calls.
+/// What the window gives its media viewer: each row's drawn picture, the account's originals, the room's gallery, the
+/// window's Save…, Copy, Share and Show in Conversation, and the account's calls.
 @MainActor
 final class WindowMediaViewerSource: MediaViewerSource {
     /// The window.
     private weak var window: MainWindowController?
-    /// The timeline the viewer opened from.
-    let timeline: TimelineKey
+    /// The room the pictures are of.
+    let room: RoomId
+    /// The account.
+    let account: AccountKey
+    /// The room's pictures, newest first, read through history.
+    let gallery: GalleryModel
+    /// The viewer the gallery's pages go to.
+    private weak var viewer: MediaViewer?
 
-    /// A source for a viewer opened from `timeline` in `window`.
-    init(window: MainWindowController, timeline: TimelineKey) {
+    /// A source for a viewer of `room`'s pictures of `account` in `window`, reading the room's gallery through `context`.
+    init(window: MainWindowController, room: RoomId, account: AccountKey, gallery context: GalleryContext) {
         self.window = window
-        self.timeline = timeline
+        self.room = room
+        self.account = account
+        gallery = GalleryModel(context: context, room: room, filter: .photosAndVideos)
     }
 
-    /// The picture the row of `item` draws now, from the timeline's media interest.
+    /// Hands the gallery's pages to `viewer` from now on, and the pages read already.
+    func follow(_ viewer: MediaViewer?) {
+        self.viewer = viewer
+        gallery.onUpdate = { [weak self] in
+            self?.galleryChanged()
+        }
+        galleryChanged()
+    }
+
+    /// The gallery read again: its pictures, oldest first, replace the viewer's.
+    private func galleryChanged() {
+        let entries: [GalleryEntry]
+        switch gallery.content {
+        case .loaded(let output, _), .failedKeeping(let output, _, _): entries = output.entries
+        case .loading, .failed: return
+        }
+        let items = MediaViewerSequence.gallery(newestFirst: entries.map(\.item))
+        guard !items.isEmpty else {
+            return
+        }
+        viewer?.replaceItems(items)
+    }
+
+    /// The picture a row or tile draws now.
     func preview(of item: MediaViewerItem) -> CGImage? {
-        window?.timelineController(showing: timeline)?.environment.media?.image(for: .item(.event(item.id)))
+        window?.drawnPicture(of: item.id)
     }
 
     /// The original, through the account's opener at the person's priority; web content is refused as Quick Look's was.
     func original(of item: MediaViewerItem, progress: @escaping @MainActor (MediaViewerProgress) -> Void) async -> Result<OpenedFile, MediaOpenFailure> {
-        guard let window, let session = window.session, session.surface.key == timeline.account else {
+        guard let window, let session = window.session, session.surface.key == account else {
             return .failure(.interrupted)
         }
         let opener = session.mediaOpener
@@ -107,18 +192,23 @@ final class WindowMediaViewerSource: MediaViewerSource {
         let entry = GalleryEntry(item.media)
         switch action {
         case .save:
-            window.saveMedia(item.media, in: timeline)
+            window.saveMedia(entry, account: account)
         case .copy:
-            window.copyImage(entry, account: timeline.account)
+            window.copyImage(entry, account: account)
         case .showInConversation:
-            window.showPinnedMessage(item.id, in: timeline.room, of: timeline.account)
+            window.showPinnedMessage(item.id, in: room, of: account)
         case .share, .openInApp:
             break
         }
     }
 
-    /// Save…, Copy and Show in Conversation; Share and Open in Preview wait for the window's share path (the Files tab's,
-    /// branch `files-share-menu`), so they are not shown yet.
+    /// The Share item over the picture's original (DESIGN.md 3.26.3): the window's share path, which fetches and writes
+    /// the file only when a service asks for it.
+    func shareItem(for item: MediaViewerItem) -> NSMenuItem? {
+        window?.shareMenuItem(for: GalleryEntry(item.media), account: account)
+    }
+
+    /// Save…, Copy and Show in Conversation here; Share through `shareItem(for:)`; Open in Preview is not offered yet.
     func offers(_ action: MediaViewerAction) -> Bool {
         switch action {
         case .save, .copy, .showInConversation: true

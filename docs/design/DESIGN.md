@@ -654,7 +654,7 @@ here with their sources; where a section names a feature differently (3.24's
 | Feature | Source | Drawn in |
 |---------|--------|----------|
 | Text, emote, notice messages; Markdown and HTML formatting; spoilers | `instant_messaging.md`, ES 1.8.5, 1.8.6 | [C41 Message text], [C55 Composer], [C56 Composer fill rows], [S11] (formatting row, `/me`, `/spoiler`) |
-| Images, video, audio (playback), files | `content_repo.md`, ES 1.5 | [C42 Media and cards], [C43 Photo group], [S26] |
+| Images, video, audio (playback), files | `content_repo.md`, ES 1.5 | [C42 Media and cards], [C43 Photo group], [C71 Media viewer], [S26] |
 | Media captions (send with one attachment, v1.10) | `instant_messaging.md` "Media captions" | [C55 Composer], [C56 Composer fill rows], [S11], [C42 Media and cards] |
 | Stickers (show, send from image packs) | `stickers.md`, `image_packs.md` | [C42 Media and cards], [C57 Add menu], [S11] (the Add menu) |
 | Custom emotes (`:` results with disambiguation, never auto-resolved; kept in edits: the [C61 Edit in place] field is W14.7's `ComposerTextView`, which loads a message's emotes as [C55 Composer]'s emote attachments) | `image_packs.md` "Sending custom emotes", "Emote picker suggestions"; ES 1.7.6 | [S11], [C55 Composer], [C57 Add menu], [C58 Autocomplete], [C61 Edit in place], [C50 Reaction picker] (the emoji picker's insert mode) |
@@ -7756,9 +7756,9 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   | A message row of the conversation card or the thread card [C42] | click on the media; Return or Space on the selected row | it | the conversation's pictures (below) |
   | A photo group's tile [C43] | click on a tile; Return or Space on the selected row (the first tile) | that tile | the same |
   | The photo grid [C43] | click on a tile; Return or Space on the selected tile | that tile | the same |
-  | The Files tab (3.13.8), Photos and Videos | click or double-click on a tile; Return or Space on the selected tile | that item | the same |
-  | Search's Files tab and the All tab's Files group (3.6), an image or video result | click on its thumbnail, double-click on the result; Space on the selected result | that item | the same, in the result's own conversation |
-  | A link preview's image [C42] | click on the image; the rest of the card still opens the link | it | nothing: a link's picture is alone, no arrows |
+  | The Files tab (3.13.8), Photos and Videos | double-click on a tile (a click selects it, as the tab's own rule says); Return or Space on the selected tile | that item | the same |
+  | Search's Files tab and the All tab's Files group (3.6), an image or video result | double-click on its tile or result; Space on the chosen result (a click chooses it and shows its message beside the results, 3.6) | that item | the same, in the result's own conversation |
+  | A link preview's image [C42] | not yet: the whole card opens the link (C42) until the viewer can show a preview's picture, which is no message of the conversation and has no original to fetch | — | — |
 
   The order is the conversation's: the item's own message first (a photo group's items in the group's order), then
   every image and video of the conversation in time order, from the gallery query (ES 5.1), so the previous picture
@@ -7784,11 +7784,12 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
 - Actions, at the trailing end of the header, centred on its middle: one 28 pt glass capsule of symbols, Save…
   (`square.and.arrow.down`), Copy (`doc.on.doc`, images only) and Share (`square.and.arrow.up`, the
   system share menu, opening from the button), then 8 pt, a 28 pt glass circle More (`ellipsis`), then 16 pt, a 28 pt
-  glass circle Close (`xmark`). More opens a menu [C65] that holds every action: Show in Conversation, Open in
-  Preview (images; Open in QuickTime Player for video; absent when that app is absent), then Save…, Copy, Share. Quick
+  glass circle Close (`xmark`). More opens a menu [C65] that holds every action: Show in Conversation, then Save…, Copy, and the window's Share
+  submenu (3.26.3, the system's services over the marked copy, written only when a service asks for it). Open in
+  Preview is not offered until the window hands a received file to another app through its opener. Quick
   Look appears nowhere for an image or a video (the lead, 2026-11-16: the owner called it "this weird window"): not in
-  the viewer and not in their media menu. Each follows 3.26.3: Save…, Copy and Share are disabled while the original is still loading,
-  with "Available when the download finishes", and Show in Conversation closes the viewer and scrolls the
+  the viewer and not in their media menu. Each follows 3.26.3: Save… and Copy are disabled while the original is still loading,
+  with "Available when the download finishes" (Share fetches the file itself when a service asks), and Show in Conversation closes the viewer and scrolls the
   conversation to the row (the jump of [C40], its row flashing). A link's picture has Save… and Copy only. Each
   action that hands a file to the system hands the marked copy of 3.26.3; showing the picture hands nothing.
 - Picture: centred in the area below the header and above the zoom capsule's band (60 pt), with 72 pt at each side
@@ -7832,10 +7833,11 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   backdrop outside the picture and the controls. A click on the picture does nothing. Closing gives the keyboard back
   to the view that had it (the transcript, the Files tab, the results), a row the arrows selected stays selected and a
   click selects none (C40), and VoiceOver's focus moves there.
-- Menus, while the viewer shows and only then: View holds Zoom In (⌘+), Zoom Out (⌘−), Actual Size (⌘0) and Zoom to
-  Fit (⌘9) in place of the text-size items Bigger, Smaller and Actual Size (which change nothing visible under the
-  viewer), each disabled at its limit; for a video they are absent. View also holds Previous Picture and Next
-  Picture, present while there is one that way. File > Close Window reads Close Viewer. Nothing else changes.
+- Menus, while the viewer shows and only then: View's text-size items Bigger (⌘+), Smaller (⌘−) and Actual Size read
+  Zoom In, Zoom Out and Actual Size and act on the picture (they would change nothing visible under the viewer), each
+  disabled at its limit; for a video they are absent. ⌘0, ⌘9 and the arrow keys are the viewer's own keys, with no
+  item of their own. File > Close Window reads Close Viewer and closes the viewer, not the window. Nothing else
+  changes. Check: `viewerMenusOnlyWhileOpen`.
 - Glass. Region `media-viewer-controls`: the actions capsule, More and Close in one container (`spacing` 0, so they
   read as three shapes); region `media-viewer-paging`: the two arrows, one container; region `media-viewer-zoom`: the
   zoom capsule; region `media-viewer-retry`: Try Again. All regular glass on the dark backdrop, no tint, symbols in the
@@ -7867,8 +7869,8 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   `mediaViewerCloseReturnsFocusToTheRow` (Escape, Close, ⌘W and a backdrop click each give the row the keyboard);
   `firstClickOnMediaOpensNothing`; `stickerNeverOpensTheViewer` (replaces `stickerNeverOpensQuickLook`);
   `filesStillOpenInQuickLook` (a PDF opens Quick Look, an image never does);
-  `mediaViewerFailureSaysWhyAndTriesAgain`; `mediaViewerMenusOnlyWhileOpen` (Zoom In, Zoom Out, Actual Size and Zoom
-  to Fit exist only while the viewer shows an image); `GlassAudit` over its four regions; renders in light and dark
+  `mediaViewerFailureSaysWhyAndTriesAgain`; `viewerMenusOnlyWhileOpen` (Zoom In, Zoom Out and Actual Size read so and act on the
+  picture only while the viewer shows an image; Close Viewer closes the viewer); `GlassAudit` over its four regions; renders in light and dark
   inside the assembled window: fitted, zoomed, loading (preview and bar), failed, a video, and Reduce Transparency.
 
 #### Carried to part 1
@@ -13338,7 +13340,7 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
   own (`thumbnail_url` or `thumbnail_file` in its `info`, decrypted as every thumbnail is) where it carries one, and
   otherwise the document glyph (`doc.fill`, `metaText`) on a `tileFill` tile; the file itself is never downloaded to
   draw its row.
-- A click on a photo or a video tile, a double-click, Space or Return opens it in the media viewer [C71], paging
+- A double-click, Space or Return on a photo or a video tile opens it in the media viewer [C71], paging
   through the conversation's pictures; on a document a double-click, Space or Return opens Quick Look over the tab's
   documents.
 - Hover and selection (`channel-header/034`): the grid has one hover (`HoverTracker`), so at most one item shows it
@@ -13351,8 +13353,8 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
   row's trailing end 12 pt in, the row's two lines ending 8 pt before it. It holds Save… (`square.and.arrow.down`),
   Forward… (`arrowshape.turn.up.right`, only while a conversation qualifies, 3.8.5), Show in Conversation
   (`info.circle`) and More (`ellipsis`).
-- The item's menu, which More, a secondary click on the item and its VoiceOver actions all offer: Open in Viewer
-  (photos and videos, [C71]) or Open in Quick Look (documents),
+- The item's menu, which More, a secondary click on the item and its VoiceOver actions all offer: Open in Quick Look
+  (documents only; a photo or a video opens in the viewer [C71] with a double-click, Return, Space or VoiceOver's press),
   Save…, Copy Image (images only), Copy Link, Forward… (as on the bar) and Show in Conversation. Save… and Copy Image
   are 3.26.3's (the save panel as a sheet, the decrypted original; nothing decrypted stays on disk after); Copy Link
   copies the message's permalink as the message menu's Copy Link does; Show in Conversation shows the Messages tab at
