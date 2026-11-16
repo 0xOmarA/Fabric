@@ -765,7 +765,7 @@ private struct EncryptionCard: View {
                     row(PrivacyCopy.keyBackup, EncryptionRows.backup(overview))
                 }
             }
-            HStack(alignment: .center, spacing: 8) {
+            VStack(alignment: .leading, spacing: 4) {
                 PrefsText(PrivacyCopy.messageKeys, role: .prefsLabel, colour: .fixed(.bodyText))
                 HStack(spacing: PrefsButtonRow.spacing) {
                     ForEach(EncryptionRows.messageKeys, id: \.title) { control($0) }
