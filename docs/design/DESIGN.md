@@ -12050,7 +12050,7 @@ Return and Escape reach it through `doCommand(by:)` only while it is visible.
 |-------|-------|
 | Encrypted | placeholder per 3.11.5, no marker anywhere |
 | Not encrypted | the same placeholder ending "(not encrypted)" |
-| Draft restored | opening a conversation or thread restores its draft (ES rule 8, saved 2 s after the last change) with the caret at its end; the sidebar row shows its pencil [C34] |
+| Draft restored | opening a conversation or thread restores its draft (ES rule 8, saved 2 s after the last change and at once when another conversation is shown; a draft that cannot be saved stays in the box with the notice "This draft couldn't be saved on your Mac yet. It stays here, and Fabric keeps trying.") with the caret at its end; the sidebar row shows its pencil [C34] |
 | Thread card | "Reply…"; two rows below 480 pt |
 | Rich reply | reply row; "Reply…" |
 | Editing a message | composer live, draft kept; the edit's own box in the row [C61] |

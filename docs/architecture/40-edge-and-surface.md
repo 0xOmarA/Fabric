@@ -3967,7 +3967,14 @@ single source of truth (DESKTOP-06). Rules, each a unit test driven through
    "Send as file?" instead of inserting (DESKTOP-07).
 8. Drafts per room and thread are saved 2 s after the last change by
    `DraftStore` (actor over the crash-safe `ui.sqlite`, backbone 2.4), capped at
-   256 KiB.
+   256 KiB, and at once when the composer is let go (another conversation shown,
+   the thread card closed, the composer released): the window's `DraftKeeper`
+   holds each draft in memory until the file has it, a composer made again reads
+   the held text first, and a save that fails is said in the notice row ("This
+   draft couldn't be saved on your Mac yet…") and tried again at 2 s doubling to
+   a minute with the newest text. Quit hands every composer's text over, tries
+   each held draft once more and asks before one the file still refuses is lost;
+   the end of the session asks nothing.
 9. A composer belongs to its timeline (`ComposerModel.timeline`): a thread's
    view (View › Threads, a thread notification, W14.6's overlay) writes plain
    thread messages of its root (`rel_type` `m.thread`, `is_falling_back` true,

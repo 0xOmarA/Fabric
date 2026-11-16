@@ -791,7 +791,9 @@ package final class AccountSession {
                 time: surface.time, presentation: services.presentation, attention: services.attention))
         composer.signalSink = composing
         composers.add(composer)
-        if case .room(let previous, _, _) = shown {
+        if case .room(let previous, _, let leaving) = shown {
+            // The text typed in the last 2 s is held and saved now, not after a wait the composer would take with it.
+            leaving.keepDraftNow()
             composing.release(previous)
             services.focus.unregister(.mainComposer(previous))
             services.focus.unregister(.timeline(previous))
@@ -1078,6 +1080,23 @@ package final class AccountSession {
         }
     }
 
+    /// Hands the text of every message box the session made to the drafts now (Quit), so none waits on a timer.
+    package func keepDrafts() {
+        for composer in composers.allObjects {
+            composer.keepDraftNow()
+        }
+    }
+
+    /// Puts `text`, a notification's Reply that could not be recorded, into the shown conversation's message box.
+    package func keepUnsentReply(_ text: UserText) {
+        guard case .room(_, _, let composer) = shown else {
+            return
+        }
+        tasks.spawn {
+            await composer.keepUnsentReply(text)
+        }
+    }
+
     /// Shows the status line instead of a room. A session the window does not show forgets its room without touching
     /// the window, and one whose account left does nothing.
     package func showNoRoom() {
@@ -1086,6 +1105,9 @@ package final class AccountSession {
         }
         shownTyping?.end()
         shownTyping = nil
+        if case .room(_, _, let leaving) = shown {
+            leaving.keepDraftNow()
+        }
         shown = .none
         standing = nil
         callPeer = .unknown

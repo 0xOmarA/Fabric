@@ -2007,6 +2007,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Notice above the composer of the card a message was forwarded from, when the message was removed or can no longer be read by the time the copy was made.
     case composerForwardUnreadable
 
+    /// The notice above the message box when its draft could not be saved on this Mac (disk full, storage locked): the text stays in the box, and Fabric keeps trying to save it.
+    case composerDraftNotSaved
+
+    /// The notice above the message box when the text there came from a notification's Reply that could not be recorded: it was not sent, and it waits in the box to be sent again.
+    case composerReplyNotSent
+
+    /// The notice above the message box when Forward… found no conversation that can take the message now (none the account may send to).
+    case composerForwardNoDestination
+
     /// Button that sends an unknown slash command as ordinary text.
     case composerSendAsText
 
@@ -4724,6 +4733,30 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Line of a draft conversation with several people, where its messages would be: their names as a list ("Ava and Ben").
     case newMessageDraftLineGroup
+
+    /// Title of the question asked at Quit when the text of a message box could not be saved on this Mac.
+    case quitDraftNotSavedQuestion
+
+    /// Detail of the question asked at Quit when a draft could not be saved.
+    case quitDraftNotSavedDetail
+
+    /// The button of the question asked at Quit when a draft could not be saved that quits anyway and loses it.
+    case quitDraftNotSavedConfirm
+
+    /// The message shown when a reply typed into a notification could not be recorded and its conversation cannot be opened now; the reply's text follows, so it can still be copied.
+    case appReplyNotKept
+
+    /// The question Verify asks on a person with whom the account has no direct chat: the request creates a chat and invites them, which they see.
+    case verifyStartsChatQuestion
+
+    /// The detail of the question Verify asks before it starts a direct chat.
+    case verifyStartsChatDetail
+
+    /// The button of the question Verify asks before it starts a direct chat, which starts it and asks them to verify.
+    case verifyStartsChatConfirm
+
+    /// The message shown when a request to verify a person failed inside Fabric.
+    case verifyRequestFailed
 
     /// The hint under a poll's question when one answer may be chosen.
     case pollChooseOne
@@ -7601,6 +7634,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .composerForwardUnreadable:
             L10nTemplate(segments: [
                 .literal("The message wasn't forwarded because it was removed or can't be read any more."),
+            ])
+        case .composerDraftNotSaved:
+            L10nTemplate(segments: [
+                .literal("This draft couldn't be saved on your Mac yet. It stays here, and Fabric keeps trying."),
+            ])
+        case .composerReplyNotSent:
+            L10nTemplate(segments: [
+                .literal("Your reply from a notification wasn't sent. It's here, ready to send."),
+            ])
+        case .composerForwardNoDestination:
+            L10nTemplate(segments: [
+                .literal("The message wasn't forwarded because none of your conversations can take it right now."),
             ])
         case .composerSendAsText:
             L10nTemplate(segments: [
@@ -11667,6 +11712,44 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("You, "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" haven't talked as a group yet. Sending your first message creates the conversation and invites them."),
+            ])
+        case .quitDraftNotSavedQuestion:
+            L10nTemplate(segments: [
+                .literal("A draft couldn't be saved on your Mac"),
+            ])
+        case .quitDraftNotSavedDetail:
+            L10nTemplate(segments: [
+                .literal("If you quit now, the text you typed in it will be lost. Cancel to keep Fabric open with the text in its message box."),
+            ])
+        case .quitDraftNotSavedConfirm:
+            L10nTemplate(segments: [
+                .literal("Quit Anyway"),
+            ])
+        case .appReplyNotKept:
+            L10nTemplate(segments: [
+                .literal("Your reply from a notification wasn't sent, and its conversation can't be opened right now. You wrote: “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("”"),
+            ])
+        case .verifyStartsChatQuestion:
+            L10nTemplate(segments: [
+                .literal("Verifying "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" starts a direct chat with them and sends a verification request."),
+            ])
+        case .verifyStartsChatDetail:
+            L10nTemplate(segments: [
+                .literal("They will see the new chat and the request."),
+            ])
+        case .verifyStartsChatConfirm:
+            L10nTemplate(segments: [
+                .literal("Start Chat and Verify"),
+            ])
+        case .verifyRequestFailed:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't ask "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" to verify. Try again."),
             ])
         case .pollChooseOne:
             L10nTemplate(segments: [
@@ -17604,6 +17687,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerForwardUnreadable(resolver: L10nResolver = .main) -> String {
         resolver.render(.composerForwardUnreadable, arguments: [])
+    }
+
+    /// The notice above the message box when its draft could not be saved on this Mac (disk full, storage locked): the text stays in the box, and Fabric keeps trying to save it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerDraftNotSaved(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerDraftNotSaved, arguments: [])
+    }
+
+    /// The notice above the message box when the text there came from a notification's Reply that could not be recorded: it was not sent, and it waits in the box to be sent again.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerReplyNotSent(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerReplyNotSent, arguments: [])
+    }
+
+    /// The notice above the message box when Forward… found no conversation that can take the message now (none the account may send to).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerForwardNoDestination(resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerForwardNoDestination, arguments: [])
     }
 
     /// Button that sends an unknown slash command as ordinary text.
@@ -25187,6 +25294,73 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func newMessageDraftLineGroup(names: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.newMessageDraftLineGroup, arguments: [.user(names)])
+    }
+
+    /// Title of the question asked at Quit when the text of a message box could not be saved on this Mac.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func quitDraftNotSavedQuestion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.quitDraftNotSavedQuestion, arguments: [])
+    }
+
+    /// Detail of the question asked at Quit when a draft could not be saved.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func quitDraftNotSavedDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.quitDraftNotSavedDetail, arguments: [])
+    }
+
+    /// The button of the question asked at Quit when a draft could not be saved that quits anyway and loses it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func quitDraftNotSavedConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.quitDraftNotSavedConfirm, arguments: [])
+    }
+
+    /// The message shown when a reply typed into a notification could not be recorded and its conversation cannot be opened now; the reply's text follows, so it can still be copied.
+    ///
+    /// - Parameters:
+    ///   - reply: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func appReplyNotKept(reply: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.appReplyNotKept, arguments: [.user(reply)])
+    }
+
+    /// The question Verify asks on a person with whom the account has no direct chat: the request creates a chat and invites them, which they see.
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func verifyStartsChatQuestion(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.verifyStartsChatQuestion, arguments: [.user(person)])
+    }
+
+    /// The detail of the question Verify asks before it starts a direct chat.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func verifyStartsChatDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.verifyStartsChatDetail, arguments: [])
+    }
+
+    /// The button of the question Verify asks before it starts a direct chat, which starts it and asks them to verify.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func verifyStartsChatConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.verifyStartsChatConfirm, arguments: [])
+    }
+
+    /// The message shown when a request to verify a person failed inside Fabric.
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func verifyRequestFailed(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.verifyRequestFailed, arguments: [.user(person)])
     }
 
     /// The hint under a poll's question when one answer may be chosen.
