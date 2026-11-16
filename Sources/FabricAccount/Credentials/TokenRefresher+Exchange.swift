@@ -278,11 +278,36 @@ extension TokenRefresher {
             }
             switch try await registry.transition(account, from: row.sequence, to: end.stage) {
             case .applied: return
-            case .lostRace: await recordInRegistry(end, attemptsLeft: attemptsLeft - 1)
+            case .lostRace: await recordInRegistry(end, attemptsLeft: attemptsLeft - 1, failures: failures)
             }
         } catch {
             Log.identity.error("could not record the session's end in the registry: \(cases: error)")
+            retryRecord(end, afterFailures: min(failures + 1, 30))
         }
+    }
+
+    /// Records `end` again once the backoff of `failures` registry failures in a row has passed on the process's clock.
+    private func retryRecord(_ end: SessionEnd, afterFailures failures: Int) {
+        let delay = RetryPolicy.backoff(profile: .bestEffort, attempt: (try? RetryAttempt(failures)) ?? .first, jitter: .none)
+        let clock = clock
+        registryRetry?.cancel()
+        registryRetry = time.activity.root("refresher.recordEnd") { [weak self] in
+            do throws(CancellationError) {
+                try await clock.sleep(for: delay)
+            } catch {
+                return
+            }
+            await self?.recordAgain(end, failures: failures)
+        }
+    }
+
+    /// The backoff passed: records `end` again while the session is still ended this way.
+    private func recordAgain(_ end: SessionEnd, failures: Int) async {
+        registryRetry = nil
+        guard case .ended(let current) = standing, current == end else {
+            return
+        }
+        await recordInRegistry(end, attemptsLeft: Self.registryAttempts, failures: failures)
     }
 
     /// The outcome of a failed store transaction: a fenced writer means another process owns the account and
