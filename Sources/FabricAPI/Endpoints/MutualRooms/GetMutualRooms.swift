@@ -102,7 +102,7 @@ package struct GetMutualRoomsResponse: JSONCodable, Equatable {
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
         joined = try json.decode([RoomId].self, at: "joined")
-        count = try json.decode(Int64.self, at: "count")
+        count = WireNumber.count(try json.decode(Int64.self, at: "count"))
         nextBatch = try json.decodeOptional(String.self, at: "next_batch")
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)
     }
