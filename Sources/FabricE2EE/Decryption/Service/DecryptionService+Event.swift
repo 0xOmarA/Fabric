@@ -194,11 +194,12 @@ extension DecryptionService {
     }
 
     /// Whether the backup can hold the key of a message undecryptable for `reason`: its key never arrived, it predates
-    /// this device, or the held copy starts too late.
-    private static func backupCanHelp(_ reason: UndecryptableReason) -> Bool {
+    /// this device, the held copy starts too late, or its sender withheld it from this device (another of the person's
+    /// devices may have backed the key up, so a withheld notice never stops the backup lookup).
+    static func backupCanHelp(_ reason: UndecryptableReason) -> Bool {
         switch reason {
-        case .keyNotYetReceived, .sentBeforeThisDevice, .ratchetedPastIndex: true
-        case .sentBeforeJoin, .withheld, .awaitingBackup, .backupCopyUnusable, .olmChannelBroken, .duplicateIndex, .invalid, .unsupportedAlgorithm,
+        case .keyNotYetReceived, .sentBeforeThisDevice, .ratchetedPastIndex, .withheld: true
+        case .sentBeforeJoin, .awaitingBackup, .backupCopyUnusable, .olmChannelBroken, .duplicateIndex, .invalid, .unsupportedAlgorithm,
             .askingOtherDevices, .unknown:
             false
         }

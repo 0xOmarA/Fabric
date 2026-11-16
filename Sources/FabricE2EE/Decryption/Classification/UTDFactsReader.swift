@@ -5,7 +5,8 @@ internal import FabricStore
 
 /// Gathers the facts `UTDClassifier` decides from, inside the transaction that records the reason (EI 1.20).
 ///
-/// Its own reads are the withheld notice of the session, `identity_binding.device_since` (FabricAccount's row,
+/// Its own reads are the withheld notice of the session from the event's sender (and from the device its `sender_key`
+/// names, when it names one), `identity_binding.device_since` (FabricAccount's row,
 /// read as `IdentityBindingStore` reads the binding) and whether `olm_repair` holds a repair in flight for the
 /// sending device the event names in its (deprecated, optional) `sender_key`; membership and backup come from
 /// the sources.
@@ -20,9 +21,16 @@ enum UTDFactsReader {
         held: HeldSession, sources: DecryptionSources, in txn: borrowing WriteTransaction
     ) throws(StoreFailure) -> UTDFacts {
         let withheld: WithheldCode? =
-            switch try WithheldNoticeStore.notice(for: session, in: txn) {
-            case .found(let code): code
-            case .confirmedAbsent: nil
+            switch try txn.lookup(event.sender) {
+            case .interned(let sender):
+                switch try WithheldNoticeStore.notice(
+                    for: session, sentBy: sender, device: ciphertext.senderKey.flatMap { try? Curve25519PublicKey(base64: $0) }, in: txn)
+                {
+                case .found(let code): code
+                case .confirmedAbsent: nil
+                }
+            case .notInterned:
+                nil
             }
         return UTDFacts(
             session: held, withheld: withheld, membership: try sources.membership.membership(at: event, in: room, txn: txn),

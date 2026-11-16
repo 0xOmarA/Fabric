@@ -80,7 +80,7 @@ package struct ToDeviceSummary: Sendable, Equatable {
         switch outcome {
         case .recorded: withheldNotices += 1
         case .noSession: ignored += 1
-        case .malformed: discarded += 1
+        case .malformed, .ignored: discarded += 1
         }
     }
 }
