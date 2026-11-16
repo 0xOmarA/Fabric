@@ -69,10 +69,13 @@ question's words is graded by the yardstick's reading (`ReferenceText`).
 
 - Per class and overall: success at 1, precision at 5, nDCG at 10 (gains 7, 3, 1), mean reciprocal rank of the answer
   within ten; for filter questions, whether the returned set is exactly the right set.
-- 13 hard rules (each names its statements): `wholeWordsOnly` (M9, M12, M17, R3), `wholeWordAboveInsideWord`,
+- 19 hard rules (each names its statements): `wholeWordsOnly` (M9, M12, M17, R3), `wholeWordAboveInsideWord`,
   `singleLetterIsNotEverything` (M17, M24), `phraseOnlyPhrase` (Q3), `excludedNeverAppears` (Q2), `filterNeverLeaks`,
   `forbiddenNeverReturned`, `removedNeverFound` (P5), `marksAreWhatMatched` (S17), `pagingExactlyOnce`,
-  `sortsListTheSameMessagesInTimeOrder` (R2), `sameQuerySameAnswer` (R9), `bestOfAllMatches` (R11).
+  `sortsListTheSameMessages`, `newestIsNewestFirst` and `oldestIsOldestFirst` (R2, one cause each),
+  `sameQuerySameAnswer` (R9), `bestOfAllMatches` (R11), and for typing mistakes `correctsWhenNothingIsFound` (T4),
+  `typedFormIsNotMixedWithCorrections` (T3, T5), `correctionsStayInBounds` (T1, T2) and `termsBeyondBoundsMatchAsTyped`
+  (T1).
 - Order (R4 to R9, R10's four worked pairs): pair questions whose two messages differ in the named signal only; the
   second is 15 to 30 minutes newer where the statement is not about time, so an engine ordering by time breaks it.
   `StartingWeightsTests` proves every pair follows from R10's own weights, not only from the book.
@@ -98,7 +101,8 @@ are high; processor times are `/usr/bin/time` around `scripts/test-target.sh`).
 
 ## What the yardstick does not judge yet
 
-- Typing mistakes beyond the grades of T3 and T4 (T1's edit distances, T5's "Did you mean", T7 for names).
+- Typing mistakes: T6, T7 and the window's "Showing results for" and "Did you mean" lines (T1 to T5 are judged since
+  2026-11-17, below).
 - Emoji with skin tones and shortcodes (M6), a mention pill matched by its user ID (M5), formatting (M7), camelCase
   parts (M2, O7), letters and digits joined (M10) beyond one question, Korean (M22), Thai (M23), the language of a
   message (M13).
@@ -109,11 +113,39 @@ are high; processor times are `/usr/bin/time` around `scripts/test-target.sh`).
 - `pageRequests` and `matchesScored`: the protocol carries them; today's `SearchPageWork` on `develop` has neither, so
   today's search reports 0.
 
+## Typing mistakes (rule 8)
+
+Added 2026-11-17, after every earlier question (their ids stay). With the 14 misspelling questions of the first hand-in
+(T3 and T4), 29 questions:
+
+| Class | Questions | What it holds | Judged by |
+|---|---|---|---|
+| `typoWithinBounds` | 10 | one edit of each kind (added, removed, replaced, swapped) in five to eight letters, two edits from nine; the typed form is written nowhere | scores; `correctsWhenNothingIsFound` (T4) |
+| `typoBeyondBounds` | 11 | T1's exclusions: four letters, two edits in six, three in nine, a number, a compound, a word with a digit, a phrase, an excluded term, a prefix, Japanese, a modifier's value | `correctionsStayInBounds`, `termsBeyondBoundsMatchAsTyped` (T1) |
+| `typoInventedCorrection` | 2 | the only correction is a word held only by a deleted message or by an edit's earlier words | `correctionsStayInBounds` (T2) |
+| `typoFoundRarely` | 3 | the typed mistake once, its correction four times | scores; `typedFormIsNotMixedWithCorrections` (T5) |
+
+Today's search (with the matching fix) on them: `correctsWhenNothingIsFound` 16 questions (nothing is ever corrected:
+`calender`, `gazeebo`, `camelion` find nothing; the one of 17 that passes is `compas`, found as the beginning of
+"compass", not by correction), `correctionsStayInBounds` 1 (`pool_drain_timeou` finds `pool_drain_timeout` as a word
+beginning), `termsBeyondBoundsMatchAsTyped` 2 (`kayak -paddel` finds nothing, because `-word` is text),
+`typedFormIsNotMixedWithCorrections` 0. Success at 1 on `typoWithinBounds` is 0.10, on `typoFoundRarely` 1.00. Not
+judged: T6 (the rank of corrected matches when mixed, which T3 forbids anyway), T7 (names of conversations and people;
+the protocol searches messages), and the window's "Showing results for" and "Did you mean" lines.
+
+ (the lead's question of 2026-11-17)
+
+`sortsListTheSameMessagesInTimeOrder` held two causes. On today's search with the fix its 223 violations were 163 "Oldest
+is not oldest first" (the Oldest list is exactly the Newest list: there is no Oldest sort) and 60 "Newest is not newest
+first" (Newest lists whole words first, then the rest, each newest first: the interim order); none was a sort listing
+another set. The rule is now three: `sortsListTheSameMessages` (kept today, no mark), `newestIsNewestFirst` (60, the
+interim order) and `oldestIsOldestFirst` (164 with the typing questions, no Oldest sort), one cause each.
 
 
-With the matching fix, bound in `TodaysSearchTests.knownFailures` to these names, each with what a person sees:
-`wholeWordsOnly`, `forbiddenNeverReturned`, `marksAreWhatMatched`, `sortsListTheSameMessagesInTimeOrder`, and the order
-statements `R4`, `R5`, `R7`, `R8`, `R9`, `R10.1`, `R10.3`, `R10.4`. The fix removed the marks of
-`wholeWordAboveInsideWord`, `phraseOnlyPhrase`, `bestOfAllMatches` and `R10.2` and added `R10.1`. The first engine that keeps one makes its mark fail ("known issue was not recorded"); remove
-the mark then.
+
+With the matching fix, bound in `TodaysSearchTests.knownFailures` to these names, one cause each, with what a person
+sees: `wholeWordsOnly`, `forbiddenNeverReturned`, `marksAreWhatMatched`, `newestIsNewestFirst`, `oldestIsOldestFirst`,
+`correctsWhenNothingIsFound`, `correctionsStayInBounds`, `termsBeyondBoundsMatchAsTyped`, and the order statements `R4`,
+`R5`, `R7`, `R8`, `R9`, `R10.1`, `R10.3`, `R10.4`. The fix removed the marks of `wholeWordAboveInsideWord`,
+`phraseOnlyPhrase`, `bestOfAllMatches` and `R10.2` and added `R10.1`.
 
