@@ -116,6 +116,12 @@ final class StartingWeightsEngine: SearchEngineUnderTest {
         var weakest = 10.0
         var positions: [Int] = []
         for (offset, term) in terms.enumerated() {
+            if term.unicodeScalars.contains(where: Self.isCJK) {
+                guard folded[index].contains(term) else { return nil }
+                weakest = min(weakest, 9)
+                positions.append(words.firstIndex { $0.folded.contains(term) } ?? 0)
+                continue
+            }
             let candidates: [(Double, Int)] = words.enumerated().compactMap { position, word in
                 switch ReferenceText.match(word.folded, term: term) {
                 case .whole:
@@ -137,6 +143,11 @@ final class StartingWeightsEngine: SearchEngineUnderTest {
             positions.append(best.1)
         }
         return (weakest, positions)
+    }
+
+    /// Han, Hiragana and Katakana, which match as a sequence anywhere in a run (M20).
+    private static func isCJK(_ scalar: Unicode.Scalar) -> Bool {
+        (0x3040...0x30FF).contains(scalar.value) || (0x3400...0x9FFF).contains(scalar.value)
     }
 
     /// Whether the word at `range` is joined to another word by one of M2's joiners (`snake_case`, `PR-1234`): a part

@@ -123,7 +123,9 @@ struct YardstickSensitivityTests {
         let best = truth.scores()
         switch fault {
         case .randomOrder:
-            #expect(scores.ndcgAtTen < best.ndcgAtTen - 0.1, "nDCG \(scores.ndcgAtTen)")
+            let ranked = corpus.queries.filter { !$0.queryClass.isFiltered }
+            let rankedScores = Scores(ranked, in: run)
+            #expect(rankedScores.ndcgAtTen < Scores(ranked, in: truth).ndcgAtTen - 0.1, "nDCG of the ranked questions \(rankedScores.ndcgAtTen)")
             #expect(scores.successAtOne < best.successAtOne - 0.2, "success \(scores.successAtOne)")
         case .newestFirst:
             #expect(scores.successAtOne < best.successAtOne - 0.2, "success \(scores.successAtOne)")

@@ -86,14 +86,18 @@ struct CorpusTests {
 
     /// Mistake: a question without an answer, a filter question whose filter admits all or none of its messages, a
     /// pair naming a message that does not exist, a class left out. At least 200 graded questions, every class
-    /// present, every graded question with exactly one answer, every filter question with messages on both sides.
+    /// present, every graded question with exactly one answer (a filter question at least one: all it admits), every
+    /// filter question with messages on both sides.
     @Test func everyQuestionHasItsTruth() async throws {
         // Arrange
         let corpus = try await SharedCorpus.corpus(.small)
 
         // Act
         let graded = corpus.queries.filter { $0.queryClass.isGraded }
-        let answers = graded.filter { query in query.grades.values.filter { $0 == .answer }.count != 1 }.map(\.id)
+        let answers = graded.filter { query in
+            let count = query.grades.values.filter { $0 == .answer }.count
+            return query.queryClass.isFiltered ? count < 1 : count != 1
+        }.map(\.id)
         let oneSided = corpus.queries.filter(\.queryClass.isFiltered).filter { $0.relevant.isEmpty || $0.forbidden.isEmpty }.map(\.id)
         let pairs = corpus.queries.flatMap(\.orderedPairs)
         let missing = pairs.filter { corpus.message($0.first) == nil || corpus.message($0.second) == nil }

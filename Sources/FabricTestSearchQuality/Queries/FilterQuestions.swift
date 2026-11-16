@@ -2,7 +2,7 @@
 /// and eleven messages about it, spread over two look-alike people, two look-alike channels, a direct conversation, a
 /// thread, both sides of a day's boundary, links, files and the excluded word; the modifier picks some of them. The
 /// generator grades the eleven by the modifier's own rule (`QueryFilter.admits`) on the facts it placed, so the right set
-/// is known exactly: a filter is right or wrong.
+/// is known exactly: a filter is right or wrong. Every admitted message is an answer.
 enum FilterQuestions {
     /// Every filter question.
     static func all() -> [QueryDraft] {

@@ -32,7 +32,7 @@ enum OtherQuestions {
             ]),
             QueryDraft(.name, "Jon", [
                 frequent(4, age: 8, "Jon has the code for the lab", .answer),
-                medium(2, age: 3, "Jones from the agency called back", .wordBeginning),
+                medium(2, age: 3, "Jonathan from the agency called back", .wordBeginning),
                 medium(3, age: 2, "John said he would come later", nil),
             ]),
             QueryDraft(.name, "John Berg", [

@@ -228,7 +228,12 @@ enum WordQuestions {
             drafts.append(QueryDraft(.wordsInOrder, "\(pair.0) \(pair.1)", anchors: [pair.0], pairMessages(pair, index: index, answerAge: 90)))
         }
         for (index, pair) in outOfOrder.enumerated() {
-            drafts.append(QueryDraft(.wordsOutOfOrder, "\(pair.1) \(pair.0)", anchors: [pair.0], pairMessages(pair, index: index + 3, answerAge: 80)))
+            // R5: typed "cutoff payroll", "the cutoff for the payroll" (in the typed order, within eight words) comes before
+            // "payroll cutoff" (side by side, the other order), so the two grades swap.
+            var messages = pairMessages(pair, index: index + 3, answerAge: 80)
+            messages[0] = messages[0].regraded(.about)
+            messages[1] = messages[1].regraded(.answer)
+            drafts.append(QueryDraft(.wordsOutOfOrder, "\(pair.1) \(pair.0)", anchors: [pair.0], messages))
         }
         for (index, phrase) in phrases.enumerated() {
             let (first, second, otherForm) = phrase

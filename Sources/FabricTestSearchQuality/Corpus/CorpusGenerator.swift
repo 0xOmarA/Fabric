@@ -336,7 +336,8 @@ enum Planting {
     }
 
     /// The graded questions. A draft's own grades stand; a filter question's messages without a grade are graded by
-    /// the filter (the newest admitted message is the answer, the other admitted ones are about, the rest outside);
+    /// the filter (every admitted message is an answer: a filter question judges the set, and its order is judged by
+    /// the order questions; the rest are outside);
     /// and for a question with word boundaries, every other question's planted message holding its words is graded
     /// by the reference reading (`ReferenceText`): every word whole is "mentions", a word only at a beginning or
     /// inside is the trap it is, a phrase question's words not as the phrase is outside.
@@ -360,9 +361,8 @@ enum Planting {
                     let holdsExcluded = (words[id] ?? []).contains { excluded.contains($0.folded) }
                     return filter.admits(message, in: skeleton, threads: threads) && !holdsExcluded
                 }
-                let newest = admitted.max { (skeleton.message($0)?.time ?? 0) < (skeleton.message($1)?.time ?? 0) }
                 for id in ids where grades[id] == nil {
-                    grades[id] = admitted.contains(id) ? (id == newest ? .answer : .about) : .outsideQuery
+                    grades[id] = admitted.contains(id) ? .answer : .outsideQuery
                 }
             }
             let queryClass = draft.queryClass
