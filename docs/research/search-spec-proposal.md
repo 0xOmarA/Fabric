@@ -257,6 +257,32 @@ space      = any Unicode white space
 
 ---
 
+### 2.5 Readings settled with the parser (decided by the lead 2026-11-16)
+
+The query language's parser (branch `search-query-language`) met nine cases the statements above did not settle; the
+lead accepted its readings, and they are the rule.
+
+- **Q18. An unclosed quote** runs to the end of the text: it is the phrase being typed, and the parse flags it as
+  unclosed.
+- **Q19. Quotes.** A quote inside a word is a character of the word (`12"`, `say"hi`). Curly quotes (“ ”) and low quotes
+  („) count as quotes, because the Mac's text substitution types them in place of the straight one.
+- **Q20.** After a closing quote the next clause may start without a space: `"a"b` is the phrase `a` and the word `b`.
+- **Q21. Lone operators.** An `OR` with no clause on one side, or a second `OR` in a row, is ignored, as a lone `-` is
+  (Q2). `--x` excludes the word `-x`. `-OR` is an excluded word.
+- **Q22.** Repeated `type:` values OR together, since a file has one type (amends Q5 for `type:`).
+- **Q23. Unknown values of a closed list** (`has:sparkles`, `is:open`, `type:spaceship`) are unresolved filters, as
+  `before:someday` is (Q6, S7). Q13's own cases (`is:saved`, `has:star`, `to:`, `creator:`) stay text with their hint,
+  also when written with no value.
+- **Q24.** Any unresolved filter, also one that is excluded (`-from:@nobody`) or inside an `OR`, makes the search return
+  nothing, and the window names it (S7).
+- **Q25. Dates** (amends Q12). Read in the Gregorian calendar in this Mac's time zone. Every date modifier (`before:`,
+  `after:`, `on:`, `during:`) takes every date form. Forms: `YYYY-MM-DD`; `YYYY-MM`; `YYYY`; a month name; a weekday name,
+  meaning the most recent such day, today included; `today` and `yesterday`, in English only. Month and weekday names:
+  the English names and their abbreviations, and the full names in the person's language, accents ignored. Month and
+  day may be written with one or two digits (`2026-1-5`).
+- **Q26. People and conversations, literally** (amends Q10, Q11). `from:"me"` is a person named "me", not the account
+  (only the bare `me` is the account). `in:!abc`, a room ID written without its server, is accepted.
+
 ## Rule 3. Order
 
 **Provisional rule:** "Most relevant" by default, with "Newest" and "Oldest"; every term present; close and in order
