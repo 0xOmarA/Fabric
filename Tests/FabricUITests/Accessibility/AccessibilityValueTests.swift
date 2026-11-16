@@ -79,6 +79,40 @@ struct AccessibilityValueTests {
     /// The sign-in pages' password field (`SetupSecureInput`) is the element its view lists, and text a client inserts
     /// at its field editor's selection reaches the page as typing does; a limited field refuses an insertion past its
     /// limit and reports it.
+    /// The other routes a client's typing can take into a Settings sheet's password field reach its binding too: the
+    /// cell's own value and selected-text setters, and the field's selected-text setter. On 2026-11-16 the Create an Account sheet's fields stayed
+    /// empty in the real app though the cell's legacy set (the test above) reached the binding.
+    @Test func settingsSecureFieldTakesTextByEveryRoute() throws {
+        // Arrange
+        final class Box {
+            var text = ""
+        }
+        let box = Box()
+        let binding = Binding(get: { box.text }, set: { box.text = $0 })
+        let host = NSHostingView(rootView: PrefsSecureInput("New password", text: binding, content: .newPassword).frame(width: 300))
+        let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 320, height: 80), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        host.setFrameSize(CGSize(width: 320, height: 80))
+        host.layoutSubtreeIfNeeded()
+        let field = try #require(Self.views(AccessibleSecureField.self, under: host).first, "no AppKit secure field in the input")
+        let cell = try #require(field.cell as? AccessibleSecureFieldCell)
+
+        // Act
+        cell.setAccessibilityValue("Abcdef1!")
+        let byCellValue = box.text
+        cell.setAccessibilityValue("")
+        window.makeFirstResponder(field)
+        cell.setAccessibilitySelectedText("Abc")
+        field.setAccessibilitySelectedText("def1!")
+        let byInsertions = box.text
+        window.close()
+
+        // Assert
+        #expect(byCellValue == "Abcdef1!")
+        #expect(byInsertions == "Abcdef1!")
+    }
+
     @Test func setupSecureFieldTakesAnInsertionWithinItsLimit() throws {
         // Arrange
         final class Heard: NSObject, NSTextFieldDelegate {

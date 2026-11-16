@@ -639,7 +639,7 @@ struct AccountLeavingCompositionTests {
 
         // Assert
         #expect(unlisted == false)
-        #expect(listed.0 == [AppCopy.signOutQuestion(secondRow.userId.rawValue, risk: nil)])
+        #expect(listed.0 == [AppCopy.signOutQuestion(secondRow.userId.rawValue, risk: nil, unsent: .unreadable)])
         #expect(listed.1 == [open.account.key, AppScene.secondAccount])
         #expect(said.0 == [AppCopy.accountNotSignedIn, AppCopy.accountsUnreadable])
         #expect(said.1 == 1)

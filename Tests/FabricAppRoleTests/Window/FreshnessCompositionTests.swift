@@ -13,6 +13,7 @@ import FabricTestStore
 import FabricTestTime
 import FabricUI
 import Foundation
+import Synchronization
 import Testing
 
 /// The account freshness board fed through the production composition (ES 1.3.7, 1.8.3, DC 6.3, STARTUP-06, DESIGN
@@ -300,6 +301,9 @@ struct FreshnessCompositionTests {
 
     /// A relaunch over a loaded store reads `catchingUp` from the store at the first frame, before any request, still
     /// `catchingUp` while the new owner's first sync is parked at the server, and `live` once its answer is applied.
+    /// The server's count of `/sync` requests from `s1` is taken inside the first frame's milestone, as the launch path's
+    /// tests take theirs, and read only once the relaunch's own `/sync` is parked: the runtime starts right after the
+    /// first frame, so a count read when the wait for the milestone returns may already hold that request.
     @Test func relaunchedAccountIsCatchingUpFromItsStoreUntilItsFirstAnswerIsApplied() async throws {
         // Arrange
         let scene = try AppScene(wire: .homeserver)
@@ -314,7 +318,17 @@ struct FreshnessCompositionTests {
         first.window?.close()
         scene.server.setLongPolls(.parkUntilAnswered)
         let milestones = RecordedMilestones()
+        let server = scene.server
+        let requestsAtFirstFrame = Mutex<Int?>(nil)
+        milestones.observe { milestone in
+            guard milestone.kind == "firstFrame" else {
+                return
+            }
+            let count = server.exchanges(matching: .sync).count { $0.request.queryValue("since") == "s1" }
+            requestsAtFirstFrame.withLock { $0 = $0 ?? count }
+        }
         let key = account.key
+        let requestsBefore = scene.syncRequests(from: "s1")
 
         // Act
         let second = scene.composition(recording: milestones)
@@ -322,8 +336,7 @@ struct FreshnessCompositionTests {
         await scene.settle { milestones.index(of: "firstFrame") != nil }
         let board = try #require(second.process?.freshness)
         let atFirstFrame = board.freshness(of: key)
-        let requestsAtFirstFrame = scene.syncRequests(from: "s1")
-        await scene.settle { scene.syncParked(from: "s1") }
+        await scene.settle { scene.syncRequests(from: "s1") == requestsBefore + 1 && scene.syncParked(from: "s1") }
         let whileFirstSyncParked = board.freshness(of: key)
         #expect(scene.answerSync(from: "s1", with: try AppScene.syncResponse(next: "s2", room: Self.room, messages: ["later"], joining: false)))
         let model = try #require(second.window?.session?.list.model)
@@ -334,7 +347,7 @@ struct FreshnessCompositionTests {
 
         // Assert
         #expect(Self.isCatchingUp(atFirstFrame))
-        #expect(requestsAtFirstFrame == 1)
+        #expect(requestsAtFirstFrame.withLock { $0 } == requestsBefore)
         #expect(Self.isCatchingUp(whileFirstSyncParked))
         #expect(applied == .live)
         #expect(end == .quit)

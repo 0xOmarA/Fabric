@@ -86,6 +86,8 @@ package final class SettingsPersonRowView: NSView {
         if let button, let action = row.button?.action {
             button.target = target
             button.action = action
+            // The button acts on the room for others to see (Unban): a click that only brings Fabric forward does not press it.
+            button.refusesFirstClick = true
             addSubview(button)
             NSLayoutConstraint.activate([
                 button.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -inset),
@@ -929,6 +931,7 @@ package final class SettingsEditSheet: FormSheetController {
         cancel.target = self
         cancel.action = #selector(cancelPressed)
         let save = FormKit.dialogButton(FormsCopy.saveChanges, style: .green)
+        save.refusesFirstClick = true
         save.target = self
         save.action = #selector(savePressed)
         save.keyEquivalent = "\r"

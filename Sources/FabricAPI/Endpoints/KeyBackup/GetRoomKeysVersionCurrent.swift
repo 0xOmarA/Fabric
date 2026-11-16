@@ -100,7 +100,7 @@ package struct GetRoomKeysVersionCurrentResponse: JSONCodable, Equatable {
     package init(json: JSONView) throws(JSONDecodingError) {
         algorithm = try json.decode(GetRoomKeysVersionCurrentResponseAlgorithm.self, at: "algorithm")
         authData = try json.decode(JSONObject.self, at: "auth_data")
-        count = try json.decode(Int64.self, at: "count")
+        count = WireNumber.count(try json.decode(Int64.self, at: "count"))
         etag = try json.decode(String.self, at: "etag")
         version = try json.decode(BackupVersionID.self, at: "version")
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)

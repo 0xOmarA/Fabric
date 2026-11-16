@@ -42,7 +42,7 @@ package struct ClientDevice: JSONCodable, Equatable {
         deviceId = try json.decode(DeviceId.self, at: "device_id")
         displayName = try json.decodeOptional(String.self, at: "display_name")
         lastSeenIp = try json.decodeOptional(String.self, at: "last_seen_ip")
-        lastSeenTs = try json.decodeOptional(Int64.self, at: "last_seen_ts")
+        lastSeenTs = try json.decodeOptional(Int64.self, at: "last_seen_ts").map(WireNumber.integer)
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)
     }
 

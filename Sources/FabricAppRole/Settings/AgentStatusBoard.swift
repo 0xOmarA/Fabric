@@ -49,7 +49,7 @@ nonisolated package final class AgentStatusBoard: Sendable {
             AgentFacts(registering: true, availability: .unavailable(.agentNotRunning(.noLiveAgent)))
         case .state(let state):
             switch state {
-            case .registering, .verifying: AgentFacts(registering: preference == .on, availability: state.availability)
+            case .registering, .verifying, .updating: AgentFacts(registering: preference == .on, availability: state.availability)
             // A serving agent (agent access 2.3) reads as `notWanted` does: it delivers no notifications.
             case .notWanted, .serving, .running, .needsApproval, .notRunning: AgentFacts(registering: false, availability: state.availability)
             }

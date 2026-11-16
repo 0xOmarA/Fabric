@@ -164,12 +164,12 @@ struct ReauthenticationEndingTests {
         #expect(fixture.sender.sessionEndings == (try Self.revocations()))
     }
 
-    /// An OAuth re-authentication whose `whoami` fails cannot learn whose tokens it holds, so it revokes them before
-    /// reporting the failure.
+    /// An OAuth re-authentication whose `whoami` the server refuses cannot learn whose tokens it holds, so it revokes them
+    /// before reporting the failure. (A failure that can pass, such as a 503, is tried again first: `SignInFinishingTests`.)
     @Test func oauthReauthWhoseIdentityCheckFailsRevokesTheIssuedTokens() async throws {
         // Arrange
         let fixture = try await Self.softLoggedOut()
-        Self.scriptOAuth(fixture.sender, whoami: .failure(.serverUnavailable(status: 503)))
+        Self.scriptOAuth(fixture.sender, whoami: .failure(.rejected(.forbidden, status: 403)))
         let flows = await Self.flows(fixture, browser: Self.oauthBrowser())
         let row = try await fixture.registryRow()
         let metadata = try Self.metadata()
@@ -182,7 +182,7 @@ struct ReauthenticationEndingTests {
         await fixture.writer.release()
 
         // Assert
-        #expect(failure == .oauth(.identity(.serverUnavailable(status: 503))))
+        #expect(failure == .oauth(.identity(.rejected(.forbidden, status: 403))))
         #expect(stage == row.stage)
         #expect(fixture.sender.sessionEndings == (try Self.revocations()))
     }
