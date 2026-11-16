@@ -203,7 +203,7 @@ package struct PrefsButtonRow: View {
     package var body: some View {
         HStack(spacing: Self.spacing) {
             ForEach(Array(buttons.enumerated()), id: \.offset) { _, button in
-                Button(button.title, action: button.action).buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(button.title)
+                Button(button.title, action: button.action).buttonStyle(PrefsButtonStyle()).firstClick(button.reach).fixedSize().accessibilityLabel(button.title)
             }
         }
         .padding(.bottom, 10)

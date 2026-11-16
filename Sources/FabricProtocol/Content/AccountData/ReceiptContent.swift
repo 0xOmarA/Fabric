@@ -152,7 +152,7 @@ package struct UserReceipt: JSONEncodable, Sendable, Hashable {
     package init(userId: UserId, json: JSONView) throws(JSONDecodingError) {
         var fields = try ContentFields(json)
         self.userId = userId
-        timestamp = fields.lenient("ts", as: Int64.self)
+        timestamp = fields.lenient("ts", as: Int64.self).flatMap(WireNumber.instant)?.milliseconds
         threadId = fields.lenient("thread_id", as: String.self)
         extensions = try fields.extensions()
     }

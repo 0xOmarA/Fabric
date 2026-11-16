@@ -54,6 +54,11 @@ nonisolated package enum AppCopy {
     package static let dockAccountsUnreadable = "Can't read the list of accounts right now"
     /// The store page's button, which opens Settings › Storage.
     package static let openStorageSettings = "Open Storage Settings…"
+    /// The store page of a copy of Fabric older than the Mac's data (`NewerStoreCheck`): a newer copy already changed the
+    /// account's data, so this one changes nothing and asks to be quit.
+    package static let olderVersion = "This is an older version of Fabric. Your account was opened by a newer one. Open the newer Fabric."
+    /// The older-version page's one button, which quits Fabric.
+    package static let quit = "Quit"
     /// The pane while the process could not be composed.
     package static let startupFailed = "Fabric couldn't open its data. Your data is unchanged. Export Logs from the Help menu to report this."
     /// The sidebar while the room list loads.
@@ -140,6 +145,19 @@ nonisolated package enum AppCopy {
     package static let deleteConfirm = "Delete"
     /// A row's View Source when the store no longer holds the event.
     package static let sourceUnavailable = "Fabric no longer keeps this event's source."
+    /// The question before a link whose text shows another address than the one it goes to opens (ES 1.7.4): the real
+    /// host first, then the one the text shows; Open Link opens it, Cancel, the default, does not.
+    package static func mismatchedLink(shown: String, real: String) -> Confirmation {
+        Confirmation(
+            message: "This link goes to \(real).", detail: "The text shows \(shown).", confirmTitle: "Open Link", defaultButton: .cancel)
+    }
+    /// The question before a link whose address itself misleads opens: one that begins with a name before an `@`
+    /// (`reads`), which a person takes for the site, or whose host is written to look like another (`reads` nil).
+    package static func misleadingLink(real: String, reads: String?) -> Confirmation {
+        let detail =
+            reads.map { "Its address begins with \($0), which is not where it goes." } ?? "Its address is written to look like another site's."
+        return Confirmation(message: "This link goes to \(real).", detail: detail, confirmTitle: "Open Link", defaultButton: .cancel)
+    }
     /// A room link names an address the server does not know.
     package static let aliasUnknown = "Fabric couldn't find this room. Check the address, or try again when you're online."
     /// The question of a link to a room the account has not joined.

@@ -4,6 +4,7 @@ package import FabricNotify
 package import FabricPlatform
 package import FabricRuntime
 package import FabricStore
+internal import FabricStrings
 
 /// The headless role's composition root (backbone 10.3; PN 1.2.4): the parts that live as long as the process, and the
 /// lifecycle built over them. Nothing here creates an account store, logs in or creates a registry row; the registry is
@@ -79,6 +80,7 @@ package struct AgentProcess: Sendable {
             lock: AgentRoleLock(paths: paths), recorder: AgentStatusRecorder(store: agentStore, build: system.builds.running, presenter: system.presenter),
             standing: AgentStandingReader(preferences: preferences, registry: registry, own: system.own),
             registration: system.registration, runtimes: runtimes, builds: system.builds,
+            updateNotice: PresenterUpdateNotice(presenter: system.presenter, renderer: NotificationTextRenderer(resolver: .main), paths: paths),
             time: system.options.time)
     }
 

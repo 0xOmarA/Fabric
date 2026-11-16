@@ -1,3 +1,4 @@
+internal import FabricCore
 package import FabricJSON
 import FabricProtocol
 
@@ -57,8 +58,8 @@ package struct DeviceAuthorizationResponse: JSONCodable, Sendable, Equatable {
         userCode = try json.decode(String.self, at: "user_code")
         verificationURI = try json.decode(String.self, at: "verification_uri")
         verificationURIComplete = try json.decodeOptional(String.self, at: "verification_uri_complete")
-        expiresIn = try json.decode(Int64.self, at: "expires_in")
-        interval = try json.decodeOptional(Int64.self, at: "interval")
+        expiresIn = WireNumber.integer(try json.decode(Int64.self, at: "expires_in"))
+        interval = try json.decodeOptional(Int64.self, at: "interval").map(WireNumber.integer)
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)
     }
 
