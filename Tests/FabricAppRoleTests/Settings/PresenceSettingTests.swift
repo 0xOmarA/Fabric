@@ -141,6 +141,40 @@ struct PresenceSettingTests {
         #expect(followed == "Back at my desk")
     }
 
+    /// "Show when I'm online" is off and the session has synced; opening Settings asks the server for the account's own
+    /// presence; while that read is in flight the person turns the box on; the read answers offline, as it must for a
+    /// hidden account. That answer is not judged "the server has presence off": the box stays, and presence is not
+    /// hidden everywhere. Before, it was judged with the choice made after it was asked.
+    @Test(.timeLimit(.minutes(1)))
+    func anOfflineReadAskedWhileHiddenIsNotJudgedAfterTheBoxIsTurnedOn() async throws {
+        // Arrange
+        let scene = try AppScene()
+        let session = try await scene.signIn()
+        let user = session.userId
+        let latch = ClockFreeLatch()
+        let offline = OfflinePresence(user: user, at: scene.time.timeSource.continuousNow)
+        let reports = OwnPresenceReports(user: user, ephemeral: offline, synced: { true }) { _ in
+            await latch.pass()
+            return .read(.merged)
+        }
+        let presence = PresenceSetting(
+            readers: try Self.readers(of: session.key, in: scene), feed: Self.feed(in: scene), commands: PresenceInbox(holding: -1), reports: reports)
+        _ = await presence.setShowOnline(false)
+        presence.startFollowing()
+        // Both reads of the start (the follower's own and the one after the session's first sync) wait at the server.
+        await latch.untilHeld(atLeast: 2)
+
+        // Act
+        _ = await presence.setShowOnline(true)
+        latch.open()
+        await scene.settle { latch.heldCount == 0 }
+        let judged = presence.serverPresence
+
+        // Assert
+        #expect(presence.showOnline == .shown)
+        #expect(judged != .switchedOff(.readBackOffline))
+    }
+
     /// The store holds `offline`; the user turns presence on and off again before the owner imports either. A commit
     /// that leaves the row at offline must not end what the setting keeps: when the owner then imports the "on"
     /// command, the checkbox still reads off, and after the "off" one the stored choice shows.
@@ -318,5 +352,33 @@ private final class ReportedPresence: EphemeralReading {
             maps.revision += 1
         }
         wakes.publish()
+    }
+}
+
+/// The server's report of the account's own presence as offline, received at `received`, with no observers to wake.
+private final class OfflinePresence: EphemeralReading {
+    /// The maps.
+    private let maps: EphemeralMaps
+    /// The observers.
+    private let wakes = EphemeralWakes()
+
+    /// `user` reported offline at `received`.
+    init(user: UserId, at received: ContinuousClock.Instant) {
+        var maps = EphemeralMaps()
+        maps.presence[user] = PresenceReport(
+            state: "offline", currentlyActive: false, lastActive: .notReported, statusMessage: nil, displayName: nil, avatarURL: nil,
+            received: received)
+        maps.revision += 1
+        self.maps = maps
+    }
+
+    /// The maps.
+    func snapshot() -> EphemeralMaps {
+        maps
+    }
+
+    /// A stream of the caller's own.
+    func changes() -> TrackedStream<Void> {
+        wakes.subscribe()
     }
 }

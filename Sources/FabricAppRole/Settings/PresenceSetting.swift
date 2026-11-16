@@ -200,13 +200,18 @@ package final class PresenceSetting {
     /// switches it off; an answer of online or away keeps it; an answer of offline switches it off only when the read
     /// was asked after a `/sync` of this session asked to be online or away (the person shows when they are online),
     /// since an answer from before may say only that the account was not online yet; the entry it reads may be a report
-    /// that arrived after the read was asked, which is as late.
+    /// that arrived after the read was asked, which is as late. The choice it judges by is the one the person had when the
+    /// read was asked, and only while no choice was made since: an "offline" read while the person was hidden says
+    /// nothing about the server, whatever the person chose while it was in flight.
     private func probe() async {
         guard let reports else {
             return
         }
         let afterSync = syncedThisSession
+        let askedWhileShown = choice == .shown
+        let choicesAtAsk = choices
         let outcome = await reports.refresh(afterSync ? .askedAnew : .joiningAnyUnderWay)
+        let shownThroughout = askedWhileShown && choice == .shown && choices == choicesAtAsk
         let state = reports.ephemeral.snapshot().presence[reports.user]?.state.map(PresenceState.init(wireValue:))
         switch outcome {
         case .read(.refused):
@@ -217,7 +222,7 @@ package final class PresenceSetting {
             // The entry read now is this answer or a report that arrived after the read was asked (`olderThanKnown`,
             // also when the clock has not moved since the last read): either way the server's word after this
             // session's sync.
-            case .offline? where afterSync && choice == .shown: judge(.switchedOff(.readBackOffline))
+            case .offline? where afterSync && shownThroughout: judge(.switchedOff(.readBackOffline))
             case .offline?, .unknown?, nil: break
             }
         case .read(.unavailable), .notOwnedHere, .notOffered:
