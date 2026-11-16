@@ -1,4 +1,4 @@
-internal import AppKit
+package import AppKit
 internal import FabricAPI
 internal import FabricCore
 internal import FabricPresentation
@@ -6,7 +6,7 @@ internal import FabricRuntime
 internal import FabricStore
 internal import FabricStrings
 internal import FabricSync
-internal import FabricUI
+package import FabricUI
 internal import os
 
 /// The composer's Stickers (DESIGN.md C57): the packs this conversation offers (those used in all conversations, the
