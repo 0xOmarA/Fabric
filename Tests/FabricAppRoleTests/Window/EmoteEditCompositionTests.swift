@@ -31,23 +31,26 @@ struct EmoteEditCompositionTests {
         // Arrange
         let room = try RoomId("!room0:fabric.test")
         let own = SceneMessage(room: room, id: "$own:fabric.test", type: "m.room.message", content: Self.content, timestamp: 1_700_000_100_000, sender: AppScene.me)
-        let bench = try await WindowBench.launch(rooms: 1, extra: [own])
-        bench.scene.transport.answer(.get, pathPrefix: "/_matrix/client/v1/media/thumbnail/fabric.test/editcat", status: 200, bytes: Self.png)
-        try await bench.open.showRoomWithRows(room)
-        let window = bench.window
+        let open = try await OpenWindow.launch(rooms: 1, extra: [own])
+        await open.waitUntilOwned()
+        open.scene.transport.answer(.get, pathPrefix: "/_matrix/client/v1/media/thumbnail/fabric.test/editcat", status: 200, bytes: Self.png)
+        try await open.showRoomWithRows(room)
+        let window = open.window
         let index = try #require(window.timeline.displayed.firstIndex { TimelineActionsTests.isOwnMessage($0) })
         let source = try MxcUri(Self.source)
 
         // Act
-        window.pane.perform(.edit, on: window.timeline.displayed[index], in: bench.open.timelineKey)
+        window.pane.perform(.edit, on: window.timeline.displayed[index], in: open.timelineKey)
         let editor = try #require(window.pane.inlineEditor)
-        await bench.scene.settle { EmoteImageCache.shared.image(for: source) != nil }
+        // The media repository's fetch waits on the scene's clock: its deadlines are passed in order until the picture arrives.
+        await open.scene.run(until: { EmoteImageCache.shared.image(for: source) != nil }, passingAtMost: 10)
+        let asked = open.scene.transport.urls.filter { $0.contains("editcat") }
         let loaded = editor.composer.textView.document
         let drawn = EmoteImageCache.shared.image(for: source)
-        await bench.open.close()
+        await open.close()
 
         // Assert
         #expect(loaded == RichDocument(blocks: [.paragraph([.text("hi "), .inlineImage(source, alt: UserText("a cat"), kind: .customEmote(title: UserText("cat_wave")))])]))
-        #expect(drawn?.width == 1)
+        #expect(drawn?.width == 1, "the picture's requests: \(asked)")
     }
 }
