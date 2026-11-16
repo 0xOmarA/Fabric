@@ -13,6 +13,9 @@
 package enum SyncModule: SchemaModule {
     /// `sync`.
     package static let id = SchemaModuleID.sync
+    /// Version 14: version 13 whose `outgoing.failure` also holds `keptUnencrypted` (a message held while turning the
+    /// room's encryption on failed, which the person kept unencrypted: it goes only when sent again) and `couldNotEncrypt`
+    /// (one the last check refused to send in clear in an encrypted room), DC 9.4; no table changes.
     /// Version 13: version 12 whose `outgoing.kind` also holds a poll's response (12) and end (13), so a vote waiting to be
     /// sent shows as the poll's own vote and never as a message of its own (DC 12.1); no table changes. Version 12:
     /// version 11 with display names compared by their look-alike key (hostile-input A8):
@@ -35,14 +38,16 @@ package enum SyncModule: SchemaModule {
     /// Version 3 added the rooms held after a removal or a ban (`held_room`), the index of user tags (`room_user_tag`),
     /// and the room-list sort key that carries the tag's `order` after the section (DC 10.5), whose rewrite
     /// `room_list_rekey` drives.
-    package static let currentVersion = SchemaVersion.thirteenth
-    /// Every build reads version 13 (an older build opens it read only, since its version is newer, and reads a queued vote
+    package static let currentVersion = SchemaVersion.fourteenth
+    /// Every build reads version 14 (an older build opens it read only, since its version is newer, and reads a not-sent
+    /// message whose reason is one of the two new ones as a row it cannot decode only while one is stored), version 13 (an older build opens it read only, since its version is newer, and reads a queued vote
     /// or poll end as a row it cannot decode only while one is queued), version 12 (an older build never reads `name_fold` or `member_name_refold`) and version 11 (an
     /// older build never queries `room_expected_encryption`, `room_creation_invitee` or
     /// `unignored_user`): an older build reads `room_list_entry` only in `sort_key` order, which version 3's
     /// layout keeps a total order, never queries the new tables, and reads `presence_outbox` by named columns.
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build that knows version 13 writes it (an older build never queues a vote or a poll end); every build that
+    /// Every build that knows version 14 writes it (an older build never writes the two new reasons); every build that
+    /// knows version 13 writes it (an older build never queues a vote or a poll end); every build that
     /// knows version 12 writes that; an older build finds the newer version and only reads (an older
     /// writer would store the old fold beside the keys and compare names byte for byte again). Every build writes version 11: an older build records no expected encryption, so a room it creates is protected
     /// only once its encryption event is seen, as before; an older build records no unignore, so a message withheld while its sender was
@@ -80,7 +85,8 @@ package enum SyncModule: SchemaModule {
     /// Version 11 to 12: `room_member_by_fold` and `member_name_refold`, which names every room that holds members, so
     /// `MemberNameRefoldJob` writes each member's look-alike key and the room's names again after the first frame, a
     /// bounded number of rooms per chunk (DC 2.6); the index build reads `room_member` once. Version 12 to 13: nothing to
-    /// run (schema only: the two new `outgoing.kind` codes are written only by a build that knows them).
+    /// run (schema only: the two new `outgoing.kind` codes are written only by a build that knows them). Version 13 to 14:
+    /// nothing to run (schema only: the two new `outgoing.failure` reasons are written only by a build that knows them).
     package static let steps: [MigrationStep] = [
         MigrationStep(
             from: .first,
@@ -176,6 +182,7 @@ package enum SyncModule: SchemaModule {
             from: .eleventh, statements: versionTwelve + ["INSERT INTO member_name_refold (room_nid) SELECT DISTINCT room_nid FROM room_member"],
             followUp: .schemaOnly),
         MigrationStep(from: .twelfth, statements: [], followUp: .schemaOnly),
+        MigrationStep(from: .thirteenth, statements: [], followUp: .schemaOnly),
     ]
 
     /// What version 12 adds (hostile-input A8): the index of members by look-alike key, which finds the members whose

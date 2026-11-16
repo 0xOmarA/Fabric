@@ -24,9 +24,9 @@ package enum SearchModule: SchemaModule {
     /// it differs from `SyncModule.currentVersion`, and `StatementPlanTests` re-prepares the statements against
     /// the migrated schema. Version 8 adds only the arrival journal's tables, version 9 only `refused_knock`, version 10
     /// only `unignored_user`, version 11 only `room_expected_encryption` and `room_creation_invitee`, and version 12
-    /// only `room_member_by_fold`, `member_name_refold` and what `room_member.name_fold` holds, and version 13 only two
-    /// codes of `outgoing.kind`, which FabricSearch never reads.
-    package static let syncVersion = SchemaVersion.thirteenth
+    /// only `room_member_by_fold`, `member_name_refold` and what `room_member.name_fold` holds, version 13 only two
+    /// codes of `outgoing.kind`, and version 14 only two values of `outgoing.failure`, which FabricSearch never reads.
+    package static let syncVersion = SchemaVersion.fourteenth
     /// The tables of DC 3.6.
     package static let creation: [StaticString] = [
         """

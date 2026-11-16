@@ -46,7 +46,7 @@ struct SyncIndexMigrationTests {
         #expect(
             report.applied.map(\.module) == [
                 WorkModule.id, WorkModule.id, WorkModule.id, SyncModule.id, SyncModule.id, SyncModule.id, SyncModule.id, SyncModule.id, SyncModule.id,
-                SyncModule.id, SyncModule.id,
+                SyncModule.id, SyncModule.id, SyncModule.id,
             ])
         #expect(
             report.applied.map(\.kind) == [
@@ -54,6 +54,7 @@ struct SyncIndexMigrationTests {
                 .stepped(from: .fifth, .schemaOnly), .stepped(from: .sixth, .schemaOnly),
                 .stepped(from: .seventh, .schemaOnly), .stepped(from: .eighth, .schemaOnly), .stepped(from: .ninth, .schemaOnly),
                 .stepped(from: .tenth, .schemaOnly), .stepped(from: .eleventh, .schemaOnly), .stepped(from: .twelfth, .schemaOnly),
+                .stepped(from: .thirteenth, .schemaOnly),
             ])
         #expect(fromFive == ["room_summary_successor", "timeline_gap_sequence"])
         #expect(fromSix == ["event_member_key"])
