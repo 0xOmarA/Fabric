@@ -1,7 +1,7 @@
 package import FabricJSON
 
-/// The reads of EI 1.28 step 3 (`/keys/query` of the own user after the identity upload) that did not show the master
-/// key the operation generated (B-6, C67).
+/// The reads of EI 1.28 steps 3, 5, 8 and 10 (`/keys/query` of the own user after the identity upload) that did not
+/// show the master key the operation generated (B-6, C67).
 ///
 /// The upload was answered 200, so the server holds the new keys; a read that shows the earlier master or none comes
 /// from a worker or cache that has not caught up, and it is read again after a growing pause, at most `limit` reads in
@@ -49,4 +49,16 @@ struct PublicationReads: Sendable, Equatable, JSONCodable {
         let seconds = Int64(1) << min(looks - 1, 5)
         return min(.seconds(seconds), longestPause)
     }
+}
+
+/// What one read of the own keys after the identity upload shows (`OperationChecks.weigh`).
+enum PublishedMasterRead: Sendable, Equatable {
+    /// The generated master.
+    case ours
+    /// The same other valid master on two reads in a row.
+    case another
+    /// Not ours, and the reads ran out.
+    case exhausted
+    /// Not ours yet: read again, with these reads so far.
+    case readAgain(PublicationReads)
 }

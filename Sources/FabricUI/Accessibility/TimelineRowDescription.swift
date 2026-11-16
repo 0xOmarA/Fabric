@@ -3,6 +3,7 @@ package import FabricPresentation
 package import FabricRichText
 internal import FabricE2EE
 internal import FabricStrings
+internal import FabricTextLayout
 internal import FabricWork
 package import FabricSync
 package import Foundation
@@ -194,7 +195,10 @@ package struct TimelineRowDescription {
         guard case .message(let message) = content else {
             return TimelineText.summary(of: content, context: context)
         }
-        return PlainProjection.text(of: message.document, for: .accessibility(vocabulary.reading(spoilers)), names: context.names).revealForDisplay()
+        // A formula reads as drawn (DESIGN C41): its source when typeset, the fallback the row draws when it cannot be.
+        return PlainProjection.text(
+            of: message.document, for: .accessibility(vocabulary.reading(spoilers)), names: context.names, maths: .asDrawn(DrawnMaths())
+        ).revealForDisplay()
     }
 }
 

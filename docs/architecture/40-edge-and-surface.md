@@ -1184,7 +1184,9 @@ file on the reveal allowlist (backbone 7.3). No URL ever carries a token
 #### 1.3.4 Classification
 
 `FailureClassifier.classify(_ outcome: TransportOutcome, effect: EffectClass, generation: CredentialGeneration) -> NetworkFailure`
-is a pure function; every rule is a unit test with a recorded `TransportOutcome`.
+is a pure function; every rule is a unit test with a recorded `TransportOutcome`. Its rows for an HTTP answer that is
+not a success live in FabricAPI's `AnswerClassifier`, which it calls, so the in-memory test server
+(`ServerAnswerClassification`) classifies its error answers by the same rule instead of a copy.
 
 | Observation | Rule | `NetworkFailure` |
 |-------------|------|------------------|
@@ -3326,10 +3328,15 @@ package indirect enum RichInline: Sendable, Hashable {
 - `MentionExtractor.mentions(in:)` returns the user and room mentions of a
   document (for legacy events without `m.mentions`, and for the composer's
   `m.mentions`), the extraction DC asks for (20-data-core 21.4).
-- Mentions render as pills whose names come from `MentionNames` (DC's member
-  store, synchronous lookup, no network); unknown members fall back to the
-  link text and update in place when known, without changing the row height
-  (pill width is reserved from the fallback text and remeasured off-main).
+- Mentions render as pills whose names come from the timeline's
+  `TimelineMentionNames` (synchronous lookup, no network): a person by the member
+  name their messages in a shown conversation carry, a room by its name in the
+  account's room list. A target this Mac does not know shows its identifier
+  (`@user:server`, `!room:server`, `#alias:server`), never the link text the
+  sender chose, which anyone can make read "#announcements" or "@Alice (IT)". A
+  row laid out before a name is learned keeps the identifier until it is laid
+  out again. `@room` is drawn as a pill but is no link: no interactive region,
+  the arrow pointer, nothing to press, no VoiceOver link element.
 - Maths (`data-mx-maths`, `instant_messaging.md`: clients SHOULD support the
   basic LaTeX2e and TeX maths commands and present the fallback for syntax they
   cannot render; owner decision 16, answers 9 and 19; W12.6, CR-W12-99):
@@ -5287,7 +5294,10 @@ only when the request's inline filter keeps every state type (no `types`,
 an uploaded one the listener cannot read, may leave the key out (tuwunel writes
 an empty `state_after` as `{}`, as it did for an unban the held-room scenario
 then waited on for good; a raised power level or a new canonical alias left out
-of it would hold the room's older state the same way). Every ask the listener
+of it would hold the room's older state the same way in a client that did not read
+the room's state again; Fabric does for every key, DC 6.10, and
+`RoomSettingsPowerCapabilityTests` tears the answers itself with a rewrite rule to
+prove it). Every ask the listener
 makes carries the presence the client's token chose last instead of the
 `set_presence` of the request it serves: tuwunel applies `set_presence` at
 every `/sync` it answers, a client's request only once, when it starts, so a
@@ -6296,7 +6306,7 @@ fails no test (CR-W13-26).
 | C79 | Disk full fatal, silent or destructive | ES side: an inbox write failure keeps composer text; media-cache write failures are `MediaFailure.storage` placeholders isolated from the store; the storage banner renders `StorageHealth`. | Element's write failures were swallowed or wiped data. Here the cache is separate from the store and its failures are typed. | S BB-A10; I `mediaCacheOnFullDiskShowsPlaceholderAndLeavesStoreIntact` (64 MB image) |
 | C80 | Notification process leaks until killed | The agent role is the same executable, so the subset is enforced in three layers (1.1): its entry point's closure excludes every ES UI, layout, media and WebRTC target (G3, manifest-checked) and `main.swift` only dispatches (lint L15); nothing constructs ES components outside a composition root, which the agent role never runs; the real bundle's class and thread censuses gate it, and its footprint and dirty memory are report figures from it (docs/TESTING.md rule 3; BB CR-W13-94, CR-W13-136), which decide the plug-in fallback only if they exceed their targets (1.12.1). In the agent role FabricNet holds no URL cache, creates no transfer session unless it resumes an upload, and its maps are bounded (4,096-entry negative cache; single-flight entries die with their requests). | Element's extensions shared app SDK code and leaked per push. Here the agent role's code is a strict subset chosen by the manifest and the dispatcher, and the shared binary is measured, not assumed. | BB-A20, BB-A28; PN-P7 `AgentBundleGuiTests/headlessRoleHoldsNoAppOnlyStateIdleAndAfterACatchUp` (class and thread censuses; also ES-S6 of 4.3), with the footprint and dirty memory as the report `AgentBundleGuiReportTests/headlessRoleFootprintReport`; the resource census over handovers, `HandoverResidueSystemTests/handoversLeaveNoResidue` (PN-S28), and over simulated hours, `IdleResidueSystemTests/idleHoursLeaveNoResidue` (PN-S28c), with the agent's footprint over hours as PN-S28b's report (`AgentSoakGuiReportTests`) |
 | C81 | Startup hangs with no escape | The UI never waits on the network or on ownership; launch states are rendered with actions; a store that cannot open is an error state; no host other than the account's homeserver, identity server and issuer is contacted. | Element's linear startup waited on default servers and swallowed errors. Here the first frame depends on a local query only. | S PN's launch fault matrix; ES asserts the rendered surface in each case |
-| C82 | Initial sync killed by total-duration timeouts | `TimeoutProfile` has no total deadline: long polls bound the first byte by the server timeout, computed requests by a deadline that covers server compute (120 s doubling to 15 minutes), transfers bound idle time; the watchdog counts received bytes; DC commits initial sync in chunks and segments. | Element's SDK aborted responses mid-download, and its deadlines assumed the server answers fast. Here no deadline cuts a response that is computing or flowing; only a network epoch or a yield cancels a request that has no byte yet, and the request is reissued at once (1.3.7). | I `virtualThrottleInitialSyncCompletesWithNoAbortedRequest` (every chunk `/sync` throttled to 2,000 B/s on the proxy's virtual clock, kilobytes of bulk state under a lowered `SegmentBudget` and `SpillThreshold`, the coordinator's clock moving 20 s per step received, so a chunk flows past its first-byte and idle deadlines together); BB-A24 (first byte after 90 s); I `interfaceChangeReissuesByteLessComputedRequestAtOnce`; ES-B18 on a seeded large account |
+| C82 | Initial sync killed by total-duration timeouts | `TimeoutProfile` has no total deadline of its own: long polls bound the first byte by the server timeout, computed requests by a deadline that covers server compute (120 s doubling to 15 minutes), transfers bound idle time; the watchdog counts received bytes; DC commits initial sync in chunks and segments. The one total bound (`ResponseBounds`, against a server that trickles an answer for ever, hostile-input audit A11) is the first-byte deadline plus the time the largest answer the request accepts takes at 20 KiB/s, so it never cuts an answer that flows at 20 KB/s or faster. | Element's SDK aborted responses mid-download, and its deadlines assumed the server answers fast. Here no deadline cuts a response that is computing or flowing at the slowest supported rate; only a network epoch or a yield cancels a request that has no byte yet, and the request is reissued at once (1.3.7). | I `virtualThrottleInitialSyncCompletesWithNoAbortedRequest` (every chunk `/sync` throttled to 2,000 B/s on the proxy's virtual clock, kilobytes of bulk state under a lowered `SegmentBudget` and `SpillThreshold`, the coordinator's clock moving 20 s per step received, so a chunk flows past its first-byte and idle deadlines together); BB-A24 (first byte after 90 s); I `interfaceChangeReissuesByteLessComputedRequestAtOnce`; ES-B18 on a seeded large account |
 | C83 | Cold launch does O(account) work | The first frame is one reader query of 200 summary rows plus the selected room's cached window; no request, decryption, Keychain prompt, WebRTC factory or SwiftUI view precedes it. | Element replayed whole-account state. Here the launch path is fixed by 1.9 and gated by ES-B1's counts. | U `LaunchPathTests/firstFrameMakesZeroRequestsAndZeroDecryptCalls` and ES-B1's other counts; `app.coldLaunch` reports the time (ES-S4) |
 | C84 | Blocking migrations at launch | ES renders DC's deferred-job progress in Settings and a non-blocking banner; the app stays interactive. DC owns the schema steps. | Element ran migrations before UI. Here migrations are jobs after the first frame. | I `uiStaysInteractiveDuringDeferredMigrationJob` |
 | C91 | Uploads outside the durable queue | `MediaPreparer` stages files, as ciphertext only, before the command; upload stages are DC intent steps using `TransferSender` with known `Content-Length`, idle-only timeouts, size preflight and progress; cancellation at every stage; thumbnail failure never changes the kind. | Element's uploads were owned by views and timed out by duration; the Content-Length bug recurred in 2026. Here the upload path has one implementation and it streams from a file. | I `killDuringEncryptedVideoUploadSendsExactlyOnce` (2 MB; the proxy forwards the first upload and holds its answer, and the owner is killed once the hold is there; the upload goes up exactly twice and the event once); I `cancelMidUploadSendsNoEventAndEmptiesQueue`; I `fileAboveUploadLimitFailsBeforeAnyTransfer` (with sync off, the first terminal phase is `blocked(fileTooLarge)` and the proxy logs no media or send request); I `stagedMediaIsNeverPlaintextOnDisk` (encrypted and unencrypted room sends with a marker byte pattern in the file: no file under the account directory or the cache ever contains it; nio decrypts the encrypted one, downloads the plain one byte-identical) |
@@ -6339,7 +6349,7 @@ fails no test (CR-W13-26).
 |------|------------------|------|
 | N2 error misclassification | Classifier (1.3.4); connectivity model fed only by connectivity failures and the path; 3 s banner hysteresis | I `storageFaultDuringSyncKeepsConnectivityOnline`; I `html502ShowsServerErrorNotOffline` |
 | N4 rate limits per call site | Rate-limit gate for every request, paused per operation as servers limit them; HTML 429 classified by status | I BB-A16; I `mediaCreateRateLimitedByTuwunelHonoursRetryAfter`; I `joinRateLimitDoesNotDelayMessageSends` (proxy answers 429 with `Retry-After: 30` to joins: messages and receipts in other rooms go out at once) |
-| N6 slow or captive links | Idle and first-byte deadlines only; 504 and 524 are `serverUnavailable`, retried | C82 test |
+| N6 slow or captive links | Idle and first-byte deadlines, and a total bound that a 20 KB/s flow of the largest accepted answer stays inside (`ResponseBounds`); 504 and 524 are `serverUnavailable`, retried | C82 test |
 | N7 busy loops, wakeups | No sub-minute timers; one long poll per owner; backoff floor 1 s (backbone) | ES-B11, ES-B12 |
 | N10 startup blocked on network | 1.9 | C83 tests |
 | N11 network environment | System proxy settings, default TLS, `insecureLocal` only for local hosts, URLError codes preserved in `ConnectivityFailure` | I `integrationSuiteRunsThroughLocalHttpProxy`; U `publicHttpHomeserverIsRefused` |

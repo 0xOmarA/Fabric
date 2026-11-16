@@ -12,6 +12,7 @@ import time
 from typing import Any, Dict, List, Optional
 
 import kit
+import nio_peers
 import matrix
 import steps
 from kit import Fail, Row, row
@@ -28,73 +29,25 @@ DEFECTS = str(kit.REPO / ".build/acceptance-defects/search-native.md")
 
 
 class NioHost:
-    """The repository's nio peer host (Tests/Peers/nio/peer_host.py) in the tools' Python, driven over JSON lines;
-    `peer(user)` signs `user` in on a nio device of its own."""
+    """`peer(user)` signs `user` in on a nio device of its own (`nio_peers`, the rows' one other client); `call(peer,
+    cmd, args)` drives it."""
 
-    PYTHON = kit.TOOLS / "venv" / "bin" / "python"
-    HOST = kit.REPO / "Tests" / "Peers" / "nio" / "peer_host.py"
-
-    def __init__(self, folder):
-        if not self.PYTHON.exists():
-            raise kit.SetupError(f"no tools Python at {self.PYTHON}")
-        folder.mkdir(parents=True, exist_ok=True)
-        self.log = open(folder / "nio-host.log", "w")
-        self.process = subprocess.Popen([str(self.PYTHON), str(self.HOST)], stdin=subprocess.PIPE,
-                                        stdout=subprocess.PIPE, stderr=self.log, text=True, cwd=str(folder))
-        self.answers: Dict[int, Dict[str, Any]] = {}
-        self.lock = threading.Condition()
-        self.next_id = 0
-        self.names = 0
-        threading.Thread(target=self._read, daemon=True).start()
-
-    def _read(self) -> None:
-        assert self.process.stdout is not None
-        for line in self.process.stdout:
-            try:
-                message = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            if "id" in message and "event" not in message:
-                with self.lock:
-                    self.answers[message["id"]] = message
-                    self.lock.notify_all()
+    def __init__(self, t: Row):
+        self.host = nio_peers.NioHost(t, extensions=())
+        self.peers: Dict[str, nio_peers.NioPeer] = {}
 
     def call(self, peer: str, cmd: str, args: Optional[Dict[str, Any]] = None, timeout: float = 90) -> Dict[str, Any]:
-        with self.lock:
-            self.next_id += 1
-            ident = self.next_id
-        assert self.process.stdin is not None
-        self.process.stdin.write(json.dumps({"id": ident, "peer": peer, "cmd": cmd, "args": args or {}}) + "\n")
-        self.process.stdin.flush()
-        deadline = time.monotonic() + timeout
-        with self.lock:
-            while ident not in self.answers:
-                left = deadline - time.monotonic()
-                if left <= 0 or self.process.poll() is not None:
-                    raise Fail(f"the nio peer did not answer {cmd} within {timeout:g} s")
-                self.lock.wait(left)
-            answer = self.answers.pop(ident)
-        if not answer.get("ok"):
-            raise Fail(f"the nio peer refused {cmd}: {answer.get('error')}")
-        return answer.get("result", {})
+        return self.peers[peer].call(cmd, timeout, **(args or {}))
 
     def peer(self, user: matrix.User) -> str:
-        self.names += 1
-        name = f"p{self.names}"
-        self.call(name, "open_peer", {})
-        self.call(name, "login", {"homeserver": user.base, "user_id": user.user_id, "password": user.password,
-                                  "device_name": "nio peer"})
-        return name
+        device = self.host.open(user)
+        self.peers[device.name] = device
+        return device.name
 
     def close(self) -> None:
-        if self.process.poll() is None:
-            try:
-                assert self.process.stdin is not None
-                self.process.stdin.close()
-                self.process.wait(15)
-            except (OSError, subprocess.TimeoutExpired):
-                self.process.kill()
-        self.log.close()
+        self.host.stop()
+
+
 
 
 # MARK: The search surfaces, read and driven through Accessibility
@@ -203,7 +156,7 @@ def h1(t: Row) -> None:
     plain_text = f"the {plain_word} leaves at noon"
     plain_event = bob.send_text(plain_room, plain_text)
     bob.send_text(plain_room, "nothing to find here")
-    host = NioHost(t.folder / "nio")
+    host = NioHost(t)
     try:
         peer = host.peer(bob)
         secret_room = host.call(peer, "create_room", {"name": secret_name, "invite": [alice.user_id],

@@ -80,7 +80,7 @@ final class TimelineWindow {
         scheduler = FrameScheduler(source: frames)
         publisher = AttentionPublisher(scheduler: scheduler, clock: clock, sink: recorder)
         announcer = NewMessageAnnouncer(clock: clock, screenReader: RunningScreenReader(), poster: poster)
-        let layout = TimelineTextLayout(heights: heights, prepared: prepared, names: NoMentionNames(), style: .standard, meter: meter)
+        let layout = TimelineTextLayout(heights: heights, prepared: prepared, style: .standard, meter: meter)
         textLayout = layout
         let publisher = publisher
         let announcer = announcer

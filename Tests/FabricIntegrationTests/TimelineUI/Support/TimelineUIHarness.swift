@@ -47,7 +47,7 @@ final class TimelineUIHarness {
         let publisher = AttentionPublisher(scheduler: scheduler, clock: instants, sink: TimelineUIAttentionSink())
         let environment = TimelineEnvironment(
             scheduler: scheduler,
-            textLayout: TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), names: NoMentionNames(), style: .standard),
+            textLayout: TimelineTextLayout(heights: HeightCache(), prepared: PreparedTextCache(), style: .standard),
             publisher: publisher, clock: instants,
             announcer: NewMessageAnnouncer(clock: instants, screenReader: TimelineUINoScreenReader(), poster: poster), poster: poster,
             actions: TimelineUIActions(), media: nil, locale: Locale(identifier: "en_US_POSIX"), typing: { _ in .notHandled })

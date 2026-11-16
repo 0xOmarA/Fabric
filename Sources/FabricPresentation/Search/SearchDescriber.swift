@@ -117,7 +117,7 @@ nonisolated package struct StoreSearchDescriber: SearchResultsDescribing {
                     let classifier = EventClassifier(account: own.user, thread: .main, serverNotices: .untagged, formatter: formatter)
                     if case .shown(.media(let media)) = classifier.referenced(.stored(event)) {
                         let kind: SearchFileKind = media.kind == .image || media.kind == .video ? .visual : .document
-                        let name = media.media.filename ?? media.body.revealForDisplay()
+                        let name = media.media.fileName(body: media.body.revealForDisplay()).value
                         files.append(
                             SearchFileResult(
                                 event: hit.event, room: hit.room, name: name, kind: kind, sender: sender, roomName: room.name,

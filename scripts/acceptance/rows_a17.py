@@ -66,6 +66,15 @@ def failure_line(app: kit.App, text: str) -> Optional[Dict[str, Any]]:
                  and (n.get("title") or n.get("description") or "").startswith("Not delivered")), None)
 
 
+def custom_action(node: Optional[Dict[str, Any]], name: str) -> Optional[str]:
+    """The AX action name under which `node` offers its custom action `name`: Accessibility lists a custom action as
+    "Name:<name>\nTarget:…\nSelector:…", and that whole string is what performing it takes; None when it offers none."""
+    for action in (node or {}).get("actions", []):
+        if action == name or action == f"Name:{name}" or action.startswith(f"Name:{name}\n"):
+            return action
+    return None
+
+
 def fix_point(app: kit.App, line: Dict[str, Any]) -> tuple:
     """Where on the failure line the inline fix (Try Again) is, found in the app: the point, from the line's top-left, at
     which the window's own hit test meets the fix's button (`first-click`, in-app), or None; and what the probe met,
@@ -126,10 +135,11 @@ def try_again_after_refusal(t: Row, app: kit.App, proxy: RefusingProxy, room: st
     t.note(f"step 1: a real click on Try Again at {point} of the failure line, from another app, sent nothing in 3 s "
            f"(no send reached the proxy, which had refused {proxy.refusals}; {why})")
     cell = message_cell(app, text)
-    actions = [a for a in (cell or {}).get("actions", []) if a == "Try Again"]
-    if not actions:
-        raise Fail(f"step 1: the message “{text}” offers no Try Again action after the refused click")
-    app.ax("action", f"role=AXCell;label={text}", actions[0])
+    try_again = custom_action(cell, "Try Again")
+    if try_again is None:
+        raise Fail(f"step 1: the message “{text}” offers no Try Again action after the refused click (its actions: "
+                   f"{[a.split(chr(10))[0] for a in (cell or {}).get('actions', [])]})")
+    app.ax("action", f"role=AXCell;label={text}", try_again)
     try:
         t.wait(f"“{text}” at the server after Try Again", lambda: [m for m in author.texts(room) if m["body"] == text], 60)
     except Fail:
@@ -149,8 +159,9 @@ def leave_nothing_failed(t: Row, app: kit.App, text_prefix: str) -> None:
     for cell in cells:
         failed = any(n["path"].startswith(cell["path"] + "/")
                      and (n.get("title") or n.get("description") or "").startswith("Not delivered") for n in tree)
-        if failed and "Delete Message" in cell.get("actions", []):
-            app.ax("action", f"path={cell['path']}", "Delete Message", check=False)
+        delete = custom_action(cell, "Delete Message")
+        if failed and delete is not None:
+            app.ax("action", f"path={cell['path']}", delete, check=False)
             t.note(f"a message step 1 left failed was deleted (Delete Message) so its conversation's lane goes on")
 
 
