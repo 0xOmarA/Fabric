@@ -99,6 +99,9 @@ struct DirectorySwitchCompositionTests {
         let shownFirst = box.isOn
         let enabled = box.isEnabled
         let firstClick = box.acceptsFirstMouse(for: nil)
+        // The card sits below the tab's own cards: the switch scrolls into view first, as a person scrolls to it.
+        box.scrollToVisible(box.bounds)
+        sheetWindow.layoutIfNeeded()
         let hit = sheetWindow.contentView?.hitTest(box.convert(CGPoint(x: box.bounds.midX, y: box.bounds.midY), to: nil))
         (hit as? NSButton)?.performClick(nil)
         await open.scene.settle { Self.box(in: tab)?.isOn == false && open.window.details.directory.pending == nil }
