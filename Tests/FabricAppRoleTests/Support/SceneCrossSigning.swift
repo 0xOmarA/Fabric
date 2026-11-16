@@ -95,13 +95,17 @@ extension AppScene {
                     throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the store names no own device"))
                 }
                 try identity.install([phone, mac], in: &txn)
+                guard case .written = try IdentityPins.markVerified(Self.me, master: identity.master.publicKey, in: &txn) else {
+                    throw .constraint(ConstraintName(kind: .storeInvariant, detail: "master key not stored"))
+                }
             }
         }
     }
 }
 
-/// Whether a scene's own device is verified: signed by its user's self-signing key, as another device of the account
-/// makes it.
+/// Whether a scene's own device is verified as a verification with another device of the account leaves it: signed by
+/// its user's self-signing key, and that identity's master key recorded as verified here (a signature under a master key
+/// this Mac never checked counts for nothing, C64).
 enum SceneMacTrust: Sendable {
     /// Signed.
     case verified

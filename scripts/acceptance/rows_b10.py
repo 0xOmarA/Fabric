@@ -153,6 +153,25 @@ class NioPeer:
                     and e["event"] == "to_device" and e["data"].get("event_type") == "m.room_key.withheld"
                     and e["data"].get("content", {}).get("room_id") == room]
 
+    def history(self, room: str) -> List[Dict[str, Any]]:
+        """The room's latest events read backwards (`/messages` from the latest sync), as a client reads a conversation
+        it opens: a message sent before this device joined may be in no sync of it (tuwunel starts a newly joined room's
+        timeline at the client's `since`). nio decrypts what it can with the keys it holds."""
+        return self.call("room_messages", room=room, limit=50).get("events", [])
+
+    def received_messages(self, room: str) -> List[Dict[str, Any]]:
+        """Every message of `room` this device read, from its sync or from the room's history."""
+        synced = self.messages(room)
+        seen = {m.get("event_id") for m in synced}
+        return synced + [e for e in self.history(room) if e.get("body") is not None and e.get("event_id") not in seen]
+
+    def received_undecryptable(self, room: str) -> List[Dict[str, Any]]:
+        """The Megolm events of `room` this device could not decrypt, from its sync or from the room's history."""
+        synced = self.undecryptable(room)
+        seen = {e.get("event_id") for e in synced}
+        return synced + [e for e in self.history(room) if e.get("type") == "m.room.encrypted" and not e.get("decrypted")
+                         and e.get("event_id") not in seen]
+
     def wait_invited(self, t: Row, room: str) -> None:
         t.wait(f"{self.user_id}'s nio to receive the invitation to {room} in its sync",
                lambda: room in self.invited or (self.sync() is not None and room in self.invited), 60, interval=0.5)
@@ -234,7 +253,7 @@ def composer_words(app: kit.App) -> str:
 
 
 def open_conversation(t: Row, app: kit.App, list_name: str) -> str:
-    steps.wait_shows(t, app, list_name, timeout=60)
+    steps.wait_shows_anywhere(t, app, list_name, timeout=60)
     app.select(f"role=AXCell;label={list_name}")
     return t.wait(f"the composer of “{list_name}”", lambda: list_name in composer_words(app) and composer_words(app), 30)
 
@@ -361,8 +380,8 @@ def both_ways(t: Row, app: kit.App, mac: matrix.User, room: str, list_name: str,
     for peer in peers:
         reply = f"from {peer.user.localpart} in {list_name} {secrets.token_hex(3)}"
         sent = peer.call("send_text", room=room, body=reply)["event_id"]
-        took = steps.wait_shows(t, app, reply, timeout=60)
-        t.note(f"{peer.user_id} -> Mac: {sent} shows in the window as “{reply}” ({took:.1f} s)")
+        took = steps.wait_transcript_shows(t, app, list_name, reply, timeout=60)
+        t.note(f"{peer.user_id} -> Mac: {sent} shows in the transcript of “{list_name}” as “{reply}” ({took:.1f} s)")
 
 
 # MARK: The row
@@ -477,10 +496,10 @@ def b10(t: Row) -> None:
     notice = t.wait("dave's nio to receive a withheld notice for the chat's room key",
                     lambda: (daves.sync() is not None and daves.withheld(ddm)) or None, 60, interval=0.5)[0]
     locked = t.wait("dave's nio to receive the Mac's message, which it cannot decrypt",
-                    lambda: (daves.sync() is not None and daves.undecryptable(ddm)) or None, 60, interval=0.5)[0]
+                    lambda: (daves.sync() is not None and daves.received_undecryptable(ddm)) or None, 60, interval=0.5)[0]
     session = locked.get("source", {}).get("content", {}).get("session_id")
     t.check(notice.get("code") == "m.unverified" and notice.get("session_id") == session
-            and not any(m.get("body") == text for m in daves.messages(ddm)),
+            and not any(m.get("body") == text for m in daves.received_messages(ddm)),
             f"Mac -> {dave.user_id} (device not cross-signed): nio got m.room_key.withheld with code "
             f"“{notice.get('code')}” for session {session}, the session of the Mac's message {locked.get('event_id')}, "
             f"and never its text")

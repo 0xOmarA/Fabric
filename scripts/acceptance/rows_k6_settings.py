@@ -130,10 +130,23 @@ def k6s(t: Row) -> None:
     pressed = app.ax("press", f"path={account['path']};role={account['role']}", check=False, backend=backends.OUTSIDE)
     t.check(pressed.returncode == 0, f"the press on the account row is answered without an error "
             f"({pressed.stderr.strip()[:80]})")
-    t.wait("the account's pane, which names its user ID, with the account row the one chosen", lambda: (lambda now: now and any(
-        r["element"] and r["element"].get("selected") and alice.user_id in name_of(r["element"]) for r in now["rows"])
-        and app.find(role="AXStaticText", label=alice.user_id))(sidebar(app)), 20)
-    t.note("pressing the account row from outside opened its pane")
+    def account_pane() -> Optional[str]:
+        """The window's title once the account's pane shows: the account row the one chosen, the window no longer
+        titled for the pane open before (Storage) or any other pane, and the user ID read in the pane itself, outside
+        the sidebar's list, whose account row reads it too."""
+        now = sidebar(app)
+        if not now or not now["window"] or name_of(now["window"]) in PANES:
+            return None
+        if not any(r["element"] and r["element"].get("selected") and alice.user_id in name_of(r["element"])
+                   for r in now["rows"]):
+            return None
+        listed = now["list"]["path"] + "/"
+        in_pane = [n for n in app.tree() if n["role"] == "AXStaticText" and not n["path"].startswith(listed)
+                   and any(alice.user_id in (n.get(k) or "") for k in ("title", "description", "value"))]
+        return name_of(now["window"]) if in_pane else None
+    title = t.wait("the account's pane, which names its user ID outside the sidebar, with the account row the one "
+                   "chosen and the window no longer titled for another pane", account_pane, 20)
+    t.note(f"pressing the account row from outside opened its pane (window title “{title}”)")
     pressed = app.ax("press", f"path={add['path']};role={add['role']}", check=False, backend=backends.OUTSIDE)
     t.check(pressed.returncode == 0, f"the press on Add Account… ({add['role']}) is answered without an error "
             f"({pressed.stderr.strip()[:80]})")

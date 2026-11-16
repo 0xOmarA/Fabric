@@ -31,6 +31,14 @@ package struct SchemaModuleSet: Sendable {
         self.modules = modules
     }
 
+    /// No module: for a check of an additive file, which only its floors decide (`StoreFileAccess`).
+    package static let empty = SchemaModuleSet(validated: [])
+
+    /// A set whose order and steps need no check.
+    private init(validated modules: [any SchemaModule.Type]) {
+        self.modules = modules
+    }
+
     /// The modules of an account store: FabricStore's `core` module first, then `modules`.
     package static func accountStore(_ modules: [any SchemaModule.Type]) throws(SchemaModuleSetError) -> SchemaModuleSet {
         try SchemaModuleSet([CoreModule.self] + modules.filter { $0.id != CoreModule.id })

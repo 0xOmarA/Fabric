@@ -84,12 +84,10 @@ enum FlowContextBuilder {
     /// enough: a verified device without the self-signing key could verify a new device but never hand it the
     /// secrets or sign it, and a device holding a key nobody verified it under is not trusted to vouch.
     static func isVerifier(_ own: OwnDevice, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Bool {
-        guard case .held = try holding(.selfSigning, own: own, in: txn), case .trusted = try TrustGraph.ownMaster(of: own, in: txn),
-            case .interned(let nid) = try txn.lookup(own.user), case .found(let device) = try DeviceStore.device(own.device, of: nid, in: txn)
-        else {
+        guard case .held = try holding(.selfSigning, own: own, in: txn) else {
             return false
         }
-        return try DeviceCrossSigning.verdict(for: device, owner: own.user, in: txn) == .crossSigned
+        return try OwnTrustedDevices.thisDevice(own, in: txn) == .trusted
     }
 
     /// Whether the private key of a cross-signing `role` is held and matches the published valid key.

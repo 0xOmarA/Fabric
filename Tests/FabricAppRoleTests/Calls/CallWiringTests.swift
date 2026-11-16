@@ -53,6 +53,38 @@ struct CallWiringTests {
         #expect(Self.isIncoming(sessions.first?.phase))
     }
 
+    /// Leaving this Mac (a quit, a sign-out) is not declining: an invite ringing here that nobody here answered stops
+    /// ringing here and sends nothing, so it rings on on the person's other devices, where a reject would have ended it.
+    @Test func leavingEndsARingingInviteHereWithoutDecliningIt() async throws {
+        // Arrange
+        let scene = try AppScene()
+        let account = try await scene.signIn()
+        let room = try RoomId("!call:fabric.test")
+        try await scene.join([SceneRoom(room: room, name: "Call")], in: account.key)
+        let readers = try scene.readers(of: account.key)
+        let signals = RecordingSignals()
+        let registry = CallSessionRegistry(ownUser: AppScene.me, engine: ScriptedCallEngine(), sender: signals, iceServers: NoTurn(), time: scene.time.timeSource)
+        let start = await CallIntake.start(of: readers)
+        try await scene.sync([.callInvite("$ring:fabric.test", call: "ringing", in: room, at: 1_700_000_200_000)], in: account.key)
+        let updates = await registry.updates()
+        let intake = CallIntake(readers: readers, feed: ChangeFeed(), registry: registry, turn: nil, time: scene.time.timeSource, start: start)
+        let changes = scene.record(updates)
+        let running = scene.start("test.intake") { await intake.run() }
+        _ = await scene.element(0, of: changes)
+        running.cancel()
+        changes.stop()
+        let ringing = await registry.sessions()
+
+        // Act
+        await AccountCalls.endForLeaving(registry)
+        let after = await registry.sessions()
+
+        // Assert
+        #expect(Self.isIncoming(ringing.first?.phase))
+        #expect(after.allSatisfy { $0.phase.activity == .finished })
+        #expect(signals.sent.isEmpty, "\(signals.sent.map(\.kind))")
+    }
+
     /// A signal is recorded as a send on its call's lane; the transmit attempt and the delivery are reported as the
     /// send's row moves to sending and to sent, and a failed send is reported refused.
     @Test func signalsReportTransmitDeliveryAndFailureAsTheSendsProgress() async throws {

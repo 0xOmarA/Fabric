@@ -158,6 +158,64 @@ struct ChannelPushTests {
         }
     }
 
+    /// A grant without "Include encrypted conversations" and with "Include names and message text in pushes": bob's
+    /// message in the encrypted direct chat alice joined with him is not pushed to that session at all, while a session
+    /// whose grant includes encrypted conversations is pushed the same message (so it arrived and is a pushed kind), and
+    /// bob's mention in the plain room reaches the excluding session with his text. No line of the excluding session
+    /// names the encrypted chat.
+    ///
+    /// Breakage (third test-strength audit, A12): the grant's view of the room deleted from the push pass, moved after
+    /// the throttle, or asked about the wrong account, and the session receives the room, bob's ID and 280 characters of
+    /// the decrypted message its grant left out.
+    @Test func aGrantWithoutEncryptedConversationsIsNeverPushedTheirMessages() async throws {
+        try await MCPScenario.with(owner: .app, world: [.encryptedDirectChat]) { kit in
+            // Arrange
+            let alice = kit.world.alice.user.userID
+            let uris = AccountURIs(account: alice)
+            let excluding = try await kit.client(.read, profile: .claudeCodeChannel, encrypted: .excluded, pushes: .withNamesAndText)
+            let including = try await kit.client(.read, profile: .claudeCodeChannel, pushes: .withNamesAndText)
+            let fenceRoom = try kit.scratchRoom()
+            let fence = uris.conversation(fenceRoom)
+            for client in [excluding, including] {
+                try await client.subscribe([fence])
+            }
+            let direct = try await kit.parts.room(.encryptedDirectChat)
+            let bob = try await kit.nio(.bob)
+            let tag = await kit.parts.freshName()
+            var excluded: [[JSONView]] = []
+            var included: [[JSONView]] = []
+
+            // Act
+            for (index, step) in ["encrypted", "plain"].enumerated() {
+                let excludingMark = try await excluding.noticeMark()
+                let includingMark = try await including.noticeMark()
+                if step == "encrypted" {
+                    _ = try await kit.counterpart { try await bob.sendText("Secret \(tag)", to: direct) }
+                } else {
+                    _ = try await kit.counterpart { try await Self.mention(alice, saying: "Plain \(tag)", by: bob, in: kit.world.plainRoom) }
+                }
+                try await Self.runOutTheUpdateWindow(kit)
+                _ = try await kit.counterpart { try await bob.sendText(kit.rig.tenant.name("Fence \(index)"), to: fenceRoom) }
+                excluded.append(try await Self.pushes(on: excluding, from: excludingMark, until: fence))
+                included.append(try await Self.pushes(on: including, from: includingMark, until: fence))
+            }
+            let excludingLines = try await excluding.serverLines(from: 0).lines.map { String(decoding: ((try? $0.value())?.encoded() ?? []), as: UTF8.self) }
+            for client in [excluding, including] {
+                try await client.disconnect()
+                await client.stop()
+            }
+
+            // Assert
+            #expect(included.map(\.count) == [1, 1])
+            #expect(try included[0].first?.member("meta").decode(RoomId.self, at: "conversation") == direct)
+            #expect(excluded.map(\.count) == [0, 1])
+            #expect(try excluded[1].first?.member("meta").decode(RoomId.self, at: "conversation") == kit.world.plainRoom)
+            #expect(try excluded[1].first?.decode(String.self, at: "content").contains("Plain \(tag)") == true)
+            #expect(!excludingLines.isEmpty)
+            #expect(!excludingLines.contains { $0.contains(direct.rawValue) || $0.contains("Secret \(tag)") })
+        }
+    }
+
     /// One step of the kinds test.
     private enum Step: Sendable {
         /// An `EventTrigger`.

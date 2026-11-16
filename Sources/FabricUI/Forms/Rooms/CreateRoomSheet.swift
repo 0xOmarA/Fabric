@@ -400,6 +400,7 @@ package final class CreateRoomSheetController: FormSheetController {
         back.action = #selector(backPressed)
         back.isEnabled = !busy
         let create = FormKit.dialogButton(busy ? FormsCopy.creatingLabel : FormsCopy.create, style: .green)
+        create.refusesFirstClick = true
         create.target = self
         create.action = #selector(createPressedButton)
         create.keyEquivalent = "\r"
@@ -442,7 +443,7 @@ package final class CreateRoomSheetController: FormSheetController {
                 if Self.refusesAddress(failure) {
                     return FormWeatherLine(RoomAdminCopy.failure(failure), buttonTitle: FormsCopy.changeAddress, target: self, action: #selector(changeAddressPressed))
                 }
-                return FormWeatherLine(RoomAdminCopy.failure(failure), buttonTitle: FormsCopy.tryAgain, target: self, action: #selector(createPressedButton))
+                return FormWeatherLine(RoomAdminCopy.failure(failure), buttonTitle: FormsCopy.tryAgain, target: self, action: #selector(createPressedButton), reach: .others)
             }
             guard let problem = problems.first else {
                 return nil
@@ -486,7 +487,7 @@ package final class CreateRoomSheetController: FormSheetController {
     private static func refusesAddress(_ failure: RoomAdminFailure) -> Bool {
         switch failure {
         case .connection(.refused(.roomInUse)), .connection(.refused(.badAlias)): true
-        case .connection, .storage: false
+        case .connection, .storage, .heldNoConnection: false
         }
     }
 

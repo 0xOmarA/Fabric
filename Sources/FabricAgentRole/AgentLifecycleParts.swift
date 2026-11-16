@@ -17,6 +17,8 @@ package struct AgentLifecycleParts: Sendable {
     package let runtimes: any AgentRuntimeFactory
     /// The running build and the build on disk.
     package let builds: any AgentBuildSource
+    /// The notice an agent that stops for an update leaves behind, and its withdrawal by the next agent (PN 1.4).
+    package let updateNotice: any UpdateNoticing
     /// The role's clocks (`AgentLaunchOptions.time`): the startup phases are bounded on them, and the lifecycle's
     /// children are tracked in their activity.
     package let time: TimeSource
@@ -24,8 +26,9 @@ package struct AgentLifecycleParts: Sendable {
     /// Parts from their pieces.
     package init(
         lock: any AgentInstanceLock, recorder: any AgentPhaseRecorder, standing: any AgentStandingSource, registration: any AgentRegistration,
-        runtimes: any AgentRuntimeFactory, builds: any AgentBuildSource, time: TimeSource
+        runtimes: any AgentRuntimeFactory, builds: any AgentBuildSource, updateNotice: any UpdateNoticing, time: TimeSource
     ) {
+        self.updateNotice = updateNotice
         self.lock = lock
         self.recorder = recorder
         self.standing = standing

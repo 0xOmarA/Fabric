@@ -135,7 +135,7 @@ import Testing
     }
 
     /// ICE disconnecting while a hold negotiates is kept: once Bob answers, the held call is still interrupted, so its
-    /// one ICE restart starts 5 s after the interruption as in any connected call.
+    /// ICE restart starts 5 s after the interruption as in any connected call.
     @Test func interruptionDuringAHoldRestartsIceAfterTheHold() async {
         // Arrange
         let harness = SessionHarness()

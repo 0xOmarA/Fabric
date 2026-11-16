@@ -81,7 +81,7 @@ package struct CreateContentResponse: JSONCodable, Equatable {
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
         contentUri = try json.decode(MxcUri.self, at: "content_uri")
-        unusedExpiresAt = try json.decodeOptional(Int64.self, at: "unused_expires_at")
+        unusedExpiresAt = try json.decodeOptional(Int64.self, at: "unused_expires_at").map(WireNumber.integer)
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)
     }
 

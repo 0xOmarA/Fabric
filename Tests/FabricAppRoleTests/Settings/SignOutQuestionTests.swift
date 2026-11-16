@@ -60,4 +60,27 @@ struct SignOutQuestionTests {
         #expect(ordinary.buttons.map(\.style) == [.outlined, .green])
         #expect(ordinary.confirmButton?.keyEquivalent == "\r")
     }
+
+    /// What waits to be sent comes first, with its count in words that agree with it; a count that could not be read
+    /// says so and is never read as nothing waiting; nothing waiting adds nothing (H-2).
+    @Test func signOutQuestionSaysWhatItDiscardsFromTheQueue() {
+        // Arrange
+        let user = "@ada:example.org"
+
+        // Act
+        let none = AppCopy.signOutQuestion(user, risk: nil, unsent: .counted(0))
+        let one = AppCopy.signOutQuestion(user, risk: nil, unsent: .counted(1))
+        let three = AppCopy.signOutQuestion(user, risk: nil, unsent: .counted(3))
+        let unread = AppCopy.signOutQuestion(user, risk: nil, unsent: .unreadable)
+
+        // Assert
+        #expect(none == AppCopy.signOutQuestion(user, risk: nil))
+        #expect(none.detail.hasPrefix("This Mac's conversations"))
+        #expect(one.detail.hasPrefix("1 message hasn't been sent yet. Signing out discards it. This Mac's conversations"))
+        #expect(three.detail.hasPrefix("3 messages haven't been sent yet. Signing out discards them. This Mac's conversations"))
+        #expect(unread.detail.hasPrefix("Fabric couldn't check whether any messages are still waiting to be sent."))
+        #expect([one, three, unread].allSatisfy { $0.detail.contains("Fabric couldn't check whether your message keys are backed up.") })
+        #expect(UnsentSends.counted(2).exceeds(.counted(1)) && !UnsentSends.counted(1).exceeds(.counted(2)))
+        #expect(UnsentSends.unreadable.exceeds(.counted(0)) && !UnsentSends.counted(9).exceeds(.unreadable))
+    }
 }

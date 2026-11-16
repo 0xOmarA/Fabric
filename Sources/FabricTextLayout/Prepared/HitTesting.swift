@@ -18,10 +18,41 @@ extension PreparedText {
         return boundaries.floor(clamped)
     }
 
-    /// The interactive region under `point`, if any; the first in document order wins when regions nest (a link
-    /// inside a spoiler reveals the spoiler first).
+    /// The interactive region under `point` while every spoiler is covered: a covered spoiler wins over the link or pill
+    /// inside it, so the first press reveals it (`region(at:revealed:)`).
     package func region(at point: LayoutPoint) -> InteractiveRegion? {
-        interactiveRegions.first { $0.contains(point) }
+        region(at: point, revealed: [])
+    }
+
+    /// The interactive region a press at `point` reaches while the spoilers of `revealed` are shown, if any: a covered
+    /// spoiler wins over anything inside it, the outermost when covered spoilers nest, so a press on a link under a
+    /// covered spoiler reveals the spoiler and opens nothing, and only a press on the revealed link opens it; a revealed
+    /// spoiler is no region (a press on its text selects); of other nested regions the innermost wins.
+    ///
+    /// A span is recorded after the spans inside it (`InlineWriter` writes the children first), so an outer region
+    /// comes later in `interactiveRegions` than the regions inside it.
+    package func region(at point: LayoutPoint, revealed: Set<SpoilerID>) -> InteractiveRegion? {
+        regionIndex(at: point, revealed: revealed).map { interactiveRegions[$0] }
+    }
+
+    /// The position in `interactiveRegions` of the region `region(at:revealed:)` finds.
+    package func regionIndex(at point: LayoutPoint, revealed: Set<SpoilerID>) -> Int? {
+        let hits = interactiveRegions.indices.filter { interactiveRegions[$0].contains(point) }
+        let covered = hits.last { index in
+            guard case .spoiler(let spoiler) = interactiveRegions[index].target else {
+                return false
+            }
+            return !revealed.contains(spoiler)
+        }
+        if let covered {
+            return covered
+        }
+        return hits.first { index in
+            if case .spoiler = interactiveRegions[index].target {
+                return false
+            }
+            return true
+        }
     }
 
     /// The highlight rectangles of a selection: one per line and visually contiguous piece.
