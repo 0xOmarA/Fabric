@@ -351,21 +351,35 @@ package struct OpenStepDisplay: Sendable, Equatable, SQLRowDecodable {
     package let expiresAt: ServerInstant
     /// Its sealed display; absent for a step an older agent stored.
     package let display: SealedBlob?
+    /// What an answer to this row covers (`StepAnswerTerms`): the card keeps it beside the ask it drew, so the answer
+    /// covers this row and no later one stored under the same id; absent when a column does not decode.
+    package let terms: StepAnswerTerms?
 
     /// A row from its parts, for tests.
-    package init(step: [UInt8], account: AccountKey?, expiresAt: ServerInstant, display: SealedBlob?) {
+    package init(step: [UInt8], account: AccountKey?, expiresAt: ServerInstant, display: SealedBlob?, terms: StepAnswerTerms? = nil) {
         self.step = step
         self.account = account
         self.expiresAt = expiresAt
         self.display = display
+        self.terms = terms
     }
 
-    /// Decodes `step_id, account_key, expires_at, display`.
+    /// Decodes `step_id, account_key, expires_at, display, client_key, tool, arguments`.
     package init(row cursor: borrowing RowCursor) throws(StoreFailure) {
         step = try cursor.blob(0)
         account = try? AccountKey(String(decoding: try cursor.blob(1), as: UTF8.self))
         expiresAt = ServerInstant(milliseconds: try cursor.int64(2))
         display = try cursor.optionalBlob(3).map(SealedBlob.init(bytes:))
+        let client = try cursor.blob(4)
+        let tool = try cursor.text(5)
+        let arguments = try cursor.blob(6)
+        if let id = try? StepID(bytes: step), let account, let clientKey = try? ClientKey(bytes: client), let toolTag = try? CommandTag(tool),
+            let digest = try? ArgumentDigest(bytes: arguments)
+        {
+            terms = StepAnswerTerms(step: id, client: clientKey, account: account, tool: toolTag, arguments: digest, expiresAt: expiresAt)
+        } else {
+            terms = nil
+        }
     }
 }
 
@@ -410,7 +424,8 @@ enum AccessStepDisplayQuery: StoreQuery {
     /// The SQL.
     var sql: StaticString {
         """
-        SELECT s.step_id, s.account_key, s.expires_at, d.display FROM access_step s LEFT JOIN access_step_display d ON d.step_id = s.step_id
+        SELECT s.step_id, s.account_key, s.expires_at, d.display, s.client_key, s.tool, s.arguments FROM access_step s
+        LEFT JOIN access_step_display d ON d.step_id = s.step_id
         WHERE s.state IN (1, 2) ORDER BY s.rowid
         """
     }

@@ -237,19 +237,33 @@ struct IdentityResetUnit {
             haltedAt: killed, outcome: outcome, status: try await status(id), requestsAfterEnd: after - before, liveIntentsAfterEnd: live)
     }
 
+    /// The pause an identity operation waits before it reads the own keys again after a read that did not show what it
+    /// expects (`BackupRowWaiter.pause`, EI 1.28 steps 3, 5, 8 and 10): only time ends it, so a round moves the clock past it.
+    static let publicationPause = "identity.publicationPause"
+    /// The most such pauses one round passes (a check reads at most eight times).
+    static let pauseLimit = 64
+
     /// Runs operation `id` with a new engine per incarnation, answering its password prompt, until it settles.
     private func drive(_ id: IntentID) async throws -> IntentOutcome {
         try await incarnate(id, while: { true })
     }
 
-    /// Runs operation `id` until it settles or `alive` turns false: each round one new engine runs until quiescent; a
-    /// prompt for the password is answered before the next round. Returns the last outcome seen (`engineStopped` when the
+    /// Runs operation `id` until it settles or `alive` turns false: each round one new engine runs until quiescent, past
+    /// the operation's read-again pauses; a prompt for the password is answered before the next round. Returns the last outcome seen (`engineStopped` when the
     /// world died first).
     private func incarnate(_ id: IntentID, while alive: () -> Bool) async throws -> IntentOutcome {
         for _ in 0..<Self.roundLimit {
             let engine = try engine()
             let watch = await engine.watch(id)
             _ = try await engine.runUntilQuiescent()
+            var pauses = 0
+            while watch.settled == nil, pauses < Self.pauseLimit, let first = time.sleepers.first, first.label == Self.publicationPause,
+                let deadline = time.nextDeadline
+            {
+                await time.advance(by: deadline.after)
+                _ = try await engine.runUntilQuiescent()
+                pauses += 1
+            }
             let settled = watch.settled
             await engine.stop()
             guard alive() else {

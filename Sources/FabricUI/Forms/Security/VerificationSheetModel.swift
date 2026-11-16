@@ -163,7 +163,9 @@ package final class VerificationSheetModel: StateModel<VerificationSheetState> {
                 step: step, pending: moved ? nil : state.pending, notice: moved ? nil : state.notice, camera: state.camera))
     }
 
-    /// Records `action`; its buttons wait until the flow moves, the recording fails or `responseWait` passes.
+    /// Records `action`; its buttons wait until the flow moves, the recording fails or `responseWait` passes, counted from
+    /// the press, so a recording that never ends cannot keep them off. While they wait the sheet says why
+    /// (`waitingLine`), and a second press is not taken: the buttons are off.
     package func perform(_ action: VerificationAction) {
         guard state.pending == nil else {
             return
@@ -172,6 +174,7 @@ package final class VerificationSheetModel: StateModel<VerificationSheetState> {
         attempt += 1
         let mine = attempt
         move(to: VerificationSheetState(step: state.step, pending: action, notice: nil, camera: state.camera))
+        awaitResponse(attempt: mine)
         let gateway = gateway
         let id = flow.id
         tasks.spawn { [weak self] in
@@ -179,9 +182,14 @@ package final class VerificationSheetModel: StateModel<VerificationSheetState> {
             case .failed(let failure):
                 self?.settle(.submissionFailed(failure), attempt: mine)
             case .accepted:
-                self?.awaitResponse(attempt: mine)
+                break
             }
         }
+    }
+
+    /// Why the buttons are off: the sentence the sheet shows while an action waits for the flow to move, none otherwise.
+    package var waitingLine: String? {
+        state.pending == nil ? nil : VerificationCopy.waiting
     }
 
     /// Scan Their Code: opens the camera, which the sheet's scan view shows while the step offers a scan.
@@ -200,8 +208,8 @@ package final class VerificationSheetModel: StateModel<VerificationSheetState> {
         move(to: VerificationSheetState(step: state.step, pending: state.pending, notice: state.notice, camera: .failed(problem)))
     }
 
-    /// Starts the wait of the accepted action `mine` for the flow to move: `noResponse` once `responseWait` passes on the
-    /// clock, unless the flow moved or a newer action came first.
+    /// Starts the wait of the action `mine`, from its press, for the flow to move: `noResponse` once `responseWait` passes
+    /// on the clock, unless the flow moved, the recording failed or a newer action came first.
     private func awaitResponse(attempt mine: Int) {
         guard mine == attempt, state.pending != nil else {
             return

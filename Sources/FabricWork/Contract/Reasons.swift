@@ -21,11 +21,14 @@ package enum ParkReason: Sendable, Hashable, JSONCodable {
     /// A shared-document edit must change an entry the server's current value does not let Fabric
     /// decode (C22 forbids writing then; DC 13.2).
     case documentNeedsAttention(SharedDocumentKey)
+    /// The intent waited for a connection longer than its kind's bound (`IntentKind.connectivityBound`): it is held until
+    /// the person sends it now or deletes it (DESIGN 3.12.3), so nothing goes out hours after it was sent unasked.
+    case noConnection
 
     /// Whether the reason waits for the user, which only `.mayPark` kinds may return (lint L13).
     package var waitsForUser: Bool {
         switch self {
-        case .interactiveAuthRequired, .blockedByPolicy, .documentNeedsAttention: true
+        case .interactiveAuthRequired, .blockedByPolicy, .documentNeedsAttention, .noConnection: true
         case .signedOut, .accountRestricted, .dependencyFailed, .storageUnavailable: false
         }
     }
@@ -40,6 +43,7 @@ package enum ParkReason: Sendable, Hashable, JSONCodable {
         case .dependencyFailed(let intent): ["dependencyFailed", .string(intent.description)]
         case .storageUnavailable: ["storageUnavailable"]
         case .documentNeedsAttention(let document): ["documentNeedsAttention", document.jsonValue()]
+        case .noConnection: ["noConnection"]
         }
     }
 
@@ -58,6 +62,7 @@ package enum ParkReason: Sendable, Hashable, JSONCodable {
         case ("dependencyFailed", 1): self = .dependencyFailed(try StoredReasonText.intentID(rest[0]))
         case ("storageUnavailable", 0): self = .storageUnavailable
         case ("documentNeedsAttention", 1): self = .documentNeedsAttention(try SharedDocumentKey(json: rest[0]))
+        case ("noConnection", 0): self = .noConnection
         default: throw StoredReasonText.violation("work.parkReason.unknown")
         }
     }

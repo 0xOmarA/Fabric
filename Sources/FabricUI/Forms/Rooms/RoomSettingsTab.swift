@@ -1,6 +1,7 @@
 package import AppKit
 internal import FabricCore
 internal import FabricPresentation
+internal import FabricStrings
 internal import FabricAccount
 package import FabricSync
 package import Foundation
@@ -550,7 +551,11 @@ package final class RoomSettingsTabController: NSViewController {
         let cards: [(String, [SettingsRow], Bool)] = [
             (
                 FormsCopy.nameLabel,
-                [.label(label: FormsCopy.nameLabel, value: settings.name, placeholder: false, line: nil, glyph: glyph, link: edit(nameLocked, #selector(editName)), monospaced: false)],
+                [
+                    .label(
+                        label: FormsCopy.nameLabel, value: settings.name, placeholder: false, line: settings.encrypted ? L10n.roomSettingsStateNotEncrypted() : nil,
+                        glyph: glyph, link: edit(nameLocked, #selector(editName)), monospaced: false)
+                ],
                 nameLocked
             ),
             (
@@ -812,6 +817,7 @@ package final class SettingsEditSheet: FormSheetController {
         cancel.target = self
         cancel.action = #selector(cancelPressed)
         let save = FormKit.dialogButton(FormsCopy.saveChanges, style: .green)
+        save.refusesFirstClick = true
         save.target = self
         save.action = #selector(savePressed)
         save.keyEquivalent = "\r"
@@ -829,9 +835,10 @@ package final class SettingsEditSheet: FormSheetController {
             avatar.translatesAutoresizingMaskIntoConstraints = false
             let photo = NSView()
             photo.translatesAutoresizingMaskIntoConstraints = false
-            let editPhoto = FormKit.button(FormsCopy.edit, style: .smallOutlined, height: 22)
+            let editPhoto = RoomPhotoEditButton.make()
             editPhoto.target = self
             editPhoto.action = #selector(editPhotoPressed(_:))
+            editPhoto.choosePhoto = { [weak self] in self?.choosePhotoChosen() }
             editPhotoButton = editPhoto
             photo.addSubview(avatar)
             photo.addSubview(editPhoto)

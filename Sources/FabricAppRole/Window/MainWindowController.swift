@@ -275,6 +275,10 @@ package final class MainWindowController: NSWindowController {
     /// process's activity (`parts.time`), so on a manual clock the work a test's command starts is part of what the
     /// clock's rest waits for, wherever the command was given.
     let tasks: ModelTasks
+    /// The number of the person's latest navigation (`startNavigation()`): a navigation that waits (another account's
+    /// session to open, an event's place in its thread to be read) lands only while it is still the latest, so the
+    /// window never jumps back to an older destination after the person moved on.
+    private var navigationTicket = 0
     /// Each signed-in account's UI scope (`AccountUIScope`, DESIGN.md 3.19): its session's, and the one Settings acts
     /// through for an account whose session is not open. Departure tears it down.
     package let scopes: AccountScopes
@@ -287,6 +291,8 @@ package final class MainWindowController: NSWindowController {
         host: pane.body, schedule: Self.toastSchedule(on: tasks, time: parts.time), announce: Self.toastAnnouncer(parts.poster, screenReader: parts.screenReader, from: pane.body))
     /// Counts for tests and diagnostics.
     package internal(set) var statistics = MainWindowStatistics()
+    /// The names the timeline's pills show (`TimelineMentionNames`), taught by the conversations and the room list shown.
+    let mentionNames = TimelineMentionNames()
     /// Where a click on a person landed in the window's content when a row asks for their profile, in place of the event
     /// being handled: nil reads that event (the app); a test gives the point its click would have.
     package var personClick: (@MainActor () -> CGPoint?)?
@@ -298,6 +304,13 @@ package final class MainWindowController: NSWindowController {
     package var dropReplacedMessage: @MainActor (AccountSession, TransactionId, RoomId) async throws -> Void = { session, transaction, room in
         try await session.actions.discardOutgoing(transaction, in: room)
     }
+    /// Runs once New Message looked up the conversation with the people in "To:" and before the answer shows
+    /// (`showConversation(with:in:)`); nothing in the app. Tests hold a lookup here, as a slow store would, and let a later
+    /// one land first.
+    package var newMessageLookup: @MainActor ([UserId]) async -> Void = { _ in }
+    /// Runs once a profile card's person was read and before the card shows (`showProfileCard`); nothing in the app. Tests
+    /// hold the read here, as a slow store would, and let a later card's read land first.
+    package var profileCardRead: @MainActor (UserId) async -> Void = { _ in }
     /// Reads the stored JSON View Source shows: the account's `source(of:)`. Tests hold it, as a slow store would, so the
     /// account can leave while it reads.
     package var sourceRead: @MainActor (RoomActions, EventId) async -> EventSourceReading = { actions, event in
@@ -339,7 +352,7 @@ package final class MainWindowController: NSWindowController {
         let poster = parts.poster
         let focusCoordinator = focus
         let layout = TimelineTextLayout(
-            heights: HeightCache(), prepared: PreparedTextCache(), names: NoMentionNames(),
+            heights: HeightCache(), prepared: PreparedTextCache(), names: mentionNames,
             style: .transcript(textSize: parts.preferences.textSize, appearance: StyleSheet.standard.appearance))
         textLayout = layout
         let actions = TimelineActionRelay()
@@ -479,6 +492,9 @@ package final class MainWindowController: NSWindowController {
         pane.showStatus(AppCopy.noRoomSelected)
         pane.navigate = { [weak self] resolution in
             self?.open(resolution)
+        }
+        pane.openLink = { [weak self] link in
+            self?.openMessageLink(link)
         }
         pane.openExternal = { [weak self] url in
             self?.openExternal(url)
@@ -665,6 +681,9 @@ package final class MainWindowController: NSWindowController {
             }
             self.refreshShell()
         }
+        session.personNavigated = { [weak self] in
+            _ = self?.startNavigation()
+        }
         session.shownChanged = { [weak self, weak session] in
             guard let self, let session, self.session === session else {
                 return
@@ -700,6 +719,15 @@ package final class MainWindowController: NSWindowController {
         }
         session.list.rowMenu = { [weak self] row in
             self?.sidebarMenu(for: row)
+        }
+        session.list.rowSwipes = { [weak self] row in
+            self?.sidebarSwipes(for: row) ?? []
+        }
+        session.list.rowsMayMove = { [weak self] in
+            self?.sidebarRowsMayMove() ?? false
+        }
+        session.list.onDrop = { [weak self] drop in
+            self?.performDrop(drop)
         }
         showRail(of: session)
         configureSearch(for: session)
@@ -810,6 +838,18 @@ package final class MainWindowController: NSWindowController {
     /// can be chosen; with `account`, the tile shows that account (its server's letter, its user ID as tooltip and
     /// VoiceOver label) and the account menu checks it. Showing an account takes it all down.
     package func showStoreUnavailable(_ text: String, of account: RegisteredAccount? = nil) {
+        showStorePage(text, of: account, actions: .primary(StateAction(title: AppCopy.openStorageSettings) { [weak self] in self?.openSettings(.storage) }))
+    }
+
+    /// Shows the store page for a copy of Fabric older than the Mac's data (`NewerStoreCheck`): no account, the
+    /// older-version sentence and Quit as its one button, which asks AppKit to quit (`quit`). Nothing else of the window
+    /// works: no process was opened behind it.
+    package func showNewerVersionPage(quit: @escaping () -> Void) {
+        showStorePage(AppCopy.olderVersion, of: nil, actions: .primary(StateAction(title: AppCopy.quit, perform: quit)))
+    }
+
+    /// The store page ([S31], 3.3.5) with `text` and `actions`, for `account` when one is named.
+    private func showStorePage(_ text: String, of account: RegisteredAccount?, actions: FullPageActions) {
         showStatus(text)
         departedShownAccount = nil
         storePageAccount = account?.key
@@ -828,10 +868,7 @@ package final class MainWindowController: NSWindowController {
         // The four appearances, so Increase Contrast (the system's high-contrast appearance, or the display options)
         // gives the page its high-contrast colours.
         let appearance = DesignAppearance(window?.effectiveAppearance ?? NSAppearance.currentDrawing(), contrast: shell.options.options.contrast)
-        let page = FullPageStateView.storeCannotOpen(
-            sentence: text,
-            actions: .primary(StateAction(title: AppCopy.openStorageSettings) { [weak self] in self?.openSettings(.storage) }),
-            appearance: appearance)
+        let page = FullPageStateView.storeCannotOpen(sentence: text, actions: actions, appearance: appearance)
         page.frame = pane.view.bounds
         page.autoresizingMask = [.width, .height]
         pane.view.addSubview(page)
@@ -929,6 +966,35 @@ package final class MainWindowController: NSWindowController {
             return
         }
         window.endSheet(attached)
+    }
+
+    /// Opens a web link pressed in a message. A link whose text shows another address than the one it goes to
+    /// (`LinkDisclosure.destinationDiffers`), or whose address itself misleads (`misleadingAddress`: a name before an
+    /// `@`, a look-alike host), first asks, naming the real host, with Cancel the default; only Open Link opens it
+    /// (ES 1.7.4).
+    func openMessageLink(_ link: LinkTarget) {
+        let question: Confirmation
+        switch link.disclosure {
+        case .consistent:
+            open(.external(link.url))
+            return
+        case .destinationDiffers(let shown, let real):
+            question = AppCopy.mismatchedLink(shown: shown, real: real)
+        case .misleadingAddress(let real, let reads):
+            question = AppCopy.misleadingLink(real: real, reads: reads)
+        }
+        statistics.mismatchedLinksAsked += 1
+        let answer: @MainActor (PromptAnswer) -> Void = { [weak self] answer in
+            guard case .confirmed = answer else {
+                return
+            }
+            self?.open(.external(link.url))
+        }
+        guard let ui = session?.ui else {
+            Log.ui.notice("a message link was pressed with no account shown")
+            return
+        }
+        ui.confirm(question, on: window, answer: answer)
     }
 
     /// Opens what a clicked link leads to: a destination of the window, or a web link through `openExternal(_:)` (the
@@ -1111,12 +1177,33 @@ extension MainWindowController: DestinationNavigating {
         bringForward()
     }
 
+    /// Starts a navigation the person asked for and returns its number: every navigation started before it that has not
+    /// landed yet lands nowhere (`isLatestNavigation(_:)`). A conversation chosen in the list starts one too
+    /// (`AccountSession.personNavigated`).
+    func startNavigation() -> Int {
+        navigationTicket += 1
+        return navigationTicket
+    }
+
+    /// Whether the navigation numbered `ticket` is still the person's latest; one that is not lands nowhere, and says so in
+    /// the log.
+    func isLatestNavigation(_ ticket: Int) -> Bool {
+        guard ticket == navigationTicket else {
+            Log.ui.notice("a navigation that landed after a later one was dropped")
+            return false
+        }
+        return true
+    }
+
     /// Shows `room` of `account`, switching the window's account first when needed, then hands the session to `then`. An
-    /// account that is not signed in on this Mac is refused and said so (`refuseSignedOut(_:)`).
+    /// account that is not signed in on this Mac is refused and said so (`refuseSignedOut(_:)`). The navigation is
+    /// numbered `navigation`, the one a caller started before waiting itself, else a new one; when it has to wait for the
+    /// account's session, it lands only while it is still the latest.
     func show(
         _ room: RoomId, of account: AccountKey, anchor: TimelineAnchor, thread: ThreadSelection, record: NavigationRecord,
-        then: @escaping (AccountSession) -> Void = { _ in }
+        navigation: Int? = nil, then: @escaping (AccountSession) -> Void = { _ in }
     ) {
+        let ticket = navigation ?? startNavigation()
         if let session, session.surface.key == account {
             guard isSignedIn(account) else {
                 refuseSignedOut(account)
@@ -1130,7 +1217,11 @@ extension MainWindowController: DestinationNavigating {
         let opener = openAccount
         tasks.spawn { [weak self] in
             let opened: AccountSession
-            switch await opener(account) {
+            let opening = await opener(account)
+            guard self?.isLatestNavigation(ticket) != false else {
+                return
+            }
+            switch opening {
             case .opened(let session):
                 opened = session
             case .notSignedIn:
@@ -1286,6 +1377,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var addAccountRequests = 0
     /// Sign Out… or Remove Guest Account… confirmed in Settings.
     package var departuresConfirmed = 0
+    /// What each confirmed sign-out discarded, as the send queue counted it at the press (H-2).
+    package var signOutDiscards: [UnsentSends] = []
     /// Sign Out… or Remove Guest Account… of an account the window did not list as signed in, which read the registry
     /// before asking or saying why not.
     package var departureListingReads = 0
@@ -1297,6 +1390,10 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var verificationSheets = 0
     /// Account-management links opened.
     package var externalLinksOpened = 0
+    /// Questions an `action=join` link asked over its preview (DESIGN 3.15.5).
+    package var joinLinkSheets = 0
+    /// Links whose text shows another address, asked about before opening.
+    package var mismatchedLinksAsked = 0
     /// Authentication sheets shown.
     package var authenticationSheets = 0
     /// Re-authentication sheets shown.
@@ -1307,6 +1404,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var mediaOpens = 0
     /// Media originals saved where the user chose (Save to File…).
     package var mediaSaved = 0
+    /// Questions asked before opening a received file macOS would run or whose type differs from its name's.
+    package var openQuestions = 0
     /// Quick Look series opened from search (the Files tab, Recent Photos), the last one as it opened.
     package var quickLookSeries: [QuickLookSeries] = []
     /// The people whose profile card a click opened, in order.
@@ -1340,6 +1439,8 @@ nonisolated package struct MainWindowStatistics: Sendable, Equatable {
     package var conversationReads = 0
     /// Favourite changes recorded from the window (the header's star, Conversation › Add to Favourites).
     package var pinsRecorded = 0
+    /// Drops of a sidebar row between sections whose tag edits were submitted (3.4.7).
+    package var dropsRecorded = 0
     /// Account switches the account tile's menu made (3.19).
     package var accountSwitches = 0
     /// Destinations refused because their account is not signed in on this Mac (3.19).

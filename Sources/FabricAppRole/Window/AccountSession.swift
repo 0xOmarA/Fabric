@@ -124,6 +124,9 @@ package final class AccountSession {
     }
     /// Called when `callPeer` changes, so the window redraws its call button, which reads it (`drawnCallItem`).
     package var callPeerChanged: () -> Void = {}
+    /// Called when the person chose a conversation in the list, so the window counts it as their latest navigation and
+    /// a destination still waiting (another account's notification, a link) lands nowhere after it.
+    package var personNavigated: () -> Void = {}
     /// The number of the latest read of `callPeer`: a read that lands after a later one started is dropped, so a read of
     /// an older store (the room before its other member arrived) never replaces a newer answer.
     private var callPeerReading = 0
@@ -177,6 +180,12 @@ package final class AccountSession {
     /// The conversation last kept as the selection the next launch opens on (written to `ui.sqlite` after its draft is
     /// restored); a search result shown beside the results is never kept.
     package private(set) var keptSelection: RoomId?
+    /// The number of the latest conversation kept as the selection: each open restores its draft before writing it, so
+    /// an earlier open whose draft read was slower writes nothing once a later one started.
+    private var keptSelectionWriting = 0
+    /// Runs once a shown conversation's draft was restored and before it is written as the kept selection; nothing in
+    /// the app. Tests hold one here, as a slow draft read would, and let a later open write first.
+    package var selectionKeeping: @MainActor (RoomId) async -> Void = { _ in }
     /// The standing bar's Accept and Decline, each followed to its end: a root of their own, apart from `tasks`, whose
     /// lifetime listener (`followServerFacts()`) never returns, so a caller can wait for every answer of the bar to have
     /// ended (`standingActionsSettled()`), whichever way it ended.
@@ -242,7 +251,9 @@ package final class AccountSession {
         let threadFallback = StoredThreadFallback(readers: surface.readers)
         stickerSends = StickerSends(sends: surface.sends, fallback: threadFallback, capabilities: capabilities)
         locationSends = LocationSends(sends: surface.sends, source: surface.location, fallback: threadFallback, capabilities: capabilities)
-        mediaOpener = MediaOpener(files: surface.media.repository)
+        let macClock = surface.time.mac
+        mediaOpener = MediaOpener(
+            files: surface.media.repository, mark: ReceivedFileMark(clock: { macClock.now() }))
         viewing = MediaViewing(opener: mediaOpener, presentation: services.presentation)
         composing = ComposingCommands(commands: surface.commands, capabilities: capabilities, time: surface.time)
         let conversations = services.conversations
@@ -728,6 +739,7 @@ package final class AccountSession {
 
     /// The room list chose `room`: it opens at its live end, unless it is already shown.
     package func open(_ room: RoomId, origin: OpenOrigin) {
+        personNavigated()
         if case .room(let current, _, _) = shown, current == room {
             return
         }
@@ -778,6 +790,13 @@ package final class AccountSession {
         }
         shownTyping?.end()
         shown = .room(room, model, composer)
+        // Room pills show the rooms' names as the account's list holds them, never the text a sender wrapped them in.
+        services.timeline.environment.textLayout.names.learn(rooms: listModel.content.items.compactMap { item in
+            guard case .plain(let name) = item.title else {
+                return nil
+            }
+            return (id: item.id, alias: nil, name: name)
+        })
         services.timeline.show(model, history: surface.pagination)
         let pane = services.pane
         let bar = standingBar(for: room)
@@ -811,10 +830,17 @@ package final class AccountSession {
         let kept: RoomId? = preview ? nil : room
         if let kept {
             keptSelection = kept
+            keptSelectionWriting += 1
         }
-        tasks.spawn {
+        let writing = keptSelectionWriting
+        let keeping = selectionKeeping
+        tasks.spawn { [weak self] in
             await composer.restoreDraft()
             guard let kept else {
+                return
+            }
+            await keeping(kept)
+            if let self, self.keptSelectionWriting != writing {
                 return
             }
             do {

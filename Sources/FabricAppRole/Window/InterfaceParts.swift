@@ -208,6 +208,24 @@ package final class DisplayLinkFrames: FrameSourceMaking {
     }
 }
 
+/// The window's display link as every bundle has it, and beside it a second display link that times every refresh of
+/// the window's display (`FrameWatch`): only a suite bundle that asks for it (`FABRIC_SUITE_FRAMES=watched`,
+/// `SuiteFramesChoice.watchedDisplay`), so row I2 can read frame time from the unified log without a tool that attaches
+/// to the process. The window's own source still pauses when it has nothing to draw; the watch never pauses.
+package final class WatchedDisplayLinkFrames: FrameSourceMaking {
+    /// One watch per window, kept for the window's life.
+    private var watches: [FrameWatch] = []
+
+    /// The factory.
+    package init() {}
+
+    /// `DisplayLinkFrameSource` over `window`, and a watch on its display.
+    package func makeSource(for window: NSWindow) -> any FrameSource {
+        watches.append(FrameWatch(window: window))
+        return DisplayLinkFrameSource(window: window)
+    }
+}
+
 /// A timer for each window (`TimerFrameSource`), whether or not a display shows it: only a suite bundle that asks for it
 /// (`FABRIC_SUITE_FRAMES=timer`, `SuiteFramesChoice`).
 package final class TimerFrames: FrameSourceMaking {
@@ -231,6 +249,7 @@ extension SuiteFramesChoice {
         switch self {
         case .display: DisplayLinkFrames()
         case .timer: TimerFrames(time: time)
+        case .watchedDisplay: WatchedDisplayLinkFrames()
         }
     }
 
@@ -239,6 +258,7 @@ extension SuiteFramesChoice {
         switch self {
         case .display: "the display link"
         case .timer: "a timer (suite setting)"
+        case .watchedDisplay: "the display link, every refresh timed (suite setting)"
         }
     }
 }
@@ -252,16 +272,27 @@ package final class SystemActivation: ApplicationActivating {
     package let choice: AppActivationChoice
     /// The application activated: the running one, or a test's recorder.
     private let application: any ActivatableApplication
+    /// Where a quit the app asks for begins: a run-loop turn of its own (`RunLoopQuitTurn`), or a test's recorder.
+    package let quitTurn: any QuitStarting
 
-    /// An activator that follows `choice`, on `application`.
-    package init(choice: AppActivationChoice = .activates, application: any ActivatableApplication = NSApplication.shared) {
+    /// An activator that follows `choice`, on `application`, starting a quit on `quitTurn`.
+    package init(
+        choice: AppActivationChoice = .activates, application: any ActivatableApplication = NSApplication.shared,
+        quitTurn: any QuitStarting = RunLoopQuitTurn()
+    ) {
         self.choice = choice
         self.application = application
+        self.quitTurn = quitTurn
     }
 
-    /// `NSApplication.terminate`, the Quit menu item's action: the delegate is asked, and the quit sheet may ask first.
+    /// `NSApplication.terminate`, the Quit menu item's action, on a run-loop turn of its own: the delegate is asked, and
+    /// the quit sheet may ask first. The request comes from a main-actor task (the agent passed on a quit), a job of the
+    /// main queue, inside which the delegate's later reply could never run (`RunLoopQuitTurn`).
     package func requestQuit() {
-        NSApplication.shared.terminate(nil)
+        let application = application
+        quitTurn.start {
+            application.terminate(nil)
+        }
     }
 
     /// Activates; asks for attention on the next turn of the run loop if the app is still not active.
@@ -291,6 +322,8 @@ package protocol ActivatableApplication: AnyObject {
     func activate()
     /// Bounces the Dock tile.
     func requestUserAttention(_ requestType: NSApplication.RequestUserAttentionType) -> Int
+    /// Asks to quit, as the Quit menu item does.
+    func terminate(_ sender: Any?)
 }
 
 /// AppKit's application.

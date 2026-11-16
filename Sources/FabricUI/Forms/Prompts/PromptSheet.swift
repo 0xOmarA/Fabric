@@ -36,6 +36,8 @@ package final class PromptSheet: FormSheetController {
     package private(set) var checkboxLine: NSTextField?
     /// New Message's field.
     package private(set) var field: FormTextBox?
+    /// The line under the field, when the question has one (Remove's and Ban's "The reason is not encrypted.").
+    package private(set) var fieldLine: NSTextField?
     /// Forward…'s conversation menu.
     package private(set) var chooser: NSPopUpButton?
     /// The question's own control under its detail (Jump to Date…'s calendar).
@@ -151,6 +153,11 @@ package final class PromptSheet: FormSheetController {
             title = question.title
             closeLabel = question.cancel
             body = detail(question.detail) + [field].compactMap { $0 }
+            if !question.fieldLine.isEmpty {
+                let line = FormKit.label(question.fieldLine, font: FormKit.helpFont, ink: .metaText, lines: 0)
+                fieldLine = line
+                body.append(line)
+            }
             footer(question)
         case .fields(let question, let labels, _):
             title = question.title
@@ -258,6 +265,22 @@ package final class PromptSheet: FormSheetController {
     private func footer(_ question: PromptQuestion) {
         let title = question.confirm
         let destructive = question.destructive
+        if case .cancel = question.defaultButton {
+            let confirm = FormKit.dialogButton(title, style: .outlined)
+            confirm.target = self
+            confirm.action = #selector(confirmPressed)
+            // Open Link and the like open something on this Mac only, yet a click that only brings Fabric forward from
+            // another app must not open a page either: it refuses the first click unless the question says otherwise.
+            confirm.refusesFirstClick = question.reach == .others
+            let cancel = FormKit.dialogFilledButton(question.cancel, style: .green)
+            cancel.target = self
+            cancel.action = #selector(cancelPressed)
+            cancel.keyEquivalent = "\r"
+            cancelButton = cancel
+            confirmButton = confirm
+            buttons = [confirm, cancel]
+            return
+        }
         let cancel = FormKit.dialogButton(question.cancel, style: .outlined)
         cancel.target = self
         cancel.action = #selector(cancelPressed)
@@ -266,6 +289,7 @@ package final class PromptSheet: FormSheetController {
         confirm.target = self
         confirm.action = #selector(confirmPressed)
         confirm.keyEquivalent = destructive ? "" : "\r"
+        confirm.refusesFirstClick = question.reach == .others
         cancelButton = cancel
         confirmButton = confirm
         buttons = [cancel, confirm]
@@ -328,15 +352,38 @@ nonisolated package struct PromptQuestion: Sendable, Equatable {
     package let cancel: String
     /// Whether confirming destroys something: the button is Slack's red and gives up Return.
     package let destructive: Bool
+    /// Which button Return presses.
+    package let defaultButton: PromptDefaultButton
+    /// Whom confirming reaches: a question whose confirm others see (Leave, Remove, Save Changes, Forward, Send Location,
+    /// the default) has a confirming button that refuses the first click from another app (`FirstClick.swift`); one that
+    /// only acts on this Mac (Jump to Date's Go, a link's Apply) takes it.
+    package let reach: FirstClickReach
+    /// The line under a question's field, in `metaText`; empty for none.
+    package let fieldLine: String
 
     /// A question from its words.
-    package init(title: String, detail: String, confirm: String, cancel: String, destructive: Bool = false) {
+    package init(
+        title: String, detail: String, confirm: String, cancel: String, destructive: Bool = false, defaultButton: PromptDefaultButton = .confirm,
+        reach: FirstClickReach = .others, fieldLine: String = ""
+    ) {
         self.title = title
         self.detail = detail
         self.confirm = confirm
         self.cancel = cancel
         self.destructive = destructive
+        self.defaultButton = defaultButton
+        self.reach = reach
+        self.fieldLine = fieldLine
     }
+}
+
+/// Which button of a question Return presses.
+nonisolated package enum PromptDefaultButton: Sendable, Equatable {
+    /// The confirming button (unless it destroys something): Cancel outlined, then the confirming button filled.
+    case confirm
+    /// Cancel, for a question whose safe answer is no (a link whose text shows another address): the confirming button
+    /// outlined, then Cancel filled in Slack's green, last, where the default button stands.
+    case cancel
 }
 
 /// The checkbox a `PromptSheet` asks with: its words, the line under it, and whether it starts ticked.

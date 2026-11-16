@@ -24,8 +24,8 @@ def a11(t: Row) -> None:
     for index in range(3):
         text = f"drawn at a display refresh {index} {secrets.token_hex(3)}"
         bob.send_text(t.room, text)
-        took = steps.wait_shows(t, app, text, timeout=10)
-        t.note(f"bob's “{text}” showed {took:.2f} s after the server accepted it")
+        took = steps.wait_transcript_shows(t, app, t.room_name, text, timeout=10)
+        t.note(f"bob's “{text}” showed in the transcript {took:.2f} s after the server accepted it")
     entries = t.log(f'processID == {app.pid} AND (eventMessage BEGINSWITH "{SOURCE}" OR eventMessage BEGINSWITH "{FALLBACK}" '
                     f'OR eventMessage == "launch milestone: firstFrame")')
     messages = [e["eventMessage"] for e in entries]

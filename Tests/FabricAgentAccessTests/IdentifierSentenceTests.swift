@@ -152,7 +152,7 @@ struct IdentifierSentenceTests {
             .cursorInvalid, .cursorExpired, .waitingForOwner, .serverUnreachable(server), .resultTooLarge, .fabricRestarted,
             .internalFault(FaultReference(random: 0xDEAD_BEEF)), .noPendingInvite, .serverRefused(.forbidden), .requestIdConflict, .notCancellable,
             .confirmationRequired(.issued(ConfirmationPrompt(key: "go", text: "Send it?"), token: SealedToken(text: "s1.token"))), .confirmationDeclined,
-            .tooLarge(bytes: 100), .fileNotAllowed(.library), .fileUnreadable(.changed), .fileNotPrepared(.unreadableImage),
+            .tooLarge(bytes: 100), .fileNotAllowed(.library), .fileUnreadable(.changed), .fileNotPrepared(.unreadableImage), .otherServerNotAllowed,
         ]
     }
 }

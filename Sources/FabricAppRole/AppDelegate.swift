@@ -191,6 +191,10 @@ package final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemVali
     @objc package func showMainWindow(_ sender: Any?) { forward(.showMainWindow, sender) }
     /// Window › Call Window.
     @objc package func showCallWindow(_ sender: Any?) { forward(.showCallWindow, sender) }
+    /// Window › Answer Call: answers the call ringing for the user, whichever window is in front.
+    @objc package func answerCall(_ sender: Any?) { forward(.answerCall, sender) }
+    /// Window › Decline Call: declines the call ringing for the user, whichever window is in front.
+    @objc package func declineCall(_ sender: Any?) { forward(.declineCall, sender) }
     /// Help › Fabric Help.
     @objc package func showFabricHelp(_ sender: Any?) { forward(.showFabricHelp, sender) }
     /// Help › Export Logs….

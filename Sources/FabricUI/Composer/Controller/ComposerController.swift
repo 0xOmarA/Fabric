@@ -98,6 +98,9 @@ package final class ComposerController: NSObject {
     private var pastedChangeCounts: Set<Int> = []
     /// A document to put back once the input method finishes its composition.
     var pendingRestore: PendingRestore = .none
+    /// Whether the person changed this composer's text (typed, pasted, sent and so emptied it): a saved draft whose read
+    /// lands after that is not put back (`restoreDraft()`), so a message just sent never comes back as a draft.
+    var changedByPerson = false
     /// The edits in place made from this composer that are still alive (`makeEditor(for:)`), whose suggestions go with
     /// this composer's (`dismissSuggestions()`).
     private let editors = NSHashTable<ComposerController>.weakObjects()
@@ -379,6 +382,7 @@ extension ComposerController: ComposerTextViewActions {
     /// A committed change: a waiting restore, the notice goes (the user edited the text it refers to, DESIGN.md 3.11.8),
     /// autocomplete, composing signals and the draft save.
     package func composerDidCommitChange(_ view: ComposerTextView) {
+        changedByPerson = true
         applyPendingRestore()
         if notice != nil {
             notice = nil

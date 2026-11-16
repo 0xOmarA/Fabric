@@ -121,9 +121,11 @@ def set_typing(user: matrix.User, room: str, typing: bool, timeout_ms: int = 300
     user.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/typing/{matrix.quote(user.user_id)}", body)
 
 
-def typing_texts(app: kit.App) -> List[str]:
-    """The typing line's words ("bob is typing", "bob and carol are typing", "Several people are typing")."""
-    return [text for text in app.texts() if " is typing" in text or " are typing" in text]
+def typing_texts(app: kit.App, anchor: str = "") -> List[str]:
+    """The typing line's words ("bob is typing", "bob and carol are typing", "Several people are typing"). With
+    `anchor`, the read must also show it (`steps.texts_with`), so an empty answer is a read of the conversation."""
+    shown = steps.texts_with(app, anchor) if anchor else app.texts()
+    return [text for text in shown if " is typing" in text or " are typing" in text]
 
 
 def dump(t: Row, app: kit.App, name: str) -> None:
@@ -140,11 +142,12 @@ def b9(t: Row) -> None:
     alice, bob = server.register("alice"), server.register("bob")
     app = t.launch(agent=False)
     steps.sign_in(t, app, server, alice)
-    room = steps.open_room(t, app, alice, bob, f"Notice room {secrets.token_hex(2)}")
+    name = f"Notice room {secrets.token_hex(2)}"
+    room = steps.open_room(t, app, alice, bob, name)
     feed = Feed(bob, [room])
     try:
         t.wait("bob's first sync", feed.ready, 30)
-        b9_incoming(t, app, bob, room)
+        b9_incoming(t, app, bob, room, name)
         b9_outgoing(t, app, alice, room, feed)
     finally:
         feed.stop()
@@ -175,9 +178,11 @@ def b9_draft_kept(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User, ro
     app.set(composer, "")
 
 
-def b9_incoming(t: Row, app: kit.App, bob: matrix.User, room: str) -> None:
-    """bob types over the API: the line over the composer names him, and goes once he stops."""
-    t.check(not typing_texts(app), f"before bob types, the window shows no typing line ({typing_texts(app)})")
+def b9_incoming(t: Row, app: kit.App, bob: matrix.User, room: str, name: str) -> None:
+    """bob types over the API: the line over the composer names him, and goes once he stops. Each read that finds no
+    typing line also shows the open conversation's name, so it read the conversation."""
+    before = typing_texts(app, name)
+    t.check(not before, f"before bob types, the window shows “{name}” and no typing line ({before})")
     started = time.monotonic()
     set_typing(bob, room, True, timeout_ms=60000)
     shown = t.wait("the window to show that bob is typing",
@@ -186,7 +191,7 @@ def b9_incoming(t: Row, app: kit.App, bob: matrix.User, room: str) -> None:
            f"the server took it")
     stopped = time.monotonic()
     set_typing(bob, room, False)
-    t.wait("the typing line to go after bob stopped", lambda: not typing_texts(app), 20)
+    t.wait("the typing line to go after bob stopped", lambda: not typing_texts(app, name), 20)
     took = time.monotonic() - stopped
     t.check(took < 30, f"the typing line went {took:.1f} s after bob's stop, long before his 60 s timeout ran out")
 
@@ -335,8 +340,8 @@ def open_account_settings(t: Row, app: kit.App) -> None:
     app.menu(f"{name}/Settings…")
     try:
         sections = app.wait_for("the Settings window's list of sections", 20, role="AXList", label="Settings sections")
-        # The list's rows expose no label (see the defect file), so the account, its first row, is chosen by place.
-        app.select(f"path={sections['path']}/0")
+        # The account's row, found by what it reads (its Matrix ID, the only row with an @), never by its place.
+        steps.select_settings_row(t, app, "@")
         tab = app.wait_for("the account's Account information tab", 20, label="Account information")
         if tab["role"] in ("AXRadioButton", "AXButton", "AXTab"):
             app.press(f"path={tab['path']}")
@@ -380,7 +385,7 @@ def b19_own(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User, room: st
     # The app keeps syncing: bob's message reaching the open conversation proves at least one more /sync.
     text = f"still here {secrets.token_hex(3)}"
     bob.send_text(room, text)
-    steps.wait_shows(t, app, text, timeout=30)
+    steps.wait_transcript_shows(t, app, name, text, timeout=30)
     try:
         took = app.quit(60)
     finally:
@@ -394,7 +399,7 @@ def b19_own(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User, room: st
     bob.send_text(room, second)
     relaunched.wait_for(f"“{name}” in the relaunched app's list", 30, role="AXCell", label=name)
     relaunched.select(f"role=AXCell;label={name}")
-    steps.wait_shows(t, relaunched, second, timeout=30)
+    steps.wait_shows_anywhere(t, relaunched, second, timeout=30)
     online = [(round(when - after_off, 1), c) for when, c in feed.presence_of(alice.user_id, after_off)
               if c.get("presence") != "offline"]
     t.check(not online and presence(bob, alice.user_id).get("presence") == "offline",

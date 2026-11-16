@@ -120,7 +120,7 @@ struct SessionsView: View {
             PrefsStatusLine(AuthCopy.connection(notice), button: PrefsButton(SessionsCopy.retry) { model.load() })
         case (.confirmingSignOut(let devices), .listed):
             PrefsStatusLine(SessionsCopy.signOutWarning(count: devices.count))
-            PrefsButtonRow([PrefsButton(SessionsCopy.cancel) { model.cancelSignOut() }, PrefsButton(SessionsCopy.confirmSignOut) { model.confirmSignOut() }])
+            PrefsButtonRow([PrefsButton(SessionsCopy.cancel) { model.cancelSignOut() }, PrefsButton(SessionsCopy.confirmSignOut, reach: .others) { model.confirmSignOut() }])
                 .padding(.top, 8)
         case (.signingOut, .listed(let sessions)), (.renaming, .listed(let sessions)), (.decliningOldSessions, .listed(let sessions)):
             card(sessions).disabled(true)
@@ -136,7 +136,7 @@ struct SessionsView: View {
     private func card(_ sessions: [DeviceSession]) -> some View {
         let ids = sessions.map(\.id)
         let current = DeviceChoice.current(chosen, in: ids)
-        return PrefsListCard(rows: sessions.map(\.id.rawValue), empty: SessionsCopy.loading) { id in
+        return PrefsListCard(rows: sessions.map(\.id.rawValue), empty: SessionsCopy.loading, dividerInset: Self.textInset) { id in
             if let session = sessions.first(where: { $0.id.rawValue == id }) {
                 row(session, chosen: session.id == current)
             }
@@ -153,6 +153,9 @@ struct SessionsView: View {
         .accessibilityLabel(SessionsCopy.title)
     }
 
+    /// Where a device's name starts in the card: the card's row inset, the 28 pt tile and its 10 pt gap.
+    static let textInset: CGFloat = PrefsListCard<EmptyView>.rowInset + 28 + 10
+
     /// One device: its tile, its name over "This Mac" or its ID, the chosen row filled, the row under the pointer in
     /// `rowHover` with the pointing hand (`PrefsCardRow`).
     private func row(_ session: DeviceSession, chosen isChosen: Bool) -> some View {
@@ -161,8 +164,11 @@ struct SessionsView: View {
                 .foregroundStyle(Color(nsColor: FabricColor.color(.fixed(.metaText), contrast: contrast))).frame(width: 28, height: 28).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 0) {
                 if renaming == session.id {
-                    TextField(SessionsCopy.nameField, text: $newName).prefsField(focused: true).accessibilityLabel(SessionsCopy.nameField)
-                        .onSubmit { commitRename(session.id) }.onExitCommand { renaming = nil }
+                    PrefsTextField(
+                        label: SessionsCopy.nameField, placeholder: SessionsCopy.nameField, text: $newName, submit: { commitRename(session.id) },
+                        exit: { renaming = nil }
+                    )
+                    .prefsField(focused: true)
                 } else {
                     PrefsText(session.name?.revealForDisplay() ?? SessionsCopy.unnamed, role: .prefsLabel, colour: .fixed(.bodyText)).lineLimit(1)
                 }
@@ -200,7 +206,7 @@ struct SessionsView: View {
     @ViewBuilder private func signOut(_ session: DeviceSession) -> some View {
         switch model.signOutRoute(for: session.id) {
         case .native:
-            Button(SessionsCopy.signOut) { model.requestSignOut(of: [session.id]) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(SessionsCopy.signOut)
+            Button(SessionsCopy.signOut) { model.requestSignOut(of: [session.id]) }.buttonStyle(PrefsButtonStyle()).firstClick(.others).fixedSize().accessibilityLabel(SessionsCopy.signOut)
                 .gated(model.availability(of: .removeOtherDevices), .removeOtherDevices)
         case .accountPage(let link):
             Button(SessionsCopy.pageLink(link.action)) { open(link.url) }.buttonStyle(PrefsButtonStyle()).fixedSize().accessibilityLabel(SessionsCopy.pageLink(link.action))

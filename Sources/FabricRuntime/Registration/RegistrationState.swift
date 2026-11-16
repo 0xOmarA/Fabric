@@ -13,6 +13,11 @@ package enum RegistrationState: Sendable, Equatable {
     /// 10 s for an item found registered (`VerificationTiming`). The window and the quit question never call it "not
     /// running": a start that is merely slow reads as starting.
     case verifying(attempt: RegistrationAttempt)
+    /// Registered in place of another build's item (an update, or an older or newer copy kept elsewhere, PN 1.2.3 step
+    /// 4); waiting, as `verifying(.first)` does, for a live agent of this build. The window says "Fabric is updating its
+    /// background item." (`agentOutdated`, PN 1.4) until the agent is live, or says that it is not running once the wait
+    /// ends without it (`notRunning(.noLiveAgent)`).
+    case updating
     /// A live agent of this build runs from this bundle.
     case running(AgentInstance)
     /// A live agent of this build serves agent access without delivering notifications (agent access 2.3): no account
@@ -34,6 +39,7 @@ package enum RegistrationState: Sendable, Equatable {
         case .needsApproval: .unavailable(.loginItemNeedsApproval)
         case .notRunning(let failure): .unavailable(.agentNotRunning(failure))
         case .notWanted, .serving, .registering, .verifying: .unavailable(.agentNotRunning(.noLiveAgent))
+        case .updating: .unavailable(.agentOutdated)
         }
     }
 
@@ -43,6 +49,7 @@ package enum RegistrationState: Sendable, Equatable {
         case .notWanted(.noAccounts): "notWanted(noAccounts)"
         case .notWanted(.userTurnedOff): "notWanted(userTurnedOff)"
         case .registering: "registering"
+        case .updating: "updating"
         case .verifying(.first): "verifying(first)"
         case .verifying(.second): "verifying(second)"
         case .running: "running"

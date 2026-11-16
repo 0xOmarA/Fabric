@@ -35,7 +35,10 @@ A run fails on:
   - a call the no-progress watchdog stopped (a hang), unless it starved and its unfinished tests ran again;
   - a `swift test` call that exited non-zero, or whose xUnit report names more failed tests than its stream;
   - in `cost` mode only: a test or case whose own duration is over its class ceiling (scripts/test-classes.txt), or a
-    measured test that no row of that file classifies.
+    measured test that no row of that file classifies;
+  - with --expected-skips (scripts/test.sh always gives scripts/expected-skips.txt): a test the run skipped that the
+    file does not name. Every skipped test is reported as "not run", never as passed: an allowed one with the file's
+    reason, any other as a failure, so a test that switches itself off fails the run by its name.
 
 Durations of a `run` (the suites run in parallel) include the time each test waited for the others: they are written
 to the report as queue-inclusive and never fail the run. `cost` runs each suite serially (`--no-parallel`), so a test's
@@ -112,6 +115,29 @@ class Classes:
             if covers and (best is None or len(prefix) > len(best)):
                 best = prefix
         return None if best is None else self.prefixes[best]
+
+
+def read_expected_skips(path: str) -> dict[str, str]:
+    """scripts/expected-skips.txt: each test a run may skip, by its ID without location (`Module.Suite/name()`), a tab
+    and the reason it does not run; `#` starts a comment line. A line without a reason, or a test named twice, makes
+    the file unusable."""
+    allowed: dict[str, str] = {}
+    try:
+        with open(path, encoding="utf-8") as listing:
+            for number, raw in enumerate(listing, start=1):
+                line = raw.rstrip("\n")
+                if not line.strip() or line.lstrip().startswith("#"):
+                    continue
+                test_id, _, reason = line.partition("\t")
+                test_id, reason = test_id.strip(), reason.strip()
+                if not test_id or not reason:
+                    raise InputError(f"{path}:{number}: a test ID, a tab and the reason it does not run")
+                if test_id in allowed:
+                    raise InputError(f"{path}:{number}: {test_id} is named twice")
+                allowed[test_id] = reason
+    except OSError as error:
+        raise InputError(f"cannot read the expected skips {path}: {error}") from error
+    return allowed
 
 
 def read_budgets(path: str) -> dict[str, float]:
@@ -508,6 +534,9 @@ class Report:
         self.budgets = read_budgets(arguments.budgets)
         self.run_seconds = arguments.run_seconds
         self.lint_seconds = arguments.lint_seconds
+        # None: skips are reported as skipped and judged as before (the report's own tests); otherwise every skipped
+        # test is "not run", and one this allow-list does not name fails the run.
+        self.expected_skips = None if arguments.expected_skips is None else read_expected_skips(arguments.expected_skips)
         self.failures: list[str] = []
         self.tests: list[dict] = []
         self.work_items: list[dict] = []
@@ -555,6 +584,14 @@ class Report:
             # Starved, not failed: the rerun judges it.
             outcome = f"ran again in {stream.ran_again}"
         test_class = self.classes.class_of(record.identity)
+        reason = None
+        if outcome == "skipped" and self.expected_skips is not None:
+            outcome = "not run"
+            reason = self.expected_skips.get(record.identity)
+            if reason is None:
+                self.failures.append(
+                    f"NOT RUN {record.identity} ({stream.label}): skipped, and scripts/expected-skips.txt does not "
+                    "name it; make it run, or add it there with the reason it cannot")
         entry = {
             "id": record.identity, "fullID": record.test_id, "suite": stream.label, "file": record.file,
             "outcome": outcome, "class": test_class, "iterations": record.iterations(),
@@ -562,6 +599,8 @@ class Report:
             "secondsAre": "own" if self.measures_own(stream) else "queue-inclusive", "cases": record.case_summaries(),
             "issues": [issue["text"] for issue in record.issues],
         }
+        if outcome == "not run":
+            entry["notRunBecause"] = reason
         self.tests.append(entry)
         if outcome == "failed":
             self.failures.append(f"FAILED {record.identity} ({stream.label}): {len(record.issues)} issue(s)")
@@ -582,7 +621,7 @@ class Report:
                     f"UNFINISHED {record.identity} ({stream.label}): the watchdog stopped it; pending waits: "
                     f"{'; '.join(waits) if waits else 'none registered'}")
             self.work_items.append(item)
-        if self.measures_own(stream) and outcome != "skipped":
+        if self.measures_own(stream) and outcome not in ("skipped", "not run"):
             self.judge_cost(stream, record, test_class)
         return 1 if outcome == "failed" else 0
 
@@ -693,6 +732,13 @@ class Report:
                 for wait in test.get("pendingWaits", []):
                     lines.append(f"  - awaits {wait}")
             lines.append("")
+        not_run = [test for test in self.tests if test["outcome"] == "not run"]
+        if not_run:
+            lines += ["## Not run (skipped; not passed)", ""]
+            for test in sorted(not_run, key=lambda test: test["id"]):
+                why = test.get("notRunBecause") or "NOT ALLOWED: scripts/expected-skips.txt does not name it"
+                lines.append(f"- `{test['id']}` ({test['suite']}): {why}")
+            lines.append("")
         stopped = [stream for stream in self.streams if stream.hang is not None and stream.hang.get("starved") is None]
         if stopped:
             lines += ["## Hangs: calls the no-progress watchdog stopped", ""]
@@ -758,6 +804,7 @@ def main() -> int:
     parser.add_argument("--work-items", required=True)
     parser.add_argument("--run-seconds", type=float)
     parser.add_argument("--lint-seconds", type=float)
+    parser.add_argument("--expected-skips")
     arguments = parser.parse_args()
     try:
         report = Report(arguments)
@@ -771,8 +818,11 @@ def main() -> int:
     for failure in report.failures:
         print(f"test-report: {failure}", file=sys.stderr)
     passed = sum(1 for test in report.tests if test["outcome"] == "passed")
+    not_run = sum(1 for test in report.tests if test["outcome"] == "not run")
     print(
-        f"test-report: {len(report.tests)} tests, {passed} passed; {'FAILED' if report.failures else 'passed'} "
+        f"test-report: {len(report.tests)} tests, {passed} passed"
+        + (f", {not_run} not run" if not_run else "")
+        + f"; {'FAILED' if report.failures else 'passed'} "
         f"({arguments.markdown}, {len(report.work_items)} work items in {arguments.work_items})")
     return 1 if report.failures else 0
 

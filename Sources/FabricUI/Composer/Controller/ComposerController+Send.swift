@@ -116,7 +116,8 @@ extension ComposerController {
     }
 
     /// Puts the saved draft into an empty composer; a composer the user already typed into, or one with marked text,
-    /// keeps what it has (draft restore is suspended during a composition, C103).
+    /// keeps what it has (draft restore is suspended during a composition, C103). A read that lands after the person
+    /// changed the text puts nothing back, even when the text is empty again because they sent it.
     package func restoreDraft() async {
         guard let draftKey else {
             return
@@ -135,7 +136,7 @@ extension ComposerController {
         case .saved(let saved): (document, unsaved) = (saved, false)
         case .unsaved(let held): (document, unsaved) = (held, true)
         }
-        guard textView.string.isEmpty, !textView.hasMarkedText() else {
+        guard !changedByPerson, textView.string.isEmpty, !textView.hasMarkedText() else {
             return
         }
         textView.setDocument(document)
