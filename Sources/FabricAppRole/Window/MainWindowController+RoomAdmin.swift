@@ -20,11 +20,10 @@ internal import os
 extension MainWindowController {
     /// Reads the room's permissions and addresses and shows their cards under `tab`'s.
     func loadRoomAdmin(into tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
-        let listing = directoryListingRead(of: room, session: session)
+        readDirectoryListing(of: room, into: tab, session: session)
         let admin = session.surface.admin.roomSettings
         let upgrader = session.surface.admin.upgrader
         session.ui.spawn { [weak self, weak tab, weak session] _ in
-            let listed = await listing?()
             let permissions = await admin.permissions(of: room)
             let addresses = await admin.addresses(of: room)
             let plan = await upgrader.plan(of: room)
@@ -33,7 +32,7 @@ extension MainWindowController {
             }
             let actions = RoomAdminActions()
             var cards: [NSView] = []
-            if let directory = self.directoryCard(read: listed, actions: actions, tab: tab, room: room, session: session) {
+            if let directory = self.directoryCard(actions: actions, tab: tab, room: room, session: session) {
                 cards.append(directory)
             }
             if case .read(.known(let permissions)) = permissions {

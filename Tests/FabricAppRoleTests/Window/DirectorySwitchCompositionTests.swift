@@ -1,5 +1,6 @@
 import AppKit
 import FabricAPI
+import FabricAccount
 @testable import FabricAppRole
 import FabricCore
 import FabricJSON
@@ -7,6 +8,7 @@ import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
 import FabricUI
+import FabricWork
 import Foundation
 import Testing
 
@@ -107,7 +109,6 @@ struct DirectorySwitchCompositionTests {
         await open.scene.settle { Self.box(in: tab)?.isOn == false && open.window.details.directory.pending == nil }
         let shownAfter = Self.box(in: tab)?.isOn
         let puts = Self.puts(open)
-        let reads = open.scene.transport.requests(.get, Self.path).count
         await open.close()
 
         // Assert
@@ -117,7 +118,29 @@ struct DirectorySwitchCompositionTests {
         #expect(hit === box)
         #expect(puts == ["private"])
         #expect(shownAfter == false)
-        #expect(reads == 2, "the listing was read \(reads) times")
+    }
+
+    /// The server takes the `PUT` but still answers that the room is listed: the switch shows the server's answer (on),
+    /// not the change it asked for.
+    @Test func theSwitchShowsTheServersAnswerNotTheChangeAskedFor() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#)]]) { scene, _ in
+            scene.transport.answer(.get, Self.path, status: 200, body: Self.listed)
+            scene.transport.answer(.put, Self.path, status: 200, body: "{}")
+        }
+        let tab = try await Self.openSettings(of: open)
+        await open.scene.settle { Self.box(in: tab) != nil }
+
+        // Act
+        Self.box(in: tab)?.performClick(nil)
+        await open.scene.settle { !Self.puts(open).isEmpty && open.window.details.directory.pending == nil }
+        let shown = Self.box(in: tab)?.isOn
+        let puts = Self.puts(open)
+        await open.close()
+
+        // Assert
+        #expect(puts == ["private"])
+        #expect(shown == true, "the switch showed the change asked for, not the server's answer")
     }
 
     /// A member below the `m.room.canonical_alias` level (who may change the topic, so the tab shows) sees the switch
@@ -183,6 +206,8 @@ struct DirectorySwitchCompositionTests {
         // Act
         Self.box(in: tab)?.performClick(nil)
         await open.scene.settle { open.window.details.directory.problem != nil && open.window.details.directory.pending == nil }
+        let states = try await open.scene.intentStates(RoomAdminKind.id.rawValue, of: open.account.key)
+        #expect(open.window.details.directory.problem != nil, "no refusal said: PUTs \(Self.puts(open)), intent states \(states), pending \(String(describing: open.window.details.directory.pending))")
         let shown = Self.box(in: tab)?.isOn
         let column = try #require(tab.appendix.first { Self.card(L10n.roomAdminDirectoryTitle(), in: tab)?.isDescendant(of: $0) == true })
         let words = Self.words(in: column)

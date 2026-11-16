@@ -13,38 +13,45 @@ internal import os
 /// Settings tab first draws its cards, and read again once a change ended, so it never shows a guess. It is absent for a
 /// guest (the directory routes are not on `guest_access.md`'s list) and while the server has not answered the read
 /// (a failed read is tried again the next time the cards are drawn, at the pace of the room's own changes); without
-/// power for `m.room.canonical_alias` it shows the server's answer read-only, with the card's read-only line. A change
+/// power for `m.room.canonical_alias` it shows the server's answer read-only, with the card's read-only line. The other
+/// cards never wait for the read (`readDirectoryListing`). A change
 /// shows at once and queues like any room edit (`sync.roomAdmin`, offline included); a refusal or failure puts the
 /// switch back to the server's answer and says why under the card with Try Again, which sends the change again. The
 /// switch and Try Again refuse a click that only brings Fabric forward (`FirstClick.swift`). Its handlers hold the
 /// window and the tab weakly, as every card's do.
 extension MainWindowController {
-    /// The read of `room`'s directory listing the next drawing of the cards needs: nil for a guest, who is never shown
-    /// the switch, and once the server's answer is known.
-    func directoryListingRead(of room: RoomId, session: AccountSession) -> (@Sendable () async -> Result<DirectoryVisibility, NetworkFailure>)? {
-        guard !Self.isGuest(session), details.directory.room != room || details.directory.server == nil else {
-            return nil
+    /// Reads `room`'s directory listing from the server when it is not known yet and no read runs, and draws the cards
+    /// again once the server answered; nothing for a guest. The cards never wait for it: until the server answered, the
+    /// switch is absent, and a failed read is tried again the next time the cards are drawn.
+    func readDirectoryListing(of room: RoomId, into tab: RoomSettingsTabController, session: AccountSession) {
+        guard !Self.isGuest(session), !details.directory.reading, details.directory.room != room || details.directory.server == nil else {
+            return
         }
+        details.directory.reading = true
         let admin = session.surface.admin.roomSettings
-        return { await admin.directoryVisibility(of: room) }
+        session.ui.spawn { [weak self, weak tab, weak session] _ in
+            let read = await admin.directoryVisibility(of: room)
+            guard let self, let session, self.session === session, self.details.room == room else {
+                return
+            }
+            self.details.directory.reading = false
+            switch read {
+            case .success(let visibility):
+                self.details.directory.room = room
+                self.details.directory.server = visibility
+                if let tab {
+                    self.loadRoomAdmin(into: tab, room: room, session: session)
+                }
+            case .failure(let failure):
+                Log.ui.notice("the room's directory listing could not be read: \(cases: failure)")
+            }
+        }
     }
 
-    /// The Room Directory card, from the read `read` when one was made: nil for a guest and while the server's answer
-    /// is not known.
-    func directoryCard(
-        read: Result<DirectoryVisibility, NetworkFailure>?, actions: RoomAdminActions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession
-    ) -> NSView? {
+    /// The Room Directory card: nil for a guest and while the server's answer is not known.
+    func directoryCard(actions: RoomAdminActions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession) -> NSView? {
         guard !Self.isGuest(session) else {
             return nil
-        }
-        switch read {
-        case .success(let visibility)?:
-            details.directory.room = room
-            details.directory.server = visibility
-        case .failure(let failure)?:
-            Log.ui.notice("the room's directory listing could not be read: \(cases: failure)")
-        case nil:
-            break
         }
         guard details.directory.room == room, let server = details.directory.server else {
             return nil
@@ -132,4 +139,6 @@ struct DirectorySwitchState {
     var problem: String?
     /// The change Try Again sends.
     var retry: DirectoryVisibility?
+    /// Whether a read of the listing runs.
+    var reading = false
 }
