@@ -214,7 +214,9 @@ package final class SignInModel: StateModel<SignInState> {
         }
     }
 
-    /// Signs in through the homeserver's single sign-on. Does nothing for a choice the options do not offer.
+    /// Signs in through the homeserver's single sign-on. Does nothing for a choice the options do not offer. A login token
+    /// the server refuses was handed back by the browser moments ago, so it expired on the server's pages or was used
+    /// already: that is said as such, never as a wrong password (audit test-strength-3, B18).
     package func signIn(singleSignOn choice: SingleSignOnChoice) {
         guard let options = currentOptions, options.singleSignOn.contains(choice) else {
             return
@@ -228,6 +230,8 @@ package final class SignInModel: StateModel<SignInState> {
                     .member(
                         try await backend.signInWithSSO(
                             on: options.homeserver, provider: choice.provider, intent: .signIn, deviceName: deviceName, observer: observer)))
+            } catch .wrongCredentials {
+                return .failed(.browserSignInExpired)
             } catch {
                 return .failed(SignInNotice(error))
             }
@@ -250,6 +254,8 @@ package final class SignInModel: StateModel<SignInState> {
                     .member(
                         try await backend.signInWithSSO(
                             on: options.homeserver, provider: .homeserverChoice, intent: .signUp, deviceName: deviceName, observer: observer)))
+            } catch .wrongCredentials {
+                return .failed(.browserSignInExpired)
             } catch {
                 return .failed(SignInNotice(error))
             }

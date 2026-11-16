@@ -138,4 +138,49 @@ struct ConversationTrustCompositionTests {
         #expect(Self.surface(open).trustRow.review.isHidden)
         #expect(signed == .quiet)
     }
+
+    /// Alice's server fails the device query: the composer says Fabric could not get her devices and that it keeps
+    /// asking, with no button; once a query answers for her, the row goes. Each state arrives in its own commit.
+    @Test func aPersonWhoseDevicesCouldNotBeReadIsSaidUntilHerServerAnswers() async throws {
+        // Arrange
+        let encryption = SceneState(type: "m.room.encryption", content: #"{"algorithm":"m.megolm.v1.aes-sha2"}"#)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [encryption]])
+        await open.waitUntilOwned()
+        try await open.showRoomWithRows(SendQueueCompositionTests.room)
+        let owner = try #require(await open.composition.process?.runtime.coordinator.runtime(of: open.account.key))
+        let alice = AppScene.alice
+        let answer: (Bool) async throws -> Void = { failed in
+            _ = try await owner.writer.write(.commandImport(TraceID.random()), context: AppScene.context) { txn throws(StoreFailure) in
+                _ = try TrackedUserStore.track(alice, nid: try txn.intern(alice), in: &txn)
+                _ = try TrackedUserStore.markDirty(alice, nid: try txn.intern(alice), in: &txn)
+                for query in try TrackedUserStore.pendingQueries(limit: 10, in: txn) where query.user == alice {
+                    if failed {
+                        try TrackedUserStore.recordFailure(query, in: &txn)
+                    } else {
+                        _ = try TrackedUserStore.recordQueried(query, validation: .never, in: &txn)
+                    }
+                }
+            }
+        }
+
+        // Act
+        try await answer(true)
+        var failing = ConversationTrust.quiet
+        await open.scene.settle {
+            failing = open.window.timeline.model?.trust?.state ?? .quiet
+            return failing.unreadDevices.map(\.user) == [alice] && Self.shows(failing, in: open)
+        }
+        let words = Self.surface(open).trustRow.sentence.stringValue
+        let offersReview = !Self.surface(open).trustRow.review.isHidden
+        try await answer(false)
+        await open.scene.settle { open.window.timeline.model?.trust?.state == .quiet && Self.shows(.quiet, in: open) }
+        let answered = await Self.statement(of: open)
+        await open.close()
+
+        // Assert
+        #expect(failing.unreadDevices.map(\.user) == [alice])
+        #expect(words == failing.unreadDevices.first.map { L10n.composerTrustUnreadDevicesOne(person: $0.name) })
+        #expect(!offersReview)
+        #expect(answered == .quiet)
+    }
 }
