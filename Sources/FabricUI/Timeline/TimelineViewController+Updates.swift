@@ -213,6 +213,15 @@ extension TimelineViewController {
         for index in visible.lowerBound..<visible.upperBound where displayed.indices.contains(index) && inlineEdit?.item != displayed[index].id {
             let item = displayed[index]
             guard let row = environment.textLayout.textRow(for: item, width: width) else {
+                // A picture or a video without text follows the column too (its tile is fitted to it), so its recorded
+                // height follows the width as the tile it draws does.
+                if Self.followsWidthWithoutText(item) {
+                    heights[item.id] = height(of: item, width: width, key: model.key)
+                    changed.insert(index)
+                    if let view = table.rowView(atRow: index, makeIfNecessary: false) as? TimelineRowView, let configuration = configuration(at: index) {
+                        view.configure(configuration)
+                    }
+                }
                 continue
             }
             let text = environment.textLayout.measureNow(row, in: model.key)
@@ -223,6 +232,15 @@ extension TimelineViewController {
         }
         table.noteHeightOfRows(withIndexesChanged: changed)
         rowHeightsChanged()
+    }
+
+    /// Whether `item`'s row has no text to measure and still changes height with the column: a picture or a video, whose
+    /// tile is fitted to the column, and an echo of one sent without words.
+    static func followsWidthWithoutText(_ item: TimelineItem) -> Bool {
+        switch TimelineRowMetrics.kind(of: item) {
+        case .media, .echo: true
+        case .message, .file, .notice, .roomChange, .compact, .intro, .gap, .daySeparator, .readMarker: false
+        }
     }
 
     /// Whether an update keeps the viewport at the last row: the viewport's bottom is at it and the shown window holds the
