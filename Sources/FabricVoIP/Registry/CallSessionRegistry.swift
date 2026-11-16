@@ -269,7 +269,8 @@ package actor CallSessionRegistry {
         await process(serial, .memberLeft(user))
     }
 
-    /// Applies a network epoch change: a connected call restarts ICE.
+    /// Applies a network epoch change (a wake, a network back, another interface): a connected call restarts ICE, and so
+    /// does a restart that the change finds applied but not connected (`CallSession+User.networkChanged`).
     package func networkChanged() async {
         for serial in rooms.values.sorted() {
             await process(serial, .networkChanged)

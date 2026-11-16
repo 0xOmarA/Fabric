@@ -2736,12 +2736,13 @@ package enum CallSessionPhase: Sendable, Equatable {
 | `connecting` | ICE connected | begin power activity | `connected` |
 | `connecting` | 30 s without ICE connection | send hangup `ice_failed` (no media connection was established) | `ended(.iceFailed)` |
 | `connecting` | ICE failed | send hangup `ice_failed` at once | `ended(.iceFailed)` |
-| `connected` | ICE disconnected 5 s, or a network epoch change | ICE restart through `m.call.negotiate` (once) | `renegotiating(.iceRestart)` |
-| `connected` | ICE failed, restart available | ICE restart | `renegotiating(.iceRestart)` |
-| `connected` | ICE failed, or disconnected 15 s, restart spent | send hangup `ice_timeout` (media had been exchanged) | `ended(.iceTimeout)` |
-| `connected` with a version 0 peer | any interruption | no ICE restart; recovery or failure ends the call as above | `connected` or `ended(.iceTimeout)` |
+| `connected` | ICE disconnected 5 s (5 s after this device last answered the peer's offer, when that is later), ICE failed, or a network epoch change (wake, path restored, primary interface changed: the request coordinator's `epochAdvances()`, which `AccountCallRunner` hands to `CallSessionRegistry.networkChanged()`) | ICE restart through `m.call.negotiate`, as often as these come | `renegotiating(.iceRestart)` |
+| `connected`, `renegotiating(.iceRestart)` | 30 s since the connection was lost, whatever restarts ran meanwhile (`CallSession.outageLimit`; Slack and FaceTime hold a call about as long) | send hangup `ice_timeout` (media had been exchanged; "even if the ICE renegotiation itself failed", spec `m.call.hangup`) | `ended(.iceTimeout)` |
+| `connected` with a version 0 peer | any interruption | no ICE restart; ICE failed ends the call at once, a disconnection 30 s after it began | `connected` or `ended(.iceTimeout)` |
 | `renegotiating(.iceRestart)` | answer applied and ICE connected | | `connected` |
-| `renegotiating(.iceRestart)` | 15 s without recovery | send hangup `ice_timeout` ("even if the ICE renegotiation itself failed", spec `m.call.hangup`) | `ended(.iceTimeout)` |
+| `renegotiating(.iceRestart)`, descriptions applied, ICE not connected | a network epoch change | a fresh ICE restart at once | `renegotiating(.iceRestart)` |
+| `renegotiating(.iceRestart)`, offer or answer being made or awaited | a network epoch change | remember it; once the descriptions are applied with ICE still not connected, a fresh ICE restart at once (what was gathered may predate the change) | unchanged |
+| `renegotiating(.iceRestart)` begun while ICE was connected | 15 s without its answer applied (`restartPatience`) | roll the offer back; the call goes on over the connection it has | `connected` |
 | `connected` | user holds (`CallMediaChange.hold`) | replace every sender's track by none, turn sending transceivers `sendonly` (`recvonly` ones `inactive`), negotiate offer; hold `local` at once | `renegotiating(.hold)` |
 | `connected`, held locally | user resumes | restore the tracks and directions, negotiate offer | `renegotiating(.resume)` |
 | `connected`, voice call | user turns on the camera | start the camera in the call's `m.usermedia` stream, negotiate offer | `renegotiating(.addVideo)` |
@@ -2776,8 +2777,8 @@ Interop (V11): `version` accepted as `"1"`, `1` or `0` (v0 invites without
 `party_id`, no `select_answer`); sent as `"1"`. Only the number `0` is version 0;
 every other value, the string `"0"` included, is version 1 (`voip_events.md`
 lines 15-17). `ConnectedParty.level` is `legacy` when the peer's invite (callee)
-or selected answer (caller) is version 0: such a call has its restart spent from
-the start, ignores received negotiations and offers no negotiated control, so a
+or selected answer (caller) is version 0: such a call never restarts ICE,
+ignores received negotiations and offers no negotiated control, so a
 version 0 peer is never sent `m.call.negotiate`.
 
 Renegotiation (CR-W14-50, spec `m.call.negotiate`): `CallSessionRegistry.change(_:in:)`
@@ -2796,7 +2797,8 @@ renegotiating, the camera and sharing also while either side holds. The power to
 send `m.call.negotiate` in the room is the window's fact (W14.12, CR-W14-17
 "Gating"). `Negotiation` carries its `NegotiationPurpose` (`iceRestart`, `hold`,
 `resume`, `addVideo(VideoAddition)`, `removeStream(LocalStream)`); only the ICE
-restart keeps the restart budget, the 15 s recovery and the hangup, every other
+restart ends the call (30 s after the connection was lost, `IceLink.interrupted`
+keeping the outage's start across every restart and every other negotiation), every other
 purpose fails after the 90 s lifetime it declared (the sender's rule of
 `m.call.negotiate`'s `lifetime`). `ConnectedParty` keeps the change across
 phases: `stream` (a voice call's stream gains video), `added` (the second

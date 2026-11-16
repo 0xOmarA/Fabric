@@ -21,14 +21,18 @@ package struct CallMediaConfiguration: Sendable, Equatable {
     package let audio: CallAudioDevices
     /// The `ProcessInfo` activity reason shown by `pmset -g assertions` while a call holds the system awake.
     package let powerActivityReason: String
+    /// How quickly WebRTC calls a connection lost: its own timings everywhere but a test that cuts a route.
+    package let iceTiming: IceTiming
 
-    /// A configuration with this access policy, these audio devices and activity reason.
+    /// A configuration with this access policy, these audio devices, activity reason and ICE timing.
     package init(
-        captureAccess: CaptureAccessPolicy, audio: CallAudioDevices, powerActivityReason: String = CallMediaConfiguration.callActivityReason
+        captureAccess: CaptureAccessPolicy, audio: CallAudioDevices, powerActivityReason: String = CallMediaConfiguration.callActivityReason,
+        iceTiming: IceTiming = .webRTCDefaults
     ) {
         self.captureAccess = captureAccess
         self.audio = audio
         self.powerActivityReason = powerActivityReason
+        self.iceTiming = iceTiming
     }
 
     /// The activity reason of a call, the same in the app and in tests so the power check finds it.
@@ -51,6 +55,15 @@ package struct CallMediaConfiguration: Sendable, Equatable {
         case (.silent, .neverRequest), (.silent, .syntheticMicrophone): false
         }
     }
+}
+
+/// How quickly WebRTC calls a connection lost and pings a working one.
+package enum IceTiming: Sendable, Hashable {
+    /// WebRTC's own timings: the app, and every test but one that cuts a route.
+    case webRTCDefaults
+    /// A connection counts as lost after 1 s without a packet and a working one is pinged every 250 ms, so a test that cuts
+    /// the route between two stacks on the loopback interface sees the loss within its time.
+    case prompt
 }
 
 /// Whether capture access may be requested from the user.

@@ -50,14 +50,14 @@ extension CallSession {
         case (.answerMade(let session, let answer), .renegotiating(let party, let negotiation)) where session == party.session:
             enter(.renegotiating(party, negotiation.advancing(to: .applied)))
             sendNegotiation(answer, describing: party.described, at: now, &out)
-            completeNegotiationIfDone(&out)
+            completeNegotiationIfDone(at: now, &out)
         case (.answerMade(let session, let answer), .connecting(let party, _)) where session == party.session,
             (.answerMade(let session, let answer), .connected(let party, _)) where session == party.session:
             sendNegotiation(answer, describing: party.described, at: now, &out)
         case (.accepted(let session), .renegotiating(let party, let negotiation))
         where session == party.session && negotiation.progress == .awaitingAnswer:
             enter(.renegotiating(party, negotiation.advancing(to: .applied)))
-            completeNegotiationIfDone(&out)
+            completeNegotiationIfDone(at: now, &out)
         case (.screenShared(let session), _):
             screenShared(in: session, &out)
         case (.failed(let failure), .preparingInvite):
@@ -170,14 +170,18 @@ extension CallSession {
     }
 
     /// Returns a renegotiation whose descriptions are applied to `connected`: an ICE restart once ICE connected again,
-    /// any other negotiation at once, with the change it made kept and its waiter told.
-    mutating func completeNegotiationIfDone(_ out: inout EffectList) {
+    /// any other negotiation at once, with the change it made kept and its waiter told. An ICE restart that the network
+    /// changed under and whose ICE has not connected restarts again at once.
+    mutating func completeNegotiationIfDone(at now: ClockReading, _ out: inout EffectList) {
         guard case .renegotiating(let party, let negotiation) = phase, negotiation.progress == .applied else {
             return
         }
         switch negotiation.purpose {
         case .iceRestart:
             guard negotiation.ice == .connected else {
+                if case .changed = negotiation.network {
+                    restartIce(party, negotiation.media, ice: negotiation.ice, at: now, &out)
+                }
                 return
             }
             enter(.connected(party, negotiation.media.linking(.stable)))
@@ -196,8 +200,9 @@ extension CallSession {
     /// Applies an ICE connection state change.
     ///
     /// Media is taken as exchanged once the session reached `connected` (spec `m.call.hangup`): ICE failing before
-    /// that ends the call at once with `ice_failed`; after it, a spent restart ends it with `ice_timeout`. During a
-    /// negotiation that is not a restart, an interruption is kept in the media state the call returns to.
+    /// that ends the call at once with `ice_failed`; after it, ICE failing restarts ICE at once (a version 0 call, which
+    /// cannot restart, ends with `ice_timeout`). During any negotiation, an ICE restart included, an interruption is kept
+    /// in the media state the call returns to, so the outage's start survives every restart.
     private mutating func connection(_ state: IceConnectionState, at now: ClockReading, _ out: inout EffectList) {
         switch (phase, state) {
         case (.connecting(let party, _), .connected):
@@ -208,26 +213,27 @@ extension CallSession {
             enter(.connected(party, media.linking(.stable)))
         case (.connected(let party, let media), .disconnected):
             if case .stable = media.link {
-                enter(.connected(party, media.linking(.interrupted(since: now))))
+                enter(.connected(party, media.linking(.lost(at: now))))
             }
         case (.connected(let party, let media), .failed):
-            switch party.restart {
-            case .available: restartIce(party, media, at: now, &out)
-            case .spent: end(.iceTimeout, hangingUp: .iceTimeout, &out)
+            switch party.level {
+            case .current:
+                let lost = media.link == .stable ? media.linking(.lost(at: now)) : media
+                restartIce(party, lost, ice: .failed, at: now, &out)
+            case .legacy:
+                end(.iceTimeout, hangingUp: .iceTimeout, &out)
             }
         case (.renegotiating(let party, let negotiation), _):
             let observed = negotiation.observing(state)
-            switch (negotiation.purpose, state, negotiation.media.link) {
-            case (.iceRestart, _, _):
-                enter(.renegotiating(party, observed))
-            case (_, .connected, _):
+            switch (state, negotiation.media.link) {
+            case (.connected, _):
                 enter(.renegotiating(party, observed.returning(to: negotiation.media.linking(.stable))))
-            case (_, .disconnected, .stable), (_, .failed, .stable):
-                enter(.renegotiating(party, observed.returning(to: negotiation.media.linking(.interrupted(since: now)))))
-            case (_, .checking, _), (_, .closed, _), (_, .disconnected, .interrupted), (_, .failed, .interrupted):
+            case (.disconnected, .stable), (.failed, .stable):
+                enter(.renegotiating(party, observed.returning(to: negotiation.media.linking(.lost(at: now)))))
+            case (.checking, _), (.closed, _), (.disconnected, .interrupted), (.failed, .interrupted):
                 enter(.renegotiating(party, observed))
             }
-            completeNegotiationIfDone(&out)
+            completeNegotiationIfDone(at: now, &out)
         case (.connecting, _), (.connected, .checking), (.connected, .closed), (.preparingInvite, _), (.inviting, _),
             (.incoming, _), (.answering, _), (.ended, _):
             return

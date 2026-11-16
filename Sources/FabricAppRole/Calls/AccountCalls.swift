@@ -2,9 +2,10 @@ internal import FabricAccount
 package import FabricAPI
 package import FabricCallMedia
 package import FabricCore
+internal import FabricNet
 internal import FabricNotify
 package import FabricPresentation
-internal import FabricRuntime
+package import FabricRuntime
 internal import FabricStore
 internal import FabricSync
 package import FabricUI
@@ -36,7 +37,8 @@ internal import os
 ///
 /// ```swift
 /// let calls = AccountCalls(surface: surface, media: parts.calls.media(), display: .onScreen, activity: parts.appActivity, time: environment.time,
-///                          sender: sender, recording: recording, start: await CallIntake.start(of: surface.readers), capabilities: capabilities)
+///                          sender: sender, networkChanges: environment.network.changes, recording: recording,
+///                          start: await CallIntake.start(of: surface.readers), capabilities: capabilities)
 /// group.addTask { await calls.runner.run() }
 /// try await calls.start(.voice, in: room)
 /// ```
@@ -88,6 +90,8 @@ package final class AccountCalls {
     private let readers: ReaderPool
     /// Where call phase changes are reported.
     private let recording: any LaunchRecording
+    /// The process's network epochs, which the runner hands to the registry.
+    private let networkChanges: any NetworkChangeSource
     /// Follows the registry.
     private let tasks: ModelTasks
     /// The other side of each call seen, by room, kept past the call's end for its ended window.
@@ -108,12 +112,13 @@ package final class AccountCalls {
     /// The calls of `surface`'s account over `media`, showing their surfaces as `display` says (the ring mirror while
     /// `activity` says Fabric is active), reporting phases to
     /// `recording`, taking call events from `start` on (`CallIntake.start(of:)`), placing calls only while
-    /// `capabilities` offer them; TURN credentials come through `sender`. The call window's device menu lists `cameras`
+    /// `capabilities` offer them; TURN credentials come through `sender`, and every network epoch of `networkChanges` (the
+    /// process's request coordinator: a wake, a network back, another interface) reaches the registry as a network change. The call window's device menu lists `cameras`
     /// (`InterfaceParts.capture`), never the Mac's by default.
     package init(
         surface: AccountSurface, media: CallMediaParts, cameras: any CameraListing, display: SurfaceDisplay, activity: any AppActivitySource,
         time: TimeSource,
-        sender: any RequestSender,
+        sender: any RequestSender, networkChanges: any NetworkChangeSource,
         recording: any LaunchRecording, start: CallIntakeStart, capabilities: LiveCapabilities,
         poster: any AccessibilityPosting = SystemAccessibilityPoster()
     ) {
@@ -124,6 +129,7 @@ package final class AccountCalls {
         picker = media.picker
         readers = surface.readers
         self.recording = recording
+        self.networkChanges = networkChanges
         turnRequests =
             switch surface.account.access {
             case .member: .asked
@@ -162,9 +168,10 @@ package final class AccountCalls {
         }
     }
 
-    /// What runs after the first frame: the registry's own work, the intake, the launch rings and the signalling follower.
+    /// What runs after the first frame: the registry's own work, the intake, the launch rings, the signalling follower and
+    /// the network changes.
     package var runner: AccountCallRunner {
-        AccountCallRunner(registry: registry, intake: intake, launchRings: launchRings, signals: signals)
+        AccountCallRunner(registry: registry, intake: intake, launchRings: launchRings, signals: signals, networkChanges: networkChanges)
     }
 
     /// Whether a call is placed, answered or held anywhere on the account (only one can be, ES 1.6.4).
@@ -638,18 +645,29 @@ nonisolated package struct AccountCallRunner: Sendable {
     let launchRings: LaunchRings
     /// The signalling follower.
     let signals: RoomCallSignals
+    /// The process's network epochs.
+    let networkChanges: any NetworkChangeSource
 
-    /// Runs the four until the calling task is cancelled.
+    /// Runs the five until the calling task is cancelled. The network epochs are subscribed to before any of them starts,
+    /// so no change between the start and the first wait is lost; each reaches the registry, which restarts ICE of a
+    /// connected call (`CallSessionRegistry.networkChanged()`).
     package func run() async {
         let registry = registry
         let intake = intake
         let launchRings = launchRings
         let signals = signals
+        let changes = networkChanges.epochAdvances()
         await withTrackedTaskGroup(in: Activity.current, of: Void.self) { group in
             group.addTask("calls.registry") { await registry.run() }
             group.addTask("calls.intake") { await intake.run() }
             group.addTask("calls.launchRings") { await launchRings.run() }
             group.addTask("calls.signals") { await signals.run() }
+            group.addTask("calls.network") {
+                for await advance in changes {
+                    Log.voip.info("network epoch \(advance.epoch, privacy: .public) reaches the calls")
+                    await registry.networkChanged()
+                }
+            }
             await group.waitForAll()
         }
     }

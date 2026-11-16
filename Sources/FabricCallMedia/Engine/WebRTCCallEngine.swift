@@ -106,7 +106,7 @@ package final class WebRTCCallEngine {
         let bridge = DelegateBridge(deliver: deliver)
         guard
             let peerConnection = factory.peerConnection(
-                with: EngineSignalling.configuration(iceServers: request.iceServers),
+                with: EngineSignalling.configuration(iceServers: request.iceServers, timing: configuration.iceTiming),
                 constraints: RTCMediaConstraints(mandatoryConstraints: nil, optionalConstraints: nil), delegate: bridge)
         else {
             throw .iceConfigurationRejected
