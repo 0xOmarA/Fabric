@@ -1,4 +1,4 @@
-package import Foundation
+internal import Foundation
 
 /// A test's read of a store by the system's `sqlite3` (a counterpart that shares no code with Fabric), opened read-only
 /// beside a running app or agent: the one way the test targets call the tool with `-readonly`, so no reader forgets to
@@ -51,7 +51,7 @@ package enum StoreToolRead {
         let file = URL(filePath: path).lastPathComponent
         if took > reportedWait {
             FileHandle.standardError.write(
-                Data("store read: sqlite3 took \(String(format: "%.1f", Double(took.components.seconds) + Double(took.components.attoseconds) / 1e18)) s on \(file) for \"\(query)\": a lock held that long is the app's\n".utf8))
+                Data("store read: sqlite3 took \(Int(took / .milliseconds(100)) / 10).\(Int(took / .milliseconds(100)) % 10) s on \(file) for \"\(query)\": a lock held that long is the app's\n".utf8))
         }
         guard probe.terminationStatus == 0 else {
             throw .storeReadFailed(query: query, file: file, status: probe.terminationStatus, reason: errorText.trimmingCharacters(in: .whitespacesAndNewlines))
