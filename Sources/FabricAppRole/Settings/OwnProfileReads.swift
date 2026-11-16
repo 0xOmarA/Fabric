@@ -109,11 +109,6 @@ package final class OwnProfileReads {
         }
     }
 
-    /// The name and photo the user's own stored member events state now; none when the store could not say.
-    package func storedMemberProfile() async -> StoredMemberProfile? {
-        await stored()
-    }
-
     /// Calls `listener` with each finished read and its occasion until the registration is dropped.
     package func observe(_ listener: @escaping (OwnProfileState, OwnProfileOccasion) -> Void) -> OwnProfileRegistration {
         lastListener &+= 1
