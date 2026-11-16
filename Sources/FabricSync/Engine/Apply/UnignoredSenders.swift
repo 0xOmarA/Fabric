@@ -11,23 +11,30 @@ package import FabricStore
 /// messages, and the first incremental sync computed after the unignore carries every one sent since that `since` as
 /// news. None of those may present such a message: it was sent before the user could see it. The boundary is the `Date` of the sync response that brought the list without them, the server's
 /// own clock, so no local clock is compared with the server's; a response without `Date` takes the newest stored event's
-/// `origin_server_ts` instead.
+/// `origin_server_ts` instead. `Date` names a whole second (RFC 9110 5.6.7) and the server computed the response at some
+/// point inside it, so the boundary is that second's last millisecond: a message sent in the same second as the
+/// unignore counts as withheld. Taken at the second's start, a message sent a few hundred milliseconds before the
+/// Unblock would count as news, notify, and land after newer messages (`MergeRun.withRepeatedAnchorsAhead`).
 ///
 /// ```swift
 /// try UnignoredSenders.record(bob, before: response.serverTime, in: &txn)
 /// if try UnignoredSenders.withheld(sender: nid, sentAt: event.originTimestamp, in: txn) { suppress() }
 /// ```
 package enum UnignoredSenders {
-    /// Records that `user` is no longer ignored as of `serverTime`, replacing an earlier record.
+    /// Records that `user` is no longer ignored as of `serverTime` (a response's `Date`, so the last millisecond of that
+    /// second is recorded), replacing an earlier record.
     package static func record(_ user: UserNid, before serverTime: Knowledge<ServerInstant>, in txn: inout WriteTransaction) throws(StoreFailure) {
         let before: Int64
         if case .known(let instant) = serverTime {
-            before = instant.milliseconds
+            before = instant.milliseconds + dateResolutionMilliseconds - 1
         } else {
             before = try txn.query(NewestStoredEventQuery.timestamp, NoBindings()).first ?? 0
         }
         try txn.execute(UnignoredUserWrite.record, Parameters(user, before), effect: .bookkeeping)
     }
+
+    /// The resolution of an HTTP `Date`: one second.
+    private static let dateResolutionMilliseconds: Int64 = 1_000
 
     /// Forgets `user`'s record: they are ignored again.
     static func forget(_ user: UserNid, in txn: inout WriteTransaction) throws(StoreFailure) {

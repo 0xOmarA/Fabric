@@ -142,6 +142,30 @@ class TokenExpiryTests(unittest.TestCase):
         self.assertIsNone(other)
         self.assertIsNone(anonymous)
 
+    def test_issued_access_tokens_expire_their_lifetime_after_the_answer_that_issued_them(self):
+        # Arrange
+        expiries = TokenExpiries()
+        whoami = "/_matrix/client/v3/account/whoami"
+        expiries.issued(200, json.dumps({"access_token": "before"}).encode(), 0)
+        expiries.expire_issued(60_000, True)
+
+        # Act
+        expiries.issued(200, json.dumps({"access_token": "first", "refresh_token": "r"}).encode(), 1_000)
+        expiries.issued(401, json.dumps({"access_token": "refused"}).encode(), 1_000)
+        expiries.issued(200, b"not json", 1_000)
+        alive = expiries.rejection("GET", whoami, "first", b"", 60_999)
+        expired = expiries.rejection("GET", whoami, "first", b"", 61_000)
+        earlier = expiries.rejection("GET", whoami, "before", b"", 99_000)
+        refused = expiries.rejection("GET", whoami, "refused", b"", 99_000)
+
+        # Assert
+        self.assertIsNone(alive)
+        self.assertEqual((expired["errcode"], expired["soft_logout"]), ("M_UNKNOWN_TOKEN", True))
+        self.assertIsNone(earlier)
+        self.assertIsNone(refused)
+        with self.assertRaises(RuleError):
+            expiries.expire_issued(0, True)
+
     def test_refresh_passes_with_an_expired_access_token_and_fails_with_an_expired_refresh_token(self):
         # Arrange
         expiries = TokenExpiries()
@@ -308,6 +332,34 @@ class AnswerDateTests(unittest.TestCase):
 
         # Assert
         self.assertEqual(headers, {"Content-Type": "application/json", "Date": "Thu, 01 Jan 2026 00:00:20 GMT"})
+
+    def test_repeated_date_sends_the_listener_clock_date_before_the_served_one(self):
+        # Arrange
+        clock = VirtualClock(wall=FixedWall(1_767_225_600_000))
+        clock.advance(20)
+        headers = {"Content-Type": "application/json", "date": self.SERVED}
+
+        # Act
+        profiles.rewrite_answer_date(headers, [{"name": "repeated-date"}], "server", clock)
+
+        # Assert
+        self.assertEqual(
+            headers, {"Content-Type": "application/json", "Date": f"Thu, 01 Jan 2026 00:00:20 GMT, {self.SERVED}"})
+
+
+    def test_no_date_removes_the_served_date_and_adds_none(self):
+        # Arrange
+        clock = VirtualClock(wall=FixedWall(1_767_225_600_000))
+        served = {"Content-Type": "application/json", "date": self.SERVED}
+        virtual = {"Content-Type": "application/json", "Date": self.SERVED}
+
+        # Act
+        profiles.rewrite_answer_date(served, [{"name": "no-date"}], "server", clock)
+        profiles.rewrite_answer_date(virtual, [{"name": "no-date"}], "virtual_clock", clock)
+
+        # Assert
+        self.assertEqual(served, {"Content-Type": "application/json"})
+        self.assertEqual(virtual, {"Content-Type": "application/json"})
 
 
 class RuleRemovalTests(unittest.TestCase):

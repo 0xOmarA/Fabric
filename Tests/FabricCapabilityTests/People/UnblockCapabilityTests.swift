@@ -127,6 +127,55 @@ struct UnblockCapabilityTests {
         }
     }
 
+    /// The first sync's snapshot of Plans answered after the Unblock, with the refetch's pages refused until then (the
+    /// listener answers every snapshot request 503 until Bob is unblocked, then lets the next one reach the server):
+    /// computed after the Unblock, the snapshot carries Bob's messages from the block among Carol's, which the stream
+    /// already delivered, and they land where the server's order puts them, in the middle, not after Carol's last. Each
+    /// shows once, the refetch that follows adds nothing twice, and none of them notifies. (Carol's messages from the
+    /// block may notify once the snapshot lands: they arrived while the room's details were refused.)
+    @Test(arguments: HomeserverKind.allCases) func aSnapshotAnsweredAfterTheUnblockPutsTheMessagesInPlace(on server: HomeserverKind) async throws {
+        try await CapabilityScenario.run(on: server) { scenario in
+            // Arrange
+            let world = try await BlockedConversation.make(on: scenario, encryption: .plain)
+            let app = try await scenario.launchApp()
+            let initialSyncs = ProxyMatch(method: .get, path: "^/_matrix/client/v3/sync$", since: .absent)
+            let held = try await app.listener.addRule(initialSyncs, .hold(name: Self.skeleton, until: .release))
+            _ = try await app.signIn(world.alice)
+            try await app.listener.removeRule(held)
+            let refusedSnapshots = try await app.listener.addRule(initialSyncs, Self.unavailable)
+            let skeletons = try await app.listener.release(name: Self.skeleton)
+            let written = try await world.blockAndWrite(in: app, blocking: .fromTheApp)
+            let refusedPages = try await app.listener.addRule(ProxyMatch(method: .get, path: "/messages$", query: ["limit": "100"]), Self.unavailable)
+            let mark = try await app.listener.logMark()
+            try await world.unblock(in: app, from: .fromTheApp)
+            try await app.settle("the refetch's page refused") { await Self.refetchAsked(app, since: mark) }
+            let answeredBeforeTheUnblock = try await Self.initialSyncsAnswered(app)
+
+            // Act
+            try await app.listener.removeRule(refusedSnapshots)
+            try await Self.pass("Bob's messages placed by the snapshot", in: app, on: scenario) { app.shownIDs().contains(written.bobLast) }
+            let placedBySnapshot = app.shownIDs()
+            let pagesBeforeSnapshot = try await Self.refetchPagesAnswered(app, since: mark)
+            try await app.listener.removeRule(refusedPages)
+            try await Self.pass("the refetch's page answered", in: app, on: scenario) { (try? await Self.refetchPagesAnswered(app, since: mark)) ?? 0 > 0 }
+            try await app.settle("the refetch at rest") { true }
+            let delivered = try app.deliveredNotifications()
+            let bobName = try await scenario.server.displayName(of: world.bob.user, as: world.alice)
+
+            // Assert
+            let fromBob = delivered.filter { $0.content.subtitle?.contains(bobName) == true }
+            let atServer = try await scenario.server.messageEvents(of: world.plans, as: world.alice)
+            let messages = atServer.filter { ["m.room.message", "m.room.encrypted"].contains($0.type) && !written.hanging.contains($0.event) }
+            #expect(skeletons == 1)
+            #expect(written.withheld)
+            #expect(answeredBeforeTheUnblock == 1)
+            #expect(pagesBeforeSnapshot == 0)
+            #expect(placedBySnapshot == messages.map(\.event))
+            #expect(fromBob.isEmpty, "Bob's delivered: \(fromBob.map(\.content.body))")
+            try await world.expectWhole(in: app, written: written)
+        }
+    }
+
     /// Alice is also in six conversations Bob never joined, whose member lists the app holds only in part (lazily loaded,
     /// never opened): the Unblock pages only Plans, and learns that the six are not his by one `/mutual_rooms` list from a
     /// server that says it serves it (v1.19, or MSC2666's stable-path flag), or one member read per room otherwise, never a
@@ -194,6 +243,37 @@ struct UnblockCapabilityTests {
             let parts = version.dropFirst().split(separator: ".").compactMap { Int($0) }
             return version.hasPrefix("v") && parts.count == 2 && (parts[0] > 1 || (parts[0] == 1 && parts[1] >= 19))
         }
+    }
+
+    /// The name of the hold on the skeleton.
+    private static let skeleton = "skeleton"
+
+    /// 503 without reaching the server: the snapshot's and the refetch's requests are asked again after their backoffs
+    /// and spend no attempt.
+    private static let unavailable = ProxyFault.replace(
+        ReplacementResponse(status: 503, body: .json(["errcode": "M_UNKNOWN", "error": "injected"])), forward: .never)
+
+    /// Moves the clock 30 seconds at a time, at most 120 times (an hour, the longest backoff of either), until `done`:
+    /// the snapshot's and the refetch's backoffs after their refused requests, which `settle` never passes.
+    static func pass(_ what: String, in app: CapabilityApp, on scenario: CapabilityScenario, until done: () async -> Bool) async throws {
+        for _ in 0..<120 {
+            try await app.settle("\(what): at rest") { true }
+            if await done() {
+                return
+            }
+            try await scenario.server.timeline.advance(by: .seconds(30))
+        }
+        throw CapabilityFailure.rested(what, report: "not reached within an hour of the clock: \(app.time.report)")
+    }
+
+    /// The requests of `/sync` without `since` the server answered 200: the skeleton, then the snapshots.
+    static func initialSyncsAnswered(_ app: CapabilityApp) async throws -> Int {
+        try await app.listener.log(since: 0).filter { $0.path == "/_matrix/client/v3/sync" && $0.query["since"] == nil && $0.status == 200 }.count
+    }
+
+    /// The refetch pages (`/messages`, 100 events) the server answered 200 since `mark`.
+    static func refetchPagesAnswered(_ app: CapabilityApp, since mark: Int) async throws -> Int {
+        try await app.listener.log(since: mark).filter { $0.path.hasSuffix("/messages") && $0.query["limit"] == "100" && $0.status == 200 }.count
     }
 
     /// Whether the app asked for a refetch page (`/messages`, 100 events) since `mark`.

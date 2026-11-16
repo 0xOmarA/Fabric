@@ -451,7 +451,7 @@ extension MainWindowController: MenuCommandHandling {
                 case .unavailable: .unavailable
                 }
             let actions = RoomInfoActions(
-                invite: { [weak self] room in self?.presentInvite(to: room) }, gallery: { [weak self] room in self?.showGallery(of: room) },
+                invite: { [weak self] room in self?.presentInvite(to: room) },
                 report: { [weak self] room in self?.presentReport(.room(room)) }, explore: { [weak self] space in self?.presentSpaceExplorer(of: space) })
             let buttons = RoomInfoButton.offered(by: session.capabilities.current, isSpace: isSpace)
             self.inspect(.roomInfo(room), controller: RoomInfoController(room: room, buttons: buttons, settings: form, actions: actions, chooser: self.parts.chooser))

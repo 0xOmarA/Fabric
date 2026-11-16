@@ -164,15 +164,21 @@ package actor ProactiveRefreshTimer {
     /// Refreshes and, on a transient failure, pauses under the central retry policy.
     private func refreshNow() async {
         switch await target.refreshIfDue() {
-        case .notDue, .attempted(.refreshed), .attempted(.ended), .attempted(.ownershipLost):
+        case .notDue, .attempted(.refreshed):
             inputs.pause = .none
+        case .attempted(.ended), .attempted(.ownershipLost):
+            inputs.pause = .untilNextMoment
+            Log.identity.notice("proactive refresh: the session ended or the lease closed; the timer waits")
         case .attempted(.retryLater(let failure)):
             let attempt: RetryAttempt =
                 switch inputs.pause {
                 case .until(_, let previous): previous.next
                 case .none, .untilNextMoment: .first
                 }
-            inputs.pause = Self.pause(after: failure.failureClass, attempt: attempt, now: clock.now)
+            switch await target.pauseRemaining() {
+            case .lasts(let remaining): inputs.pause = .until(clock.now.advanced(by: remaining), attempt: attempt)
+            case .none: inputs.pause = Self.pause(after: failure.failureClass, attempt: attempt, now: clock.now)
+            }
             Log.identity.notice("proactive refresh failed transiently; paused")
         }
     }
@@ -210,12 +216,30 @@ package protocol RefreshTarget: Sendable {
     func phase() async -> TokenPhase
     /// Refreshes when the stored token is due, at a moment the timer chose.
     func refreshIfDue() async -> ProactiveAttempt
+    /// How long the pause after a transiently failed refresh still lasts: the timer waits that long, so it never asks
+    /// before the refresher would send again.
+    func pauseRemaining() async -> PauseLeft
     /// The schedules of the pairs committed from now on.
     func scheduleChanges() -> TrackedStream<TokenSchedule>
 }
 
 /// The owner's refresher is the timer's target.
 extension TokenRefresher: RefreshTarget {}
+
+extension RefreshTarget {
+    /// A target that keeps no pause leaves the timer to the central retry policy.
+    package func pauseRemaining() async -> PauseLeft {
+        .none
+    }
+}
+
+/// What is left of the refresher's pause after a transiently failed refresh.
+package enum PauseLeft: Sendable, Equatable {
+    /// No pause: the timer follows the central retry policy.
+    case none
+    /// The pause lasts this much longer.
+    case lasts(Duration)
+}
 
 /// What the runtime tells the timer about the owner's moments (EI 1.10's quiet-moment rule).
 package enum RefreshMoment: Sendable, Equatable {

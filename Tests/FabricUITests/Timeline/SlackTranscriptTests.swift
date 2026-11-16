@@ -371,21 +371,26 @@ struct SlackTranscriptTests {
         #expect(row.showsAvatar)
     }
 
-    /// A location row's body is the place in the sender's words, as a message's text; with none, the kind's name.
+    /// A location card's title is the place in the sender's words; with none, the kind's name. A location whose
+    /// `geo_uri` is not a position shows the words alone, in the line a message's text takes.
     @Test func locationRowShowsTheSendersWords() throws {
         // Arrange
         let header = try Self.header("$place")
         let named = TimelineItem(
             id: .item(.event(header.event)), content: .location(LocationItem(header: header, body: UserText("Café on Rua Augusta"), geoUri: "geo:38.7,-9.1", reply: .none)))
         let bare = TimelineItem(id: .item(.event(header.event)), content: .location(LocationItem(header: header, body: UserText(""), geoUri: "geo:38.7,-9.1", reply: .none)))
+        let unread = TimelineItem(
+            id: .item(.event(header.event)), content: .location(LocationItem(header: header, body: UserText("Café on Rua Augusta"), geoUri: "geo:338.7,-9.1", reply: .none)))
 
         // Act
         let words = TimelineRowLines.drawing(for: named, width: Self.width, height: 52, context: TranscriptRowTests.context(), reveal: .resting)
         let fallback = TimelineRowLines.drawing(for: bare, width: Self.width, height: 52, context: TranscriptRowTests.context(), reveal: .resting)
+        let text = TimelineRowLines.drawing(for: unread, width: Self.width, height: 52, context: TranscriptRowTests.context(), reveal: .resting)
 
         // Assert
-        #expect(words.lines.filter { $0.style == .notice }.map(\.text) == ["Café on Rua Augusta"])
-        #expect(fallback.lines.filter { $0.style == .notice }.map(\.text) == [TimelineText.summary(of: bare.content, context: TranscriptRowTests.context())])
+        #expect(words.lines.filter { $0.style == .fileTitle }.map(\.text) == ["Café on Rua Augusta"])
+        #expect(fallback.lines.filter { $0.style == .fileTitle }.map(\.text) == [TimelineText.summary(of: bare.content, context: TranscriptRowTests.context())])
+        #expect(text.lines.filter { $0.style == .notice }.map(\.text) == ["Café on Rua Augusta"])
     }
 
     /// The Add Reaction pill's image cell, an accessibility element of its own, reads the pill's name now that the pill

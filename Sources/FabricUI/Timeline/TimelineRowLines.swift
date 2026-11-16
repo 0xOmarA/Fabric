@@ -378,6 +378,10 @@ nonisolated package enum TimelineRowLines {
                 RowLine(text: L10n.timelineAwaitingDecryption() + "…", frame: NSRect(x: leading, y: top, width: textWidth, height: height), style: .placeholder))
         case .fromUnverifiedDevice:
             linkedLine(TimelineText.summary(of: item.content, context: context), link: .showMessage, leading: leading, top: top, height: height, width: textWidth, into: &drawing)
+        case .location(let location) where LocationCard(location) != nil:
+            if let card = LocationCard(location) {
+                locationCard(card, top: line + TimelineRowMetrics.mediaAbove, textWidth: textWidth, locale: context.locale, into: &drawing)
+            }
         case .location(let location) where !location.body.revealForDisplay().isEmpty:
             // The place in the sender's words, as the message's body, not the kind's bare name.
             drawing.lines.append(
@@ -437,6 +441,28 @@ nonisolated package enum TimelineRowLines {
         let fileExtension = (name as NSString).pathExtension.uppercased()
         let detail = media.kind == .audio ? L10n.previewAudio() : (fileExtension.isEmpty ? L10n.timelineFileKind() : fileExtension)
         drawing.lines.append(RowLine(text: detail, frame: NSRect(x: textX, y: card.minY + 31, width: textWidth, height: 17), style: .fileName))
+    }
+
+    /// A received location's card (DESIGN C42): the file card's box and 40 pt tile with `location.fill`, the sender's
+    /// description in `fileCardTitle`, the coordinates and accuracy in `fileCardDetail`, and Open in Maps in the link
+    /// colour at the trailing end, the row's inline action, which reaches the Maps app only when pressed.
+    private static func locationCard(_ card: LocationCard, top: CGFloat, textWidth: CGFloat, locale: Locale, into drawing: inout RowDrawing) {
+        let leading = TimelineRowMetrics.textLeading
+        let box = NSRect(x: leading, y: top, width: min(TimelineRowMetrics.fileCardWidth, textWidth), height: TimelineRowMetrics.fileCardHeight)
+        drawing.marks.append(RowMark(frame: box, shape: .rounded(radius: 8, fill: .cardBackground, edge: .hairline)))
+        let tile = NSRect(x: box.minX + 10, y: box.minY + 10, width: 40, height: 40)
+        drawing.marks.append(RowMark(frame: tile, shape: .rounded(radius: 8, fill: .fileTileGeneric, edge: nil)))
+        drawing.marks.append(RowMark(frame: tile, shape: .symbol(.locationFill, size: 17, weight: .regular, colour: .onPrimary)))
+        let textX = tile.maxX + 12
+        let title = L10n.actionOpenInMaps()
+        let font = RowLineStyle.failure.font
+        let buttonWidth = min(ceil(measure(title, font: font)) + 2, max(box.maxX - 12 - textX, 0))
+        let buttonHeight = ceil(font.ascender - font.descender) + 3
+        let button = NSRect(x: box.maxX - 12 - buttonWidth, y: box.midY - buttonHeight / 2, width: buttonWidth, height: buttonHeight)
+        let linesWidth = max(button.minX - 8 - textX, 0)
+        drawing.lines.append(RowLine(text: card.title, frame: NSRect(x: textX, y: box.minY + 11, width: linesWidth, height: 19), style: .fileTitle))
+        drawing.lines.append(RowLine(text: card.detail(locale: locale), frame: NSRect(x: textX, y: box.minY + 31, width: linesWidth, height: 17), style: .fileName))
+        drawing.inlineAction = InlineFix(action: .openInMaps, title: title, frame: button)
     }
 
     /// The fill of a file card's 40 pt tile, by file type as Slack colours it, never the system accent: a PDF's

@@ -4,13 +4,13 @@ package import FabricPresentation
 package import FabricUI
 
 /// Room › Room Info in the inspector (ES 1.8.1, 1.8.2): the room's settings form (or the line saying they cannot be
-/// read) below the room's other forms, one standard button each: Invite People (FabricUI's invite form), Media and Files
-/// (the room's gallery), Report Room (FabricUI's report form) and, for a space, Explore Space (FabricUI's space
-/// explorer). The buttons are in the key-view loop and labelled, so every form is reachable from the keyboard and by
+/// read) below the room's other forms, one standard button each: Invite People (FabricUI's invite form), Report Room
+/// (FabricUI's report form) and, for a space, Explore Space (FabricUI's space explorer). The room's files are the
+/// conversation header's Files tab (DESIGN.md 3.26.4), not a button here. The buttons are in the key-view loop and labelled, so every form is reachable from the keyboard and by
 /// VoiceOver through Room Info.
 ///
 /// ```swift
-/// let info = RoomInfoController(room: room, buttons: [.invite, .gallery, .report], settings: .form(model), actions: actions)
+/// let info = RoomInfoController(room: room, buttons: [.invite, .report], settings: .form(model), actions: actions)
 /// inspector.show(.roomInfo(room), controller: info)
 /// ```
 package final class RoomInfoController: NSViewController {
@@ -28,8 +28,6 @@ package final class RoomInfoController: NSViewController {
     private let actions: RoomInfoActions
     /// Invite People.
     package let inviteButton = NSButton(title: AppCopy.invitePeople, target: nil, action: nil)
-    /// Media and Files.
-    package let galleryButton = NSButton(title: AppCopy.mediaAndFiles, target: nil, action: nil)
     /// Report Room.
     package let reportButton = NSButton(title: AppCopy.reportRoom, target: nil, action: nil)
     /// Explore Space, shown for spaces only.
@@ -59,8 +57,8 @@ package final class RoomInfoController: NSViewController {
     package override func loadView() {
         let container = NSView(frame: NSRect(x: 0, y: 0, width: 280, height: 600))
         let all: [(RoomInfoButton, NSButton, Selector)] = [
-            (.invite, inviteButton, #selector(invite(_:))), (.gallery, galleryButton, #selector(showGallery(_:))),
-            (.report, reportButton, #selector(report(_:))), (.explore, exploreButton, #selector(explore(_:))),
+            (.invite, inviteButton, #selector(invite(_:))), (.report, reportButton, #selector(report(_:))),
+            (.explore, exploreButton, #selector(explore(_:))),
         ]
         let shown = all.filter { buttons.contains($0.0) }
         for (_, button, selector) in shown {
@@ -96,11 +94,6 @@ package final class RoomInfoController: NSViewController {
         actions.invite(room)
     }
 
-    /// Media and Files.
-    @objc package func showGallery(_ sender: Any?) {
-        actions.gallery(room)
-    }
-
     /// Report Room.
     @objc package func report(_ sender: Any?) {
         actions.report(room)
@@ -124,17 +117,14 @@ package enum RoomInfoSettings {
 package struct RoomInfoActions {
     /// Opens the invite form of a room.
     package let invite: (RoomId) -> Void
-    /// Opens the gallery of a room.
-    package let gallery: (RoomId) -> Void
     /// Opens the report form of a room.
     package let report: (RoomId) -> Void
     /// Opens the explorer of a space.
     package let explore: (RoomId) -> Void
 
     /// Actions from their closures.
-    package init(invite: @escaping (RoomId) -> Void, gallery: @escaping (RoomId) -> Void, report: @escaping (RoomId) -> Void, explore: @escaping (RoomId) -> Void) {
+    package init(invite: @escaping (RoomId) -> Void, report: @escaping (RoomId) -> Void, explore: @escaping (RoomId) -> Void) {
         self.invite = invite
-        self.gallery = gallery
         self.report = report
         self.explore = explore
     }
@@ -144,8 +134,6 @@ package struct RoomInfoActions {
 package enum RoomInfoButton: Hashable, CaseIterable {
     /// Invite People.
     case invite
-    /// Media and Files.
-    case gallery
     /// Report Room.
     case report
     /// Explore Space.
@@ -157,7 +145,6 @@ package enum RoomInfoButton: Hashable, CaseIterable {
             allCases.filter { button in
                 switch button {
                 case .invite: capabilities.availability(of: .invite) == .offered
-                case .gallery: true
                 case .report: capabilities.availability(of: .report) == .offered
                 case .explore: isSpace && capabilities.availability(of: .browseSpace) == .offered
                 }

@@ -53,7 +53,7 @@ package struct Refresh: SpecEndpoint, Equatable {
 
     /// The first-byte and idle deadlines of the request.
     package var timeout: TimeoutProfile {
-        .standard
+        .tokenRotation
     }
 
     /// Decodes the success response.

@@ -110,8 +110,6 @@ package final class AccountSession {
     /// Whether the account's server searches: once it answered a search as not searching, every later search of the
     /// account offers no server search until Fabric relaunches (DESIGN.md 3.6.4).
     package let serverSearchSupport = ServerSearchSupport()
-    /// The gallery windows open, by room.
-    package var galleries: [RoomId: GalleryWindowController] = [:]
     /// Everything the window shows for the account outside its main content, which goes when the account leaves (3.19):
     /// every window, sheet, alert and late presentation of the account shows through it. A session is made once the
     /// registry listed its account, so it is admitted to the window's scopes (`AccountScopes.admit(_:)`) live.
@@ -126,6 +124,9 @@ package final class AccountSession {
     }
     /// Called when `callPeer` changes, so the window redraws its call button, which reads it (`drawnCallItem`).
     package var callPeerChanged: () -> Void = {}
+    /// The number of the latest read of `callPeer`: a read that lands after a later one started is dropped, so a read of
+    /// an older store (the room before its other member arrived) never replaces a newer answer.
+    private var callPeerReading = 0
     /// The rail view the list shows (3.5.1) and, while another view is shown, the Home view's scope and filter, kept for
     /// the user's return to Home (3.5.6).
     package let listView = SessionListView()
@@ -522,7 +523,7 @@ package final class AccountSession {
 
     /// The account's Forward… reach, made at its first use and kept for every timeline after it; none once the
     /// followers stopped.
-    private func forwardReach() -> ForwardReachModel? {
+    package func forwardReach() -> ForwardReachModel? {
         guard !stopped else {
             return nil
         }
@@ -1021,17 +1022,20 @@ package final class AccountSession {
     }
 
     /// Reads who a call in `room` would go to, for the Room menu's call commands, while the room is shown; unless
-    /// `keeping`, it is unknown until the read lands.
+    /// `keeping`, it is unknown until the read lands. Reads run side by side (the one of the opening and one at each change
+    /// of the conversation's facts) and may land in any order: only the latest one started is kept.
     private func readCallPeer(of room: RoomId, keeping: Bool = false) {
         if !keeping {
             callPeer = .unknown
         }
+        callPeerReading += 1
+        let reading = callPeerReading
         let calls = calls
         tasks.spawn { [weak self] in
-            await calls.callPeerRead(room)
             let peer = await calls.peer(in: room)
+            await calls.callPeerRead(room)
             Log.voip.notice("who a call in the shown room would go to was read: \(cases: peer)")
-            guard let self, self.shownRoom == room else {
+            guard let self, self.shownRoom == room, self.callPeerReading == reading else {
                 return
             }
             self.callPeer = .known(room, peer)

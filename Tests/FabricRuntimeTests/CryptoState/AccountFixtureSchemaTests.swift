@@ -43,7 +43,7 @@ struct AccountFixtureSchemaTests {
         #expect((try? accepted.get()) != nil)
     }
 
-    /// `account-v3.sqlite` (and any later fixture recording `account` at this build's version) holds exactly the
+    /// `account-v4.sqlite` (and any later fixture recording `account` at this build's version) holds exactly the
     /// `account` objects the module creates, read through temporary copies so the
     /// checked-in files gain no side files, and hold no object that no module of this build creates.
     @Test func accountFixturesHoldExactlyTheAccountModulesDDL() throws {
@@ -57,7 +57,7 @@ struct AccountFixtureSchemaTests {
         let sideFiles = try AccountFixtures.sideFiles()
 
         // Assert
-        #expect(Set(fixtures.map(\.lastPathComponent)).isSuperset(of: ["account-v3.sqlite"]))
+        #expect(Set(fixtures.map(\.lastPathComponent)).isSuperset(of: ["account-v4.sqlite"]))
         #expect(Set(expected.keys) == ["identity_binding", "credentials", "device_bootstrap", "guest_upgrade", "identity_session"])
         for check in checks {
             #expect(check.drift.isEmpty, "\(check.fixture): \(check.drift)")

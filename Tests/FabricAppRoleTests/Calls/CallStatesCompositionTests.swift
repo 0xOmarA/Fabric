@@ -125,7 +125,8 @@ struct CallStatesCompositionTests {
 
     /// A click right after a one-to-one conversation opens, before the window has read who the call would go to (a
     /// store read of its own after the room opens), meets a button drawn disabled, never an enabled one that drops the
-    /// press: the button reads what the press reads, and turns enabled when that read lands.
+    /// press: the button reads what the press reads, and turns enabled when that read lands. The Conversation menu's
+    /// call items, validated each time the menu opens, are disabled for that moment too and enabled once it landed.
     @Test func callButtonWaitsVisiblyForWhoTheCallWouldGoTo() async throws {
         // Arrange
         let directs =
@@ -143,6 +144,7 @@ struct CallStatesCompositionTests {
         open.session.open(shown, origin: .keyboard)
         await open.scene.settle { open.window.shownFacts?.room == shown && open.window.conversation != .none }
         let waiting = open.window.header.content?.call
+        let menuWhileWaiting = open.window.canPerform(.startVoiceCall)
         open.window.header.onCall()
         let invitesWhileWaiting = open.scene.transport.requests(.put, under: "/_matrix/client/v3/rooms/!room0:fabric.test/send/m.call.invite/")
 
@@ -150,10 +152,13 @@ struct CallStatesCompositionTests {
         gate.release()
         await open.scene.settle { open.window.header.content?.call == .menu(.enabled) }
         let read = open.window.header.content?.call
+        let menuOnceRead = open.window.canPerform(.startVoiceCall)
         await open.close()
 
         // Assert
         #expect(waiting == .menu(.disabled), "\(String(describing: waiting))")
+        #expect(!menuWhileWaiting, "Conversation › Start Voice Call was offered before who the call would go to was read")
+        #expect(menuOnceRead, "Conversation › Start Voice Call stayed disabled once who the call would go to was read")
         #expect(invitesWhileWaiting.isEmpty)
         #expect(read == .menu(.enabled), "\(String(describing: read))")
     }
@@ -226,6 +231,59 @@ struct CallStatesCompositionTests {
         #expect(joined.peer == .known(room, .user(AppScene.alice)), "\(joined.peer)")
         #expect(joined.button == .menu(.enabled), "\(String(describing: joined.button))")
         #expect(placed, "the press placed no call")
+    }
+
+    /// Who a call would go to is read when the conversation opens and again at each change of its facts, and the reads
+    /// can land in any order on a busy Mac. Forced here: the read of the opening, made while the other member had not
+    /// joined yet ("not one to one"), lands only after the read made once her join arrived. The later read's answer
+    /// stands, so the call items and the call button stay offered; without the order kept they turned off for as long as
+    /// the room stayed unchanged, though the room is one to one.
+    @Test func anOlderReadOfWhoTheCallGoesToLandingLastIsDropped() async throws {
+        // Arrange
+        let room = try RoomId("!room0:fabric.test")
+        func member(_ membership: String, at time: Int) -> String {
+            #"{"event_id":"$alice-\#(membership):fabric.test","type":"m.room.member","state_key":"\#(AppScene.alice.rawValue)","sender":"\#(AppScene.alice.rawValue)","origin_server_ts":\#(time),"content":{"membership":"\#(membership)","displayname":"Alice"}}"#
+        }
+        func sync(_ batch: String, _ event: String) -> String {
+            #"{"next_batch":"\#(batch)","rooms":{"join":{"\#(room.rawValue)":{"timeline":{"events":[\#(event)],"limited":false}}}}}"#
+        }
+        let open = try await OpenWindow.launch(rooms: 2, systemEvents: ScriptedSystemEvents()) { scene, _ in
+            scene.transport.answer(.get, RoomLinksCompositionTests.syncPath, status: 200, body: sync("s1", member("leave", at: 1_700_000_500_000)))
+        }
+        let account = open.account.key
+        await open.scene.settle(untilAsync: {
+            let alice = try? await open.scene.read(account) { snapshot throws(StoreFailure) in
+                try RoomFacts(account: AppScene.me).members(of: room, in: snapshot).members.first { $0.user == AppScene.alice }?.membership
+            }
+            return alice != nil && alice != .join
+        })
+        let gate = HeldGate()
+        let reads = ReadCount()
+        open.session.calls.callPeerRead = { _ in
+            reads.count += 1
+            if reads.count == 1 {
+                await gate.pass()
+                reads.firstLanded = true
+            }
+        }
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        open.session.open(room, origin: .keyboard)
+        await open.scene.settle { open.window.conversation != .none && gate.waiting == 1 }
+        open.scene.transport.answer(.get, RoomLinksCompositionTests.syncPath, status: 200, body: sync("s2", member("join", at: 1_700_000_600_000)))
+        await open.scene.settle { open.session.callPeer == .known(room, .user(AppScene.alice)) }
+
+        // Act
+        gate.release()
+        await open.scene.settle { reads.firstLanded }
+        let peer = open.session.callPeer
+        let button = open.window.header.content?.call
+        let offered = open.window.canPerform(.startVoiceCall)
+        await open.close()
+
+        // Assert
+        #expect(peer == .known(room, .user(AppScene.alice)), "\(peer)")
+        #expect(button == .menu(.enabled), "\(String(describing: button))")
+        #expect(offered, "Start Voice Call is not offered in a one-to-one room")
     }
 
     /// A press of the call button that the call rule refuses, because the rule changed after the button was drawn,
@@ -427,4 +485,13 @@ struct CallStatesCompositionTests {
         #expect(fromHeader == 1 && fromMirror == 1, "answers \([fromHeader, fromMirror])")
         #expect(byHeader && byItem)
     }
+}
+
+/// How many times the window read who a call would go to, and whether the first read landed.
+@MainActor
+private final class ReadCount {
+    /// The reads made.
+    var count = 0
+    /// Whether the first read's answer was handed back.
+    var firstLanded = false
 }

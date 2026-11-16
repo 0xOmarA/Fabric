@@ -4,7 +4,7 @@ package import FabricPresentation
 package import FabricUI
 
 /// Everything the window shows or acts on for one account, outside its main content (DESIGN.md 3.19): its windows
-/// (View Source, the verification window, the galleries), its sheets (the details and the forms on the main window, the
+/// (View Source, the verification window), its sheets (the details and the forms on the main window, the
 /// authentication dialogs on the window that asked), the right card's profile panel, its alerts and questions, the
 /// containers that open windows of their own (the media viewers, the call window and ring mirror), and the work in
 /// flight that ends in any of them (a store read, a server request).
@@ -433,7 +433,7 @@ package final class AccountUIScope {
     /// departure takes it down; with `everything` also what holds work (a form, a question), once the person chose to
     /// quit over it or the session ends. The verification sheet is not taken down here: the window closes it through its
     /// own close first (`MainWindowController.clearForQuit(everything:)`), which cancels its flow at the other device. Its
-    /// windows of their own stay (View Source, galleries, the media viewers, the call surfaces, Settings' panes and the
+    /// windows of their own stay (View Source, the media viewers, the call surfaces, Settings' panes and the
     /// profile panel), and the scope stays live, so the quit question
     /// registers with it and an answer of Cancel leaves the account as it was otherwise.
     package func closeForQuit(everything: Bool) {
@@ -565,8 +565,6 @@ nonisolated package enum AccountPresentationKind: Sendable, Hashable {
     case form
     /// The verification window.
     case verification
-    /// A room's gallery window.
-    case gallery
     /// The Quick Look and player windows, which the account's `MediaViewing` opens.
     case mediaViewers
     /// The call window and ring mirror, which the account's call coordinator opens.

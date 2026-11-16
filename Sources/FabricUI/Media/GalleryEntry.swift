@@ -19,9 +19,6 @@ nonisolated package enum GalleryFilter: Sendable, Equatable, CaseIterable {
     /// Audio and files: the Files tab's Documents (DESIGN 3.13.8).
     case documents
 
-    /// The filters the gallery window's bar offers, in order.
-    static let windowFilters: [GalleryFilter] = [.all, .images, .videos, .audio, .files]
-
     /// Whether the filter lists media of `kind`; stickers belong to the timeline and are never listed.
     func admits(_ kind: MediaKind) -> Bool {
         switch (self, kind) {
@@ -29,19 +26,6 @@ nonisolated package enum GalleryFilter: Sendable, Equatable, CaseIterable {
         case (.images, .image), (.videos, .video), (.audio, .audio), (.files, .file): true
         case (.photosAndVideos, .image), (.photosAndVideos, .video), (.documents, .audio), (.documents, .file): true
         case (.all, .sticker), (.images, _), (.videos, _), (.audio, _), (.files, _), (.photosAndVideos, _), (.documents, _): false
-        }
-    }
-
-    /// The label of the filter's button.
-    var label: String {
-        switch self {
-        case .all: MediaStrings.filterAll
-        case .images: MediaStrings.filterImages
-        case .videos: MediaStrings.filterVideos
-        case .audio: MediaStrings.filterAudio
-        case .files: MediaStrings.filterFiles
-        case .photosAndVideos: MediaStrings.photosAndVideos
-        case .documents: MediaStrings.documents
         }
     }
 }

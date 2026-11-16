@@ -157,8 +157,12 @@ package struct TimelineRowDescription {
         }
     }
 
-    /// The text part of a row with a header: a message's accessibility projection, otherwise its summary.
+    /// The text part of a row with a header: a message's accessibility projection, a location's description and
+    /// position as its card shows them (`LocationCard.spoken`), otherwise its summary.
     private static func text(of content: TimelineItemContent, context: TimelineRowContext) -> String {
+        if case .location(let location) = content {
+            return LocationCard.spoken(location, locale: context.locale)
+        }
         guard case .message(let message) = content else {
             return TimelineText.summary(of: content, context: context)
         }
@@ -325,6 +329,8 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
     case cancelUpload
     /// Remove the notice of an upload cancelled after its file reached the server, for good (DESIGN 3.11.8).
     case dismissNotice
+    /// Show a received location's place in the Maps app (Open in Maps, DESIGN C42), only when chosen.
+    case openInMaps
 
     /// The action's name as menus and VoiceOver show it.
     package var title: String {
@@ -355,6 +361,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .open: L10n.actionOpen()
         case .cancelUpload: L10n.actionCancelUpload()
         case .dismissNotice: L10n.timelineFixDismiss()
+        case .openInMaps: L10n.actionOpenInMaps()
         }
     }
 
@@ -418,7 +425,7 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
         case .delete: .account(.redact)
         case .report: .account(.report)
         case .copy, .copyLink, .viewSource, .loadMissing, .tryAgain, .sendAsFile, .learnMore, .contactAdministrator, .reviewDevices, .sendAnyway,
-            .deleteUnsent, .showMessage, .openEncryptionSettings, .saveToFile, .cancelUpload, .dismissNotice, .open:
+            .deleteUnsent, .showMessage, .openEncryptionSettings, .saveToFile, .cancelUpload, .dismissNotice, .open, .openInMaps:
             .local
         // Forward… sends nothing to this room, and its sends go through each destination's own gates; Pin and Unpin
         // send a state event, which guests may send on every server Fabric offers them (DESIGN.md 3.8.5).
@@ -444,7 +451,13 @@ nonisolated package enum TimelineRowAction: Sendable, Hashable, CaseIterable {
             let own = header?.authorship == .own
             let pin = header.map { [pinning($0)] } ?? []
             let save: [TimelineRowAction] = if case .media(let media) = item.content, media.kind != .sticker { [.saveToFile] } else { [] }
-            let open: [TimelineRowAction] = if case .media = item.content { [.open] } else { [] }
+            let open: [TimelineRowAction] =
+                switch item.content {
+                case .media: [.open]
+                // Open in Maps only on a position this app reads (`LocationCard`).
+                case .location(let location) where LocationCard(location) != nil: [.openInMaps]
+                default: []
+                }
             return open + [.reply, .react, .replyInThread, .copyLink] + save + pin + [.delete] + [.viewSource] + (own ? [] : [.report])
         case .call:
             return [.copyLink, .viewSource]
@@ -536,7 +549,7 @@ nonisolated package enum RowRoomCapabilities: Sendable, Equatable {
         case (.react, .read(let capabilities)): !Self.refuses(capabilities, "m.reaction")
         case (.reply, .notRead), (.react, .notRead), (.replyInThread, .notRead), (.edit, .notRead), (.copy, _), (.copyLink, _), (.forward, _),
             (.viewSource, _), (.report, _), (.loadMissing, _), (.tryAgain, _), (.sendAsFile, _), (.learnMore, _), (.contactAdministrator, _), (.reviewDevices, _),
-            (.sendAnyway, _), (.deleteUnsent, _), (.showMessage, _), (.openEncryptionSettings, _), (.saveToFile, _), (.cancelUpload, _), (.dismissNotice, _), (.open, _):
+            (.sendAnyway, _), (.deleteUnsent, _), (.showMessage, _), (.openEncryptionSettings, _), (.saveToFile, _), (.cancelUpload, _), (.dismissNotice, _), (.open, _), (.openInMaps, _):
             true
         }
     }

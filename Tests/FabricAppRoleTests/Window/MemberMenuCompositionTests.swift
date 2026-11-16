@@ -3,10 +3,14 @@ import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricPresentation
+import FabricRichText
+import FabricRuntime
 import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
+import FabricWork
 import Foundation
 import Testing
 
@@ -165,5 +169,110 @@ struct MemberMenuCompositionTests {
         #expect(titles.first == L10n.detailsMessage(), "\(titles)")
         #expect(titles.contains(L10n.detailsCopyUserID()), "\(titles)")
         #expect(!titles.contains(L10n.detailsRemovePerson()) && !titles.contains(L10n.detailsBanPerson()), "\(titles)")
+        #expect(!titles.contains(L10n.detailsRoleMenu()), "no role change on a member above the user: \(titles)")
     }
+
+    /// The titles of the Role submenu of `menu`, the checked one marked "✓".
+    static func roles(_ menu: NSMenu?) -> [String]? {
+        menu?.items.first { $0.title == L10n.detailsRoleMenu() }?.submenu?.items.map { $0.title + ($0.state == .on ? " ✓" : "") }
+    }
+
+    /// An admin over Alice (0): her menu offers Mention and Role › Admin, Moderator and Member (checked); the same items
+    /// reach VoiceOver as her row's actions and the keyboard's Control-Return on her row; choosing Role › Moderator queues
+    /// the room's power levels for the server, and Mention closes the details and puts her mention in the message box,
+    /// sending no message.
+    @Test func roleAndMentionRouteToTheirActsAndTheKeyboardAndVoiceOverReachTheMenu() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100,"@alice:fabric.test":0}"#)]])
+        let sheet = try await Self.openMembers(of: open)
+        let window = try #require(open.window.details.sheetWindow)
+        var presented: [NSMenu] = []
+        sheet.members.present = { menu, _, _ in presented.append(menu) }
+        let row = try Self.row(of: AppScene.alice, in: sheet)
+
+        // Act
+        let menu = try #require(try Self.rightClickMenu(on: AppScene.alice, in: sheet, window: window))
+        let cell = try #require(sheet.members.table.view(atColumn: 0, row: row, makeIfNecessary: true))
+        let actions = cell.subviews.compactMap { $0 as? RowPressTarget }.first?.accessibilityCustomActions()?.map(\.name) ?? []
+        sheet.members.table.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+        sheet.members.table.rowView(atRow: row, makeIfNecessary: false)?.isEmphasized = true
+        let key = try #require(
+            NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [.control], timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                characters: "\r", charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
+        sheet.members.table.keyDown(with: key)
+        let roles = try #require(menu.items.first { $0.title == L10n.detailsRoleMenu() }?.submenu)
+        let moderator = try #require(roles.items.firstIndex { $0.title == L10n.roomAdminRoleModerator() })
+        roles.performActionForItem(at: moderator)
+        try await open.scene.waitForIntent(SharedDocumentEditKind<UserDocuments>.id.rawValue, of: open.account.key, feed: open.session.surface.feed)
+        let levelEdits = try await open.recordedPayloads(of: SharedDocumentEditKind<UserDocuments>.self).map(\.edit.edit)
+        let told = open.scene.prompts.informations
+        let questions = open.scene.prompts.confirmations.map(\.message)
+        let mention = try #require(menu.items.firstIndex { $0.title == L10n.detailsMentionPerson() })
+        menu.performActionForItem(at: mention)
+        await open.scene.settle { open.window.details.sheet == nil }
+        let mentioned = open.window.pane.composer.map { MentionExtractor.mentions(in: $0.textView.document).users }
+        let sheetAfter = open.window.details.sheet
+        let sends = open.scene.transport.paths(.put, prefix: "").filter { $0.contains("/send/") }
+        await open.close()
+
+        // Assert
+        let titles = Self.titles(menu)
+        #expect(titles.first == L10n.detailsMessage(), "\(titles)")
+        let mentionAt = titles.firstIndex(of: L10n.detailsMentionPerson()) ?? .max
+        let copyAt = titles.firstIndex(of: L10n.detailsCopyUserID()) ?? .min
+        #expect(mentionAt + 1 == copyAt, "Mention comes just before Copy user ID: \(titles)")
+        #expect(titles.firstIndex(of: L10n.detailsRoleMenu()) == copyAt + 2, "Role follows Copy user ID after a separator: \(titles)")
+        #expect(Self.roles(menu) == [L10n.roomAdminRoleAdmin(), L10n.roomAdminRoleModerator(), L10n.roomAdminRoleMember() + " ✓"])
+        #expect(actions.contains(L10n.detailsMentionPerson()) && actions.contains("\(L10n.detailsRoleMenu()), \(L10n.roomAdminRoleModerator())"), "\(actions)")
+        #expect(actions.contains(L10n.detailsRemovePerson()) && !actions.contains(L10n.detailsRoleMenu()), "\(actions)")
+        #expect(presented.map(Self.titles) == [titles])
+        #expect(levelEdits == [.powerLevels(open.rooms[0], .setUser(AppScene.alice, try PowerLevel(50)), .none)], "\(levelEdits)")
+        #expect(told.isEmpty, "\(told)")
+        #expect(questions.isEmpty, "Moderator, below the user's own level, was asked about: \(questions)")
+        #expect(mentioned == [AppScene.alice])
+        #expect(sheetAfter == nil)
+        #expect(sends.isEmpty, "\(sends)")
+    }
+
+    /// A moderator (50) over Alice (0): Role offers Moderator and Member, never Admin above the user's own power.
+    @Test func aModeratorIsOfferedNoRoleAboveItsOwn() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":50,"@alice:fabric.test":0}"#)]])
+        let sheet = try await Self.openMembers(of: open)
+        let window = try #require(open.window.details.sheetWindow)
+
+        // Act
+        let menu = try Self.rightClickMenu(on: AppScene.alice, in: sheet, window: window)
+        await open.close()
+
+        // Assert
+        #expect(Self.roles(menu) == [L10n.roomAdminRoleModerator(), L10n.roomAdminRoleMember() + " ✓"], "\(Self.titles(menu))")
+    }
+
+    /// Carol invited by an admin: her menu offers Cancel Invitation… in place of Remove from Conversation…, and Ban….
+    @Test func anInvitedPersonIsOfferedCancelInvitationInPlaceOfRemove() async throws {
+        // Arrange
+        let invited = SceneState(type: "m.room.member", content: #"{"membership":"invite"}"#, sender: AppScene.me, stateKey: Self.carol.rawValue)
+        let open = try await OpenWindow.launch(
+            rooms: 1, messages: 1, crowdedIn: [0], state: [0: [Self.levels(#"{"@me:fabric.test":100}"#), invited]])
+        let sheet = try await Self.openMembers(of: open)
+        let window = try #require(open.window.details.sheetWindow)
+        await open.scene.settle {
+            open.window.details.feed?.shown?.groups.first { $0.kind == .invited }?.members.contains { $0.id == Self.carol } == true
+        }
+        sheet.members.table.layoutSubtreeIfNeeded()
+
+        // Act
+        let titles = Self.titles(try Self.rightClickMenu(on: Self.carol, in: sheet, window: window))
+        await open.close()
+
+        // Assert
+        #expect(titles.contains(L10n.detailsCancelInvitation()), "\(titles)")
+        #expect(!titles.contains(L10n.detailsRemovePerson()), "\(titles)")
+        #expect(titles.last == L10n.detailsBanPerson(), "\(titles)")
+    }
+
+    /// Carol, whom the crowded scene room holds.
+    static let carol = try! UserId("@carol:fabric.test")
 }

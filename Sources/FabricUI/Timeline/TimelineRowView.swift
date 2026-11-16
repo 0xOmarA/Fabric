@@ -76,6 +76,8 @@ package final class TimelineRowView: NSTableRowView {
     private(set) var configuration: TimelineRowConfiguration?
     /// Whether accessibility focus sits on this row.
     private var accessibilityFocus = RowFocus.unfocused
+    /// The drawn picture's element while the row lists one (`pictureElement`).
+    private var picture: DrawnImageElement?
     /// The hover tracking area.
     private var tracking: NSTrackingArea?
     /// Whether the row's message roots the thread open beside the conversation, which tints the row and draws its bar.
@@ -744,7 +746,12 @@ package final class TimelineRowView: NSTableRowView {
         inlineActionButton.attributedTitle = NSAttributedString(
             string: control.title, attributes: [.font: RowLineStyle.failure.font, .foregroundColor: FabricColor.color(.link)])
         inlineActionButton.setVoiceOverLabel(control.title)
-        let help = control.action == .showMessage ? L10n.timelineShowMessageHelp() : L10n.timelineEncryptionSettingsHelp()
+        let help =
+            switch control.action {
+            case .showMessage: L10n.timelineShowMessageHelp()
+            case .openInMaps: L10n.timelineOpenInMapsHelp()
+            default: L10n.timelineEncryptionSettingsHelp()
+            }
         inlineActionButton.toolTip = help
         inlineActionButton.setAccessibilityHelp(help)
         inlineActionButton.frame = control.frame
@@ -916,6 +923,23 @@ package final class TimelineRowView: NSTableRowView {
         return menu.items.isEmpty ? nil : menu
     }
 
+    /// Whether the row has a message menu: an unsent message's fix menu, or any action on the item. Asked when an
+    /// assistive application lists the message's actions, so it builds no menu and reads no receipts.
+    package var hasMessageMenu: Bool {
+        guard let configuration else {
+            return false
+        }
+        return fixMenu != nil || !TimelineRowAction.available(for: configuration.item, in: configuration.context).isEmpty
+    }
+
+    /// Opens the message menu for an assistive application's Show Menu: Slack's card with its top-leading corner at the
+    /// message text's leading edge on the row's top, as a secondary click there opens it (`TimelineRowHandling`), so an
+    /// assistive application reads its rows (`MenuCardElement`) and nothing runs AppKit's menu tracking.
+    package func showMessageMenu() {
+        let corner = LayoutMirror(self)(CGRect(x: TimelineRowMetrics.textLeading, y: bounds.minY, width: 0, height: 0))
+        _ = configuration?.handler?.openMessageMenu(of: self, at: convert(CGPoint(x: corner.minX, y: corner.minY), to: nil))
+    }
+
     /// A menu item that performs `action` on the row.
     private func menuItem(for action: TimelineRowAction) -> NSMenuItem {
         let entry = NSMenuItem(title: action.title, action: #selector(menuAction(_:)), keyEquivalent: "")
@@ -924,12 +948,42 @@ package final class TimelineRowView: NSTableRowView {
         return entry
     }
 
-    /// The row's label, built when an assistive application asks.
+    /// The row's label, built when an assistive application asks; a picture still on its placeholder ends it with
+    /// "loading", so VoiceOver tells it from one drawn (which is the image among the row's parts, `pictureElement`).
     package override func accessibilityLabel() -> String? {
         guard let configuration else {
             return nil
         }
-        return TimelineRowDescription(item: configuration.item, context: configuration.context).label
+        let label = TimelineRowDescription(item: configuration.item, context: configuration.context).label
+        guard drawnPicture == .placeholder else {
+            return label
+        }
+        return label + ", " + L10n.a11yPictureLoading()
+    }
+
+    /// Whether a picture message's picture is drawn yet: nil on a row that draws no picture (text, a file, audio, a
+    /// video, whose box draws no frame of it).
+    private var drawnPicture: DrawnPicture? {
+        guard !media.isHidden, case .media(let item) = configuration?.item.content, item.kind == .image || item.kind == .sticker else {
+            return nil
+        }
+        return media.showsImage ? .drawn(item) : .placeholder
+    }
+
+    /// The drawn picture as an image element named by its description (the caption, the sender's description or the
+    /// file name: the event's body), the same element on every listing while it shows the same description, since a
+    /// client reads an element's attributes after it was listed.
+    private func pictureElement(parent: NSView) -> DrawnImageElement? {
+        guard case .drawn(let item) = drawnPicture, let configuration else {
+            return nil
+        }
+        let body = item.body.revealForDisplay().trimmingCharacters(in: .whitespacesAndNewlines)
+        let label = body.isEmpty ? TimelineText.summary(of: .media(item), context: configuration.context) : body
+        if picture?.accessibilityLabel() != label {
+            picture = DrawnImageElement(label: label, view: media)
+        }
+        picture?.setAccessibilityParent(parent)
+        return picture
     }
 
     /// The row's actions as custom actions, and Show Original on a rich reply whose original it leads to (DESIGN.md 3.9).
@@ -964,6 +1018,9 @@ package final class TimelineRowView: NSTableRowView {
     package override func accessibilityChildren() -> [Any]? {
         let host = accessibilityHost
         var children: [Any] = messageText.isHidden ? [] : messageText.regionElements(parent: host)
+        if let picture = pictureElement(parent: host) {
+            children.append(picture)
+        }
         var views: [NSView] = []
         for button in [gapButton, profileButton, inlineActionButton] where !button.isHidden {
             views.append(button)
@@ -1342,4 +1399,12 @@ private final class GapSpinner: NSProgressIndicator {
         super.stopAnimation(sender)
         isSpinning = false
     }
+}
+
+/// Whether a picture message's picture is drawn yet.
+private enum DrawnPicture: Equatable {
+    /// The placeholder shows: the picture has not arrived.
+    case placeholder
+    /// The picture of this message is drawn.
+    case drawn(MediaItem)
 }

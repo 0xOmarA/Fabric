@@ -46,6 +46,36 @@ extension MainWindowController {
         openQuickLook(items.map(GalleryEntry.init), at: index, account: account)
     }
 
+    /// Copy Image (the Files tab's media menu, DESIGN.md 3.26.3): the picture of `entry` of `account` on the window's
+    /// pasteboard, its original fetched as opening it fetches it (decrypted for an encrypted room into the private
+    /// folder, which the opened file is closed and deleted from at once); a fetch that fails is said.
+    func copyImage(_ entry: GalleryEntry, account: AccountKey) {
+        guard let session, session.surface.key == account, entry.kind == .image else {
+            return
+        }
+        let opener = session.mediaOpener
+        session.ui.spawn { [weak self] ui in
+            let file: OpenedFile
+            do throws(MediaOpenFailure) {
+                file = try await opener.open(entry)
+            } catch {
+                self?.mediaOpenFailed(error, in: ui)
+                return
+            }
+            defer { file.close() }
+            let data: Data?
+            switch file.plaintext {
+            case .memory(let bytes): data = bytes
+            default: data = file.url.flatMap { try? Data(contentsOf: $0) }
+            }
+            guard let self, let data, let image = NSImage(data: data) else {
+                return
+            }
+            self.pane.pasteboard.clearContents()
+            self.pane.pasteboard.writeObjects([image])
+        }
+    }
+
     /// Quick Look over `entries` from the one at `index`: the Files tab's items in their shown order (DESIGN.md 3.26.1),
     /// opened as a photo group's are.
     func openQuickLook(_ entries: [GalleryEntry], at index: Int, account: AccountKey) {
@@ -90,44 +120,6 @@ extension MainWindowController {
                 }
             }
         }
-    }
-
-    /// The gallery of the shown room in its window (Room Info's Media and Files), one of the account's windows: it
-    /// closes when the account leaves.
-    func showGallery(of room: RoomId) {
-        guard let session else {
-            return
-        }
-        if let open = session.galleries[room] {
-            session.ui.reopen(open)
-            return
-        }
-        let surface = session.surface
-        let ui = session.ui
-        let context = GalleryContext(
-            own: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), reader: surface.readers, feed: surface.feed, scheduler: scheduler, pagination: surface.pagination,
-            eviction: surface.media.repository, formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: parts.locale))
-        let gallery = GalleryViewController(
-            model: GalleryModel(context: context, room: room), files: surface.media.repository, viewing: session.viewing, limit: downloadLimit,
-            onOpenFailure: { [weak self, weak ui] failure in
-                if let ui {
-                    self?.mediaOpenFailed(failure, in: ui)
-                }
-            })
-        let shown = PresentationSlot()
-        let controller = GalleryWindowController(room: room, galleryViewController: gallery) { [weak session] room in
-            session?.galleries[room] = nil
-            shown.presentation?.end()
-        }
-        _ = gallery.view
-        shown.presentation = session.ui.open(controller, as: .gallery) { [weak session] in
-            session?.galleries[room] = nil
-        }
-        guard shown.presentation != nil else {
-            return
-        }
-        session.galleries[room] = controller
-        statistics.galleriesShown += 1
     }
 
     /// Sends `files` to the shown room (the composer's attachment chips, or pasted text sent as a file), one media
