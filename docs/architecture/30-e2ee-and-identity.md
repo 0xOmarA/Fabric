@@ -696,12 +696,13 @@ CREATE TABLE undecryptable (
 ) STRICT;
 CREATE INDEX undecryptable_by_session ON undecryptable (session_id);
 
-CREATE TABLE withheld_notice (
+CREATE TABLE withheld_notice (          -- read only for the events of its sender (1.16, 1.20), version 11
   session_id     TEXT    NOT NULL,
-  sender_curve   BLOB    NOT NULL,
+  sender_nid     INTEGER NOT NULL,       -- the to-device sender, as the server attaches it
+  via            INTEGER NOT NULL,       -- 1 in clear or over another device's Olm channel, 2 over the channel of the device the notice's sender_key names
   code           TEXT    NOT NULL,       -- WithheldCode raw value
   received_seq   INTEGER NOT NULL,
-  PRIMARY KEY (session_id, sender_curve)
+  PRIMARY KEY (session_id, sender_nid, via)
 ) STRICT, WITHOUT ROWID;
 
 CREATE TABLE key_request (               -- outgoing m.room_key_request
@@ -2106,7 +2107,15 @@ loop queries; other work that needs a current list (a share's wait, a history
 bundle's notices, 1.30) marks the list dirty and waits for the loop's answer. Users listed in `failures` become `failing(n + 1)`; the
 coordinator's per-server breaker and negative cache (backbone 4.6) bound
 their retry rate, so dead servers cost a bounded number of requests per hour
-(C75).
+(C75). A failing list is asked again: by the owner's timer
+(`FailingListRetries`, one per lease) after a pause of 1 minute doubled for
+each failure after the first, at most an hour, and at once for every list
+already failing when a lease starts; and at once by a send that needs it,
+which does not wait for that answer (a list asked again after a failure is
+never waited for, C31): the send goes to the devices known and defers the
+user, whose devices get the key from the recorded index once the list
+arrives. Before, a list that failed once stayed failing until the user's
+devices changed or they wrote to this Mac (the audit's A-2).
 
 Validation of every device object: self-signature by the object's own
 Ed25519 key over canonical JSON of the received bytes minus `signatures` and
@@ -2157,8 +2166,10 @@ after de-duplication, V3) triggers, at most once per peer per hour (S10,
 `olm_repair.last_repair_at` in server time): claim a key, create a new
 session, send `m.dummy` over it, and reset that device's `key_share` rows of
 every active outbound Megolm session to `pending` with their original
-`from_index`, so the sessions the peer missed are re-shared over the new
-channel. The trigger is the undecryptable message, not an existing broken
+`from_index`; once the dummy is delivered, queue an `e2ee.completeShares` of
+each of those sessions (one live per session), so the keys the peer missed go
+out over the new channel at once, not with this account's next send in each
+room. The trigger is the undecryptable message, not an existing broken
 session, so it also works when no session ever existed
 (matrix-rust-sdk#3427). Re-delivered messages are filtered by `olm_seen`
 before decryption, so a duplicate delivery is never mistaken for a wedge.
@@ -2233,7 +2244,7 @@ To-device processing of one event:
 |------|-------------------------------|
 | `m.room_key` | The single merge upsert of 1.21 (provenance `direct(evidence)`, `shared_history`); re-decrypt waiting events of the session (1.20). |
 | `m.forwarded_room_key` | Accepted only when an outstanding `key_request` exists for the session and the sender is an own device this Mac trusts (`OwnTrustedDevices`, 1.23); then upsert with provenance `forwarded`. Otherwise dropped and logged (C60, C70). |
-| `m.room_key.withheld` | Upsert `withheld_notice`; update `undecryptable.reason` of the session's waiting events whose `sender_nid` is the to-device sender of the notice, so nobody relabels another user's events as withheld (marks `decryption`). |
+| `m.room_key.withheld` | Arrives in clear, as the specification and every client send it (Fabric too, 1.18), or inside Olm. The one fact of a notice in clear that the server vouches for is its to-device `sender`, so a notice counts only for the events of that user: upsert `withheld_notice` keyed by session, `sender_nid` and channel (`via` 2 when an Olm channel carried it from the device whose key its `sender_key` names, else 1), and mark `decryption` for the session's waiting events whose `sender_nid` is that user. A notice from anyone else about someone's session (another member, a stranger) labels nothing; when that session's events are already here it is logged. A notice only names the reason shown: it never changes `undecryptable.reason`, so the key request to this account's other devices and the backup lookup go on with their retries exactly as for any missing key, and a key that arrives later decrypts the events. The reader shows `withheld(code)` over every reason that waits for a key (not over `ratchetedPastIndex` or a message at fault), from the sender's notice with the highest `via`, newest first (1.20); `m.no_olm` notices about the Olm channel name no session and change no event. |
 | `m.room_key_request`, `m.secret.request` | Insert or cancel `incoming_request`; a cancellation removes the matching open request before any answer is built, so a backlog of thousands collapses before work (element-desktop#1571). |
 | `m.secret.send` (Olm only) | Accepted only for an outstanding `secret_request` sent to that device; validated against published public keys (1.24); stored in `private_key`. |
 | `m.key.verification.*` | Transition of the flow (1.24); unknown flow IDs follow the spec's cancellation rules. |
@@ -2439,7 +2450,11 @@ reopened and decides again in `prepareShares`. Nothing about the block is stored
 besides the park: the lane names the room. Withdrawing a verification blocks
 nothing and releases nothing. Withheld notices are sent once per (session, device) as
 plaintext `m.room_key.withheld` with codes `m.unverified`, `m.blacklisted`,
-`m.no_olm`, `m.unauthorised` and `m.history_not_shared` (S8). A policy change
+`m.no_olm`, `m.unauthorised` and `m.history_not_shared` (S8); `m.no_olm` cannot go
+any other way, and other clients send theirs in clear too, so a receiver can
+trust only the to-device `sender` the server attaches. On receipt a notice names the
+reason of its own sender's messages only, and never stops the key request or the
+backup lookup (1.16 routing table, 1.20). A policy change
 re-evaluates every active outbound session: newly allowed devices get
 `pending` shares from the current index; newly excluded devices force
 rotation. Verification never depends on the policy: in-room verification
@@ -2612,11 +2627,17 @@ package enum UndecryptableReason: Sendable, Equatable {
 }
 ```
 
-The reason is computed by `UTDClassifier`, a pure function of: withheld
-notices for (session, sender key); the held copy's first index; DC's
+The reason is computed by `UTDClassifier`, a pure function of: the held copy's first index; DC's
 `membershipAt(event)` (our membership and history visibility when the event
 was sent); `identity_binding.device_since`; backup trust and enablement;
-recent channel failures for the sender device. Expected reasons
+recent channel failures for the sender device. A withheld notice is no fact
+of the classifier: it never changes what the event waits for or how the key is
+asked for. `UndecryptableStore` reads, over the recorded reason of an event that
+waits for a key, the notice that the event's own sender sent about its session
+(the creating device's Olm channel first, then the newest in clear) and shows
+`withheld(code)`; `ratchetedPastIndex` and the reasons of a message at fault keep
+their own, and the asking overlay (`askingOtherDevices`) never hides the
+notice's reason, since the request goes on behind it. Expected reasons
 (`sentBeforeThisDevice`, `sentBeforeJoin`, `withheld(.historyNotShared)`)
 render as a compact neutral row; the others render as errors with a "why"
 panel that shows the stored reason and the hash-masked session ID
@@ -2646,8 +2667,9 @@ recording a failure and inserting a key both happen under the single writer,
 a key can never slip between "failed" and "recorded" (element-web#5001). A
 key received by the agent is decrypted by the agent in its own transaction,
 and the app sees the result through the cross-process commit watcher
-(matrix-rust-sdk#4445 cannot occur). A withheld notice or a backup state
-change re-runs the classifier for the affected rows without decrypting.
+(matrix-rust-sdk#4445 cannot occur). A backup state change re-runs the
+classifier for the affected rows without decrypting; a withheld notice only
+marks its sender's waiting rows for redrawing.
 
 ### 1.21 Inbound session store: merge and provenance
 
@@ -3084,7 +3106,17 @@ package enum RecoveryValidation: Sendable, Equatable {
   form); without them the key is valid when it decrypts a secret encrypted
   under that key ID, and valid by the spec's rule when no such secret exists.
 - The validated key is kept only in the running identity operation's sealed
-  `material` and discarded when the operation ends.
+  `material` and discarded when the operation ends, with one exception: an
+  operation that made a random recovery key and showed it once
+  (`setupRecovery(.random)`, `changeRecoveryKey(.newKey(.random))`,
+  `resetIdentity`) and succeeded keeps that key alone, as
+  `.secretStorageKey`, in its ended row until the person confirms they saved
+  it (`IdentityOperations.confirmKeptRecoveryKey`), so a page left early, a
+  quit or the pane's deadline never leaves recovery set up with a key nobody
+  saw. `keptRecoveryKey` offers it only while it opens the current default
+  key; any later key-changing operation that succeeds forgets it. The table
+  and the codec are unchanged: an older build reads such a row as ended and
+  never opens its material.
 
 ### 1.26 Account crypto configuration verdict
 
@@ -3267,7 +3299,7 @@ R3-NOTIFICATIONS-06):
 | 10 | Check: the published master still equals the generated one, and the latest default is N; record, per secret (each cross-signing secret and `m.megolm_backup.v1`), the key IDs other than N present in it as that secret's stale set | readBack | | published master changed on two reads in a row (a lagging read is read again, as at step 5): compensation (which first runs `switchDefault(expected: N, to: O)`, a no-op when the default is no longer N), then terminal `concurrentReset`. Default no longer N with our master still published: back to 8 (another client wrote a stale default; ours is the identity peers see), at most 5 rounds, then terminal `concurrentEditing` with the verdict of 1.26 |
 | 11 | Each cross-signing secret: `removeEncryption(its stale set)` (the superseded identity's keys under O and under any other key) | remote, shared-document lane | copies of superseded keys | `.rebaseFrom(fetchLatest)`; the stale sets are frozen in `material`, so an entry another device adds later is never removed |
 | 12 | Carry the backup forward (1.27 "Identity reset"). (a) A version exists and the held backup key derives its public key: `m.megolm_backup.v1`: `addEncryption(N)` with that same key and `removeEncryption(its stale set)` in one patch, then add the new master key's signature to the version's `auth_data` (1.27 trust by key match: re-read, add, read back). (b) No version exists: `m.megolm_backup.v1`: `removeEncryption(its stale set)`, since no copy there opens a version (a client that deletes a backup without clearing secret storage leaves one; left under O it would be a backup key that opens nothing, with a repair that cannot succeed); creating a version is `enableBackup`'s, after the user decides, 1.12. (c) A version exists and no held key opens it: `m.megolm_backup.v1` is left as it is, its stale set included, because an entry under O may be the only copy of that version's key | remote, shared-document lane, readBack | in (a), copies of the same backup key under other key IDs; in (b), copies of keys that open no version; never the only copy of any key that opens one | the patch resumes with `.rebaseFrom(fetchLatest)` and its frozen stale set, as step 11 does, so an entry another device adds later is never removed: in (a) the set frozen at step 10; in (b) every key ID step 12's check read in `m.megolm_backup.v1` before its version read found none; the signature step resumes from its own re-read. The version and every key in it stay on the server untouched; in (c) the operation ends with the verdict `secretEncryptedWithNonDefaultKey(m.megolm_backup.v1, O)`, whose repair is entering the old recovery key, which runs `adoptBackupKey` (O's cross-signing copies were removed at step 11 and belonged to the replaced identity, so `adoptIdentity` with O could never succeed) and then the re-encryption under N, or, for a user who lost O (the common case: every device lost, the identity reset on a new Mac), Reset Key Backup… with the counted consent (1.27): the reset ends `consentRequired` naming V's `count`, and Reset Anyway… replaces V accepting that loss (tuwunel tests of (b) and both ways out of (c)) |
-| 13 | Drop `material`; terminal `succeeded` | local | | |
+| 13 | Drop `material` (a made random recovery key stays until confirmed, 1.25); terminal `succeeded` | local | | |
 
 Compensation (`concurrentReset` found at step 5, 8 or 10). Another device
 published its identity after ours, so its secrets, not ours, must remain. The

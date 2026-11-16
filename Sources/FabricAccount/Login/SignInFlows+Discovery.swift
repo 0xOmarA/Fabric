@@ -15,7 +15,11 @@ extension SignInFlows {
     package func discover(_ input: DiscoveryInput) async -> DiscoveryOutcome {
         var machine = DiscoveryMachine(input: input)
         let first = machine.start()
-        return await follow(first, machine: &machine)
+        let outcome = await follow(first, machine: &machine)
+        if case .ready(let profile) = outcome {
+            advertised[profile.baseURL] = profile.versions
+        }
+        return outcome
     }
 
     /// Makes the requests `step` names, in parallel, feeding each answer to `machine` as it arrives.

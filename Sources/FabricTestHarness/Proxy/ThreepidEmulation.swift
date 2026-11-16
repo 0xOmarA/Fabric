@@ -83,6 +83,9 @@ package struct ThreepidResetObservations: Sendable, Equatable {
     package let changes: [Int]
     /// The sorted member names of each password change sent without `auth`, in order: each reset's first attempt.
     package let withoutAuth: [[String]]
+    /// The messages the emulation sent, in order, each as the index of its session (0 for the first session opened):
+    /// `[0, 0]` is one session sent twice (a resend), `[0, 1]` two sessions.
+    package let sends: [Int]
 }
 
 extension FaultProxy {
@@ -91,10 +94,11 @@ extension FaultProxy {
         _ = try await host.send("emulate_threepid", to: listener, emulation.arguments)
     }
 
-    /// Validates every session of the emulated reset, as following its link would; returns how many.
+    /// Validates every session of the emulated reset, as following its link would (with `onlyTheFirst`, only the first
+    /// session's, as a person opening the first of two mails); returns how many.
     @discardableResult
-    package func followThreepidLink() async throws(HarnessFailure) -> Int {
-        let result = try await host.send("threepid_follow_link", to: listener)
+    package func followThreepidLink(onlyTheFirst: Bool = false) async throws(HarnessFailure) -> Int {
+        let result = try await host.send("threepid_follow_link", to: listener, onlyTheFirst ? ["only": "first"] : [:])
         do {
             return try result.decode(Int.self, at: "validated")
         } catch {
@@ -116,7 +120,7 @@ extension FaultProxy {
                 changes: try result.member("changes").elements().map { element throws(JSONDecodingError) in
                     try element.decode(Int.self, at: "status")
                 },
-                withoutAuth: try result.decode([[String]].self, at: "without_auth"))
+                withoutAuth: try result.decode([[String]].self, at: "without_auth"), sends: try result.decode([Int].self, at: "sends"))
         } catch {
             throw .malformed(what: "threepid_state result", reason: "\(error)")
         }

@@ -12,8 +12,9 @@ nonisolated package enum RailTab: Sendable, Hashable, CaseIterable {
     /// The rooms that mention the user.
     case mentions
 
-    /// The tile's glyph, outline at rest and filled while selected (C31): Slack's own 17 x 17 pt house and bubbles
-    /// (shell/002), which SF Symbols has no match for, and `at` at 16.5 pt, as large.
+    /// The tile's glyph, outline at rest and filled while selected (C31), as Slack's chosen tab fills its glyph
+    /// (shell/016): Slack's own 17 x 17 pt house and bubbles (shell/002), which SF Symbols has no match for, and
+    /// `at.circle` and `at.circle.fill` at 17 pt for Mentions.
     @MainActor
     func glyph(selected: Bool) -> NSImage? {
         switch (self, selected) {
@@ -21,8 +22,8 @@ nonisolated package enum RailTab: Sendable, Hashable, CaseIterable {
         case (.home, true): SlackGlyph.homeFilled.image(label: label)
         case (.directMessages, false): SlackGlyph.directMessages.image(label: label)
         case (.directMessages, true): SlackGlyph.directMessagesFilled.image(label: label)
-        case (.mentions, false): FabricSymbol.image(SymbolUse(.at, 16.5))
-        case (.mentions, true): FabricSymbol.image(SymbolUse(.at, 16.5, .semibold))
+        case (.mentions, false): FabricSymbol.image(SymbolUse(.atCircle, 17))
+        case (.mentions, true): FabricSymbol.image(SymbolUse(.atCircleFill, 17))
         }
     }
 
@@ -103,7 +104,24 @@ package final class RailTileButton: KeyStopButton, PointerHoverable {
             guard isChosen != oldValue else {
                 return
             }
+            // VoiceOver says which tile is selected: a space tile as a tab tile does (`RailView.choose(_:)`).
+            if case .space = kind {
+                setVoiceOverValue(isChosen)
+            }
             refresh()
+        }
+    }
+    /// Whether the tile draws the chosen look now, read from what its layers paint (tests and diagnostics): a tab tile's
+    /// `railTileSelected` square, a space tile's `railTileSelected` plate.
+    package var drawsChosen: Bool {
+        var selected: CGColor?
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            selected = roleColour(.railTileSelected).cgColor
+        }
+        switch kind {
+        case .tab: return layer?.backgroundColor == selected && !isPressed
+        case .space: return ring.fillColor == selected
+        case .account, .create, .profile: return false
         }
     }
     /// The own avatar.

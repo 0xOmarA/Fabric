@@ -43,6 +43,8 @@ package final class TimelineRowView: NSTableRowView {
     private let glyphButton = KeyStopButton()
     /// The link after a notice's words (`RowDrawing.inlineAction`): Show Message, or Encryption Settings….
     private let inlineActionButton = KeyStopButton()
+    /// A poll's answer buttons, one per answer row, made as a poll needs them (DESIGN C44).
+    var pollButtons: [PollOptionButton] = []
     /// The action of the link after a notice's words, while it shows.
     private var inlineAction: TimelineRowAction?
     /// The avatar of a run's first row.
@@ -301,7 +303,7 @@ package final class TimelineRowView: NSTableRowView {
         [
             avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills,
             repliesBar, inlineActionButton, senderPictureTarget, senderNameTarget,
-        ] + previewCards
+        ] + previewCards + pollButtons
     }
 
     /// The direction changed: the row lays its parts out again, and the parts that place their own contents (the lines,
@@ -643,7 +645,7 @@ package final class TimelineRowView: NSTableRowView {
         messageText.bounds = NSRect(x: 0, y: -overhang, width: textWidth, height: textHeight + 2 * overhang)
         layoutPreviews(textBottom: TimelineRowMetrics.contentTop(of: item) + textHeight, textWidth: textWidth)
         if case .media(let box) = TimelineRowMetrics.kind(of: item) {
-            media.frame = TimelineRowLines.mediaFrame(of: item, box: TimelineRowMetrics.fitted(box))
+            media.frame = TimelineRowLines.mediaFrame(of: item, box: TimelineRowMetrics.fitted(box, textWidth: configuration.columnWidth ?? textWidth))
         }
         if case .gap(let gap) = item.content {
             let text = TimelineText.gapSummary(gap, activity: configuration.context.activity(of: gap.gap), freshness: configuration.context.freshness)
@@ -654,6 +656,7 @@ package final class TimelineRowView: NSTableRowView {
         }
         layoutFailure(drawing.failure)
         layoutInlineAction(drawing.inlineAction)
+        layoutPollOptions(drawing.pollOptions)
         // The interaction lines: the reply context follows the name row's time, the quote sits under the name row and the
         // reactions and the replies bar under the body, above the status line.
         let bodyBottom =
@@ -687,7 +690,7 @@ package final class TimelineRowView: NSTableRowView {
             return false
         }
         switch TimelineRowMetrics.kind(of: item) {
-        case .message, .echo, .media, .file, .notice: return true
+        case .message, .echo, .media, .file, .notice, .poll: return true
         case .roomChange, .compact, .intro, .gap, .daySeparator, .readMarker: return false
         }
     }
@@ -785,6 +788,9 @@ package final class TimelineRowView: NSTableRowView {
         profileButton.isHidden = true
         profileButton.setHovering(false)
         profilePerson = nil
+        for button in pollButtons {
+            button.isHidden = true
+        }
         jumpFlash = nil
         jumpOptions = nil
         messageText.matches = []
@@ -1005,6 +1011,7 @@ package final class TimelineRowView: NSTableRowView {
                 return true
             }
         }
+        actions += pollVoteActions
         if openableQuote != nil {
             actions.append(
                 NSAccessibilityCustomAction(name: L10n.actionsShowOriginal()) { [weak self] in
@@ -1282,6 +1289,10 @@ package struct TimelineRowConfiguration {
     package let previews: [LinkPreviewCard]
     /// The text size the cards' text follows: the transcript's.
     package let previewScale: TranscriptScale
+    /// The text column's width the row's height was measured at, when the controller measured it: a picture's tile is
+    /// fitted to it, so the tile is the height the row recorded whatever width the row is laid out at (the table's width
+    /// can differ from the measured one by a scroller's).
+    package let columnWidth: CGFloat?
     /// Where actions, link activations and focus changes go: the timeline controller, held weakly. The controller owns
     /// the table, the table owns its row views (the shown ones and those waiting in AppKit's reuse queue, which keep
     /// their configuration until they are reused) and each view owns its configuration, so a strong reference here
@@ -1294,9 +1305,10 @@ package struct TimelineRowConfiguration {
     package init(
         item: TimelineItem, prepared: PreparedText?, textHeight: Double, image: CGImage?, context: TimelineRowContext,
         handler: any TimelineRowHandling, photos: [PersonPhoto: CGImage] = [:], previews: [LinkPreviewCard] = [],
-        previewScale: TranscriptScale = .standard
+        previewScale: TranscriptScale = .standard, columnWidth: CGFloat? = nil
     ) {
         self.previewScale = previewScale
+        self.columnWidth = columnWidth
         self.item = item
         self.prepared = prepared
         self.textHeight = textHeight
@@ -1318,6 +1330,7 @@ package struct TimelineRowConfiguration {
         photos = base.photos
         previews = base.previews
         previewScale = base.previewScale
+        columnWidth = base.columnWidth
     }
 
     /// The configuration with other prepared lines.

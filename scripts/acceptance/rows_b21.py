@@ -1,7 +1,8 @@
-"""B21. Third-party identifiers: an email address and a phone number added in Settings and removed again, on Synapse.
+"""B21. Third-party identifiers: an email address and a phone number added in Settings and removed again, the
+identity server chosen, "Let people find me" turned on and off, and an invitation by email, on Synapse.
 
 tuwunel has no third-party identifiers, so the row runs a Synapse of its own whatever `--server` says, which also lets
-`--record` write its result (a run with `--server synapse` is never recorded). Two stand-ins, both written here from the
+`--record` write its result (a run with `--server synapse` is never recorded). Three stand-ins, all written here from the
 spec, nothing of Element's:
 
 - a mail sink (`MailSink`): Synapse sends its validation email to it over SMTP on loopback; the row reads the link in
@@ -10,38 +11,60 @@ spec, nothing of Element's:
   service's phone validation (`/_matrix/identity/api/v1/validate/msisdn/…` and `3pid/getValidated3pid`), which it
   answers itself. Synapse is told it is the phone delegate (`account_threepid_delegates.msisdn`), so the "text message"
   is the code the front keeps, and the code page's `submit_url` is on the homeserver's own address and port, the only
-  plain-http address the app sends a code to (`ValidationHosts.admits`).
+  plain-http address the app sends a code to (`ValidationHosts.admits`);
+- an identity server (`IdentityServer`) over https on loopback, from identity-service-api.md: registration with an
+  OpenID token it checks at Synapse's `/_matrix/federation/v1/openid/userinfo`, no terms, hashed lookups (sha256 and
+  none), email validation whose code it keeps instead of mailing it, binds and unbinds, and `store-invite`. Its
+  certificate is signed by an authority the row makes for this run in its own folder (`Authority`, openssl); the test
+  copy is told to trust that authority for loopback servers only (`FABRIC_SUITE_TRUST`, a file inside its data root,
+  read behind the suite gate), and Synapse reaches it with Synapse's own testing switch that skips certificate checks
+  (`use_insecure_ssl_client_just_for_testing_do_not_use`) and loopback allowed for identity servers
+  (`ip_range_whitelist`). Nothing reads or changes the Mac's trust settings or a keychain.
 
 Checked: Settings › Account information › Add Email or Phone Number › Add Email Address… sends Synapse's validation
 email; after its link is opened, Continue (and the password, when Synapse asks) puts the address in the server's
-`/account/3pid` and in the card; its Remove takes it out of both. The same for Add Phone Number…, with the code the
-front kept typed into Code and Verify. The Add menu is picked with the in-app menu step.
+`/account/3pid` and in the card. Then Server settings › Identity server › Other… (the in-app menu step) with the
+stand-in's address and Use: the app registers there and the account's `m.identity_server` names it. "Let people find
+me by <address>" on the card: the identity server's code typed into the sheet's Code and Continue validate the address
+there, Synapse binds it (`/3pid/bind` reaches the stand-in from Synapse with the app's token) and the box reads
+checked; unchecked, Synapse unbinds it there and the box reads unchecked. The address's Remove takes it out of the
+server and the card. Add Phone Number… likewise with the code the front kept, typed into Code and Verify. Last, a
+room's details › Members › Add people with an email address: Synapse asks the stand-in to store the invitation
+(`store-invite`, with the app's token), the room holds an `m.room.third_party_invite` with the stand-in's display
+name, and the sheet says the invitation went by email. The Add menu and the identity server pop-up are picked with
+the in-app menu step.
 
-Not checked, and why: the identity server setting, "Let people find me" and an invitation by email. Fabric accepts an
-identity server only over https (`IdentityServerURL`, "Identity servers must use https.") that the system trusts, and
-Synapse reaches one only over https (`id_server_scheme`); a test copy has no setting that lets it trust a certificate of
-the row's, and the row may not add one to the Mac's trust.
+Not checked: an identity server's terms (the stand-in has none), and a real email reaching the invited person (the
+stand-in keeps the invitation; delivering it is the identity server's work, not the app's).
 """
 
 from __future__ import annotations
 
+import base64
 import email
 import email.policy
+import hashlib
 import http.client
 import http.server
+import json
 import re
 import secrets
+import shutil
 import socket
+import ssl
+import subprocess
 import threading
 import time
 import urllib.parse
 import urllib.request
-from typing import Any, Dict, List, Optional
+from pathlib import Path
+from typing import Any, Dict, List, Optional, Tuple
 
 import kit
 import matrix
 import rows_a10_b20 as b20
 import rows_a4_a5 as a5
+import rows_b12 as b12
 import steps
 from kit import Fail, Row, row
 
@@ -211,6 +234,211 @@ class Front:
         self.server.server_close()
 
 
+class Authority:
+    """A certificate authority of the row's own, made per run with openssl in the row's folder, and a server
+    certificate it signed for 127.0.0.1 and localhost. Only the authority's certificate goes into the copy's data root
+    (`FABRIC_SUITE_TRUST`); its key stays in the row's folder and dies with it."""
+
+    def __init__(self, folder: Path):
+        folder.mkdir(parents=True, exist_ok=True)
+        tool = shutil.which("openssl") or "/usr/bin/openssl"
+        config = folder / "openssl.cnf"
+        config.write_text("[req]\ndistinguished_name = dn\nprompt = no\n[dn]\nCN = Fabric row B21\n"
+                          "[authority]\nbasicConstraints = critical,CA:TRUE\nkeyUsage = critical,keyCertSign,cRLSign\n"
+                          "subjectKeyIdentifier = hash\n"
+                          "[server]\nbasicConstraints = CA:FALSE\nkeyUsage = critical,digitalSignature,keyEncipherment\n"
+                          "extendedKeyUsage = serverAuth\nsubjectAltName = IP:127.0.0.1,DNS:localhost\n")
+        self.certificate, self.key = folder / "authority.pem", folder / "authority.key"
+        self.server_certificate, self.server_key = folder / "server.pem", folder / "server.key"
+        request = folder / "server.csr"
+        commands = [
+            [tool, "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "2", "-config", str(config), "-extensions",
+             "authority", "-subj", f"/CN=Fabric row B21 authority {secrets.token_hex(3)}", "-keyout", str(self.key),
+             "-out", str(self.certificate)],
+            [tool, "req", "-new", "-newkey", "rsa:2048", "-nodes", "-config", str(config), "-subj", "/CN=127.0.0.1",
+             "-keyout", str(self.server_key), "-out", str(request)],
+            [tool, "x509", "-req", "-days", "2", "-in", str(request), "-CA", str(self.certificate), "-CAkey", str(self.key),
+             "-set_serial", str(secrets.randbits(63)), "-extfile", str(config), "-extensions", "server",
+             "-out", str(self.server_certificate)],
+        ]
+        for command in commands:
+            done = subprocess.run(command, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=60)
+            if done.returncode != 0:
+                raise kit.SetupError(f"openssl could not make the row's authority: {' '.join(command[:3])}: "
+                                     f"{done.stderr.strip()[-300:]}")
+
+
+class IdentityServer:
+    """An identity server over https on 127.0.0.1 (identity-service-api.md, v2), answering from memory. `seen` lists
+    every request as "METHOD path" with who sent it (the app or Synapse, by user agent); `codes` the email validation
+    codes by address; `bound` the address each user is found by; `invites` what `store-invite` was asked to keep."""
+
+    PREFIX = "/_matrix/identity/v2"
+
+    def __init__(self, t: Row, port: int, authority: Authority, homeserver: str):
+        self.port, self.homeserver = port, homeserver
+        self.url = f"https://127.0.0.1:{port}"
+        self.pepper = secrets.token_hex(8)
+        self.tokens: Dict[str, str] = {}
+        self.sessions: Dict[str, Dict[str, Any]] = {}
+        self.bound: Dict[Tuple[str, str], str] = {}
+        self.invites: List[Dict[str, Any]] = []
+        self.seen: List[str] = []
+        self.public_key = base64.b64encode(secrets.token_bytes(32)).decode().rstrip("=")
+        server = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *args: Any) -> None:
+                return
+
+            def _handle(self) -> None:
+                length = int(self.headers.get("Content-Length") or 0)
+                body = self.rfile.read(length) if length else b""
+                url = urllib.parse.urlparse(self.path)
+                agent = self.headers.get("User-Agent") or ""
+                who = "the app" if agent.startswith("Fabric/") else ("Synapse" if "Synapse" in agent else agent[:20] or "?")
+                server.seen.append(f"{self.command} {url.path} ({who})")
+                bearer = (self.headers.get("Authorization") or "")
+                user = server.tokens.get(bearer[7:]) if bearer.startswith("Bearer ") else None
+                try:
+                    fields = json.loads(body) if body else {}
+                except ValueError:
+                    fields = {}
+                fields.update({k: v[0] for k, v in urllib.parse.parse_qs(url.query).items()})
+                status, answer = server.answer(self.command, url.path, fields, user)
+                data = json.dumps(answer).encode()
+                self.send_response(status)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+
+            do_GET = do_POST = do_PUT = do_DELETE = _handle
+
+        class Quiet(http.server.ThreadingHTTPServer):
+            def handle_error(self, request: Any, client_address: Any) -> None:
+                return
+
+        self.server = Quiet(("127.0.0.1", port), Handler)
+        self.server.daemon_threads = True
+        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        context.minimum_version = ssl.TLSVersion.TLSv1_2
+        context.load_cert_chain(str(authority.server_certificate), str(authority.server_key))
+        self.server.socket = context.wrap_socket(self.server.socket, server_side=True)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        t.watches.append(self)
+
+    @property
+    def name(self) -> str:
+        """The server name an `id_server` member carries."""
+        return f"127.0.0.1:{self.port}"
+
+    def hashed(self, address: str, medium: str) -> str:
+        digest = hashlib.sha256(f"{address} {medium} {self.pepper}".encode()).digest()
+        return base64.urlsafe_b64encode(digest).decode().rstrip("=")
+
+    def answer(self, method: str, path: str, fields: Dict[str, Any], user: Optional[str]) -> Tuple[int, Dict[str, Any]]:
+        unauthorised = (401, {"errcode": "M_UNAUTHORIZED", "error": "no or unknown token"})
+        if path == "/_matrix/identity/versions":
+            return 200, {"versions": ["v1.1", "v1.2", "v1.3"]}
+        if not path.startswith(self.PREFIX):
+            return 404, {"errcode": "M_UNRECOGNIZED", "error": f"no {path}"}
+        rest = path[len(self.PREFIX):] or "/"
+        if rest == "/":
+            return 200, {}
+        if rest == "/account/register" and method == "POST":
+            # The OpenID token is checked where the spec says: the homeserver's userinfo, which names the user.
+            query = urllib.parse.urlencode({"access_token": fields.get("access_token", "")})
+            try:
+                with urllib.request.urlopen(f"{self.homeserver}/_matrix/federation/v1/openid/userinfo?{query}",
+                                            timeout=20) as reply:
+                    sub = json.loads(reply.read()).get("sub")
+            except (OSError, ValueError):
+                sub = None
+            if not sub:
+                return 401, {"errcode": "M_UNAUTHORIZED", "error": "the homeserver did not vouch for the OpenID token"}
+            token = secrets.token_urlsafe(24)
+            self.tokens[token] = sub
+            return 200, {"token": token}
+        if rest == "/terms":
+            return 200, {"policies": {}} if method == "GET" else {}
+        # Every other v2 call needs the token registration gave, except the public keys and an unbind, which a
+        # homeserver signs as a server instead.
+        if user is None and not rest.startswith("/pubkey/") and rest != "/3pid/unbind":
+            return unauthorised
+        if rest == "/account":
+            return 200, {"user_id": user}
+        if rest == "/account/logout":
+            self.tokens = {k: v for k, v in self.tokens.items() if v != user}
+            return 200, {}
+        if rest == "/hash_details":
+            return 200, {"algorithms": ["sha256", "none"], "lookup_pepper": self.pepper}
+        if rest == "/lookup":
+            if fields.get("pepper") != self.pepper and fields.get("algorithm") == "sha256":
+                return 400, {"errcode": "M_INVALID_PEPPER", "error": "wrong pepper", "algorithm": "sha256",
+                             "lookup_pepper": self.pepper}
+            mappings = {}
+            for (address, medium), mxid in self.bound.items():
+                key = self.hashed(address, medium) if fields.get("algorithm") == "sha256" else f"{address} {medium}"
+                if key in (fields.get("addresses") or []):
+                    mappings[key] = mxid
+            return 200, {"mappings": mappings}
+        if rest == "/validate/email/requestToken":
+            secret, address = fields.get("client_secret"), str(fields.get("email", "")).lower()
+            sid = next((s for s, v in self.sessions.items() if v["secret"] == secret and v["address"] == address), None)
+            sid = sid or secrets.token_hex(8)
+            self.sessions.setdefault(sid, {"secret": secret, "address": address, "medium": "email",
+                                           "code": f"{secrets.randbelow(900000) + 100000}", "validated": None})
+            return 200, {"sid": sid}
+        if rest == "/validate/email/submitToken":
+            session = self.sessions.get(str(fields.get("sid")))
+            if session and session["secret"] == fields.get("client_secret") and session["code"] == str(fields.get("token")):
+                session["validated"] = int(time.time() * 1000)
+                return 200, {"success": True}
+            return 400, {"errcode": "M_INVALID_PARAM", "error": "wrong code", "success": False}
+        if rest == "/3pid/getValidated3pid":
+            session = self.sessions.get(str(fields.get("sid")))
+            if session and session["secret"] == fields.get("client_secret") and session["validated"]:
+                return 200, {"medium": session["medium"], "address": session["address"],
+                             "validated_at": session["validated"]}
+            return 400, {"errcode": "M_SESSION_NOT_VALIDATED", "error": "not validated"}
+        if rest == "/3pid/bind" and method == "POST":
+            session = self.sessions.get(str(fields.get("sid")))
+            if not (session and session["secret"] == fields.get("client_secret") and session["validated"]):
+                return 400, {"errcode": "M_SESSION_NOT_VALIDATED", "error": "not validated"}
+            mxid = str(fields.get("mxid"))
+            self.bound[(session["address"], session["medium"])] = mxid
+            now = int(time.time() * 1000)
+            return 200, {"address": session["address"], "medium": session["medium"], "mxid": mxid, "not_before": now,
+                         "not_after": now + 86_400_000, "ts": now, "signatures": {}}
+        if rest == "/3pid/unbind" and method == "POST":
+            # Synapse signs an unbind as a server; the stand-in takes the homeserver at its word on loopback.
+            threepid = fields.get("threepid") or {}
+            key = (str(threepid.get("address", "")).lower(), str(threepid.get("medium", "")))
+            if self.bound.get(key) == fields.get("mxid"):
+                del self.bound[key]
+            return 200, {}
+        if rest == "/store-invite" and method == "POST":
+            self.invites.append(dict(fields, by=user))
+            address = str(fields.get("address", ""))
+            local, _, domain = address.partition("@")
+            shown = f"{local[:1]}…@{domain[:1]}…"
+            return 200, {"token": secrets.token_urlsafe(16), "display_name": shown,
+                         "public_keys": [{"public_key": self.public_key,
+                                          "key_validity_url": f"{self.url}{self.PREFIX}/pubkey/isvalid"}]}
+        if rest in ("/pubkey/isvalid", "/pubkey/ephemeral/isvalid"):
+            return 200, {"valid": fields.get("public_key") == self.public_key}
+        if rest.startswith("/pubkey/"):
+            return 200, {"public_key": self.public_key}
+        return 404, {"errcode": "M_UNRECOGNIZED", "error": f"the row's identity server answers no {method} {rest}"}
+
+    def stop(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+
+
 def threepids(user: matrix.User) -> List[Dict[str, Any]]:
     return user.call("GET", "/_matrix/client/v3/account/3pid").get("threepids", [])
 
@@ -253,21 +481,36 @@ def remove(t: Row, app: kit.App, user: matrix.User, medium: str, address: str, s
            f"the card no longer shows it")
 
 
-@row("B21", "Third-party identifiers: an email address and a phone number added and removed", unlocked=True)
+@row("B21", "Third-party identifiers: an email address and a phone number added and removed, the identity server "
+            "chosen, Let people find me turned on and off, and an invitation by email", unlocked=True)
 def b21(t: Row) -> None:
     base = t.instance.port_base
-    synapse_port, mail_port, front_port = base + len(t.servers), base + 11, base + 12
+    synapse_port, mail_port, front_port, identity_port = base + len(t.servers), base + 11, base + 12, base + 13
     sink = MailSink(t, mail_port)
     extra = [
         f'email: {{"smtp_host": "127.0.0.1", "smtp_port": {mail_port}, "notif_from": "Row B21 <noreply@localhost>", '
         f'"enable_tls": false, "require_transport_security": false, "app_name": "Fabric row B21"}}',
         f'account_threepid_delegates: {{"msisdn": "http://127.0.0.1:{front_port}"}}',
+        # The identity server is the row's, on loopback, over https with the row's own certificate: Synapse's testing
+        # switch skips the certificate check, and loopback is allowed for identity servers (blocked by default).
+        'use_insecure_ssl_client_just_for_testing_do_not_use: true',
+        'ip_range_whitelist: ["127.0.0.1"]',
+        # The stand-in checks the app's OpenID token at the homeserver's userinfo, which the openid resource serves.
+        f'listeners: [{{"port": {synapse_port}, "bind_addresses": ["127.0.0.1"], "type": "http", "tls": false, '
+        f'"x_forwarded": false, "resources": [{{"names": ["client", "openid"], "compress": false}}]}}]',
     ]
     server = kit.SynapseServer(t.folder / f"synapse{len(t.servers)}", synapse_port, extra)
     t.servers.append(server.start())
     front = Front(t, front_port, synapse_port)
+    authority = Authority(t.folder / "authority")
+    identity = IdentityServer(t, identity_port, authority, f"http://127.0.0.1:{synapse_port}")
+    trusted = t.root / "trust" / "authority.pem"
+    trusted.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(authority.certificate, trusted)
+    t.note(f"the row's identity server answers at {identity.url} with a certificate of an authority made for this run; "
+           f"the copy trusts that authority for loopback servers only (FABRIC_SUITE_TRUST={trusted})")
     alice = server.register("alice")
-    app = t.launch(agent=False)
+    app = t.launch(agent=False, extra_env={"FABRIC_SUITE_TRUST": str(trusted)})
     steps.sign_in(t, app, type("Through", (), {"url": front.url})(), alice)
     b20.open_account_information(t, app, alice)
     failures: List[str] = []
@@ -279,12 +522,13 @@ def b21(t: Row) -> None:
         except Fail as failure:
             failures.append(f"[{name}] {failure}")
             t.note(f"[{name}] FAILED: {failure}")
-            for title in ("Cancel", "Close"):
+            for title in ("Cancel", "Close", "Done"):
                 if app.find(role="AXButton", exact=title):
                     app.press(f"role=AXButton;exact={title}")
                     break
 
     address = f"alice-{secrets.token_hex(3)}@example.org"
+    added: List[str] = []
 
     def email_part() -> None:
         add_menu(t, app, "Add Email Address…")
@@ -301,8 +545,18 @@ def b21(t: Row) -> None:
         t.wait(f"the server's /account/3pid to list {address}",
                lambda: [p for p in threepids(alice) if p["medium"] == "email" and p["address"] == address], 45)
         t.wait(f"the card to show {address}", lambda: steps.shows_anywhere(app, address), 20)
+        added.append(address)
         t.note(f"Add Email Address… {address}: Synapse's email came, its link was opened, and the server's "
                f"/account/3pid and the card list the address")
+
+    def identity_part() -> None:
+        choose_identity_server(t, app, alice, identity)
+        find_me(t, app, alice, identity, address)
+
+    def remove_email_part() -> None:
+        if address not in added:
+            raise Fail(f"{address} was never added, so there is nothing to remove")
+        b20.open_account_information(t, app, alice)
         remove(t, app, alice, "email", address, address)
 
     def phone_part() -> None:
@@ -326,9 +580,116 @@ def b21(t: Row) -> None:
         shown = next((x for x in app.texts() if msisdn[-4:] in re.sub(r"\D", "", x)), msisdn[-4:])
         remove(t, app, alice, "msisdn", msisdn, msisdn[-4:] if shown else msisdn)
 
+    def invitation_part() -> None:
+        invite_by_email(t, app, alice, identity)
+
     part("email", email_part)
+    part("identity server and Let people find me", identity_part)
+    part("email removed", remove_email_part)
     part("phone", phone_part)
-    t.note("not checked: the identity server setting, Let people find me and an invitation by email (the row's header "
-           "says why)")
+    part("invitation by email", invitation_part)
+    t.note(f"the identity server saw: {'; '.join(identity.seen[:40])}")
+    t.note("not checked: an identity server's terms (the stand-in has none) and the invitation's email reaching the "
+           "invited person (the identity server's work)")
     if failures:
         raise Fail(f"{len(failures)} part(s) failed: " + " ; ".join(failures))
+
+
+def account_identity_server(user: matrix.User) -> Optional[str]:
+    """The `base_url` of the account's `m.identity_server` account data, as the server holds it."""
+    try:
+        data = user.call("GET", f"/_matrix/client/v3/user/{matrix.quote(user.user_id)}/account_data/m.identity_server")
+    except matrix.MatrixError:
+        return None
+    return data.get("base_url")
+
+
+def choose_identity_server(t: Row, app: kit.App, user: matrix.User, identity: IdentityServer) -> None:
+    """Server settings › Identity server › Other… (the in-app menu step), the stand-in's address and Use: the app
+    checks it and registers there over https (the copy trusts the row's authority), and the account's
+    `m.identity_server` names it."""
+    app.press("role=AXButton;exact=Server settings")
+    popup = t.wait("the Identity server pop-up", lambda: next(
+        (n for n in app.tree() if n["role"] == "AXPopUpButton" and "Identity server" in
+         ((n.get("title") or "") + (n.get("description") or ""))), None), 20)
+    app.in_app_menu(f"path={popup['path']}", "Other…", "the Identity server pop-up")
+    field = t.wait("the Identity Server sheet's address field", lambda: next(
+        (n for n in app.tree() if n["role"] == "AXTextField" and "https://" in
+         ((n.get("description") or "") + (n.get("placeholder") or "") + (n.get("title") or ""))), None), 20)
+    app.set(f"path={field['path']}", identity.url)
+    seen = len(identity.seen)
+    press_when_shown(t, app, "Use")
+    chosen = t.wait("the account's m.identity_server to name the row's identity server",
+                    lambda: (lambda u: u if u and identity.name in u else None)(account_identity_server(user)), 45)
+    registered = [x for x in identity.seen[seen:] if "/account/register" in x]
+    t.check(bool(registered) and bool(identity.tokens),
+            f"the app registered at the identity server over https ({'; '.join(identity.seen[seen:seen + 8])}) and "
+            f"the homeserver's userinfo vouched for its OpenID token ({sorted(set(identity.tokens.values()))})")
+    t.wait("the pop-up to show the identity server", lambda: steps.shows_anywhere(app, identity.name), 20)
+    t.note(f"Identity server › Other… {identity.url} › Use: m.identity_server is {chosen}, and the pop-up shows "
+           f"{identity.name}")
+
+
+def find_me(t: Row, app: kit.App, user: matrix.User, identity: IdentityServer, address: str) -> None:
+    """"Let people find me by <address>" on: the identity server's code typed into the sheet and Continue validate the
+    address there, Synapse binds it there for the user, and the box reads checked; off: Synapse unbinds it there and
+    the box reads unchecked."""
+    b20.open_account_information(t, app, user)
+    label = f"Let people find me by {address}"
+    box = t.wait(f"the box “{label}”", lambda: app.find(role="AXCheckBox", label=label), 30)
+    t.note(f"the box “{label}” reads {box.get('value')!r} before it is pressed")
+    app.press(f"path={box['path']}")
+    session = t.wait("the app to ask the identity server to validate the address",
+                     lambda: next((v for v in identity.sessions.values() if v["address"] == address.lower()), None), 30)
+    app.wait_for(f"the sheet “Confirm {address}”", 20, label=f"Confirm {address}")
+    app.set("role=AXTextField;label=Code", session["code"])
+    press_when_shown(t, app, "Continue")
+    t.wait("the code to reach the identity server from the app", lambda: session["validated"], 30)
+    t.wait("Synapse to bind the address at the identity server",
+           lambda: identity.bound.get((address.lower(), "email")) == user.user_id, 45)
+    checked = t.wait(f"the box “{label}” to read checked", lambda: (
+        lambda n: n if n and str(n.get("value")) in ("1", "True", "true") else None)(app.find(role="AXCheckBox", label=label)), 30)
+    t.note(f"{label}: the identity server's code validated the address, Synapse bound it there for {user.user_id} "
+           f"(/3pid/bind from Synapse: {[x for x in identity.seen if '/3pid/bind' in x]}), and the box reads "
+           f"{checked.get('value')!r}")
+    app.press(f"path={checked['path']}")
+    t.wait("Synapse to unbind the address at the identity server",
+           lambda: (address.lower(), "email") not in identity.bound, 45)
+    unchecked = t.wait(f"the box “{label}” to read unchecked", lambda: (
+        lambda n: n if n and str(n.get("value")) in ("0", "False", "false") else None)(app.find(role="AXCheckBox", label=label)), 30)
+    t.note(f"unchecked: Synapse unbound the address at the identity server "
+           f"({[x for x in identity.seen if '/3pid/unbind' in x]}) and the box reads {unchecked.get('value')!r}")
+
+
+def invite_by_email(t: Row, app: kit.App, user: matrix.User, identity: IdentityServer) -> None:
+    """A room of the user's, its details › Members › Add people with an email address: Synapse asks the identity
+    server to store the invitation (with the app's token), the room holds the `m.room.third_party_invite` with its
+    display name, and the sheet says the invitation went by email."""
+    name = f"B21 invitations {secrets.token_hex(2)}"
+    room = user.create_room(name)
+    invited = f"carol-{secrets.token_hex(3)}@example.org"
+    b12.open_conversation(t, app, name)
+    tab = b12.show_details(t, app, name, lambda: app.find(role="AXRadioButton", label="Members"), "the details' Members tab")
+    app.press(f"path={tab['path']}")
+    add = t.wait("Add people in the Members tab", lambda: app.find(label="Add people"), 20)
+    app.press(f"path={add['path']}")
+    field = t.wait("Add people's field", lambda: app.find(role="AXTextField", label="Name or Matrix ID")
+                   or app.find(label="Name or Matrix ID"), 20)
+    app.set(f"path={field['path']}", invited)
+    asked = len(identity.invites)
+    press_when_shown(t, app, "Add")
+    stored = t.wait("Synapse to ask the identity server to store the invitation",
+                    lambda: next((i for i in identity.invites[asked:] if i.get("address") == invited), None), 45)
+    t.check(stored.get("room_id") == room and stored.get("by") == user.user_id,
+            f"store-invite for {invited} names the room {stored.get('room_id')} and came with {stored.get('by')}'s "
+            f"identity token (the app's)")
+    state = t.wait("the room's m.room.third_party_invite", lambda: [
+        e for e in user.call("GET", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/state")
+        if e.get("type") == "m.room.third_party_invite"] or None, 30)
+    t.wait("the sheet to say the invitation went by email",
+           lambda: steps.shows_anywhere(app, "Invitation sent by email"), 20)
+    t.note(f"Add people {invited}: store-invite reached the identity server, the room holds "
+           f"{len(state)} m.room.third_party_invite (display name {state[0].get('content', {}).get('display_name')!r}), "
+           f"and the sheet reads “Invitation sent by email”")
+    if app.find(role="AXButton", exact="Done"):
+        app.press("role=AXButton;exact=Done")

@@ -268,7 +268,8 @@ nonisolated package enum SetupPages {
     /// the window knows which attempt failed (`SetupContext.retry`).
     static func weather(_ notice: SignInNotice, context: SetupContext) -> SetupNotice {
         switch notice {
-        case .browserFailed, .callbackInvalid, .connection, .accountNotCreated, .codeExpired:
+        case .browserFailed, .callbackInvalid, .connection, .accountNotCreated, .codeExpired, .answerNotForThisSignIn,
+            .authorizationServerTrouble, .browserSignInExpired:
             .weather(AuthCopy.notice(notice), context.retry == nil ? [] : [SetupLink(SetupCopy.tryAgain, action: .tryAgain)])
         default:
             .weather(AuthCopy.notice(notice), [])

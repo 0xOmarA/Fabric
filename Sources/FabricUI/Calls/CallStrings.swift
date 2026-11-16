@@ -93,6 +93,12 @@ nonisolated enum CallStrings {
     static var endedMediaFailed: String { L10n.callEndedMedia() }
     /// The status of a call that ended because its messages could not be sent.
     static var endedSignalling: String { L10n.callEndedSignalling() }
+    /// The status of a call that ended because the server refused one of its messages.
+    static var endedRefused: String { L10n.callEndedRefused() }
+    /// The status after the other side's microphone or camera failed.
+    static var endedRemoteMedia: String { L10n.callEndedRemoteMedia() }
+    /// The status of a call that ended while the Mac was asleep.
+    static var endedAsleep: String { L10n.callEndedAsleep() }
     /// The more menu's hold item.
     static var holdCall: String { L10n.callHoldCall() }
     /// The more menu's keypad item.
@@ -107,6 +113,14 @@ nonisolated enum CallStrings {
     static var resumeCall: String { L10n.callResumeCall() }
     /// This side holds the call.
     static var onHold: String { L10n.callOnHold() }
+    /// A hold chosen and not yet answered.
+    static var holding: String { L10n.callHolding() }
+    /// A resume chosen and not yet answered.
+    static var resuming: String { L10n.callResuming() }
+    /// The failure text of a hold that did not work.
+    static var holdFailed: String { L10n.callHoldFailed() }
+    /// The failure text of a resume that did not work.
+    static var resumeFailed: String { L10n.callResumeFailed() }
     /// The capsule on the share preview.
     static var sharingScreen: String { L10n.callSharingScreen() }
     /// The self view showing the camera.
@@ -115,6 +129,8 @@ nonisolated enum CallStrings {
     static var heldReason: String { L10n.callHeldReason() }
     /// The help text of a control disabled until the call connects.
     static var availableOnConnect: String { L10n.callAvailableOnConnect() }
+    /// The help text of a ringing call's Join while the account is offline.
+    static var offlineReason: String { L10n.callOfflineReason() }
     /// The help text of Call Back while another call of the account rings or is under way.
     static var anotherCallReason: String { L10n.callAnotherCallReason() }
     /// Help text of the screen share control while a share starts.

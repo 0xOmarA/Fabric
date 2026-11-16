@@ -20,8 +20,8 @@ extension MainWindowController {
     /// (`ComposerNotice.forwardFailed`), as the composer's own send failure does, and no chooser opens; a message
     /// removed, or no longer readable, by the time the copy is made says so (`forwardUnreadable`). A copy the send queue
     /// later refuses shows as Not Delivered in its destination [S12]. The rows offer Forward… only while a conversation
-    /// qualifies (`ForwardReachModel`), so a store that read and found none means the last one went between the row's
-    /// frame and the press, and nothing is asked.
+    /// qualifies (`ForwardReachModel`); a store that read and found none (the last one went between the row's frame and
+    /// the press) says so in the same notice row (`forwardNoDestination`), and no chooser opens.
     func forwardEvent(_ event: EventId, in timeline: TimelineKey) {
         guard let session, session.surface.key == timeline.account else {
             return
@@ -39,6 +39,7 @@ extension MainWindowController {
             }
             guard !destinations.isEmpty else {
                 Log.ui.notice("Forward… found no conversation to send to")
+                self?.say(.forwardNoDestination, from: timeline)
                 return
             }
             ui.chooseConversation(from: destinations, on: self?.window) { [weak self] choice in

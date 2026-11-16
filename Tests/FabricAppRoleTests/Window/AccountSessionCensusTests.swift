@@ -38,7 +38,7 @@ struct AccountSessionCensusTests {
         let timeline = TimelineModel(
             context: TimelineContext(
                 account: surface.key, ownUser: surface.account.userId, ownDevice: surface.account.deviceId, reader: surface.readers,
-                feed: surface.feed, scheduler: frames, pagination: surface.pagination, events: surface.events, echoes: surface.echoes,
+                feed: surface.feed, scheduler: frames, pagination: surface.pagination, events: surface.events, retryClock: surface.time.continuous, echoes: surface.echoes,
                 freshness: FreshnessBoard(), warm: WarmTimelines(),
                 formatter: TimeFormatter(calendar: Calendar(identifier: .gregorian), locale: Locale(identifier: "en_US_POSIX")),
                 capabilities: session.capabilities),
