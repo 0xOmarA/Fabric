@@ -1,7 +1,9 @@
 package import Foundation
 
 /// Save to File… of the recovery key (DESIGN 3.14): the key is treated as saved only once the file holds it on disk.
-/// The text is written atomically (a temporary file renamed over the target) with complete file protection, then the file
+/// The file is the person's own, in the place they chose, to copy where they keep it: it carries no data protection
+/// class, which would refuse the write, the flush or the read back while the Mac's screen is locked and leave no file.
+/// The text is written atomically (a temporary file renamed over the target), then the file
 /// is flushed to the disk itself (`F_FULLFSYNC`; plain `fsync` leaves it in the drive's cache, where a
 /// power cut loses it), then the file is read back and must equal what was written. Any step that fails is a failure
 /// the page says, never only a log line.
@@ -14,7 +16,7 @@ package enum RecoveryKeyFile {
     package static func write(_ key: String, to url: URL) throws(RecoveryKeyFileFailure) {
         let data = Data((key + "\n").utf8)
         do {
-            try data.write(to: url, options: [.atomic, .completeFileProtection])
+            try data.write(to: url, options: [.atomic])
         } catch {
             throw .notWritten
         }
