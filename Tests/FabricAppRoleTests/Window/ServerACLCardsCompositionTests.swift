@@ -4,6 +4,7 @@ import FabricAccount
 @testable import FabricAppRole
 import FabricCore
 import FabricJSON
+import FabricRuntime
 import FabricStore
 import FabricStrings
 import FabricSync
