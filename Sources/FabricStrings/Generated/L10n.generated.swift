@@ -1389,6 +1389,138 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Title of Room Settings' card of who may do what.
     case roomAdminPermissionsTitle
 
+    /// Title of Room Settings' card listing the servers blocked from the conversation.
+    case roomAdminBlockedServersTitle
+
+    /// What Blocked Servers says when no server is blocked.
+    case roomAdminNoServersBlocked
+
+    /// The label of one blocked server or pattern in Blocked Servers.
+    case roomAdminBlockedServer
+
+    /// The link that lifts a server's block, and the button of its question.
+    case roomAdminUnblock
+
+    /// The action row that blocks a server.
+    case roomAdminBlockServer
+
+    /// The question asking for the server to block.
+    case roomAdminBlockServerQuestion
+
+    /// What a server name or pattern field takes.
+    case roomAdminServerPatternDetail
+
+    /// Placeholder of the server name or pattern field.
+    case roomAdminServerPlaceholder
+
+    /// What is said when the typed text is not a server name or pattern.
+    case roomAdminNotAPattern
+
+    /// The question before blocking a server.
+    case roomAdminBlockQuestion
+
+    /// What blocking a server does.
+    case roomAdminBlockDetail
+
+    /// The button that blocks a server.
+    case roomAdminBlockConfirm
+
+    /// The question before lifting a server's block.
+    case roomAdminUnblockQuestion
+
+    /// What lifting a server's block does.
+    case roomAdminUnblockDetail
+
+    /// The title over the servers the conversation's server list allows.
+    case roomAdminAllowedServersTitle
+
+    /// The label of one allowed server or pattern.
+    case roomAdminAllowedServer
+
+    /// An allowed pattern that matches every server.
+    case roomAdminAllServers
+
+    /// The value of Allowed Servers when the list allows none.
+    case roomAdminNoServers
+
+    /// The line under Allowed Servers when the list allows none.
+    case roomAdminAllowsNoServer
+
+    /// The action row that allows a server.
+    case roomAdminAllowServer
+
+    /// The question asking for the server to allow.
+    case roomAdminAllowServerQuestion
+
+    /// The button that allows the typed server.
+    case roomAdminAllowConfirm
+
+    /// The question before removing an allowed server.
+    case roomAdminStopAllowingQuestion
+
+    /// What removing an allowed server does.
+    case roomAdminStopAllowingDetail
+
+    /// The switch that lets servers named by an IP address take part.
+    case roomAdminIPSwitch
+
+    /// The line under the IP address switch.
+    case roomAdminIPSwitchLine
+
+    /// What is said when a server list change would shut out the account's own server.
+    case roomAdminOwnServerShutOut
+
+    /// Title of Room Settings' policy server card.
+    case roomAdminPolicyTitle
+
+    /// The label of the policy server row.
+    case roomAdminPolicyRow
+
+    /// The policy server row's value when the conversation names none.
+    case roomAdminPolicyNone
+
+    /// The line under a policy server no user of which has joined.
+    case roomAdminPolicyNotInUse
+
+    /// The link that names a policy server.
+    case roomAdminPolicySet
+
+    /// The action row that stops using the policy server.
+    case roomAdminPolicyRemove
+
+    /// The question asking for the policy server's name.
+    case roomAdminPolicySetQuestion
+
+    /// What the policy server name field takes.
+    case roomAdminPolicySetDetail
+
+    /// Placeholder of the policy server name field.
+    case roomAdminPolicyPlaceholder
+
+    /// What is said when the typed text is not a server name.
+    case roomAdminNotAServer
+
+    /// What is said when no user of the typed policy server has joined.
+    case roomAdminPolicyNeedsMember
+
+    /// What is said when the typed server publishes no policy server key.
+    case roomAdminPolicyNotOffered
+
+    /// The question before naming a policy server.
+    case roomAdminPolicyUseQuestion
+
+    /// What naming a policy server does, with the key it published.
+    case roomAdminPolicyUseDetail
+
+    /// The button that names the policy server.
+    case roomAdminPolicyUse
+
+    /// The question before clearing the policy server.
+    case roomAdminPolicyRemoveQuestion
+
+    /// What clearing the policy server does.
+    case roomAdminPolicyRemoveDetail
+
     /// What choosing who may do an action in Room Settings does.
     case roomAdminPermissionDetail
 
@@ -6605,6 +6737,204 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .roomAdminPermissionsTitle:
             L10nTemplate(segments: [
                 .literal("Permissions"),
+            ])
+        case .roomAdminBlockedServersTitle:
+            L10nTemplate(segments: [
+                .literal("Blocked Servers"),
+            ])
+        case .roomAdminNoServersBlocked:
+            L10nTemplate(segments: [
+                .literal("No servers are blocked."),
+            ])
+        case .roomAdminBlockedServer:
+            L10nTemplate(segments: [
+                .literal("Blocked server"),
+            ])
+        case .roomAdminUnblock:
+            L10nTemplate(segments: [
+                .literal("Unblock"),
+            ])
+        case .roomAdminBlockServer:
+            L10nTemplate(segments: [
+                .literal("Block a Server…"),
+            ])
+        case .roomAdminBlockServerQuestion:
+            L10nTemplate(segments: [
+                .literal("Block a Server"),
+            ])
+        case .roomAdminServerPatternDetail:
+            L10nTemplate(segments: [
+                .literal("Type a server name, or a pattern such as *.example.org."),
+            ])
+        case .roomAdminServerPlaceholder:
+            L10nTemplate(segments: [
+                .literal("example.org"),
+            ])
+        case .roomAdminNotAPattern:
+            L10nTemplate(segments: [
+                .literal("That isn't a server name or pattern."),
+            ])
+        case .roomAdminBlockQuestion:
+            L10nTemplate(segments: [
+                .literal("Block "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("?"),
+            ])
+        case .roomAdminBlockDetail:
+            L10nTemplate(segments: [
+                .literal("People on "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" can no longer take part in this conversation."),
+            ])
+        case .roomAdminBlockConfirm:
+            L10nTemplate(segments: [
+                .literal("Block"),
+            ])
+        case .roomAdminUnblockQuestion:
+            L10nTemplate(segments: [
+                .literal("Unblock "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("?"),
+            ])
+        case .roomAdminUnblockDetail:
+            L10nTemplate(segments: [
+                .literal("People on "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" can take part in this conversation again."),
+            ])
+        case .roomAdminAllowedServersTitle:
+            L10nTemplate(segments: [
+                .literal("Allowed Servers"),
+            ])
+        case .roomAdminAllowedServer:
+            L10nTemplate(segments: [
+                .literal("Allowed server"),
+            ])
+        case .roomAdminAllServers:
+            L10nTemplate(segments: [
+                .literal("All servers"),
+            ])
+        case .roomAdminNoServers:
+            L10nTemplate(segments: [
+                .literal("No servers"),
+            ])
+        case .roomAdminAllowsNoServer:
+            L10nTemplate(segments: [
+                .literal("This list lets no server take part, so the conversation can't be used."),
+            ])
+        case .roomAdminAllowServer:
+            L10nTemplate(segments: [
+                .literal("Allow a Server…"),
+            ])
+        case .roomAdminAllowServerQuestion:
+            L10nTemplate(segments: [
+                .literal("Allow a Server"),
+            ])
+        case .roomAdminAllowConfirm:
+            L10nTemplate(segments: [
+                .literal("Allow"),
+            ])
+        case .roomAdminStopAllowingQuestion:
+            L10nTemplate(segments: [
+                .literal("Stop Allowing "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("?"),
+            ])
+        case .roomAdminStopAllowingDetail:
+            L10nTemplate(segments: [
+                .literal("People on it can no longer take part in this conversation unless another entry allows them."),
+            ])
+        case .roomAdminIPSwitch:
+            L10nTemplate(segments: [
+                .literal("Allow Servers Named by IP Address"),
+            ])
+        case .roomAdminIPSwitchLine:
+            L10nTemplate(segments: [
+                .literal("Servers reached by an IP address instead of a name can take part."),
+            ])
+        case .roomAdminOwnServerShutOut:
+            L10nTemplate(segments: [
+                .literal("This would remove your own server from the conversation."),
+            ])
+        case .roomAdminPolicyTitle:
+            L10nTemplate(segments: [
+                .literal("Policy Server"),
+            ])
+        case .roomAdminPolicyRow:
+            L10nTemplate(segments: [
+                .literal("Policy server"),
+            ])
+        case .roomAdminPolicyNone:
+            L10nTemplate(segments: [
+                .literal("None"),
+            ])
+        case .roomAdminPolicyNotInUse:
+            L10nTemplate(segments: [
+                .literal("Not in use. No one from "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" has joined this conversation, so it checks nothing."),
+            ])
+        case .roomAdminPolicySet:
+            L10nTemplate(segments: [
+                .literal("Set…"),
+            ])
+        case .roomAdminPolicyRemove:
+            L10nTemplate(segments: [
+                .literal("Remove Policy Server…"),
+            ])
+        case .roomAdminPolicySetQuestion:
+            L10nTemplate(segments: [
+                .literal("Set Policy Server"),
+            ])
+        case .roomAdminPolicySetDetail:
+            L10nTemplate(segments: [
+                .literal("Type the name of the server that will check messages before others receive them."),
+            ])
+        case .roomAdminPolicyPlaceholder:
+            L10nTemplate(segments: [
+                .literal("Server name"),
+            ])
+        case .roomAdminNotAServer:
+            L10nTemplate(segments: [
+                .literal("That isn't a server name."),
+            ])
+        case .roomAdminPolicyNeedsMember:
+            L10nTemplate(segments: [
+                .literal("Someone from "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" needs to join this conversation first."),
+            ])
+        case .roomAdminPolicyNotOffered:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" doesn't offer a policy server."),
+            ])
+        case .roomAdminPolicyUseQuestion:
+            L10nTemplate(segments: [
+                .literal("Use "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" as the Policy Server?"),
+            ])
+        case .roomAdminPolicyUseDetail:
+            L10nTemplate(segments: [
+                .literal("Every message in this conversation will be checked by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" before others receive it. Its key: "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
+        case .roomAdminPolicyUse:
+            L10nTemplate(segments: [
+                .literal("Use Server"),
+            ])
+        case .roomAdminPolicyRemoveQuestion:
+            L10nTemplate(segments: [
+                .literal("Stop Using "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("?"),
+            ])
+        case .roomAdminPolicyRemoveDetail:
+            L10nTemplate(segments: [
+                .literal("Messages will no longer be checked before others receive them."),
             ])
         case .roomAdminPermissionDetail:
             L10nTemplate(segments: [
@@ -15566,6 +15896,370 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomAdminPermissionsTitle(resolver: L10nResolver = .main) -> String {
         resolver.render(.roomAdminPermissionsTitle, arguments: [])
+    }
+
+    /// Title of Room Settings' card listing the servers blocked from the conversation.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminBlockedServersTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminBlockedServersTitle, arguments: [])
+    }
+
+    /// What Blocked Servers says when no server is blocked.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminNoServersBlocked(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminNoServersBlocked, arguments: [])
+    }
+
+    /// The label of one blocked server or pattern in Blocked Servers.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminBlockedServer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminBlockedServer, arguments: [])
+    }
+
+    /// The link that lifts a server's block, and the button of its question.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminUnblock(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminUnblock, arguments: [])
+    }
+
+    /// The action row that blocks a server.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminBlockServer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminBlockServer, arguments: [])
+    }
+
+    /// The question asking for the server to block.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminBlockServerQuestion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminBlockServerQuestion, arguments: [])
+    }
+
+    /// What a server name or pattern field takes.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminServerPatternDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminServerPatternDetail, arguments: [])
+    }
+
+    /// Placeholder of the server name or pattern field.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminServerPlaceholder(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminServerPlaceholder, arguments: [])
+    }
+
+    /// What is said when the typed text is not a server name or pattern.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminNotAPattern(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminNotAPattern, arguments: [])
+    }
+
+    /// The question before blocking a server.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminBlockQuestion(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminBlockQuestion, arguments: [.plain(server)])
+    }
+
+    /// What blocking a server does.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminBlockDetail(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminBlockDetail, arguments: [.plain(server)])
+    }
+
+    /// The button that blocks a server.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminBlockConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminBlockConfirm, arguments: [])
+    }
+
+    /// The question before lifting a server's block.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminUnblockQuestion(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminUnblockQuestion, arguments: [.plain(server)])
+    }
+
+    /// What lifting a server's block does.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminUnblockDetail(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminUnblockDetail, arguments: [.plain(server)])
+    }
+
+    /// The title over the servers the conversation's server list allows.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminAllowedServersTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminAllowedServersTitle, arguments: [])
+    }
+
+    /// The label of one allowed server or pattern.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminAllowedServer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminAllowedServer, arguments: [])
+    }
+
+    /// An allowed pattern that matches every server.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminAllServers(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminAllServers, arguments: [])
+    }
+
+    /// The value of Allowed Servers when the list allows none.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminNoServers(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminNoServers, arguments: [])
+    }
+
+    /// The line under Allowed Servers when the list allows none.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminAllowsNoServer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminAllowsNoServer, arguments: [])
+    }
+
+    /// The action row that allows a server.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminAllowServer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminAllowServer, arguments: [])
+    }
+
+    /// The question asking for the server to allow.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminAllowServerQuestion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminAllowServerQuestion, arguments: [])
+    }
+
+    /// The button that allows the typed server.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminAllowConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminAllowConfirm, arguments: [])
+    }
+
+    /// The question before removing an allowed server.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminStopAllowingQuestion(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminStopAllowingQuestion, arguments: [.plain(server)])
+    }
+
+    /// What removing an allowed server does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminStopAllowingDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminStopAllowingDetail, arguments: [])
+    }
+
+    /// The switch that lets servers named by an IP address take part.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminIPSwitch(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminIPSwitch, arguments: [])
+    }
+
+    /// The line under the IP address switch.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminIPSwitchLine(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminIPSwitchLine, arguments: [])
+    }
+
+    /// What is said when a server list change would shut out the account's own server.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminOwnServerShutOut(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminOwnServerShutOut, arguments: [])
+    }
+
+    /// Title of Room Settings' policy server card.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyTitle, arguments: [])
+    }
+
+    /// The label of the policy server row.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyRow(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyRow, arguments: [])
+    }
+
+    /// The policy server row's value when the conversation names none.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyNone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyNone, arguments: [])
+    }
+
+    /// The line under a policy server no user of which has joined.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyNotInUse(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyNotInUse, arguments: [.plain(server)])
+    }
+
+    /// The link that names a policy server.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicySet(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicySet, arguments: [])
+    }
+
+    /// The action row that stops using the policy server.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyRemove(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyRemove, arguments: [])
+    }
+
+    /// The question asking for the policy server's name.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicySetQuestion(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicySetQuestion, arguments: [])
+    }
+
+    /// What the policy server name field takes.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicySetDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicySetDetail, arguments: [])
+    }
+
+    /// Placeholder of the policy server name field.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyPlaceholder(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyPlaceholder, arguments: [])
+    }
+
+    /// What is said when the typed text is not a server name.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminNotAServer(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminNotAServer, arguments: [])
+    }
+
+    /// What is said when no user of the typed policy server has joined.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyNeedsMember(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyNeedsMember, arguments: [.plain(server)])
+    }
+
+    /// What is said when the typed server publishes no policy server key.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyNotOffered(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyNotOffered, arguments: [.plain(server)])
+    }
+
+    /// The question before naming a policy server.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyUseQuestion(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyUseQuestion, arguments: [.plain(server)])
+    }
+
+    /// What naming a policy server does, with the key it published.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - key: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyUseDetail(server: String, key: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyUseDetail, arguments: [.plain(server), .plain(key)])
+    }
+
+    /// The button that names the policy server.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyUse(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyUse, arguments: [])
+    }
+
+    /// The question before clearing the policy server.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyRemoveQuestion(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyRemoveQuestion, arguments: [.plain(server)])
+    }
+
+    /// What clearing the policy server does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyRemoveDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyRemoveDetail, arguments: [])
     }
 
     /// What choosing who may do an action in Room Settings does.

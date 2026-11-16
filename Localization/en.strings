@@ -1470,6 +1470,149 @@
 /* Title of Room Settings' card of who may do what. */
 "roomAdminPermissionsTitle" = "Permissions";
 
+/* Title of Room Settings' card listing the servers blocked from the conversation. */
+"roomAdminBlockedServersTitle" = "Blocked Servers";
+
+/* What Blocked Servers says when no server is blocked. */
+"roomAdminNoServersBlocked" = "No servers are blocked.";
+
+/* The label of one blocked server or pattern in Blocked Servers. */
+"roomAdminBlockedServer" = "Blocked server";
+
+/* The link that lifts a server's block, and the button of its question. */
+"roomAdminUnblock" = "Unblock";
+
+/* The action row that blocks a server. */
+"roomAdminBlockServer" = "Block a Server…";
+
+/* The question asking for the server to block. */
+"roomAdminBlockServerQuestion" = "Block a Server";
+
+/* What a server name or pattern field takes. */
+"roomAdminServerPatternDetail" = "Type a server name, or a pattern such as *.example.org.";
+
+/* Placeholder of the server name or pattern field. */
+"roomAdminServerPlaceholder" = "example.org";
+
+/* What is said when the typed text is not a server name or pattern. */
+"roomAdminNotAPattern" = "That isn't a server name or pattern.";
+
+/* The question before blocking a server. */
+/* @args server:text */
+"roomAdminBlockQuestion" = "Block %1$@?";
+
+/* What blocking a server does. */
+/* @args server:text */
+"roomAdminBlockDetail" = "People on %1$@ can no longer take part in this conversation.";
+
+/* The button that blocks a server. */
+"roomAdminBlockConfirm" = "Block";
+
+/* The question before lifting a server's block. */
+/* @args server:text */
+"roomAdminUnblockQuestion" = "Unblock %1$@?";
+
+/* What lifting a server's block does. */
+/* @args server:text */
+"roomAdminUnblockDetail" = "People on %1$@ can take part in this conversation again.";
+
+/* The title over the servers the conversation's server list allows. */
+"roomAdminAllowedServersTitle" = "Allowed Servers";
+
+/* The label of one allowed server or pattern. */
+"roomAdminAllowedServer" = "Allowed server";
+
+/* An allowed pattern that matches every server. */
+"roomAdminAllServers" = "All servers";
+
+/* The value of Allowed Servers when the list allows none. */
+"roomAdminNoServers" = "No servers";
+
+/* The line under Allowed Servers when the list allows none. */
+"roomAdminAllowsNoServer" = "This list lets no server take part, so the conversation can't be used.";
+
+/* The action row that allows a server. */
+"roomAdminAllowServer" = "Allow a Server…";
+
+/* The question asking for the server to allow. */
+"roomAdminAllowServerQuestion" = "Allow a Server";
+
+/* The button that allows the typed server. */
+"roomAdminAllowConfirm" = "Allow";
+
+/* The question before removing an allowed server. */
+/* @args server:text */
+"roomAdminStopAllowingQuestion" = "Stop Allowing %1$@?";
+
+/* What removing an allowed server does. */
+"roomAdminStopAllowingDetail" = "People on it can no longer take part in this conversation unless another entry allows them.";
+
+/* The switch that lets servers named by an IP address take part. */
+"roomAdminIPSwitch" = "Allow Servers Named by IP Address";
+
+/* The line under the IP address switch. */
+"roomAdminIPSwitchLine" = "Servers reached by an IP address instead of a name can take part.";
+
+/* What is said when a server list change would shut out the account's own server. */
+"roomAdminOwnServerShutOut" = "This would remove your own server from the conversation.";
+
+/* Title of Room Settings' policy server card. */
+"roomAdminPolicyTitle" = "Policy Server";
+
+/* The label of the policy server row. */
+"roomAdminPolicyRow" = "Policy server";
+
+/* The policy server row's value when the conversation names none. */
+"roomAdminPolicyNone" = "None";
+
+/* The line under a policy server no user of which has joined. */
+/* @args server:text */
+"roomAdminPolicyNotInUse" = "Not in use. No one from %1$@ has joined this conversation, so it checks nothing.";
+
+/* The link that names a policy server. */
+"roomAdminPolicySet" = "Set…";
+
+/* The action row that stops using the policy server. */
+"roomAdminPolicyRemove" = "Remove Policy Server…";
+
+/* The question asking for the policy server's name. */
+"roomAdminPolicySetQuestion" = "Set Policy Server";
+
+/* What the policy server name field takes. */
+"roomAdminPolicySetDetail" = "Type the name of the server that will check messages before others receive them.";
+
+/* Placeholder of the policy server name field. */
+"roomAdminPolicyPlaceholder" = "Server name";
+
+/* What is said when the typed text is not a server name. */
+"roomAdminNotAServer" = "That isn't a server name.";
+
+/* What is said when no user of the typed policy server has joined. */
+/* @args server:text */
+"roomAdminPolicyNeedsMember" = "Someone from %1$@ needs to join this conversation first.";
+
+/* What is said when the typed server publishes no policy server key. */
+/* @args server:text */
+"roomAdminPolicyNotOffered" = "%1$@ doesn't offer a policy server.";
+
+/* The question before naming a policy server. */
+/* @args server:text */
+"roomAdminPolicyUseQuestion" = "Use %1$@ as the Policy Server?";
+
+/* What naming a policy server does, with the key it published. */
+/* @args server:text, key:text */
+"roomAdminPolicyUseDetail" = "Every message in this conversation will be checked by %1$@ before others receive it. Its key: %2$@";
+
+/* The button that names the policy server. */
+"roomAdminPolicyUse" = "Use Server";
+
+/* The question before clearing the policy server. */
+/* @args server:text */
+"roomAdminPolicyRemoveQuestion" = "Stop Using %1$@?";
+
+/* What clearing the policy server does. */
+"roomAdminPolicyRemoveDetail" = "Messages will no longer be checked before others receive them.";
+
 /* What choosing who may do an action in Room Settings does. */
 "roomAdminPermissionDetail" = "Choose who in this conversation can do this.";
 

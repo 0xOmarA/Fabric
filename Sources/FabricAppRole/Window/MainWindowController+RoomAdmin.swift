@@ -30,6 +30,7 @@ extension MainWindowController {
         session.ui.spawn { [weak self, weak tab, weak session] _ in
             let permissions = await admin.permissions(of: room)
             let addresses = await admin.addresses(of: room)
+            let moderation = await Self.moderationReading(of: room, admin: admin, capabilities: session?.capabilities.current)
             let plan = await upgrader.plan(of: room)
             let banned = await Self.bannedPeople(of: room, for: user, limit: bannedLimit, readers: readers)
             guard let self, let tab, let session, self.session === session, self.details.room == room else {
@@ -43,6 +44,7 @@ extension MainWindowController {
             if case .read(.known(let permissions)) = permissions {
                 cards += self.permissionCards(permissions, actions: actions, tab: tab, room: room, session: session)
             }
+            cards += self.moderationCards(moderation, actions: actions, tab: tab, room: room, session: session)
             if case .read(.known(let addresses)) = addresses {
                 cards.append(self.addressCard(addresses, actions: actions, tab: tab, room: room, session: session))
             }
@@ -397,7 +399,7 @@ extension MainWindowController {
     // MARK: Common
 
     /// Runs `change`, follows it to the server's answer, says a refusal or failure, and reads the cards again.
-    private func settle(tab: RoomSettingsTabController, room: RoomId, session: AccountSession, _ change: @escaping @MainActor () async -> AdminEditOutcome) {
+    func settle(tab: RoomSettingsTabController, room: RoomId, session: AccountSession, _ change: @escaping @MainActor () async -> AdminEditOutcome) {
         runAdminEdit(change, in: session) { [weak self, weak tab, weak session] in
             guard let self, let tab, let session else {
                 return
@@ -422,6 +424,7 @@ extension MainWindowController {
                 return
             }
             switch (outcome, end) {
+            case (.refused(.serverACL(.wouldShutOutOwnServer)), _): ui.inform(L10n.roomAdminOwnServerShutOut(), on: self.window)
             case (.refused, _): ui.inform(L10n.roomAdminRefused(), on: self.window)
             case (_, .failed(let failure)): ui.inform(RoomAdminCopy.failure(failure), on: self.window)
             case (_, .accepted), (_, .withdrawn), (_, .stoppedWaiting): break

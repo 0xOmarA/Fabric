@@ -96,6 +96,8 @@ package final class WindowDetails {
     package internal(set) var personWatch: PersonProfileWatch?
     /// The photos delivered so far: the room's avatar crop and the people's full photos.
     var images: [DetailsPhotoKey: CGImage] = [:]
+    /// The server ACL Room Settings' Blocked Servers last showed, which an edit is judged against before it is asked.
+    var shownACL: ServerACLDisplay?
     /// The photos asked for.
     var requested: Set<DetailsPhotoKey> = []
     /// The photo subscriptions, each with the source to release it to.
@@ -636,6 +638,7 @@ extension MainWindowController {
         }
         details.photoTokens = []
         details.images = [:]
+        details.shownACL = nil
         details.requested = []
     }
 
@@ -1144,7 +1147,7 @@ package enum DetailsPlan {
         }
         let types = [
             "m.room.name", "m.room.topic", "m.room.avatar", "m.room.join_rules", "m.room.history_visibility", "m.room.encryption", "m.room.guest_access",
-            "m.room.power_levels", "m.room.canonical_alias",
+            "m.room.power_levels", "m.room.canonical_alias", "m.room.server_acl", "m.room.policy",
         ]
         return types.contains { allowed(facts.capabilities, $0) } || mayLiftBans(facts.capabilities) ? .plain : nil
     }

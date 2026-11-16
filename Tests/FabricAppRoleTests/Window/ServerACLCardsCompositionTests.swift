@@ -1,0 +1,212 @@
+import AppKit
+import FabricAPI
+import FabricAccount
+@testable import FabricAppRole
+import FabricCore
+import FabricJSON
+import FabricRuntime
+import FabricStore
+import FabricStrings
+import FabricSync
+import FabricTestScratchTesting
+import FabricUI
+import FabricWork
+import Foundation
+import Testing
+
+/// Room Settings › Moderation's Blocked Servers and Policy Server cards in the production window (DESIGN.md 3.18.8,
+/// 3.18.11; the requirements audit's item 27): Block a Server… asks for a name, refuses the account's own server with
+/// its sentence before asking or sending anything, asks "Block evil.example?" and queues the guarded ACL edit; a
+/// received ACL that lets no server in says so; a member below the ACL's level reads the card with no control; the IP
+/// switch refuses a click that only brings Fabric forward and queues its edit at once; Set… refuses a policy server with
+/// no joined user before reading anything, and names one with a joined user after reading its key and asking.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct ServerACLCardsCompositionTests {
+    /// Power levels with `users` (JSON object text) and `extra` members.
+    static func levels(_ users: String, extra: String = "") -> SceneState {
+        SceneState(type: "m.room.power_levels", content: #"{"users":\#(users)\#(extra.isEmpty ? "" : "," + extra)}"#)
+    }
+
+    /// Opens Room 0's Settings tab once the card titled `title` shows.
+    static func openSettings(of open: OpenWindow, until title: String) async throws -> RoomSettingsTabController {
+        try await open.showRoomWithRows(open.rooms[0])
+        let window = open.window
+        window.openConversationDetails(tab: .settings)
+        await open.scene.settle {
+            guard let tab = window.details.sheet?.settings as? RoomSettingsTabController else {
+                return false
+            }
+            return Self.card(title, in: tab) != nil
+        }
+        let tab = try #require(window.details.sheet?.settings as? RoomSettingsTabController, "the details have no Settings tab")
+        window.details.sheetWindow?.layoutIfNeeded()
+        return tab
+    }
+
+    /// The card titled `title` in `tab`'s window cards.
+    static func card(_ title: String, in tab: RoomSettingsTabController) -> SettingsCardView? {
+        tab.appendix.flatMap { [$0] + descendants(of: $0) }.compactMap { $0 as? SettingsCardView }.first { $0.accessibilityLabel() == title }
+    }
+
+    /// The button of `card` titled `title`.
+    static func button(_ title: String, in card: SettingsCardView) -> NSButton? {
+        descendants(of: card).compactMap { $0 as? NSButton }.first { $0.accessibilityLabel() == title || $0.title == title }
+    }
+
+    /// Every view under `view`.
+    static func descendants(of view: NSView) -> [NSView] {
+        view.subviews.flatMap { [$0] + descendants(of: $0) }
+    }
+
+    /// The words of the labels under `view`.
+    static func words(in view: NSView) -> [String] {
+        descendants(of: view).compactMap { ($0 as? NSTextField)?.stringValue }
+    }
+
+    /// The shared-document edits the account recorded.
+    static func edits(_ open: OpenWindow) async throws -> [SharedDocumentEdit] {
+        try await open.recordedPayloads(of: SharedDocumentEditKind<UserDocuments>.self).map(\.edit.edit)
+    }
+
+    /// An admin of a room without an ACL reads "No servers are blocked."; Block a Server… with the account's own server
+    /// says that it would remove the account's own server and asks and records nothing; with evil.example it asks
+    /// "Block evil.example?" and records the guarded edit.
+    @Test func blockingAServerAsksFirstAndTheOwnServerIsRefusedBeforeAnything() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#)]])
+        let tab = try await Self.openSettings(of: open, until: L10n.roomAdminBlockedServersTitle())
+        let card = try #require(Self.card(L10n.roomAdminBlockedServersTitle(), in: tab))
+        let words = Self.words(in: card)
+        open.scene.prompts.textAnswer = "fabric.test"
+
+        // Act
+        Self.button(L10n.roomAdminBlockServer(), in: card)?.performClick(nil)
+        await open.commandsSettled()
+        let saidOwn = open.scene.prompts.informations
+        let askedOwn = open.scene.prompts.confirmations.count
+        let afterOwn = try await Self.edits(open)
+        let again = try #require(Self.card(L10n.roomAdminBlockedServersTitle(), in: tab))
+        open.scene.prompts.textAnswer = "evil.example"
+        Self.button(L10n.roomAdminBlockServer(), in: again)?.performClick(nil)
+        await open.scene.settle(untilAsync: { (try? await Self.edits(open))?.isEmpty == false })
+        let edits = try await Self.edits(open)
+        let asked = open.scene.prompts.confirmations.map(\.message)
+        await open.close()
+
+        // Assert
+        #expect(words.contains(L10n.roomAdminNoServersBlocked()), "\(words)")
+        #expect(saidOwn == [L10n.roomAdminOwnServerShutOut()])
+        #expect(askedOwn == 0)
+        #expect(afterOwn.isEmpty)
+        #expect(asked == [L10n.roomAdminBlockQuestion(server: "evil.example")])
+        #expect(edits == [.serverACL(open.rooms[0], .add(.deny, try ACLPattern("evil.example")), ServerACLGuard(keeping: try ServerName("fabric.test")))])
+    }
+
+    /// A received ACL whose `allow` is empty lists its blocked server and reads "No servers" with the line that the
+    /// conversation can't be used; an admin is offered Unblock.
+    @Test func anACLThatLetsNoServerInSaysSo() async throws {
+        // Arrange
+        let acl = SceneState(type: "m.room.server_acl", content: #"{"allow":[],"deny":["bad.example"],"allow_ip_literals":false}"#)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#), acl]])
+
+        // Act
+        let tab = try await Self.openSettings(of: open, until: L10n.roomAdminBlockedServersTitle())
+        let card = try #require(Self.card(L10n.roomAdminBlockedServersTitle(), in: tab))
+        let words = Self.words(in: card)
+        let unblock = Self.button(L10n.roomAdminUnblock(), in: card)
+        let box = Self.descendants(of: card).compactMap { $0 as? DetailsCheckbox }.first
+        await open.close()
+
+        // Assert
+        #expect(words.contains("bad.example"), "\(words)")
+        #expect(words.contains(L10n.roomAdminNoServers()) && words.contains(L10n.roomAdminAllowsNoServer()), "\(words)")
+        #expect(unblock != nil)
+        #expect(box?.isOn == false)
+    }
+
+    /// A member below the ACL's level (who may change the topic, so the tab shows) reads the card with no Block, no
+    /// Unblock and a disabled IP switch, and the card's read-only line.
+    @Test func belowTheACLLevelTheCardIsReadOnly() async throws {
+        // Arrange
+        let acl = SceneState(type: "m.room.server_acl", content: #"{"allow":["*"],"deny":["bad.example"]}"#)
+        let open = try await OpenWindow.launch(
+            rooms: 1, messages: 1,
+            state: [0: [Self.levels(#"{"@me:fabric.test":50}"#, extra: #""state_default":50,"events":{"m.room.server_acl":100}"#), acl]])
+
+        // Act
+        let tab = try await Self.openSettings(of: open, until: L10n.roomAdminBlockedServersTitle())
+        let card = try #require(Self.card(L10n.roomAdminBlockedServersTitle(), in: tab))
+        let words = Self.words(in: card)
+        let block = Self.button(L10n.roomAdminBlockServer(), in: card)
+        let unblock = Self.button(L10n.roomAdminUnblock(), in: card)
+        let box = Self.descendants(of: card).compactMap { $0 as? DetailsCheckbox }.first
+        await open.close()
+
+        // Assert
+        #expect(words.contains("bad.example"))
+        #expect(words.contains(FormsCopy.onlyAdmins), "\(words)")
+        #expect(block == nil && unblock == nil)
+        #expect(box?.isEnabled == false)
+    }
+
+    /// The IP switch refuses a click that only brings Fabric forward; a click turns IP literals off at once.
+    @Test func theIPSwitchRefusesTheFirstClickAndQueuesAtOnce() async throws {
+        // Arrange
+        let acl = SceneState(type: "m.room.server_acl", content: #"{"allow":["*"],"deny":[]}"#)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#), acl]])
+        let tab = try await Self.openSettings(of: open, until: L10n.roomAdminBlockedServersTitle())
+        let card = try #require(Self.card(L10n.roomAdminBlockedServersTitle(), in: tab))
+        let box = try #require(Self.descendants(of: card).compactMap { $0 as? DetailsCheckbox }.first)
+
+        // Act
+        let firstClick = box.acceptsFirstMouse(for: nil)
+        box.performClick(nil)
+        await open.scene.settle(untilAsync: { (try? await Self.edits(open))?.isEmpty == false })
+        let edits = try await Self.edits(open)
+        let asked = open.scene.prompts.confirmations.count
+        await open.close()
+
+        // Assert
+        #expect(!firstClick, "the IP switch acted on a click that only brings Fabric forward")
+        #expect(edits == [.serverACL(open.rooms[0], .setAllowIPLiterals(false), ServerACLGuard(keeping: try ServerName("fabric.test")))])
+        #expect(asked == 0)
+    }
+
+    /// On a server that advertises v1.18, an admin's Set… with a server none of whose users has joined says so and reads
+    /// nothing; with policy.example, whose bot has joined, it reads the well-known key, asks, and records
+    /// `m.room.policy` with that server and key.
+    @Test func setPolicyServerNeedsAJoinedUserAndAsksWithTheKey() async throws {
+        // Arrange
+        let bot = try UserId("@bot:policy.example")
+        let joined = SceneState(type: "m.room.member", content: #"{"membership":"join"}"#, sender: bot, stateKey: bot.rawValue)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#), joined]]) { scene, account in
+            try await scene.recordFacts(versions: ["v1.18"], capabilities: #"{"capabilities":{}}"#, of: account.key)
+            scene.transport.answer(.get, "/.well-known/matrix/policy_server", status: 200, body: #"{"public_keys":{"ed25519":"KEY"}}"#)
+        }
+        let tab = try await Self.openSettings(of: open, until: L10n.roomAdminPolicyTitle())
+        let card = try #require(Self.card(L10n.roomAdminPolicyTitle(), in: tab))
+        let words = Self.words(in: card)
+        open.scene.prompts.textAnswer = "nobody.example"
+
+        // Act
+        Self.button(L10n.roomAdminPolicySet(), in: card)?.performClick(nil)
+        await open.scene.settle { !open.scene.prompts.informations.isEmpty }
+        let said = open.scene.prompts.informations
+        let readsBefore = open.scene.transport.requests(.get, "/.well-known/matrix/policy_server").count
+        open.scene.prompts.textAnswer = "policy.example"
+        Self.button(L10n.roomAdminPolicySet(), in: try #require(Self.card(L10n.roomAdminPolicyTitle(), in: tab)))?.performClick(nil)
+        await open.scene.settle(untilAsync: { (try? await open.recordedPayloads(of: SetStateKind.self))?.isEmpty == false })
+        let commands = try await open.recordedPayloads(of: SetStateKind.self).map(\.command)
+        let asked = open.scene.prompts.confirmations.map(\.message)
+        await open.close()
+
+        // Assert
+        #expect(words.contains(L10n.roomAdminPolicyNone()), "\(words)")
+        #expect(said == [L10n.roomAdminPolicyNeedsMember(server: "nobody.example")])
+        #expect(readsBefore == 0)
+        #expect(asked == [L10n.roomAdminPolicyUseQuestion(server: "policy.example")])
+        #expect(commands.map(\.eventType.rawValue) == ["m.room.policy"])
+        #expect(commands.map(\.content) == [["via": "policy.example", "public_keys": ["ed25519": "KEY"]]])
+    }
+}
