@@ -403,5 +403,30 @@ struct StickerPickerTests {
         #expect(sheet.empty.stringValue == "You don't use any packs in all conversations.")
         #expect(done == 1)
     }
+
+    /// A pack landing while the person is in Recents leaves them in Recents, with its stickers as they were, and adds
+    /// the pack's tab; nothing is chosen.
+    @Test func packLandingWhileInRecentsKeepsRecents() {
+        // Arrange
+        let first = Array(Self.packs().prefix(1))
+        let shelf = StickerShelf(available: first)
+        let recent = Array(shelf.stickers(of: first[0]).prefix(1))
+        let (picker, _) = Self.picker(recents: recent, packs: first)
+        var chosen = 0
+        picker.onChoose = { _ in chosen += 1 }
+        let view = picker.pickerView
+        let before = (view.activeTab, view.tabs.count)
+
+        // Act
+        picker.update(StickerPickerContent(shelf: StickerShelf(available: Self.packs()), recents: recent, encrypted: false, locale: Locale(identifier: "en_US")))
+
+        // Assert
+        #expect(before.0 == .recents)
+        #expect(before.1 == 2)
+        #expect(view.activeTab == .recents)
+        #expect(view.tabs.map { $0.accessibilityLabel() ?? "" } == ["Recents", "Party", "Design Review"])
+        #expect(view.grid.cells.map { $0.accessibilityLabel() ?? "" } == ["Waving hand"])
+        #expect(chosen == 0)
+    }
 }
 

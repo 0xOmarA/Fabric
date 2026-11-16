@@ -56,6 +56,8 @@ package final class ComposerTextView: NSTextView {
     package var emoteImages: (any InlineImageSource)?
     /// The image subscriptions of the emotes shown, by image.
     var emoteTokens: [MxcUri: MediaInterestToken] = [:]
+    /// The image elements VoiceOver reads the emotes of the text by, one per emote kept for the field's life.
+    var emoteElements: [EmoteValue: NSAccessibilityElement] = [:]
 
     /// A composer drawing with `typography`, on a TextKit 2 stack of its own.
     package init(typography: ComposerTypography) {

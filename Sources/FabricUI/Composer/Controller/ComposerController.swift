@@ -181,6 +181,8 @@ package final class ComposerController: NSObject {
                 suggestions: suggestionSource, typography: textView.typography, time: time, presentation: presentation, attention: attention))
         editor.prompts = prompts
         editor.window = window
+        // The edit draws the message's custom emoji with the images its composer reads (DESIGN.md C57, C61).
+        editor.textView.emoteImages = textView.emoteImages
         editor.beginEdit(of: message)
         editors.add(editor)
         return editor

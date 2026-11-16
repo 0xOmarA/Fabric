@@ -67,6 +67,42 @@ extension ComposerTextView {
         needsDisplay = true
     }
 
+    /// The text Accessibility reads for `range`: AppKit's, with each custom emote carrying an image element named by
+    /// its alt text as the run's attachment (`AXAttachment`), so VoiceOver reads the emote by its description instead of
+    /// the bare object replacement character the text holds (DESIGN.md C57: its alt text is its VoiceOver label).
+    override package func accessibilityAttributedString(for range: NSRange) -> NSAttributedString? {
+        guard let base = super.accessibilityAttributedString(for: range), let storage else {
+            return super.accessibilityAttributedString(for: range)
+        }
+        let text = NSMutableAttributedString(attributedString: base)
+        let key = NSAttributedString.Key(NSAccessibility.AttributedStringKey.attachment.rawValue)
+        for run in ComposerRuns.runs(of: storage, in: range) {
+            guard case .emote(let emote) = run.attachment else {
+                continue
+            }
+            let start = run.range.location - range.location
+            let span = NSRange(location: max(start, 0), length: min(run.range.length, text.length - max(start, 0)))
+            guard span.length > 0 else {
+                continue
+            }
+            text.addAttribute(key, value: emoteElement(emote), range: span)
+        }
+        return text
+    }
+
+    /// The image element of `emote`, labelled with its alt text and parented to the field.
+    private func emoteElement(_ emote: EmoteValue) -> NSAccessibilityElement {
+        if let element = emoteElements[emote] {
+            return element
+        }
+        let element = NSAccessibilityElement.element(withRole: .image, frame: .zero, label: emote.alt, parent: self) as? NSAccessibilityElement
+            ?? NSAccessibilityElement()
+        element.setAccessibilityRole(.image)
+        element.setAccessibilityLabel(emote.alt)
+        emoteElements[emote] = element
+        return element
+    }
+
     /// Empties the composer without an undo step: a sent message is gone from the composer, not undoable into it.
     package func clear() {
         editingAsComposer {

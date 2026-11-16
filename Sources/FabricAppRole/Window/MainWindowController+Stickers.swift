@@ -16,7 +16,7 @@ internal import os
 /// sticker that could not be recorded is said. Nothing is sent by opening, hovering, searching or selecting.
 extension MainWindowController {
     /// Reads the packs of `composer`'s conversation and opens the sticker picker from `anchor`.
-    func chooseSticker(for composer: ComposerController, from anchor: NSView) {
+    package func chooseSticker(for composer: ComposerController, from anchor: NSView) {
         // New Message's composer before its conversation exists has nowhere to send a sticker.
         guard let session, let room = composer.model.room else {
             return
@@ -136,7 +136,7 @@ extension MainWindowController {
     /// pack Fabric cannot read included, so a pack whose room was left, or that turned abusive, can always be dropped.
     /// Remove drops the reference at once and asks nothing; Done or Escape closes the sheet and returns focus to
     /// `composer`'s field.
-    func manageImagePacks(returningTo composer: ComposerController?) {
+    package func manageImagePacks(returningTo composer: ComposerController?) {
         guard let session else {
             return
         }

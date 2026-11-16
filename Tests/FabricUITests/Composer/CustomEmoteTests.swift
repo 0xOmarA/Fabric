@@ -189,4 +189,63 @@ struct CustomEmoteTests {
         #expect(cell?.pressTarget.read() == ":wave:, Party")
         #expect(images.subscribed.map(\.source) == [Self.wave.url])
     }
+
+    /// VoiceOver reads an emote in the field by its description: the text Accessibility reads carries, at the emote's
+    /// character, an image element labelled with the emote's alt text.
+    @Test func voiceOverReadsTheEmoteByItsDescription() throws {
+        // Arrange
+        let fixture = ComposerControllerFixture()
+        let view = fixture.controller.textView
+        view.setDocument(RichDocument(blocks: [.paragraph([.text("hey "), .customEmote(Self.wave)])]))
+        let range = NSRange(location: 0, length: (view.string as NSString).length)
+
+        // Act
+        let read = try #require(view.accessibilityAttributedString(for: range))
+        let runs = try AttributedString(read, including: \.emoteAccessibility).runs
+        let labels = runs.compactMap { $0.emoteAttachmentLabel }
+
+        // Assert
+        #expect(labels == ["a waving cat"])
+        #expect(read.string == "hey \u{FFFC}")
+    }
+}
+
+/// `AXAttachment`, read as the label of the element it carries (the test's reading of what VoiceOver gets).
+nonisolated enum EmoteAccessibilityAttachment: ObjectiveCConvertibleAttributedStringKey {
+    /// The element's label.
+    typealias Value = String
+    /// The element.
+    typealias ObjectiveCValue = NSObject
+    /// `AXAttachment`.
+    static let name = NSAccessibility.AttributedStringKey.attachment.rawValue
+
+    /// Never written.
+    static func objectiveCValue(for value: String) throws -> NSObject {
+        NSString(string: value)
+    }
+
+    /// The label of the element.
+    static func value(for object: NSObject) throws -> String {
+        (object as? NSAccessibilityElement)?.accessibilityLabel() ?? ""
+    }
+}
+
+extension AttributeScopes {
+    /// The accessibility attachment of an emote.
+    nonisolated struct EmoteAccessibilityAttributes: AttributeScope {
+        /// `AXAttachment`.
+        let emoteAttachmentLabel: EmoteAccessibilityAttachment
+    }
+
+    /// The scope.
+    nonisolated var emoteAccessibility: EmoteAccessibilityAttributes.Type {
+        EmoteAccessibilityAttributes.self
+    }
+}
+
+extension AttributeDynamicLookup {
+    /// Dynamic member lookup for the scope.
+    nonisolated subscript<T: AttributedStringKey>(dynamicMember keyPath: KeyPath<AttributeScopes.EmoteAccessibilityAttributes, T>) -> T {
+        self[T.self]
+    }
 }

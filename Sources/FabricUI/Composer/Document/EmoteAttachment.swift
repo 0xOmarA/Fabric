@@ -1,5 +1,5 @@
-internal import AppKit
-internal import FabricCore
+package import AppKit
+package import FabricCore
 internal import FabricRichText
 internal import FabricTextLayout
 internal import Synchronization
@@ -94,9 +94,9 @@ nonisolated struct EmoteValue: Sendable, Hashable {
 
 /// The decoded images of the custom emotes in the app's composers, by image, which every emote of that image draws: a
 /// few hundred at most, the oldest dropped first.
-nonisolated final class EmoteImageCache: Sendable {
+nonisolated package final class EmoteImageCache: Sendable {
     /// The one cache.
-    static let shared = EmoteImageCache()
+    package static let shared = EmoteImageCache()
     /// The most images kept.
     static let limit = 256
 
@@ -107,7 +107,7 @@ nonisolated final class EmoteImageCache: Sendable {
     init() {}
 
     /// The image of `source`, nil while it loads.
-    func image(for source: MxcUri) -> CGImage? {
+    package func image(for source: MxcUri) -> CGImage? {
         stored.withLock { $0.images[source] }
     }
 
