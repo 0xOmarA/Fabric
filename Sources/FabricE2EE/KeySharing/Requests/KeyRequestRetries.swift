@@ -130,7 +130,8 @@ package actor KeyRequestRetries {
         guard case .known(let now) = homeserver.now() else {
             return nil
         }
-        let settled = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(SettledRequests.read, NoBindings()) }.value
+        let tracked = try await readers.read { snapshot throws(StoreFailure) in try snapshot.query(SettledRequests.read, NoBindings()) }.value
+        let settled = tracked.filter(\.settled)
         let unstamped = settled.filter { $0.askedAt == nil }
         let due = settled.filter { request in
             guard let askedAt = request.askedAt, let due = KeyRequestPace.due(asks: request.asks, askedAt: askedAt) else {
@@ -146,7 +147,7 @@ package actor KeyRequestRetries {
             if let spacingLeft, !due.isEmpty {
                 return spacingLeft
             }
-            return Self.nextWait(settled, now: now)
+            return Self.nextWait(tracked, now: now)
         }
         let device = self.device
         let requests = self.requests
@@ -194,13 +195,20 @@ package actor KeyRequestRetries {
         return Self.nextWait(after, now: now)
     }
 
-    /// How long from `now` until the earliest of `settled` is due, at least a tick's spacing; a request not stamped yet
-    /// is stamped by the next tick at once; nil when none is due later.
-    private static func nextWait(_ settled: [SettledRequest], now: ServerInstant) -> Duration? {
+    /// How long from `now` until the earliest of `tracked` is due, at least a tick's spacing; nil when none is due later.
+    /// A settled request not stamped yet is stamped by the next tick at once. A request asked again and not settled yet
+    /// (its new request waits or awaits the answer) still holds its next step's time, so the timer wakes then by itself:
+    /// the end of a request's intent marks nothing the timer hears. Past that time it waits for the commit that settles it.
+    private static func nextWait(_ tracked: [SettledRequest], now: ServerInstant) -> Duration? {
         var earliest: ServerInstant?
-        for request in settled {
-            let due: ServerInstant? =
-                if let askedAt = request.askedAt { KeyRequestPace.due(asks: request.asks, askedAt: askedAt) } else { now }
+        for request in tracked {
+            let due: ServerInstant?
+            switch (request.askedAt, request.settled) {
+            case (.some(let askedAt), true): due = KeyRequestPace.due(asks: request.asks, askedAt: askedAt)
+            case (.some(let askedAt), false): due = KeyRequestPace.due(asks: request.asks, askedAt: askedAt).flatMap { $0 > now ? $0 : nil }
+            case (.none, true): due = now
+            case (.none, false): due = nil
+            }
             if let due, earliest.map({ due < $0 }) ?? true {
                 earliest = due
             }
@@ -232,8 +240,10 @@ private struct SettledRequest: SQLRowDecodable, Sendable {
     let askedAt: ServerInstant?
     /// The most urgent priority of its waiting messages (`RedecryptPriority` code, lower first).
     let priority: Int64
+    /// Whether it is settled: sent, cancelled, or pending with no live intent.
+    let settled: Bool
 
-    /// Decodes `session_id, room_nid, asks, asked_at, min(priority)`.
+    /// Decodes `session_id, room_nid, asks, asked_at, min(priority), settled`.
     init(row: borrowing RowCursor) throws(StoreFailure) {
         session = try row.text(0)
         do {
@@ -244,10 +254,11 @@ private struct SettledRequest: SQLRowDecodable, Sendable {
         asks = try row.int64(2)
         askedAt = try row.optionalInt64(3).map(ServerInstant.init(milliseconds:))
         priority = try row.int64(4)
+        settled = try row.int64(5) != 0
     }
 }
 
-/// The settled requests the pace still has a step for.
+/// The requests the pace still has a step for, each with whether it is settled.
 private enum SettledRequests: StoreQuery {
     /// The read.
     case read
@@ -257,16 +268,16 @@ private enum SettledRequests: StoreQuery {
     /// One request.
     typealias Row = SettledRequest
 
-    /// The SQL: requests sent (2) or cancelled (4), or pending (1) with no live intent (pending 1, awaiting observation 2,
-    /// parked 3), with fewer than three asks again, of sessions with a message undecryptable as `keyNotYetReceived` (1) or
-    /// `ratchetedPastIndex` (7).
+    /// The SQL: requests with fewer than three asks again, of sessions with a message undecryptable as
+    /// `keyNotYetReceived` (1) or `ratchetedPastIndex` (7); settled when sent (2) or cancelled (4), or pending (1) with no
+    /// live intent (pending 1, awaiting observation 2, parked 3).
     var sql: StaticString {
         """
-        SELECT k.session_id, k.room_nid, k.asks, k.asked_at, min(u.priority)
-        FROM key_request AS k JOIN undecryptable AS u ON u.session_id = k.session_id AND u.reason IN (1, 7)
-        WHERE k.asks < 3
-          AND (k.state IN (2, 4)
+        SELECT k.session_id, k.room_nid, k.asks, k.asked_at, min(u.priority),
+          (k.state IN (2, 4)
             OR (k.state = 1 AND NOT EXISTS (SELECT 1 FROM intent AS i WHERE i.intent_id = k.intent_id AND i.state IN (1, 2, 3))))
+        FROM key_request AS k JOIN undecryptable AS u ON u.session_id = k.session_id AND u.reason IN (1, 7)
+        WHERE k.asks < 3 AND k.state IN (1, 2, 4)
         GROUP BY k.session_id
         """
     }
