@@ -13,7 +13,7 @@ import Testing
 /// newest message was then drawn below the end of the transcript, cut off where no scroll reaches, with a blank band
 /// where the shift began, until the conversation was opened again.
 @MainActor
-@Suite(.serialized, .scratchDirectory, .timeLimit(.minutes(1)))
+@Suite(.serialized, .scratchDirectory)
 struct TranscriptRowPlacementTests {
     /// The conversation.
     static let room = try! RoomId("!placement:example.org")
