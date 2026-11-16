@@ -86,7 +86,7 @@ package struct MediaConfig: JSONCodable, Sendable, Hashable {
 
     /// Decodes the body of `GET /media/config`.
     package init(json: JSONView) throws(JSONDecodingError) {
-        uploadSize = try json.decodeOptional(Int64.self, at: "m.upload.size")
+        uploadSize = try json.decodeOptional(Int64.self, at: "m.upload.size").map(WireNumber.integer)
         extensions = try json.unmodelledMembers(except: ["m.upload.size"])
     }
 

@@ -92,7 +92,9 @@ struct ManifestGraphTests {
     }
 
     /// BB-A20: each scratch edit of the manifest (an upward edge, a forbidden agent dependency, a third
-    /// `Fabric` dependency) must fail evaluation with the rule's own message.
+    /// `Fabric` dependency) must fail evaluation with the rule's own message. The manifest refuses by exiting, never
+    /// by trapping: a trap is a crash the system writes a report of (`<folder>-manifest-….ips` in
+    /// `~/Library/Logs/DiagnosticReports`), and the Swift runtime then prints "Fatal error" before the message.
     @Test(arguments: ManifestViolation.all)
     func manifestRejectsLayeringAndAgentClosureViolations(violation: ManifestViolation) async throws {
         // Arrange
@@ -105,7 +107,24 @@ struct ManifestGraphTests {
         // Assert
         #expect(edited != manifest)
         #expect(result.status != 0)
-        #expect(result.standardError.contains(violation.expectedMessage))
+        #expect(result.standardError.contains("error: " + violation.expectedMessage), "\(result.standardError)")
+        #expect(!result.standardError.contains("Fatal error"), "\(result.standardError)")
+    }
+
+    /// The manifest holds no call that traps (`precondition`, `fatalError`, `assert`, `assertionFailure`, a force
+    /// unwrap of a lookup): each rule refuses through `require`, which exits, so no refusal writes a crash report.
+    @Test func theManifestRefusesWithoutTrapping() throws {
+        // Arrange
+        let code = try checkedInManifest().components(separatedBy: "\n").filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+
+        // Act
+        let trapping = code.filter { line in
+            ["precondition(", "fatalError(", "assert(", "assertionFailure(", "]!"].contains { line.contains($0) }
+        }
+
+        // Assert
+        #expect(trapping == [])
+        #expect(code.contains { $0.hasPrefix("func require(_ condition: Bool, _ message: String)") })
     }
 
     /// CR-W13-18: adding the manual clocks to either role fails evaluation with that role's rule, G3 for the agent
@@ -122,7 +141,8 @@ struct ManifestGraphTests {
         // Assert
         #expect(edited != manifest)
         #expect(result.status != 0)
-        #expect(result.standardError.contains(violation.expectedMessage))
+        #expect(result.standardError.contains("error: " + violation.expectedMessage), "\(result.standardError)")
+        #expect(!result.standardError.contains("Fatal error"), "\(result.standardError)")
     }
 
     /// Guards the checked-in manifest itself, so the failures above prove the edits and not a broken

@@ -1,4 +1,6 @@
 import AppKit
+import FabricTestScratch
+import FabricTestScratchTesting
 import Foundation
 import Testing
 
@@ -170,19 +172,20 @@ struct SharedControlStatesTests {
 
     /// The app's tooltips show after `tooltipDelay`, 0.5 s: the start-up registers AppKit's initial tooltip delay at
     /// 500 ms, in the registration domain only.
-    @Test func tooltipsShowAfterHalfASecond() throws {
+    @Test(.scratchDirectory) func tooltipsShowAfterHalfASecond() throws {
         // Arrange
-        let defaults = try #require(UserDefaults(suiteName: "fabric.tests.tooltip.\(UUID().uuidString)"))
+        let domain = try TestScratch.newDefaultsDomain(named: "tooltip")
+        let defaults = try #require(UserDefaults(suiteName: domain))
 
         // Act
         TooltipDelay.register(in: defaults)
         let delay = defaults.integer(forKey: TooltipDelay.defaultsKey)
-        let persisted = defaults.persistentDomain(forName: "fabric.tests.tooltip")
+        let persisted = defaults.persistentDomain(forName: domain) ?? [:]
 
         // Assert
         #expect(delay == 500)
         #expect(MotionToken.tooltipDelay.seconds == 0.5)
-        #expect(persisted == nil)
+        #expect(persisted.isEmpty)
     }
 
     /// A window, never ordered on screen nor key, holding `view` at its centre.

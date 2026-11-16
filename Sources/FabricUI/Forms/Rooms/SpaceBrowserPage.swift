@@ -5,7 +5,10 @@ internal import FabricStrings
 /// The space browser (DESIGN.md 3.16.3): a page titled "Conversations in Fabric Design" with the space's topic in the
 /// header's second row, the space's children as directory rows under a collapsible group named after the space, and a
 /// footer band with Join All while some row offers Join. Each row wears its join rule's glyph and offers what the rule
-/// gives: Join, Ask to Join (a popover with the request's message), or the needs-an-invitation caption.
+/// gives: Join, Ask to Join (a popover with the request's message), or the needs-an-invitation caption. Join All asks
+/// first, in a card over the page (`JoinAllQuestionCard`): "Finding every room in Engineering…" with Cancel while the
+/// space's remaining pages load, then "Join 23 rooms in Engineering?", "People in these rooms will see you join.", the
+/// rooms' names in a scrolling list, the rooms that take a request named apart, and Cancel and Join.
 ///
 /// ```swift
 /// let page = SpaceBrowserPageController(model: model, space: "Fabric Design", topic: "Everything about the design")
@@ -50,6 +53,10 @@ package final class SpaceBrowserPageController: NSViewController {
     package let hover = RoomRowsHover(container: .spaceBrowser)
     /// The header's second row: the space's topic, or its main address when it has no topic.
     private let subtitle = FormKit.label("", font: FormKit.metaFont, ink: .metaText)
+    /// Join All's question over the page while it is asked or its pages load.
+    package private(set) var question: JoinAllQuestionCard?
+    /// The dimmed page behind the question.
+    private var scrim: ModalScrimView?
 
     /// A page browsing `model`'s space named `spaceName` with `topic`.
     package init(model: SpaceExplorerModel, spaceName: String, topic: String?, placement: DirectoryPlacement = .page) {
@@ -245,6 +252,47 @@ package final class SpaceBrowserPageController: NSViewController {
         }
         band.isHidden = joinable.isEmpty
         joinAll.isEnabled = !joinable.isEmpty && state.activity == .idle
+        showQuestion(state.activity)
+    }
+
+    /// Shows Join All's card over the page while its pages load or it asks, and takes it down otherwise.
+    private func showQuestion(_ activity: SpaceExplorerActivity) {
+        let stage: JoinAllQuestionCard.Stage? =
+            switch activity {
+            case .findingAll: .finding
+            case .asking(let question): .asking(question)
+            case .idle, .loading, .joining, .joiningAll: nil
+            }
+        guard question?.stage != stage else {
+            return
+        }
+        scrim?.removeFromSuperview()
+        scrim = nil
+        question = nil
+        guard let stage else {
+            return
+        }
+        let cover = ModalScrimView()
+        cover.translatesAutoresizingMaskIntoConstraints = false
+        cover.onClick = { [weak self] in self?.model.cancelJoinAll() }
+        let card = JoinAllQuestionCard(stage: stage, spaceName: spaceName)
+        card.onCancel = { [weak self] in self?.model.cancelJoinAll() }
+        card.onJoin = { [weak self] in self?.model.confirmJoinAll() }
+        cover.addSubview(card)
+        view.addSubview(cover, positioned: .above, relativeTo: nil)
+        NSLayoutConstraint.activate([
+            cover.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            cover.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            cover.topAnchor.constraint(equalTo: view.topAnchor),
+            cover.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+            card.centerXAnchor.constraint(equalTo: cover.centerXAnchor),
+            card.centerYAnchor.constraint(equalTo: cover.centerYAnchor),
+            card.widthAnchor.constraint(equalToConstant: JoinAllQuestionCard.width),
+            card.heightAnchor.constraint(lessThanOrEqualTo: cover.heightAnchor, constant: -32),
+        ])
+        scrim = cover
+        question = card
+        AccessibilityNotificationIsland.post(.created, for: card)
     }
 
     /// Load More, centred under the group while the space has further pages (3.16.3).
@@ -368,8 +416,12 @@ package final class SpaceBrowserPageController: NSViewController {
         close?()
     }
 
-    /// Escape closes the page.
+    /// Escape cancels Join All's question while it shows, and closes the page otherwise.
     override package func cancelOperation(_ sender: Any?) {
+        guard question == nil else {
+            model.cancelJoinAll()
+            return
+        }
         close?()
     }
 }
@@ -457,6 +509,173 @@ final class GroupHeaderView: NSView, RoomRowsHoverable {
 
 /// The scroll view's flipped document.
 private final class SpaceDocumentView: NSView {
+    /// Top-left coordinates.
+    override var isFlipped: Bool {
+        true
+    }
+}
+
+/// Join All's card over the space browser (the lead's decision on the third audit's SB1): while the space's remaining
+/// pages load, "Finding every room in Engineering…" with a spinner and Cancel; then "Join 23 rooms in Engineering?",
+/// "People in these rooms will see you join.", the rooms' names in a list that scrolls past eight, the rooms that take a
+/// request named apart ("Not joined: these take a request to join"), and Cancel and Join. Slack's confirm dialog: a
+/// `menuCardFill` card with 8 pt corners, the title in Lato Black 22, the body in Lato 15, and the footer buttons.
+package final class JoinAllQuestionCard: FormSurfaceView {
+    /// What the card shows.
+    package enum Stage: Equatable {
+        /// The space's remaining pages load; nothing is joined.
+        case finding
+        /// The question, with the rooms Join would join.
+        case asking(JoinAllQuestion)
+    }
+
+    /// The card's width.
+    package static let width: CGFloat = 480
+    /// The names list's tallest height before it scrolls: eight rows.
+    package static let listHeight: CGFloat = 8 * rowHeight
+    /// One name's row height.
+    static let rowHeight: CGFloat = 22
+
+    /// What the card shows.
+    package let stage: Stage
+    /// Cancel.
+    package let cancelButton = FormKit.dialogButton(FormsCopy.cancel, style: .outlined)
+    /// Join, while the question is asked.
+    package private(set) var joinButton: FormButton?
+    /// The scrolling list of the names Join would join.
+    package private(set) var list: NSScrollView?
+    /// The names the list shows, in its order.
+    package private(set) var names: [String] = []
+    /// The names of the rooms that take a request, which Join All leaves.
+    package private(set) var askingNames: [String] = []
+    /// Hears Cancel.
+    var onCancel: () -> Void = {}
+    /// Hears Join.
+    var onJoin: () -> Void = {}
+
+    /// A card of `stage` for the space named `spaceName`.
+    init(stage: Stage, spaceName: String) {
+        self.stage = stage
+        super.init(fill: .menuCardFill, edge: nil, radius: 8)
+        var parts: [NSView] = []
+        let title: String
+        switch stage {
+        case .finding:
+            title = FormsCopy.findingEveryRoom(spaceName)
+            let spinner = NSProgressIndicator()
+            spinner.style = .spinning
+            spinner.controlSize = .small
+            spinner.translatesAutoresizingMaskIntoConstraints = false
+            spinner.startAnimation(nil)
+            parts.append(FormKit.row([spinner, FormKit.label(title, font: Self.bodyFont, ink: .bodyText, lines: 2)], spacing: 8))
+            parts.append(FormKit.label(FormsCopy.findingJoinsNothing, font: Self.bodyFont, ink: .metaText, lines: 2))
+        case .asking(let question):
+            title = FormsCopy.joinAllQuestion(count: question.rooms.count, space: spaceName)
+            names = question.rooms.map(SpaceExplorerModel.name(of:))
+            askingNames = question.asking.map(SpaceExplorerModel.name(of:))
+            parts.append(FormKit.label(title, font: Self.titleFont, ink: .bodyText, lines: 2))
+            parts.append(FormKit.label(FormsCopy.joinAllSeen, font: Self.bodyFont, ink: .bodyText, lines: 2))
+            let list = Self.list(names)
+            self.list = list
+            parts.append(list)
+            if !askingNames.isEmpty {
+                parts.append(FormKit.label(FormsCopy.joinAllLeavesAsking(askingNames), font: Self.bodyFont, ink: .metaText, lines: 4))
+            }
+        }
+        cancelButton.target = self
+        cancelButton.action = #selector(cancelPressed)
+        var buttons: [NSView] = [cancelButton]
+        if case .asking = stage {
+            let join = FormKit.dialogButton(FormsCopy.join, style: .green)
+            join.target = self
+            join.action = #selector(joinPressed)
+            joinButton = join
+            buttons.append(join)
+        }
+        let spacer = NSView()
+        spacer.translatesAutoresizingMaskIntoConstraints = false
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let footer = FormKit.row([spacer] + buttons, spacing: 12)
+        parts.append(footer)
+        let column = FormKit.column(parts, spacing: 12)
+        column.alignment = .leading
+        addSubview(column)
+        NSLayoutConstraint.activate([
+            column.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 28),
+            column.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -28),
+            column.topAnchor.constraint(equalTo: topAnchor, constant: 24),
+            column.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -24),
+            footer.widthAnchor.constraint(equalTo: column.widthAnchor),
+        ])
+        for part in parts where part !== footer {
+            part.widthAnchor.constraint(equalTo: column.widthAnchor).isActive = true
+        }
+        setAccessibilityElement(true)
+        setAccessibilityRole(.group)
+        setAccessibilitySubrole(.dialog)
+        setAccessibilityLabel(title)
+    }
+
+    /// Views are built in code only.
+    package required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// The title's font: Lato Black 22, as Slack's confirm dialogs.
+    static var titleFont: NSFont { FabricFont.font(size: 22, weight: .black, design: .standard) }
+    /// The body's font: Lato 15.
+    static var bodyFont: NSFont { FabricFont.font(size: 15, weight: .regular, design: .standard) }
+
+    /// The names in a bordered list as tall as its rows up to `listHeight`, scrolling past that.
+    private static func list(_ names: [String]) -> NSScrollView {
+        let rows = FormKit.column(names.map { FormKit.label($0, font: bodyFont, ink: .bodyText) }, spacing: 0)
+        rows.alignment = .leading
+        rows.edgeInsets = NSEdgeInsets(top: 4, left: 12, bottom: 4, right: 12)
+        for row in rows.arrangedSubviews {
+            row.heightAnchor.constraint(equalToConstant: rowHeight).isActive = true
+        }
+        let document = FlippedListView()
+        document.translatesAutoresizingMaskIntoConstraints = false
+        document.addSubview(rows)
+        let scroll = NSScrollView()
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.borderType = .lineBorder
+        scroll.documentView = document
+        let clip = scroll.contentView
+        let content = CGFloat(names.count) * rowHeight + 8
+        NSLayoutConstraint.activate([
+            rows.leadingAnchor.constraint(equalTo: document.leadingAnchor),
+            rows.trailingAnchor.constraint(equalTo: document.trailingAnchor),
+            rows.topAnchor.constraint(equalTo: document.topAnchor),
+            rows.bottomAnchor.constraint(equalTo: document.bottomAnchor),
+            document.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
+            document.trailingAnchor.constraint(equalTo: clip.trailingAnchor),
+            document.topAnchor.constraint(equalTo: clip.topAnchor),
+            scroll.heightAnchor.constraint(equalToConstant: min(content, listHeight)),
+        ])
+        scroll.setAccessibilityLabel(FormsCopy.joinAllListLabel)
+        return scroll
+    }
+
+    /// The card takes its own clicks, so a click on it never reaches the scrim.
+    override package func mouseDown(with event: NSEvent) {}
+
+    /// Cancel was pressed.
+    @objc private func cancelPressed() {
+        onCancel()
+    }
+
+    /// Join was pressed.
+    @objc private func joinPressed() {
+        onJoin()
+    }
+}
+
+/// The names list's flipped document.
+private final class FlippedListView: NSView {
     /// Top-left coordinates.
     override var isFlipped: Bool {
         true

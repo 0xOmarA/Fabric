@@ -105,6 +105,16 @@ package struct BackupRowWaiter: BackupProgressWaiting {
         }
     }
 
+    /// Sleeps `duration` on the continuous clock, as a tracked task of the clocks' activity so a test's clock sees the
+    /// deadline; cancellation ends it early, and the step it guards reads again.
+    package func pause(for duration: Duration) async {
+        let clock = OpenedClock.continuous(of: time)
+        await withTrackedTaskGroup(in: time.activity, of: Void.self) { group in
+            group.addTask("identity.publicationPause") { try? await clock.sleep(for: duration) }
+            _ = await group.next()
+        }
+    }
+
     /// The synced `m.megolm_backup.v1` on a fresh snapshot.
     private static func syncedBackupKey(in readers: ReaderPool) async -> SyncedBackupKeyRead {
         do {

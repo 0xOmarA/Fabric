@@ -471,7 +471,8 @@ struct DirectoryAndSpaceTests {
         #expect(model.runningTasks == 0)
     }
 
-    /// "Join all" joins every child not joined yet, one after another, and ends with one report.
+    /// "Join all" asks first, then joins every child not joined yet, one after another, and ends with one report that
+    /// names the room that failed.
     @Test func joinAllReportsJoinedQueuedAndFailedOnAManualClock() async {
         // Arrange
         let time = ManualTimeSource()
@@ -495,12 +496,16 @@ struct DirectoryAndSpaceTests {
         // Act
         model.joinAll()
         await model.settled()
+        let askedBeforeJoin = gateways.asked
+        model.confirmJoinAll()
+        await model.settled()
         await time.settle()
         let state = model.state
 
         // Assert
         #expect(listed.children.count == 4)
-        #expect(state.notice == .joinedAll(JoinAllReport(joined: 1, queued: 1, failed: [Self.id("!c3:example.org")], unfinished: 0)))
+        #expect(askedBeforeJoin == ["children after -"])
+        #expect(state.notice == .joinedAll(JoinAllReport(joined: 1, queued: 1, failed: ["Child 3"])))
         #expect(gateways.asked.filter { $0.hasPrefix("join") } == ["join !c1:example.org", "join !c2:example.org", "join !c3:example.org"])
         #expect(state.joined == [Self.id("!c1:example.org"), Self.id("!c2:example.org")])
         #expect(state.activity == .idle)

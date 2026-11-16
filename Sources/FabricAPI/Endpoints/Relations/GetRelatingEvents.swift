@@ -150,7 +150,7 @@ package struct GetRelatingEventsResponse: JSONCodable, Equatable {
     package init(json: JSONView) throws(JSONDecodingError) {
         nextBatch = try json.decodeOptional(String.self, at: "next_batch")
         prevBatch = try json.decodeOptional(String.self, at: "prev_batch")
-        recursionDepth = try json.decodeOptional(Int64.self, at: "recursion_depth")
+        recursionDepth = try json.decodeOptional(Int64.self, at: "recursion_depth").map(WireNumber.integer)
         chunk = try json.decode([ReceivedEvent].self, at: "chunk")
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)
     }
