@@ -693,9 +693,11 @@ package struct PrefsTextField: NSViewRepresentable {
     /// The font, the chrome's.
     static var font: NSFont { FabricFont.font(.prefsBody) }
 
-    /// The field.
+    /// The field: a one-line field draws its resting text on the field editor's line (`SetupTextInput`), so a click
+    /// moves neither the text nor the placeholder (the centring of 3.22.2); a wrapping one is a plain field.
     package func makeNSView(context: Context) -> AccessibleTextField {
-        let field = AccessibleTextField(string: text)
+        let field: AccessibleTextField = lines == nil ? SetupTextInput() : AccessibleTextField()
+        field.stringValue = text
         field.isEditable = true
         field.isSelectable = true
         field.isBordered = false
