@@ -199,11 +199,13 @@ package struct CapabilityRoomSetup: Sendable, Equatable {
     /// Whether the people invited at creation get the creator's power (`trusted_private_chat`), so another member may
     /// change the room's settings too; a public room's preset gives them none.
     package var membersAreAdmins: Bool
+    /// Whether the invitations at creation say they open a direct chat (`is_direct`).
+    package var isDirect: Bool
 
     /// A room named `name` of the given parts; by default unlisted, invite-only and with no one else in it.
     package init(
         name: String, topic: String? = nil, aliasLocalPart: String? = nil, listed: Bool = false, joinRule: CapabilityJoinRule = .invite,
-        invite: [UserId] = [], members: [TestAccount] = [], isSpace: Bool = false, membersAreAdmins: Bool = false
+        invite: [UserId] = [], members: [TestAccount] = [], isSpace: Bool = false, membersAreAdmins: Bool = false, isDirect: Bool = false
     ) {
         self.name = name
         self.topic = topic
@@ -214,6 +216,7 @@ package struct CapabilityRoomSetup: Sendable, Equatable {
         self.members = members
         self.isSpace = isSpace
         self.membersAreAdmins = membersAreAdmins
+        self.isDirect = isDirect
     }
 
     /// The `createRoom` body: the preset of the rule (public, private or trusted private chat), the rule itself as initial
@@ -234,6 +237,9 @@ package struct CapabilityRoomSetup: Sendable, Equatable {
         }
         if isSpace {
             body["creation_content"] = ["type": "m.space"]
+        }
+        if isDirect {
+            body["is_direct"] = .bool(true)
         }
         if joinRule == .knock {
             body["initial_state"] = [["type": "m.room.join_rules", "state_key": "", "content": ["join_rule": "knock"]]]

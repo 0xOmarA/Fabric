@@ -167,7 +167,8 @@ struct GuestWindowCompositionTests {
         await open.close()
 
         // Assert
-        #expect(offered == StandingBarContent(line: AppCopy.invitedLine, buttons: [.accept, .decline]))
+        let alice = InvitationCaption(inviter: InviterName(user: AppScene.alice, name: nil), resembles: nil, firstContact: false)
+        #expect(offered == StandingBarContent(invitation: alice, buttons: [.accept, .decline]))
         #expect(restAfterAccept == .resting)
         #expect(refused == StandingBarContent(line: "This room doesn't allow guests.", buttons: [.decline]))
         #expect(restAfterDecline == .resting)

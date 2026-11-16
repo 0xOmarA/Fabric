@@ -103,6 +103,9 @@ package enum SetAStates {
             "knock-restricted-in-a-version-with-knock-1", "knock-restricted-in-a-version-with-knock-2",
             "a-knock-restricted-or-knock-restricted-rule", "join-rule-invite-or-private-a-rule-fabric-does",
         ]),
+        StateTableKeys(section: "3.15.7", states: [
+            "invitation-from-a-known-person", "invitation-from-a-stranger", "invitation-posing-as-a-known-person",
+        ]),
         StateTableKeys(section: "3.24", states: [
             "loading-values", "no-account-signed-in", "background-delivery-needs-approval", "notification-permission-denied",
             "agent-access-off", "no-apps-yet", "a-pending-agent-request", "this-mac-unverified", "server-facts-not-read-yet", "offline",
