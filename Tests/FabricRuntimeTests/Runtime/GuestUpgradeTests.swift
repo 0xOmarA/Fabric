@@ -146,6 +146,43 @@ struct GuestUpgradeTests {
         #expect(rows.map(\.access) == [.member])
     }
 
+    /// The server upgrades the guest in place, keeping its token, and the gateway in front of it answers the upgrade's
+    /// `/register` 504 (a proxy that gave up waiting while the server finished): the outcome is unknown, not "not done",
+    /// so the journal row is kept and the recovery's `whoami` finds the account full and finishes the upgrade. Before,
+    /// the 504 deleted the row and the attempt failed, while the server held a full account the store still called a
+    /// guest.
+    @Test(.timeLimit(.minutes(1)))
+    func aGatewayErrorOnTheUpgradesRegisterKeepsTheJournalAndTheRecoveryFinishesIt() async throws {
+        // Arrange
+        let world = try await GuestWorld.make(role: .app, versions: ["v1.1", "v1.2", "v1.19"], upgrade: .inPlace(.keptAnswerHeld))
+        let launch = try await world.launch()
+        let register = RequestPattern(.post, GuestUpgradeTests.register)
+
+        // Act
+        async let attempt = launch.upgrade(answering: .registrationToken("model-registration-token"))
+        let arrival = await world.server.awaitRequest(register, count: 2)
+        let lost = world.server.answer(register, with: .json(status: 504, [:]))
+        if lost == nil {
+            world.server.shutDown()
+        }
+        let outcome = await attempt
+        let reading = try await launch.upgradeReading()
+        let rows = try await world.unit.registry.accounts()
+        await launch.quit()
+        world.server.shutDown()
+
+        // Assert
+        guard case .arrived = arrival, lost != nil else {
+            Issue.record("the upgrade's stage answer never reached the server, or was not held there: \(arrival)")
+            return
+        }
+        #expect(world.model.current(world.guest)?.kind == .full)
+        #expect(outcome == .upgraded)
+        #expect(rows.map(\.key) == [world.key])
+        #expect(rows.map(\.access) == [.member])
+        #expect(reading.journal == .none)
+    }
+
     /// `POST /register`.
     static let register = "/_matrix/client/v3/register"
     /// `GET /sync`.

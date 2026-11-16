@@ -67,6 +67,9 @@ extension SignInFlows {
                 switch failure {
                 case .outcomeUnknown:
                     return .outcomeUnknown(failure)
+                case .serverUnavailable(let status) where Self.gatewayStatuses.contains(status):
+                    // A gateway's 502, 503 or 504 can come after the server behind it finished the upgrade.
+                    return .outcomeUnknown(failure)
                 case .connectivity, .rateLimited, .serverUnavailable, .authentication, .interactiveAuthRequired, .rejected, .protocolViolation,
                     .cancelled, .localFault:
                     return .failed(.network(failure))
@@ -84,6 +87,11 @@ extension SignInFlows {
             issuedAt: issueInstant(of: received))
         return .answered(SignedInSession(homeserver: homeserver, userId: response.userId, deviceId: answered, api: .legacy, tokens: tokens, signIn: .password))
     }
+
+    /// The statuses a proxy or gateway in front of the server answers when the server's own answer did not reach it
+    /// (502 Bad Gateway, 503 Service Unavailable, 504 Gateway Timeout): the server may have upgraded meanwhile, so the
+    /// upgrade's outcome is unknown and its journal row stays for the recovery's `whoami` to decide.
+    private static let gatewayStatuses: Set<Int> = [502, 503, 504]
 
     /// Whether `failure` is a server's refusal to upgrade guests before any stage (EI 1.36 step 2, T7).
     private static func refusesUpgrades(_ failure: NetworkFailure) -> Bool {
