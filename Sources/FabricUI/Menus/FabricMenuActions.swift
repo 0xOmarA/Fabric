@@ -134,6 +134,10 @@ package import AppKit
     @objc optional func showMainWindow(_ sender: Any?)
     /// Window › Call Window.
     @objc optional func showCallWindow(_ sender: Any?)
+    /// Window › Answer Call ⌃⌘A: answers the call ringing for the user.
+    @objc optional func answerCall(_ sender: Any?)
+    /// Window › Decline Call ⌃⌘X: declines the call ringing for the user.
+    @objc optional func declineCall(_ sender: Any?)
     /// Help › Fabric Help.
     @objc optional func showFabricHelp(_ sender: Any?)
     /// Help › Export Logs….
@@ -265,6 +269,10 @@ nonisolated package enum FabricMenuAction: String, CaseIterable, Sendable, Hasha
     case showMainWindow
     /// `showCallWindow(_:)`.
     case showCallWindow
+    /// `answerCall(_:)`.
+    case answerCall
+    /// `declineCall(_:)`.
+    case declineCall
     /// `showFabricHelp(_:)`.
     case showFabricHelp
     /// `exportLogs(_:)`.
@@ -292,7 +300,8 @@ nonisolated package enum FabricMenuAction: String, CaseIterable, Sendable, Hasha
     /// working under a sheet on the window and after Close Window (DESIGN.md 3.29.2), while every other item is
     /// disabled under a sheet.
     package static let appWide: Set<FabricMenuAction> = [
-        .openSettings, .showMainWindow, .showCallWindow, .showFabricHelp, .exportLogs, .reportProblem, .contactServerSupport,
+        .openSettings, .showMainWindow, .showCallWindow, .answerCall, .declineCall, .showFabricHelp, .exportLogs, .reportProblem,
+        .contactServerSupport,
     ]
 
     /// How AppKit reaches the action's responder.

@@ -3,6 +3,7 @@ import FabricRuntime
 import FabricStore
 import FabricTestScratch
 import FabricTestScratchTesting
+import FabricWork
 import Testing
 
 /// Step answers and control requests (agent access 4.7, 11, AA-T28): the agent acts only on a row whose MAC verifies
@@ -11,12 +12,23 @@ import Testing
 struct ControlRequestTests {
     /// The answered step.
     private static let step = try! StepID(bytes: Array(repeating: 4, count: 16))
+    /// The terms of the row alice was shown for it.
+    private static let terms = shown(on: GrantWorld.alice)
+
+    /// The terms of the step row on `account`, with `arguments` filling the digest and lapsing at `expires`.
+    private static func shown(on account: AccountKey, arguments: UInt8 = 5, expires: Int64 = 1_800_000_000_000, tool: String = "send_message")
+        -> StepAnswerTerms
+    {
+        StepAnswerTerms(
+            step: step, client: try! ClientKey(bytes: Array(repeating: 6, count: 16)), account: account, tool: try! CommandTag(tool),
+            arguments: try! ArgumentDigest(bytes: Array(repeating: arguments, count: 32)), expiresAt: ServerInstant(milliseconds: expires))
+    }
 
     /// A step answer verifies only under its own account's key; a forged row with a wrong MAC is never returned.
     @Test func stepAnswersVerifyUnderTheirAccountsControlKey() async throws {
         // Arrange
         let world = try await GrantWorld.make("answers")
-        try await world.writer.record(.allowed, to: Self.step, on: GrantWorld.alice)
+        try await world.writer.record(.allowed, to: Self.terms)
         let forged = try ControlRequestID(bytes: Array(repeating: 1, count: 16))
         try await world.raw().write { txn throws(StoreFailure) in
             try txn.execute(RawControl.insert, .control(forged.bytes, 1, 0, Self.step.bytes, 2))
@@ -24,13 +36,58 @@ struct ControlRequestTests {
         }
 
         // Act
-        let alice = try await world.grants.answer(to: Self.step, on: GrantWorld.alice)
-        let bob = try await world.grants.answer(to: Self.step, on: GrantWorld.bob)
+        let alice = try await world.grants.answer(to: Self.terms)
+        let bob = try await world.grants.answer(to: Self.shown(on: GrantWorld.bob))
 
         // Assert
         #expect(alice == .allowed)
         #expect(bob == nil)
         #expect(world.signals.posted == [.agentAccessChanged])
+    }
+
+    /// An answer covers the step row it was given for (4.7, P-1): recorded for one row, it answers that row and no row
+    /// stored later under the same step id with other arguments, another lapse or another tool; and an answer whose MAC
+    /// covers only the step id and the answer, as builds before this one wrote, answers nothing (the breach: the MAC
+    /// covered only the step id, so an Allow for one message also sent another message stored under the same id).
+    @Test func anAnswerCoversOnlyTheStepRowItWasGivenFor() async throws {
+        // Arrange
+        let world = try await GrantWorld.make("answer-terms")
+        try await world.writer.record(.allowed, to: Self.terms)
+        let unbound = try ControlRequestID(bytes: Array(repeating: 2, count: 16))
+        let keys = AccessKeyring(account: GrantWorld.bob, source: world.sealing)
+        let unboundMac = try keys.mac(.control, over: Array("fabric.agentAccess.stepAnswer|\(Self.step.hex)|allowed".utf8))
+        try await world.raw().write { txn throws(StoreFailure) in
+            try txn.execute(RawControl.insert, .control(unbound.bytes, 1, 0, Self.step.bytes, 1))
+            try txn.execute(RawControl.mac, .mac(unbound.bytes, Array(GrantWorld.bob.rawValue.utf8), unboundMac.bytes))
+        }
+
+        // Act
+        let same = try await world.grants.answer(to: Self.terms)
+        let otherText = try await world.grants.answer(to: Self.shown(on: GrantWorld.alice, arguments: 9))
+        let laterRow = try await world.grants.answer(to: Self.shown(on: GrantWorld.alice, expires: 1_800_000_604_800))
+        let otherTool = try await world.grants.answer(to: Self.shown(on: GrantWorld.alice, tool: "message_person"))
+        let unboundAnswer = try await world.grants.answer(to: Self.shown(on: GrantWorld.bob))
+
+        // Assert
+        #expect(same == .allowed)
+        #expect(otherText == nil)
+        #expect(laterRow == nil)
+        #expect(otherTool == nil)
+        #expect(unboundAnswer == nil)
+    }
+
+    /// The terms survive the text the ask card keeps beside the ask it drew, and other text names no terms.
+    @Test func termsRoundTripThroughTheirText() {
+        // Arrange
+        let text = Self.terms.text
+
+        // Act
+        let read = StepAnswerTerms(text: text)
+
+        // Assert
+        #expect(read == Self.terms)
+        #expect(StepAnswerTerms(text: Self.step.hex) == nil)
+        #expect(StepAnswerTerms(text: text + "|1") == nil)
     }
 
     /// AA-T28 `controlRequestsNeedTheirMacs`: a forget or clear request verifies only with every covered account's MAC,

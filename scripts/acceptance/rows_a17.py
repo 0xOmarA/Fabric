@@ -66,22 +66,28 @@ def failure_line(app: kit.App, text: str) -> Optional[Dict[str, Any]]:
                  and (n.get("title") or n.get("description") or "").startswith("Not delivered")), None)
 
 
-def fix_point(app: kit.App, line: Dict[str, Any]) -> Optional[tuple]:
+def fix_point(app: kit.App, line: Dict[str, Any]) -> tuple:
     """Where on the failure line the inline fix (Try Again) is, found in the app: the point, from the line's top-left, at
-    which the window's own hit test meets the fix's button (`first-click`, in-app). The inline fix is not an
-    Accessibility element of its own (VoiceOver reaches it through the line's Options), so its place is found this way."""
+    which the window's own hit test meets the fix's button (`first-click`, in-app), or None; and what the probe met,
+    in order, for the evidence. The inline fix is not an Accessibility element of its own (VoiceOver reaches it through
+    the line's Options), so its place is found this way. The line's frame is where the row draws it (fixed on
+    2026-11-16: it was read from the flipped row's bottom, over the message's words, so no probe met Try Again)."""
     # A tree node carries its frame ([x, y, width, height] in screen points), not a width and height of its own.
     frame = line.get("frame") or [0, 0, 0, 0]
     width, height = float(frame[2]), float(frame[3])
     query = f"role={line['role']};label=Not delivered"
+    met: List[str] = []
     x = 4.0
     while x < width:
         result = app.ax("first-click", query, f"{x:.0f},{height / 2:.0f}", check=False, backend=kit.backends.IN_APP)
         lines = [json.loads(out) for out in result.stdout.splitlines() if out.startswith("{")]
-        if lines and lines[0].get("hit") == "RowFixButton":
-            return (x + 6, height / 2)
+        hit = str(lines[0].get("hit")) if lines else f"no answer ({(result.stderr or '').strip()[:60]})"
+        if not met or met[-1] != hit:
+            met.append(hit)
+        if hit == "RowFixButton":
+            return (x, height / 2), met
         x += 6
-    return None
+    return None, met
 
 
 def try_again_after_refusal(t: Row, app: kit.App, proxy: RefusingProxy, room: str, author: Any) -> None:
@@ -98,10 +104,11 @@ def try_again_after_refusal(t: Row, app: kit.App, proxy: RefusingProxy, room: st
         proxy.refusing = False
     t.note(f"step 1: the proxy refused {proxy.refusals} send(s) of “{text}”; the message shows "
            f"“{line.get('title') or line.get('description')}”")
-    point = fix_point(app, line)
+    point, met = fix_point(app, line)
+    t.note(f"step 1: across the failure line at {line.get('frame')} the window's hit test met {' then '.join(met)}")
     if point is None:
         raise Fail(f"step 1: the failure line of “{text}” has no Try Again where the window's hit test meets it "
-                   f"(probed across its {(line.get('frame') or [0, 0, 0])[2]} pt in the app)")
+                   f"(probed across its {(line.get('frame') or [0, 0, 0])[2]} pt in the app, meeting {', '.join(met)})")
     before = proxy.message_puts
     app.click(f"path={line['path']}", at=point)
     refused_until = time.monotonic() + 3
