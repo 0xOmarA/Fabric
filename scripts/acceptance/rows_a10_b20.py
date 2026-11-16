@@ -343,7 +343,8 @@ def send_from_app(t: Row, app: kit.App, viewer: matrix.User, text: str) -> str:
 
 
 def never_asked_to_sign_in(t: Row, app: kit.App, when: str) -> None:
-    shown = [s for s in app.texts() if "Sign in to Matrix" in s or "Your session ended" in s or s == "Sign In Again"]
+    ended = ("Sign in to Matrix", "Your session ended", "The server stopped renewing this session")
+    shown = [s for s in app.texts() if any(sentence in s for sentence in ended) or s == "Sign In Again"]
     t.check(not shown, f"{when}: the window shows no sign-in page and no session-ended banner ({shown or 'none'})")
 
 
