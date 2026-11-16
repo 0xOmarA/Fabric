@@ -190,7 +190,7 @@ extension SettingsSheetRenders {
 /// on (`DrawnTextReader.enable()`): private classes that answer the accessibility messages without declaring the
 /// protocol, so they are asked by name.
 @MainActor
-private enum SwiftUIElements {
+enum SwiftUIElements {
     /// The deepest element visited, far beyond any sheet, so a cycle cannot loop.
     static let depthLimit = 64
 

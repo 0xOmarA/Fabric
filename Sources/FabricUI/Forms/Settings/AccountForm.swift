@@ -155,6 +155,10 @@ nonisolated package enum AccountFormCopy {
     package static let photoMoveRight = "Move Right"
     /// The Photo sheet's Save.
     package static let save = "Save"
+    /// The question before an emptied display name is saved.
+    package static let removeNameQuestion = "Remove your display name? People will see your user ID instead."
+    /// Its confirming button.
+    package static let removeName = "Remove"
     /// The help line of a server-managed photo.
     package static func photoManaged(_ server: String) -> String {
         "\(server) manages your photo."
@@ -907,7 +911,8 @@ struct AccountInformationTab: View {
                     if facts.nameEditable {
                         PrefsFieldRow(
                             AccountFormCopy.name, value: Binding(get: { facts.displayName }, set: { model.perform(.setName($0)) }),
-                            width: AccountFormLayout.fields
+                            width: AccountFormLayout.fields,
+                            emptyQuestion: PrefsEmptyQuestion(AccountFormCopy.removeNameQuestion, confirm: AccountFormCopy.removeName)
                         )
                         .id(facts.failure(of: .name)?.attempt ?? 0)
                         failureLine(facts, .name)
@@ -976,52 +981,59 @@ struct AccountInformationTab: View {
     }
 }
 
-/// Account Information's Status field (3.24.2): "Add a status" until one is set, committed on Return or when it loses
-/// focus, cleared by emptying it, reverted by Escape; disabled while Show when I'm online is off, with the help that
-/// says why; focused when the profile menu's Status… opened the form.
-private struct StatusFieldRow: View {
+/// Account Information's Status field (3.24.2): "Add a status" until one is set. Everyone sees it, so it is saved only on
+/// Return or with Save, which appears beside the field with Cancel while the text differs from the server's; Cancel or
+/// Escape puts the server's text back, leaving the field keeps the draft, and saving an empty field clears the status.
+/// Disabled with its help line while Show when I'm online is off; it takes the focus a destination asks for (Status…).
+package struct StatusFieldRow: View {
     /// The stored status message.
     let value: String
     /// Whether Show when I'm online is on.
     let enabled: Bool
     /// The window's navigation, whose focus request the field takes.
     let settings: SettingsModel?
-    /// Writes a committed message.
+    /// Writes a saved message.
     let commit: (String) -> Void
-    /// The text between commits.
+    /// The text between saves.
     @State private var draft: PrefsFieldDraft
     /// Whether the field has focus.
     @FocusState private var focused: Bool
 
-    /// A field over `value`.
-    init(value: String, enabled: Bool, settings: SettingsModel?, commit: @escaping (String) -> Void) {
+    /// A field over `value`; `draft` starts it with typed text (renders and window tests).
+    package init(value: String, enabled: Bool, settings: SettingsModel?, draft: String? = nil, commit: @escaping (String) -> Void) {
         self.value = value
         self.enabled = enabled
         self.settings = settings
         self.commit = commit
-        _draft = State(initialValue: PrefsFieldDraft(stored: value))
+        var start = PrefsFieldDraft(stored: value)
+        if let draft {
+            start.text = draft
+        }
+        _draft = State(initialValue: start)
     }
 
     /// The row.
-    var body: some View {
+    package var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PrefsText(AccountFormCopy.status, role: .prefsLabel, colour: .fixed(.bodyText))
-            TextField(AccountFormCopy.statusPlaceholder, text: $draft.text).labelsHidden().focused($focused).prefsField(focused: focused)
-                .frame(width: PreferencesRows.measure).padding(.top, 6)
-                .onSubmit(save)
-                .onExitCommand { draft.revert() }
-                .onChange(of: focused) { _, isFocused in
-                    if !isFocused {
-                        save()
+            HStack(spacing: PrefsButtonRow.spacing) {
+                TextField(AccountFormCopy.statusPlaceholder, text: $draft.text).labelsHidden().focused($focused).prefsField(focused: focused)
+                    .frame(maxWidth: .infinity)
+                    .onSubmit(save)
+                    .onExitCommand { draft.revert() }
+                    .onChange(of: value) { _, newValue in
+                        if newValue != draft.stored {
+                            draft.storedChanged(to: newValue)
+                        }
                     }
+                    .accessibilityLabel(AccountFormCopy.status)
+                if draft.isEdited && enabled {
+                    PrefsDraftButtons(save: save) { draft.revert() }
                 }
-                .onChange(of: value) { _, newValue in
-                    if newValue != draft.stored {
-                        draft.storedChanged(to: newValue)
-                    }
-                }
-                .disabled(!enabled)
-                .accessibilityLabel(AccountFormCopy.status)
+            }
+            .frame(width: PreferencesRows.measure, alignment: .leading)
+            .padding(.top, 6)
+            .disabled(!enabled)
             if !enabled {
                 PrefsText(AccountFormCopy.statusNeedsOnline, role: .prefsHelp, colour: .fixed(.metaText)).padding(.top, 4)
             }
@@ -1031,9 +1043,9 @@ private struct StatusFieldRow: View {
         .onChange(of: settings?.focus) { _, _ in takeFocus() }
     }
 
-    /// Writes the typed text when it changed.
+    /// Return or Save: writes the typed text when it changed; an empty one clears the status.
     private func save() {
-        if let committed = draft.commit() {
+        if case .save = draft.saving(asksWhenEmpty: false), let committed = draft.commit() {
             commit(committed)
         }
     }
