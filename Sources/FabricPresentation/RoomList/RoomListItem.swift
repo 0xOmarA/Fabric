@@ -145,6 +145,9 @@ nonisolated package enum RoomPreview: Sendable, Hashable {
     /// The latest message is from a device its owner has not cross-signed: "Alice sent a message from an unverified
     /// device", with the sender's name and never its content (owner decision 16, answer 5; CR-W7-22).
     case fromUnverifiedDevice(UserText)
+    /// The latest message arrived in clear in a room this Mac knows to be encrypted: "Not encrypted: " before its text
+    /// or "Attachment" (`LatestMessageSource.notEncrypted`).
+    case notEncrypted(ClearPreview)
     /// The latest message was redacted.
     case redacted
     /// The latest message is media without text.
@@ -161,6 +164,14 @@ nonisolated package enum RoomPreview: Sendable, Hashable {
     case event(LatestEventLine)
     /// Nothing to preview.
     case none
+}
+
+/// What a latest message that arrived in clear in an encrypted room previews after "Not encrypted".
+nonisolated package enum ClearPreview: Sendable, Hashable {
+    /// Its plain projection.
+    case text(UserText)
+    /// It is media without text.
+    case media
 }
 
 /// What a room's latest event says when it is a membership change or a call (`RoomPreview.event`).

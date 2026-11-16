@@ -10883,10 +10883,13 @@ edit history; [C46] draws the removal row.
 | Unsupported | the name row stays; the body is "This message can't be shown in Fabric." in `metaText`; View Source in the menu (developer setting) |
 | Authenticity warning | `exclamationmark.shield` at 12 pt in the name row's badge slot [C40], in `metaText`, and in `failure` only for `otherUsersDevice`; a click opens the [C66] popover with the case's sentence and, only where the table below names one, its fix [S14] |
 | From an unverified device (`notCrossSigned`; owner decision 16, answer 5; `end_to_end_encryption.md` 68 to 72, EI 1.23) | collapsed: the name row with its shield and a body of "Sent from a device Alice hasn't verified" in italic `metaText`, then " · Show message" in `link`. Show message expands the row in place to the message (an anchored update) for as long as the conversation stays open; the shield remains. VoiceOver: "Alice, message from an unverified device, hidden", with Show Message as an action. The conversation row's preview and the notification read "Alice sent a message from an unverified device", never the text |
+| Not encrypted (a message that arrived in clear in a conversation this Mac knows to be encrypted; hostile input audit A1, the lead's decision of 2026-11-16) | the message shows normally, its name row's badge slot holding `shield.slash` at 11 pt and, 3 pt after it, "Not encrypted" in the failure line's type, both in `failure`; the tooltip over them and VoiceOver say "This message was sent without encryption." Marked: a message (`m.room.message`, `m.sticker`, `m.poll.start`) in clear after the conversation's encryption event in its order, one whose place against that event this Mac cannot tell (the event or the message has no place in the room's order, they stand in different sequences, or the room is expected encrypted and its event was never seen), and a reply or an edit in clear to an encrypted message wherever it stands. Never marked: a message from before encryption was turned on (the encryption line says "Alice turned on encryption. Earlier messages are not encrypted." once), state events, removals and reactions. An edit in clear never replaces an encrypted message's text (its type differs, so the relations index refuses it): the original keeps its text and the edit shows as its own row, marked, its tooltip "This edit was sent without encryption and was ignored." The conversation row's preview reads "Not encrypted: " and the text (or "Attachment"); the notification's body starts with the line "Not encrypted" above its preview (alone at "Show sender only"); a connected program reads `not_encrypted: true` in the message's fields |
 | Encrypted by another user's device (`otherUsersDevice(U)`, the spec's MUST for bridges, `end_to_end_encryption.md` 81 to 90) | the message shows normally with the shield in `failure`; never hidden. Only a session whose creator device its owner cross-signed reaches this row: the spec accepts such messages only "provided the session creator's device is cross-signed", and EI 1.20's payload validation gives every other session from another user's device `invalid(.senderMismatch)`, which is the Undecryptable row above and never shows the text, so this row never shows an untrusted bridge's text |
 
-Popover sentences, one per `MessageAuthenticity` case that draws the shield (`verified` and
-`crossSignedUnverifiedUser` draw nothing; `sharedByInviter` is [C46]'s shared-history row):
+Sentences, one per case that draws a mark in the name row's badge slot: the popover's for each `MessageAuthenticity`
+case that draws the shield (`verified` and `crossSignedUnverifiedUser` draw nothing; `sharedByInviter` is [C46]'s
+shared-history row), and the tooltip's and VoiceOver's for each case of the "Not encrypted" mark, which opens no
+popover:
 
 | Case | Sentence | Fix |
 |------|----------|-----|
@@ -10896,6 +10899,8 @@ Popover sentences, one per `MessageAuthenticity` case that draws the shield (`ve
 | `deletedDevice` | "The device that sent this message has been signed out, so Fabric can't check it anymore." | none |
 | `otherUsersDevice(U)` | "This message was encrypted by U's device, not Alice's. A bridge may have sent it." | none |
 | `senderIdentityChanged` | "Alice's identity changed after this message arrived." | Verify Alice… |
+| `sentInClear(.message)` | "This message was sent without encryption." | none |
+| `sentInClear(.ignoredEdit)` | "This edit was sent without encryption and was ignored." | none |
 
 The row redraws when trust changes (a verification, an identity change, a better copy of the key), so a shield appears
 or goes without reopening the conversation. Received messages always show; only the shield and the collapse depend on
@@ -10904,8 +10909,10 @@ trust, never on the server's version.
 Checks: `bridgeSessionMessageShowsRedAuthenticityGlyph`; `authenticityGlyphPopoverNamesTheCase`;
 `unverifiedDeviceMessageIsCollapsedWithShowMessage`; `showMessageRevealsAndKeepsTheShield`;
 `waitingMessageReservesItsHeight`; [C61]'s history expand and collapse; `editNotDecryptedSaysSo`;
-`removalRowCarriesTheRedactionReason`; `removedThreadRootKeepsItsRepliesBar` [C46]; render of every row of the table
-in light, dark, both accessibility settings and the inactive window.
+`removalRowCarriesTheRedactionReason`; `removedThreadRootKeepsItsRepliesBar` [C46];
+`onlyAClearMessageAfterTheEncryptionEventIsMarked`, `aClearEditOfAnEncryptedMessageNeverReplacesItAndIsMarked`,
+`theMarkedRowDrawsTheRedMarkWithItsSentence`; render of every row of the table in light, dark, both accessibility
+settings and the inactive window.
 
 #### 3.8.4 Reactions
 

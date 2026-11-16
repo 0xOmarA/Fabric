@@ -62,7 +62,7 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         let listed = try Self.rows(of: page, parameters: parameters, tags: tags, limit: limit, in: snapshot)
         var entries: [RoomListEntry] = []
         entries.reserveCapacity(listed.count)
-        let latest = LatestMessageReader(own: own)
+        let latest = LatestMessageReader(own: own, expected: try ClearArrival.expectedRooms(in: snapshot))
         let facts = RoomFacts(account: own.user)
         let hidden = try NotificationRulesReading.roomsWithAlertsHidden(listed.map(\.room), account: own.user, in: snapshot)
         for row in listed {
@@ -295,6 +295,12 @@ nonisolated package struct RoomListDefinition: LiveQueryDefinition {
         switch latest {
         case .unverifiedDevice(let sender): return .fromUnverifiedDevice(sender)
         case .described(let line): return .event(line)
+        case .notEncrypted:
+            switch summary.preview {
+            case .text(let text): return .notEncrypted(.text(text))
+            case .media: return .notEncrypted(.media)
+            case .undecryptable, .redacted, .none: break
+            }
         case .ordinary: break
         }
         return switch (summary.preview, summary.latest) {
