@@ -31,7 +31,8 @@ extension RoomNameFacts {
     }
 
     /// The inviter of an invite: the stripped member event's display name, else the inviter's ID, else the
-    /// room ID (DC 9.2 fallbacks). Knocks have no inviter.
+    /// room ID (DC 9.2 fallbacks), marked as a direct-chat invitation when the account's own member event says
+    /// `is_direct`. Knocks have no inviter.
     private static func invitation<Store: SummaryReading & ~Copyable>(
         room: SummaryRoom, source: RoomStateSource, invite: InviteRecord?, in store: borrowing Store
     ) throws(StoreFailure) -> NamingInvitation {
@@ -49,7 +50,9 @@ extension RoomNameFacts {
         }
         let displayName = source.content(StateTypes.member, stateKey: inviter.rawValue)
             .flatMap { try? MemberContent(json: $0) }?.displayName.map(trimmed)
-        return .invited(inviter: displayName.flatMap { $0.isEmpty ? nil : $0 } ?? inviter.rawValue)
+        let named = displayName.flatMap { $0.isEmpty ? nil : $0 } ?? inviter.rawValue
+        let own = source.content(StateTypes.member, stateKey: room.account.rawValue).flatMap { try? MemberContent(json: $0) }
+        return own?.isDirect == true ? .invitedToDirectChat(inviter: named) : .invited(inviter: named)
     }
 
     /// The heroes and counts of `room`.
@@ -120,8 +123,10 @@ extension RoomNameFacts {
     }
 
     /// `text` without surrounding whitespace.
+    /// `text` as drawn (`DisplayNames.visible`: nothing invisible or directional, hostile-input A8), trimmed of white space.
     private static func trimmed(_ text: String) -> String {
-        String(text.drop(while: \.isWhitespace).reversed().drop(while: \.isWhitespace).reversed())
+        let visible = DisplayNames.visible(text)
+        return String(visible.drop(while: \.isWhitespace).reversed().drop(while: \.isWhitespace).reversed())
     }
 }
 

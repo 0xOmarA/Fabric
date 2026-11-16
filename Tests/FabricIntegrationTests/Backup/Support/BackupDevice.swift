@@ -80,7 +80,7 @@ final class BackupDevice: Sendable {
         try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody, readers: store.readers))
         try kinds.register(RequestKeyKind(device: own, sender: sender, custody: custody))
         try kinds.register(ReadBackupVersionKind(device: own, sender: sender))
-        try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: IntentCreator(kinds: kinds))))
+        try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, creator: IntentCreator(kinds: kinds)))
         let base = IntentCreator(kinds: kinds)
         let sources = DecryptionSources(
             events: DecryptionSources.detached.events, membership: DecryptionSources.detached.membership,
@@ -266,6 +266,11 @@ struct SharedHistoryFacts: RoomFactsSource {
     /// Not known.
     func ownMembership(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> Knowledge<OwnRoomMembership> {
         .unknown(.notYetLoaded)
+    }
+
+    /// No refresh: these fixed facts never leave a room waiting for one.
+    func pendingStateRefresh(of room: RoomId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> IntentID? {
+        nil
     }
 }
 

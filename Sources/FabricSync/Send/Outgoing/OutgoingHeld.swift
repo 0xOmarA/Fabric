@@ -64,7 +64,8 @@ package enum OutgoingHeld {
             case .reaction: kind = .reaction
             case .edit: kind = .edit
             case .redaction: kind = .deletion
-            case .message, .media, .sticker, .poll, .stateChange, .callSignal, .location, .verification: continue
+            // A held vote or poll end shows on the poll as a vote being sent (`PollFold`), not as a held relation.
+            case .message, .media, .sticker, .poll, .stateChange, .callSignal, .location, .verification, .pollResponse, .pollEnd: continue
             }
             held[target] = HeldRelation(transaction: record.transaction, kind: kind, withdrawal: try OutgoingWithdrawal.of(header, in: snapshot))
         }

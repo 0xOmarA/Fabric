@@ -80,7 +80,7 @@ final class TimelineWindow {
         scheduler = FrameScheduler(source: frames)
         publisher = AttentionPublisher(scheduler: scheduler, clock: clock, sink: recorder)
         announcer = NewMessageAnnouncer(clock: clock, screenReader: RunningScreenReader(), poster: poster)
-        let layout = TimelineTextLayout(heights: heights, prepared: prepared, names: NoMentionNames(), style: .standard, meter: meter)
+        let layout = TimelineTextLayout(heights: heights, prepared: prepared, style: .standard, meter: meter)
         textLayout = layout
         let publisher = publisher
         let announcer = announcer
@@ -121,7 +121,7 @@ final class TimelineWindow {
         let context = TimelineContext(
             account: ListsStore.account, ownUser: ListsStore.me, ownDevice: try! DeviceId("LISTS"), reader: reader, feed: store.feed,
             scheduler: scheduler,
-            pagination: pagination, events: ListsNoFetches(), echoes: echoes, freshness: FreshnessBoard(), warm: warm,
+            pagination: pagination, events: ListsNoFetches(), retryClock: time.timeSource.continuous, echoes: echoes, freshness: FreshnessBoard(), warm: warm,
             formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")), clock: clock)
         return TimelineModel(context: context, room: room, thread: thread, anchor: anchor)
     }

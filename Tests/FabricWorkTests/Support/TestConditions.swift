@@ -39,6 +39,11 @@ final class TestConditions: WorkConditions {
         listeners.publish(.wake)
     }
 
+    /// Reports a change of the satisfied path's primary interface (a VPN connected, Wi-Fi to Ethernet).
+    func networkChanged() {
+        listeners.publish(.networkChanged)
+    }
+
     /// Moves to the next credential generation.
     func renewCredentials() {
         let epoch = state.withLock { snapshot in

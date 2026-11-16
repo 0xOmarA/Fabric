@@ -36,7 +36,7 @@ nonisolated package enum RoomListText {
         case .redacted: L10n.timelineRedacted()
         case .media: L10n.roomPreviewAttachment()
         case .outgoing: L10n.timelineSending()
-        case .invitation(let inviter): L10n.roomPreviewInvitation(inviter: inviter)
+        case .invitation(let inviter): InviterText.invitedYou(inviter)
         case .requestSent: L10n.listRowRequestSent()
         case .event(let line): Self.line(line)
         case .none: ""
@@ -127,6 +127,16 @@ nonisolated package enum RoomListText {
         case .held(.removed): L10n.listRowRemoved()
         case .held(.banned): L10n.listRowBanned()
         }
+    }
+
+    /// The grey text after a compact invitation row's name: the inviter's user ID, which the standard row's preview
+    /// line gives beside their name and a compact row, without that line, gives here (hostile-input A6); nil for any
+    /// other row.
+    package static func inviterSuffix(of item: RoomListItem) -> String? {
+        guard case .invitation(let inviter) = item.preview else {
+            return nil
+        }
+        return inviter.user.rawValue
     }
 
     /// A standard row's time, as Slack's list with previews writes it (sidebar/009): the time today ("5:41 PM"),

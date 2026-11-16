@@ -106,7 +106,7 @@ package final class AccountSettings {
                     Log.ui.error("the own member events could not be read: \(cases: error)")
                     return nil
                 }
-            }, activations: .spaced(by: { time.continuousNow }))
+            }, activations: .spaced(by: { time.continuousNow }), retries: .growing(on: time.continuous))
         followStages()
     }
 

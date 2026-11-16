@@ -26,6 +26,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any, Callable, Dict, List, Optional, Set, Tuple
 
 import kit
+import nio_peers
 import matrix
 import steps
 from kit import Fail, Row, row
@@ -341,83 +342,35 @@ NIO_PYTHON = kit.TOOLS / "venv" / "bin" / "python3"
 
 
 class NioHost:
-    """One nio peer host process for the row; it stops with the row (it adds itself to the row's watches)."""
+    """One nio device of the row's second person (`nio_peers`, the rows' one other client), with a host-style API:
+    `open` returns the device's name, `call(peer, cmd, **args)` drives it, `bodies(room)` is what it read."""
 
     def __init__(self, t: Row):
-        if not NIO_PYTHON.exists():
-            raise kit.SetupError(f"the tools' Python environment is missing ({NIO_PYTHON}); link .tools first")
-        self.log_path = t.folder / "nio-host.stderr.log"
-        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", TMPDIR=str(t.folder) + "/")
-        self.process = subprocess.Popen([str(NIO_PYTHON), str(PEERS / "nio" / "peer_host.py")], stdin=subprocess.PIPE,
-                                        stdout=subprocess.PIPE, stderr=open(self.log_path, "w"), text=True, env=env,
-                                        cwd=str(t.folder), start_new_session=True)
-        self.answers: Dict[int, Dict[str, Any]] = {}
-        self.events: List[Dict[str, Any]] = []
-        self.lock = threading.Condition()
-        self.next_id = 0
-        threading.Thread(target=self._read, daemon=True).start()
-        t.watches.append(self)
+        self.host = nio_peers.NioHost(t, extensions=(nio_peers.EI, nio_peers.SYNC))
+        self.peers: Dict[str, nio_peers.NioPeer] = {}
 
-    def _read(self) -> None:
-        assert self.process.stdout is not None
-        for line in self.process.stdout:
-            try:
-                message = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            with self.lock:
-                if "event" in message:
-                    self.events.append(message)
-                else:
-                    self.answers[message.get("id")] = message
-                self.lock.notify_all()
-
-    def call(self, peer: str, command: str, timeout: float = 90, **args: Any) -> Dict[str, Any]:
-        with self.lock:
-            self.next_id += 1
-            identifier = self.next_id
-        assert self.process.stdin is not None
-        self.process.stdin.write(json.dumps({"id": identifier, "peer": peer, "cmd": command, "args": args}) + "\n")
-        self.process.stdin.flush()
-        deadline = time.monotonic() + timeout
-        with self.lock:
-            while identifier not in self.answers:
-                left = deadline - time.monotonic()
-                if left <= 0 or self.process.poll() is not None:
-                    tail = self.log_path.read_text()[-600:] if self.log_path.exists() else ""
-                    raise Fail(f"nio {command} did not answer within {timeout:g} s: {tail}")
-                self.lock.wait(min(left, 0.5))
-            answer = self.answers.pop(identifier)
-        if not answer.get("ok"):
-            raise Fail(f"nio {command} failed: {answer.get('error')}")
-        return answer.get("result") or {}
+    def call(self, peer: str, cmd: str, timeout: float = 90, **args: Any) -> Dict[str, Any]:
+        return self.peers[peer].call(cmd, timeout, **args)
 
     def open(self, user: matrix.User) -> str:
         """Signs `user` in as a new nio device with its keys uploaded and cross-signed by a new identity of `user`
-        (the EI driver), since the app shares room keys only with cross-signed devices by default; returns the peer's
-        name."""
-        self.call("p1", "open_peer", extensions=[str(PEERS / "EI"), str(PEERS / "sync")])
-        self.call("p1", "login", homeserver=user.base, user_id=user.user_id, password=user.password,
-                  device_name="nio peer")
-        self.call("p1", "sync_once", timeout_ms=0)
-        self.call("p1", "ext_ei_verify_drain")  # the EI driver captures to-device events from its first call on
-        self.call("p1", "ext_ei_verify_identity", password=user.password)
-        return "p1"
+        (the EI driver), since the app shares room keys only with cross-signed devices by default; returns the
+        device's name."""
+        device = self.host.open(user)
+        device.call("ext_ei_verify_identity", password=user.password)
+        self.peers[device.name] = device
+        return device.name
 
     def bodies(self, room: str) -> List[Dict[str, Any]]:
-        """The messages the peer's syncs delivered in `room`, decrypted where it could, oldest first."""
-        with self.lock:
-            return [e["data"] for e in self.events if e["event"] in ("room_message", "undecryptable")
-                    and e["data"].get("room_id") == room]
+        """The messages of `room` the devices read, decrypted where they could, from their syncs or the room's
+        history paged back (a message no sync carried is still one the person reads)."""
+        return [m for device in self.peers.values()
+                for m in device.received_messages(room) + device.received_undecryptable(room)]
 
     def stop(self) -> None:
-        if self.process.poll() is None:
-            try:
-                assert self.process.stdin is not None
-                self.process.stdin.close()
-                self.process.wait(5)
-            except (OSError, subprocess.TimeoutExpired):
-                self.process.kill()
+        self.host.stop()
+
+
 
 
 # MARK: The server's view

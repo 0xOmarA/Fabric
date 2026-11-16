@@ -50,6 +50,26 @@ package enum ClearArrival {
         return .toEncrypted
     }
 
+    /// The rooms this Mac expects encrypted (it created them or was invited to them as encrypted), read once for a page of
+    /// rooms: a few rows, one per such room, never one statement per row of the page.
+    package static func expectedRooms(in snapshot: borrowing ReadTransaction) throws(StoreFailure) -> Set<RoomId> {
+        Set(try snapshot.query(ExpectedRoomsQuery.all, NoBindings()).compactMap { try? RoomId($0) })
+    }
+
+    /// `room` as a page of rooms reads it (the room list): its encryption from what its summary row already carries
+    /// (`display`) and `expected`, read once for the page (`expectedRooms`); only an encrypted room reads more, the place of
+    /// its encryption event, which its latest message is compared with.
+    package static func room(
+        _ room: RoomId, display: EncryptionDisplay, expected: Set<RoomId>, in snapshot: borrowing ReadTransaction
+    ) throws(StoreFailure) -> ClearArrivalRoom {
+        switch display {
+        case .encrypted, .encryptedDowngradeWarning:
+            return try self.room(room, in: snapshot)
+        case .unknown, .unencrypted:
+            return ClearArrivalRoom(encryption: expected.contains(room) ? .expected : .notEncrypted)
+        }
+    }
+
     /// `room` by its ID; a room this store never interned is not known encrypted.
     package static func room<T: RoomStateQuerying & ~Copyable>(_ room: RoomId, in txn: borrowing T) throws(StoreFailure) -> ClearArrivalRoom {
         guard case .interned(let nid) = try txn.lookup(room) else {
@@ -142,4 +162,23 @@ package enum ClearArrivalRelation: Sendable, Equatable {
     case none
     /// A reply or an edit to an encrypted message.
     case toEncrypted
+}
+
+/// The rooms expected encrypted, by ID: a scan of `room_expected_encryption`, which holds one row per room the account
+/// created or was invited to as encrypted, each joined to its ID by primary key (`CROSS JOIN` keeps that order: the walk never covers every room).
+enum ExpectedRoomsQuery: StoreQuery {
+    /// Every expected room.
+    case all
+
+    /// No parameters.
+    typealias Bindings = NoBindings
+    /// A room ID.
+    typealias Row = String
+
+    /// The SQL.
+    var sql: StaticString {
+        "SELECT r.room_id FROM room_expected_encryption AS x CROSS JOIN room_ref AS r ON r.room_nid = x.room_nid"
+    }
+    /// `sync`.
+    var module: SchemaModuleID { .sync }
 }

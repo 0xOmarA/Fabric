@@ -69,7 +69,7 @@ package struct OutgoingRepository: Sendable {
             switch item.kind {
             case .callSignal, .verification:
                 return item
-            case .message, .media, .reaction, .edit, .redaction, .sticker, .poll, .stateChange, .location:
+            case .message, .media, .reaction, .edit, .redaction, .sticker, .poll, .pollResponse, .pollEnd, .stateChange, .location:
                 break
             }
             switch item.queue {

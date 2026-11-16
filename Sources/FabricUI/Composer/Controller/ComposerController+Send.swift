@@ -1,5 +1,5 @@
 internal import AppKit
-internal import FabricCore
+package import FabricCore
 package import FabricPresentation
 package import FabricRichText
 internal import FabricSync
@@ -129,21 +129,43 @@ extension ComposerController {
             Log.ui.error("draft not read: \(cases: error)")
             return
         }
-        guard case .saved(let document) = read, !changedByPerson, textView.string.isEmpty, !textView.hasMarkedText() else {
+        let document: RichDocument
+        let unsaved: Bool
+        switch read {
+        case .none: return
+        case .saved(let saved): (document, unsaved) = (saved, false)
+        case .unsaved(let held): (document, unsaved) = (held, true)
+        }
+        guard !changedByPerson, textView.string.isEmpty, !textView.hasMarkedText() else {
             return
         }
         textView.setDocument(document)
+        if unsaved {
+            draftNotSaved()
+        }
         stateChanged()
+    }
+
+    /// Puts `text`, a notification's Reply that could not be recorded, into the box after the conversation's draft
+    /// (read first, so the draft is never replaced), saves it as the draft, and says it was not sent.
+    package func keepUnsentReply(_ text: UserText) async {
+        await restoreDraft()
+        let reply = RichDocument(blocks: [.paragraph([.text(text.revealForDisplay())])])
+        textView.setDocument(RichDocument(blocks: textView.document.blocks + reply.blocks))
+        scheduleDraftSave()
+        setNotice(.replyNotSent)
     }
 
     /// Saves the draft 2 s after this change unless another change follows (ES 1.8.6 rule 8).
     func scheduleDraftSave() {
+        draftChanged = true
         draftSaver.changed(on: tasks) { [weak self] in
             await self?.saveDraft()
         }
     }
 
-    /// Saves the composer's document as the draft (2 s after the last change).
+    /// Saves the composer's document as the draft (2 s after the last change). A save that fails is said in the notice
+    /// row and handed to the drafts to be tried again with the newest text; the notice goes once it is saved.
     func saveDraft() async {
         guard let draftKey, !textView.hasMarkedText() else {
             return
@@ -151,8 +173,37 @@ extension ComposerController {
         let document = textView.document
         do {
             try await drafts.save(document, for: draftKey)
+            draftChanged = false
         } catch {
             Log.ui.error("draft not saved: \(cases: error)")
+            drafts.hold(document, for: draftKey, retryingOn: time)
+            draftNotSaved()
+        }
+    }
+
+    /// Hands the text to the drafts now, the pending 2 s save dropped: the composer is about to be let go (another
+    /// conversation shown, the thread card closed, the window or the account gone), and a save still waiting would go
+    /// with it. Nothing is handed when nothing changed since the draft was read or saved, so a composer let go before
+    /// its draft was even read never empties it. Text in an input method's composition goes as it stands.
+    package func keepDraftNow() {
+        draftSaver.cancel()
+        guard draftChanged, let draftKey else {
+            return
+        }
+        draftChanged = false
+        drafts.hold(textView.document, for: draftKey, retryingOn: time)
+    }
+
+    /// The draft could not be saved: the notice row says so until the drafts report it saved.
+    private func draftNotSaved() {
+        setNotice(.draftNotSaved)
+        guard let draftKey else {
+            return
+        }
+        drafts.whenSaved(draftKey) { [weak self] in
+            if self?.notice == .draftNotSaved {
+                self?.setNotice(nil)
+            }
         }
     }
 
@@ -168,6 +219,7 @@ extension ComposerController {
     /// Empties the composer for a send: no pending draft save, no notice, typing stopped.
     private func clearForSend() {
         draftSaver.cancel()
+        draftChanged = false
         autocomplete.dismiss()
         setNotice(nil)
         textView.clear()

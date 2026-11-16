@@ -73,6 +73,8 @@ package final class RoomPaneController: NSViewController {
     package var drawsThread: (TimelineKey) -> Bool = { _ in false }
     /// Deletes an own event (the window asks first, then redacts it).
     package var delete: (EventId, TimelineKey) -> Void = { _, _ in }
+    /// End Poll… on a poll: the window asks "End this poll?" and ends it when confirmed.
+    package var endPoll: (EventId, TimelineKey) -> Void = { _, _ in }
     /// Forward… on a message (the window asks which conversation, then sends the copy there, DESIGN.md 3.8.5).
     package var forward: (EventId, TimelineKey) -> Void = { _, _ in }
     /// Pin to Conversation or Unpin from Conversation on an event (the window applies it at once, DESIGN.md 3.8.5).
@@ -463,7 +465,7 @@ extension RoomPaneController: TimelineActionHandling {
                 discardOutgoing(echo.transaction, timeline)
             }
             return
-        case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource, .report:
+        case .reply, .replyInThread, .edit, .copyLink, .forward, .pin, .unpin, .react, .delete, .viewSource, .report, .endPoll:
             break
         }
         guard case .item(let identity) = item.id, case .event(let event) = identity else {
@@ -508,6 +510,8 @@ extension RoomPaneController: TimelineActionHandling {
             editPins(event, .unpin, timeline)
         case .delete:
             delete(event, timeline)
+        case .endPoll:
+            endPoll(event, timeline)
         case .viewSource:
             showSource(event, timeline)
         case .report:
@@ -602,7 +606,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .sendAnyway:
             sendAnyway(echo.transaction, echo.heldPeople, timeline)
         case .reply, .react, .replyInThread, .edit, .copy, .copyLink, .forward, .pin, .unpin, .delete, .viewSource, .report, .loadMissing, .showMessage,
-            .openEncryptionSettings, .saveToFile, .cancelUpload, .open, .openInMaps:
+            .openEncryptionSettings, .saveToFile, .cancelUpload, .open, .openInMaps, .endPoll:
             break
         }
     }
