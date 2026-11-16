@@ -16,6 +16,11 @@ internal import FabricSync
 /// let content = ReplyContent.text(reply, in: .main)        // {"msgtype": "m.text", "body": <text>, "m.mentions": {}}
 /// ```
 package enum ReplyContent {
+    /// Whether `text` holds nothing but white space: such a reply is no message.
+    package static func isBlank(_ text: UserText) -> Bool {
+        text.revealForDisplay().allSatisfy(\.isWhitespace)
+    }
+
     /// The `m.room.message` content of `text` sent into `thread`, with an empty `m.mentions`: a quick reply has no pills,
     /// and the empty object tells receivers not to fall back to matching the body (`mentions.md` 51 to 54).
     package static func text(_ text: UserText, in thread: ReplyThread) -> JSONObject {

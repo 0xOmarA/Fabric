@@ -170,7 +170,7 @@ extension NotificationResponse {
             return .response(.open(destination))
         case .reply(let text):
             // A reply with nothing in it is no message: it opens the conversation instead of sending an empty one.
-            guard !text.revealForDisplay().allSatisfy(\.isWhitespace) else {
+            guard !ReplyContent.isBlank(text) else {
                 return .response(.open(destination))
             }
             return .response(.reply(destination, text))
