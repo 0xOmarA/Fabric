@@ -9556,8 +9556,8 @@ autocomplete panel reuses). Check: `MaterialAudit` and the 5.5 lint find no `NSV
      in `metaText`. Return on it opens the results card (3.6.3).
   3. "Conversations": up to eight matches from DC's local index of joined and invited conversations and spaces,
      matched by the name the row shows (SEARCH-06; DC 14.6): every typed word must begin a word of the conversation's
-     name, or, for one without a name, of its address's local part, or, for one with neither, of its members' names
-     (the account's own excepted). Never by its topic, a member of a named conversation, or a server's name in an
+     name or of its address's local part, or, for one with neither, of its members' names (the account's own
+     excepted). Never by its topic, a member of a named conversation, or a server's name in an
      address: one typed letter offers only conversations whose shown name has a word beginning with it. Recomputed on
      each keystroke off the main actor, with the matched word beginnings in `searchMatchFill`. This replaces ES's quick switcher, as in
      revision 2. A click or Return opens the conversation as the window's conversation, closes the panel and clears

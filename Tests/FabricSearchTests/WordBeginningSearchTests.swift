@@ -171,9 +171,10 @@ struct WordBeginningSearchTests {
         SearchMarks.ranges(in: text, query: query, rule: rule).map { String(text[$0]) }
     }
 
-    /// The owner's second report, in the suggestions panel and the people search (spec M26: word beginnings from the
-    /// first letter, never inside a word; the interim narrows M25, see DC 14.6): one typed letter offers a room
-    /// only when its shown name has a word beginning with it, never for its topic, a member of a named room, the
+    /// The owner's second report, in the suggestions panel and the people search (spec M17, M26: word beginnings from
+    /// the first letter, never inside a word; the interim narrows M25, see DC 14.6): one typed letter offers a room
+    /// only when a word of its name or its address's local part begins with it (a room without either: its members'
+    /// names, the account's own left out), never for its topic, a member of a named room, the
     /// server in its address or the account's own name in a direct message; a person only by display name or the
     /// beginning of the user ID, never by the server's name. Mistakes caught: the old directory rule (every room and
     /// person on company.test offered for "c", the named room for its topic and member, every direct message for the
@@ -188,12 +189,14 @@ struct WordBeginningSearchTests {
         let sales = TestIDs.room("sales")
         let crew = TestIDs.room("crew")
         let direct = TestIDs.room("direct")
+        let roadmap = TestIDs.room("roadmap")
         let alice = TestMember(user: SearchStore.alice, membership: "join", displayName: "Alice")
         try await store.setRoom(
             design, own: .joined, name: "Design", alias: "#design:company.test", topic: "sales and support",
             members: [alice, TestMember(user: carol, membership: "join", displayName: "Carol Smith"), TestMember(user: dave, membership: "join", displayName: "Dave")])
         try await store.setRoom(sales, own: .joined, name: "Sales", alias: "#sales:company.test")
         try await store.setRoom(crew, own: .joined, alias: "#crew:company.test")
+        try await store.setRoom(roadmap, own: .joined, name: "Q3 Planning", alias: "#roadmap:company.test")
         try await store.setRoom(direct, own: .joined, members: [alice, TestMember(user: bob, membership: "join", displayName: "Bob Stone")])
         _ = try await store.drain()
         let search = DirectorySearch(readers: store.readers, damage: RecordingDamage(), account: SearchStore.alice)
@@ -205,6 +208,7 @@ struct WordBeginningSearchTests {
         let roomsInside = try await search.rooms(matching: UserText("sig"), limit: 10)
         let roomsDes = try await search.rooms(matching: UserText("des"), limit: 10)
         let roomsMember = try await search.rooms(matching: UserText("bob"), limit: 10)
+        let roomsAddress = try await search.rooms(matching: UserText("road"), limit: 10)
         let peopleC = Set(try await search.people(matching: UserText("c"), limit: 10).map(\.user))
         let peopleS = Set(try await search.people(matching: UserText("s"), limit: 10).map(\.user))
         let peopleInside = try await search.people(matching: UserText("tone"), limit: 10)
@@ -217,6 +221,7 @@ struct WordBeginningSearchTests {
         #expect(roomsInside.isEmpty)
         #expect(roomsDes == [design])
         #expect(roomsMember == [direct])
+        #expect(roomsAddress == [roadmap])
         #expect(peopleC == [carol])
         #expect(peopleS == [carol, bob])
         #expect(peopleInside.isEmpty)

@@ -4020,15 +4020,15 @@ joined rooms and DM partners. Both are maintained by `SearchIndex` from
 summary and member changes. Every term matches at a word's beginning in the
 word tables (`{name alias members} : "so"*`); a query whose every term is 3 or
 more characters of a script without spaces uses the trigram tables (D16). A
-room is kept only when every term begins a word of the name a person sees for
-it: its name; without one, its aliases' local parts; without those, its
-members' display names and user IDs' local parts, the account's own left out
+room is kept only when every term begins a word of the names a person sees
+for it: its name and its aliases' local parts; with neither, its members'
+display names and user IDs' local parts, the account's own left out
 (`DirectorySearch(account:)`). Never by its topic, by a member of a named room
 or by a server's name; the statement reads up to 1,000 ranked candidates for
 this rule. A person matches by display name or, anchored at the user ID's
 start, its local part (`{user_id} : ^"so"*`), never by the server's name.
 (The search spec's M25 also matches topics and members of small named rooms;
-the interim leaves them out, the owner's second report.) A syntactically
+the interim leaves them out, the owner's second report; M26.) A syntactically
 valid user ID always yields a result through `GET /profile/{userId}`; the
 server user directory (`POST /user_directory/search`) results are merged and
 labelled (SEARCH-06). The server side is FabricRuntime's `ServerPeopleDirectory`

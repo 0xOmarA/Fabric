@@ -11,9 +11,9 @@ package import FabricStore
 /// string literal, so nothing typed becomes FTS syntax (SEARCH-03). Results come in FTS5 `rank` order (these tables
 /// keep term frequencies, unlike the message index).
 ///
-/// A room matches by its name; a room without one by its aliases' local parts (`#design:example.org` by "design",
-/// never by "example"); a room with neither, whose shown name is made of its members, by its members' display names
-/// and user IDs' local parts, the account's own excepted. Never by its topic, never by a member of a named room, never
+/// A room matches by its name or its aliases' local parts (`#design:example.org` by "design", never by "example"); a
+/// room with neither, whose shown name is made of its members, by its members' display names and user IDs' local
+/// parts, the account's own excepted (spec M26). Never by its topic, never by a member of a named room, never
 /// by a server's name. A person matches by display name, or by the beginning of the user ID's local part. The rooms'
 /// rule needs the row's columns, so the room statement reads up to `roomCandidateLimit` candidates of the columns that
 /// can name a room and keeps those the rule accepts, in rank order.
@@ -220,14 +220,11 @@ struct RoomDirectoryRowRead: SQLRowDecodable, Sendable {
         members = try row.text(3)
     }
 
-    /// The name a person sees for the room, as far as the row tells it: its name; without one, its aliases' local
-    /// parts; without those, its members' display names and user IDs' local parts, `account`'s own line left out.
+    /// The names a person sees for the room, as far as the row tells them: its name and its aliases' local parts;
+    /// with neither, its members' display names and user IDs' local parts, `account`'s own line left out.
     func shownName(account: UserId?) -> String {
-        if !name.isEmpty {
-            return name
-        }
-        if !aliases.isEmpty {
-            return aliases.split(separator: " ").map { Self.localPart(of: $0) }.joined(separator: " ")
+        if !name.isEmpty || !aliases.isEmpty {
+            return ([name] + aliases.split(separator: " ").map { Self.localPart(of: $0) }).filter { !$0.isEmpty }.joined(separator: "\n")
         }
         return members.split(separator: "\n").compactMap { line -> String? in
             let words = line.split(separator: " ")
