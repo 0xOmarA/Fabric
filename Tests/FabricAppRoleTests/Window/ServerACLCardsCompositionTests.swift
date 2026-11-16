@@ -209,4 +209,62 @@ struct ServerACLCardsCompositionTests {
         #expect(commands.map(\.eventType.rawValue) == ["m.room.policy"])
         #expect(commands.map(\.content) == [["via": "policy.example", "public_keys": ["ed25519": "KEY"]]])
     }
+    /// Unblock lifts a block at once, asking nothing, and refuses a click that only brings Fabric forward: the row leaves
+    /// at once and the guarded removal queues; the server refuses it (403 `M_FORBIDDEN`), which the window says, and the
+    /// row comes back.
+    @Test func unblockingWritesAtOnceAndARefusalBringsTheRowBack() async throws {
+        // Arrange
+        let content = #"{"allow":["*"],"deny":["bad.example"]}"#
+        let acl = SceneState(type: "m.room.server_acl", content: content)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#), acl]]) { scene, _ in
+            scene.transport.answer(.get, pathPrefix: "/_matrix/client/v3/rooms/!room0:fabric.test/state/m.room.server_acl", status: 200, body: content)
+            scene.transport.answer(
+                .put, pathPrefix: "/_matrix/client/v3/rooms/!room0:fabric.test/state/m.room.server_acl", status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"no"}"#)
+        }
+        let tab = try await Self.openSettings(of: open, until: L10n.roomAdminBlockedServersTitle())
+        let unblock = try #require(Self.button(L10n.roomAdminUnblock(), in: try #require(Self.card(L10n.roomAdminBlockedServersTitle(), in: tab))))
+
+        // Act
+        let firstClick = unblock.acceptsFirstMouse(for: nil)
+        unblock.performClick(nil)
+        let leftAtOnce = open.window.details.unblocking.contains("bad.example")
+        await open.scene.settle(untilAsync: { (try? await Self.edits(open))?.isEmpty == false })
+        let edits = try await Self.edits(open)
+        await open.scene.settle { !open.scene.prompts.informations.isEmpty && open.window.details.unblocking.isEmpty }
+        await open.commandsSettled()
+        let said = open.scene.prompts.informations
+        let words = Self.card(L10n.roomAdminBlockedServersTitle(), in: tab).map { Self.words(in: $0) } ?? []
+        let asked = open.scene.prompts.confirmations.count
+        await open.close()
+
+        // Assert
+        #expect(!firstClick, "Unblock acted on a click that only brings Fabric forward")
+        #expect(leftAtOnce, "the row did not leave at once")
+        #expect(asked == 0, "Unblock asked a question")
+        #expect(edits == [.serverACL(open.rooms[0], .remove(.deny, try ACLPattern("bad.example")), ServerACLGuard(keeping: try ServerName("fabric.test")))])
+        #expect(said == [RoomAdminCopy.failure(.connection(.refused(.forbidden)))], "\(said)")
+        #expect(words.contains("bad.example"), "the refused unblock's row did not come back: \(words)")
+    }
+
+    /// On a server that advertises less than v1.18, a policy server the room names still shows, read-only, with the line
+    /// that this server does not check with it, and no Set….
+    @Test func aNamedPolicyServerShowsReadOnlyOnAnOlderServer() async throws {
+        // Arrange
+        let policy = SceneState(type: "m.room.policy", content: #"{"via":"policy.example","public_keys":{"ed25519":"KEY"}}"#)
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [Self.levels(#"{"@me:fabric.test":100}"#), policy]]) { scene, account in
+            try await scene.recordFacts(versions: ["v1.17"], capabilities: #"{"capabilities":{}}"#, of: account.key)
+        }
+
+        // Act
+        let tab = try await Self.openSettings(of: open, until: L10n.roomAdminPolicyTitle())
+        let card = try #require(Self.card(L10n.roomAdminPolicyTitle(), in: tab))
+        let words = Self.words(in: card)
+        let set = Self.button(L10n.roomAdminPolicySet(), in: card)
+        await open.close()
+
+        // Assert
+        #expect(words.contains("policy.example"), "\(words)")
+        #expect(words.contains(L10n.roomAdminPolicyNotChecked()), "\(words)")
+        #expect(set == nil)
+    }
 }

@@ -166,4 +166,49 @@ struct ServerAdministrationCompositionTests {
         #expect(content.problem == L10n.serverAdminRefused())
         #expect(content.lock == .shown(isOn: false))
     }
+    /// Lifting a suspension asks nothing: turning Suspend Account off sends `{"suspended":false}` at once and the switch
+    /// shows the server's answer read again.
+    @Test func liftingASuspensionSendsAtOnce() async throws {
+        // Arrange
+        let open = try await Self.launch { scene in
+            scene.transport.answer(.get, Self.suspendPath, status: 200, body: #"{"suspended":true}"#)
+            scene.transport.answer(.put, Self.suspendPath, status: 200, body: #"{"suspended":false}"#)
+            scene.transport.answer(.get, Self.suspendPath, status: 200, body: #"{"suspended":false}"#, onceStarted: .put, Self.suspendPath)
+        }
+        let sheet = try await Self.openAdministration(of: open)
+        let before = sheet.content.suspend
+
+        // Act
+        Self.box(L10n.serverAdminSuspend(), in: sheet)?.performClick(nil)
+        await open.scene.settle { sheet.content.suspend == .shown(isOn: false) }
+        let puts = open.scene.transport.requests(.put, Self.suspendPath).map(\.json)
+        await open.close()
+
+        // Assert
+        #expect(before == .shown(isOn: true))
+        #expect(open.scene.prompts.confirmations.isEmpty, "lifting the suspension asked a question")
+        #expect(puts == [["suspended": false]])
+    }
+
+    /// The server refuses an unlock (403 `M_FORBIDDEN`): asked nothing, the sheet says so and the switch stays on, as the
+    /// server says.
+    @Test func aRefusedUnlockIsSaidAndTheSwitchStaysOn() async throws {
+        // Arrange
+        let open = try await Self.launch { scene in
+            scene.transport.answer(.get, Self.lockPath, status: 200, body: #"{"locked":true}"#)
+            scene.transport.answer(.put, Self.lockPath, status: 403, body: #"{"errcode":"M_FORBIDDEN","error":"no"}"#)
+        }
+        let sheet = try await Self.openAdministration(of: open)
+
+        // Act
+        Self.box(L10n.serverAdminLock(), in: sheet)?.performClick(nil)
+        await open.scene.settle { sheet.content.problem != nil && sheet.content.lock != .reading }
+        let content = sheet.content
+        await open.close()
+
+        // Assert
+        #expect(open.scene.prompts.confirmations.isEmpty, "unlocking asked a question")
+        #expect(content.problem == L10n.serverAdminRefused())
+        #expect(content.lock == .shown(isOn: true))
+    }
 }

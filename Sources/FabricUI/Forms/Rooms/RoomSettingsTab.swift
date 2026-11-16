@@ -353,6 +353,9 @@ final class SettingsRowView: NSView {
 /// the pointing hand where a click reaches it (`PointerHand`) and tells its row its hover (`PointerHover`, only where a
 /// click would reach it) and press, which the row shows as its tint (`onLook`).
 package final class LinkButton: NSButton, PointerHoverable {
+    /// Whether the link changes the room for other people at once (Unblock), so a click that only brings Fabric forward
+    /// does not press it (`FirstClick.swift`); a link that opens a question or a sheet takes that click.
+    package var refusesFirstClick = false
     /// The hover: only where the pointer is over the link and a click there would reach it.
     private let pointerHover = PointerHover(activity: .activeInActiveApp)
     /// The pointing hand where a click on the link acts.

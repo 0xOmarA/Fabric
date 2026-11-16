@@ -64,7 +64,8 @@ extension MainWindowController {
         let link = { (title: String) -> (String, Selector)? in editable ? (title, #selector(RoomAdminActions.fire(_:))) : nil }
         var rows: [SettingsRow] = []
         var handlers: [@MainActor () -> Void] = []
-        let deny = acl?.deny ?? []
+        // A blocked server being unblocked leaves its row at once; a refusal brings it back (`unblock`).
+        let deny = (acl?.deny ?? []).filter { !details.unblocking.contains($0) }
         if deny.isEmpty {
             rows.append(
                 .label(
@@ -79,7 +80,7 @@ extension MainWindowController {
                     guard let self, let tab, let session else {
                         return
                     }
-                    self.askToUnblock(pattern, tab: tab, room: room, session: session)
+                    self.unblock(pattern, tab: tab, room: room, session: session)
                 }
             }
         }
@@ -136,7 +137,17 @@ extension MainWindowController {
                 self.editACL(.setAllowIPLiterals(!allowsIP), tab: tab, room: room, session: session)
             }
         }
-        return adminCard(L10n.roomAdminBlockedServersTitle(), rows: rows, handlers: handlers, actions: actions, readOnly: !editable)
+        let card = adminCard(L10n.roomAdminBlockedServersTitle(), rows: rows, handlers: handlers, actions: actions, readOnly: !editable)
+        // Unblock changes the room for others at once: a click that only brings Fabric forward does not press it.
+        for link in Self.links(in: card) where link.title == L10n.roomAdminUnblock() {
+            link.refusesFirstClick = true
+        }
+        return card
+    }
+
+    /// Every link under `view`.
+    private static func links(in view: NSView) -> [LinkButton] {
+        view.subviews.flatMap { child in [child as? LinkButton].compactMap(\.self) + links(in: child) }
     }
 
     /// Block a Server…: asks for a name or pattern, refuses one that would shut out the account's own server, then asks
@@ -168,18 +179,24 @@ extension MainWindowController {
         }
     }
 
-    /// Unblock on a blocked server: asks first, then removes the pattern from `deny`.
-    private func askToUnblock(_ text: String, tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
+    /// Unblock on a blocked server: lifting a block asks nothing (DESIGN 3.18.1: a list's − writes at once). The row
+    /// leaves at once and the pattern's removal from `deny` queues; once the server answered the card is read again,
+    /// so a refusal, said in the window, brings the row back.
+    private func unblock(_ text: String, tab: RoomSettingsTabController, room: RoomId, session: AccountSession) {
         guard let pattern = try? ACLPattern(text) else {
             return
         }
-        let question = Confirmation(
-            message: L10n.roomAdminUnblockQuestion(server: text), detail: L10n.roomAdminUnblockDetail(server: text), confirmTitle: L10n.roomAdminUnblock())
-        session.ui.confirm(question, on: window) { [weak self] answer in
-            guard case .confirmed = answer else {
+        details.unblocking.insert(text)
+        loadRoomAdmin(into: tab, room: room, session: session)
+        let admin = session.surface.admin.roomSettings
+        runAdminEdit({ await admin.editServerACL(.remove(.deny, pattern), in: room) }, in: session) { [weak self, weak tab, weak session] in
+            guard let self, self.details.room == room else {
                 return
             }
-            self?.editACL(.remove(.deny, pattern), tab: tab, room: room, session: session)
+            self.details.unblocking.remove(text)
+            if let tab, let session {
+                self.loadRoomAdmin(into: tab, room: room, session: session)
+            }
         }
     }
 
@@ -247,11 +264,22 @@ extension MainWindowController {
 
     // MARK: Policy Server
 
-    /// The Policy Server card on a server that advertises v1.18; nil otherwise and while the room's state is not read.
+    /// The Policy Server card on a server that advertises v1.18; on an older one only a policy server the room already
+    /// names, read-only, with the line that this server does not check with it; nil otherwise and while the room's state is
+    /// not read.
     private func policyCard(
         _ setting: PolicyServerSetting, actions: RoomAdminActions, tab: RoomSettingsTabController, room: RoomId, session: AccountSession
     ) -> NSView? {
-        guard case .supported(let state) = setting else {
+        let state: PolicyServerState
+        switch setting {
+        case .supported(let supported):
+            state = supported
+        case .notCheckedByServer(let naming):
+            let row = SettingsRow.label(
+                label: L10n.roomAdminPolicyRow(), value: naming.server.rawValue, placeholder: false, line: L10n.roomAdminPolicyNotChecked(), glyph: nil,
+                link: nil, monospaced: false)
+            return adminCard(L10n.roomAdminPolicyTitle(), rows: [row], handlers: [], actions: actions, readOnly: true)
+        case .notSupported, .notRead:
             return nil
         }
         let changeable = state.change == .changeable

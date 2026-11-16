@@ -12412,21 +12412,23 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
   default to false, so an absent capability or the `specMinimum` face shows nothing); the person is a user of the
   account's own server (the endpoints take only server-local users); and the person is not the account's own user. The
   capability alone is not enough: a server that reports it while advertising a version before v1.18 shows nothing. A
-  guest's server never grants it. Then the Person kind and the person page have the disclosure row "Server
-  Administration" in a card of its own after Verify and Shared conversations, and the member menu has "Server
-  Administration" after Block and Report…, above the destructive group; both push a page titled "Server
-  Administration", so neither carries an ellipsis. Slack has no counterpart; the page is built from Slack's card and
-  switch parts (`people/029`).
+  guest's server never grants it. Then the member menu and the person page's ⋯ menu have "Server Administration" after
+  Block and Report…, above the destructive group; it opens a sheet titled "Server Administration" over the details
+  (one of the account's sheets, which ends when the account leaves), so it carries no ellipsis. There is no
+  disclosure row on the person page (decided 2026-11-16: the ⋯ menu reaches it). Slack has no counterpart; the sheet
+  is built from Slack's card and switch parts (`people/029`), with Done.
 - First card: Suspend Account (a switch subtitle row, only when `suspend` is true), with the subtitle "A suspended
   account can read but not send.", and Lock Account (the same, only when `lock` is true), with "A locked account can't
-  be used until it's unlocked." Each shows the state read when the page opens (`GET
+  be used until it's unlocked." Each shows the state read when the sheet opens (`GET
   /_matrix/client/v1/admin/suspend/{userId}` and `…/lock/{userId}`); until the answers arrive the rows are disabled
   skeletons.
 - Turning a switch on asks first [S30]: "Suspend Bob's account?", "Bob will be able to read but not send messages
   until you lift the suspension.", Cancel and Suspend; "Lock Bob's account?", "Bob won't be able to use the account
   until you unlock it.", Cancel and Lock, in the switch subtitle's terms. Confirming sends `PUT …/suspend/{userId}`
   with `{"suspended": true}` or `PUT …/lock/{userId}` with `{"locked": true}` through `edge.adminModeration` (the W5.3
-  repair); Cancel sends nothing. Turning a switch off sends at once. The switch moves on the server's answer.
+  repair); Cancel sends nothing. Turning a switch off (Unlock, lifting a suspension) asks nothing and sends at once, as
+  lifting a ban or a block does. The switch moves on the server's answer, so a refusal, said in the sheet, puts it
+  back.
 - Sessions: a 13 pt Semibold `metaText` caption "Sessions", then one card per device from `GET
   /_matrix/client/v3/admin/whois/{userId}`, captioned with the device ID ("Not linked to a device" for the empty key
   some servers use). Each connection is a subtitle row with nothing trailing, so every line has the card's full width:
@@ -14288,11 +14290,13 @@ Layout, as Slack's details Settings tab:
   subtitle row (one or two `metaText` lines under the title; this section calls them the row's line) and the action
   row. A row in this section may carry a 15 pt leading symbol, as 3.13.2's disclosure row does. Check:
   `detailsCardRowFormsFollowTheGeometry` (3.13).
-- Lists inside a card (Roles, Banned People, Blocked Servers, Allowed Servers, Alternative Addresses, packs): 44 pt
+- Lists inside a card (Roles, Banned People, Alternative Addresses, packs): 44 pt
   rows, selectable, with an edit bar under the list when the user may change it: a 32 pt strip holding `plus` and
   `minus` as 15 pt plain symbols in 24 pt cells with `rowHover` on hover, 4 pt apart, leading; − is enabled while a
   row is selected (nothing selected, 3.0). This is the macOS list idiom; Slack has no editable server or address lists
-  to follow (map inventions).
+  to follow (map inventions). Blocked Servers and Allowed Servers (3.18.8) are not such lists (decided 2026-11-16):
+  each server is a label row with its action as the link at the row's end (Unblock, Remove), and the card's action
+  rows Block a Server… and Allow a Server… add one.
 
 How edits save:
 
@@ -14494,10 +14498,14 @@ Three cards: Banned People, Blocked Servers and Policy Server.
   and when. The composer's slash suggestions list /unban
   next to /ban under the same gate (3.11 lists it, W14.3's `RoomSlashCommands` runs it; CR-W14-19). With no bans the
   card reads "No one is banned." in 14 pt `metaText`.
-- Blocked Servers lists the `deny` patterns of `m.room.server_acl`, with the edit bar. + takes a server name or
+- Blocked Servers lists the `deny` patterns of `m.room.server_acl`, one label row each ("Blocked server" over the
+  pattern) with Unblock at the row's end (3.18.1's rows, not the edit bar). Block a Server… takes a server name or
   pattern (`*.example.org`) and confirms with [C68] "Block example.org?" ("People on example.org can no longer take
-  part in this conversation.", Cancel, Block). In the same card, an "Allowed Servers" disclosure shows the `allow`
-  list ("All servers" for `*`) with its own edit bar, and an "Allow Servers Named by IP Address" switch row
+  part in this conversation.", Cancel, Block). Unblock lifts a block and asks nothing, as Unban does: the row leaves
+  at once, the change queues, and a refusal brings the row back and is said with `RoomAdminCopy`'s sentence; its
+  link refuses a click that only brings Fabric forward. In the same card, "Allowed Server" rows show the `allow`
+  list ("All servers" for `*`), each with Remove, which asks first ([C68] "Stop Allowing example.org?") because it can
+  cut people off, and Allow a Server… adds one; then an "Allow Servers Named by IP Address" switch row
   (`allow_ip_literals`, on when the field is missing, as the spec's default is true). With no ACL the card reads "No
   servers are blocked." and the first edit writes a whole new ACL: `allow` `["*"]` and `deny` holding the blocked
   server, because `allow` "defaults to an empty list when not provided, effectively disallowing every server", and an
@@ -14511,7 +14519,10 @@ Three cards: Banned People, Blocked Servers and Policy Server.
 - Policy Server (owner decision 16, answer 2, `policy_servers.md`): a row "Policy server" whose value is the server
   named by `m.room.policy` `via`, or None, a label row with the links Set… and Remove on the label's baseline. A
   received `m.room.policy` always shows here as read-only text, on any server and for anyone (owner decision 15:
-  display of received content never depends on the gates); Set… and Remove are the gated part. A policy event missing
+  display of received content never depends on the gates); Set… and Remove are the gated part. On a server that
+  advertises less than v1.18, a policy server the room names shows read-only with the line "Your server doesn't work
+  with policy servers, so this one checks nothing for you." in `metaText` (decided 2026-11-16: hiding a fact of the
+  room is not hiding a control); with none named there the row is absent. A policy event missing
   `via` or `public_keys.ed25519` shows "None", since the spec says the room then uses no policy server. When the `via`
   server has no joined member in the room, the spec says the room does not use it either: the value reads the server's
   name followed by "Not in use" in `metaText`, with the help text "No one from policy.example.org has joined this
@@ -14626,7 +14637,7 @@ For a guest, "explains" is ES 1.4.7's sheet on a control that stays and "absent"
 | Permissions Edit, its pop-ups and Roles | power for `m.room.power_levels`, capped at the user's level; version 12 creators fixed | read-only card |
 | Unban, per banned person | power at or above both `ban` and `kick`, and the person's power below the user's (auth rules 4.5.3 and 4.5.4, through `RoomCapabilities`) | the button is absent on that row |
 | Blocked Servers + and −, Allowed Servers + and −, IP switch | power for `m.room.server_acl` | read-only |
-| Policy Server Set… and Remove | the server advertises v1.18 or later (`policy_servers.md`, `getWellknownPolicy`) and power for `m.room.policy`; no room version restricts it. Use Server in the Set… sheet also needs a user of the typed server joined to the conversation (`m.room.policy.yaml`: `via` "MUST have a joined user in the room") | Set… and Remove absent; a received `m.room.policy` still shows read-only, and with none the row is absent on an older server. Without a joined user of the typed server, the sheet shows "Someone from policy.example.org needs to join this conversation first." in place of Use Server and writes nothing; a received value whose server has no joined user reads "Not in use" |
+| Policy Server Set… and Remove | the server advertises v1.18 or later (`policy_servers.md`, `getWellknownPolicy`) and power for `m.room.policy`; no room version restricts it. Use Server in the Set… sheet also needs a user of the typed server joined to the conversation (`m.room.policy.yaml`: `via` "MUST have a joined user in the room") | Set… and Remove absent; a received `m.room.policy` still shows read-only, on an older server with the line that the account's server does not work with policy servers, and with none the row is absent on an older server. Without a joined user of the typed server, the sheet shows "Someone from policy.example.org needs to join this conversation first." in place of Use Server and writes nothing; a received value whose server has no joined user reads "Not in use" |
 | Stickers and Emoji +, −, Edit… | power for `m.room.image_pack`. `image_packs.md` was added in v1.19, but no advertised version gates it, on purpose: the write is a plain state event that every server stores and serves (`room_state.yaml`), only clients read it, and so it works on a server that advertises less (owner decision 15 gates on what works, not on the module's added-in) | read-only list |
 | A pack's image + and its pack photo's Choose Photo… | the editor is open | a guest: explains (both upload) |
 | "Use as:" checkboxes | always; the only checked box is disabled, so `usage` is never written empty | none |

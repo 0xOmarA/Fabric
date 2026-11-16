@@ -1495,17 +1495,6 @@
 /* The button that suspends the account. */
 "serverAdminSuspendConfirm" = "Suspend";
 
-/* The question before lifting a person's suspension. */
-/* @args name:user */
-"serverAdminUnsuspendQuestion" = "Lift %1$@'s suspension?";
-
-/* What the person meets when the suspension is lifted. */
-/* @args name:user */
-"serverAdminUnsuspendDetail" = "%1$@ will be able to send messages again.";
-
-/* The button that lifts the suspension. */
-"serverAdminUnsuspendConfirm" = "Lift Suspension";
-
 /* The question before locking a person's account. */
 /* @args name:user */
 "serverAdminLockQuestion" = "Lock %1$@'s account?";
@@ -1516,17 +1505,6 @@
 
 /* The button that locks the account. */
 "serverAdminLockConfirm" = "Lock";
-
-/* The question before unlocking a person's account. */
-/* @args name:user */
-"serverAdminUnlockQuestion" = "Unlock %1$@'s account?";
-
-/* What the person meets when unlocked. */
-/* @args name:user */
-"serverAdminUnlockDetail" = "%1$@ will be able to use the account again.";
-
-/* The button that unlocks the account. */
-"serverAdminUnlockConfirm" = "Unlock";
 
 /* Message menu item that reports another person's message to the server's administrators. */
 "messageMenuReport" = "Report Message…";
@@ -1592,14 +1570,6 @@
 
 /* The button that blocks a server. */
 "roomAdminBlockConfirm" = "Block";
-
-/* The question before lifting a server's block. */
-/* @args server:text */
-"roomAdminUnblockQuestion" = "Unblock %1$@?";
-
-/* What lifting a server's block does. */
-/* @args server:text */
-"roomAdminUnblockDetail" = "People on %1$@ can take part in this conversation again.";
 
 /* The title over the servers the conversation's server list allows. */
 "roomAdminAllowedServersTitle" = "Allowed Servers";
@@ -1697,6 +1667,9 @@
 
 /* What clearing the policy server does. */
 "roomAdminPolicyRemoveDetail" = "Messages will no longer be checked before others receive them.";
+
+/* The line under a policy server the conversation names, on an account's server that does not work with policy servers. */
+"roomAdminPolicyNotChecked" = "Your server doesn't work with policy servers, so this one checks nothing for you.";
 
 /* What choosing who may do an action in Room Settings does. */
 "roomAdminPermissionDetail" = "Choose who in this conversation can do this.";

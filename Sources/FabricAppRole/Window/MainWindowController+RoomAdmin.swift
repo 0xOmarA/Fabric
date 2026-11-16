@@ -37,20 +37,22 @@ extension MainWindowController {
                 return
             }
             let actions = RoomAdminActions()
+            // In DESIGN 3.18.1's order of groups: General (addresses), Access (the directory), Permissions, Moderation
+            // (Banned People, Blocked Servers, Policy Server), Advanced (upgrade).
             var cards: [NSView] = []
+            if case .read(.known(let addresses)) = addresses {
+                cards.append(self.addressCard(addresses, actions: actions, tab: tab, room: room, session: session))
+            }
             if let directory = self.directoryCard(actions: actions, tab: tab, room: room, session: session) {
                 cards.append(directory)
             }
             if case .read(.known(let permissions)) = permissions {
                 cards += self.permissionCards(permissions, actions: actions, tab: tab, room: room, session: session)
             }
-            cards += self.moderationCards(moderation, actions: actions, tab: tab, room: room, session: session)
-            if case .read(.known(let addresses)) = addresses {
-                cards.append(self.addressCard(addresses, actions: actions, tab: tab, room: room, session: session))
-            }
             if let banned {
                 cards.append(self.bannedCard(banned, actions: actions, tab: tab, room: room))
             }
+            cards += self.moderationCards(moderation, actions: actions, tab: tab, room: room, session: session)
             if let upgrade = self.upgradeCard(of: room, plan: plan, actions: actions, session: session) {
                 cards.append(upgrade)
             }

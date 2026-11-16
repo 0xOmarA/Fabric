@@ -11,9 +11,10 @@ internal import os
 /// account's server grants lock or suspend in `m.account_moderation` (`AdminModeration.availability`, which also asks
 /// for v1.18), for a user of the account's own server who is not the account itself. It opens a sheet over the details
 /// with Suspend Account and Lock Account, each read from the server first (`GET /admin/suspend|lock/{userId}`) and
-/// disabled until it answered, and the person's sessions (`GET /admin/whois/{userId}`). Every change asks first and says
-/// what the person will meet; confirmed, it runs `edge.adminModeration` through the account's owner, and the switch then
-/// shows the server's answer read again. A refusal is said in the sheet. Handlers hold the window and the sheet weakly.
+/// disabled until it answered, and the person's sessions (`GET /admin/whois/{userId}`). Suspending and locking ask first
+/// and say what the person will meet; lifting either asks nothing. Each runs `edge.adminModeration` through the account's
+/// owner, and the switch then shows the server's answer read again, so a refusal, said in the sheet, puts it back.
+/// Handlers hold the window and the sheet weakly.
 extension MainWindowController {
     /// Reads whether the account's server lets it administer its users, for the menus of the open details.
     func readServerAdministration(in session: AccountSession) {
@@ -111,33 +112,29 @@ extension MainWindowController {
         }
     }
 
-    /// Asks before `action` turns `on` or off for `user`, saying what they will meet; confirmed, it runs and the sheet
-    /// reads the server's answer again; cancelled, the switch goes back.
+    /// Suspend and Lock ask first, saying what the person will meet; lifting either (Unlock, lifting a suspension) asks
+    /// nothing, as lifting a ban or a block does not (DESIGN 3.13.16: turning a switch off sends at once). Cancelled, the
+    /// switch goes back; otherwise the change runs (`administer`).
     private func askToAdminister(_ action: ServerAdministrationAction, on: Bool, user: UserId, name: String, sheet: ServerAdministrationSheet) {
         guard let session else {
             return
         }
+        guard on else {
+            administer(action, on: false, user: user, sheet: sheet, session: session)
+            return
+        }
         let person = UserText(name)
         let question: Confirmation =
-            switch (action, on) {
-            case (.suspend, true):
+            switch action {
+            case .suspend:
                 Confirmation(
                     message: L10n.serverAdminSuspendQuestion(name: person), detail: L10n.serverAdminSuspendDetail(name: person),
                     confirmTitle: L10n.serverAdminSuspendConfirm(), destructive: true)
-            case (.suspend, false):
-                Confirmation(
-                    message: L10n.serverAdminUnsuspendQuestion(name: person), detail: L10n.serverAdminUnsuspendDetail(name: person),
-                    confirmTitle: L10n.serverAdminUnsuspendConfirm())
-            case (.lock, true):
+            case .lock:
                 Confirmation(
                     message: L10n.serverAdminLockQuestion(name: person), detail: L10n.serverAdminLockDetail(name: person),
                     confirmTitle: L10n.serverAdminLockConfirm(), destructive: true)
-            case (.lock, false):
-                Confirmation(
-                    message: L10n.serverAdminUnlockQuestion(name: person), detail: L10n.serverAdminUnlockDetail(name: person),
-                    confirmTitle: L10n.serverAdminUnlockConfirm())
             }
-        let moderation = session.settings.moderation
         session.ui.confirm(question, on: window) { [weak self, weak sheet, weak session] answer in
             guard let sheet else {
                 return
@@ -150,27 +147,34 @@ extension MainWindowController {
                 sheet.content = content
                 return
             }
-            let switching: ModerationSwitch = on ? .on : .off
-            session.ui.spawn { [weak self, weak sheet, weak session] _ in
-                let outcome =
-                    switch action {
-                    case .suspend: await moderation.setSuspended(switching, for: user)
-                    case .lock: await moderation.setLocked(switching, for: user)
-                    }
-                guard let self, let sheet, let session else {
-                    return
+            self.administer(action, on: true, user: user, sheet: sheet, session: session)
+        }
+    }
+
+    /// Turns `action` `on` or off for `user` through the account's owner; the switches then show the server's answers
+    /// read again, so a refusal, said in the sheet, puts the switch back.
+    private func administer(_ action: ServerAdministrationAction, on: Bool, user: UserId, sheet: ServerAdministrationSheet, session: AccountSession) {
+        let moderation = session.settings.moderation
+        let switching: ModerationSwitch = on ? .on : .off
+        session.ui.spawn { [weak self, weak sheet, weak session] _ in
+            let outcome =
+                switch action {
+                case .suspend: await moderation.setSuspended(switching, for: user)
+                case .lock: await moderation.setLocked(switching, for: user)
                 }
-                var content = sheet.content
-                switch outcome {
-                case .done: content.problem = nil
-                case .notPermittedByServer: content.problem = L10n.serverAdminNotOffered()
-                case .failed(let failure): content.problem = Self.sentence(of: failure)
-                }
-                content.suspend = content.suspend == .absent ? .absent : .reading
-                content.lock = content.lock == .absent ? .absent : .reading
-                sheet.content = content
-                self.readAdministration(of: user, into: sheet, session: session)
+            guard let self, let sheet, let session else {
+                return
             }
+            var content = sheet.content
+            switch outcome {
+            case .done: content.problem = nil
+            case .notPermittedByServer: content.problem = L10n.serverAdminNotOffered()
+            case .failed(let failure): content.problem = Self.sentence(of: failure)
+            }
+            content.suspend = content.suspend == .absent ? .absent : .reading
+            content.lock = content.lock == .absent ? .absent : .reading
+            sheet.content = content
+            self.readAdministration(of: user, into: sheet, session: session)
         }
     }
 

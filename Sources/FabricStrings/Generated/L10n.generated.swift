@@ -1413,15 +1413,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The button that suspends the account.
     case serverAdminSuspendConfirm
 
-    /// The question before lifting a person's suspension.
-    case serverAdminUnsuspendQuestion
-
-    /// What the person meets when the suspension is lifted.
-    case serverAdminUnsuspendDetail
-
-    /// The button that lifts the suspension.
-    case serverAdminUnsuspendConfirm
-
     /// The question before locking a person's account.
     case serverAdminLockQuestion
 
@@ -1430,15 +1421,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The button that locks the account.
     case serverAdminLockConfirm
-
-    /// The question before unlocking a person's account.
-    case serverAdminUnlockQuestion
-
-    /// What the person meets when unlocked.
-    case serverAdminUnlockDetail
-
-    /// The button that unlocks the account.
-    case serverAdminUnlockConfirm
 
     /// Message menu item that reports another person's message to the server's administrators.
     case messageMenuReport
@@ -1499,12 +1481,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The button that blocks a server.
     case roomAdminBlockConfirm
-
-    /// The question before lifting a server's block.
-    case roomAdminUnblockQuestion
-
-    /// What lifting a server's block does.
-    case roomAdminUnblockDetail
 
     /// The title over the servers the conversation's server list allows.
     case roomAdminAllowedServersTitle
@@ -1595,6 +1571,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// What clearing the policy server does.
     case roomAdminPolicyRemoveDetail
+
+    /// The line under a policy server the conversation names, on an account's server that does not work with policy servers.
+    case roomAdminPolicyNotChecked
 
     /// What choosing who may do an action in Room Settings does.
     case roomAdminPermissionDetail
@@ -6845,21 +6824,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Suspend"),
             ])
-        case .serverAdminUnsuspendQuestion:
-            L10nTemplate(segments: [
-                .literal("Lift "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal("'s suspension?"),
-            ])
-        case .serverAdminUnsuspendDetail:
-            L10nTemplate(segments: [
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" will be able to send messages again."),
-            ])
-        case .serverAdminUnsuspendConfirm:
-            L10nTemplate(segments: [
-                .literal("Lift Suspension"),
-            ])
         case .serverAdminLockQuestion:
             L10nTemplate(segments: [
                 .literal("Lock "),
@@ -6874,21 +6838,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .serverAdminLockConfirm:
             L10nTemplate(segments: [
                 .literal("Lock"),
-            ])
-        case .serverAdminUnlockQuestion:
-            L10nTemplate(segments: [
-                .literal("Unlock "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal("'s account?"),
-            ])
-        case .serverAdminUnlockDetail:
-            L10nTemplate(segments: [
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" will be able to use the account again."),
-            ])
-        case .serverAdminUnlockConfirm:
-            L10nTemplate(segments: [
-                .literal("Unlock"),
             ])
         case .messageMenuReport:
             L10nTemplate(segments: [
@@ -6979,18 +6928,6 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .roomAdminBlockConfirm:
             L10nTemplate(segments: [
                 .literal("Block"),
-            ])
-        case .roomAdminUnblockQuestion:
-            L10nTemplate(segments: [
-                .literal("Unblock "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal("?"),
-            ])
-        case .roomAdminUnblockDetail:
-            L10nTemplate(segments: [
-                .literal("People on "),
-                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
-                .literal(" can take part in this conversation again."),
             ])
         case .roomAdminAllowedServersTitle:
             L10nTemplate(segments: [
@@ -7125,6 +7062,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .roomAdminPolicyRemoveDetail:
             L10nTemplate(segments: [
                 .literal("Messages will no longer be checked before others receive them."),
+            ])
+        case .roomAdminPolicyNotChecked:
+            L10nTemplate(segments: [
+                .literal("Your server doesn't work with policy servers, so this one checks nothing for you."),
             ])
         case .roomAdminPermissionDetail:
             L10nTemplate(segments: [
@@ -16153,32 +16094,6 @@ package enum L10n {
         resolver.render(.serverAdminSuspendConfirm, arguments: [])
     }
 
-    /// The question before lifting a person's suspension.
-    ///
-    /// - Parameters:
-    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func serverAdminUnsuspendQuestion(name: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(.serverAdminUnsuspendQuestion, arguments: [.user(name)])
-    }
-
-    /// What the person meets when the suspension is lifted.
-    ///
-    /// - Parameters:
-    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func serverAdminUnsuspendDetail(name: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(.serverAdminUnsuspendDetail, arguments: [.user(name)])
-    }
-
-    /// The button that lifts the suspension.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func serverAdminUnsuspendConfirm(resolver: L10nResolver = .main) -> String {
-        resolver.render(.serverAdminUnsuspendConfirm, arguments: [])
-    }
-
     /// The question before locking a person's account.
     ///
     /// - Parameters:
@@ -16203,32 +16118,6 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func serverAdminLockConfirm(resolver: L10nResolver = .main) -> String {
         resolver.render(.serverAdminLockConfirm, arguments: [])
-    }
-
-    /// The question before unlocking a person's account.
-    ///
-    /// - Parameters:
-    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func serverAdminUnlockQuestion(name: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(.serverAdminUnlockQuestion, arguments: [.user(name)])
-    }
-
-    /// What the person meets when unlocked.
-    ///
-    /// - Parameters:
-    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func serverAdminUnlockDetail(name: UserText, resolver: L10nResolver = .main) -> String {
-        resolver.render(.serverAdminUnlockDetail, arguments: [.user(name)])
-    }
-
-    /// The button that unlocks the account.
-    ///
-    /// - Parameters:
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func serverAdminUnlockConfirm(resolver: L10nResolver = .main) -> String {
-        resolver.render(.serverAdminUnlockConfirm, arguments: [])
     }
 
     /// Message menu item that reports another person's message to the server's administrators.
@@ -16394,24 +16283,6 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomAdminBlockConfirm(resolver: L10nResolver = .main) -> String {
         resolver.render(.roomAdminBlockConfirm, arguments: [])
-    }
-
-    /// The question before lifting a server's block.
-    ///
-    /// - Parameters:
-    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func roomAdminUnblockQuestion(server: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(.roomAdminUnblockQuestion, arguments: [.plain(server)])
-    }
-
-    /// What lifting a server's block does.
-    ///
-    /// - Parameters:
-    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
-    ///   - resolver: The translations to use; the main bundle's by default.
-    package static func roomAdminUnblockDetail(server: String, resolver: L10nResolver = .main) -> String {
-        resolver.render(.roomAdminUnblockDetail, arguments: [.plain(server)])
     }
 
     /// The title over the servers the conversation's server list allows.
@@ -16660,6 +16531,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func roomAdminPolicyRemoveDetail(resolver: L10nResolver = .main) -> String {
         resolver.render(.roomAdminPolicyRemoveDetail, arguments: [])
+    }
+
+    /// The line under a policy server the conversation names, on an account's server that does not work with policy servers.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomAdminPolicyNotChecked(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomAdminPolicyNotChecked, arguments: [])
     }
 
     /// What choosing who may do an action in Room Settings does.

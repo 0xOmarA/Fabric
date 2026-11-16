@@ -204,11 +204,17 @@ nonisolated package struct RoomSettingsAdmin: Sendable {
 
     /// The room's policy server setting for an account of `capabilities` (owner decision 2): offered only on a server that
     /// advertises v1.18 (`policy_servers.md`), changeable only with the power to send `m.room.policy`, read-only otherwise.
+    /// On an older server a policy server the room already names is still a fact of the room, shown read-only with the
+    /// note that this server does not check with it (`notCheckedByServer`); without one there is nothing to show.
     package func policyServer(of room: RoomId, capabilities: AccountCapabilities) async -> PolicyServerSetting {
-        guard case .known(let versions) = capabilities.versions, versions.advertises(atLeast: MatrixVersion(major: 1, minor: 18)) else {
-            return .notSupported
-        }
         let user = user
+        guard case .known(let versions) = capabilities.versions, versions.advertises(atLeast: MatrixVersion(major: 1, minor: 18)) else {
+            let named = await read { snapshot throws(StoreFailure) in try RoomPolicyServer.read(of: room, for: user, in: snapshot) }
+            guard case .read(.known(.named(let naming))) = named else {
+                return .notSupported
+            }
+            return .notCheckedByServer(naming)
+        }
         let reading = await read { snapshot throws(StoreFailure) -> Knowledge<PolicyServerState> in
             let current = try RoomPolicyServer.read(of: room, for: user, in: snapshot)
             guard case .known(let server) = current, let type = try? EventType("m.room.policy") else {
@@ -349,8 +355,11 @@ nonisolated package enum AdminEditRefusal: Error, Sendable, Equatable {
 
 /// The policy server setting Room Settings shows (owner decision 2).
 nonisolated package enum PolicyServerSetting: Sendable, Equatable {
-    /// The server does not advertise v1.18, so the row is not shown.
+    /// The server does not advertise v1.18 and the room names no policy server, so the row is not shown.
     case notSupported
+    /// The server does not advertise v1.18, but the room names this policy server: it shows read-only, with the note that
+    /// this server does not check messages with it, and Set… and Remove are absent.
+    case notCheckedByServer(PolicyServerNaming)
     /// The room's state cannot be read now.
     case notRead
     /// The setting, and whether the account may change it.

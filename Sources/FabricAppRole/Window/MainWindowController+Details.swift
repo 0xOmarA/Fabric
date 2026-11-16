@@ -102,6 +102,8 @@ package final class WindowDetails {
     var images: [DetailsPhotoKey: CGImage] = [:]
     /// The server ACL Room Settings' Blocked Servers last showed, which an edit is judged against before it is asked.
     var shownACL: ServerACLDisplay?
+    /// The blocked servers being unblocked, whose rows Blocked Servers leaves out until the server answered.
+    var unblocking: Set<String> = []
     /// The photos asked for.
     var requested: Set<DetailsPhotoKey> = []
     /// The photo subscriptions, each with the source to release it to.
@@ -647,6 +649,7 @@ extension MainWindowController {
         details.photoTokens = []
         details.images = [:]
         details.shownACL = nil
+        details.unblocking = []
         details.requested = []
     }
 
