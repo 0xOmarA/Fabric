@@ -1,0 +1,11 @@
+# Allowlist of lint L48 (numbers from the wire; hostile-input audit A10): integer decodes that need no WireNumber range,
+# `path:symbol  # reason`, the symbol being the decoded key or the function that holds a bare `.int64()`.
+Sources/FabricAPI/Facts/ServerFactsJSON.swift:refreshed_at  # the app's own stored copy of the server facts: a commit sequence it wrote itself
+Sources/FabricAgentAccess/Tokens/Confirmations.swift:expires_ms  # a confirmation the app wrote itself; never from a server
+Sources/FabricProtocol/Content/AccountData/AccountSettingsContents.swift:magnitude  # bounded where read: negative and above 2^53 - 1 are refused (RecentEmojiTotalError)
+Sources/FabricProtocol/Content/Media/DeclaredMetadata.swift:read  # bounded where read: PixelSize (1 to 32768 a side), ByteCount (0 to 2^53 - 1) and MediaDuration (0 to one day) refuse the rest
+Sources/FabricProtocol/Model/PushRules/PushConditionDefinition.swift:init  # bounded where read: a scalar outside the power-level magnitude limit (2^53 - 1) is refused
+Sources/FabricProtocol/RoomVersions/PowerLevelValue.swift:level  # bounded where read: the power-level magnitude limit (2^53 - 1) refuses the rest
+Sources/FabricRuntime/AgentAccess/Grants/GrantValues.swift:granted_at  # a grant record the app wrote itself; never from a server
+Sources/FabricRuntime/AgentAccess/Steps/StepValues.swift:modified_seconds  # a file's own modification time the app read from disk and stored; never from a server
+Sources/FabricRuntime/AgentAccess/Steps/StepValues.swift:modified_nanoseconds  # a file's own modification time the app read from disk and stored; never from a server

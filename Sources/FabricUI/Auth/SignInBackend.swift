@@ -18,13 +18,16 @@ nonisolated package protocol SignInBackend: Sendable {
     func signIn(user: UserIdentifier, password: Passphrase, on homeserver: HomeserverURL, deviceName: String?) async throws(SignInFailure)
         -> SignedInSession
 
-    /// Signs in through single sign-on.
-    func signInWithSSO(on homeserver: HomeserverURL, provider: SSOProvider, intent: AuthorizationIntent, deviceName: String?) async throws(SignInFailure)
-        -> SignedInSession
+    /// Signs in through single sign-on; `observer` hears how the requests after the browser's return go.
+    func signInWithSSO(
+        on homeserver: HomeserverURL, provider: SSOProvider, intent: AuthorizationIntent, deviceName: String?, observer: any SignInFinishObserver
+    ) async throws(SignInFailure) -> SignedInSession
 
-    /// Signs in (or creates an account) through OAuth 2.0.
-    func signInWithOAuth(metadata: AuthServerMetadata, on homeserver: HomeserverURL, intent: AuthorizationIntent) async throws(OAuthFailure)
-        -> SignedInSession
+    /// Signs in (or creates an account) through OAuth 2.0; `observer` hears how the requests after the browser's return
+    /// go.
+    func signInWithOAuth(
+        metadata: AuthServerMetadata, on homeserver: HomeserverURL, intent: AuthorizationIntent, observer: any SignInFinishObserver
+    ) async throws(OAuthFailure) -> SignedInSession
 
     /// Signs in with the device authorisation grant, showing its prompt through `presenter` while it polls.
     func signInWithDeviceGrant(metadata: AuthServerMetadata, on homeserver: HomeserverURL, presenter: any DeviceGrantPresenter) async throws(OAuthFailure)

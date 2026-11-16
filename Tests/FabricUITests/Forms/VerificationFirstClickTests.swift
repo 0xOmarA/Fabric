@@ -8,72 +8,75 @@ import Testing
 
 @testable import FabricUI
 
-/// A first click on the verification sheet while Fabric is not the active app (the test host never is, and its sheet
-/// window is never key) only brings the window forward for every button whose press the other person sees: Accept and
-/// Decline of a request, Compare Emoji, They Match, They Don't Match and Yes, They Saw It. Each button is a `FormButton`
-/// in the sheet's real hosting controller, in a sheet window laid out as the app shows it.
-///
-/// A real left mouse-down is made at the middle of each button for the window, the window's own hit test finds the view
-/// under it, and the click is handed on only as AppKit hands a first click on an inactive window: to a view that answers
-/// `acceptsFirstMouse(for:)` with true, which then completes the press as the mouse-up inside it does. The event is not
-/// dispatched through `NSWindow.sendEvent` or the application object: a click AppKit delivers to a button runs its mouse
-/// tracking loop, which does not return in a test, and a click on an inactive window may activate the test host on the
-/// owner's screen. Done, which only closes the sheet, takes the first click and closes it, so the same path shows a
-/// click that is handed on.
+/// A first click on the verification sheet while Fabric is not the active app only brings the window forward for every
+/// button whose press the other side sees: Accept and Decline of a request, Compare Emoji, They Match, They Don't Match,
+/// Yes, They Saw It, and Cancel (they see the verification cancelled) in each step that offers it. Each button is a
+/// `FormButton` in the sheet's real hosting controller, in a sheet window laid out as the app shows it, clicked as AppKit
+/// decides a click on a window that is not key (`InactiveWindowClick`). Done, which only closes the sheet, takes the first
+/// click and closes it, so the same path shows a click that is delivered.
 @MainActor
 struct VerificationFirstClickTests {
-    /// For each step, the buttons whose press reaches the other person: the first click on each hands nothing on and the
-    /// gateway records no action. Done takes it and closes the sheet.
-    @Test func buttonsThatAnswerTheOtherPersonRefuseTheFirstClick() async throws {
+    /// For each step, the buttons whose press reaches the other side: the first click on each only brings the window
+    /// forward and the gateway records no action; the second click acts. Done takes the first click.
+    @Test func buttonsThatAnswerTheOtherSideRefuseTheFirstClick() async throws {
         // Arrange
-        let steps: [(VerificationPhase, [String])] = [
-            (Self.requested, [VerificationCopy.accept, VerificationCopy.decline]),
-            (Self.ready, [VerificationCopy.compare]),
-            (SheetPointerTests.comparing, [VerificationCopy.match, VerificationCopy.mismatch]),
-            (Self.exchanging, [VerificationCopy.scanned]),
+        let steps: [(String, VerificationPhase, [String])] = [
+            ("request", Self.requested, [VerificationCopy.accept, VerificationCopy.decline]),
+            ("choosing", Self.ready, [VerificationCopy.compare, VerificationCopy.cancel]),
+            ("comparing", SheetPointerTests.comparing, [VerificationCopy.match, VerificationCopy.mismatch]),
+            ("scanned", Self.exchanging, [VerificationCopy.scanned, VerificationCopy.cancel]),
+            ("waiting", Self.waiting, [VerificationCopy.cancel]),
         ]
-        var answers: [String: (click: FirstClickOutcome, actions: [VerificationAction])] = [:]
-        var inactive = true
+        var firsts: [String: (refused: Bool, actions: Int)] = [:]
+        var seconds: [String: Int] = [:]
 
         // Act
-        for (phase, titles) in steps {
+        for (step, phase, titles) in steps {
             for title in titles {
+                let name = "\(step): \(title)"
                 let gateway = ScriptedVerificationGateway { .accepted }
-                let model = VerificationSheetModel(
-                    flow: VerificationFlowSnapshot(id: try FlowID("flow-1"), phase: phase), gateway: gateway, languages: ["en"],
-                    time: ManualTimeSource().timeSource)
+                let model = Self.model(phase, gateway: gateway)
                 let (window, buttons) = Self.sheet(model) {}
-                let button = try #require(buttons.first { $0.title == title }, "\(title) in \(buttons.map(\.title))")
-                let handedOn = Self.firstClick(on: button, in: window)
+                let button = try #require(buttons.first { $0.title == title }, "\(name) in \(buttons.map(\.title))")
+                let first = InactiveWindowClick.first(name, on: button)
                 await model.settled()
-                answers[title] = (handedOn, gateway.actions)
-                inactive = inactive && !window.isKeyWindow && !NSApp.isActive
+                firsts[name] = (first.refused, gateway.actions.count)
+                InactiveWindowClick.second(name, on: button)
+                await model.settled()
+                seconds[name] = gateway.actions.count
                 window.close()
             }
         }
         var closed = 0
-        let doneModel = VerificationSheetModel(
-            flow: VerificationFlowSnapshot(id: try FlowID("flow-1"), phase: .done(.timedOut)), gateway: ScriptedVerificationGateway { .accepted },
-            languages: ["en"], time: ManualTimeSource().timeSource)
-        let (doneWindow, doneButtons) = Self.sheet(doneModel) { closed += 1 }
-        let done = try #require(doneButtons.first { $0.title == VerificationCopy.done })
-        let doneHandedOn = Self.firstClick(on: done, in: doneWindow)
+        let (doneWindow, doneButtons) = Self.sheet(Self.model(.done(.timedOut), gateway: ScriptedVerificationGateway { .accepted })) { closed += 1 }
+        let done = InactiveWindowClick.first("Done", on: try #require(doneButtons.first { $0.title == VerificationCopy.done }))
         doneWindow.close()
 
         // Assert
-        #expect(inactive)
-        #expect(answers.count == 6)
-        for (title, answer) in answers {
-            #expect(answer.click == .refused && answer.actions.isEmpty, "\(title): \(answer)")
+        #expect(firsts.count == 9)
+        for (name, first) in firsts {
+            #expect(first.refused && first.actions == 0, "\(name): \(first)")
+            #expect(seconds[name] == 1, "\(name): the second click recorded \(seconds[name] ?? 0) actions")
         }
-        #expect(doneHandedOn == .handedOn && closed == 1)
+        #expect(done.acted && closed == 1, "\(done)")
     }
 
     // MARK: Support
 
+    /// A sheet model at `phase` recording through `gateway`.
+    static func model(_ phase: VerificationPhase, gateway: ScriptedVerificationGateway) -> VerificationSheetModel {
+        VerificationSheetModel(
+            flow: VerificationFlowSnapshot(id: try! FlowID("flow-1"), phase: phase), gateway: gateway, languages: ["en"], time: ManualTimeSource().timeSource)
+    }
+
     /// A request the other side sent.
     static var requested: VerificationPhase {
         .requested(RequestInfo(ourMethods: [.sasV1], theirMethods: [.sasV1], targets: [], origin: .received(requestedAt: 0), buffered: []))
+    }
+
+    /// A request this device sent, waiting for the other side.
+    static var waiting: VerificationPhase {
+        .requested(RequestInfo(ourMethods: [.sasV1], theirMethods: [], targets: [], origin: .sentByUs, buffered: []))
     }
 
     /// A ready flow whose method is to choose: emoji to compare.
@@ -95,34 +98,5 @@ struct VerificationFirstClickTests {
         let window = SheetPointerTests.laidOut(SheetWindow(contentViewController: controller))
         let buttons = SheetPointerTests.descendants(of: controller.view).compactMap { $0 as? FormButton }
         return (window, buttons)
-    }
-
-    /// What became of a first click.
-    enum FirstClickOutcome: Equatable {
-        /// The window's hit test found another view at the button's middle.
-        case missed
-        /// The button was hit and refused the first click: it only brings the window forward.
-        case refused
-        /// The button was hit, took the first click and completed the press.
-        case handedOn
-    }
-
-    /// A first left mouse-down at the middle of `button` on the inactive `window`, handed on as AppKit hands it: only to
-    /// the hit view that takes the first click, which then completes the press.
-    static func firstClick(on button: FormButton, in window: NSWindow) -> FirstClickOutcome {
-        let point = SheetPointerTests.middle(of: button)
-        guard
-            let event = NSEvent.mouseEvent(
-                with: .leftMouseDown, location: point, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0,
-                clickCount: 1, pressure: 1),
-            case .view(let hit) = button.windowHit(at: point), hit === button
-        else {
-            return .missed
-        }
-        guard hit.acceptsFirstMouse(for: event) else {
-            return .refused
-        }
-        button.performClick(nil)
-        return .handedOn
     }
 }

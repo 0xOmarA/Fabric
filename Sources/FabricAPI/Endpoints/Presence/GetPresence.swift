@@ -102,7 +102,7 @@ package struct GetPresenceResponse: JSONCodable, Equatable {
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
         presence = try json.decode(GetPresenceResponsePresence.self, at: "presence")
-        lastActiveAgo = try json.decodeOptional(Int64.self, at: "last_active_ago")
+        lastActiveAgo = try json.decodeOptional(Int64.self, at: "last_active_ago").map(WireNumber.integer)
         statusMsg = try json.decodeOptional(String.self, at: "status_msg")
         currentlyActive = try json.decodeOptional(Bool.self, at: "currently_active")
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)

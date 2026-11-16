@@ -3,6 +3,10 @@ its user defaults under its bundle identifier, not in its data root, so a value 
 FabricSettingsRow) reached every later row on the same identity. Only a test copy's identity is cleared; the owner's
 identities and every other domain are refused, and nothing but that one domain's defaults is touched.
 
+The real `defaults` tool reads, writes and deletes the domain, but stored as a property list in the test's own folder
+(an absolute path as the domain, which `defaults` and CFPreferences take as the file): a named domain lives in
+~/Library/Preferences, and deleting it leaves its empty file there for good (2026-11-15: 198 such files of this test).
+
 Run: /usr/bin/python3 -I -B -m unittest discover -s scripts/acceptance -p test_kit_defaults.py
 """
 
@@ -31,8 +35,11 @@ class RowDefaults(unittest.TestCase):
         # A prefix of the test's own stands in for the instance identities, so no real copy's defaults are touched.
         self.prefix = f"org.fabric.tooling.rowdefaults{os.getpid()}."
         self.identity = f"{self.prefix}7"
-        self.addCleanup(subprocess.run, [DEFAULTS, "delete", self.identity], capture_output=True)
-        for name, value in (("PARALLEL_PREFIX", self.prefix), ("SCRATCH", self.base / "fabric-acceptance")):
+        # Where the identity's defaults are kept: a file of the test's folder, deleted with it.
+        self.domain = str(self.base / "defaults" / self.identity)
+        (self.base / "defaults").mkdir()
+        for name, value in (("PARALLEL_PREFIX", self.prefix), ("SCRATCH", self.base / "fabric-acceptance"),
+                            ("run", self.stored_in_folder(kit.run))):
             patch = mock.patch.object(kit, name, value)
             patch.start()
             self.addCleanup(patch.stop)
@@ -41,16 +48,26 @@ class RowDefaults(unittest.TestCase):
         self.source = self.base / "shared" / "Fabric.app"
         (self.source / "Contents").mkdir(parents=True)
 
+    def stored_in_folder(self, run):
+        """`run` with every `defaults` command on the test identity pointed at `self.domain`, the file of its folder."""
+        def wrapped(command, *args, **options):
+            if command[:1] == [DEFAULTS] and len(command) >= 3 and command[2] == self.identity:
+                command = command[:2] + [self.domain] + command[3:]
+            return run(command, *args, **options)
+        return wrapped
+
     def setting(self) -> str:
-        read = subprocess.run([DEFAULTS, "read", self.identity, "FabricSettingsRow"], capture_output=True, text=True)
+        read = subprocess.run([DEFAULTS, "read", self.domain, "FabricSettingsRow"], capture_output=True, text=True)
         return read.stdout.strip() if read.returncode == 0 else ""
 
     def test_a_value_one_row_wrote_is_gone_at_the_next_rows_start(self) -> None:
         kit.Row(self.instance, "R1", self.identity, {self.identity: self.source})
-        subprocess.run([DEFAULTS, "write", self.identity, "FabricSettingsRow", "appearance"], check=True)
+        subprocess.run([DEFAULTS, "write", self.domain, "FabricSettingsRow", "appearance"], check=True)
         written = self.setting()
         kit.Row(self.instance, "R2", self.identity, {self.identity: self.source})
         self.assertEqual((written, self.setting()), ("appearance", ""))
+        self.assertTrue(Path(self.domain + ".plist").exists())
+        self.assertFalse((Path.home() / "Library" / "Preferences" / f"{self.identity}.plist").exists())
 
     def test_only_a_test_copys_identity_is_cleared(self) -> None:
         commands: list = []
