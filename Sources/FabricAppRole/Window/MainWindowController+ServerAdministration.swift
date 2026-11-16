@@ -24,7 +24,9 @@ extension MainWindowController {
             guard let probe else {
                 return
             }
-            let availability = await moderation.availability(for: probe)
+            // The stored facts alone: opening the details asks the server nothing (a silent server would leave the read in
+            // flight for as long as the details show).
+            let availability = await moderation.availability(for: probe, from: .storedFacts)
             guard let self, let session, self.session === session else {
                 return
             }

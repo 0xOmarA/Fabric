@@ -54,12 +54,18 @@ nonisolated package struct AdminModeration: Sendable {
                 owner: owner, readers: readers, feed: feed, context: UIAContext(homeserver: homeserver, user: .user(user.rawValue)), opener: opener))
     }
 
-    /// Which administration actions are offered for `target`, or why none is.
-    package func availability(for target: UserId) async -> ModerationAvailability {
+    /// Which administration actions are offered for `target`, or why none is; with `.storedFacts` only from what the
+    /// account's store holds about its server (the menus' gate, drawn without asking the server anything), otherwise
+    /// reading any fact the store lacks.
+    package func availability(for target: UserId, from facts: ModerationFacts = .readMissing) async -> ModerationAvailability {
         guard target.server == user.server else {
             return .notOffered(.remoteUser)
         }
-        let policy = await permissions.policy(trace: TraceID.random())
+        let policy =
+            switch facts {
+            case .readMissing: await permissions.policy(trace: TraceID.random())
+            case .storedFacts: await permissions.storedPolicy()
+            }
         var granted: Set<ModerationKind> = []
         var undetermined = false
         for kind in [ModerationKind.lock, .suspend] {
@@ -129,6 +135,14 @@ nonisolated package struct AdminModeration: Sendable {
         }
         return AdminActionOutcome(await operations.run(AdminModerationOperation(user: target, action: action), responder: NoChallenge()))
     }
+}
+
+/// Where an administration gate takes the server's facts from.
+nonisolated package enum ModerationFacts: Sendable, Equatable {
+    /// The store, and the server for a fact the store lacks.
+    case readMissing
+    /// The store alone; a fact it lacks leaves nothing offered.
+    case storedFacts
 }
 
 /// Which administration actions are offered for one user.
