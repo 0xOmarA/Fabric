@@ -26,6 +26,11 @@ package import FabricStore
 package enum E2EEModule: SchemaModule {
     /// `e2ee`.
     package static let id = SchemaModuleID.e2ee
+    /// Version 12: version 11 with the sharing policy `allDevices` (code 4), `key_share_by_user` and `share_catch_up` (a
+    /// refused device that qualifies later gets the sessions it was refused from the first index refused, EI 1.18).
+    /// Version 11: version 10 with `withheld_notice.sender_nid` and `withheld_notice.via` (the to-device sender of a
+    /// withheld notice and whether the session's creating device sent it over its Olm channel; a notice counts only for
+    /// the events of its sender, and the older notices, whose sender was not recorded, are dropped).
     /// Version 10: version 9 with `retired_outbound` (a replaced outbound session some device is still owed, kept until
     /// its owed shares are delivered, the audit's A-1). Version 9: version 8 whose identity-operation journal may hold an operation that ended `publicationUnconfirmed`
     /// (journal code 1015), which a build that knows version 8 cannot read; no table changes. Version 8: version 7 with `withheld_share.from_index` and `withheld_share.reason` (from which message each device
@@ -37,11 +42,11 @@ package enum E2EEModule: SchemaModule {
     /// known yet, and the sessions an on-demand fetch already asked for); version 3 added
     /// `sharing_policy_account` and `sharing_policy_room` (EI 1.18, A44); version 2 added `held_signature_refusal` and
     /// `retired_salvage` (PLAN W12.5).
-    package static let currentVersion = SchemaVersion.tenth
-    /// Every build that knows version 10 reads it (the account store is fenced: an older build fails `schemaTooNew`,
+    package static let currentVersion = SchemaVersion.twelfth
+    /// Every build that knows version 12 reads it (the account store is fenced: an older build fails `schemaTooNew`,
     /// opens the store read-only and waits for a newer build, backbone 3.8).
     package static let minReaderBuild = BuildFloor.anyBuild
-    /// Every build that knows version 10 writes it: no row of an earlier version changes meaning (backbone 3.8 raises the
+    /// Every build that knows version 12 writes it: no row of an earlier version changes meaning (backbone 3.8 raises the
     /// floor only for that).
     package static let minWriterBuild = BuildFloor.anyBuild
     /// The tables of EI 1.5, module `e2ee`, in section order.
@@ -49,7 +54,7 @@ package enum E2EEModule: SchemaModule {
         E2EETables.olm + E2EETables.devicesAndTrust + E2EETables.megolm + E2EETables.decryption
         + E2EETables.requestsAndVerification + E2EETables.backupAndJournal + E2EETables.salvageAndHeldSignatures
         + E2EETables.sharingPolicy + E2EETables.heldBackupCopies + E2EETables.heldImportCopies + E2EETables.backupKeysMark
-        + E2EETables.withheldShares + E2EETables.withheldShareReasons + E2EETables.retiredOutbound
+        + E2EETables.withheldShares + E2EETables.withheldShareReasons + E2EETables.retiredOutbound + E2EETables.shareCatchUp
     /// FabricAccount's `account`: EI reads and writes `identity_binding` (the custody watermark and gate, and
     /// `device_since` on the first sync batch that carries the server's time), so a store without it would fail there.
     package static let requires = [IdentityBindingStore.accountModule]
@@ -62,7 +67,10 @@ package enum E2EEModule: SchemaModule {
     /// to 8: the record's two columns, added with the defaults that mark a version 7 row (`from_index` 0, `reason` 0).
     /// Version 8 to 9: nothing to change; the step only marks a store that may hold the end code 1015.
     /// Version 9 to 10: the retired sessions' table, created empty (a session replaced before the upgrade had its owed
-    /// rows deleted).
+    /// rows deleted). Version 10 to 11: the withheld notices dropped (none recorded its sender) and their table rebuilt
+    /// with `sender_nid` and `via`, and the events they labelled sent back to waiting for their key
+    /// (`E2EETables.withheldNoticeFromSenderStep`). Version 11 to 12: the share index by user and the catch-up marks, created
+    /// empty (a device refused before the upgrade is caught up once a pass marks its user).
     package static let steps: [MigrationStep] = [
         MigrationStep(from: .first, statements: E2EETables.salvageAndHeldSignatures, followUp: .schemaOnly),
         MigrationStep(from: .second, statements: E2EETables.sharingPolicy, followUp: .schemaOnly),
@@ -73,6 +81,8 @@ package enum E2EEModule: SchemaModule {
         MigrationStep(from: .seventh, statements: E2EETables.withheldShareReasons, followUp: .schemaOnly),
         MigrationStep(from: .eighth, statements: [], followUp: .schemaOnly),
         MigrationStep(from: .ninth, statements: E2EETables.retiredOutbound, followUp: .schemaOnly),
+        MigrationStep(from: .tenth, statements: E2EETables.withheldNoticeFromSenderStep, followUp: .schemaOnly),
+        MigrationStep(from: .eleventh, statements: E2EETables.shareCatchUp, followUp: .schemaOnly),
     ]
 }
 
