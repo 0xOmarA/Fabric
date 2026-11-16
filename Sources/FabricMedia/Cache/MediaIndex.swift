@@ -1,11 +1,14 @@
+internal import FabricCore
 import FabricSQLite
 import Foundation
+internal import os
 
 /// `media-index.sqlite`: which cache files exist, their pool, size and content kind, and their LRU order
 /// (ES 1.5.3).
 ///
 /// Written only by the app's `DiskMediaCache` (the holder of `app.lock`), not fenced, and never needed for
-/// correctness: a lost index only costs re-downloads, so the file is crash-safe (`synchronous = NORMAL`).
+/// correctness: a lost index only costs re-downloads, so the file is crash-safe (`synchronous = NORMAL`), its
+/// checkpoints flush with `F_FULLFSYNC`, and a damaged file is started empty.
 /// `access_seq` is a counter, not a clock, so LRU order needs no wall time. Not `Sendable`: the cache actor
 /// owns its one connection.
 final class MediaIndex {
@@ -14,28 +17,62 @@ final class MediaIndex {
     /// The next access sequence number to hand out.
     private(set) var nextSequence: Int64
 
-    /// Opens (creating when missing) the index at `url`.
+    /// Opens (creating when missing) the index at `url`. An index SQLite finds damaged (`SQLITE_CORRUPT`,
+    /// `SQLITE_NOTADB`: a power cut during a checkpoint, a flipped header) is deleted with its log and started empty: the
+    /// cached files it listed become files without rows, which the launch sweep deletes, and are fetched again when
+    /// shown. Without this every picture and file of the account failed to load, and Clear Media Cache failed too,
+    /// until the person deleted the folder by hand.
     init(url: URL) throws(MediaStorageFailure) {
+        let opened: (connection: SQLiteConnection, next: Int64)
         do {
-            connection = try SQLiteConnection(path: url.path(percentEncoded: false), mode: .createIfMissing)
+            opened = try Self.connect(url)
+        } catch let failure as SQLiteFailure where failure.code == .corrupt || failure.code == .notADatabase {
+            Log.media.error("the media index was damaged and is started empty: \(cases: failure)")
+            for suffix in ["", "-wal", "-shm"] {
+                try? FileManager.default.removeItem(at: URL(filePath: url.path(percentEncoded: false) + suffix))
+            }
+            do {
+                opened = try Self.connect(url)
+            } catch {
+                throw Self.storageFailure(error)
+            }
+        } catch {
+            throw Self.storageFailure(error)
+        }
+        connection = opened.connection
+        nextSequence = opened.next
+    }
+
+    /// A connection to the index at `url`, configured, its schema in place, and the next access sequence number; the
+    /// connection is closed when a step after opening fails.
+    private static func connect(_ url: URL) throws -> (connection: SQLiteConnection, next: Int64) {
+        let connection = try SQLiteConnection(path: url.path(percentEncoded: false), mode: .createIfMissing)
+        do {
             _ = try connection.configure(.doubleQuotedStringsInDML, .off)
             _ = try connection.configure(.doubleQuotedStringsInDDL, .off)
             _ = try connection.configure(.defensive, .on)
             _ = try connection.configure(.trustedSchema, .off)
             try connection.setBusyTimeout(milliseconds: 1_000)
-            try connection.execute("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL")
+            // A checkpoint flushes with F_FULLFSYNC, the write-order barrier a plain fsync does not give on macOS.
+            try connection.execute("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA checkpoint_fullfsync = 1")
             try connection.execute(Self.schema)
             let statement = try connection.prepared("SELECT next_seq FROM media_meta WHERE id = 1")
             guard try statement.step() == .row, case .integer(let next) = statement.column(at: 0) else {
                 throw MediaStorageFailure.io
             }
-            nextSequence = next
-        } catch let failure as SQLiteFailure {
-            throw MediaStorageFailure(failure)
-        } catch let failure as MediaStorageFailure {
-            throw failure
+            return (connection, next)
         } catch {
-            throw .io
+            connection.close()
+            throw error
+        }
+    }
+
+    /// The storage failure of an open that failed with `error`.
+    private static func storageFailure(_ error: any Error) -> MediaStorageFailure {
+        switch error {
+        case let failure as SQLiteFailure: MediaStorageFailure(failure)
+        case let failure as MediaStorageFailure: failure
+        default: .io
         }
     }
 

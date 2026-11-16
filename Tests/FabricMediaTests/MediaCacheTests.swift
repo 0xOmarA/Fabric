@@ -67,6 +67,31 @@ import Testing
         #expect(try await cache.bytes(in: .originals) == 1)
     }
 
+    /// An index file SQLite finds damaged (its header overwritten, as a power cut during a checkpoint can leave it) is
+    /// started empty: a lookup is a miss, not a failure, and a commit and Clear Media Cache work. Before, every lookup, commit and clear failed with a storage error for as long as the file stayed.
+    @Test(.timeLimit(.minutes(1)))
+    func aDamagedIndexIsStartedEmptyAndTheCacheWorksAgain() async throws {
+        // Arrange
+        let scratch = try TestScratch.newFolder(named: "media")
+        let cache = DiskMediaCache(directory: scratch.appending(path: "media"))
+        let key = try MediaResourceKey(source: .plain(try RepositoryHarness.uri("damaged")), variant: .original)
+        try await cache.prepareDirectory()
+        try Data(repeating: 0xA5, count: 8_192).write(to: cache.indexURL)
+
+        // Act
+        let missed = try await cache.lookup(key.digest)
+        try Data("x".utf8).write(to: cache.file(for: key.digest))
+        _ = try await cache.commit(key.digest, pool: .originals, content: .plainBytes)
+        let found = try await cache.lookup(key.digest)?.bytes
+        try await cache.clear(DestructiveConsent(confirming: .mediaCache))
+        let afterClear = try await cache.lookup(key.digest)
+
+        // Assert
+        #expect(missed == nil)
+        #expect(found == 1)
+        #expect(afterClear == nil)
+    }
+
     /// Clearing the cache with the user's consent deletes every file and row.
     @Test func clearingWithConsentDeletesEverything() async throws {
         // Arrange
