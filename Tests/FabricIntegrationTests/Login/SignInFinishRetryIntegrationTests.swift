@@ -100,27 +100,39 @@ struct SignInFinishRetryIntegrationTests {
     /// sign-in whose first `POST /login` Synapse answers but whose answer the proxy drops: the token was used, so the
     /// second try is refused 403 and the sign-in ends at once as refused, with no third try.
     @Test func singleSignOnOnSynapseFinishesAfterAFailureAndStopsAtAUsedToken() async throws {
+        // Arrange
         let google = try await StandInIdentityProvider.shared()
         let issuer = try await google.prepare(.google)
         let options = SynapseOptions(
             passwordSignIn: .refused,
             identityProvider: OIDCProvider(issuer: issuer, clientID: StandInProvider.google.clientID, clientSecret: StandInProvider.google.clientSecret))
         let slot = await HarnessPool(capacity: 1, environment: .current).acquire()
-        try await SynapseInstance.withInstance(options, using: slot) { synapse in
+
+        // Act
+        let seen = try await SynapseInstance.withInstance(options, using: slot) { synapse in
             let proxy = try await FaultProxy.start(upstream: synapse.baseURL)
             do {
-                try await Self.synapseScenario(synapse, proxy: proxy, google: google)
+                let seen = try await Self.synapseScenario(synapse, proxy: proxy, google: google)
+                await proxy.stop()
+                return seen
             } catch {
                 await proxy.stop()
                 throw error
             }
-            await proxy.stop()
         }
+
+        // Assert
+        #expect(seen.firstLogins == [502, 200])
+        #expect(seen.owner == DeviceOwner(user: seen.session.userId.rawValue, device: seen.session.deviceId.rawValue))
+        #expect(seen.session.userId.rawValue == seen.expectedUser)
+        #expect(seen.refused == .wrongCredentials)
+        #expect(seen.secondLogins.count == 2)
+        #expect(seen.secondLogins.last == 403)
     }
 
-    /// The Synapse scenario of `singleSignOnOnSynapseFinishesAfterAFailureAndStopsAtAUsedToken`, behind `proxy`.
-    private static func synapseScenario(_ synapse: SynapseInstance, proxy: FaultProxy, google: StandInIdentityProvider) async throws {
-        // Arrange
+    /// The Synapse scenario of `singleSignOnOnSynapseFinishesAfterAFailureAndStopsAtAUsedToken`, behind `proxy`: what the
+    /// proxy, Synapse and the two sign-ins showed.
+    private static func synapseScenario(_ synapse: SynapseInstance, proxy: FaultProxy, google: StandInIdentityProvider) async throws -> SynapseSeen {
         let tag = UUID().uuidString.lowercased().prefix(8)
         let ada = StandInAccount.named("synapse-ada-\(tag)")
         let grace = StandInAccount.named("synapse-grace-\(tag)", givenName: "Grace", familyName: "Hopper")
@@ -136,8 +148,6 @@ struct SignInFinishRetryIntegrationTests {
         let provider = SSOProvider.identityProvider("oidc-google")
         let mark = try await proxy.logMark()
         _ = try await proxy.addRule(.exactPath(Self.loginPath, method: .post), .replace(Self.badGateway, forward: .never), times: 1)
-
-        // Act
         let pauses = ManualTimeSource()
         let session = try await Self.finishing(pauses, pauses: [.seconds(2)]) {
             try await Self.flows(coordinator, pauses, continuingAs: ada.subject).signInWithSSO(on: homeserver, provider: provider)
@@ -152,15 +162,10 @@ struct SignInFinishRetryIntegrationTests {
         let owner = try await HarnessHTTP(baseURL: synapse.baseURL).send(
             RawAdminRequest(method: .get, path: Self.whoamiPath), bearer: session.tokens.access.revealForAuthorizationHeader()
         ).requiring(status: 200..<300, path: "whoami").document().root
-
-        // Assert
-        #expect(first.map(\.status) == [502, 200])
-        #expect(try owner.decode(String.self, at: "user_id") == session.userId.rawValue)
-        #expect(try owner.decode(String.self, at: "device_id") == session.deviceId.rawValue)
-        #expect(session.userId.rawValue == ada.userID(on: synapse.serverName))
-        #expect(refused == .wrongCredentials)
-        #expect(second.count == 2)
-        #expect(second.last?.status == 403)
+        return SynapseSeen(
+            firstLogins: first.map(\.status), secondLogins: second.map(\.status), session: session,
+            owner: DeviceOwner(user: try owner.decode(String.self, at: "user_id"), device: try? owner.decode(String.self, at: "device_id")),
+            expectedUser: ada.userID(on: synapse.serverName), refused: refused)
     }
 
     // MARK: Helpers
@@ -253,4 +258,20 @@ struct SignInFinishRetryIntegrationTests {
         }
         return true
     }
+}
+
+/// What the Synapse scenario showed.
+private struct SynapseSeen: Sendable {
+    /// The statuses of the first sign-in's `POST /login` requests at the proxy.
+    let firstLogins: [Int?]
+    /// The statuses of the second sign-in's.
+    let secondLogins: [Int?]
+    /// The first sign-in's session.
+    let session: SignedInSession
+    /// Who Synapse's `whoami` says the session's token belongs to.
+    let owner: DeviceOwner
+    /// The Matrix user the stand-in account maps to on Synapse.
+    let expectedUser: String
+    /// How the second sign-in ended.
+    let refused: SignInFailure?
 }
