@@ -70,9 +70,11 @@ package enum CredentialsRecord {
     }
 
     /// Forgets the stored refresh token after the server refused it (401 or 403, EI 1.10): that token can never succeed,
-    /// so whichever process owns the account next reads a pair without one and never sends it; nothing is in flight.
+    /// so whichever process owns the account next reads a pair without one and never sends it; nothing is in flight, and
+    /// `refresh_state = refused` tells that owner the session ends as `refreshTokenExpired` when the access token stops
+    /// working.
     static func forgetRefreshToken(in txn: inout WriteTransaction) throws(StoreFailure) {
-        try txn.execute(CredentialsRefreshForget.forget, RefreshState.idle, effect: .bookkeeping)
+        try txn.execute(CredentialsRefreshForget.forget, RefreshState.refused, effect: .bookkeeping)
     }
 
     /// Stores a new pair at `generation` with `refresh_state = idle` and its schedule (EI 1.10 step 3). A pair

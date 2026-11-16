@@ -25,28 +25,25 @@ package struct AccessGrant: Sendable, Hashable {
     package let files: FileStepPolicy
     /// Which rooms the grant shows: "Include encrypted conversations" (on by default, 4.2, 4.10).
     package let rooms: GrantRoomFilter
-    /// "Ask before messaging someone new" (off by default, 4.2): with `.ask`, a `message_person` that would create a chat
-    /// waits for the user's Allow in the `first_contact` step, which shows the first message (15.8).
-    package let newPeople: AskFirst
-    /// "Ask before joining conversations" (off by default, 4.2): with `.ask`, a join of a conversation the user has not
-    /// joined, the acceptance of an invitation among them, waits for the user's Allow in the `joining` step (15.10, 15.11).
-    package let joining: AskFirst
+    /// What the client asks the user about first (4.2): every kind of action others see asks unless the user turned that
+    /// kind off for this client in Settings. An action that asks waits for the user's Allow in Fabric's step sheet, and
+    /// nothing reaches the server before it (`message_person` 15.8, `join_conversation` 15.10, `respond_to_invite` 15.11,
+    /// `rename_conversation` 15.14, `set_display_name`).
+    package let asks: AskChoices
     /// "Push events into Claude Code sessions" and "Include names and message text in pushes" (off by default, 4.2):
     /// whether a channel connection of the client is pushed this account's events, and with how much (8.7).
     package let pushes: PushEvents
 
-    /// A grant; files ask first unless the user turned that off, every room shows unless the user left out encrypted
-    /// conversations, messaging someone new and joining ask nothing unless the user turned them on, and nothing is
-    /// pushed on a channel unless the user turned pushes on.
+    /// A grant; files and every action others see ask first unless the user turned that off, every room shows unless
+    /// the user left out encrypted conversations, and nothing is pushed on a channel unless the user turned pushes on.
     package init(
         client: ClientKey, account: AccountKey, user: UserId, scope: AccessScope, consentedClasses: Set<ActionClass>, generation: Int64,
-        files: FileStepPolicy = .askEachTime, rooms: GrantRoomFilter = .everyRoom, newPeople: AskFirst = .dontAsk, joining: AskFirst = .dontAsk,
+        files: FileStepPolicy = .askEachTime, rooms: GrantRoomFilter = .everyRoom, asks: AskChoices = .everything,
         pushes: PushEvents = .off
     ) {
         self.pushes = pushes
         self.rooms = rooms
-        self.newPeople = newPeople
-        self.joining = joining
+        self.asks = asks
         self.client = client
         self.account = account
         self.user = user

@@ -27,6 +27,24 @@ package enum CallSessionPhase: Sendable, Equatable {
     /// Terminal; capture, power assertion and peer connection are released on entry.
     case ended(CallEndReason)
 
+    /// The media session a keypad tone pressed now goes to (spec "DTMF"): a connected call whose audio carries tones,
+    /// also while it negotiates a change that leaves its audio as it was (a camera or a share turned on or off), where
+    /// the audio keeps flowing; none while a hold, a resume or an ICE restart has the audio stopped or interrupted, and
+    /// none before the call connects or after it ends.
+    package var toneSession: MediaSessionID? {
+        switch self {
+        case .connected(let party, let media) where media.keypad == .available:
+            return party.session
+        case .renegotiating(let party, let negotiation) where negotiation.media.keypad == .available:
+            switch negotiation.purpose {
+            case .addVideo, .removeStream: return party.session
+            case .iceRestart, .hold, .resume: return nil
+            }
+        case .preparingInvite, .incoming, .inviting, .answering, .connecting, .connected, .renegotiating, .ended:
+            return nil
+        }
+    }
+
     /// The media session the phase holds, released when the session ends.
     package var mediaSession: MediaSessionID? {
         switch self {
@@ -509,33 +527,41 @@ package struct MediaState: Sendable, Equatable {
     package let quality: CallQuality?
     /// Whether the call's audio can carry DTMF, as the engine last reported it (spec "DTMF").
     package let keypad: KeypadAvailability
+    /// How many times the audio did not carry keypad tones the call had taken (`CallMediaEvent.tonesRefused`): the call
+    /// window tells the person each time it grows.
+    package let toneRefusals: Int
 
     /// A freshly connected call.
-    static let connected = MediaState(link: .stable, remote: nil, drawn: nil, quality: nil, keypad: .unavailable)
+    static let connected = MediaState(link: .stable, remote: nil, drawn: nil, quality: nil, keypad: .unavailable, toneRefusals: 0)
 
     /// The state with `link` replaced.
     func linking(_ link: IceLink) -> MediaState {
-        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad)
+        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad, toneRefusals: toneRefusals)
     }
 
     /// The state with the remote streams replaced.
     func streaming(_ remote: RemoteStreams) -> MediaState {
-        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad)
+        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad, toneRefusals: toneRefusals)
     }
 
     /// The state with the drawn remote media replaced.
     func drawing(_ drawn: RemoteMedia) -> MediaState {
-        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad)
+        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad, toneRefusals: toneRefusals)
     }
 
     /// The state with the quality replaced.
     func sampling(_ quality: CallQuality) -> MediaState {
-        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad)
+        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad, toneRefusals: toneRefusals)
     }
 
     /// The state with whether the audio carries DTMF replaced.
     func keying(_ keypad: KeypadAvailability) -> MediaState {
-        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad)
+        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad, toneRefusals: toneRefusals)
+    }
+
+    /// The state after the audio did not carry keypad tones the call had taken once more.
+    func refusingTones() -> MediaState {
+        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad, toneRefusals: toneRefusals + 1)
     }
 }
 

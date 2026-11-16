@@ -3,11 +3,12 @@ import Foundation
 /// The real production bundle as `scripts/bundle.sh` assembles it (backbone 1.4; PN 1.2.1, 1.2.2): the release channel's
 /// `Fabric.app` with the one `Fabric` executable, signed with the Apple Development identity of `Identity.plist`.
 ///
-/// `bundle.sh` compiles it as the release channel by writing that channel into `BuildIdentity.swift` (checked in as the
-/// tests channel) for the length of its build. The SwiftPM build of the assembly uses a build folder of its own,
-/// `build/production-swiftpm`, because the outer `swift test` holds the lock of its own build folder; that folder is
-/// kept between runs, so only the first assembly compiles everything. The bundle itself goes to a folder of the running
-/// test's scratch scope and is deleted with it, and it is never launched or registered with LaunchServices.
+/// `bundle.sh` compiles it as the release channel through its own build's environment (`FABRIC_BUILD_CHANNEL`, which
+/// `Package.swift` turns into a compiler setting of FabricCore); no file of the checkout changes. The SwiftPM build of
+/// the assembly uses a build folder of its own, `build/production-swiftpm`, because the outer `swift test` holds the
+/// lock of its own build folder; that folder is kept between runs, so only the first assembly compiles everything. The
+/// bundle itself goes to a folder of the running test's scratch scope and is deleted with it, and it is never launched
+/// or registered with LaunchServices.
 enum ProductionBundle {
     /// The build folder of every assembly these checks make.
     static let buildFolder = Repository.root.appending(path: "build/production-swiftpm", directoryHint: .isDirectory)

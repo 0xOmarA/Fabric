@@ -338,6 +338,64 @@ struct CallPressedLookTests {
         #expect(asks)
     }
 
+    /// The window-size button, every keypad key and the docked bar's Show Call Window show the pointing hand over their
+    /// middle in the windows they sit in, and the arrow once the pointer leaves; a disabled one shows the arrow. In the
+    /// large window a click on the size button and on the title reaches them (the control row lies over the whole stage
+    /// and used to take those clicks).
+    @Test func theSizeButtonTheKeypadAndShowCallWindowShowTheHand() throws {
+        // Arrange
+        let call = makeWindow()
+        let keypad = CallKeypadController { _ in }
+        let keypadWindow = NSWindow(contentViewController: keypad)
+        keypadWindow.isReleasedWhenClosed = false
+        keypad.view.layoutSubtreeIfNeeded()
+        let bar = CallCapsuleView(name: UserText("Ava Chen"), face: .defaultAvatar(userID: "@ava:example.org"), duration: "1:02") { _ in }
+        let barWindow = NSWindow(contentRect: bar.frame, styleMask: [.borderless], backing: .buffered, defer: true)
+        barWindow.isReleasedWhenClosed = false
+        barWindow.contentView = bar
+        bar.layoutSubtreeIfNeeded()
+        let panel = try #require(call.window)
+        var targets: [(String, CallPressableButton, NSWindow)] = [
+            ("size", call.callViewController.sizeButton, panel), ("showWindow", bar.showWindowButton, barWindow),
+        ]
+        for tone in DialTone.allCases {
+            targets.append(("keypad.\(tone.character)", try #require(keypad.key(for: tone) as? CallPressableButton), keypadWindow))
+        }
+
+        // Act
+        var shapes: [(String, PointerShape?, PointerShape?)] = []
+        for (name, button, window) in targets {
+            button.pointerHand.cursor.show = { _ in }
+            let moved = try #require(
+                NSEvent.mouseEvent(
+                    with: .mouseMoved, location: button.convert(CGPoint(x: button.bounds.midX, y: button.bounds.midY), to: nil), modifierFlags: [],
+                    timestamp: 0, windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 0, pressure: 0))
+            button.pointerHand.cursorUpdate(with: moved)
+            let over = button.pointerHand.cursor.shown
+            button.pointerHand.mouseExited(with: moved)
+            shapes.append((name, over, button.pointerHand.cursor.shown))
+        }
+        let size = call.callViewController.sizeButton
+        let sizeClick = panel.contentView?.hitTest(size.convert(CGPoint(x: size.bounds.midX, y: size.bounds.midY), to: nil))
+        let title = try #require(call.callViewController.view.subviews.first { $0 is CallTitleView } as? CallTitleView)
+        let titleClick = panel.contentView?.hitTest(title.button.convert(CGPoint(x: title.button.bounds.midX, y: title.button.bounds.midY), to: nil))
+        let key = try #require(keypad.key(for: .five) as? CallPressableButton)
+        key.isEnabled = false
+        let disabled = key.pointerHand.shape(at: key.convert(CGPoint(x: key.bounds.midX, y: key.bounds.midY), to: nil))
+        keypadWindow.close()
+        barWindow.close()
+
+        // Assert
+        let notHand = shapes.filter { $0.1 != .pointingHand }.map(\.0)
+        let stayed = shapes.filter { $0.2 == .pointingHand }.map(\.0)
+        #expect(targets.count == 14)
+        #expect(notHand.isEmpty, "no hand over \(notHand)")
+        #expect(stayed.isEmpty, "the hand stayed after the pointer left \(stayed)")
+        #expect(disabled == .arrow)
+        #expect(sizeClick === size, "a click on the size button reached \(String(describing: sizeClick))")
+        #expect(titleClick === title.button, "a click on the title reached \(String(describing: titleClick))")
+    }
+
     /// The title, a click on which opens the conversation, shows the pointing hand.
     @Test func theTitleShowsTheHand() throws {
         // Arrange
