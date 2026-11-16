@@ -3461,7 +3461,15 @@ identifier instead.
 `scripts/check-unloggable.sh` type-checks every wrapper inside `os.Logger` and
 `Log` and also proves that a `CustomStringConvertible` type not marked
 `PublicLogValue` does not compile in a `.public` interpolation of `Log`. A
-wrapper passed to `\(cases:)` compiles and shows only its type name.
+wrapper passed to `\(cases:)` compiles and shows only its type name. The list
+of types it checks is taken from the code, not kept by hand: every type of a
+shipped module with a stored member or enum case that names `SecretBytes`, a
+FabricCore secret wrapper, a CryptoKit private or symmetric key, or another such
+type, read from the debug build's symbol graphs (`scripts/lib/secret-holders.jq`),
+so a new key type fails the check until it is unloggable. A type no snippet can
+name (private, fileprivate, generic) is judged by its graphs' conformances
+instead. Lint L48 runs it after the debug build, in `lint.sh` and in the second
+lint half of `scripts/test.sh all`.
 
 ### 7.4 Correlation
 
