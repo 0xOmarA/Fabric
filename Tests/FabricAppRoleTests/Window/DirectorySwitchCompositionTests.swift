@@ -1,6 +1,5 @@
 import AppKit
 import FabricAPI
-import FabricAccount
 @testable import FabricAppRole
 import FabricCore
 import FabricJSON
@@ -8,7 +7,6 @@ import FabricStrings
 import FabricSync
 import FabricTestScratchTesting
 import FabricUI
-import FabricWork
 import Foundation
 import Testing
 
@@ -106,7 +104,8 @@ struct DirectorySwitchCompositionTests {
         sheetWindow.layoutIfNeeded()
         let hit = sheetWindow.contentView?.hitTest(box.convert(CGPoint(x: box.bounds.midX, y: box.bounds.midY), to: nil))
         (hit as? NSButton)?.performClick(nil)
-        await open.scene.settle { Self.box(in: tab)?.isOn == false && open.window.details.directory.pending == nil }
+        await open.scene.settle { !Self.puts(open).isEmpty && open.window.details.directory.pending == nil }
+        await open.commandsSettled()
         let shownAfter = Self.box(in: tab)?.isOn
         let puts = Self.puts(open)
         await open.close()
@@ -134,6 +133,7 @@ struct DirectorySwitchCompositionTests {
         // Act
         Self.box(in: tab)?.performClick(nil)
         await open.scene.settle { !Self.puts(open).isEmpty && open.window.details.directory.pending == nil }
+        await open.commandsSettled()
         let shown = Self.box(in: tab)?.isOn
         let puts = Self.puts(open)
         await open.close()
@@ -206,8 +206,7 @@ struct DirectorySwitchCompositionTests {
         // Act
         Self.box(in: tab)?.performClick(nil)
         await open.scene.settle { open.window.details.directory.problem != nil && open.window.details.directory.pending == nil }
-        let states = try await open.scene.intentStates(RoomAdminKind.id.rawValue, of: open.account.key)
-        #expect(open.window.details.directory.problem != nil, "no refusal said: PUTs \(Self.puts(open)), intent states \(states), pending \(String(describing: open.window.details.directory.pending))")
+        await open.commandsSettled()
         let shown = Self.box(in: tab)?.isOn
         let column = try #require(tab.appendix.first { Self.card(L10n.roomAdminDirectoryTitle(), in: tab)?.isDescendant(of: $0) == true })
         let words = Self.words(in: column)
