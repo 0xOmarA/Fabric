@@ -4215,6 +4215,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The identity server sheet's error when the text is not an address.
     case identityServerAddressInvalid
 
+    /// The title of the question before leaving an identity server that may find the account by its email or phone.
+    case identityServerLeaveTitle
+
+    /// The body of that question.
+    case identityServerLeaveBody
+
+    /// One box of that question: stop people finding the account by this address at the server it leaves.
+    case identityServerLeaveStop
+
+    /// Under the question's boxes when one stop failed: nothing was switched.
+    case identityServerLeaveStopFailed
+
     /// The identity server sheet's error when the server answered but is not an identity server Fabric can use.
     case identityServerNotAnIdentityServer
 
@@ -10690,6 +10702,29 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .identityServerAddressInvalid:
             L10nTemplate(segments: [
                 .literal("Enter the identity server's address, starting with https://."),
+            ])
+        case .identityServerLeaveTitle:
+            L10nTemplate(segments: [
+                .literal("Stop people finding you first?"),
+            ])
+        case .identityServerLeaveBody:
+            L10nTemplate(segments: [
+                .literal("People can find you on "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" by these addresses. Once you change identity server, Fabric can't stop that any more. Checked addresses stop being findable there first."),
+            ])
+        case .identityServerLeaveStop:
+            L10nTemplate(segments: [
+                .literal("Stop people finding me by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .identityServerLeaveStopFailed:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't stop people finding you by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" on "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(". Your identity server wasn't changed."),
             ])
         case .identityServerNotAnIdentityServer:
             L10nTemplate(segments: [
@@ -23187,6 +23222,42 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func identityServerAddressInvalid(resolver: L10nResolver = .main) -> String {
         resolver.render(.identityServerAddressInvalid, arguments: [])
+    }
+
+    /// The title of the question before leaving an identity server that may find the account by its email or phone.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerLeaveTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerLeaveTitle, arguments: [])
+    }
+
+    /// The body of that question.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerLeaveBody(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerLeaveBody, arguments: [.plain(server)])
+    }
+
+    /// One box of that question: stop people finding the account by this address at the server it leaves.
+    ///
+    /// - Parameters:
+    ///   - address: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerLeaveStop(address: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerLeaveStop, arguments: [.plain(address)])
+    }
+
+    /// Under the question's boxes when one stop failed: nothing was switched.
+    ///
+    /// - Parameters:
+    ///   - address: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - server: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerLeaveStopFailed(address: String, server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerLeaveStopFailed, arguments: [.plain(address), .plain(server)])
     }
 
     /// The identity server sheet's error when the server answered but is not an identity server Fabric can use.

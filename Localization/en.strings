@@ -4563,6 +4563,21 @@
 /* The identity server sheet's error when the text is not an address. */
 "identityServerAddressInvalid" = "Enter the identity server's address, starting with https://.";
 
+/* The title of the question before leaving an identity server that may find the account by its email or phone. */
+"identityServerLeaveTitle" = "Stop people finding you first?";
+
+/* The body of that question. */
+/* @args server:text */
+"identityServerLeaveBody" = "People can find you on %1$@ by these addresses. Once you change identity server, Fabric can't stop that any more. Checked addresses stop being findable there first.";
+
+/* One box of that question: stop people finding the account by this address at the server it leaves. */
+/* @args address:text */
+"identityServerLeaveStop" = "Stop people finding me by %1$@";
+
+/* Under the question's boxes when one stop failed: nothing was switched. */
+/* @args address:text, server:text */
+"identityServerLeaveStopFailed" = "Fabric couldn't stop people finding you by %1$@ on %2$@. Your identity server wasn't changed.";
+
 /* The identity server sheet's error when the server answered but is not an identity server Fabric can use. */
 /* @args server:text */
 "identityServerNotAnIdentityServer" = "%1$@ isn't an identity server.";

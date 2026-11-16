@@ -72,7 +72,8 @@ package final class SettingsAccountModels {
             return builtIdentityServer
         }
         let made = IdentityServerPane(
-            settings: session.settings.identityServer, form: { [weak self] in self?.form }, tasks: tasks, redraw: { [weak self] in self?.refreshForm() })
+            settings: session.settings.identityServer, contacts: session.settings.contacts, form: { [weak self] in self?.form }, tasks: tasks,
+            redraw: { [weak self] in self?.refreshForm() })
         builtIdentityServer = made
         return made
     }
