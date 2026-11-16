@@ -1463,7 +1463,7 @@ contradict owner decision 17's answer A. So:
 |--------|-------|--------|---------|
 | `access_client` | `registry.sqlite`, new module `agent_access` | app only, compare-and-set (as `device_preference`) | `client_key` (computed by the app from the `ClientCode`), the `ClientCode` fields, display name and icon path copied from the request row whose MAC verified, `state` (`approved`, `denied`), `decided_at`, `generation` |
 | `access_grant` | same module | app only | `client_key`, `account_key`, `generation`, `body`: sealed `{scope, options, consented_classes, granted_at}` with associated data `agent_access|access_grant|body|<client_key><account_key><generation>` (the sealing codec of BB 3.1) |
-| `access_control` | same module | app only | the module's generation; `clear_activity_before` and `forget_all` requests, each with one MAC per account it covers; step answers the app received (`step_id`, answer, MAC; an answer does not move the generation, since it changes no grant, CR-W12-108). The agent acts on no row whose MAC does not verify (11). |
+| `access_control` | same module | app only | the module's generation; `clear_activity_before` and `forget_all` requests, each with one MAC per account it covers; step answers the app received (`step_id`, answer, MAC over the answer and the step's terms, 4.7; an answer does not move the generation, since it changes no grant, CR-W12-108). The agent acts on no row whose MAC does not verify (11). |
 | `access_request` | `agent.sqlite` | agent | the measured `ClientCode`, host kind, display name, the signer's team name and icon path, declared name, request code, first and last seen, prompt counters, and one MAC per registered account (below); at most 64 rows, oldest last-seen evicted first (12.2) |
 | `access_step` | `agent.sqlite` | agent | Fabric-side steps (4.7): `step_id`, client, account, step kind, the tool and the call's argument digest (so a repeated call joins a pending step), the `CommandID` derived from the step id (so `get_operation` finds a step before its command exists), state (`pending`, `allowed`, `refused`, `withdrawn`, `done`, `expired`, moved only by compare-and-set), the sealed `{step, action, activation token hash}` with associated data `agent|access_step|body|<step_id><client_key><account_key><step kind>`, and the expiry as a `ServerInstant` on the account's homeserver clock (BB Law 14); closed rows past the newest 1,024 are trimmed (CR-W12-107) |
 | `access_catalog`, `access_catalog_tool` | `agent.sqlite` (version 5, CR-W12-109) | agent | the catalog summary the running agent publishes at start, in one transaction: the catalog's digest and build (`access_catalog`), and per tool, in listing order, its name, title, action classes, whether it takes files and whether it is a command tool (`access_catalog_tool`); the app reads it for the sheet's sentence, `consentedClasses`, the file option, "New abilities to review" and the activity pane's titles |
@@ -1809,6 +1809,7 @@ another person's or a server's choice (a room ID, a user ID, a name) has no slot
   `scripts/consent-allowlist.txt`), which can be constructed only from the app role's `AccessGrantWriter`, as the
   grant writer itself is (4.3), so the agent cannot hold one. The step sheet's Allow (W14.9) and the app host's
   `answerAgentStep` line both call it, which keeps one path. It records the answer as any step answer is recorded,
+  over the terms of the row the sheet showed,
   then runs `StepAllowCheck` (4.6) and, only if that passes, builds the consent from the sealed prepared command's
   kind and submits that very prepared command: the step-derived `CommandID`, the `.agentAccess` origin with its
   client, tool and argument digest, and the payload, exactly as the gateway sealed them. So `get_operation`,
@@ -1828,9 +1829,22 @@ another person's or a server's choice (a room ID, a user ID, a name) has no slot
   framework's `file_from_this_mac` step first (7.7) and then at most one body step; the body step's id is derived from
   the file step's id, and the command's `CommandID` from the last step's id. With no step, the `CommandID` is
   `client_request_id`'s or random (6.3).
-- The app records the answer in `access_control` with an HMAC over (step id, answer) under the account's control key
-  (4.8);
-  the agent submits the stored command when it reads `allowed`, after checking again everything the call checked
+- The app records the answer in `access_control` with an HMAC under the account's control key (4.8) over the answer
+  and the step's terms (`StepAnswerTerms`): the step id, the client, the account, the tool, the argument digest (the
+  act's person or conversation and its text, or a file's path and identity) and the instant the step lapses. The ask
+  card keeps the terms of the row it drew beside each ask and the answer names them, so it covers exactly the row the
+  person was shown; the app host's `answerAgentStep` line answers the stored row's terms, and `StepConsentSubmitter`
+  refuses as `changed` a row that no longer matches what its sheet showed. The card and the line record an answer only
+  while that row still waits (`AccessGrantWriter.answer`): the card can still show an ask the program withdrew a moment
+  before the click, so an answer to a withdrawn, lapsed or already answered ask records nothing and the card says which
+  ("The app withdrew that request before your answer, so nothing was done."). The agent reads an answer only
+  when its MAC verifies over the terms of the row it is settling. So an Allow is used for one row: a row stored again
+  under the same step id after the first went (a `client_request_id` reused once the old row was trimmed, deleted or
+  lost with a recreated `agent.sqlite`, and the inbox's record aged out) has another lapse, and with other arguments
+  another digest, and asks again (audit P-1: the MAC covered only the step id and the answer, so a stored Allow for one
+  message sent different text to a different person with no ask). Answers an earlier build wrote over the step id
+  alone verify for no row; a step open across that update asks again.
+  The agent submits the stored command when it reads `allowed`, after checking again everything the call checked
   (4.6): the grant generation and anchor, the client and account, the payload class's admission and the target room's
   visibility; a failure withdraws the step. Because the `CommandID` comes from the step id, a
   restart between the answer and the submit, or between the submit and marking the step done, still submits it exactly
