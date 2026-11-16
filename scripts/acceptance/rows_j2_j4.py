@@ -604,7 +604,7 @@ def send_from_app(t: Row, app: kit.App, room: str, author: matrix.User, text: st
 
 
 def open_room(t: Row, app: kit.App, name: str) -> None:
-    steps.wait_shows(t, app, name, timeout=60)
+    steps.wait_shows_anywhere(t, app, name, timeout=60)
     app.select(f"role=AXCell;label={name}")
     app.wait_for(f"the composer of “{name}”", 30, role="AXTextArea", label="Message")
 
@@ -628,8 +628,10 @@ def j2(t: Row) -> None:
         private_bundle(t)
         t.note("the row's bundle copy carries OSLogPreferences that keep debug entries and show private values of "
                f"{SUBSYSTEM} (signed again); no setting of the Mac changed")
+        t.leak_scan = kit.LeakScan(t, prepared=True)
         app = t.launch()
         device = steps.sign_in(t, app, Address(proxy.url), alice)
+        t.leak_scan.mark()
         t.wait("the app's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
         peer = NioPeer(t, bob)
         identity = peer.cross_sign(bob.password)
@@ -650,7 +652,7 @@ def j2(t: Row) -> None:
         send_from_app(t, app, plain, alice, texts["plain from the app"])
         peer.send_text(plain, texts["plain to the app"])
         peer.send_file(plain, file_name, f"contents {nonce}".encode(), "text/plain")
-        steps.wait_shows(t, app, texts["plain to the app"], timeout=60)
+        steps.wait_transcript_shows(t, app, plain_name, texts["plain to the app"], timeout=60)
         open_room(t, app, secret_name)
         try:
             event = send_from_app(t, app, sealed, alice, texts["encrypted from the app"])
@@ -667,7 +669,7 @@ def j2(t: Row) -> None:
             problems.append(f"the app's encrypted message never reached the server: {failure}")
             t.note(f"PROBLEM: {problems[-1]}")
         peer.send_text(sealed, texts["encrypted to the app"])
-        steps.wait_shows(t, app, texts["encrypted to the app"], timeout=60)
+        steps.wait_transcript_shows(t, app, secret_name, texts["encrypted to the app"], timeout=60)
         t.note("the app showed the peer's plain and encrypted messages")
 
         # Only the background agent: the peer sends in both rooms.
@@ -687,6 +689,7 @@ def j2(t: Row) -> None:
         choose = chooser_env(t)
         second = t.launch(extra_env=choose)
         t.wait("the relaunched app to hold the account store", lambda: set(t.store_writers()) == {second.pid}, 90)
+        t.leak_scan.mark()
         exported, sentence, took = export_logs(t, second, t.folder / "export", choose)
         t.note(f"Export Logs: “{sentence}” ({took:.1f} s after the file was chosen), {exported.stat().st_size} bytes")
     finally:
@@ -727,7 +730,9 @@ def j2(t: Row) -> None:
         for what, form in scan.find(line):
             leaks.append(f"export line {number}: {what} ({form}): {line[:200]}")
     pids = [app.pid, second.pid, *agents.pids]
-    entries = [e for e in log_show(t.wall_start, pids_predicate(pids)) if "eventMessage" in e]
+    # The read counts only when both launches' debug markers came back in clear (`kit.LeakScan`): an empty or partial
+    # `log show` fails instead of reading as "private values shown" over nothing.
+    entries = t.leak_scan.checked_entries(pids)
     hidden = sum(e["eventMessage"].count("<private>") for e in entries if e.get("subsystem") == SUBSYSTEM)
     shown_private = "private values shown" if hidden == 0 else f"{hidden} of Fabric's values still printed as <private>"
     for entry in entries:
@@ -850,7 +855,7 @@ def j4(t: Row) -> None:
         open_room(t, app, sealed_name)
         text = f"decrypt me {secrets.token_hex(3)}"
         peer.send_text(sealed, text)
-        steps.wait_shows(t, app, text, timeout=60)
+        steps.wait_transcript_shows(t, app, sealed_name, text, timeout=60)
         t.note("the app decrypted and showed the peer's encrypted message")
         open_room(t, app, plain_name)
         picture = f"picture-{secrets.token_hex(2)}.png"

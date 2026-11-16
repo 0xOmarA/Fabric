@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from typing import Any, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import kit
 import matrix
@@ -78,9 +78,12 @@ def first_run_page(app: kit.App) -> Optional[str]:
 def window_shows_a_sheet(app: kit.App) -> Optional[bool]:
     """Whether a window of the app shows a sheet, as the first-run pages are one; None while the app lists no window,
     as it does for a moment while its window changes what it hosts."""
-    nodes = app.tree(depth=2)
-    if not nodes:
-        return None
+    try:
+        nodes = app.tree(depth=2)
+    except kit.ReadFailed as failed:
+        if failed.no_windows:
+            return None
+        raise
     return any(node["role"] == "AXSheet" for node in nodes)
 
 
@@ -175,15 +178,193 @@ def sign_in(t: kit.Row, app: kit.App, server: kit.Server, user: matrix.User, ide
     return new[0]
 
 
-def shows(app: kit.App, text: str) -> bool:
+def shows_anywhere(app: kit.App, text: str) -> bool:
+    """Whether any window shows `text` anywhere: a sidebar row's name or last-message preview, a sheet, Settings. Never
+    the proof that a message shows in the conversation (`transcript_shows`): the room list previews the last message."""
     return any(text in found for found in app.texts())
 
 
-def wait_shows(t: kit.Row, app: kit.App, text: str, timeout: float = 20) -> float:
-    """Waits until the window shows `text`; returns the seconds it took."""
+def wait_shows_anywhere(t: kit.Row, app: kit.App, text: str, timeout: float = 20) -> float:
+    """Waits until some window shows `text` anywhere (`shows_anywhere`); returns the seconds it took."""
     started = time.monotonic()
-    t.wait(f"the window to show “{text}”", lambda: shows(app, text), timeout)
+    t.wait(f"the window to show “{text}” anywhere", lambda: shows_anywhere(app, text), timeout)
     return time.monotonic() - started
+
+
+# MARK: The open conversation
+
+
+# The transcript's table (TimelineViewController, L10n timelineLabel) and the conversation header (ConversationHeaderView,
+# L10n headerLabel, whose value is the open conversation's name).
+TRANSCRIPT = "Messages"
+HEADER = "Conversation header"
+
+
+class Conversation:
+    """One read of the open conversation: the name its header gives, the path of its transcript (the table "Messages"
+    outside a thread card), and every text inside that table."""
+
+    def __init__(self, name: Optional[str], table: Optional[str], texts: List[str], heading: Tuple[str, ...] = ()):
+        self.name = name
+        self.table = table
+        self.texts = texts
+        # The titles and descriptions inside the header (its name heading carries the name as its label).
+        self.heading = heading
+
+    def is_of(self, room: str) -> bool:
+        """Whether the header names `room`: its value, or the label of its name heading."""
+        return self.name == room or (self.name is not None and room in self.heading)
+
+    def describe(self) -> str:
+        if self.name is None:
+            return "no conversation header"
+        if self.table is None:
+            return f"the header names “{self.name}”, and no transcript is drawn"
+        return f"the header names “{self.name}”; its transcript's last texts are {[x[:60] for x in self.texts[-6:]]}"
+
+
+def conversation(app: kit.App, tree: Optional[List[Dict[str, Any]]] = None) -> Conversation:
+    """The open conversation in one read of the window's tree (`tree` when given)."""
+    nodes = app.tree() if tree is None else tree
+    label = lambda n: (n.get("title"), n.get("description"))  # noqa: E731
+    header = next((n for n in nodes if n["role"] == "AXGroup" and HEADER in label(n)), None)
+    cards = [n["path"] for n in nodes if n["role"] == "AXGroup"
+             and ((n.get("description") or "") == "Thread" or (n.get("description") or "").startswith("Thread, "))]
+    table = next((n["path"] for n in nodes if n["role"] == "AXTable" and TRANSCRIPT in label(n)
+                  and not any(n["path"].startswith(card + "/") for card in cards)), None)
+    inside = [n for n in nodes if table is not None and n["path"].startswith(table + "/")]
+    heading = tuple(x for n in nodes if header is not None and n["path"].startswith(header["path"] + "/")
+                    for x in (n.get("title"), n.get("description")) if x)
+    return Conversation(header.get("value", "") if header else None, table, kit.tree_texts(inside), heading)
+
+
+def transcript_shows(app: kit.App, room: str, text: str) -> bool:
+    """Whether the open conversation is `room` (its header names it) and its transcript shows `text`; never the room
+    list's preview of the last message, which the window also shows."""
+    seen = conversation(app)
+    return seen.is_of(room) and any(text in found for found in seen.texts)
+
+
+def wait_transcript_shows(t: kit.Row, app: kit.App, room: str, text: str, timeout: float = 20) -> float:
+    """Waits until the transcript of the open conversation `room` shows `text` (`transcript_shows`); returns the
+    seconds it took. A failure says what the header and the transcript showed."""
+    started = time.monotonic()
+    try:
+        t.wait(f"the transcript of “{room}” to show “{text}”", lambda: transcript_shows(app, room, text), timeout)
+    except kit.Fail as failure:
+        try:
+            seen = conversation(app).describe()
+        except kit.Fail as unread:
+            seen = str(unread)
+        raise kit.Fail(f"{failure}; {seen}") from None
+    return time.monotonic() - started
+
+
+def transcript_shown_of(app: kit.App, room: str, texts: List[str], anchor: str) -> List[str]:
+    """Which of `texts` the transcript of the open conversation `room` shows, in one read that proves the header names
+    `room` and the transcript shows `anchor`, a message known to be there. Raises Fail otherwise: a transcript not
+    drawn, still loading or of another conversation proves nothing absent."""
+    seen = conversation(app)
+    if not seen.is_of(room) or not any(anchor in found for found in seen.texts):
+        raise kit.Fail(f"a read of the open conversation did not show “{anchor}” in the transcript of “{room}”, so it "
+                       f"proves nothing absent: {seen.describe()}")
+    return [x for x in texts if any(x in found for found in seen.texts)]
+
+
+def transcript_lacks_for(t: kit.Row, app: kit.App, room: str, texts: List[str], anchor: str, what: str,
+                         seconds: float = 10) -> None:
+    """Checks the transcript of `room` shows none of `texts` on every read for `seconds`, each read also showing
+    `anchor` (`transcript_shown_of`)."""
+    deadline = time.monotonic() + seconds
+    reads = 0
+    while True:
+        shown = transcript_shown_of(app, room, texts, anchor)
+        reads += 1
+        if shown:
+            raise kit.Fail(f"{what}: the transcript of “{room}” shows {shown}")
+        if time.monotonic() >= deadline:
+            break
+        time.sleep(0.5)
+    t.note(f"{what}: none of {len(texts)} text(s) in the transcript of “{room}” over {seconds:g} s ({reads} reads, each "
+           f"showing “{anchor}”)")
+
+
+def wait_transcript_lacks(t: kit.Row, app: kit.App, room: str, texts: List[str], anchor: str, what: str,
+                          timeout: float = 30) -> None:
+    """Waits until a read of the transcript of `room` that shows `anchor` shows none of `texts`."""
+    t.wait(what, lambda: not transcript_shown_of_or_none(app, room, texts, anchor), timeout)
+
+
+def transcript_shown_of_or_none(app: kit.App, room: str, texts: List[str], anchor: str) -> List[str]:
+    """`transcript_shown_of` inside a wait: a read that does not show the anchor yet counts as showing `texts`, so the
+    wait reads again."""
+    try:
+        return transcript_shown_of(app, room, texts, anchor)
+    except kit.ReadFailed:
+        raise
+    except kit.Fail:
+        return list(texts)
+
+
+# MARK: Settings
+
+
+def settings_row(app: kit.App, name: str) -> Optional[str]:
+    """The path, in one fresh read, of the Settings sections' row whose element reads `name` at its start (an account
+    row reads its user ID, a pane row its pane's name); None while the list or the row is not drawn. Rows are found by
+    what they read, never by their place, which changes whenever the list or the window gains a view."""
+    tree = app.tree()
+    listing = next((n for n in tree if n["role"] == "AXList" and n.get("description") == "Settings sections"), None)
+    if listing is None:
+        return None
+    for row in (n for n in tree if n["role"] == "AXRow" and n["path"].rsplit("/", 1)[0] == listing["path"]):
+        inside = [n for n in tree if n["path"].startswith(row["path"] + "/")]
+        if any(any((n.get(k) or "").startswith(name) or (name.startswith("@") and name in (n.get(k) or ""))
+                   for k in ("title", "description", "value")) for n in [row] + inside):
+            return row["path"]
+    return None
+
+
+def select_settings_row(t: kit.Row, app: kit.App, name: str, timeout: float = 20) -> None:
+    """Selects the Settings sections' row that reads `name` (`settings_row`)."""
+    path = t.wait(f"the Settings row that reads “{name}”", lambda: settings_row(app, name), timeout)
+    app.select(f"path={path}")
+
+
+# MARK: Absence
+
+
+def texts_with(app: kit.App, anchor: str) -> List[str]:
+    """One read of every text the windows show, which must hold `anchor`, something known to be there: a check that a
+    text is absent looks at this read, never at one that saw nothing. Raises Fail naming what the read showed when the
+    anchor is missing (a read that failed raises `kit.ReadFailed` before)."""
+    shown = app.texts()
+    if not any(anchor in text for text in shown):
+        raise kit.Fail(f"a read of the window did not show “{anchor}”, which is known to be there, so it proves nothing "
+                       f"absent; it showed {[x for x in shown if x.strip()][:25]}")
+    return shown
+
+
+def shown_of(app: kit.App, texts: List[str], anchor: str) -> List[str]:
+    """Which of `texts` the windows show, in one read that also shows `anchor` (`texts_with`)."""
+    shown = texts_with(app, anchor)
+    return [x for x in texts if any(x in found for found in shown)]
+
+
+def find_absent(app: kit.App, anchor: Dict[str, Any], **absent: Any) -> Dict[str, Any]:
+    """Checks, in one read of the window's tree, that the element `anchor` (keyword arguments of `kit.App.find`, known
+    to be there) is found and no element matches `absent`; returns the anchor's node. Raises Fail when the anchor is
+    missing (the read proves nothing) or the absent element is there."""
+    tree = app.tree()
+    found = kit.first_match(tree, **anchor)
+    if found is None:
+        raise kit.Fail(f"a read of the window found no {anchor}, which is known to be there, so it proves nothing "
+                       f"absent ({len(tree)} elements read)")
+    present = kit.first_match(tree, **absent)
+    if present is not None:
+        raise kit.Fail(f"the window shows {absent}: “{present.get('description') or present.get('title') or present.get('value')}” "
+                       f"({present.get('path')})")
+    return found
 
 
 def keys_uploaded(user: matrix.User, device: str) -> bool:
@@ -198,11 +379,19 @@ def rows_named(app: kit.App, text: str) -> List[dict]:
 
 def open_room(t: kit.Row, app: kit.App, me: matrix.User, other: matrix.User, name: str) -> str:
     """`other` creates a room called `name` with `me` in it (joined over the API); the window then opens it. The room's
-    id is kept as `t.room`."""
+    id is kept as `t.room`, its name as `t.room_name`."""
     room = other.create_room(name, invite=[me.user_id])
     me.join(room)
-    wait_shows(t, app, name)
+    wait_shows_anywhere(t, app, name)
     app.select(f"role=AXCell;label={name}")
-    app.wait_for(f"the composer of “{name}”", 15, role="AXTextArea", label="Message")
+    wait_open(t, app, name)
     t.room = room
+    t.room_name = name
     return room
+
+
+def wait_open(t: kit.Row, app: kit.App, name: str, timeout: float = 15) -> None:
+    """Waits until the window shows the conversation `name`: its header names it and its composer is labelled
+    “Message {name}”. The composer of the conversation open before also answers to a bare “Message”."""
+    t.wait(f"the conversation “{name}” open, its header and composer named for it",
+           lambda: conversation(app).is_of(name) and app.find(role="AXTextArea", label=f"Message {name}"), timeout)
