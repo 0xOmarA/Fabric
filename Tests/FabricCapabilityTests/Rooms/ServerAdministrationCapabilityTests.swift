@@ -16,9 +16,9 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ServerAdministrationCapabilityTests {
-    @Test(arguments: HomeserverKind.allCases)
-    func anAdministratorSuspendsAndRestoresAUserWhoseClientMeetsIt(on homeserver: HomeserverKind) async throws {
-        try await CapabilityScenario.run(on: homeserver) { scenario in
+    /// On tuwunel, which grants its administrator suspend and lock in `m.account_moderation`.
+    @Test func anAdministratorSuspendsAndRestoresAUserWhoseClientMeetsIt() async throws {
+        try await CapabilityScenario.run(on: .tuwunel) { scenario in
             // Arrange
             let bob = try await scenario.server.counterpart(prefix: "bob")
             let admin = try scenario.server.tenant.operatorAccount()
@@ -50,6 +50,31 @@ struct ServerAdministrationCapabilityTests {
             #expect(afterwards.status == 200, "\(afterwards.status) \(afterwards.body)")
             #expect(app.prompts.confirmations.count == 2)
             #expect(sheet.content.problem == nil)
+        }
+    }
+
+    /// On Synapse, which grants its administrator neither (the app reads no grant from its capabilities): Bob's member
+    /// menu offers no Server Administration, so no control is shown that the server would refuse.
+    @Test func synapseGrantsNothingSoTheMenuOffersNothing() async throws {
+        try await CapabilityScenario.run(on: .synapse) { scenario in
+            // Arrange
+            let bob = try await scenario.server.counterpart(prefix: "bob")
+            let admin = try scenario.server.tenant.operatorAccount()
+            let room = try await scenario.server.createRoom(as: admin, CapabilityRoomSetup(name: scenario.server.ownName("Plans"), invite: [bob.user], members: [bob.account]))
+            let app = try await scenario.launchApp()
+            _ = try await app.signIn(admin)
+            try await app.open(room)
+            let window = try app.window
+
+            // Act
+            await app.act { window.openConversationDetails(tab: .members) }
+            try await app.settle("Bob in the members") { window.details.feed?.shown?.groups.flatMap(\.members).contains { $0.id == bob.user } == true }
+            let granted = (try? await app.settle("a grant read") { !window.details.administered.isEmpty }) != nil
+            let titles = window.memberMenu(of: bob.user, in: room)?.items.map(\.title) ?? []
+
+            // Assert
+            #expect(!granted, "the app came to rest with a grant read from Synapse")
+            #expect(!titles.contains(L10n.serverAdminTitle()), "\(titles)")
         }
     }
 
