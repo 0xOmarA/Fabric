@@ -1284,6 +1284,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Placeholder and accessibility label of the optional reason field of Remove, Ban, Unban and Report.
     case moderationReasonPlaceholder
 
+    /// The line under the reason field of Remove and Ban in a conversation that is or may be encrypted: the reason travels in the person's membership event, which the server must read.
+    case moderationReasonNotEncrypted
+
+    /// The line under the Name row of Room Settings in an encrypted conversation: state events are never encrypted.
+    case roomSettingsStateNotEncrypted
+
     /// Message menu item that reports another person's message to the server's administrators.
     case messageMenuReport
 
@@ -6208,6 +6214,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .moderationReasonPlaceholder:
             L10nTemplate(segments: [
                 .literal("Reason (optional)"),
+            ])
+        case .moderationReasonNotEncrypted:
+            L10nTemplate(segments: [
+                .literal("The reason is not encrypted."),
+            ])
+        case .roomSettingsStateNotEncrypted:
+            L10nTemplate(segments: [
+                .literal("A conversation's name, topic and picture are not encrypted."),
             ])
         case .messageMenuReport:
             L10nTemplate(segments: [
@@ -14659,6 +14673,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func moderationReasonPlaceholder(resolver: L10nResolver = .main) -> String {
         resolver.render(.moderationReasonPlaceholder, arguments: [])
+    }
+
+    /// The line under the reason field of Remove and Ban in a conversation that is or may be encrypted: the reason travels in the person's membership event, which the server must read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func moderationReasonNotEncrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationReasonNotEncrypted, arguments: [])
+    }
+
+    /// The line under the Name row of Room Settings in an encrypted conversation: state events are never encrypted.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomSettingsStateNotEncrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomSettingsStateNotEncrypted, arguments: [])
     }
 
     /// Message menu item that reports another person's message to the server's administrators.

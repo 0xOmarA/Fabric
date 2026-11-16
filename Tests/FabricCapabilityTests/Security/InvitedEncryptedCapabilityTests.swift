@@ -18,7 +18,8 @@ struct InvitedEncryptedCapabilityTests {
     static let words = "on my way, never in clear"
     /// The name of Alice's held syncs: from just before she accepts until her message is at the server, so all her app
     /// knows of the room when it sends is the invitation and what it reads from the server itself, never the join's sync
-    /// (the long poll in flight when the hold begins is woken first by another invitation).
+    /// (the long poll in flight when the hold begins is ended first, by another invitation and the time line moved past its
+    /// timeout, since the listener's long polls are virtual).
     static let heldSyncs = "Alice's syncs after the invitation"
 
     /// The room is encrypted from its creation, so the invitation's stripped state shows it.
@@ -69,6 +70,7 @@ struct InvitedEncryptedCapabilityTests {
         let server = scenario.server
         let held = try await app.listener.addRule(ProxyMatch(method: .get, path: "^/_matrix/client/v3/sync$", since: .present), .hold(name: heldSyncs, until: .release))
         _ = try await server.createRoom(as: reader, CapabilityRoomSetup(name: "Wakes the long poll in flight", invite: [alice.userID]))
+        try await server.timeline.advance(by: .seconds(31))
         _ = try await app.listener.awaitPending(.holdsNamed(heldSyncs), .atLeast(1))
         await app.act { bar.accept(nil) }
         try await app.settle("the composer in the bar's place") { (try? app.window.pane.standing) == .composer }

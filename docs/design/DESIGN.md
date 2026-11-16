@@ -7513,7 +7513,12 @@ Additions of CR-W14-22:
   28 pt avatar, the name in 13.5 pt Bold, the time in 12 pt `metaText`, and
   the first two lines of the text (or its kind, as [C52] quotes it). Where
   the alert takes a reason, a "Reason (Optional)" text field sits under the
-  card and is the window's first responder.
+  card and is the window's first responder. Removing or banning a person
+  (the member's Remove… and Ban…) in a conversation that is encrypted, or
+  whose encryption is not known yet, carries the line "The reason is not
+  encrypted." under the field in 12.5 pt `metaText`: the reason travels in
+  the person's membership event, which the server must read (DC 9.4's fifth
+  named exception).
 - Wording is [S30]'s catalogue. Examples: "Unsend this message for
   everyone?"; "Remove this message for everyone?" with "Everyone in this
   conversation will see that you removed it.", the reason field, Cancel and a
@@ -14358,7 +14363,9 @@ that opens a menu: Choose Photo…, and Remove Photo while the room has a photo;
 #### 3.18.6 Encryption
 
 - An encrypted room: one row with `checkmark.shield` at 14 pt, the label "Encryption", the value "Messages here are
-  end-to-end encrypted." and the line "Encryption can't be turned off." No control.
+  end-to-end encrypted." and the line "Encryption can't be turned off." No control. The Name row of an encrypted
+  room carries the line "A conversation's name, topic and picture are not encrypted." (12.5 pt `metaText`): state events
+  are never encrypted (DC 9.4's fourth named exception); render s18 `settings-admin`.
 - An unencrypted room: a row with `shield.slash`, the label "Encryption" and the value "Not encrypted"; for people
   whose power allows `m.room.encryption`, an action row "Turn on encryption…" with `checkmark.shield` under it. It
   asks first with [C68] 'Turn On Encryption for "Design Review"?', "Once it's on, encryption can't be turned off. Link
