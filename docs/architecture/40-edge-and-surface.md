@@ -5255,7 +5255,10 @@ only when the request's inline filter keeps every state type (no `types`,
 an uploaded one the listener cannot read, may leave the key out (tuwunel writes
 an empty `state_after` as `{}`, as it did for an unban the held-room scenario
 then waited on for good; a raised power level or a new canonical alias left out
-of it would hold the room's older state the same way). Every ask the listener
+of it would hold the room's older state the same way in a client that did not read
+the room's state again; Fabric does for every key, DC 6.10, and
+`RoomSettingsPowerCapabilityTests` tears the answers itself with a rewrite rule to
+prove it). Every ask the listener
 makes carries the presence the client's token chose last instead of the
 `set_presence` of the request it serves: tuwunel applies `set_presence` at
 every `/sync` it answers, a client's request only once, when it starts, so a
