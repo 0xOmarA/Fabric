@@ -130,9 +130,10 @@ struct SearchCheckpointTests {
             Issue.record("no stored count: \(stored)")
             return
         }
-        #expect(value > 0)
-        #expect(UInt64(value) <= total - unreported)
-        #expect(total - UInt64(value) <= unreported + 20 * 10)
+        let facts = "stored \(value), total \(total), passes \(history.searchPasses)"
+        #expect(value > 0, "\(facts)")
+        #expect(UInt64(value) <= total - unreported, "\(facts)")
+        #expect(total - UInt64(value) <= unreported + 20 * 10, "\(facts)")
     }
 
     /// Without the search file followed, its commits schedule nothing: not a pass of the store's file and not one of
