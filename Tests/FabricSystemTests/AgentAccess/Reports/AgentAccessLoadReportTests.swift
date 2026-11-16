@@ -111,12 +111,12 @@ enum AccessLoadReportRun {
                 }
                 return peak
             }
-            let loading = Mutex(true)
+            let loading = LoadFlag()
             let waits = Task {
                 try await withThrowingTaskGroup(of: Void.self) { group in
                     for peer in peers {
                         group.addTask {
-                            while loading.withLock({ $0 }) {
+                            while loading.on {
                                 _ = try await peer.startCall("wait_for_events", arguments: ["timeout_seconds": 50]).finish()
                             }
                         }
@@ -144,7 +144,7 @@ enum AccessLoadReportRun {
             let uri = try page.member("messages").elements().first?.member("media").decode(String.self, at: "uri") ?? ""
             let read = try await peers[0].readResource(uri)
             let bytes = try read.member("contents").elements().first?.decode(Int.self, at: "bytes") ?? 0
-            loading.withLock { $0 = false }
+            loading.end()
             try await waits.value
             sampling.cancel()
             let peak = await sampling.value
@@ -230,6 +230,22 @@ enum AccessLoadReportRun {
         let client = try await MCPClientPeer.start()
         try await client.connect(.relay(host: try HostBinary.built.url(), port: port, identity: identity), era: .modern)
         return client
+    }
+}
+
+/// Whether the footprint mix's reads still run, so its waits are renewed.
+final class LoadFlag: Sendable {
+    /// Whether the reads run.
+    private let running = Mutex(true)
+
+    /// Whether the reads still run.
+    var on: Bool {
+        running.withLock { $0 }
+    }
+
+    /// The reads ended.
+    func end() {
+        running.withLock { $0 = false }
     }
 }
 
