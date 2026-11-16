@@ -22,7 +22,7 @@ struct SuiteDrawnStateTests {
         view.layer?.addSublayer(hidden)
 
         // Act
-        let line = try #require(SuiteDrawnState.read(view))
+        let line = try #require(SuiteDrawnState.read(view, in: []))
 
         // Assert
         #expect(line["background"] as? [Double] == [1, 0, 0, 1])
@@ -38,13 +38,20 @@ struct SuiteDrawnStateTests {
         // Arrange
         let button = NSButton(frame: NSRect(x: 0, y: 0, width: 36, height: 36))
         button.wantsLayer = true
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 100, height: 100), styleMask: [.titled], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        let content = NSView(frame: NSRect(x: 0, y: 0, width: 100, height: 100))
+        content.addSubview(button)
+        window.contentView = content
         let cell = try #require(button.cell)
 
         // Act
-        let line = try #require(SuiteDrawnState.read(cell))
+        let line = try #require(SuiteDrawnState.read(cell, in: [window]))
+        let lost = SuiteDrawnState.read(cell, in: [])
 
         // Assert
         #expect(line["class"] as? String == "NSButton")
         #expect(line["background"] is NSNull)
+        #expect(lost == nil)
     }
 }

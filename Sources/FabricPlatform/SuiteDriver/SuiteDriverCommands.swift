@@ -95,7 +95,7 @@ package enum SuiteDriverCommands {
             guard let node = find(Query(query), in: application) else {
                 return Outcome(answer: noMatch(query, application), then: nil)
             }
-            guard let line = SuiteDrawnState.read(node.element.object) else {
+            guard let line = SuiteDrawnState.read(node.element.object, in: application.windows) else {
                 return Outcome(answer: .failed(3, "the element \(query) matches is drawn by no view"), then: nil)
             }
             return Outcome(answer: .done(json(line) + "\n"), then: nil)

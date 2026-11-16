@@ -10,9 +10,11 @@ internal import Foundation
 /// view's layer coordinates.
 @MainActor
 package enum SuiteDrawnState {
-    /// The JSON object of what `object`'s view draws, nil when no view draws it.
-    package static func read(_ object: NSObject) -> [String: Any]? {
-        guard let view = (object as? NSView) ?? (object as? NSCell)?.controlView else {
+    /// The JSON object of what `object`'s view draws, nil when no view draws it: the object itself when it is a view,
+    /// else the control among `windows`' views whose cell it is (a cell's own `controlView` is an unowned reference the
+    /// strict memory checks refuse).
+    package static func read(_ object: NSObject, in windows: [NSWindow]) -> [String: Any]? {
+        guard let view = (object as? NSView) ?? control(holding: object, in: windows) else {
             return nil
         }
         var line: [String: Any] = [
@@ -24,6 +26,18 @@ package enum SuiteDrawnState {
         }
         line["sublayers"] = (view.layer?.sublayers ?? []).map(Self.describe)
         return line
+    }
+
+    /// The control whose cell is `cell`, searched from the content views of `windows` down.
+    static func control(holding cell: NSObject, in windows: [NSWindow]) -> NSControl? {
+        var pending: [NSView] = windows.compactMap(\.contentView)
+        while let view = pending.popLast() {
+            if let control = view as? NSControl, control.cell === cell {
+                return control
+            }
+            pending.append(contentsOf: view.subviews)
+        }
+        return nil
     }
 
     /// One sublayer: class, frame, hidden, background, and a shape layer's fill, stroke and path box.
