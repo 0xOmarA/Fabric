@@ -19601,7 +19601,10 @@ an Open button. PN's table with that change:
   the conversation, where the ring mirror shows Decline alone, and sends nothing; Call Back opens the conversation
   and places nothing; neither shows an alert.
 - With two or more accounts, acting on a notification first switches the window to its account (3.19).
-- Check: `notificationActionsFollowTheHIGTable` (kept, with `agentAccessCategoriesHaveNoActions`).
+- Every action above sends, answers, joins or changes something, so each requires an unlocked Mac (the system's
+  authentication-required option): nobody at a locked Mac acts for the account from the lock screen. Dismissing a
+  notification needs no unlock. What a locked screen shows of the text follows the system's own preview setting.
+- Check: `everyNotificationActionNeedsAnUnlockedMac`, `notificationActionsFollowTheHIGTable` (kept, with `agentAccessCategoriesHaveNoActions`).
 
 #### 3.27.3 Verification requests without a supported method
 
