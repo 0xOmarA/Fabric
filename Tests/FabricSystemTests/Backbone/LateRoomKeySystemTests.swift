@@ -113,12 +113,18 @@ enum KeyOrder: String, CaseIterable, Sendable, CustomTestStringConvertible {
     /// Both in one sync answer, the message first on the server, the answer's rooms moved before `to_device`.
     case oneAnswerMessageFirstRoomsListedFirst
 
-    /// How long the owner's sync request waits at its listener while bob sends both, on the listener's clock. The long
-    /// poll before it began at the rig's present instant, so it ends exactly at the end of the 30 s advance and the
-    /// paused request's deadline falls after that advance; the pause stays far below the owner's own deadline for the
-    /// request, which a pause longer than the long poll would pass, so the owner never gives up on it and asks again
-    /// without the rules.
-    static let pause = Duration.seconds(1)
+    /// How long the owner's next sync request waits at its listener, on the listener's clock, while bob sends both. That
+    /// request comes when the long poll before it ends, at any instant of the 30 s advance that ends it: at its last
+    /// instant when the long poll ends empty on its timeout, earlier when it began before the rules were set or news
+    /// ended it sooner (`earlyLongPollEnd` forces such an end). A pause longer than the advance keeps the request at the
+    /// listener past the advance's end whenever it came, so it reaches the server only after bob's sends; a pause shorter
+    /// than the owner's own first-byte deadline for a long poll (`TimeoutProfile.longPoll`: its 30 s and 15 more) keeps
+    /// the owner from giving up on it and asking again without the rules.
+    static let pause = Duration.seconds(35)
+
+    /// How long the rig's clocks move before the rules are set, in the orders that put both in one answer: the long poll
+    /// open then ends this much before the end of the 30 s advance, and the owner's next request comes that much early.
+    static let earlyLongPollEnd = Duration.seconds(10)
 
     var testDescription: String {
         rawValue
@@ -162,9 +168,13 @@ enum KeyOrder: String, CaseIterable, Sendable, CustomTestStringConvertible {
             try await bob.sendHeldKey(of: room, to: account)
             return KeyDelivery(message: message, waiting: waiting, oneAnswer: nil)
         case .oneAnswerKeyFirst, .oneAnswerMessageFirst, .oneAnswerKeyFirstRoomsListedFirst, .oneAnswerMessageFirstRoomsListedFirst:
-            // The rules take the next sync request only: the parked long poll ends empty on its 30 s, and the request
-            // after it waits at the listener, past that advance, while bob sends both; then it asks the server once and
-            // the owner receives that one answer (the recording shows what it carried).
+            // The rules take the next sync request only: the parked long poll ends empty within the 30 s advance (here
+            // `earlyLongPollEnd` before its end, so the next request comes early, as it does when news or an older long
+            // poll ends it sooner), and the request after it waits at the listener, past that advance, while bob sends
+            // both; then it asks the server once and the owner receives that one answer (the recording shows what it
+            // carried).
+            try await rig.settle()
+            try await rig.advance(by: Self.earlyLongPollEnd)
             try await rig.settle()
             try await host.listener.addRule(SystemSync.any, .delay(Self.pause, at: .request), times: 1)
             try await host.listener.addRule(SystemSync.any, .rewrite([.keysFirst([listedFirst])]), times: 1)

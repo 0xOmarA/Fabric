@@ -2781,7 +2781,21 @@
 "actionsMenuUnreadableUnreachableMany" = "%1$@ can't read this on %2$d of their devices yet";
 
 /* What happens next for devices the key has not reached yet, under the menu row that names them. */
-"actionsMenuUnreadableUnreachableFix" = "Fabric sends the key as soon as it can reach them.";
+"actionsMenuUnreadableUnreachableFix" = "Fabric couldn't set up a secure connection to them yet, and sends the key as soon as it can.";
+
+/* A sent message's menu row naming a person whose server did not answer when Fabric asked for their devices (DESIGN C48). */
+/* @args person:user */
+"actionsMenuUnreadableServerUnreachable" = "%1$@ can't read this yet: their server didn't answer";
+
+/* What happens next for a person whose server did not answer, under the menu row that names them. */
+"actionsMenuUnreadableServerUnreachableFix" = "Fabric sends the key when their server answers.";
+
+/* A sent message's menu row naming a person whose devices were still on their way from their server when the message went (DESIGN C48). */
+/* @args person:user */
+"actionsMenuUnreadablePending" = "%1$@ can't read this yet: Fabric is still getting their devices";
+
+/* What happens next for a person whose devices were still on their way, under the menu row that names them. */
+"actionsMenuUnreadablePendingFix" = "Fabric sends the key as soon as their devices arrive.";
 
 /* The menu row after the people a sent message's menu names, when one other person cannot read it on some device (DESIGN C48). */
 "actionsMenuUnreadableMoreOne" = "1 more person can't read this on some of their devices";

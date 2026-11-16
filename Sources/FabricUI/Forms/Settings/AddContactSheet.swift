@@ -168,7 +168,7 @@ struct AddContactSheet: View {
 
     /// The default button.
     private func primary(_ title: String, enabled: Bool, action: @escaping () -> Void) -> some View {
-        Button(title, action: action).buttonStyle(PrefsButtonStyle(.primary)).fixedSize().keyboardShortcut(.defaultAction)
+        Button(title, action: action).buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize().keyboardShortcut(.defaultAction)
             .accessibilityLabel(title).disabled(!enabled)
     }
 
