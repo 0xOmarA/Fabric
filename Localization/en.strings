@@ -5060,3 +5060,7 @@
 /* The message shown when a request to verify a person failed inside Fabric. */
 /* @args person:user */
 "verifyRequestFailed" = "Fabric couldn't ask %1$@ to verify. Try again.";
+
+/* The message shown when Verify found a direct chat with the person, but it was gone by the time the request was recorded: nothing was sent and no chat was created. */
+/* @args person:user */
+"verifyChatChanged" = "Your direct chat with %1$@ changed before the request was sent, so nothing was sent. Choose Verify again.";

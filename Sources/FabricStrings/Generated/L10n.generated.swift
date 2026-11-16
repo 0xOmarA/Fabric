@@ -4689,6 +4689,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The message shown when a request to verify a person failed inside Fabric.
     case verifyRequestFailed
 
+    /// The message shown when Verify found a direct chat with the person, but it was gone by the time the request was recorded: nothing was sent and no chat was created.
+    case verifyChatChanged
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -11507,6 +11510,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("Fabric couldn't ask "),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" to verify. Try again."),
+            ])
+        case .verifyChatChanged:
+            L10nTemplate(segments: [
+                .literal("Your direct chat with "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" changed before the request was sent, so nothing was sent. Choose Verify again."),
             ])
         }
     }
@@ -24791,5 +24800,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func verifyRequestFailed(person: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.verifyRequestFailed, arguments: [.user(person)])
+    }
+
+    /// The message shown when Verify found a direct chat with the person, but it was gone by the time the request was recorded: nothing was sent and no chat was created.
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func verifyChatChanged(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.verifyChatChanged, arguments: [.user(person)])
     }
 }
