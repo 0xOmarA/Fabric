@@ -71,6 +71,24 @@ struct RankedWalkTests {
         #expect(page.work.matchesScored < every.count)
     }
 
+    /// The bound exactly at its edge: a page of one, today's inflection (7) against this person's own pinned word
+    /// ten days old (9 + 1 + 1 − log2 11 = 7.54). At the old key a perfect match could still score 11 − 3.46, above
+    /// 7, so the walk must go on and find it. Mistake caught: a ceiling one point low (a mark left out), which stops
+    /// the walk at 6.54 and returns the weaker message.
+    @Test func theBoundGoesOnWhileAnOlderMatchCanStillWin() throws {
+        // Arrange
+        let fixture = try ReaderFixture()
+        try fixture.add("budget kept", daysAgo: 10, sender: ReaderFixture.me, kinds: [.pin])
+        try fixture.add("budgeting today", daysAgo: 0)
+
+        // Act
+        let page = try fixture.page(Q.words("budget"), pageSize: 1)
+
+        // Assert
+        #expect(page.texts == ["budget kept"])
+        #expect(page.hits.map(\.score) == [11 - log2(11)])
+    }
+
     /// R2 and R9: the three orders list exactly the same messages; Newest and Oldest in key order; the same query
     /// twice gives the same list, page by page. Mistake caught: a sort that changes the set, or an order that is not
     /// total (two runs disagree on ties).
