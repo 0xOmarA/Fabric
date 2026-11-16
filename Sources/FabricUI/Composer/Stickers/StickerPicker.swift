@@ -471,7 +471,7 @@ package final class StickerPickerView: ComposerFlippedView {
             }
         headerName.toolTip = attribution
         headerSource.toolTip = attribution
-        headerSource.setAccessibilityLabel(attribution.map { "\(headerSource.stringValue), \($0)" })
+        headerSource.setVoiceOverLabel(attribution.map { "\(headerSource.stringValue), \($0)" })
         grid.show(stickers, label: query.isEmpty ? headerName.stringValue : L10n.stickerPickerResults())
         grid.setAccessibilityHelp(header)
         emptyTitle.stringValue = empty?.0 ?? ""

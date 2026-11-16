@@ -144,7 +144,7 @@ extension CapabilityApp {
         let packs = try session.surface.imagePacks
         try await settle("the room's pack in the store", untilAsync: {
             let available = (try? await packs.available(in: room).packs) ?? []
-            return StickerShelf(available: available).packs.reduce(0) { $0 + $1.images.count } == count
+            return available.filter { $0.offers(.sticker) }.reduce(0) { $0 + $1.images.count } == count
         })
         let surface = try window.pane.composerSurface
         guard let menu = surface.plusButton.menu else {

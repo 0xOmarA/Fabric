@@ -45,7 +45,12 @@ extension MainWindowController {
                 self?.send(sticker, in: room, placement: composer.model.placement, ui: ui)
                 composer.window?.makeFirstResponder(composer.textView)
             }
+            // The account's departure closes the picker, which names its rooms and packs.
+            guard let entry = ui.own(.composerSuggestions, close: { [weak picker] in picker?.close() }) else {
+                return
+            }
             picker.onClose = { [weak self, weak picker] in
+                entry.end()
                 if let self, self.stickerPicker === picker {
                     self.stickerPicker = nil
                 }
