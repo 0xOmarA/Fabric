@@ -279,7 +279,7 @@ struct OperationKindFixture {
             let response = try await kind.runRemote(step, current, trace: TraceID.random())
             switch kind.decide(step, response, current) {
             case .succeeded: return .succeeded
-            case .next(.awaitAuthentication, _), .park, .awaitObservation: return .waitsForUser
+            case .next(.awaitAuthentication, _), .nextAfter, .park, .awaitObservation: return .waitsForUser
             case .failed(let reason): return .failed(reason)
             case .next(let next, let payload):
                 step = next
