@@ -5045,3 +5045,16 @@
 /* The message shown when a reply typed into a notification could not be recorded and its conversation cannot be opened now; the reply's text follows, so it can still be copied. */
 /* @args reply:user */
 "appReplyNotKept" = "Your reply from a notification wasn't sent, and its conversation can't be opened right now. You wrote: “%1$@”";
+/* The question Verify asks on a person with whom the account has no direct chat: the request creates a chat and invites them, which they see. */
+/* @args person:user */
+"verifyStartsChatQuestion" = "Verifying %1$@ starts a direct chat with them and sends a verification request.";
+
+/* The detail of the question Verify asks before it starts a direct chat. */
+"verifyStartsChatDetail" = "They will see the new chat and the request.";
+
+/* The button of the question Verify asks before it starts a direct chat, which starts it and asks them to verify. */
+"verifyStartsChatConfirm" = "Start Chat and Verify";
+
+/* The message shown when a request to verify a person failed inside Fabric. */
+/* @args person:user */
+"verifyRequestFailed" = "Fabric couldn't ask %1$@ to verify. Try again.";

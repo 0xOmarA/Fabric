@@ -4674,6 +4674,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The message shown when a reply typed into a notification could not be recorded and its conversation cannot be opened now; the reply's text follows, so it can still be copied.
     case appReplyNotKept
 
+    /// The question Verify asks on a person with whom the account has no direct chat: the request creates a chat and invites them, which they see.
+    case verifyStartsChatQuestion
+
+    /// The detail of the question Verify asks before it starts a direct chat.
+    case verifyStartsChatDetail
+
+    /// The button of the question Verify asks before it starts a direct chat, which starts it and asks them to verify.
+    case verifyStartsChatConfirm
+
+    /// The message shown when a request to verify a person failed inside Fabric.
+    case verifyRequestFailed
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -11468,6 +11480,26 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .literal("Your reply from a notification wasn't sent, and its conversation can't be opened right now. You wrote: “"),
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal("”"),
+            ])
+        case .verifyStartsChatQuestion:
+            L10nTemplate(segments: [
+                .literal("Verifying "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" starts a direct chat with them and sends a verification request."),
+            ])
+        case .verifyStartsChatDetail:
+            L10nTemplate(segments: [
+                .literal("They will see the new chat and the request."),
+            ])
+        case .verifyStartsChatConfirm:
+            L10nTemplate(segments: [
+                .literal("Start Chat and Verify"),
+            ])
+        case .verifyRequestFailed:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't ask "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" to verify. Try again."),
             ])
         }
     }
@@ -24710,5 +24742,39 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func appReplyNotKept(reply: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.appReplyNotKept, arguments: [.user(reply)])
+    }
+
+    /// The question Verify asks on a person with whom the account has no direct chat: the request creates a chat and invites them, which they see.
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func verifyStartsChatQuestion(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.verifyStartsChatQuestion, arguments: [.user(person)])
+    }
+
+    /// The detail of the question Verify asks before it starts a direct chat.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func verifyStartsChatDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.verifyStartsChatDetail, arguments: [])
+    }
+
+    /// The button of the question Verify asks before it starts a direct chat, which starts it and asks them to verify.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func verifyStartsChatConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.verifyStartsChatConfirm, arguments: [])
+    }
+
+    /// The message shown when a request to verify a person failed inside Fabric.
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func verifyRequestFailed(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.verifyRequestFailed, arguments: [.user(person)])
     }
 }
