@@ -250,6 +250,10 @@ package class FormButton: NSButton, PointerHoverable {
     }
     /// The 1 pt edge.
     private let edgeLayer = InsideEdgeLayer()
+    /// Whether the button does something other people see at once (sends an invitation, creates a room, saves a room
+    /// setting, confirms a prompt that does), so a first click from another app only brings the window forward
+    /// (`FirstClick.swift`).
+    package var refusesFirstClick = false
     /// Whether the button draws Slack's focus ring round it, as Slack's confirm dialogs open with their primary button
     /// focused (`states/046`, `states/048`, `states/051`): `SlackFocus`'s 1 pt `link` line just outside the button and
     /// its 4 pt halo outside that. The ring lies outside the button's alignment rectangle, so layout places the button
@@ -1046,11 +1050,16 @@ package final class FormWeatherLine: NSStackView {
     /// The button, when the line has one.
     package let button: FormButton?
 
-    /// A line reading `text`, with `buttonTitle` when given, sending `action` to `target`.
-    package init(_ text: String, symbol: SymbolName = .exclamationmarkTriangle, buttonTitle: String? = nil, target: AnyObject? = nil, action: Selector? = nil) {
+    /// A line reading `text`, with `buttonTitle` when given, sending `action` to `target`; a button whose action `reach`es
+    /// others (a Try Again that creates a room) refuses the first click from another app.
+    package init(
+        _ text: String, symbol: SymbolName = .exclamationmarkTriangle, buttonTitle: String? = nil, target: AnyObject? = nil, action: Selector? = nil,
+        reach: FirstClickReach = .onlyHere
+    ) {
         button = buttonTitle.map { FormKit.button($0, style: .smallOutlined, height: 24) }
         button?.target = target
         button?.action = action
+        button?.refusesFirstClick = reach == .others
         super.init(frame: .zero)
         orientation = .horizontal
         alignment = .centerY
