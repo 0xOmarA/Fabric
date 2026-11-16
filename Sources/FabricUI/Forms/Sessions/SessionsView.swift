@@ -136,7 +136,7 @@ struct SessionsView: View {
     private func card(_ sessions: [DeviceSession]) -> some View {
         let ids = sessions.map(\.id)
         let current = DeviceChoice.current(chosen, in: ids)
-        return PrefsListCard(rows: sessions.map(\.id.rawValue), empty: SessionsCopy.loading) { id in
+        return PrefsListCard(rows: sessions.map(\.id.rawValue), empty: SessionsCopy.loading, dividerInset: Self.textInset) { id in
             if let session = sessions.first(where: { $0.id.rawValue == id }) {
                 row(session, chosen: session.id == current)
             }
@@ -152,6 +152,9 @@ struct SessionsView: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(SessionsCopy.title)
     }
+
+    /// Where a device's name starts in the card: the card's row inset, the 28 pt tile and its 10 pt gap.
+    static let textInset: CGFloat = PrefsListCard<EmptyView>.rowInset + 28 + 10
 
     /// One device: its tile, its name over "This Mac" or its ID, the chosen row filled, the row under the pointer in
     /// `rowHover` with the pointing hand (`PrefsCardRow`).
