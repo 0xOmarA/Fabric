@@ -105,10 +105,10 @@ package struct SecurityInputSheetView: View {
             Button(SecurityCopy.decline) { close() }.buttonStyle(PrefsButtonStyle()).fixedSize().keyboardShortcut(.cancelAction)
                 .accessibilityLabel(SecurityCopy.decline)
             if sheet == .resetBackup {
-                Button(SecurityCopy.resetWithoutKey) { start(withoutKey: true) }.buttonStyle(PrefsButtonStyle()).fixedSize()
+                Button(SecurityCopy.resetWithoutKey) { start(withoutKey: true) }.buttonStyle(PrefsButtonStyle()).firstClick(.others).fixedSize()
                     .accessibilityLabel(SecurityCopy.resetWithoutKey).disabled(actions.isBusy)
             }
-            Button(SecurityCopy.confirm) { start() }.buttonStyle(PrefsButtonStyle(.primary)).fixedSize().keyboardShortcut(.defaultAction)
+            Button(SecurityCopy.confirm) { start() }.buttonStyle(PrefsButtonStyle(.primary)).firstClick(.others).fixedSize().keyboardShortcut(.defaultAction)
                 .accessibilityLabel(SecurityCopy.confirm).disabled(!canStart)
         }
     }

@@ -38,8 +38,13 @@ Telephone tones (v1.19 "DTMF": clients "can send DTMF as specified by WebRTC"): 
 of that payload type itself (aiortc has no decoder for it): each event that ends (the E bit) is one tone, counted once
 for its three end packets by its RTP timestamp. ``expect_tones`` answers once the current call received that many.
 
+A cut route: ``cut_route`` drops every ICE datagram this process sends or receives, as a network gone between the two
+sides would, while signalling still flows; ``restore_route`` lets them through again. aiortc does not restart ICE itself
+(it keeps its own ICE credentials and the other side's first ones), so a restart offer from the other side is answered
+and the connection comes back on the candidate pair that worked before the cut.
+
 Call commands: configure, call, glare_invite, answer, reject, hangup, negotiate, deliver, state,
-expect_video_frames, expect_tones, stats, shutdown.
+expect_video_frames, expect_tones, stats, cut_route, restore_route, shutdown.
 """
 
 import argparse
@@ -116,6 +121,43 @@ class ToneReader:
             await original(receiver, packet, arrival_time_ms)
 
         RTCRtpReceiver._handle_rtp_packet = handle
+
+
+class RouteCut:
+    """Drops every datagram aioice's sockets send or receive while ``cut`` is set: the network between the two sides is
+    gone, the process and its signalling are not.
+
+    ``install`` is once per process: it wraps ``aioice.ice.StunProtocol``'s receive and both of its sends."""
+
+    cut = False
+    installed = False
+
+    @classmethod
+    def install(cls):
+        if cls.installed:
+            return
+        cls.installed = True
+        from aioice.ice import StunProtocol
+
+        received = StunProtocol.datagram_received
+        send_stun = StunProtocol.send_stun
+        send_data = StunProtocol.send_data
+
+        def datagram_received(protocol, data, addr):
+            if not cls.cut:
+                received(protocol, data, addr)
+
+        def stun(protocol, message, addr):
+            if not cls.cut:
+                send_stun(protocol, message, addr)
+
+        async def data(protocol, payload, addr):
+            if not cls.cut:
+                await send_data(protocol, payload, addr)
+
+        StunProtocol.datagram_received = datagram_received
+        StunProtocol.send_stun = stun
+        StunProtocol.send_data = data
 
 
 class PeerError(Exception):
@@ -358,6 +400,17 @@ class CallPeer:
                 {"description": {"type": local.type, "sdp": local.sdp}, "lifetime": args.get("lifetime_ms", INVITE_LIFETIME_MS)},
             )
             return call.describe()
+
+    async def cmd_cut_route(self, args):
+        """Drops every ICE datagram from now on, both ways."""
+        RouteCut.install()
+        RouteCut.cut = True
+        return {"route": "cut"}
+
+    async def cmd_restore_route(self, args):
+        """Lets ICE datagrams through again."""
+        RouteCut.cut = False
+        return {"route": "open"}
 
     async def cmd_deliver(self, args):
         await self.on_signal(args["room"], args["sender"], args["type"], args["content"], args.get("age_ms"))

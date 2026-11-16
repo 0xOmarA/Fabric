@@ -129,6 +129,8 @@ enum FixtureFailCase: String, SchemaEnum, Hashable {
     case fabricRestarted = "fabric_restarted"
     /// `internal_fault`.
     case internalFault = "internal_fault"
+    /// `other_server_not_allowed`.
+    case otherServerNotAllowed = "other_server_not_allowed"
     /// The fixture's own registered domain failure, `fixture_refused`.
     case fixtureRefused = "fixture_refused"
 
@@ -175,6 +177,7 @@ enum FixtureFailCase: String, SchemaEnum, Hashable {
         case .resultTooLarge: .resultTooLarge
         case .fabricRestarted: .fabricRestarted
         case .internalFault: .internalFault(FaultReference.logged("fixture_fail was asked for an internal fault"))
+        case .otherServerNotAllowed: .otherServerNotAllowed
         case .fixtureRefused: .domain(FixtureFailure.refused, filling: FailureValues(account: account, number: 3))
         }
     }

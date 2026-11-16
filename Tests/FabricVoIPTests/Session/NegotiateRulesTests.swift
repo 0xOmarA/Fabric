@@ -119,7 +119,8 @@ import Testing
     }
 
     /// A version 0 caller answered and connected is never sent `m.call.negotiate`: a network change and a 5 s
-    /// interruption restart nothing, and the interruption ends the call 15 s later with one `ice_timeout` hangup.
+    /// interruption restart nothing, the call still waits 15 s in, and the interruption ends it 30 s after the loss with
+    /// one `ice_timeout` hangup.
     @Test func versionZeroCalleeIsNeverSentNegotiate() async {
         // Arrange
         let harness = SessionHarness()
@@ -131,10 +132,13 @@ import Testing
         await harness.advance(.seconds(5))
         let interrupted = await harness.phase(in: room)
         await harness.advance(.seconds(10))
+        let waiting = await harness.phase(in: room)
+        await harness.advance(.seconds(15))
         let outcome = await harness.registry.outcome(of: CallKey(room: room, call: TestIDs.call("c1")))
 
         // Assert
         #expect(interrupted.isConnected)
+        #expect(waiting.isConnected)
         #expect(!harness.sender.types.contains("m.call.negotiate"))
         #expect(!harness.engine.operations.contains(.makeOffer(ConnectedCalls.media, .restart)))
         #expect(outcome == .iceTimeout)
@@ -155,7 +159,7 @@ import Testing
             NegotiationContent.negotiate(call.call.rawValue, party: "BOBONE", type: "offer", sdp: NegotiationContent.sdp(audio: "sendrecv")),
             in: room)
         await harness.registry.deliver(.connection(.disconnected), from: ConnectedCalls.media)
-        await harness.advance(.seconds(15))
+        await harness.advance(.seconds(30))
         let outcome = await harness.registry.outcome(of: call)
 
         // Assert

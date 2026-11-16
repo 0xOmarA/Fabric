@@ -36,7 +36,8 @@ struct StandingSignalOrderTests {
         let runtimes = CountingRuntimes()
         let parts = AgentLifecycleParts(
             lock: FixedLock(outcome: .acquired), recorder: recorder, standing: standing, registration: RecordingRegistration(), runtimes: runtimes,
-            builds: FixedBuilds(running: LifecycleRig.running, disk: .read(LifecycleRig.running)), time: time.timeSource)
+            builds: FixedBuilds(running: LifecycleRig.running, disk: .read(LifecycleRig.running)), updateNotice: RecordedUpdateNotice(),
+            time: time.timeSource)
         let events = AgentEventFeed()
         let exits = ExitLog()
         let signals = StandingSignals(own: own, platform: platform)

@@ -137,9 +137,10 @@ nonisolated private struct RunMember {
         guard !startsRun, sender == previous.sender, let timestamp, let earlier = previous.timestamp else {
             return false
         }
-        let apart = timestamp.milliseconds - earlier.milliseconds
+        // Stored times come from servers: two at opposite ends of `Int64` must not trap (hostile-input audit).
+        let (apart, overflow) = timestamp.milliseconds.subtractingReportingOverflow(earlier.milliseconds)
         let limit = interval.components.seconds * 1_000
-        return apart >= 0 && apart < limit
+        return !overflow && apart >= 0 && apart < limit
     }
 
     /// Whether `content`'s name row draws the highlight badge (`MentionsOfYou.badge`), which needs the name row.

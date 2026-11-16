@@ -29,9 +29,25 @@ struct BackupTrustEvaluationTests {
         #expect(trust == .signedByMaster)
     }
 
-    /// A version signed by another own device cross-signed by the current self-signing key is
-    /// `signedByVerifiedOwnDevice`, without any private key held.
+    /// A version signed by another own device cross-signed by the current self-signing key, under a master key this
+    /// device verified, is `signedByVerifiedOwnDevice`, without any private key held.
     @Test func crossSignedOwnDeviceSignatureIsSignedByVerifiedOwnDevice() async throws {
+        // Arrange
+        let fixture = try await TrustFixture.make()
+        let version = try fixture.version(signedBy: [TrustSigner(key: fixture.trustedDevice.signingKey, id: "TRUSTED")])
+        try await fixture.verifyMasterHere()
+
+        // Act
+        let trust = try await fixture.evaluate(version)
+
+        // Assert
+        #expect(trust == .signedByVerifiedOwnDevice)
+    }
+
+    /// The same device's signature counts for nothing while this device has not verified the master key that signed the
+    /// self-signing key: the server publishes those keys, and one it made itself would vouch for a device of its own and
+    /// a backup key of its own (C64).
+    @Test func crossSignedOwnDeviceUnderAMasterNeverVerifiedHereLeavesVersionUntrusted() async throws {
         // Arrange
         let fixture = try await TrustFixture.make()
         let version = try fixture.version(signedBy: [TrustSigner(key: fixture.trustedDevice.signingKey, id: "TRUSTED")])
@@ -40,7 +56,7 @@ struct BackupTrustEvaluationTests {
         let trust = try await fixture.evaluate(version)
 
         // Assert
-        #expect(trust == .signedByVerifiedOwnDevice)
+        #expect(trust == .untrusted(.noTrustedSignatureOrKey))
     }
 
     /// Signatures by an uncross-signed own device and by the master key this device does not trust are ignored:
@@ -152,6 +168,12 @@ private struct TrustFixture {
         try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in
             try PrivateKeyStore.store(material, as: .master, publicKey: publicKey, source: .secretShare, in: &txn)
         }
+    }
+
+    /// Records the published master key as verified by this device.
+    func verifyMasterHere() async throws {
+        let identity = self.identity
+        try await CryptoStore.write(bound.writer) { txn throws(StoreFailure) in try identity.markVerifiedHere(in: &txn) }
     }
 
     /// Stores the backup key as obtained from `source`.
