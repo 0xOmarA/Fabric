@@ -624,6 +624,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The status of a call that ended because its messages could not be sent.
     case callEndedSignalling
 
+    /// The status of a call that ended because the server refused one of its messages (the room's or account's rules).
+    case callEndedRefused
+
+    /// The status of a call that ended because the other side's microphone or camera failed.
+    case callEndedRemoteMedia
+
+    /// The status of a call the Mac slept through: it ended while the Mac was asleep.
+    case callEndedAsleep
+
     /// The word on the call window's red End capsule.
     case callEnd
 
@@ -5669,6 +5678,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .callEndedSignalling:
             L10nTemplate(segments: [
                 .literal("Fabric could not reach the server"),
+            ])
+        case .callEndedRefused:
+            L10nTemplate(segments: [
+                .literal("The server didn't allow this call"),
+            ])
+        case .callEndedRemoteMedia:
+            L10nTemplate(segments: [
+                .literal("The other person's microphone or camera stopped working"),
+            ])
+        case .callEndedAsleep:
+            L10nTemplate(segments: [
+                .literal("The call ended while your Mac was asleep"),
             ])
         case .callEnd:
             L10nTemplate(segments: [
@@ -13838,6 +13859,30 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callEndedSignalling(resolver: L10nResolver = .main) -> String {
         resolver.render(.callEndedSignalling, arguments: [])
+    }
+
+    /// The status of a call that ended because the server refused one of its messages (the room's or account's rules).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callEndedRefused(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callEndedRefused, arguments: [])
+    }
+
+    /// The status of a call that ended because the other side's microphone or camera failed.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callEndedRemoteMedia(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callEndedRemoteMedia, arguments: [])
+    }
+
+    /// The status of a call the Mac slept through: it ended while the Mac was asleep.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callEndedAsleep(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callEndedAsleep, arguments: [])
     }
 
     /// The word on the call window's red End capsule.

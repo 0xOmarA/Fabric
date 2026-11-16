@@ -116,6 +116,11 @@ package enum SetAStates {
             "a-call-in-this-conversation-rings-for-the-user-2", "a-call-in-this-conversation-rings-for-the-peer",
             "a-call-of-the-account-in-another-conversation-in",
         ]),
+        StateTableKeys(section: "3.25.4", states: [
+            "calling", "connecting", "connected", "reconnecting", "held-here", "held-by-the-peer", "ended-here", "declined-here",
+            "declined-by-the-peer", "no-answer", "missed", "answered-elsewhere", "connection-failed", "ended-by-the-peer",
+            "peer-media-failed", "media-failed-here", "server-not-reached", "server-refused", "slept-through",
+        ]),
         StateTableKeys(section: "3.30.5", states: [
             "journalentered", "journalenteredunconfirmed", "sessionendedelsewhere", "refused-sessionalreadyended", "journalnotentered",
             "stayed-ended-failed", "stayed-ended-parked-accountrestricted", "stayed-any-other-reason", "stayed-interrupted-mayhaveleft",

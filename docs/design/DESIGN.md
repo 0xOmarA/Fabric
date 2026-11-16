@@ -18844,6 +18844,42 @@ Ended (both layouts):
   click (the lead's decision: the window floats over other apps and is made to be used while another app is in front).
 - Check: `callBackRingsOnlyOnTheSecondClickAndALiveCallsControlsTakeTheFirst`; `callBackFollowsThePowerToInvite` (kept, 3.25.12); render of the ended window with and without Call Back.
 
+What the status line says. Each state and each ending says what happened; the words are the string catalogue's
+(`CallStrings`). The duration counts only connected time: it stops while the call reconnects and goes on from where
+it stopped once the connection is back, in the window and in the in-call item (3.25.2). Renders: `s25` with the
+state's key: `audio-reconnecting`, `ended-connection-failed`, `ended-peer-media-failed`, `ended-server-refused` and
+`ended-slept-through` for the rows whose words this table changed or added, the earlier renders of 3.25.12 for the
+others.
+
+| State | When | Status line | Duration |
+|-------|------|-------------|----------|
+| Calling | the invite is out | "Calling…" | none |
+| Connecting | answered; the connection is being made | "Connecting…" | none |
+| Connected | media flows | the duration, "12:04" | counts |
+| Reconnecting | the connection was lost: from the moment ICE reports it until it connects again, through every restart | "Reconnecting…" | held |
+| Held here | this side's hold was answered | "On hold" | counts |
+| Held by the peer | the peer's offer holds the call | "Ava Chen put the call on hold" | counts |
+| Ended here | the user hung up | "Call ended" | gone |
+| Declined here | the user declined | "Call declined" | gone |
+| Declined by the peer | the peer rejected the invite | "The call was declined" | gone |
+| No answer | the invite's lifetime passed | "No answer" | gone |
+| Missed | the incoming invite's lifetime passed | "Missed call" | gone |
+| Answered elsewhere | another device of the account answered or declined | "Answered on another device" | gone |
+| Connection failed | no connection for 30 s, or ICE failed, here or at the peer (its hangup's `ice_timeout` or `ice_failed`) | "The connection failed" | gone |
+| Ended by the peer | the peer hung up or left the room | "The other person ended the call" | gone |
+| Peer media failed | the peer's hangup says `user_media_failed` | "The other person's microphone or camera stopped working" | gone |
+| Media failed here | this Mac's capture or engine failed | "The microphone or camera stopped working" | gone |
+| Server not reached | a call event was not answered in time | "Fabric could not reach the server" | gone |
+| Server refused | the server refused a call event (a power level, a membership, a limit) | "The server didn't allow this call" | gone |
+| Slept through | the Mac slept 30 s or more of the call, which the peer has given up; it hangs up with `ice_timeout` at wake | "The call ended while your Mac was asleep" | gone |
+
+A known limit: an answer of the other side is matched to this Mac's change by when the server says it was sent (the
+specification gives a negotiation no identifier). When the server does not report an event's age, a late answer to a
+change this Mac already gave up (a hold, a resume or a restart whose answer did not come within its lifetime) can be
+taken as the answer to the next one. A person may then see that next change as done ("On hold", or the call resumed
+or reconnected) while the other side is still answering it, and in the worst case hear the call one way until the
+following change.
+
 Transcript call events are [C46]'s (3.8.8). This section decides one of their words: a call placed by sharing reads
 "Screen sharing · 12 min" (3.25.7).
 

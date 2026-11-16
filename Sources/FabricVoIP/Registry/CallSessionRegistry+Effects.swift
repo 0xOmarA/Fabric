@@ -10,6 +10,7 @@ extension CallSessionRegistry {
         let serial = nextSerial
         nextSerial = serial.next
         slots[serial] = SessionSlot(session: session, queue: effects)
+        sleepMarks[serial] = sleepMark
         rooms[session.call.room] = serial
         publish(session.snapshot)
         return serial
@@ -257,6 +258,7 @@ extension CallSessionRegistry {
             mediaOwners[session] = nil
         }
         slots[serial] = nil
+        sleepMarks[serial] = nil
     }
 
     /// Remembers a finished call, forgetting the oldest beyond the bound.
