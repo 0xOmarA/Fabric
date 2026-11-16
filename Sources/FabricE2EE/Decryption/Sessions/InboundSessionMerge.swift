@@ -129,11 +129,13 @@ extension DecryptionService {
         return .improved
     }
 
-    /// Turns every decrypted event of `session` back into one waiting for its key, its index use released, so the caller's
-    /// waiting lookup decrypts it again with the session's new ratchet in this transaction (or `e2ee.redecrypt` later).
+    /// Turns every event of `session` back into one waiting for its key: the decrypted ones, their index use released, and
+    /// the undecryptable ones whatever the replaced copy made of them, so the caller's waiting lookup decrypts them again
+    /// with the session's new ratchet in this transaction (or `e2ee.redecrypt` later).
     private func decryptAgain(_ session: FabricCore.MegolmSessionId, room: RoomNid, sender: UserNid, in txn: inout WriteTransaction)
         throws(StoreFailure)
     {
+        try UndecryptableStore.awaitKeyAgain(session, in: &txn)
         let decrypted = try DecryptedEventStore.senders(of: session, in: txn).map(\.event)
         guard !decrypted.isEmpty else {
             return
