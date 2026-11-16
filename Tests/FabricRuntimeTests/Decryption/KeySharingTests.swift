@@ -255,6 +255,51 @@ struct KeySharingTests {
         #expect(try await unit.unit.intents(of: ClaimKeysKind.id) == 1)
     }
 
+    /// `e2ee.answerRequests` while the own device list is stale (the batch that carried the request also carried
+    /// `device_lists.changed` for the own user, as after an identity reset on another device): the cross-signed device's
+    /// request is not answered and stays open, with no forward and no claim, until the list is read again. Before, it
+    /// was judged by the self-signing key the device may just have lost, and the session forwarded.
+    @Test(.timeLimit(.minutes(1)))
+    func aRoomKeyRequestWaitsWhileTheOwnDeviceListIsStale() async throws {
+        // Arrange
+        let unit = try await Self.ownDevices()
+        let initial = try Megolm.newOutbound()
+        let bob = try UserId("@bob:fabric.test")
+        _ = try await unit.deliver(initial, creator: try UnitCreator.of(bob), provenance: .backup(try BackupVersion("1")))
+        let held = try MegolmSessionIdText.of(initial)
+        let own = unit.unit.own.user
+        _ = try await DecryptionServiceTests.applyToDevice(
+            [Self.incoming(from: own, device: "TRUSTED", id: "r1", session: held.rawValue, room: unit.room)], in: unit)
+        let job = AnswerRequestsJob(device: unit.unit.own, creator: unit.creator)
+        let fresh = try await unit.read { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
+        let toDevice = try await unit.unit.intents(of: SendToDeviceKind.id)
+
+        // Act
+        try await unit.write { txn throws(StoreFailure) in
+            guard case .interned(let nid) = try txn.lookup(own) else {
+                return
+            }
+            _ = try TrackedUserStore.markDirty(own, nid: nid, in: &txn)
+        }
+        let stale = try await unit.read { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
+        let outcome = try await unit.write { txn throws(StoreFailure) in try job.commit(20, in: &txn) }
+        let open = try await unit.read { txn throws(StoreFailure) in try IncomingRequestStore.count(in: .open, in: txn) }
+
+        // Assert
+        guard case .chunk = fresh else {
+            Issue.record("the request was not answerable while the own list was fresh")
+            return
+        }
+        guard case .drained = stale else {
+            Issue.record("the request was answerable while the own device list was stale")
+            return
+        }
+        #expect(outcome == .drained)
+        #expect(open == 1)
+        #expect(try await unit.unit.intents(of: SendToDeviceKind.id) == toDevice)
+        #expect(try await unit.unit.intents(of: ClaimKeysKind.id) == 0)
+    }
+
     /// A unit store whose own user has a cross-signed device `TRUSTED` and an unsigned device `UNTRUSTED`.
     static func ownDevices() async throws -> DecryptionUnit {
         let unit = try await DecryptionUnit.make()

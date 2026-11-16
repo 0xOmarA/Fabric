@@ -12,8 +12,8 @@ internal import os
 /// coalescing job answers them in chunks. A requester listed and cross-signed by the current self-signing key
 /// gets `m.forwarded_room_key` exported at our first index over Olm (after a key claim when no Olm session to
 /// it exists); an unverified own device gets `m.room_key.withheld` with `m.unauthorised`; a session this device
-/// does not hold is refused without an answer. Requests from devices not stored yet stay open until their list
-/// arrives; other users' requests are never recorded at all. Either owner drains it (`anyOwner`).
+/// does not hold is refused without an answer. Requests from devices not stored yet, and every request while the own
+/// device list is not fresh, stay open until the list arrives; other users' requests are never recorded at all. Either owner drains it (`anyOwner`).
 ///
 /// ```swift
 /// try jobs.register(AnswerRequestsJob(device: own, creator: creator))
@@ -151,7 +151,10 @@ private struct OpenKeyRequest: SQLRowDecodable, Sendable {
     }
 }
 
-/// Open room-key requests whose requester is a stored device of this account.
+/// Open room-key requests whose requester is a stored device of this account, once the account's own device list is
+/// fresh (`list_state` 2), as for secret requests: a request that arrives in the batch that marks the own list changed
+/// (a reset of the identity on another device) waits for the list's `/keys/query`, so the requester is judged by the
+/// current self-signing key, never by the one it may just have lost.
 private enum OpenRequestsQuery: StoreQuery {
     /// Answerable now.
     case answerable
@@ -167,6 +170,7 @@ private enum OpenRequestsQuery: StoreQuery {
         SELECT r.requester, r.request_id, r.subject FROM incoming_request AS r
         WHERE r.state = 1 AND r.kind = 1
           AND EXISTS (SELECT 1 FROM device AS d WHERE d.user_nid = ?1 AND d.device_id = r.requester)
+          AND EXISTS (SELECT 1 FROM tracked_user AS t WHERE t.user_nid = ?1 AND t.list_state = 2)
         ORDER BY r.requester, r.request_id LIMIT ?2
         """
     }
