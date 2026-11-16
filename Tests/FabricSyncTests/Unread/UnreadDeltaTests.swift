@@ -208,6 +208,24 @@ struct UnreadDeltaTests {
         #expect(try await fixture.auditMatches(Self.room))
     }
 
+    /// A store written before counts were bounded where they are decoded may hold a server's count of `Int64.max`
+    /// (hostile-input audit A10): at the next launch the floor it gives is the wire's ceiling, a billion, not
+    /// `Int.max`, so the Dock badge and every sum over rooms stay far from overflowing.
+    @Test func aStoredCountAtTheEndOfTheRangeFloorsAtTheWiresCeiling() async throws {
+        // Arrange
+        let fixture = try await UnreadFixture.make()
+        try await fixture.join(Self.room)
+        try await fixture.setBootstrap(.pending, notificationHint: .max, room: Self.room, recount: true)
+
+        // Act
+        try await fixture.sync(Self.room, [.message("$a")], edges: try UnreadEdges.first())
+        let counts = try await fixture.mainCounts(Self.room)
+
+        // Assert
+        #expect(counts.notify == .atLeast(Int(WireNumber.countCeiling), UnreadUncertainty(causes: [.ownReceiptUnknown])))
+        #expect(try await fixture.auditMatches(Self.room))
+    }
+
     /// The floored main row of an unencrypted room is counted again when the batch that places the next message also
     /// makes the room encrypted (a valid `m.room.encryption`) or of unknown encryption (an invalid one): that change
     /// marks only the room's state, and the row was floored when it was stored, so adding the message to it would keep

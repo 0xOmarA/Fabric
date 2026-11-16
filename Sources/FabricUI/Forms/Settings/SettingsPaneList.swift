@@ -3,13 +3,17 @@ package import FabricCore
 package import FabricPresentation
 internal import SwiftUI
 
-/// A row of the Settings pane list (DESIGN.md 3.24): the account rows, Add Account…, the hairline, then the eight panes.
+/// A row of the Settings pane list (DESIGN.md 3.24): the account rows, a notice for each account signed out of this Mac
+/// whose session the server still lists, Add Account…, the hairline, then the eight panes.
 nonisolated package enum SettingsListRow: Sendable, Hashable {
     /// A signed-in account's row.
     case account(AccountKey)
     /// The line under the account rows while the list of accounts cannot be read: the rows above are the last ones
     /// known (3.24).
     case accountsUnreadable
+    /// The notice of an account signed out of this Mac whose session the server still lists while Fabric keeps trying to
+    /// end it (H-4): a line of text, never selected.
+    case unendedSession(UserId)
     /// The Add Account… command row, never selected.
     case addAccount
     /// The hairline between the accounts and the panes.
@@ -18,16 +22,18 @@ nonisolated package enum SettingsListRow: Sendable, Hashable {
     case pane(SettingsPaneKind)
 
     /// The list for `accounts`, in the registry's order (with the unreadable line under them while the list cannot be
-    /// read, `readable` false), then the fixed panes (`settingsPaneListOrderIsFixed`).
-    package static func rows(accounts: [SettingsAccount], readable: Bool = true) -> [SettingsListRow] {
-        accounts.map { .account($0.key) } + (readable ? [] : [.accountsUnreadable]) + [.addAccount, .separator]
-            + SettingsPaneKind.allCases.map { .pane($0) }
+    /// read, `readable` false), the notice of each user of `unended`, then the fixed panes (`settingsPaneListOrderIsFixed`).
+    package static func rows(accounts: [SettingsAccount], readable: Bool = true, unended: [UserId] = []) -> [SettingsListRow] {
+        accounts.map { .account($0.key) } + (readable ? [] : [.accountsUnreadable]) + unended.map { .unendedSession($0) }
+            + [.addAccount, .separator] + SettingsPaneKind.allCases.map { .pane($0) }
     }
 
-    /// The row's height: 44 pt for the unreadable line, 17 pt for the hairline (8, 1, 8) and Slack's 32 pt row pitch for
-    /// every other row, accounts included.
+    /// The row's height: 44 pt for the unreadable line, 112 pt for a notice (the address and the sentence's six lines
+    /// at the list's 173 pt measure), 17 pt for the hairline (8, 1, 8) and Slack's 32 pt row pitch for every other row,
+    /// accounts included.
     package var height: CGFloat {
         switch self {
+        case .unendedSession: 112
         case .accountsUnreadable: 44
         case .separator: 17
         case .account, .addAccount, .pane: SettingsListMetrics.rowHeight
@@ -39,7 +45,7 @@ nonisolated package enum SettingsListRow: Sendable, Hashable {
         switch self {
         case .account(let key): .account(key)
         case .pane(let kind): .pane(kind)
-        case .addAccount, .separator, .accountsUnreadable: nil
+        case .addAccount, .separator, .accountsUnreadable, .unendedSession: nil
         }
     }
 }
@@ -182,15 +188,15 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
             return
         }
         stale = false
-        let (accounts, readable, badges, chosen) = withObservationTracking {
-            (model.accounts, model.accountsReadable, model.badges, model.pane.row)
+        let (accounts, readable, unended, badges, chosen) = withObservationTracking {
+            (model.accounts, model.accountsReadable, model.unendedSessions, model.badges, model.pane.row)
         } onChange: { [weak self] in
             MainActor.assumeIsolated {
                 self?.stale = true
                 self?.viewIfLoaded?.needsLayout = true
             }
         }
-        let next = SettingsListRow.rows(accounts: accounts, readable: readable)
+        let next = SettingsListRow.rows(accounts: accounts, readable: readable, unended: unended)
         if next != rows || accounts != self.accounts || badges != self.badges {
             rows = next
             table.rows = next
@@ -256,6 +262,8 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
             return SettingsAccountCell(account: account, sharesName: accounts.contains { $0.key != key && SettingsCopy.name(of: $0) == name })
         case .accountsUnreadable:
             return SettingsNoteCell(text: SettingsCopy.accountsUnreadable)
+        case .unendedSession(let user):
+            return SettingsNoteCell(text: SettingsCopy.unendedSession(of: user.rawValue), lines: 7)
         case .addAccount:
             return SettingsAddAccountCell()
         case .separator:
@@ -270,6 +278,7 @@ package final class SettingsPaneListController: NSViewController, NSTableViewDat
         switch row {
         case .account(let key): accounts.first { $0.key == key }.map(SettingsCopy.accessibilityLabel) ?? ""
         case .accountsUnreadable: SettingsCopy.accountsUnreadable
+        case .unendedSession(let user): SettingsCopy.unendedSession(of: user.rawValue)
         case .addAccount: SettingsCopy.addAccount
         case .separator: ""
         case .pane(let kind): SettingsCopy.accessibilityLabel(kind, badge: badges.badge(of: kind))
@@ -455,7 +464,7 @@ final class SettingsPaneRowView: NSTableRowView {
     var takesClick: Bool {
         switch row {
         case .account, .addAccount, .pane: true
-        case .accountsUnreadable, .separator: false
+        case .accountsUnreadable, .unendedSession, .separator: false
         }
     }
 
@@ -553,7 +562,7 @@ final class SettingsPaneRowView: NSTableRowView {
         switch row {
         case .account, .pane: .choice
         case .addAccount: .command
-        case .accountsUnreadable: .text
+        case .accountsUnreadable, .unendedSession: .text
         case .separator: .none
         }
     }
@@ -1062,11 +1071,11 @@ final class SettingsNoteCell: SettingsRowCell {
     /// Its text.
     private let text: String
 
-    /// A cell reading `text`.
-    init(text: String) {
+    /// A cell reading `text` in at most `lines` lines.
+    init(text: String, lines: Int = 2) {
         self.text = text
         super.init(frame: .zero)
-        line.maximumNumberOfLines = 2
+        line.maximumNumberOfLines = lines
         addSubview(line)
     }
 

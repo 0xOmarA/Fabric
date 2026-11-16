@@ -247,46 +247,110 @@ extension JournalParts {
         return await complete(row, result: result)
     }
 
-    /// Sends the server logout until the server answers definitively, waiting out the central policy's delays
-    /// between attempts (backbone 4.6, `mustSucceed`: never gives up on transient classes).
-    private func endSession(_ record: PendingLogoutRecord, of row: RegisteredAccount) async -> SessionEnding {
+    /// Sends the server logout until the server ends the session or answers that its token is unknown, waiting out the
+    /// central policy's delays between attempts (backbone 4.6, `mustSucceed`: never gives up on transient classes).
+    ///
+    /// An access token the server answers as merely invalid (`soft_logout`: expired while the Mac was offline, or the
+    /// session soft-logged-out) is renewed with the record's refresh token and the logout is sent again at once; the
+    /// renewed tokens replace the pending-logout item, so a relaunch ends the session with them. A refusal, of the logout
+    /// or of the renewal, and an expired token with nothing to renew it, leave the session listed at the server: the
+    /// attempt stays open and is made again after the same growing pause, counted in the owed row across relaunches, so
+    /// a session the person removes from another device ends the attempt (its token is then unknown). The first failed
+    /// attempt announces itself, so Settings says that the server still lists the session.
+    private func endSession(_ saved: PendingLogoutRecord, of row: RegisteredAccount) async -> SessionEnding {
         let request = ServerLogoutRequest(sender: sender)
         let trace = TraceID.random()
+        var record = saved
         while true {
             let answer = await request.end(record, trace: trace)
             if LogoutCrashPoint.afterServerLogoutAnswered.stops {
                 return .stopped(.interrupted(.afterServerLogoutAnswered))
             }
+            let failure: AttemptFailure
             switch answer {
             case .ended:
                 Log.identity.notice("logout: the server ended the session")
                 return .ended(.sessionEnded)
+            case .expired:
+                switch await request.renew(record.session, at: record.homeserver, options: SendOptions(priority: .userInitiated, trace: trace)) {
+                case .renewed(let session):
+                    record = PendingLogoutRecord(homeserver: record.homeserver, session: session, identity: record.identity)
+                    await keepRenewed(record, of: row)
+                    continue
+                case .impossible:
+                    Log.identity.fault("logout: the session's token expired and nothing can renew it; the server still lists the session")
+                    failure = .definitive
+                case .refused(let status):
+                    Log.identity.fault("logout: the server refused to renew the expired token with status \(status, privacy: .public)")
+                    failure = .definitive
+                case .failed(let renewal):
+                    failure = .transient(renewal)
+                }
             case .refused(let status):
                 Log.identity.fault("logout: the server refused the logout with status \(status, privacy: .public)")
-                return .ended(.refused(status: status))
-            case .failed(let failure):
-                guard let failureClass = failure.failureClass else {
-                    return .stopped(.waiting(.cancelled))
-                }
-                let attempt: RetryAttempt
-                do throws(StoreFailure) {
-                    attempt = try await logouts.recordFailure(row.key, failureClass)
-                } catch {
-                    return .stopped(.waiting(.pendingRows(error)))
-                }
-                switch Self.delay(after: failureClass, attempt: attempt, jitter: jitter.factor) {
-                case .wait(let delay):
-                    do {
-                        try await OpenedClock.continuous(of: time).sleep(for: delay)
-                    } catch {
-                        return .stopped(.waiting(.cancelled))
-                    }
-                case .refused:
-                    Log.identity.fault("logout: the server logout cannot succeed: \(failureClass.name.rawValue, privacy: .public)")
-                    return .ended(.notPossible)
-                }
+                failure = .definitive
+            case .failed(let failed):
+                failure = .transient(failed)
+            }
+            if let stop = await pause(after: failure, of: row) {
+                return stop
             }
         }
+    }
+
+    /// Writes the renewed `record` over the pending-logout item; a Keychain that cannot take it now leaves the earlier
+    /// item, whose refresh token the server may still take (the attempt in hand goes on with `record`).
+    private func keepRenewed(_ record: PendingLogoutRecord, of row: RegisteredAccount) async {
+        do throws(LogoutItemFailure) {
+            try await custodian.maintainer.savePendingLogout(record, for: row.key)
+            Log.identity.notice("logout: the expired token was renewed and the renewed tokens were kept")
+        } catch {
+            Log.identity.error("logout: the renewed tokens could not be kept: \(cases: error)")
+        }
+    }
+
+    /// Counts the failed attempt in the owed row and waits out its pause; nil when the attempt is to be made again, else
+    /// how the drive ends. The first failed attempt posts `accountsChanged`, so a reader of the owed rows (Settings'
+    /// notice) reads them again.
+    private func pause(after failure: AttemptFailure, of row: RegisteredAccount) async -> SessionEnding? {
+        let failureClass: FailureClass
+        switch failure {
+        case .transient(let failed):
+            guard let known = failed.failureClass else {
+                return .stopped(.waiting(.cancelled))
+            }
+            failureClass = known
+        case .definitive:
+            failureClass = .permanent
+        }
+        let attempt: RetryAttempt
+        do throws(StoreFailure) {
+            attempt = try await logouts.recordFailure(row.key, failureClass)
+        } catch {
+            return .stopped(.waiting(.pendingRows(error)))
+        }
+        if attempt == .first {
+            signals.post(.accountsChanged)
+        }
+        let delay: Duration
+        switch failure {
+        case .definitive:
+            delay = RetryPolicy.backoff(profile: .mustSucceed, attempt: attempt, jitter: jitter.factor)
+        case .transient:
+            switch Self.delay(after: failureClass, attempt: attempt, jitter: jitter.factor) {
+            case .wait(let wait):
+                delay = wait
+            case .refused:
+                Log.identity.fault("logout: the server logout cannot succeed: \(failureClass.name.rawValue, privacy: .public)")
+                return .ended(.notPossible)
+            }
+        }
+        do {
+            try await OpenedClock.continuous(of: time).sleep(for: delay)
+        } catch {
+            return .stopped(.waiting(.cancelled))
+        }
+        return nil
     }
 
     /// A guest's server step (EI 1.11): one leave per `pending_guest_leave` row with the saved token, deleting a row on
@@ -295,7 +359,7 @@ extension JournalParts {
     private func leaveRooms(_ record: PendingLogoutRecord, of row: RegisteredAccount) async -> SessionEnding {
         let token: AccessToken
         switch record.session {
-        case .legacy(let access): token = access
+        case .legacy(let access, _): token = access
         case .oauth(let ending): token = ending.access
         }
         let scope = RequestScope.provisional(ProvisionalCredential(homeserver: record.homeserver, token: token))
@@ -447,6 +511,15 @@ private enum GuestServerStep: Sendable {
     case none
     /// The rows cannot be read now.
     case notNow(JournalWait)
+}
+
+/// Why an attempt at ending the session did not end it.
+private enum AttemptFailure: Sendable {
+    /// A failure the central policy classifies (connectivity, a 5xx, a lost answer).
+    case transient(NetworkFailure)
+    /// The server refused the logout or the renewal, or the expired token has nothing to renew it: only a change at the
+    /// server (the session removed from another device) ends the attempt, so it is made again after the same pause.
+    case definitive
 }
 
 /// What follows a failed server logout attempt.

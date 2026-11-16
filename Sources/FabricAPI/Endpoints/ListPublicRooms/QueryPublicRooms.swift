@@ -153,7 +153,7 @@ package struct QueryPublicRoomsRequest: JSONCodable, Equatable {
 
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
-        limit = try json.decodeOptional(Int64.self, at: "limit")
+        limit = try json.decodeOptional(Int64.self, at: "limit").map(WireNumber.integer)
         since = try json.decodeOptional(String.self, at: "since")
         filter = try json.decodeOptional(QueryPublicRoomsRequestFilter.self, at: "filter")
         includeAllNetworks = try json.decodeOptional(Bool.self, at: "include_all_networks")

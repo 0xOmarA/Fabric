@@ -442,6 +442,12 @@ def _label(node: Dict[str, Any]) -> str:
     return _clean(node.get("description") or node.get("title") or "")
 
 
+def _shown(node: Dict[str, Any]) -> str:
+    """What an element shows, wherever Accessibility puts it: a static text (a SwiftUI `Text`) carries its words in its
+    value, a button or a labelled element in its title or description."""
+    return _clean(node.get("description") or node.get("title") or node.get("value") or "")
+
+
 def open_agents(t: kit.Row, app: kit.App, timeout: float = 60) -> List[Dict[str, Any]]:
     """Fabric › Settings…, then Agents: the sidebar's rows carry no names (accounts-rooms.md 1), so each is selected
     in order until the pane's "Let apps on this Mac use Fabric" shows. Returns the window's tree. Leaves Settings open."""
@@ -475,21 +481,26 @@ ASK_CARD = "Waiting for your approval"
 def answer_ask(t: kit.Row, app: kit.App, allow: bool = True, timeout: float = 60) -> str:
     """Answers the oldest ask in Settings › Agents' ask card (“Waiting for your approval”, AA 4.7) with Allow or Don't
     Allow, pressed through Accessibility as the person would, and returns the ask's sentence as the card showed it. The
-    card shows only while a program waits for an answer, so a missing card fails the row."""
+    card's title and sentence are static texts, read from their values as VoiceOver reads them. The card shows only while
+    a program waits for an answer, so a missing card fails the row, naming what the pane showed instead."""
     open_agents(t, app)
     wanted = "Allow" if allow else "Don't Allow"
 
     def card() -> Optional[Tuple[str, Dict[str, Any]]]:
         tree = app.tree()
-        heading = next((i for i, n in enumerate(tree) if _label(n) == ASK_CARD), None)
+        heading = next((i for i, n in enumerate(tree) if _shown(n) == ASK_CARD), None)
         if heading is None:
             return None
         after = tree[heading + 1:]
-        button = next((n for n in after if n["role"] == "AXButton" and _label(n) == wanted), None)
-        sentence = next((_label(n) for n in after if _label(n).endswith(" for you.") or " wants to " in _label(n)), "")
+        button = next((n for n in after if n["role"] == "AXButton" and _shown(n) == wanted), None)
+        sentence = next((_shown(n) for n in after if _shown(n).endswith(" for you.") or " wants to " in _shown(n)), "")
         return (sentence, button) if button else None
 
-    sentence, button = t.wait("the ask card in Settings › Agents", card, timeout, interval=1.0)
+    try:
+        sentence, button = t.wait("the ask card in Settings › Agents", card, timeout, interval=1.0)
+    except kit.Fail as failure:
+        shown = [text for text in (_shown(n) for n in app.tree()) if text]
+        raise kit.Fail(f"{failure}; the window shows: {' | '.join(shown[:80])}") from None
     app.press(f"path={button['path']}")
     t.note(f"Settings › Agents' ask card showed “{sentence}”; pressed {wanted}")
     return sentence

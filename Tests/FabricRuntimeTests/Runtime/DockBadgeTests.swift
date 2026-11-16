@@ -52,6 +52,28 @@ struct DockBadgeTests {
         // Assert
         #expect(labels == ["", "•", "3", "1", "", "2", "•", "", "1", "4", "99", "99+"])
     }
+
+    /// A server's count of `Int64.max` (hostile-input audit A10), with an invite or a second such room, shows "99+":
+    /// the sum stops past what the badge shows instead of overflowing, which stopped the app at every badge refresh. In
+    /// the last case a sum that wrapped instead would land on zero and hide the badge.
+    @Test func countsAtTheEndOfTheRangeShowTheOverflowWithoutTrapping() {
+        // Arrange
+        let cases: [[BadgeRoom]] = [
+            [.joined(Room.group(notifications: 0, highlights: .max)), .invited(.notIgnored)],
+            [.joined(Room.direct(notifications: .max)), .joined(Room.direct(notifications: .max, highlights: .max))],
+            [.invited(.notIgnored), .joined(Room.group(notifications: .max, highlights: .max, alerts: .hidden))],
+            [
+                .joined(Room.group(notifications: 0, highlights: .max)), .joined(Room.group(notifications: 0, highlights: .max)),
+                .invited(.notIgnored), .invited(.notIgnored),
+            ],
+        ]
+
+        // Act
+        let values = cases.map(DockBadge.value)
+
+        // Assert
+        #expect(values == [.overflow, .overflow, .overflow, .overflow])
+    }
 }
 
 /// Rooms of the shapes the cases use.

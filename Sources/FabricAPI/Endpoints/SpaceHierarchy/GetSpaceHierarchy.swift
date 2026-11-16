@@ -184,7 +184,7 @@ package struct GetSpaceHierarchyResponseRooms: JSONCodable, Equatable {
     package init(json: JSONView) throws(JSONDecodingError) {
         canonicalAlias = try json.decodeOptional(RoomAlias.self, at: "canonical_alias")
         name = try json.decodeOptional(String.self, at: "name")
-        numJoinedMembers = try json.decode(Int64.self, at: "num_joined_members")
+        numJoinedMembers = WireNumber.count(try json.decode(Int64.self, at: "num_joined_members"))
         roomId = try json.decode(RoomId.self, at: "room_id")
         topic = try json.decodeOptional(String.self, at: "topic")
         worldReadable = try json.decode(Bool.self, at: "world_readable")
