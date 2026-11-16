@@ -133,8 +133,10 @@ struct TestReadGuardTests {
                 return nil
             }
             let code = parts[2].components(separatedBy: "//").first ?? ""
-            // A pattern named inside a string (another guard's list) crashes nothing.
-            guard let found = code.firstMatch(of: pattern), code[..<found.range.lowerBound].last != "\"" else {
+            // A call named inside a string (another guard's list) crashes nothing; a `kill` in a string is a shell command.
+            guard let found = code.firstMatch(of: pattern),
+                code[found.range].hasPrefix("kill") || code[..<found.range.lowerBound].last != "\""
+            else {
                 return nil
             }
             guard try !String(contentsOf: root.appending(path: path), encoding: .utf8).contains(crashFileHandler) else {
@@ -169,7 +171,8 @@ struct TestReadGuardTests {
                 let d = CrashLaunch(arguments: ["-c", "kill -KILL $$; exit 3"])
                 kill(child, SIGBUS)
                 fatalError("planted")
-                let named = ["precondition(", "fatalError(", "kill -ABRT"]
+                let named = ["precondition(", "fatalError("]
+                let shell = ["-c", "kill -SEGV $$"]
 
                 """,
             "scripts/acceptance/test_planted.py": """
@@ -195,6 +198,7 @@ struct TestReadGuardTests {
         // Assert
         #expect(found == [
             "Tests/PlantedTests/Shell.swift:1", "Tests/PlantedTests/Shell.swift:2", "Tests/PlantedTests/Shell.swift:5", "Tests/PlantedTests/Shell.swift:6",
+            "Tests/PlantedTests/Shell.swift:8",
             "scripts/acceptance/test_planted.py:1",
         ])
     }
