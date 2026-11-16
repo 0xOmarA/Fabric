@@ -152,6 +152,20 @@ nonisolated package enum RowLineStyle: Equatable {
     case highlightBadge
     /// A live call row's LIVE badge: 11 pt Bold white on `callLiveBadge` (`huddles/038`).
     case liveBadge
+    /// A poll's question (`pollQuestion`, C44).
+    case pollQuestion
+    /// A poll's hint and footer ("Choose one", "7 votes") in `metaText` (`pollHint`).
+    case pollHint
+    /// A poll answer's words (`pollOption`).
+    case pollOption
+    /// The words of an answer the user chose: Semibold.
+    case pollOptionChosen
+    /// The words of an ended poll's winning answer: Bold.
+    case pollOptionWinner
+    /// An answer's count (`pollCount`).
+    case pollCount
+    /// The line that says the user's vote was not sent, in the failure colour at the hint's size.
+    case pollFailure
 
     /// The font.
     package var font: NSFont {
@@ -177,6 +191,12 @@ nonisolated package enum RowLineStyle: Equatable {
         case .tombstone: FabricFont.font(.messageBody)
         case .highlightBadge: FabricFont.font(.messageTime)
         case .liveBadge: FabricFont.font(size: 11, weight: .bold, design: .standard)
+        case .pollQuestion: FabricFont.font(.pollQuestion)
+        case .pollHint, .pollFailure: FabricFont.font(.pollHint)
+        case .pollOption: FabricFont.font(.pollOption)
+        case .pollOptionChosen: FabricFont.font(size: FabricFont.font(.pollOption).pointSize, weight: .semibold, design: .standard)
+        case .pollOptionWinner: FabricFont.font(size: FabricFont.font(.pollOption).pointSize, weight: .bold, design: .standard)
+        case .pollCount: FabricFont.font(.pollCount)
         }
     }
 
@@ -196,6 +216,9 @@ nonisolated package enum RowLineStyle: Equatable {
         case .failure: FabricColor.color(.failure)
         case .liveBadge: FabricColor.color(.onPrimary)
         case .introTitle, .fileTitle: FabricColor.color(.nameText)
+        case .pollQuestion, .pollOption, .pollOptionChosen, .pollOptionWinner: FabricColor.color(.bodyText)
+        case .pollHint, .pollCount: FabricColor.color(.metaText)
+        case .pollFailure: FabricColor.color(.failure)
         }
     }
 }

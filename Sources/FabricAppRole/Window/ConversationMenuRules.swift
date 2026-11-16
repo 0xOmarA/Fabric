@@ -100,7 +100,8 @@ package struct ConversationMenuRules {
         case .leaveConversation:
             return isHeld ? .absent : .shown
         case .forgetConversation:
-            guard isHeld, facts.capabilities.availability(of: .forget) == .offered else {
+            // 3.4.6: a server that forgets with the leave, kick or ban leaves nothing to forget.
+            guard isHeld, facts.capabilities.availability(of: .forget) == .offered, !facts.capabilities.policy.forgetsOnLeave else {
                 return .absent
             }
             return presence(action) == .shown && facts.registered(action) ? .shown : .absent

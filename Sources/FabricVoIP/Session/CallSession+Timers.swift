@@ -5,8 +5,8 @@ internal import FabricProtocol
 /// ICE connection timeout and recovery, and the lifetime of this device's own negotiations.
 ///
 /// Media counts as exchanged once the session reached `connected` (spec `m.call.hangup`): the 30 s connection
-/// timeout ends with `ice_failed`, and every failure after that, the 15 s renegotiation and the recovery after a
-/// spent restart, with `ice_timeout`.
+/// timeout ends with `ice_failed`, and every failure after that, 30 s without any connection whatever restarts ran
+/// meanwhile, with `ice_timeout`.
 extension CallSession {
     /// Applies every deadline that has passed at `now`.
     mutating func timersDue(at now: ClockReading, _ out: inout EffectList) {
@@ -32,7 +32,12 @@ extension CallSession {
         case .renegotiating(let party, let negotiation) where negotiation.deadline <= now:
             switch negotiation.purpose {
             case .iceRestart:
-                end(.iceTimeout, hangingUp: .iceTimeout, &out)
+                switch negotiation.media.link {
+                case .interrupted:
+                    end(.iceTimeout, hangingUp: .iceTimeout, &out)
+                case .stable:
+                    undo(party, negotiation, because: .negotiationFailed, rollingBack: negotiation.progress == .awaitingAnswer, &out)
+                }
             case .hold, .resume, .addVideo, .removeStream:
                 undo(party, negotiation, because: .negotiationFailed, rollingBack: negotiation.progress == .awaitingAnswer, &out)
             }
@@ -41,19 +46,19 @@ extension CallSession {
         }
     }
 
-    /// An interrupted connection restarts ICE after 5 s while the restart is available, and fails 15 s after
-    /// the interruption once it was spent.
+    /// An interrupted connection ends the call 30 s after it was lost; before that, a call that can renegotiate restarts
+    /// ICE once its restart is due, however many restarts ran before. A version 0 call cannot restart and only waits.
     private mutating func recover(_ party: ConnectedParty, _ media: MediaState, at now: ClockReading, _ out: inout EffectList) {
-        guard case .interrupted(let since) = media.link else {
+        guard case .interrupted(_, let restartAt) = media.link else {
             return
         }
-        switch party.restart {
-        case .available where since.advanced(by: Self.disconnectGrace) <= now:
-            restartIce(party, media, at: now, &out)
-        case .spent where since.advanced(by: Self.recoveryTimeout) <= now:
+        if let limit = media.link.givesUpAt, limit <= now {
             end(.iceTimeout, hangingUp: .iceTimeout, &out)
-        case .available, .spent:
             return
         }
+        guard case .current = party.level, restartAt <= now else {
+            return
+        }
+        restartIce(party, media, ice: .disconnected, at: now, &out)
     }
 }

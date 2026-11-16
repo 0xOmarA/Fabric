@@ -33,6 +33,7 @@ Standard input carries commands, standard output answers and events, standard er
     -> {"id": 3, "cmd": "add_account", "args": {"issuer": "google", "sub": "1", "email": "ada@example.test",
                                                  "name": "Ada Lovelace", "given_name": "Ada", "family_name": "Lovelace"}}
     -> {"id": 4, "cmd": "log", "args": {"since": 0}}
+    -> {"id": 5, "cmd": "issued", "args": {}}       (every request id and code it handed out, for a log leak check)
     <- {"id": 4, "ok": true, "result": {"entries": [{"method": "GET", "issuer": "google", "endpoint": "authorize",
                                                      "status": 200, "error": null}], "next": 1}}
 
@@ -104,6 +105,8 @@ class Provider:
         self.lock = threading.Lock()
         self.issuers = {}
         self.log = []
+        # Every request id and authorization code handed out, in order: what passed through the browser.
+        self.issued = []
         self.base = ""
         self.key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
         self.kid = secrets.token_hex(8)
@@ -285,6 +288,7 @@ class Handler(BaseHTTPRequestHandler):
                                  "GET", issuer.name, "authorize", "invalid_request")
         request_id = secrets.token_urlsafe(24)
         with PROVIDER.lock:
+            PROVIDER.issued.append(request_id)
             issuer.requests[request_id] = {
                 "client_id": client_id, "redirect_uri": redirect_uri, "state": state, "nonce": one("nonce"),
                 "challenge": challenge, "scope": one("scope"),
@@ -329,6 +333,7 @@ class Handler(BaseHTTPRequestHandler):
                 account = None
             else:
                 code = secrets.token_urlsafe(32)
+                PROVIDER.issued.append(code)
                 issuer.codes[code] = dict(pending, sub=sub)
         if account is None:
             return self.answer_page(400, page("Error", "<h1>Unknown account</h1>"), "POST", issuer.name, "decide",
@@ -431,6 +436,9 @@ def run_command(name, arguments):
         since = int(arguments.get("since", 0))
         with PROVIDER.lock:
             return {"entries": PROVIDER.log[since:], "next": len(PROVIDER.log)}
+    if name == "issued":
+        with PROVIDER.lock:
+            return {"values": list(PROVIDER.issued)}
     raise KeyError(name)
 
 

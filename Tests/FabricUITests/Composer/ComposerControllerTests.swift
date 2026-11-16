@@ -242,6 +242,30 @@ struct ComposerControllerTests {
         #expect(typed.controller.textView.string == "now")
     }
 
+    /// The saved draft's read is slow (held here); meanwhile the person types a message and sends it, which empties the
+    /// composer again; then the read lands. The composer stays empty: the old draft does not come back after the send.
+    @Test func aDraftReadLandingAfterASendPutsNothingBack() async {
+        // Arrange
+        let saved = RichDocument(blocks: [.paragraph([.text("an old draft")])])
+        let reads = ComposerGate()
+        let fixture = ComposerControllerFixture(drafts: RecordingDrafts(initial: [ComposerFixture.draftKey: saved], readGate: reads))
+        let restoring = Task { await fixture.controller.restoreDraft() }
+        await reads.untilWaiting(1)
+        fixture.type("sent now")
+        fixture.pressReturn()
+        await fixture.controller.sendsSettled()
+        let afterSend = fixture.controller.textView.string
+
+        // Act
+        reads.open()
+        await restoring.value
+
+        // Assert
+        #expect(afterSend.isEmpty)
+        #expect(fixture.controller.textView.string.isEmpty, "the composer shows \(fixture.controller.textView.string)")
+        #expect(fixture.sender.sent.count == 1)
+    }
+
     /// A send that fails while an input method composes is put back only after the composition is committed, before
     /// the committed text.
     @Test func failedSendWaitsForTheCompositionToEnd() async {

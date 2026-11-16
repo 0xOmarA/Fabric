@@ -118,6 +118,16 @@ package final class FieldView: NSView, FieldDrawer {
         nil
     }
 
+    /// What assistive applications reach in the field: only the dim layer of an in-window modal while one shows over it
+    /// (Delete Message, `ModalScrimView`), so VoiceOver stays inside the question as the mouse and the keyboard do;
+    /// otherwise the field's content.
+    override package func accessibilityChildren() -> [Any]? {
+        if let scrim = subviews.last(where: { $0 is ModalScrimView }) {
+            return [scrim]
+        }
+        return super.accessibilityChildren()
+    }
+
     /// The field's coordinates run from the top leading corner, as 2.6.2 states its centres.
     override package var isFlipped: Bool {
         true

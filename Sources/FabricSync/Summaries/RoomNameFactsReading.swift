@@ -123,8 +123,10 @@ extension RoomNameFacts {
     }
 
     /// `text` without surrounding whitespace.
+    /// `text` as drawn (`DisplayNames.visible`: nothing invisible or directional, hostile-input A8), trimmed of white space.
     private static func trimmed(_ text: String) -> String {
-        String(text.drop(while: \.isWhitespace).reversed().drop(while: \.isWhitespace).reversed())
+        let visible = DisplayNames.visible(text)
+        return String(visible.drop(while: \.isWhitespace).reversed().drop(while: \.isWhitespace).reversed())
     }
 }
 

@@ -66,22 +66,37 @@ def failure_line(app: kit.App, text: str) -> Optional[Dict[str, Any]]:
                  and (n.get("title") or n.get("description") or "").startswith("Not delivered")), None)
 
 
-def fix_point(app: kit.App, line: Dict[str, Any]) -> Optional[tuple]:
+def custom_action(node: Optional[Dict[str, Any]], name: str) -> Optional[str]:
+    """The AX action name under which `node` offers its custom action `name`: Accessibility lists a custom action as
+    "Name:<name>\nTarget:…\nSelector:…", and that whole string is what performing it takes; None when it offers none."""
+    for action in (node or {}).get("actions", []):
+        if action == name or action == f"Name:{name}" or action.startswith(f"Name:{name}\n"):
+            return action
+    return None
+
+
+def fix_point(app: kit.App, line: Dict[str, Any]) -> tuple:
     """Where on the failure line the inline fix (Try Again) is, found in the app: the point, from the line's top-left, at
-    which the window's own hit test meets the fix's button (`first-click`, in-app). The inline fix is not an
-    Accessibility element of its own (VoiceOver reaches it through the line's Options), so its place is found this way."""
+    which the window's own hit test meets the fix's button (`first-click`, in-app), or None; and what the probe met,
+    in order, for the evidence. The inline fix is not an Accessibility element of its own (VoiceOver reaches it through
+    the line's Options), so its place is found this way. The line's frame is where the row draws it (fixed on
+    2026-11-16: it was read from the flipped row's bottom, over the message's words, so no probe met Try Again)."""
     # A tree node carries its frame ([x, y, width, height] in screen points), not a width and height of its own.
     frame = line.get("frame") or [0, 0, 0, 0]
     width, height = float(frame[2]), float(frame[3])
     query = f"role={line['role']};label=Not delivered"
+    met: List[str] = []
     x = 4.0
     while x < width:
         result = app.ax("first-click", query, f"{x:.0f},{height / 2:.0f}", check=False, backend=kit.backends.IN_APP)
         lines = [json.loads(out) for out in result.stdout.splitlines() if out.startswith("{")]
-        if lines and lines[0].get("hit") == "RowFixButton":
-            return (x + 6, height / 2)
+        hit = str(lines[0].get("hit")) if lines else f"no answer ({(result.stderr or '').strip()[:60]})"
+        if not met or met[-1] != hit:
+            met.append(hit)
+        if hit == "RowFixButton":
+            return (x, height / 2), met
         x += 6
-    return None
+    return None, met
 
 
 def try_again_after_refusal(t: Row, app: kit.App, proxy: RefusingProxy, room: str, author: Any) -> None:
@@ -98,10 +113,11 @@ def try_again_after_refusal(t: Row, app: kit.App, proxy: RefusingProxy, room: st
         proxy.refusing = False
     t.note(f"step 1: the proxy refused {proxy.refusals} send(s) of “{text}”; the message shows "
            f"“{line.get('title') or line.get('description')}”")
-    point = fix_point(app, line)
+    point, met = fix_point(app, line)
+    t.note(f"step 1: across the failure line at {line.get('frame')} the window's hit test met {' then '.join(met)}")
     if point is None:
         raise Fail(f"step 1: the failure line of “{text}” has no Try Again where the window's hit test meets it "
-                   f"(probed across its {(line.get('frame') or [0, 0, 0])[2]} pt in the app)")
+                   f"(probed across its {(line.get('frame') or [0, 0, 0])[2]} pt in the app, meeting {', '.join(met)})")
     before = proxy.message_puts
     app.click(f"path={line['path']}", at=point)
     refused_until = time.monotonic() + 3
@@ -110,13 +126,20 @@ def try_again_after_refusal(t: Row, app: kit.App, proxy: RefusingProxy, room: st
             raise Fail(f"step 1: a click on Try Again of “{text}”, made from another app, sent the message again: that "
                        "click may only bring the window forward")
         time.sleep(0.25)
+    # The 3 s of nothing count only from reads that worked: the proxy did see the refused sends, and the room's whole
+    # history, read back to its beginning, holds no copy of the text.
+    absent, why = author.text_absent(room, text)
+    if proxy.refusals == 0 or not absent:
+        raise Fail(f"step 1: the proxy saw {proxy.refusals} refused send(s) and the room's history: {why}, so “sent "
+                   f"nothing” after the click on Try Again cannot be vouched for")
     t.note(f"step 1: a real click on Try Again at {point} of the failure line, from another app, sent nothing in 3 s "
-           "(no send reached the proxy)")
+           f"(no send reached the proxy, which had refused {proxy.refusals}; {why})")
     cell = message_cell(app, text)
-    actions = [a for a in (cell or {}).get("actions", []) if a == "Try Again"]
-    if not actions:
-        raise Fail(f"step 1: the message “{text}” offers no Try Again action after the refused click")
-    app.ax("action", f"role=AXCell;label={text}", actions[0])
+    try_again = custom_action(cell, "Try Again")
+    if try_again is None:
+        raise Fail(f"step 1: the message “{text}” offers no Try Again action after the refused click (its actions: "
+                   f"{[a.split(chr(10))[0] for a in (cell or {}).get('actions', [])]})")
+    app.ax("action", f"role=AXCell;label={text}", try_again)
     try:
         t.wait(f"“{text}” at the server after Try Again", lambda: [m for m in author.texts(room) if m["body"] == text], 60)
     except Fail:
@@ -136,15 +159,16 @@ def leave_nothing_failed(t: Row, app: kit.App, text_prefix: str) -> None:
     for cell in cells:
         failed = any(n["path"].startswith(cell["path"] + "/")
                      and (n.get("title") or n.get("description") or "").startswith("Not delivered") for n in tree)
-        if failed and "Delete Message" in cell.get("actions", []):
-            app.ax("action", f"path={cell['path']}", "Delete Message", check=False)
+        delete = custom_action(cell, "Delete Message")
+        if failed and delete is not None:
+            app.ax("action", f"path={cell['path']}", delete, check=False)
             t.note(f"a message step 1 left failed was deleted (Delete Message) so its conversation's lane goes on")
 
 
 def open_settings_tab(t: Row, app: kit.App, name: str) -> None:
     """Details › Settings of `name`, as row B11 opens them, with waits long enough for a loaded Mac."""
     app.select(f"role=AXCell;label={name}")
-    app.wait_for(f"the composer of “{name}”", 60, role="AXTextArea", label="Message")
+    steps.wait_open(t, app, name, 60)
     try:
         b11.open_details(t, app, name)
     except Fail:
@@ -171,11 +195,17 @@ def save_changes_after_refusal(t: Row, app: kit.App, room: str, name: str, admin
     t.wait("Save Changes to be enabled", lambda: (app.find(role="AXButton", exact="Save Changes") or {}).get("enabled"), 10)
     app.click("role=AXButton;exact=Save Changes")
     refused_until = time.monotonic() + 3
+    current = None
     while time.monotonic() < refused_until:
-        if (b11.state(admin, room, "m.room.name") or {}).get("name") == renamed:
+        current = (b11.state(admin, room, "m.room.name") or {}).get("name")
+        if current == renamed:
             raise Fail(f"step 2: a click on Save Changes, made from another app, renamed the room to “{renamed}”: that "
                        "click may only bring the window forward")
         time.sleep(0.25)
+    # The reads that saw no rename must have read the room's name: the one it had before.
+    if current != name:
+        raise Fail(f"step 2: the server's m.room.name read “{current}” during the 3 s, not the room's name “{name}”, so "
+                   f"“saved nothing” cannot be vouched for")
     if not app.find(role="AXButton", exact="Save Changes"):
         raise Fail("step 2: a click on Save Changes, made from another app, closed the Name sheet")
     t.note("step 2: a real click on Save Changes from another app saved nothing in 3 s and the sheet stayed")
@@ -200,9 +230,9 @@ def a17(t: Row) -> None:
     first = steps.open_room(t, app, alice, bob, FIRST)
     second = bob.create_room(SECOND, invite=[alice.user_id])
     alice.join(second)
-    steps.wait_shows(t, app, SECOND, timeout=30)
+    steps.wait_shows_anywhere(t, app, SECOND, timeout=30)
     app.select(f"role=AXCell;label={SECOND}")
-    app.wait_for(f"the composer of “{SECOND}”", 30, role="AXTextArea", label=SECOND)
+    steps.wait_open(t, app, SECOND, 30)
     t.note(f"the copy was built from {kit.built_from(t.bundle)}; signed in through the row's proxy; “{SECOND}” is open")
 
     failures: List[str] = []

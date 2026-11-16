@@ -809,9 +809,15 @@ package final class RoomListRowView: NSTableRowView, HoverLook {
         return x
     }
 
-    /// What VoiceOver reads for the row ("Design Review, 3 unread, Ava: the plan"), through its target.
+    /// What VoiceOver reads for the row ("Design Review, 3 unread, Ava: the plan"; "Ava Chen, Away, …" where the avatar
+    /// draws the person's presence), through its target: what the mark shows a sighted person is read too.
     package var spokenLabel: String? {
-        item.map { RoomListText.accessibilityLabel(of: $0, locale: locale) }
+        let presence: PresenceMark? =
+            switch avatar.mark {
+            case .presence(let mark): mark
+            case .none, .badge: nil
+            }
+        return item.map { RoomListText.accessibilityLabel(of: $0, presence: presence, locale: locale) }
     }
 
     /// Forgets the item and its avatar before reuse.

@@ -22,6 +22,8 @@ package actor TestTenant {
     private nonisolated let server: FarmServer
     /// Raw requests to the server.
     private let http: HarnessHTTP
+    /// How set-up calls are tried again when the server does not answer.
+    private let retry: SetupRetry
     /// The users this tenant registered, in order.
     private var registered: [TestAccount] = []
     /// The users and rooms made outside `registerUser` that the test declared its own (`claim`).
@@ -32,9 +34,10 @@ package actor TestTenant {
     private var proxyHosts: [ProxyHost] = []
 
     /// A tenant on `server`.
-    init(server: FarmServer, naming: TenantNaming) {
+    init(server: FarmServer, naming: TenantNaming, retry: SetupRetry = .standard) {
         self.server = server
         self.naming = naming
+        self.retry = retry
         configuration = server.configuration
         http = HarnessHTTP(baseURL: server.serverURL)
     }
@@ -71,18 +74,26 @@ package actor TestTenant {
     }
 
     /// Registers a user by raw two-step UIA with the server's registration token (never through FabricAPI); its
-    /// localpart is `<prefix>-<tag>-<n>` (`TenantNaming.localpart`).
+    /// localpart is `<prefix>-<tag>-<n>` (`TenantNaming.localpart`). A registration whose request never got an answer
+    /// is begun again under the next free number (`SetupRetry`): a first try the server did complete leaves an unused
+    /// account behind, never the same name twice.
     package func registerUser(prefix: String) async throws(HarnessFailure) -> TestAccount {
-        let localpart = naming.localpart(prefix: prefix, number: registered.count &+ 1)
-        requestCount &+= 2
+        let first = registered.count &+ 1
         let password = "pw-\(UUID().uuidString.lowercased())"
-        let account =
-            switch server.registrar {
+        let registrar = server.registrar
+        let token = server.registrationToken
+        let http = http
+        let naming = naming
+        let account = try await retry.run("POST /_matrix/client/v3/register") { attempt throws(HarnessFailure) in
+            let localpart = naming.localpart(prefix: prefix, number: first &+ (attempt &- 1) &* SetupRetry.retryNumberStep)
+            requestCount &+= 2
+            return switch registrar {
             case .registrationToken:
-                try await RawUIARegistration(http: http, registrationToken: server.registrationToken).register(localpart: localpart, password: password)
+                try await RawUIARegistration(http: http, registrationToken: token).register(localpart: localpart, password: password)
             case .sharedSecret(let secret):
                 try await SharedSecretRegistration(http: http, sharedSecret: secret).register(localpart: localpart, password: password)
             }
+        }
         registered.append(account)
         for host in proxyHosts {
             try await host.claim(tokens: [account.accessToken], forTenant: naming.tag)
@@ -120,7 +131,7 @@ package actor TestTenant {
     /// A raw request as `account`, or unauthenticated when `account` is `nil`.
     package func request(_ request: RawAdminRequest, as account: TestAccount?) async throws(HarnessFailure) -> RawJSONResponse {
         requestCount &+= 1
-        return try await http.send(request, bearer: account?.accessToken)
+        return try await retry.send(request, bearer: account?.accessToken, through: http)
     }
 
     /// Declares `user` this tenant's although `registerUser` did not make it (a guest that Fabric or a peer
@@ -163,7 +174,7 @@ package actor TestTenant {
         let alias = "#admins:\(configuration.serverName)".addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? ""
         let path = "/_matrix/client/v3/directory/room/\(alias)"
         requestCount &+= 2
-        let resolved = try await http.send(RawAdminRequest(method: .get, path: path), bearer: admin.accessToken)
+        let resolved = try await retry.send(RawAdminRequest(method: .get, path: path), bearer: admin.accessToken, through: http)
             .requiring(status: 200..<300, path: path)
         let room: String
         do {
@@ -174,7 +185,7 @@ package actor TestTenant {
         let encoded = room.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? room
         let body: JSONValue = ["msgtype": "m.text", "body": .string("!admin \(command.text)")]
         let sendPath = "/_matrix/client/v3/rooms/\(encoded)/send/m.room.message/op-\(UUID().uuidString)"
-        _ = try await http.send(RawAdminRequest(method: .put, path: sendPath, body: body), bearer: admin.accessToken)
+        _ = try await retry.send(RawAdminRequest(method: .put, path: sendPath, body: body), bearer: admin.accessToken, through: http)
             .requiring(status: 200..<300, path: sendPath)
     }
 

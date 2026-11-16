@@ -762,12 +762,12 @@ final class AppScene {
     /// by `SignedInTemplates.signIn`; the scene places the template's sealing item in its own Keychain and runs the
     /// custody check, which publishes the key to the scene's custodian for the scene's own writes. A scene signs in one
     /// account.
-    func signIn(access: TokenAccess = .member, api: CredentialAPI = .legacy) async throws -> RegisteredAccount {
+    func signIn(access: TokenAccess = .member, api: CredentialAPI = .legacy, refresh: RefreshTokenGrant = .notIssued) async throws -> RegisteredAccount {
         guard !signedIn else {
             throw AppSceneError.alreadySignedIn
         }
         signedIn = true
-        let template = try await SignedInTemplates.shared.template(access: access, api: api)
+        let template = try await SignedInTemplates.shared.template(access: access, api: api, refresh: refresh)
         try await template.clone(into: paths.root)
         let account = template.account.key
         keychain.place(namespace.sealingKeyItem(account), bytes: template.sealingItem)

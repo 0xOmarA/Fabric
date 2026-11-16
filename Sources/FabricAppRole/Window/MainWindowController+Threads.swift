@@ -2,6 +2,7 @@ package import AppKit
 package import FabricCore
 package import FabricPresentation
 internal import FabricStore
+internal import FabricStrings
 internal import FabricSync
 package import FabricUI
 
@@ -65,6 +66,16 @@ extension MainWindowController {
             openThread(event, in: timeline)
         case .showOriginal(let original):
             showOriginal(original, of: item, in: timeline)
+        case .vote(let selections):
+            let actions = session.actions
+            session.ui.spawn { [weak self] ui in
+                do {
+                    try await actions.vote(in: event, of: timeline.room, selections: selections)
+                } catch {
+                    Log.ui.error("a vote could not be recorded: \(cases: error)")
+                    ui.inform(L10n.pollNotRecorded(), on: self?.window)
+                }
+            }
         }
     }
 
@@ -87,30 +98,38 @@ extension MainWindowController {
     /// at again once the conversation's focus has placed it.
     func showEvent(_ event: EventId, in room: RoomId, of account: AccountKey, thread: ThreadSelection) {
         let record = NavigationRecord.event(account, room, event)
+        let ticket = startNavigation()
         if case .thread(let root) = thread {
-            showThreadEvent(event, root: root, in: room, of: account, record: record)
+            showThreadEvent(event, root: root, in: room, of: account, record: record, navigation: ticket)
             return
         }
         tasks.spawn { [weak self] in
-            await self?.showStoredEvent(event, in: room, of: account)
+            await self?.showStoredEvent(event, in: room, of: account, navigation: ticket)
         }
     }
 
-    /// `showEvent` for an event whose thread the caller does not know: returns once the window shows the event's room.
-    func showStoredEvent(_ event: EventId, in room: RoomId, of account: AccountKey) async {
+    /// `showEvent` for an event whose thread the caller does not know: returns once the window shows the event's room. The
+    /// navigation is numbered `navigation`, the one the caller started before waiting itself, else a new one; it lands
+    /// only while it is still the person's latest (`isLatestNavigation(_:)`).
+    func showStoredEvent(_ event: EventId, in room: RoomId, of account: AccountKey, navigation: Int? = nil) async {
         let record = NavigationRecord.event(account, room, event)
+        let ticket = navigation ?? startNavigation()
         guard let session = await session(of: account) else {
             Log.ui.notice("an event's destination named an account whose store cannot be read")
             return
         }
         let readers = session.surface.readers
-        switch await Self.placement(of: event, readers: readers) {
+        let placement = await Self.placement(of: event, readers: readers)
+        guard isLatestNavigation(ticket) else {
+            return
+        }
+        switch placement {
         case .thread(let root):
-            showThreadEvent(event, root: root, in: room, of: account, record: record)
+            showThreadEvent(event, root: root, in: room, of: account, record: record, navigation: ticket)
         case .main:
-            show(room, of: account, anchor: .around(event), thread: .main, record: record)
+            show(room, of: account, anchor: .around(event), thread: .main, record: record, navigation: ticket)
         case .notStored:
-            show(room, of: account, anchor: .around(event), thread: .main, record: record) { [weak self] _ in
+            show(room, of: account, anchor: .around(event), thread: .main, record: record, navigation: ticket) { [weak self] _ in
                 guard let self, let model = self.timeline.model, model.room == room else {
                     return
                 }
@@ -120,8 +139,8 @@ extension MainWindowController {
     }
 
     /// Shows the conversation of `room` around `root` and opens its thread in the card at `event`.
-    private func showThreadEvent(_ event: EventId, root: EventId, in room: RoomId, of account: AccountKey, record: NavigationRecord) {
-        show(room, of: account, anchor: .around(root), thread: .main, record: record) { [weak self] _ in
+    private func showThreadEvent(_ event: EventId, root: EventId, in room: RoomId, of account: AccountKey, record: NavigationRecord, navigation: Int) {
+        show(room, of: account, anchor: .around(root), thread: .main, record: record, navigation: navigation) { [weak self] _ in
             self?.openThreadEvent(event, root: root, in: TimelineKey(account: account, room: room, thread: .main))
         }
     }
