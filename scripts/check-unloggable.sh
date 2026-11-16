@@ -210,12 +210,16 @@ index=0
 while IFS= read -r line; do
     module="$(echo "$line" | awk '{print $1}')"
     file="module-$module.swift"
+    # A table from the graphs names each type by its module, since two modules can declare one name (FabricCore and
+    # FabricCrypto both have a MegolmSessionId); a given table names types as its file writes them.
+    QUALIFY=""
+    [[ -z "$TABLE_FILE" ]] && QUALIFY="$module."
     printf 'import os\n%s %s\nimport FabricCore\n' "$IMPORT" "$module" > "$WORK/$file"
     number=3
     for type in $(echo "$line" | cut -d' ' -f2-); do
         index=$((index + 1))
         printf '\nfunc log%d(_ value: %s) {\n    Logger(subsystem: "check", category: "wrapper").debug("\\(value)")\n    Log.platform.debug("\\(value)")\n}\n' \
-            "$index" "$module.$type" >> "$WORK/$file"
+            "$index" "$QUALIFY$type" >> "$WORK/$file"
         echo "$file:$((number + 2)) $module $type signature" >> "$WORK/wrappers.txt"
         echo "$file:$((number + 3)) $module $type logger" >> "$WORK/wrappers.txt"
         echo "$file:$((number + 4)) $module $type facade" >> "$WORK/wrappers.txt"
