@@ -41,6 +41,12 @@ final class InterleavingSender: RequestSender {
         state.withLock { $0.observer = action }
     }
 
+    /// Answers the next `count` requests of `operation` with the last answer the server gave to one before this call,
+    /// without forwarding them: a worker or cache behind the server that has not caught up with a write.
+    func answerWithEarlier(_ operation: OperationID, times count: Int) {
+        state.withLock { $0.stale[operation, default: 0] += count }
+    }
+
     /// Stops observing.
     func stopObserving() {
         state.withLock { $0.observer = nil }
@@ -69,12 +75,24 @@ final class InterleavingSender: RequestSender {
         if let hook, case .before = hook.timing {
             await run(hook)
         }
+        let operation = E.operation
+        let earlier = state.withLock { state -> Received<E.Response>? in
+            guard state.stale[operation, default: 0] > 0, let answer = state.answers[operation] as? Received<E.Response> else {
+                return nil
+            }
+            state.stale[operation, default: 0] -= 1
+            return answer
+        }
+        if let earlier {
+            return earlier
+        }
         let received: Received<E.Response>
         do {
             received = try await upstream.send(endpoint, scope: scope, options: options)
         } catch .rejected(let kind, let status) {
             try await answered(rejection: .rejected(kind, status: status), hook: hook)
         }
+        state.withLock { $0.answers[operation] = received }
         if let observer = state.withLock({ $0.observer }) {
             do {
                 try await observer(request)
@@ -187,4 +205,8 @@ private struct InterleavingState {
     var failures: [String] = []
     /// The observer of every answered request.
     var observer: (@Sendable (SentRequest) async throws -> Void)?
+    /// The last answer the server gave per operation.
+    var answers: [OperationID: any Sendable] = [:]
+    /// Requests per operation still to be answered with that earlier answer.
+    var stale: [OperationID: Int] = [:]
 }
