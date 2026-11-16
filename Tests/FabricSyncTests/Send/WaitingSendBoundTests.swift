@@ -260,6 +260,159 @@ struct WaitingSendBoundTests {
         #expect(harness.server.puts.isEmpty)
     }
 
+    /// A message written while online behind one held offline: it is not held for "no connection" (it had one). It waits
+    /// in the room's order, its row saying so (`behindHeld`), even past its own hour, and goes once the held one is
+    /// deleted.
+    @Test func aMessageMadeOnlineBehindAHeldOneGoesWhenTheHeldOneIsDeleted() async throws {
+        // Arrange
+        let harness = try await HeldAct.harness()
+        let held = try await HeldAct.message.submit(to: harness)
+        let run = try await PathRun.start(harness)
+        await harness.time.advance(by: .seconds(3_600))
+        try await run.settle()
+        try await run.online()
+        let later = try await HeldAct.message.submit(to: harness)
+        try await run.settle()
+        let repository = OutgoingRepository(readers: harness.readers, submissions: OutgoingSubmissions(), inbox: .none)
+        let waiting = try await repository.items(in: SendHarness.room).first { $0.transaction == later.transaction }?.queue
+        await harness.time.advance(by: .seconds(7_200))
+        try await run.settle()
+        let beforeDelete = HeldAct.message.reached(harness, later)
+
+        // Act
+        try await harness.submit(CancelOutgoingCommand(room: SendHarness.room, item: held.transaction))
+        try await run.settle()
+        let reached = HeldAct.message.reached(harness, later)
+        let after = try await harness.intent(later.intent)
+        await run.stop()
+
+        // Assert
+        #expect(waiting == .behindHeld(.message))
+        #expect(beforeDelete == 0)
+        #expect(reached == 1)
+        #expect(!after.isHeld)
+        #expect(HeldAct.message.reached(harness, held) == 0)
+    }
+
+    /// A message written offline ten minutes after one that is held, the Mac still offline when its own hour passed:
+    /// when the held one is deleted after the path returns, this one is held too (it waited an hour without a connection).
+    @Test func aMessageThatWaitedAnHourOfflineBehindAHeldOneIsHeldToo() async throws {
+        // Arrange
+        let harness = try await HeldAct.harness()
+        let held = try await HeldAct.message.submit(to: harness)
+        let run = try await PathRun.start(harness)
+        await harness.time.advance(by: .seconds(600))
+        let later = try await HeldAct.message.submit(to: harness)
+        await harness.time.advance(by: .seconds(3_600))
+        try await run.settle()
+        try await run.online()
+
+        // Act
+        try await harness.submit(CancelOutgoingCommand(room: SendHarness.room, item: held.transaction))
+        try await run.settle()
+        let after = try await harness.intent(later.intent)
+        await run.stop()
+
+        // Assert
+        #expect(after.isHeld)
+        #expect(HeldAct.message.reached(harness, later) == 0)
+    }
+
+    /// A message written offline ten minutes after one that is held, the path back fifty-five minutes later (before its
+    /// own hour): it waited less than an hour without a connection, so it goes once the held one is deleted, hours later.
+    @Test func aMessageThatWaitedUnderAnHourOfflineBehindAHeldOneGoes() async throws {
+        // Arrange
+        let harness = try await HeldAct.harness()
+        let held = try await HeldAct.message.submit(to: harness)
+        let run = try await PathRun.start(harness)
+        await harness.time.advance(by: .seconds(600))
+        let later = try await HeldAct.message.submit(to: harness)
+        await harness.time.advance(by: .seconds(3_300))
+        try await run.settle()
+        try await run.online()
+        await harness.time.advance(by: .seconds(7_200))
+        try await run.settle()
+
+        // Act
+        try await harness.submit(CancelOutgoingCommand(room: SendHarness.room, item: held.transaction))
+        try await run.settle()
+        await run.stop()
+
+        // Assert
+        #expect(HeldAct.message.reached(harness, later) == 1)
+    }
+
+    /// A reaction made offline on a message that was itself unsent, the app relaunched online two hours later: the message
+    /// is held, Send Now sends it, and the reaction, now at the front, is held (it waited two hours without the app
+    /// connected); its line is carried by the event the message became.
+    @Test func aHeldReactionToAMessageThatWasUnsentShowsOnTheMessageItBecame() async throws {
+        // Arrange
+        let harness = try await HeldAct.harness()
+        let message = try await HeldAct.message.submit(to: harness)
+        let reaction = SendRoomEventCommand(
+            room: SendHarness.room, transaction: .generate(), eventType: try EventType("m.reaction"),
+            content: ["m.relates_to": ["rel_type": "m.annotation", "key": "👍"]], kind: .reaction, target: .pending(message.transaction))
+        let reactionIntent = try await harness.submit(reaction)
+        let relaunched = ManualTimeSource(macStart: MacClock.reference.advanced(by: .seconds(7_200)))
+        let run = try await PathRun.start(harness, time: relaunched, path: .satisfied)
+        await harness.time.advance(by: .seconds(7_200))
+
+        // Act
+        try await harness.submit(RetryOutgoingCommand(room: SendHarness.room, item: message.transaction))
+        try await run.settle()
+        let reactionState = try await harness.intent(reactionIntent)
+        let event = try await harness.read { snapshot throws(StoreFailure) -> EventId? in
+            guard case .found(let record) = try OutgoingRows.record(of: message.transaction, in: snapshot), case .sent(let event) = record.phase else {
+                return nil
+            }
+            return event
+        }
+        let marks = try await harness.read { snapshot throws(StoreFailure) in try OutgoingHeld.relations(in: SendHarness.room, in: snapshot) }
+        await run.stop()
+
+        // Assert
+        let sent = try #require(event)
+        #expect(reactionState.isHeld)
+        #expect(marks[sent]?.transaction == reaction.transaction)
+        #expect(marks[sent]?.kind == .reaction)
+        #expect(harness.server.puts.filter { $0.transaction == reaction.transaction }.isEmpty)
+    }
+
+    /// A held reaction, edit or deletion makes its room's send queue read `failed`, as a held message does (the sidebar's
+    /// red mark, the Dock's Not Delivered); before the hold it read `pending`, and after Delete `empty`.
+    @Test(arguments: HeldAct.allCases)
+    func aHeldActMakesTheRoomsSendQueueFailed(_ act: HeldAct) async throws {
+        // Arrange
+        let harness = try await HeldAct.harness(projections: .relationsAndSummaries)
+        let submitted = try await act.submit(to: harness)
+        let run = try await PathRun.start(harness)
+        let waiting = try await Self.sendQueue(harness)
+
+        // Act
+        await harness.time.advance(by: .seconds(3_600))
+        try await run.settle()
+        let held = try await Self.sendQueue(harness)
+        try await harness.submit(CancelOutgoingCommand(room: SendHarness.room, item: submitted.transaction))
+        try await run.settle()
+        let deleted = try await Self.sendQueue(harness)
+        await run.stop()
+
+        // Assert
+        #expect(waiting == .pending)
+        #expect(held == .failed)
+        #expect(deleted == .empty)
+    }
+
+    /// The room's send-queue state in the summary.
+    static func sendQueue(_ harness: SendHarness) async throws -> SendQueueState? {
+        try await harness.read { snapshot throws(StoreFailure) -> SendQueueState? in
+            guard case .summarised(let summary) = try RoomSummaryRead.summary(of: SendHarness.room, in: snapshot) else {
+                return nil
+            }
+            return summary.sendQueue
+        }
+    }
+
     /// The store keeps the instant of the act (`intent_bound`), on the Mac's clock as the import read it.
     @Test func theActsInstantIsKept() async throws {
         // Arrange
@@ -296,8 +449,8 @@ enum HeldAct: String, CaseIterable, Sendable, CustomTestStringConvertible {
     var testDescription: String { rawValue }
 
     /// A harness whose room holds `target`.
-    static func harness() async throws -> SendHarness {
-        let harness = try await SendHarness.make()
+    static func harness(projections: SendProjections = .relations) async throws -> SendHarness {
+        let harness = try await SendHarness.make(projections: projections)
         try await harness.sync([.message(target.rawValue, from: SendHarness.me)], edges: try UnreadEdges.first())
         return harness
     }
@@ -364,8 +517,8 @@ struct PathRun {
 
     /// Starts an engine on `time` (the harness's own clocks by default) with no network path, and returns once it has
     /// nothing left to do.
-    static func start(_ harness: SendHarness, time: ManualTimeSource? = nil) async throws -> PathRun {
-        let path = SwitchedPath(.unsatisfied)
+    static func start(_ harness: SendHarness, time: ManualTimeSource? = nil, path initial: PathStatus = .unsatisfied) async throws -> PathRun {
+        let path = SwitchedPath(initial)
         let engine = IntentEngine(
             writer: harness.writer, readers: harness.readers, feed: harness.feed, kinds: harness.kinds, conditions: path,
             time: (time ?? harness.time).timeSource, jitter: .none)

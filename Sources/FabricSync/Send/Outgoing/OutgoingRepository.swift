@@ -39,16 +39,54 @@ package struct OutgoingRepository: Sendable {
     package func items(in room: RoomId) async throws(StoreFailure) -> [OutgoingItem] {
         let submitted = submissions.items(in: room).map { OutgoingItem(submitted: $0.command, source: .submitted) }
         let inboxed = try await inboxSends().filter { $0.room == room }
-        let stored = try await readers.read { snapshot throws(StoreFailure) in
+        let (stored, acts) = try await readers.read { snapshot throws(StoreFailure) -> ([OutgoingItem], [HeldAct]) in
             guard case .interned(let nid) = try snapshot.lookup(room) else {
-                return [OutgoingItem]()
+                return ([], [])
             }
-            return try snapshot.query(OutgoingRoomQuery.ofRoom, nid).map { row throws(StoreFailure) in try OutgoingItem(row: row, in: snapshot) }
+            let items = try snapshot.query(OutgoingRoomQuery.ofRoom, nid).map { row throws(StoreFailure) in try OutgoingItem(row: row, in: snapshot) }
+            return (items, try HeldActs.inRoom(room, in: snapshot))
         }.value
         let storedIDs = Set(stored.map(\.transaction))
         let inboxItems = inboxed.filter { !storedIDs.contains($0.transaction) }
         let known = storedIDs.union(inboxItems.map(\.transaction))
-        return stored + inboxItems + submitted.filter { !known.contains($0.transaction) }
+        let held = acts.map { OutgoingItem(held: $0, room: room) }
+        return Self.queuedBehindHeld(stored + inboxItems + submitted.filter { !known.contains($0.transaction) }, actAt: acts.compactMap(\.lanePosition).min())
+            + held
+    }
+
+    /// `items` in display order, every item of the room's lane still waiting after one held for want of a connection
+    /// marked `behindHeld`: the queue keeps the room's order, so it goes only once the held one is sent or deleted, and
+    /// its row says so instead of a wait for the network it may not have.
+    static func queuedBehindHeld(_ items: [OutgoingItem], actAt actPosition: Int64? = nil) -> [OutgoingItem] {
+        var held = false
+        return items.map { item in
+            // An act held on the room's lane (an invitation, a setting) is ahead of every send queued after it.
+            if let actPosition, item.isQueued, item.laneSequence.map({ $0 > actPosition }) ?? true {
+                var behind = item
+                behind.queue = .behindHeld(.act)
+                return behind
+            }
+            switch item.kind {
+            case .callSignal, .verification:
+                return item
+            case .message, .media, .reaction, .edit, .redaction, .sticker, .poll, .stateChange, .location:
+                break
+            }
+            switch item.queue {
+            case .parked(.noConnection):
+                held = true
+                return item
+            case .waiting, .running, .slowedByServer:
+                guard held else {
+                    return item
+                }
+                var behind = item
+                behind.queue = .behindHeld(.message)
+                return behind
+            case .parked, .failed, .finished, .behindHeld:
+                return item
+            }
+        }
     }
 
     /// Every item that needs the user: blocked or failed rows, and rows whose intent parked or failed. Redactions are not
@@ -105,11 +143,38 @@ package struct OutgoingItem: Sendable, Equatable {
     /// The send state.
     package let phase: OutgoingPhase
     /// Where its queue mechanics stand.
-    package let queue: OutgoingQueueState
+    package internal(set) var queue: OutgoingQueueState
     /// Which source the item came from.
     package let source: OutgoingSource
     /// Whether Delete can still take it back with nothing reaching the server: an item not imported yet always can.
     package var withdrawal = OutgoingWithdrawal.possible
+    /// The held room act this row stands for, nil for a send (`HeldActs`): its conversation shows it as a line.
+    package private(set) var heldAct: HeldAct?
+    /// Its position in the room's lane, nil for an item not stored yet (behind every stored one).
+    private(set) var laneSequence: Int64?
+
+    /// Whether its intent still waits in the queue.
+    var isQueued: Bool {
+        switch queue {
+        case .waiting, .running, .slowedByServer: true
+        case .parked, .failed, .finished, .behindHeld: false
+        }
+    }
+
+    /// The row of a held room act: never sent, waiting for the person.
+    init(held act: HeldAct, room: RoomId) {
+        transaction = act.rowTransaction
+        self.room = room
+        kind = .stateChange
+        content = [:]
+        target = .none
+        thread = .main
+        phase = .queued
+        queue = .parked(.noConnection)
+        source = .store
+        withdrawal = act.reach == .nothingLeft ? .possible : .tooLate
+        heldAct = act
+    }
 
     /// The item of a submission or an inbox row: queued.
     init(submitted send: SendRoomEventCommand, source: OutgoingSource) {
@@ -141,6 +206,7 @@ package struct OutgoingItem: Sendable, Equatable {
     /// The item of a stored row, with its intent's state.
     init(row: OutgoingRow, in snapshot: borrowing ReadTransaction) throws(StoreFailure) {
         let record = try row.record(in: snapshot)
+        laneSequence = record.laneSequence
         transaction = record.transaction
         room = record.room
         kind = record.kind
@@ -183,6 +249,9 @@ package enum OutgoingQueueState: Sendable, Equatable {
     case slowedByServer
     /// Parked for the user or for repair, with the reason.
     case parked(ParkReason)
+    /// Waiting in the room's queue behind an item held for want of a connection (`OutgoingRepository.items(in:)`): it
+    /// goes once that one is sent or deleted.
+    case behindHeld(HeldAhead)
     /// Failed for good, with the reason.
     case failed(TerminalReason)
     /// The intent ended; the row waits for its placed event.
@@ -209,4 +278,12 @@ package enum OutgoingSource: Sendable, Hashable {
     case inbox
     /// The store's `outgoing` row.
     case store
+}
+
+/// What an item waiting behind a held one waits for.
+package enum HeldAhead: Sendable, Hashable {
+    /// A message, reaction, edit or deletion held before it.
+    case message
+    /// A room act held before it (an invitation, a setting).
+    case act
 }

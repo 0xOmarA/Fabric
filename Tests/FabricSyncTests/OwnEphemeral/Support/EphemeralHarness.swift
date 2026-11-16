@@ -92,8 +92,21 @@ struct EphemeralHarness {
 
     /// A new intent engine over the store on the harness's clock.
     private func engine() -> IntentEngine {
+        engine(conditions: AlwaysOnline(), time: time)
+    }
+
+    /// Starts an intent engine under `conditions` on `time` (a relaunch's clocks), and returns it once everything it set
+    /// in motion waits; the caller stops it.
+    func startEngine(conditions: any WorkConditions, time: ManualTimeSource) async throws -> IntentEngine {
+        let engine = engine(conditions: conditions, time: time)
+        _ = try await engine.runUntilQuiescent()
+        return engine
+    }
+
+    /// A new intent engine over the store under `conditions` on `time`.
+    private func engine(conditions: any WorkConditions, time: ManualTimeSource) -> IntentEngine {
         IntentEngine(
-            writer: fixture.writer, readers: fixture.readers, feed: fixture.feed, kinds: kinds, conditions: AlwaysOnline(), time: time.timeSource,
+            writer: fixture.writer, readers: fixture.readers, feed: fixture.feed, kinds: kinds, conditions: conditions, time: time.timeSource,
             jitter: .none)
     }
 

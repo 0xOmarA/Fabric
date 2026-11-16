@@ -69,7 +69,7 @@ package struct IntentCreator: Sendable {
                 registered.versions.current.value, sealed, initialPark.map { StoredReasonText.text($0.jsonValue()) },
                 new.trace),
             effect: IntentWrites.visibleEffect(storedLane))
-        if registered.behaviour.connectivityBound(on: lane.kind) != nil, let now = IntentWallTime.now {
+        if registered.behaviour.connectivityBound(of: storedLane) != nil, let now = IntentWallTime.now {
             try IntentBound.set(now, for: new.id, in: &txn)
         }
         return .inserted(new.id)
@@ -83,6 +83,16 @@ package struct IntentCreator: Sendable {
             return
         }
         try IntentBound.set(since, for: id, in: &txn)
+    }
+
+    /// Starts the bound of the live intent `id` again at the import's moment (`IntentWallTime.now`): a newer state of
+    /// the same notice was announced to an intent already queued. Outside an import it does nothing, and the engine
+    /// keeps the instant it has.
+    package func renewBound(of id: IntentID, in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard let now = IntentWallTime.now else {
+            return
+        }
+        try IntentBound.set(now, for: id, in: &txn)
     }
 
     /// Writes the dependency rows; returns the park reason when a `mustSucceedFirst` target already failed.
