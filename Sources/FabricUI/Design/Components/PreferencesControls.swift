@@ -853,19 +853,21 @@ package struct PrefsSheet<Body: View, Footer: View>: View {
     package static var closeTarget: CGFloat { 28 }
     /// The close ×'s trailing inset.
     package static var closeInset: CGFloat { 22 }
+    /// The sheet's leading and trailing padding, as every other sheet's (`FormSheet`).
+    package static var sides: CGFloat { 24 }
 
     /// The sheet.
     package var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 12) {
-                PrefsText(title, role: .prefsPaneTitle, colour: .fixed(.bodyText)).accessibilityAddTraits(.isHeader)
+                PrefsText(title, role: .sheetTitle, colour: .fixed(.bodyText)).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 Button(action: close) {
                     Image(nsImage: FabricSymbol.image(Self.closeSymbol) ?? NSImage()).renderingMode(.template)
                         .foregroundStyle(colour(.metaText)).frame(width: Self.closeTarget, height: Self.closeTarget).contentShape(Rectangle())
                 }
                 .buttonStyle(PrefsPlainButtonStyle()).accessibilityLabel(PrefsSheetCopy.close).help(PrefsSheetCopy.close)
-                .padding(.trailing, Self.closeInset - 28)
+                .padding(.trailing, Self.closeInset - Self.sides)
             }
             VStack(alignment: .leading, spacing: 12) { content }.padding(.top, 20)
             HStack(spacing: 12) {
@@ -877,7 +879,7 @@ package struct PrefsSheet<Body: View, Footer: View>: View {
             }
             .padding(.top, 24)
         }
-        .padding(.horizontal, 28).padding(.vertical, 24).frame(width: width)
+        .padding(.horizontal, Self.sides).padding(.vertical, 24).frame(width: width)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(colour(.cardBackground))
         .ignoresSafeArea()
