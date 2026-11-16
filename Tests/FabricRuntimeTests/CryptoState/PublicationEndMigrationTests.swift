@@ -13,8 +13,8 @@ import Testing
 /// older build does with a store this build moved to version 9.
 @Suite(.serialized, .scratchDirectory)
 struct PublicationEndMigrationTests {
-    /// The checked-in version 8 fixture, given an ended identity operation, is migrated by the owner to version 9 and
-    /// keeps that row as it was.
+    /// The checked-in version 8 fixture, given an ended identity operation, is migrated by the owner through version 9 to the
+    /// current version and keeps that row as it was.
     @Test func versionEightMovesToNineAndKeepsItsJournal() async throws {
         // Arrange
         let store = try CryptoStore.copyOfFixture(E2EEModule.id, .eighth)
@@ -29,8 +29,8 @@ struct PublicationEndMigrationTests {
         let ended = try RawFile.integer("SELECT count(*) FROM identity_operation WHERE operation_id = x'01' AND step = 1003", on: file)
 
         // Assert
-        #expect(version == 9)
-        #expect(E2EEModule.currentVersion == .ninth)
+        #expect(version == E2EEModule.currentVersion.value)
+        #expect(E2EEModule.currentVersion.value >= 9)
         #expect(ended == 1)
     }
 

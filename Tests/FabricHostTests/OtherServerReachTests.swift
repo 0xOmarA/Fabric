@@ -23,7 +23,9 @@ struct OtherServerReachTests {
     /// pointing at `hostile.test` and carrying the marker: no request the homeserver received names that server or
     /// carries the marker, and every lookup that would have reached it answers `other_server_not_allowed`. A tool the
     /// table below does not name fails the test, so a new tool gets a row (the breach: an alias, another server's
-    /// directory and a stranger's profile were each sent to the homeserver, which asks the server they name).
+    /// directory and a stranger's profile were each sent to the homeserver, which asks the server they name). The media
+    /// resource is read too: a file Carol sent whose address is on `hostile.test` answers `other_server_not_allowed`
+    /// with no download asked, since the homeserver would fetch it from that server (agent access 9).
     @Test func readOnlyProgramMakesNoRequestThatNamesAnotherServer() async throws {
         // Arrange
         let world = try await CompositionWorld.start(named: "reach-read-only")
@@ -43,10 +45,15 @@ struct OtherServerReachTests {
             }
             answers[tool] = await connection.call(10 + offset, tool, arguments)[member: "result"]
         }
+        let page = await connection.call(40, "read_messages", ##"{"conversation":"!known:fabric.test"}"##)[member: "result"]
+        let hostileFile = Self.mediaURI(of: Self.hostileFile, in: page)
+        let mediaRead = await connection.request(41, Self.readResource(41, hostileFile ?? ""))
         let requests = world.host.server.exchanges.dropFirst(before).map(\.request)
         await world.stop(serving)
 
         // Assert
+        #expect(hostileFile != nil, "\(page)")
+        #expect(mediaRead[member: "error"][member: "data"][member: "code"] == "other_server_not_allowed", "\(mediaRead)")
         #expect(Set(catalogTools).subtracting(Self.hostileArguments.keys).isEmpty, "a tool has no row of hostile arguments")
         let leaking = requests.filter { request in
             request.path != Self.ownDirectorySearch && (Self.text(of: request).contains(Self.hostile) || Self.text(of: request).contains(Self.marker))
@@ -63,8 +70,8 @@ struct OtherServerReachTests {
     /// The rule takes nothing from what the account already has, under Read Only: an alias on another server that the
     /// one room it names publishes is read from the store with no request (one two rooms claim is refused, still with
     /// no request); an alias on the user's own server is asked of the user's own server; someone on another server who
-    /// shares a joined conversation with the user is found by their full ID; and the user's own server's directory is
-    /// searched.
+    /// shares a joined conversation with the user is found by their full ID; the user's own server's directory is
+    /// searched; and a file held on the user's own server is read through the media resource.
     @Test func readOnlyLookupsOfWhatTheAccountHasAreUnchanged() async throws {
         // Arrange
         let world = try await CompositionWorld.start(named: "reach-known")
@@ -83,6 +90,8 @@ struct OtherServerReachTests {
         let own = await connection.call(6, "get_conversation", ##"{"conversation":"#own:fabric.test"}"##)[member: "result"]
         let carol = await connection.call(7, "search_people", ##"{"query":"@carol:elsewhere.test"}"##)[member: "result"]
         let rooms = await connection.call(8, "search_public_rooms", ##"{"query":"plans","server":"fabric.test"}"##)[member: "result"]
+        let page = await connection.call(10, "read_messages", ##"{"conversation":"!known:fabric.test"}"##)[member: "result"]
+        let ownFile = await connection.request(11, Self.readResource(11, Self.mediaURI(of: Self.ownFile, in: page) ?? ""))
         let requests = world.host.server.exchanges.dropFirst(before).map(\.request)
         await world.stop(serving)
 
@@ -98,6 +107,8 @@ struct OtherServerReachTests {
         #expect(Self.people(carol) == ["@carol:elsewhere.test"])
         #expect(rooms[member: "isError"] != true)
         #expect(requests.contains { $0.path == "/_matrix/client/v3/publicRooms" })
+        #expect(ownFile[member: "result"][member: "contents"] != .null, "\(ownFile)")
+        #expect(requests.contains { $0.path == "/_matrix/client/v1/media/download/fabric.test/ownfile" })
     }
 
     /// Read and Send keeps every lookup (owner decision 17): another server's directory is asked as before.
@@ -152,6 +163,44 @@ struct OtherServerReachTests {
         server.answerAlways(RequestPattern(.get, pathPrefix: "/_matrix/client/v3/profile/"), with: .response(.ok(["displayname": "Someone"])))
         server.answerAlways(RequestPattern(.post, "/_matrix/client/v3/publicRooms"), with: .response(.ok(["chunk": [], "total_room_count_estimate": 0])))
         server.answerAlways(RequestPattern(.post, "/_matrix/client/v3/user_directory/search"), with: .response(.ok(["results": [], "limited": false])))
+        server.answerAlways(
+            RequestPattern(.get, pathPrefix: "/_matrix/client/v1/media/download/"),
+            with: .response(ServerResponse(status: 200, body: .bytes(Array("a file".utf8), contentType: "text/plain"))))
+    }
+
+    /// The event of a file Carol sent in `!known:fabric.test` whose address is on the hostile server: a media read of
+    /// it would make the homeserver fetch it there (agent access 9, 6.2's media row).
+    static let hostileFile = "$file-hostile"
+    /// The event of a file in `!known:fabric.test` held on the user's own server.
+    static let ownFile = "$file-own"
+
+    /// The timeline of `!known:fabric.test`: the two files.
+    static func files() -> JSONValue {
+        func file(_ id: String, url: String, name: String) -> JSONValue {
+            [
+                "type": "m.room.message", "sender": "@carol:elsewhere.test", "event_id": .string(id), "origin_server_ts": 1_793_005_260_000,
+                "content": ["msgtype": "m.file", "body": .string(name), "filename": .string(name), "url": .string(url), "info": ["size": 6, "mimetype": "text/plain"]],
+            ]
+        }
+        return [
+            file(hostileFile, url: "mxc://hostile.test/SECRETMARK13", name: "notes.txt"), file(ownFile, url: "mxc://fabric.test/ownfile", name: "own.txt"),
+        ]
+    }
+
+    /// The `media.uri` `read_messages`' answer `page` gives the message `event`, `nil` when it gives none.
+    static func mediaURI(of event: String, in page: JSONValue) -> String? {
+        guard case .array(let messages) = page[member: "structuredContent"][member: "messages"] else {
+            return nil
+        }
+        guard case .string(let uri)? = messages.first(where: { $0[member: "id"] == .string(event) })?[member: "media"][member: "uri"] else {
+            return nil
+        }
+        return uri
+    }
+
+    /// A `resources/read` line of `uri` as request `id`.
+    static func readResource(_ id: Int, _ uri: String) -> String {
+        #"{"jsonrpc":"2.0","id":\#(id),"method":"resources/read","params":{"uri":"\#(uri)"}}"#
     }
 
     /// A `/sync` joining `!known:fabric.test`, which publishes `#known:elsewhere.test` and has Carol of
@@ -179,7 +228,7 @@ struct OtherServerReachTests {
                                     content: ["alias": "#known:elsewhere.test"]),
                             ]
                         ],
-                        "timeline": ["events": [], "limited": false],
+                        "timeline": ["events": files(), "limited": false],
                     ],
                     "!twiceA:fabric.test": twice("A"),
                     "!twiceB:fabric.test": twice("B"),
