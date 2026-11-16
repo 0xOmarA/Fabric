@@ -220,7 +220,8 @@ struct TodaysSearchTests {
         // Act
         let weights = try await SharedRuns.startingWeights.value()
         let report =
-            YardstickReport.markdown(today, title: "Today's search (develop)", ceiling: truth)
+            Self.ownerExamples(today)
+            + YardstickReport.markdown(today, title: "Today's search (develop)", ceiling: truth)
             + "\n" + YardstickReport.markdown(weights, title: "The spec's starting weights (R10) over the yardstick's reading", ceiling: truth)
             + "\n" + (try await Self.worseEngineTable())
 
@@ -233,6 +234,21 @@ struct TodaysSearchTests {
     /// grew past the bound.
     static func judgeWork(_ grown: [String]) {
         judge("firstPageWork", grown)
+    }
+
+    /// The owner's two reports in figures: where the answer to "search" ranks and what the first five results say, and
+    /// the first five results for the short words "art", "act" and "age".
+    private static func ownerExamples(_ run: YardstickRun) -> String {
+        var lines = ["## The owner's examples", "", "| Query | Rank of the answer | The first five results |", "|---|---|---|"]
+        for text in ["search", "art", "act", "age"] {
+            guard let query = run.corpus.queries.first(where: { $0.text == text }) else { continue }
+            let hits = run.answers(to: query).relevant
+            let answer = query.grades.first { $0.value == .answer }?.key
+            let rank = hits.firstIndex { $0.message == answer }.map { String($0 + 1) } ?? "not listed"
+            let firstFive = hits.prefix(5).map { "\"\(run.corpus.message($0.message)?.text.replacing("\n", with: " ").replacing("|", with: "/") ?? "")\"" }
+            lines.append("| `\(text)` | \(rank) of \(hits.count) | \(firstFive.joined(separator: "; ")) |")
+        }
+        return lines.joined(separator: "\n") + "\n\n"
     }
 
     /// What each deliberately worse engine does to the overall scores and the rules, on the planted messages alone.
