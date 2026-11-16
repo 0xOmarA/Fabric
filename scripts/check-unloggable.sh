@@ -18,12 +18,29 @@
 # imported stops the compiler before it checks anything else, so its wrappers fail as unexpected and the run is
 # repeated once without that module's file, which keeps every other verdict exact.
 #
-# Usage: scripts/check-unloggable.sh [--table FILE] [--modules-dir DIR]... [--package-name NAME]
+# Usage: scripts/check-unloggable.sh [--table FILE | --symbol-graphs DIR [--graphs-only]] [--modules-dir DIR]...
+#                                    [--package-name NAME]
 #
 # FABRIC_SCRATCH_PATH selects the SwiftPM build folder, as for scripts/test.sh.
 #
-#   --table FILE         wrapper table, one `<Module> <Type> [<Type>...]` line per module (`#` comments);
-#                        default: the table below
+#   --table FILE         wrapper table, one `<Module> <Type> [<Type>...]` line per module (`#` comments); only these
+#                        types are checked, imported with a plain `import`
+#   --symbol-graphs DIR  the default: the table is taken from the code. Every type of a shipped module that holds a
+#                        secret, as scripts/lib/secret-holders.jq reads it from the symbol graphs the debug build wrote
+#                        into DIR (default: the package's `.build/symbolgraphs`, Package.swift), plus the rows of the
+#                        table below. A type a snippet can name is checked by the compiler through `@testable import`
+#                        (so the modules must be a debug build, which SwiftPM compiles for testing); a private,
+#                        fileprivate or generic one by its conformances in the graphs: it must declare none that prints
+#                        it (CustomStringConvertible, CustomDebugStringConvertible, LosslessStringConvertible,
+#                        TextOutputStreamable, Encodable, PublicLogValue, a `description` of an NSObject subclass). A
+#                        new type that holds a key fails here until it is unloggable; nobody has to add it to a list.
+#   --sources-root DIR   the folder whose Sources the graphs' locations are under (default: this repository; lint
+#                        passes its --root, a fixture's copy in lint's tests)
+#   --graphs-only        judge every holder by its conformances in the graphs and compile nothing: lint's own fixtures,
+#                        which have graphs and no modules (lint L49 passes it only for a root without Package.swift)
+#
+# Every failure names the type and, when the table came from the graphs, its declaration (`(<file>:<line>)`), which
+# lint L49 reports the finding at.
 #   --modules-dir DIR    a folder holding compiled .swiftmodule files, given once per folder: the table's modules and
 #                        FabricCore, whose facade every snippet logs through (default: the SwiftPM build of the
 #                        table's modules and FabricCore)
@@ -32,10 +49,11 @@
 #                        every character outside [a-z0-9_] replaced by `_`, so `Verify-Copy.v2` becomes
 #                        `verify_copy_v2`)
 #
-# The default table lists the wrappers of BB 7.3. Owners of further unloggable types (EI's custody types, ES's
-# SignallingPayload and IceCredential) request lines here. Agent access's rows (agent access 5.1, 13; CR-W12-55) cover
-# what carries an agent's arguments, results and raw lines: FabricJSON's `JSONValue` and `JSONView`, and the relay's
-# frames `BridgeFrame` and `AgentFrame`, whose bytes are MCP lines and file contents.
+# The table below lists only the unloggable types the code cannot tell from holding a secret: sealed bytes, the text a
+# person sends, and agent access's rows (agent access 5.1, 13; CR-W12-55), what carries an agent's arguments, results
+# and raw lines: FabricJSON's `JSONValue` and `JSONView`, and the relay's frames `BridgeFrame` and `AgentFrame`, whose
+# bytes are MCP lines and file contents. Every key, token and secret wrapper, and every type holding one, comes from
+# the symbol graphs.
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
@@ -45,33 +63,82 @@ SCRATCH_ARGS=()
 [[ -n "${FABRIC_SCRATCH_PATH:-}" ]] && SCRATCH_ARGS=(--scratch-path "$FABRIC_SCRATCH_PATH")
 
 DEFAULT_TABLE='
-FabricCore AccessToken IdentityAccessToken RefreshToken OAuthClientSecret SecretBytes Passphrase RecoveryKeyText UserText
-FabricStore SealedBlob DerivedKey
-FabricAccount SealingItem CreatedSealingKey
-FabricE2EE DecryptedPayload PrivateKeyMaterial StoredOlmAccount NewOlmAccount StoredPreKey NewPreKey StoredOlmSession StoredOutboundSession NewOutboundSession StoredInboundSession NewInboundSession StoredPrivateKey OlmInbound StoredDecryptedEvent DecryptedEvent InboundCopy OutgoingContent FlowSecrets StoredFlow UnlockedSecretStorageKey PreparedIdentityOperation
+FabricStore SealedBlob
+FabricE2EE OutgoingContent
 FabricJSON JSONValue JSONView
 FabricMCPRelay BridgeFrame AgentFrame
-FabricCrypto OlmAccountSecrets OlmSessionState OlmRatchet OlmActiveRatchet OlmInactiveRatchet OlmChainKey OlmReceivingChain OlmSkippedKey MegolmOutboundState MegolmInboundState MegolmRatchet MegolmSessionKey MegolmExportedKey Curve25519PrivateKey Ed25519PrivateKey AES256Key SecretStorageKey BackupPrivateKey SasSharedSecret AttachmentKey VerifiedKeyExport
 '
 
+# Modules that never ship (test support and tools): their types are not checked.
+TEST_SUPPORT='^(FabricTest|FabricMCPTesting$|FabricAgentAccessFixtures$|FabricHostKit$|FabricBench$|FabricPlatformProbe$)'
+
 TABLE_FILE=""
+GRAPHS_DIR=""
+GRAPHS_ONLY=0
+SOURCES_ROOT="$REPO_ROOT"
 MODULES_DIRS=()
 PACKAGE_NAME="$(basename "$REPO_ROOT" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-z0-9_]/_/g')"
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --table) TABLE_FILE="$2"; shift 2 ;;
+        --symbol-graphs) GRAPHS_DIR="$2"; shift 2 ;;
+        --graphs-only) GRAPHS_ONLY=1; shift ;;
+        --sources-root) SOURCES_ROOT="$(cd "$2" && pwd -P)" || exit 64; shift 2 ;;
         --modules-dir) MODULES_DIRS+=("$2"); shift 2 ;;
         --package-name) PACKAGE_NAME="$2"; shift 2 ;;
         *) echo "check-unloggable: unknown argument $1" >&2; exit 64 ;;
     esac
 done
 
-if [[ -n "$TABLE_FILE" ]]; then TABLE="$(cat "$TABLE_FILE")"; else TABLE="$DEFAULT_TABLE"; fi
-TABLE="$(echo "$TABLE" | sed -E 's/#.*//' | awk 'NF > 0')"
-[[ -n "$TABLE" ]] || { echo "check-unloggable: the wrapper table is empty" >&2; exit 1; }
+[[ -n "$TABLE_FILE" && -n "$GRAPHS_DIR" ]] && { echo "check-unloggable: --table and --symbol-graphs exclude each other" >&2; exit 64; }
+[[ -n "$TABLE_FILE" && $GRAPHS_ONLY == 1 ]] && { echo "check-unloggable: --graphs-only needs the table from the graphs" >&2; exit 64; }
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/fabric-unloggable.XXXXXX")"
 trap 'rm -rf "$WORK"' EXIT
+
+STATUS=0
+IMPORT="import"
+if [[ -n "$TABLE_FILE" ]]; then
+    TABLE="$(cat "$TABLE_FILE")"
+else
+    # The table from the code: the holders the graphs show, the named ones checked by the compiler below, the others
+    # judged here by their conformances.
+    IMPORT="@testable import"
+    GRAPHS_DIR="${GRAPHS_DIR:-$REPO_ROOT/.build/symbolgraphs}"
+    GRAPHS=("$GRAPHS_DIR"/*.symbols.json)
+    [[ -f "${GRAPHS[0]}" ]] || { echo "check-unloggable: no symbol graph in $GRAPHS_DIR; build the package in debug first" >&2; exit 1; }
+    jq -r -s --arg sources "file://$SOURCES_ROOT/Sources" --arg skip "$TEST_SUPPORT" -f "$SCRIPT_DIR/lib/secret-holders.jq" \
+        "${GRAPHS[@]}" >"$WORK/holders.tsv" || { echo "check-unloggable: reading the symbol graphs failed" >&2; exit 1; }
+    # The derivation proves nothing unless it found the root every key lives in.
+    awk -F'\t' '$1 == "FabricCore" && $2 == "SecretBytes" { found = 1 } END { exit !found }' "$WORK/holders.tsv" || {
+        echo "check-unloggable: the graphs in $GRAPHS_DIR show no FabricCore.SecretBytes, so no holder can be found" >&2
+        exit 1
+    }
+    echo "check-unloggable: $(wc -l <"$WORK/holders.tsv" | tr -d ' ') types hold a secret ($(awk -F'\t' '$3 == "named"' "$WORK/holders.tsv" | wc -l | tr -d ' ') checked by the compiler)" >&2
+    while IFS=$'\t' read -r module type naming prints location kind; do
+        [[ "$naming" == unnamed || $GRAPHS_ONLY == 1 ]] || continue
+        if [[ "$prints" == - ]]; then
+            if [[ "$naming" == unnamed ]]; then
+                echo "check-unloggable: $module.$type is unloggable (not nameable outside its file; no printable conformance)" >&2
+            else
+                echo "check-unloggable: $module.$type is unloggable (no printable conformance; not compiled)" >&2
+            fi
+        else
+            echo "check-unloggable: $module.$type ($location) holds a secret and conforms to $prints" >&2
+            STATUS=1
+        fi
+    done <"$WORK/holders.tsv"
+    # Objective-C subclasses with no printable conformance of their own: a logger prints NSObject's `description`,
+    # the class name and an address, and nothing the object holds.
+    awk -F'\t' '$3 == "named" && $4 == "-" && $6 == "objc" { print $1, $2 }' "$WORK/holders.tsv" >"$WORK/objc.txt"
+    if [[ $GRAPHS_ONLY == 1 ]]; then
+        exit $STATUS
+    fi
+    TABLE="$(echo "$DEFAULT_TABLE"; awk -F'\t' '$3 == "named" { print $1, $2 }' "$WORK/holders.tsv")"
+fi
+TABLE="$(echo "$TABLE" | sed -E 's/#.*//' | awk 'NF > 0' | awk '{ if (!($1 in types)) order[++n] = $1; for (i = 2; i <= NF; i++) types[$1] = types[$1] " " $i }
+    END { for (k = 1; k <= n; k++) print order[k] types[order[k]] }')"
+[[ -n "$TABLE" ]] || { echo "check-unloggable: the wrapper table is empty" >&2; exit 1; }
 
 # The facade every snippet logs through lives in FabricCore, so the default build always includes it.
 if [[ ${#MODULES_DIRS[@]} -eq 0 ]]; then
@@ -91,7 +158,13 @@ fi
 SEARCH=()
 for folder in "${MODULES_DIRS[@]}"; do
     [[ -d "$folder" ]] && folder="$(cd "$folder" && pwd -P)"
-    SEARCH+=(-I "$folder")
+    # The folder's frameworks (WebRTC) too: `@testable import` loads what a module imports internally.
+    SEARCH+=(-I "$folder" -F "$folder")
+    # The module maps the build generated for C targets without their own (FabricWebRTCAudio): beside the products in
+    # the Swift Build layout (`out/Intermediates.noindex/GeneratedModuleMaps`), in each target's folder in SwiftPM's.
+    for map in "$folder"/../../Intermediates.noindex/GeneratedModuleMaps/*.modulemap "$folder"/*.build/module.modulemap; do
+        [[ -f "$map" ]] && SEARCH+=(-Xcc "-fmodule-map-file=$map")
+    done
 done
 # The C modules the Swift modules import (FabricCore's FabricCrashFile): each C target that checks in a module map
 # beside its header, which a client's compiler must find to load a module that imports it.
@@ -138,12 +211,16 @@ index=0
 while IFS= read -r line; do
     module="$(echo "$line" | awk '{print $1}')"
     file="module-$module.swift"
-    printf 'import os\nimport %s\nimport FabricCore\n' "$module" > "$WORK/$file"
+    # A table from the graphs names each type by its module, since two modules can declare one name (FabricCore and
+    # FabricCrypto both have a MegolmSessionId); a given table names types as its file writes them.
+    QUALIFY=""
+    [[ -z "$TABLE_FILE" ]] && QUALIFY="$module."
+    printf 'import os\n%s %s\nimport FabricCore\n' "$IMPORT" "$module" > "$WORK/$file"
     number=3
     for type in $(echo "$line" | cut -d' ' -f2-); do
         index=$((index + 1))
         printf '\nfunc log%d(_ value: %s) {\n    Logger(subsystem: "check", category: "wrapper").debug("\\(value)")\n    Log.platform.debug("\\(value)")\n}\n' \
-            "$index" "$type" >> "$WORK/$file"
+            "$index" "$QUALIFY$type" >> "$WORK/$file"
         echo "$file:$((number + 2)) $module $type signature" >> "$WORK/wrappers.txt"
         echo "$file:$((number + 3)) $module $type logger" >> "$WORK/wrappers.txt"
         echo "$file:$((number + 4)) $module $type facade" >> "$WORK/wrappers.txt"
@@ -162,7 +239,6 @@ errors_at() {
     awk -v at="$1:" 'index($0, at) == 1 && index($0, ": error: ") > 0' "$WORK/out.log"
 }
 
-STATUS=0
 typecheck "${FILES[@]}"
 # A module the compiler cannot import ends the run before anything else is checked: its wrappers fail as unexpected,
 # and the other files are checked again without it.
@@ -186,6 +262,11 @@ if [[ -n "$MISSING" ]]; then
     typecheck ${REMAINING[@]+"${REMAINING[@]}"}
 fi
 
+if grep -qE '^<unknown>:0: error: ' "$WORK/out.log"; then
+    echo "check-unloggable: the compiler stopped before checking any file, so the check proves nothing" >&2
+    grep -E '^<unknown>:0: error: ' "$WORK/out.log" | sort -u | head -n 5 >&2
+    exit 1
+fi
 if grep -qE '^control\.swift:[0-9]+:[0-9]+: error: ' "$WORK/out.log"; then
     echo "check-unloggable: the control snippet does not compile, so the check proves nothing" >&2
     grep -E '^control\.swift:' "$WORK/out.log" | head -n 5 >&2
@@ -197,6 +278,12 @@ errors_of() {
     awk -v m="$1" -v t="$2" -v p="$3" '$2 == m && $3 == t && $4 == p {print $1}' "$WORK/wrappers.txt" | while read -r location; do
         errors_at "$location"
     done
+}
+
+# where_declared MODULE TYPE: ` (<file>:<line>)` of a type the graphs listed, nothing for one of the hand table.
+where_declared() {
+    [[ -f "$WORK/holders.tsv" ]] || return 0
+    awk -F'\t' -v m="$1" -v t="$2" '$1 == m && $2 == t { printf " (%s)", $5; exit }' "$WORK/holders.tsv"
 }
 
 # The verdict of each wrapper from the errors on its lines: unexpected when its declaration carries an error (the type
@@ -211,14 +298,19 @@ while read -r module type; do
         STATUS=1
         continue
     fi
+    if [[ -f "$WORK/objc.txt" ]] && grep -qxF "$module $type" "$WORK/objc.txt" \
+        && [[ -z "$(errors_of "$module" "$type" logger)$(errors_of "$module" "$type" facade)" ]]; then
+        echo "check-unloggable: $module.$type logs only its class name and address (an NSObject subclass without a description of its own)" >&2
+        continue
+    fi
     unloggable=1
     for part in logger facade; do
         errors="$(errors_of "$module" "$type" "$part")"
         if [[ -z "$errors" ]]; then
             if [[ "$part" == logger ]]; then
-                echo "check-unloggable: $module.$type compiles inside a logger" >&2
+                echo "check-unloggable: $module.$type$(where_declared "$module" "$type") compiles inside a logger" >&2
             else
-                echo "check-unloggable: $module.$type compiles inside Log" >&2
+                echo "check-unloggable: $module.$type$(where_declared "$module" "$type") compiles inside Log" >&2
             fi
             unloggable=0
         elif ! echo "$errors" | grep -qF "requires that '$type' conform to"; then
