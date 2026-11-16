@@ -1,10 +1,11 @@
 import FabricTestSearchQuality
+import Synchronization
 
 /// An engine that reads the truth: for a graded question, its relevant messages, best grade first and newest first
 /// within a grade; for a pair question, its messages in the order the pairs ask; for one letter, the messages holding
 /// it as a word. Marks are the matched words by the yardstick's reading. It is the ceiling of every score and keeps
 /// every rule, so a deliberately worse engine (`WorseEngine`) built from it shows what one fault alone does.
-struct TruthEngine: SearchEngineUnderTest {
+final class TruthEngine: SearchEngineUnderTest {
     /// Hits per page.
     static let pageSize = 30
 
@@ -14,6 +15,8 @@ struct TruthEngine: SearchEngineUnderTest {
     private let questions: [String: GradedQuery]
     /// For each one-letter word, the messages holding it, newest first.
     private let letters: [String: [MessageID]]
+    /// Each list already made, by order and text.
+    private let lists = Mutex<[String: [MessageID]]>([:])
 
     /// The truth of `corpus`.
     init(corpus: Corpus) {
@@ -34,24 +37,43 @@ struct TruthEngine: SearchEngineUnderTest {
 
     /// One page of the full list for `request`.
     func page(_ request: YardstickRequest) async throws -> YardstickPage {
-        let all = hits(request.query, order: request.order)
+        let all = ids(request.query, order: request.order)
         let start = Int(request.after?.token ?? "0") ?? 0
         let end = min(all.count, start + Self.pageSize)
         return YardstickPage(
-            hits: Array(all[start..<end]), next: end < all.count ? YardstickCursor(token: String(end)) : nil, work: CountedWork(examined: end - start, steps: 0))
+            hits: all[start..<end].map { hit($0, request.query) }, next: end < all.count ? YardstickCursor(token: String(end)) : nil,
+            work: CountedWork(examined: end - start, steps: 0))
     }
 
-    /// Every hit of `text` under `order`.
-    func hits(_ text: String, order: YardstickOrder) -> [YardstickHit] {
+    /// The hit of `id` for `text`, with its marks.
+    func hit(_ id: MessageID, _ text: String) -> YardstickHit {
+        YardstickHit(message: id, marks: questions[text].map { marks(id, $0) } ?? [])
+    }
+
+    /// Every message of `text` under `order`.
+    func ids(_ text: String, order: YardstickOrder) -> [MessageID] {
+        let key = "\(order) \(text)"
+        if let made = lists.withLock({ $0[key] }) {
+            return made
+        }
+        let made = sortedIDs(text, order: order)
+        lists.withLock { $0[key] = made }
+        return made
+    }
+
+    /// The list of `ids` before it is kept.
+    private func sortedIDs(_ text: String, order: YardstickOrder) -> [MessageID] {
         let ids = relevantOrder(text)
-        let sorted: [MessageID] =
-            switch order {
-            case .relevant: ids
-            case .newest: ids.sorted { time($0) > time($1) || (time($0) == time($1) && $0 < $1) }
-            case .oldest: ids.sorted { time($0) < time($1) || (time($0) == time($1) && $0 < $1) }
-            }
-        let query = questions[text]
-        return sorted.map { id in YardstickHit(message: id, marks: query.map { marks(id, $0) } ?? []) }
+        return switch order {
+        case .relevant: ids
+        case .newest: ids.sorted { time($0) > time($1) || (time($0) == time($1) && $0 < $1) }
+        case .oldest: ids.sorted { time($0) < time($1) || (time($0) == time($1) && $0 < $1) }
+        }
+    }
+
+    /// The question `text`, if the corpus asks it.
+    func question(_ text: String) -> GradedQuery? {
+        questions[text]
     }
 
     /// The messages of `text`, most relevant first.

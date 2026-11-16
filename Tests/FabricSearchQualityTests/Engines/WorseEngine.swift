@@ -37,6 +37,8 @@ final class WorseEngine: SearchEngineUnderTest {
     let fault: Fault
     /// How many first pages it answered (for `unstableFirstPage`).
     private let asked = Mutex(0)
+    /// Each list already made, by order and text.
+    private let lists = Mutex<[String: [MessageID]]>([:])
     /// Every message's text folded, for `substringMatching`.
     private let folded: [String]
 
@@ -49,7 +51,7 @@ final class WorseEngine: SearchEngineUnderTest {
 
     /// One page of the faulty list.
     func page(_ request: YardstickRequest) async throws -> YardstickPage {
-        var all = hits(request.query, order: request.order)
+        var all = ids(request.query, order: request.order)
         let start = Int(request.after?.token ?? "0") ?? 0
         if fault == .unstableFirstPage, request.after == nil, request.order == .relevant {
             let count = asked.withLock { value in
@@ -63,52 +65,69 @@ final class WorseEngine: SearchEngineUnderTest {
         let from = fault == .duplicateAcrossPages && start > 0 ? start - 1 : start
         let end = min(all.count, start + TruthEngine.pageSize)
         return YardstickPage(
-            hits: Array(all[min(from, end)..<end]), next: end < all.count ? YardstickCursor(token: String(end)) : nil,
+            hits: all[min(from, end)..<end].map { hit($0, request.query) }, next: end < all.count ? YardstickCursor(token: String(end)) : nil,
             work: CountedWork(examined: end - from, steps: 0))
     }
 
-    /// Every hit under the fault.
-    private func hits(_ text: String, order: YardstickOrder) -> [YardstickHit] {
+    /// The hit of `id`, its marks shifted when that is the fault, and none for a message only an edit's old words find.
+    private func hit(_ id: MessageID, _ text: String) -> YardstickHit {
+        let right = truth.hit(id, text)
+        switch fault {
+        case .marksShiftedByOne:
+            return YardstickHit(message: id, marks: right.marks.map { MarkedRange(start: $0.start + 1, length: $0.length) })
+        default:
+            return right
+        }
+    }
+
+    /// Every message under the fault, each list made once.
+    private func ids(_ text: String, order: YardstickOrder) -> [MessageID] {
+        let key = "\(order) \(text)"
+        if let made = lists.withLock({ $0[key] }) {
+            return made
+        }
+        let made = faultyIDs(text, order: order)
+        lists.withLock { $0[key] = made }
+        return made
+    }
+
+    /// The list of `ids` before it is kept.
+    private func faultyIDs(_ text: String, order: YardstickOrder) -> [MessageID] {
         let corpus = truth.corpus
-        let query = corpus.queries.first { $0.text == text }
-        let right = truth.hits(text, order: order)
+        let query = truth.question(text)
+        let right = truth.ids(text, order: order)
         switch fault {
         case .randomOrder:
             guard order == .relevant else { return right }
             var random = SeededRandom(seed: 99, stream: text)
             return right.map { ($0, random.next()) }.sorted { $0.1 < $1.1 }.map(\.0)
         case .newestFirst:
-            return order == .relevant ? truth.hits(text, order: .newest) : right
+            return order == .relevant ? truth.ids(text, order: .newest) : right
         case .substringMatching:
             guard let query else { return right }
             let terms = query.words.map { ReferenceText.fold($0) }
             let found = corpus.messages.indices.filter { index in
                 !corpus.messages[index].text.isEmpty && terms.allSatisfy { folded[index].contains($0) }
             }
-            let ids = Set(right.map(\.message)).union(found.map { corpus.messages[$0].id })
-            return sorted(ids, order).map { YardstickHit(message: $0, marks: truth.marks($0, query)) }
+            return sorted(Set(right).union(found.map { corpus.messages[$0].id }), order)
         case .filterIgnored:
             guard let query, query.queryClass.isFiltered else { return right }
-            let ids = Set(query.grades.filter { $0.value == .outsideQuery || $0.value.gain > 0 }.keys).union(right.map(\.message))
-            return sorted(ids, order).map { YardstickHit(message: $0, marks: truth.marks($0, query)) }
-        case .duplicateAcrossPages, .unstableFirstPage:
+            return sorted(Set(query.grades.filter { $0.value == .outsideQuery || $0.value.gain > 0 }.keys).union(right), order)
+        case .duplicateAcrossPages, .unstableFirstPage, .marksShiftedByOne:
             return right
-        case .marksShiftedByOne:
-            return right.map { hit in YardstickHit(message: hit.message, marks: hit.marks.map { MarkedRange(start: $0.start + 1, length: $0.length) }) }
         case .editedWordsFound:
             guard let query else { return right }
             let edited = query.grades.filter { $0.value == .removed }.keys.filter { id in
                 if case .edited = corpus.message(id)?.history { true } else { false }
             }
-            return right + edited.sorted().map { YardstickHit(message: $0, marks: []) }
+            return right + edited.sorted()
         case .sortsDiffer:
             return order == .newest ? Array(right.dropLast()) : right
         case .rankedAmongNewestHundred:
             guard order == .relevant else { return right }
-            let newest = truth.hits(text, order: .newest).prefix(100).map(\.message)
-            let ranked = right.filter { newest.contains($0.message) }
-            let rest = truth.hits(text, order: .newest).filter { !newest.contains($0.message) }
-            return ranked + rest
+            let newest = Array(truth.ids(text, order: .newest).prefix(100))
+            let chosen = Set(newest)
+            return right.filter { chosen.contains($0) } + truth.ids(text, order: .newest).filter { !chosen.contains($0) }
         }
     }
 

@@ -11,6 +11,12 @@ enum SharedRuns {
         return try await YardstickRun.measure(TruthEngine(corpus: corpus), on: corpus)
     }
 
+    /// The truth engine's run on the planted messages alone.
+    static let plantedTruth = ProcessOnce {
+        let corpus = try await SharedCorpus.planted.value()
+        return try await YardstickRun.measure(TruthEngine(corpus: corpus), on: corpus)
+    }
+
     /// Today's search's run.
     static let today = ProcessOnce {
         let corpus = try await SharedCorpus.corpus(.small)
@@ -73,7 +79,7 @@ struct TruthEngineTests {
 }
 
 /// Deliberately worse engines score worse or break the rule named for them; if one did not, the yardstick would be
-/// too weak there.
+/// too weak there. They run on the planted messages alone (every trap is planted), a tenth of the everyday corpus's work.
 @Suite(.scratchDirectory)
 struct YardstickSensitivityTests {
     /// Each fault of `WorseEngine` against the truth: the rule named for it holds for the truth and breaks for the
@@ -81,8 +87,8 @@ struct YardstickSensitivityTests {
     @Test(arguments: WorseEngine.Fault.allCases)
     func aWorseEngineIsCaught(_ fault: WorseEngine.Fault) async throws {
         // Arrange
-        let corpus = try await SharedCorpus.corpus(.small)
-        let truth = try await SharedRuns.truth.value()
+        let corpus = try await SharedCorpus.planted.value()
+        let truth = try await SharedRuns.plantedTruth.value()
 
         // Act
         let run = try await YardstickRun.measure(WorseEngine(corpus: corpus, fault: fault), on: corpus)
@@ -107,13 +113,13 @@ struct YardstickSensitivityTests {
             #expect(!run.violations(of: .filterNeverLeaks).isEmpty)
             #expect(scores.exactSets.right < best.exactSets.right / 2, "exact \(scores.exactSets.right)")
         case .duplicateAcrossPages:
-            #expect(!run.violations(of: .pagingExactlyOnceInOrder).isEmpty)
+            #expect(!run.violations(of: .pagingExactlyOnce).isEmpty)
         case .marksShiftedByOne:
             #expect(!run.violations(of: .marksAreWhatMatched).isEmpty)
         case .editedWordsFound:
             #expect(!run.violations(of: .removedNeverFound).isEmpty)
         case .sortsDiffer:
-            #expect(!run.violations(of: .sortsListTheSameMessages).isEmpty)
+            #expect(!run.violations(of: .sortsListTheSameMessagesInTimeOrder).isEmpty)
         case .unstableFirstPage:
             #expect(!run.violations(of: .sameQuerySameAnswer).isEmpty)
         case .rankedAmongNewestHundred:
@@ -127,7 +133,27 @@ struct YardstickSensitivityTests {
 @Suite(.scratchDirectory)
 struct TodaysSearchTests {
     /// The rules and statements today's search breaks, with what a person sees.
-    static let knownFailures: [String: String] = [:]
+    static let knownFailures: [String: String] = [
+        "wholeWordsOnly":
+            "a word of three letters or more matches inside other words: \"search\" lists messages that only say \"research\" (the owner's first report)",
+        "wholeWordAboveInsideWord":
+            "results are newest first whatever they hold: for \"search\" the first hit says \"research\" and the message that is the answer comes 63rd",
+        "forbiddenNeverReturned":
+            "messages the spec rules out are listed: a word inside another word or at its start, PR4127 for PR-4127, a phrase's words out of order",
+        "phraseOnlyPhrase": "a quoted phrase matches as text: \"escalation path\" also finds \"escalation paths\"",
+        "marksAreWhatMatched":
+            "the row marks the typed text wherever it occurs, inside other words too, and leaves other forms of a word and quoted phrases unmarked",
+        "sortsListTheSameMessagesInTimeOrder": "there is no Newest or Oldest choice: every list is newest first",
+        "bestOfAllMatches": "newest first: a year-old best answer sits below 600 newer, weaker matches",
+        "R4": "match quality does not count: \"cafe\" before \"café\" for café, a newer inflection before the word itself; \"deploy*\" finds nothing",
+        "R5": "closeness does not count: the words far apart come before the words side by side when newer",
+        "R7": "how much a conversation is used does not count",
+        "R8": "who wrote it does not count",
+        "R9": "equal messages fall to the newer document key, not to the event ID",
+        "R10.2": "\"budgeting\" a week old comes before \"budget\" a week old",
+        "R10.3": "\"release notes\" side by side a month old comes after the two words scattered today",
+        "R10.4": "a conversation never opened comes before one used daily",
+    ]
 
     /// Today's search against each hard rule.
     @Test(arguments: HardRule.allCases)

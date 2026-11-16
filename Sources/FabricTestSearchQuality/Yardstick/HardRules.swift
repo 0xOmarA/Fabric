@@ -22,10 +22,10 @@ package enum HardRule: String, Sendable, CaseIterable, CustomStringConvertible {
     case removedNeverFound
     /// S17: every mark is a whole matched word (or run of matched words), and every matched word is marked.
     case marksAreWhatMatched
-    /// Paging: every hit comes exactly once under each sort; "Newest" and "Oldest" are in time order.
-    case pagingExactlyOnceInOrder
-    /// R2: "Newest" and "Oldest" list exactly the messages "Most Relevant" lists.
-    case sortsListTheSameMessages
+    /// Paging: every hit comes exactly once under each sort, pages joined in order.
+    case pagingExactlyOnce
+    /// R2: "Newest" and "Oldest" list exactly the messages "Most Relevant" lists, in time order.
+    case sortsListTheSameMessagesInTimeOrder
     /// R9: the same question twice gives the same first page, marks included.
     case sameQuerySameAnswer
     /// R11: the best match is on the first page even when hundreds of weaker matches are newer.
@@ -129,21 +129,18 @@ extension YardstickRun {
         case .marksAreWhatMatched:
             guard query.queryClass.hasWordBoundaries || query.queryClass == .singleLetter else { return [] }
             return hits.compactMap { markFault(query, $0) }
-        case .pagingExactlyOnceInOrder:
-            var faults: [String] = []
-            for (name, list) in [("Most Relevant", hits.map(\.message)), ("Newest", answers.newest), ("Oldest", answers.oldest)]
-            where Set(list).count != list.count {
-                faults.append("\(name) lists a message twice")
-            }
+        case .pagingExactlyOnce:
+            let lists = [("Most Relevant", hits.map(\.message)), ("Newest", answers.newest), ("Oldest", answers.oldest)]
+            return lists.filter { Set($0.1).count != $0.1.count }.map { "\($0.0) lists a message twice" }
+        case .sortsListTheSameMessagesInTimeOrder:
             let newestTimes = answers.newest.map { corpus.message($0)?.time ?? 0 }
-            if newestTimes != newestTimes.sorted(by: >) { faults.append("Newest is not newest first") }
             let oldestTimes = answers.oldest.map { corpus.message($0)?.time ?? 0 }
-            if oldestTimes != oldestTimes.sorted() { faults.append("Oldest is not oldest first") }
-            return faults
-        case .sortsListTheSameMessages:
-            guard !answers.truncated else { return [] }
+            let order =
+                (newestTimes == newestTimes.sorted(by: >) ? [] : ["Newest is not newest first"])
+                + (oldestTimes == oldestTimes.sorted() ? [] : ["Oldest is not oldest first"])
+            guard !answers.truncated else { return order }
             let relevant = Set(hits.map(\.message))
-            return (Set(answers.newest) == relevant ? [] : ["Newest lists \(answers.newest.count), Most Relevant \(relevant.count)"])
+            return order + (Set(answers.newest) == relevant ? [] : ["Newest lists \(answers.newest.count), Most Relevant \(relevant.count)"])
                 + (Set(answers.oldest) == relevant ? [] : ["Oldest lists \(answers.oldest.count), Most Relevant \(relevant.count)"])
         case .sameQuerySameAnswer:
             return answers.firstPage == answers.firstPageAgain ? [] : ["the first page changed when asked again"]
