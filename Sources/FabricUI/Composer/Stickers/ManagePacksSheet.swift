@@ -91,16 +91,18 @@ package final class ManagePacksViewController: NSViewController {
         done.keyEquivalent = "\r"
         done.target = self
         done.action = #selector(finish(_:))
-        let footer = NSStackView(views: [done])
+        let spacer = NSView()
+        spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let footer = NSStackView(views: [spacer, done])
         footer.orientation = .horizontal
         footer.alignment = .centerY
+        footer.widthAnchor.constraint(equalToConstant: Self.width - 40).isActive = true
         let column = NSStackView(views: [heading, sentence, list, empty, footer])
         column.orientation = .vertical
         column.alignment = .leading
         column.spacing = 12
         column.edgeInsets = NSEdgeInsets(top: 20, left: 20, bottom: 20, right: 20)
         column.setCustomSpacing(4, after: heading)
-        footer.trailingAnchor.constraint(equalTo: column.trailingAnchor, constant: -20).isActive = true
         column.widthAnchor.constraint(equalToConstant: Self.width).isActive = true
         list.widthAnchor.constraint(equalToConstant: Self.width - 40).isActive = true
         view = column

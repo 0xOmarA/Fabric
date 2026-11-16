@@ -117,7 +117,10 @@ struct ImagePackRenders {
             let sheet = try #require(sheetWindow.contentView)
             sheet.layoutSubtreeIfNeeded()
             let size = sheet.fittingSize
-            let sheetFrame = CGRect(x: (content.bounds.width - size.width) / 2, y: content.isFlipped ? 0 : content.bounds.height - size.height, width: size.width, height: size.height)
+            // AppKit drops a sheet from the bottom of the title bar and toolbar, the top of the content layout rect.
+            let layoutTop = content.convert(try #require(window.window?.contentLayoutRect), from: nil)
+            let top = content.isFlipped ? layoutTop.minY : layoutTop.maxY - size.height
+            let sheetFrame = CGRect(x: (content.bounds.width - size.width) / 2, y: top, width: size.width, height: size.height)
             let sheetCard = ComposerFillView(fill: .cardBackground, radius: 10, edge: .hairline)
             await scene.operate("scene.placeSheet") {
                 sheetWindow.contentView = NSView()
