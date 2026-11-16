@@ -75,7 +75,7 @@ extension ComposerTextView {
             return super.accessibilityAttributedString(for: range)
         }
         let text = NSMutableAttributedString(attributedString: base)
-        let key = NSAttributedString.Key(NSAccessibility.AttributedStringKey.attachment.rawValue)
+        let key = NSAttributedString.Key("AXAttachment")
         for run in ComposerRuns.runs(of: storage, in: range) {
             guard case .emote(let emote) = run.attachment else {
                 continue

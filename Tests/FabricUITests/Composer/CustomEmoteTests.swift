@@ -217,7 +217,7 @@ nonisolated enum EmoteAccessibilityAttachment: ObjectiveCConvertibleAttributedSt
     /// The element.
     typealias ObjectiveCValue = NSObject
     /// `AXAttachment`.
-    static let name = NSAccessibility.AttributedStringKey.attachment.rawValue
+    static let name = "AXAttachment"
 
     /// Never written.
     static func objectiveCValue(for value: String) throws -> NSObject {
