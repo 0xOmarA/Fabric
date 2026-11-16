@@ -88,6 +88,24 @@ package actor CredentialStore: CredentialSource {
         }
     }
 
+    /// The credentials a request carries now (EI 1.10): the owner's refresher first refreshes a token the account's
+    /// clock shows past its whole lifetime (`TokenRefresher.refreshIfExpired(_:)`), so after a wake, a clock that moved
+    /// or a refresh that came late the refresh is the first request and every request joins it. A refresh that failed,
+    /// or a pause after one, leaves the stored token to be sent: its rejection then follows the usual recovery. A
+    /// non-owner never refreshes and reads as `current(for:)`.
+    package func usable(for account: AccountKey) async -> CredentialRead {
+        let read = await current(for: account)
+        guard case .token(_, let generation, _) = read, case .owner(let refresher) = attached[account]?.route else {
+            return read
+        }
+        switch await refresher.refreshIfExpired(generation) {
+        case .usable, .attempted(.retryLater), .attempted(.ownershipLost):
+            return read
+        case .attempted(.refreshed), .attempted(.ended):
+            return await current(for: account)
+        }
+    }
+
     /// Reports a rejected token and returns what to do: a newer generation means retry at once; the owner
     /// refreshes; a non-owner asks the owner and waits for the generation change. A rejection answered with
     /// `waitForOwner` is kept for `awaitsOwnerRefresh(of:)`.
@@ -118,6 +136,14 @@ package actor CredentialStore: CredentialSource {
             return false
         }
         return true
+    }
+
+    /// The owner's refresher learns that the token a refusal led to was accepted (`CredentialSource`).
+    package func resentTokenAccepted(_ account: AccountKey, generation: CredentialGeneration) async {
+        guard case .owner(let refresher) = attached[account]?.route else {
+            return
+        }
+        await refresher.accepted(generation)
     }
 
     /// What follows `rejection`, before it is kept.
@@ -271,6 +297,20 @@ package enum RefreshRoute: Sendable {
 package protocol CredentialRefreshing: Sendable {
     /// Re-reads, refreshes once if still needed, commits the new pair and says what the caller does next.
     func refresh(after rejection: TokenRejection) async -> CredentialRecovery
+    /// A request resent with `generation` after a rejection was accepted.
+    func accepted(_ generation: CredentialGeneration) async
+    /// Refreshes before a request carries `generation` when it is known to be past its lifetime.
+    func refreshIfExpired(_ generation: CredentialGeneration) async -> ExpiryCheck
+}
+
+extension CredentialRefreshing {
+    /// A refresher that keeps no refusal history takes nothing from an accepted resend.
+    package func accepted(_ generation: CredentialGeneration) async {}
+
+    /// A refresher that keeps no schedule finds every token usable.
+    package func refreshIfExpired(_ generation: CredentialGeneration) async -> ExpiryCheck {
+        .usable
+    }
 }
 
 /// A non-owner's way to ask the owner for a refresh (submits the `refreshCredentials` command, EI 1.10).

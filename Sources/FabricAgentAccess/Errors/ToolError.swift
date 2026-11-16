@@ -28,6 +28,11 @@ package enum ToolError: Error, Sendable, Hashable {
     case personNotFound
     /// `person_blocked`: the user ignores this person (`m.ignored_user_list`), so no tool acts on them (4.10).
     case personBlocked
+    /// `other_server_not_allowed`: the grant is Read Only, and the call would make the user's homeserver contact
+    /// another server with a value the program chose (an alias, a directory or a person on that server), which could
+    /// carry what the program read there (audit A9). A lookup that stays on the user's own server, or names a room or
+    /// person the account already has, is never refused this way.
+    case otherServerNotAllowed
     /// `encrypted_conversations_excluded`: the grant hides encrypted conversations and the target would be one (4.10):
     /// `message_person`'s reused chat is hidden, or the chat it would create would be encrypted; nothing was created.
     case encryptedConversationsExcluded
@@ -78,6 +83,8 @@ package enum ToolError: Error, Sendable, Hashable {
     case confirmationDeclined
     /// `too_large`: the file is over the limit, in bytes (7.7).
     case tooLarge(bytes: Int64)
+    /// `too_large`: an attachment a media read would return is over `AccessLimits.mediaRead`, with its size in bytes (9).
+    case attachmentTooLarge(bytes: Int64)
     /// `file_not_allowed`: the path is in a refused location; the rule is named, never the path (7.7).
     case fileNotAllowed(FileLocationRule)
     /// `file_unreadable`: the bridge could not read the file, with its closed reason (7.7).
@@ -105,6 +112,7 @@ package enum ToolError: Error, Sendable, Hashable {
         case .eventNotFound: "event_not_found"
         case .personNotFound: "person_not_found"
         case .personBlocked: "person_blocked"
+        case .otherServerNotAllowed: "other_server_not_allowed"
         case .encryptedConversationsExcluded: "encrypted_conversations_excluded"
         case .noPendingInvite: "no_pending_invite"
         case .operationNotFound: "operation_not_found"
@@ -128,7 +136,7 @@ package enum ToolError: Error, Sendable, Hashable {
         case .notCancellable: "not_cancellable"
         case .confirmationRequired: "confirmation_required"
         case .confirmationDeclined: "confirmation_declined"
-        case .tooLarge: "too_large"
+        case .tooLarge, .attachmentTooLarge: "too_large"
         case .fileNotAllowed: "file_not_allowed"
         case .fileUnreadable: "file_unreadable"
         case .fileNotPrepared: "file_not_prepared"
@@ -146,9 +154,9 @@ package enum ToolError: Error, Sendable, Hashable {
             .fabricRestarted, .clientNotApproved, .confirmationRequired, .fileUnreadable(.changed), .fileUnreadable(.clientGone):
             true
         case .invalidArgument, .accountRequired, .accountNotFound, .conversationNotFound, .notInConversation, .eventNotFound,
-            .personNotFound, .personBlocked, .encryptedConversationsExcluded, .noPendingInvite, .operationNotFound, .notSupported, .needsFullAccount, .notPermittedInConversation,
+            .personNotFound, .personBlocked, .otherServerNotAllowed, .encryptedConversationsExcluded, .noPendingInvite, .operationNotFound, .notSupported, .needsFullAccount, .notPermittedInConversation,
             .scopeInsufficient, .clientDenied, .clientUnidentifiable, .cursorInvalid, .cursorExpired, .resultTooLarge, .internalFault,
-            .serverRefused, .requestIdConflict, .notCancellable, .confirmationDeclined, .tooLarge, .fileNotAllowed, .fileNotPrepared,
+            .serverRefused, .requestIdConflict, .notCancellable, .confirmationDeclined, .tooLarge, .attachmentTooLarge, .fileNotAllowed, .fileNotPrepared,
             .fileUnreadable(.notFound), .fileUnreadable(.notPermitted), .fileUnreadable(.notRegular):
             false
         case .domain(let failure):

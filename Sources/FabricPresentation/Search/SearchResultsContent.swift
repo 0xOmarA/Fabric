@@ -148,11 +148,12 @@ nonisolated package struct SearchMessageCard: Sendable, Equatable {
         self.thread = thread
     }
 
-    /// The words `hit` marks for `query`: the server's highlights when the server listed them, else the query's terms.
+    /// The words `hit` marks for `query`: the server's highlights when the server listed them, else the query's terms
+    /// as typed, a phrase in its quotes, which the marking parses as the search did (`SearchMarks`).
     package static func marks(of hit: SearchHit, query: String) -> [String] {
         switch hit.emphasis {
         case .queryTerms:
-            return query.split(whereSeparator: \.isWhitespace).map(String.init)
+            return SearchMarks.marks(of: query)
         case .serverHighlights(let words):
             return words.map { $0.revealForDisplay() }
         }

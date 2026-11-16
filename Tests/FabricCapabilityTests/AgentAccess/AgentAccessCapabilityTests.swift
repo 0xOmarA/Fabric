@@ -275,8 +275,10 @@ struct AgentAccessCapabilityTests {
         }
     }
 
-    /// An approved client joins a room Bob invited Alice to: the operation succeeds with Alice joined, tuwunel holds her
-    /// membership as `join`, nio sees her join event, and the app lists the room as joined.
+    /// An approved client joins a room Bob invited Alice to: it asks first, as a new approval does by default, so the call
+    /// answers waiting for approval, Settings › Agents' ask card shows it and tuwunel still holds Alice invited; once
+    /// Allow is pressed there the operation succeeds with Alice joined, tuwunel holds her membership as `join`, nio sees
+    /// her join event, and the app lists the room as joined.
     @Test func joiningFromTheAgentJoinsAliceAtTuwunelAndNio() async throws {
         try await CapabilityScenario.run { scenario in
             // Arrange
@@ -294,6 +296,12 @@ struct AgentAccessCapabilityTests {
             // Act
             let started = try await client.call("join_conversation", ["conversation": .string(room.rawValue), "wait_seconds": 0]).content
             let operation = try started.decode(String.self, at: "operation")
+            let agents = try app.agentsPane
+            await app.act { agents.perform(.reread) }
+            try await app.settle("the ask in Settings › Agents") { !agents.facts.steps.isEmpty }
+            let beforeYes = try await scenario.server.membership(of: alice.userID, in: room, as: bob.account)?.string("membership")
+            let asked = try #require(agents.facts.steps.first)
+            await app.act { agents.perform(.answerStep(asked.id, account: asked.account, allow: true)) }
             try await app.settle("Alice's join in her list") {
                 session.listModel.content.items.contains { $0.id == room && $0.section != .invites }
             }
@@ -303,6 +311,10 @@ struct AgentAccessCapabilityTests {
 
             // Assert
             #expect(before == "invite")
+            #expect(try started.decode(String.self, at: "state") == "waiting")
+            #expect(try started.member("approval").decode(String.self, at: "state") == "waiting_for_approval")
+            #expect(asked.sentence == "capability-agent wants to join a conversation for you.")
+            #expect(beforeYes == "invite")
             let shown = String(decoding: try report.value().encoded(), as: UTF8.self)
             #expect(try report.decode(String.self, at: "state") == "succeeded", "\(shown)")
             #expect(try report.member("outcome").decode(String.self, at: "membership") == "joined", "\(shown)")

@@ -5,10 +5,36 @@ internal import FabricUI
 
 /// The presses that record a command in the account's inbox and change nothing on screen until its echo: each one
 /// that the inbox refuses (a full disk, the sealing key not available now, a busy or fenced store) is said, never only
-/// logged, through `PressRecording`.
+/// logged, through `PressRecording`. A control that moved before the echo is drawn again from what is true.
 nonisolated enum RecordedPress: String, Sendable, CaseIterable {
     /// The standing bar's Accept.
     case acceptInvite
+    /// A reaction pill, or an emoji of the hover bar or the reaction picker.
+    case reaction
+    /// Mark as Read, from the Conversation menu or a conversation's menu in the list.
+    case markRead
+    /// Mark as Unread, from the same menus.
+    case markUnread
+    /// Hide Alerts or Show Alerts.
+    case alerts
+    /// Move to Low Priority or out of it.
+    case lowPriority
+    /// A notification level, from the header's bell or the details.
+    case notificationLevel
+    /// The details' "Send message keys to".
+    case keySharing
+    /// Delete on a sent message.
+    case deleteMessage
+    /// Try Again on an unsent message.
+    case tryAgain
+    /// Delete Message on an unsent message.
+    case deleteUnsent
+    /// Block on a member.
+    case block
+    /// Unblock on a member.
+    case unblock
+    /// Show When I'm Online from the account menu.
+    case showOnline
 }
 
 /// A press's command, recorded in the account's inbox or said: the one place a window control that submits a command
@@ -34,10 +60,21 @@ enum PressRecording {
         do {
             return try await write()
         } catch {
-            Log.ui.error("a press's command could not be recorded: \(cases: press), \(cases: error)")
-            inform(refusal)
+            refused(press, error, inform: inform)
             return nil
         }
+    }
+
+    /// A press whose write reported `failure` as a value rather than throwing it: logged as `press`'s and said.
+    static func refused<Failure: Sendable>(_ press: RecordedPress, _ failure: Failure, inform: (String) -> Void) {
+        Log.ui.error("a press's command could not be recorded: \(cases: press), \(cases: failure)")
+        inform(refusal)
+    }
+
+    /// A press whose write reported only that it was not recorded: logged as `press`'s and said.
+    static func refused(_ press: RecordedPress, inform: (String) -> Void) {
+        Log.ui.error("a press's command could not be recorded: \(cases: press)")
+        inform(refusal)
     }
 }
 

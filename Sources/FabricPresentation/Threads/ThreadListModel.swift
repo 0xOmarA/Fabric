@@ -15,7 +15,10 @@ internal import Observation
 ///
 /// A thread exists once one reply is known, so a late joiner's thread can lack its root: the root shows as a
 /// placeholder and the model asks the account's `EventLoader` for it (C89, DC 8.8); the fetched root arrives as a
-/// commit and replaces the placeholder at the next frame, and a remembered `notFound` or `forbidden` says so.
+/// commit and replaces the placeholder at the next frame, and a remembered `notFound` or `forbidden` says so. The fetches
+/// run in `MissingEventFetches`, in the background: no read waits on one, and a fetch that could not be answered is tried
+/// again at the best-effort backoff (capped at 600 s), so a root is never left missing for good while the list shows its
+/// thread and never asked for in a flood; the loader's retry instants still decide whether a request goes out.
 ///
 /// Ignored users are hidden at read time (DC 9.9, `ignore_users.md`): a thread whose root an ignored user sent is not
 /// listed (a root the store lacks stays listed until it is fetched), a thread whose every reply an ignored user sent has
@@ -25,7 +28,7 @@ internal import Observation
 /// ```swift
 /// let threads = ThreadListModel(
 ///     room: room, own: device, reader: pool, feed: feed, scheduler: scheduler, formatter: formatter, history: surface.threads,
-///     events: surface.events)
+///     events: surface.events, clock: time.continuous)
 /// ```
 package final class ThreadListModel: Observable {
     /// The threads a page holds.
@@ -35,27 +38,26 @@ package final class ThreadListModel: Observable {
     package let room: RoomId
     /// The live query.
     private let query: LiveQuery<ThreadListDefinition>
-    /// Where roots the store lacks are fetched by ID.
-    private let events: any EventFetching
+    /// The fetches of the roots the store lacks.
+    private let fetches: MissingEventFetches
     /// Observation bookkeeping.
     private let registrar = ObservationRegistrar()
-    /// The server thread-list fetch and the fetches of missing roots.
+    /// The server thread-list fetch.
     private let tasks: ModelTasks
     /// The threads shown.
     private var storedThreads: ThreadListContent = .loading
     /// How the server thread-list fetch stands.
     private var storedFetch: ThreadFetch = .fetching
-    /// The roots whose fetch by ID this model asked for and that have not answered yet.
-    private var fetching: Set<EventId> = []
 
-    /// The threads of `room`, fetching the server's thread list through `history` and missing roots through `events`.
+    /// The threads of `room`, fetching the server's thread list through `history` and missing roots through `events`,
+    /// waiting between a failed root fetch's tries on `clock`.
     package init(
         room: RoomId, own: OwnDevice, reader: any SnapshotReading, feed: ChangeFeed, scheduler: any FrameScheduling, formatter: TimeFormatter,
-        history: any ThreadHistoryRequesting, events: any EventFetching
+        history: any ThreadHistoryRequesting, events: any EventFetching, clock: any Clock<Duration>
     ) {
         tasks = ModelTasks(census: feed.census)
         self.room = room
-        self.events = events
+        fetches = MissingEventFetches(events: events, clock: clock, census: feed.census)
         query = LiveQuery(
             definition: ThreadListDefinition(own: own),
             parameters: ThreadListParameters(room: room, rows: PageRows(clamping: Self.pageRows), formatter: formatter), reader: reader,
@@ -77,7 +79,12 @@ package final class ThreadListModel: Observable {
 
     /// The tasks the model owns (tests check none outlives it).
     package var runningTasks: Int {
-        tasks.count + query.runningTasks
+        tasks.count + fetches.runningTasks + query.runningTasks
+    }
+
+    /// How many fetches of missing roots were asked of the loader, retries included (tests).
+    package var rootFetchesAsked: Int {
+        fetches.asked
     }
 
     /// The threads shown.
@@ -142,22 +149,16 @@ package final class ThreadListModel: Observable {
         }
     }
 
-    /// Asks the loader for every missing root still to be fetched, unless this model's request for it has not
-    /// answered (DC 8.8); the root arrives as a commit, so only the bookkeeping waits here.
+    /// Hands the roots the store lacks and that may still be fetched to the fetches, which start what is new and stop
+    /// what is no longer listed (DC 8.8); a root arrives as a commit, which reads the list again.
     private func fetchMissingRoots(of items: [ThreadListItem]) {
-        for item in items where !fetching.contains(item.id) {
-            guard case .missing(let missing) = item.root, missing.needsFetch else {
-                continue
-            }
-            fetching.insert(item.id)
-            let events = events
-            let room = room
-            let root = item.id
-            tasks.spawn { [weak self] in
-                _ = await events.fetch(root, in: room)
-                self?.fetching.remove(root)
-            }
-        }
+        fetches.want(
+            Set(items.compactMap { item in
+                guard case .missing(let missing) = item.root, missing.needsFetch else {
+                    return nil
+                }
+                return PinnedEventReference(room: room, event: item.id)
+            }))
     }
 }
 
@@ -230,7 +231,7 @@ nonisolated package struct ThreadListDefinition: LiveQueryDefinition {
         var names = SenderNames()
         var roots: [ThreadRoot] = []
         for root in Self.newestFirst(shown).prefix(limit) {
-            let read = try SourceEventReader(room: parameters.room, own: own, names: names).referenced(root.id, in: snapshot)
+            let read = try SourceEventReader(room: parameters.room, own: own, clear: try ClearArrival.room(parameters.room, in: snapshot), names: names).referenced(root.id, in: snapshot)
             names = read.names
             let unread = try ThreadUnreadRead.mark(of: root.nid, inRoom: nid.value, snapshot: snapshot)
             roots.append(ThreadRoot(id: root.id, root: read.source, summary: root.summary, unread: unread))

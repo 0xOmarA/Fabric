@@ -7,9 +7,10 @@ import Testing
 
 @testable import FabricPresentation
 
-/// The words a timeline row of a maths message reads (ES 1.7.2, 1.8.9): the row draws the sender's HTML fallback, so
-/// its one-line summary says the fallback too, while VoiceOver reads the LaTeX source (DESIGN [C6], owner decision 16,
-/// answer 19) and the composer's visible text (the send-time check, ES 1.7.6) keeps the source.
+/// The words a timeline row of a maths message reads (ES 1.7.2, 1.8.9): its one-line summary says the sender's HTML
+/// fallback; VoiceOver reads what the row draws, the LaTeX source of a formula the typesetter sets (DESIGN [C41], owner
+/// decision 16, answer 19) and the fallback of one it cannot set; the composer's visible text (the send-time check,
+/// ES 1.7.6) keeps the source.
 @MainActor
 struct MathsRowTextTests {
     /// The specification's maths example as a received message.
@@ -61,5 +62,27 @@ struct MathsRowTextTests {
         // Assert
         #expect(summary == "x^2")
         #expect(label.contains("x^2"))
+    }
+
+    /// A formula the typesetter cannot set is drawn as its fallback, and VoiceOver reads exactly that fallback, never
+    /// the source after or instead of it: a block's three paragraphs, an inline span's words. With a fallback that
+    /// shows nothing the row draws the source in monospace, and the label reads the source.
+    ///
+    /// Breakage (B22, 2026-11-15): the label read the raw source `\fabricnosuchcommand{a}` where the row drew "first",
+    /// "second" and "third".
+    @Test func formulaThatCannotBeSetReadsTheFallbackItDraws() throws {
+        // Arrange
+        let block = try Self.row(
+            RichContent.document(html: #"<p>fallback</p><div data-mx-maths="\fabricnosuchcommand{a}"><p>first</p><p>second</p><p>third</p></div>"#))
+        let inline = try Self.row(RichContent.document(html: #"Area <span data-mx-maths="\nosuch{r}">pi r squared</span> here"#))
+        let empty = try Self.row(RichContent.document(html: #"<div data-mx-maths="\nosuch{q}"></div>"#))
+
+        // Act
+        let labels = [block, inline, empty].map { TimelineRowDescription(item: $0, context: Self.context).label }
+
+        // Assert
+        #expect(labels[0] == "Alice, 09:00, fallback\nfirst\nsecond\nthird")
+        #expect(labels[1] == "Alice, 09:00, Area pi r squared here")
+        #expect(labels[2] == "Alice, 09:00, \\nosuch{q}")
     }
 }

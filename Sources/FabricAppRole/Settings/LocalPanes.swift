@@ -6,7 +6,7 @@ package import FabricCore
 package import FabricMedia
 internal import FabricNotify
 package import FabricRuntime
-internal import FabricStore
+package import FabricStore
 internal import FabricStrings
 package import FabricPresentation
 package import FabricUI
@@ -72,7 +72,8 @@ package final class SettingsAccountModels {
             return builtIdentityServer
         }
         let made = IdentityServerPane(
-            settings: session.settings.identityServer, form: { [weak self] in self?.form }, tasks: tasks, redraw: { [weak self] in self?.refreshForm() })
+            settings: session.settings.identityServer, contacts: session.settings.contacts, form: { [weak self] in self?.form }, tasks: tasks,
+            redraw: { [weak self] in self?.refreshForm() })
         builtIdentityServer = made
         return made
     }
@@ -141,6 +142,12 @@ package final class SettingsAccountModels {
     /// The notification pane's line while it is read or after it failed.
     package var notificationsLine: String {
         storedLine.value
+    }
+
+    /// Settings opened again on the account: whether its server keeps presence is asked again, so a server that switched
+    /// presence on or off since shows it (the profile is read again for every open account, `rereadOwnProfiles()`).
+    func reopened() {
+        session.settings.presence.recheck()
     }
 
     /// Starts following the account's settings; `renamed` runs when the display name or the access changes, so the pane
@@ -353,8 +360,9 @@ package final class SettingsAccountModels {
             switch settings.presence.showOnline {
             case .shown: true
             case .hidden: false
-            case .notRead, .unreadable: nil
+            case .notRead, .unreadable, .notKeptByServer: nil
             }
+        let presenceOff = settings.presence.showOnline == .notKeptByServer
         let zone: Bool? =
             switch settings.profile.timeZoneSharing {
             case .on: true
@@ -379,11 +387,11 @@ package final class SettingsAccountModels {
             contacts: contacts, password: password, signOut: true, createAccount: guest && parts.guestUpgrades.isFilled,
             signOutAll: departures && actions.signOutEverywhere == .native,
             deactivate: departures && actions.deactivation != .unknown && Self.offered(actions.deactivation),
-            status: guest ? nil : settings.presence.statusMessage, failure: formFailure,
+            status: guest || presenceOff ? nil : settings.presence.statusMessage, failure: formFailure,
             addsContacts: !guest && Self.offered(settings.contacts.changes) && contacts != .loading, removalBlocked: guest && upgradeRunning,
             asksCurrentPassword: session.signIn != .withoutPassword, photoEditable: photo.editable, photoManaged: photo.managed,
             hasPhoto: photo.removable, photo: guest ? nil : Self.ownPhoto(settings.profile.profile), photoUploading: photoUploading,
-            removesContacts: !guest && settings.contacts.changes == .native)
+            removesContacts: !guest && settings.contacts.changes == .native, presenceOff: presenceOff)
         facts.contactChanges = Self.contactChanges(settings.contacts.changes)
         facts.identityServer = guest ? nil : identityServer.facts
         facts.findMe = guest ? nil : findMe.facts
@@ -539,9 +547,11 @@ package final class SettingsAccountModels {
             // actor and shown in the Photo sheet, and nothing is uploaded before its Save.
             tasks.spawn { [weak self] in
                 guard let image = await ProfileSettings.preview(of: file) else {
+                    Log.ui.notice("profile photo: the chosen file is not a picture Fabric reads")
                     self?.ended { AccountFormFailure(row: .photo, sentence: AccountFormCopy.photoUnreadable, retry: nil, attempt: $0) }
                     return
                 }
+                Log.ui.notice("profile photo: the Photo sheet opens with the chosen picture")
                 self?.form.showPhotoSheet(ProfilePhotoDraft(file: file, image: image))
             }
         case .savePhoto(let crop):
@@ -685,7 +695,7 @@ package final class SettingsAccountModels {
     /// Opens the departure consent of `action` (DESIGN 3.30.5) once Account Information's button reached the slot: only
     /// for an action the server takes natively now, read again from its facts, so no native consent opens on an OAuth
     /// server; on OAuth, Deactivate Account… opens the account page instead. Sign Out of All Devices? reads first which
-    /// message keys this Mac would lose, as Sign Out… does.
+    /// message keys this Mac would lose, as Sign Out… does, and warns as well when that could not be read.
     package func presentDeparture(_ action: AccountDepartureAction) {
         let security = session.settings.accountSecurity
         let offer = action == .signOutOfAllDevices ? security.actions.signOutEverywhere : security.actions.deactivation
@@ -705,10 +715,11 @@ package final class SettingsAccountModels {
         let user = session.surface.account.userId.rawValue
         let erasure = action == .deactivate && security.actions.erasure == .offered
         let readers = session.surface.readers
+        let readRisk = parts.signOutRisk
         tasks.spawn { [weak self] in
             var keys: String?
-            if action == .signOutOfAllDevices, let risk = await SignOutRisk.read(from: readers), risk.keysAtRisk > 0 {
-                keys = AppCopy.keysLost(risk)
+            if action == .signOutOfAllDevices {
+                keys = AppCopy.signOutEverywhereKeys(await readRisk(readers))
             }
             self?.form.showDepartureSheet(.asking(DepartureConsentFacts(action: action, user: user, offersErasure: erasure, keysAtRisk: keys)))
         }
@@ -1096,6 +1107,10 @@ package struct SettingsWindowParts {
     /// The registry's signed-in accounts (`active` or `softLoggedOut`), in the registry's order, or that the registry
     /// cannot be read now.
     package let accounts: () async -> AccountsReading
+    /// The users of the accounts signed out of this Mac whose session the server still lists (`AppProcess.unendedSessions`).
+    package var unendedSessions: () async -> [UserId] = { [] }
+    /// Reads which message keys a sign-out would lose (`WindowProcessParts.signOutRisk`).
+    package var signOutRisk: @Sendable (ReaderPool) async -> SignOutRisk? = { await SignOutRisk.read(from: $0) }
     /// Opens an account's session for its panes without showing it in the main window.
     package let openSession: (AccountKey) async -> AccountSession?
     /// Whether the link preview rows have anything to set for the signed-in accounts (3.24.7).
@@ -1131,6 +1146,10 @@ package struct SettingsWindowParts {
     package let exporter: any LogExporting
     /// The role's clocks (`InterfaceParts.time`), which the Advanced pane's export times its wait on.
     package let time: TimeSource
+    /// Where Settings' announcements go (Export Logs' outcome).
+    package let poster: any AccessibilityPosting
+    /// Whether VoiceOver runs, read before an announcement.
+    package let screenReader: any ScreenReaderStatus
     /// Agent access's preference and the apps that use it.
     package let agents: SettingsAgentParts
     /// This bundle's `fabric-mcp` helper, which the Agents pane names and Copy Setup writes into the set-up.

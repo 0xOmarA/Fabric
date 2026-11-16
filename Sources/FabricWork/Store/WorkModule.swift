@@ -15,7 +15,11 @@ package enum WorkModule: SchemaModule {
     /// and a build that knows only version 2 opens the store read only, so no older writer resends an intent whose row
     /// says nothing left. An intent frozen before the step has no row, which reads "may have left": its cancel stays
     /// refused as before.
-    package static let currentVersion = SchemaVersion.third
+    /// Version 4: plus `intent_bound`, the wall-clock instant from which an intent's connectivity bound runs
+    /// (`IntentBound`, DESIGN 3.12.3): a send still waiting for a connection an hour after it was sent is held for the
+    /// person. Owner-migrated as version 3; an intent created before the step has no row, and the engine starts its
+    /// bound the first time it looks.
+    package static let currentVersion = SchemaVersion.fourth
     /// Every build reads version 1.
     package static let minReaderBuild = BuildFloor.anyBuild
     /// Every build writes version 1; rows a build cannot interpret are protected by `payload_version`, not by
@@ -81,12 +85,14 @@ package enum WorkModule: SchemaModule {
         ) STRICT, WITHOUT ROWID
         """,
         "CREATE INDEX job_mark_order ON job_mark (job, priority, item)",
-    ] + versionTwo + versionThree
+    ] + versionTwo + versionThree + versionFour
     /// Version 1 to 2: the withdrawal markers' and the agent commands' tables, created empty; 2 to 3: the transmission
-    /// markers' table, created empty (every intent frozen before it reads "may have left").
+    /// markers' table, created empty (every intent frozen before it reads "may have left"); 3 to 4: the bounds' table,
+    /// created empty.
     package static let steps: [MigrationStep] = [
         MigrationStep(from: .first, statements: versionTwo, followUp: .schemaOnly),
         MigrationStep(from: .second, statements: versionThree, followUp: .schemaOnly),
+        MigrationStep(from: .third, statements: versionFour, followUp: .schemaOnly),
     ]
 
     /// What version 2 adds (agent access 6.3, 7.3): `withdrawn_command`, the commands `work.withdrawCommand` dropped
@@ -123,6 +129,18 @@ package enum WorkModule: SchemaModule {
         CREATE TABLE intent_transmission (
           intent_id  BLOB    PRIMARY KEY,
           state      INTEGER NOT NULL CHECK (state IN (0, 1))
+        ) STRICT, WITHOUT ROWID
+        """,
+    ]
+
+    /// What version 4 adds: `intent_bound`, one row per live intent of a kind with a connectivity bound
+    /// (`IntentBehaviour.connectivityBound`): `since_ms`, this Mac's wall clock in Unix milliseconds when the intent was
+    /// created or the person last chose Send Now, from which the bound runs.
+    private static let versionFour: [StaticString] = [
+        """
+        CREATE TABLE intent_bound (
+          intent_id  BLOB    PRIMARY KEY,
+          since_ms   INTEGER NOT NULL
         ) STRICT, WITHOUT ROWID
         """,
     ]

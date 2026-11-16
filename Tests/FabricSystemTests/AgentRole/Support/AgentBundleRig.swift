@@ -8,18 +8,19 @@ import FabricTestScratch
 import Foundation
 import Testing
 
-/// The bundled agent of the `gui` suite (ES-S6 of ES 4.3; PN-P7, BB-A28, PN-S28, PN-S28b, PN-S35, PN-S36): the real
+/// The bundled agent of the bundle checks (ES-S6 of ES 4.3; PN-P7, BB-A28, PN-S28, PN-S28b, PN-S35, PN-S36): the real
 /// `Fabric.app` assembled by `scripts/bundle.sh --suite gui`, its executable started by launchd in the agent role from a
 /// plist rendered like the bundle's own (`ProgramArguments` of the checked-in template) under a scratch label, on a
 /// scratch data root and a test-run Keychain namespace (`FABRIC_DATA_ROOT`, `FABRIC_KEYCHAIN_RUN`, honoured only by suite
 /// bundles, backbone 1.4.1).
 ///
 /// The account is signed in by an app-role `FabricHost` of the scenario, which writes its sealing item to the root's
-/// host keychain file under `app.fabric.test.host`; the rig copies that item into the login keychain under the same
-/// service (the agent reads the system keychain, EI 1.6) and deletes it at teardown, writes the registration stamp naming
-/// the scratch bundle, and leaves the preference `on`. The suite needs the owner at the Mac (`scripts/test.sh gui
-/// --opt-in`): the agent posts real notifications under the development identifier and its job is loaded into the
-/// owner's launchd session.
+/// keychain file (`host-keychain.json`) under `app.fabric.test.host`; a suite bundle started with that keychain run reads
+/// the same file (`RunKeychain`), so nothing reaches the login keychain. The rig writes the registration stamp naming the
+/// scratch bundle and leaves the preference `on`. The agent's job is a scratch launchd job of the user's session under
+/// a label of the tests channel, as the acceptance runner's instance jobs are; nothing is registered through Service
+/// Management. The bundle carries an identifier no run asked for notification permission
+/// (`scripts/lib/gui-bundle.sh`), so nothing the agent posts reaches the screen.
 enum GuiSuite {
     /// True only inside the opted-in `gui` suite.
     static var isOptedIn: Bool {
@@ -32,16 +33,27 @@ enum GuiSuite {
         WindowScreenRequest.allowsActivation(ProcessInfo.processInfo.environment)
     }
 
-    /// The SwiftPM build folder of the suite's assemblies, outside the outer `swift test`'s locked folder.
+    /// The SwiftPM build folder of the suite's assemblies, outside the outer `swift test`'s locked folder: used only by a
+    /// run that names no assembled bundle (`assembled`), such as `scripts/test.sh report --opt-in`.
     static let buildFolder = HarnessEnvironment.current.repositoryRoot.appending(path: "build/gui-swiftpm", directoryHint: .isDirectory)
+
+    /// The gui-suite bundle `scripts/test.sh` and `scripts/test-target.sh` assembled for this run from its own build
+    /// (`scripts/lib/gui-bundle.sh`, `FABRIC_GUI_BUNDLE`), which every check copies; nil when the run named none.
+    static var assembled: URL? {
+        guard let path = ProcessInfo.processInfo.environment["FABRIC_GUI_BUNDLE"], !path.isEmpty else {
+            return nil
+        }
+        return URL(filePath: path, directoryHint: .isDirectory)
+    }
 }
 
 extension Trait where Self == ConditionTrait {
-    /// The trait of every suite of the `gui` suite: skipped while the run asks for the built-in display
-    /// (`GuiSuite.mayTakeTheScreen`). Its checks launch the real app, which a clicked notification or a second launch
-    /// activates (the person's focus), post real notifications, which macOS shows on the main display, and copy items
-    /// into the login keychain, where macOS may show a dialog; none of that can be kept off the owner's display, so the
-    /// suite runs only when he starts it at the Mac outside the queue (`FocusSourceTests`, FabricToolingTests).
+    /// The trait of the bundle checks that need the owner at the Mac: skipped while the run asks for the built-in display
+    /// (`GuiSuite.mayTakeTheScreen`), which the machine queue always does. They take the person's focus (a second launch
+    /// activates the first instance), need a person (the system browser sheet of a sign-in) or attach to a process
+    /// (`heap`, `sample`), so they run only when he starts `scripts/test.sh gui --opt-in` at the Mac outside the queue;
+    /// each is named in scripts/expected-skips.txt and docs/ACCEPTANCE.md ("Checks that need the owner"). Every other
+    /// bundle check runs in the system or gui step (`FocusSourceTests`, FabricToolingTests).
     static var skippedUnderTheScreenRequest: Self {
         .enabled(
             "skipped(windowOffTheBuiltInDisplay): the gui suite takes the person's focus and shows notifications and dialogs on the main display, and the run asks for the built-in display"
@@ -58,9 +70,19 @@ struct GuiAgentBundle: Sendable {
     /// Its `FabricBuildID`.
     let build: BuildStamp
 
-    /// Assembles the `gui` suite bundle, signed as `signing` says, into a folder of the running test's scratch scope.
+    /// The `gui` suite bundle, signed as `signing` says, in a folder of the running test's scratch scope: a clone of the
+    /// run's assembled bundle (`GuiSuite.assembled`), signed again only for `.debuggable`; without one, assembled anew.
     static func assemble(_ signing: GuiBundleSigning = .production) throws -> GuiAgentBundle {
         let output = try TestScratch.newFolder(named: "gui-bundle")
+        if let assembled = GuiSuite.assembled {
+            let app = output.appending(path: "Fabric.app", directoryHint: .isDirectory)
+            _ = try ToolRun.require("/bin/cp", ["-cR", assembled.path(percentEncoded: false), app.path(percentEncoded: false)])
+            if case .debuggable = signing {
+                let script = HarnessEnvironment.current.repositoryRoot.appending(path: "scripts/bundle.sh").path(percentEncoded: false)
+                _ = try ToolRun.require(script, ["sign", app.path(percentEncoded: false)] + signing.arguments)
+            }
+            return GuiAgentBundle(app: app, build: try build(of: app))
+        }
         let script = HarnessEnvironment.current.repositoryRoot.appending(path: "scripts/bundle.sh")
         let arguments = ["--suite", "gui", "--output", output.path(percentEncoded: false), "--scratch-path", GuiSuite.buildFolder.path(percentEncoded: false)]
         let outcome = try ToolRun.run(script.path(percentEncoded: false), arguments + signing.arguments)
@@ -198,34 +220,28 @@ final class AgentJob: Sendable {
     }
 }
 
-/// The scenario's root prepared for the bundled agent: the account's sealing item copied into the login keychain, the
-/// stamp naming the scratch bundle, and `agent.sqlite` read for the agent's status.
+/// The scenario's root prepared for the bundled agent: the stamp naming the scratch bundle, and `agent.sqlite` read for
+/// the agent's status. The account's sealing item stays in the root's keychain file, where the host wrote it and where a
+/// suite bundle started with `keychainRun` reads it (`RunKeychain`); nothing is copied into the login keychain.
 struct AgentRoot: Sendable {
     /// The data root.
     let root: URL
-    /// The items copied into the login keychain, deleted by `cleanUp()`.
-    let copiedItems: [KeychainCopy]
 
     /// The Keychain run of every host of a root (`FabricHost` writes under `app.fabric.test.host`).
     static let keychainRun = "host"
 
-    /// Prepares `root` for an agent of `bundle`: copies every item of the host keychain file into the login keychain and
-    /// writes the stamp.
+    /// Prepares `root` for an agent of `bundle`: checks that the host left its keychain file holding an item, and writes
+    /// the stamp.
     static func prepare(_ root: URL, for bundle: GuiAgentBundle) async throws -> AgentRoot {
         let file = root.appending(path: "host-keychain.json")
         let document = try JSONDocument.parse(Array(try Data(contentsOf: file)))
-        var copies: [KeychainCopy] = []
-        for entry in try document.root.member("items").elements() {
-            let copy = KeychainCopy(
-                service: try entry.decode(String.self, at: "service"), account: try entry.decode(String.self, at: "account"),
-                hex: try entry.decode(String.self, at: "value"))
-            try copy.place()
-            copies.append(copy)
+        guard try !document.root.member("items").elements().isEmpty else {
+            throw AgentRigError.tool("the host left no item in \(file.path(percentEncoded: false))")
         }
         let paths = FabricPaths(root: root)
         let preferences = try await DevicePreferences.open(paths, profile: .host, signals: LocalOnlySignals())
         try await preferences.writeStamp(RegistrationStamp(build: bundle.build, path: BundlePath(bundle.app)))
-        return AgentRoot(root: root, copiedItems: copies)
+        return AgentRoot(root: root)
     }
 
     /// The agent's status row, once one is written.
@@ -233,12 +249,8 @@ struct AgentRoot: Sendable {
         try await AgentStatusStore.open(FabricPaths(root: root), profile: .host).status()
     }
 
-    /// Deletes the copied login-keychain items.
-    func cleanUp() {
-        for copy in copiedItems {
-            copy.remove()
-        }
-    }
+    /// Nothing outside the root to remove: kept so a scenario's teardown reads the same.
+    func cleanUp() {}
 }
 
 /// One generic-password item copied into the login keychain with `security`, readable by any application (`-A`), so the

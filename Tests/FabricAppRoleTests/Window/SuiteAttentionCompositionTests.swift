@@ -2,8 +2,11 @@ import FabricAPI
 import FabricAppRole
 import FabricCore
 import FabricJSON
+import FabricNotify
 import FabricPlatform
 import FabricPresentation
+import FabricRuntime
+import FabricStore
 import FabricSync
 import FabricTestScratchTesting
 import FabricTestServer
@@ -51,6 +54,41 @@ struct SuiteAttentionCompositionTests {
         #expect(attended == ["m.read $first"])
         #expect(idle == ["m.read $first"])
         #expect(back == ["m.read $first", "m.read $second"])
+    }
+
+    /// The account chose private read receipts (Settings › Notifications, `LedgerPreferences.receipts`) and the room's
+    /// own Send Read Receipts was never turned: reading the room sends `m.read.private`, and so does Room › Mark as Read
+    /// on the message that arrived while the stand-in was idle. No public receipt reaches the server on either path,
+    /// which read the choice through the store each (`StoreDestinationResolver.receiptKind`, `RoomActions.receiptKind`).
+    ///
+    /// Breakage (third test-strength audit, A9): the two mapping lines of either reader swapped, or the gate passing
+    /// `.read`, and every other member sees how far the person has read after they turned that off.
+    @Test func anAccountsPrivateChoiceSendsOnlyPrivateReceiptsWhenReadingAndMarkingRead() async throws {
+        // Arrange
+        let standIn = SuiteAttention(.attended)
+        let open = try await Self.openRoom(standIn: standIn, messages: ["first"])
+        let window = try #require(open.composition.window)
+        let session = try #require(window.session)
+        try await session.surface.owner.write { txn throws(StoreFailure) in try LedgerPreferences.setReceiptVisibility(.privateReceipt, in: &txn) }
+
+        // Act
+        await open.scene.time.advance(by: AttentionFacts.seenDwell)
+        await open.scene.settle { Self.receipts(open.scene).count == 1 }
+        let read = Self.receipts(open.scene)
+        standIn.set(.idle)
+        try await Self.deliver("second", from: "s0", to: "s1", open)
+        await open.scene.time.advance(by: AttentionFacts.seenDwell * 10)
+        _ = await open.scene.rest()
+        let idle = Self.receipts(open.scene)
+        window.perform(.markAsRead)
+        await open.scene.settle { Self.receipts(open.scene).count == 2 }
+        let marked = Self.receipts(open.scene)
+        await open.quit()
+
+        // Assert
+        #expect(read == ["m.read.private $first"])
+        #expect(idle == ["m.read.private $first"])
+        #expect(marked == ["m.read.private $first", "m.read.private $second"])
     }
 
     /// Idle from launch: the room opened with Alice's message on screen gets no receipt however long it stays; once the

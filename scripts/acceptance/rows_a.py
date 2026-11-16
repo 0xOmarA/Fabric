@@ -55,20 +55,20 @@ def a1(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
     app = t.launch(agent=False)
-    steps.wait_shows(t, app, "Sign in to Matrix", timeout=15)
+    steps.wait_shows_anywhere(t, app, "Sign in to Matrix", timeout=15)
     t.note("first launch on an empty data root shows “Sign in to Matrix”")
     steps.sign_in(t, app, server, alice)
     name = f"Cached room {secrets.token_hex(2)}"
     room = bob.create_room(name, invite=[alice.user_id])
     alice.join(room)
-    steps.wait_shows(t, app, name)
+    steps.wait_shows_anywhere(t, app, name)
     app.quit()
     server.stop()
     silent = SilentServer(server.port)
     try:
         launched = time.monotonic()
         second = t.launch(agent=False)
-        t.wait(f"the second launch to show “{name}”", lambda: steps.shows(second, name), 15)
+        t.wait(f"the second launch to show “{name}”", lambda: steps.shows_anywhere(second, name), 15)
         shown = time.monotonic()
         answered = "none could be answered"
         first = f"{silent.first - launched:.2f} s" if silent.connections else "none yet"
@@ -142,8 +142,15 @@ def a8(t: Row) -> None:
     t.wait("the agent to talk to the server", lambda: t.connected(owner, server.port), 30)
     t.check(owner == agent, f"after Quit: the agent that ran before it (pid {agent}) holds the account store for writing and "
                             f"has a connection to the server; no registration pass removed and loaded it again")
-    removals = t.log(f'processID == {app.pid} AND eventMessage BEGINSWITH "removed the agent job"')
-    t.check(not removals, "the app's log shows no removal of the agent job, through sign-in, its registration passes and Quit")
+    # One read holds both lines: the load of the agent job proves the read sees the app's registration lines, so no
+    # removal in it means none happened.
+    lines = [e["eventMessage"] for e in t.log(f'processID == {app.pid} AND (eventMessage BEGINSWITH "loaded the agent job" '
+                                              f'OR eventMessage BEGINSWITH "removed the agent job")')]
+    loads = [m for m in lines if m.startswith("loaded the agent job")]
+    removals = [m for m in lines if m.startswith("removed the agent job")]
+    t.check(bool(loads) and not removals,
+            f"the app's log shows the agent job loaded ({len(loads)} line(s)) and no removal of it, through sign-in, its "
+            f"registration passes and Quit" + (f"; removals: {removals[:2]}" if removals else ""))
     tiles += [dock_after(t, ended, 10), dock_after(t, ended, 60)]
     t.check(t.agent_pid() == agent and kit.alive(agent),
             f"{tiles[-1][0]:.0f} s after Quit the same agent (pid {agent}) still runs, so every Dock reading below was "
@@ -197,7 +204,7 @@ def a14(t: Row) -> None:
     identifier = plist_value(t.bundle, "CFBundleIdentifier")
 
     # 1. The runner's job; the copy opened as the Finder does.
-    environment = t.launch_environment(t.frames, None, False)
+    environment = t.launch_environment(t.frames, kit.DEFAULT_ATTENTION, False)
     pairs = [part for key, value in sorted(environment.items()) for part in ("--env", f"{key}={value}")]
     taken = time.monotonic()
     answered = int(kit.run([str(kit.AXDRIVE), "open", str(t.bundle)] + pairs).stdout.strip() or "0")
@@ -345,7 +352,7 @@ def a15(t: Row) -> None:
                      lambda: at_phone("m.key.verification.request", lambda c: c.get("from_device") == mac), 30, interval=0.5)
     txn = request["content"].get("transaction_id")
     waiting = "Waiting for the other device to accept"
-    t.wait("the verification sheet to wait for the other device", lambda: steps.shows(second, waiting), 30)
+    t.wait("the verification sheet to wait for the other device", lambda: steps.shows_anywhere(second, waiting), 30)
     pressed = time.monotonic()
     took = second.quit(timeout=20)
     termination = t.wait("the app's own record of its termination", lambda: app_termination(t, second.pid), 15)
@@ -376,7 +383,8 @@ def a13(t: Row) -> None:
             f"{agent}, listed: {sorted(listed)}): a quit addressed to Fabric, a Finder or Dock open and the Dock's tile reach "
             f"only the app")
     sent = time.monotonic()
-    t.quit_event(app.pid)
+    path = t.quit_event(app.pid)
+    t.note(QUIT_PATHS[path])
     t.wait("the app to quit on the quit event", lambda: not app.alive(), 20)
     t.check(t.agent_pid() == agent and kit.alive(agent),
             f"a quit event sent to the app, as `tell application id \u2026 to quit` sends it, quit the app "
@@ -387,7 +395,7 @@ def a13(t: Row) -> None:
     second = t.launch()
     t.wait("the relaunched app to hold the account store", lambda: set(t.store_writers()) == {second.pid}, 30)
     sent = time.monotonic()
-    t.quit_event(second.pid, logout=True)
+    t.note(QUIT_PATHS[t.quit_event(second.pid, logout=True)] + " (with loginwindow's log-out reason)")
     t.signal(agent, signal.SIGTERM)
     t.wait("the app to end at the log out", lambda: not second.alive(), 10)
     app_ended = time.monotonic() - sent
@@ -399,10 +407,24 @@ def a13(t: Row) -> None:
             f"out happened)")
 
 
+# What each path of `Row.quit_event` is, for the evidence: neither can ask the person at the Mac for consent.
+QUIT_PATHS = {
+    kit.Row.QUIT_OUTSIDE: "the quit event came from the runner's driver: macOS said it needed no Automation consent "
+                          "(asked without prompting), and it was sent with kAEDoNotPromptForUserConsent",
+    kit.Row.QUIT_SELF: "the quit event came from the app to its own process through its in-app driver socket: the runner's "
+                       "driver would have needed Automation consent (checked without prompting; nothing sent), an event "
+                       "to one's own process needs none, and it was sent with kAEDoNotPromptForUserConsent",
+}
+
+
 def launchservices_apps(identifier: str) -> set:
     """The pids LaunchServices counts as applications of `identifier`, as `axdrive apps` reads them."""
     result = kit.run([str(kit.AXDRIVE), "apps", identifier], check=False)
     return {int(line) for line in result.stdout.split() if line.strip().isdigit()}
+
+
+# Seconds the hidden launch runs after it connected, for its engine to sync what was sent while the app was closed.
+HIDDEN_SYNC_S = 15
 
 
 @row("A9", "The engine starts although no display shows the window", unlocked=True, frames="display")
@@ -411,10 +433,12 @@ def a9(t: Row) -> None:
     alice, bob = server.register("alice"), server.register("bob")
     app = t.launch(agent=False)
     steps.sign_in(t, app, server, alice)
-    room = bob.create_room(f"Hidden room {secrets.token_hex(2)}", invite=[alice.user_id])
+    name = f"Hidden room {secrets.token_hex(2)}"
+    room = bob.create_room(name, invite=[alice.user_id])
     alice.join(room)
     app.quit()
-    bob.send_text(room, "sent while the app was closed")
+    said = f"sent while the app was closed {secrets.token_hex(3)}"
+    bob.send_text(room, said)
     launched = time.monotonic()
     hidden = t.launch(agent=False, hidden=True)
     t.wait("the hidden app to hold the account store", lambda: set(t.store_writers()) == {hidden.pid}, 30)
@@ -424,3 +448,22 @@ def a9(t: Row) -> None:
     t.check(on_screen == 0 and hidden.alive(),
             f"launched hidden, no window on screen ({on_screen}); {took:.1f} s after launch the app holds the account "
             f"store and has a connection to the server, which nothing opens before the engine starts")
+    # A connection is not a sync: the hidden engine must have stored bob's message. After HIDDEN_SYNC_S the hidden app
+    # quits, the server is replaced by a listener that never answers, and a visible launch must show the message from
+    # what the hidden one stored.
+    synced = time.monotonic()
+    while time.monotonic() - synced < HIDDEN_SYNC_S and hidden.alive():
+        time.sleep(1)
+    hidden.quit()
+    server.stop()
+    silent = SilentServer(server.port)
+    try:
+        shown = t.launch(agent=False)
+        steps.wait_shows_anywhere(t, shown, name, timeout=30)
+        shown.select(f"role=AXCell;label={name}")
+        steps.wait_open(t, shown, name, 30)
+        steps.wait_transcript_shows(t, shown, name, said, timeout=30)
+        t.note(f"with the server silent ({silent.connections} connections, none answered), a visible launch shows "
+               f"“{said}” in the transcript of “{name}”: the hidden launch's engine synced it")
+    finally:
+        silent.close()

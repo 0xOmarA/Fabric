@@ -66,6 +66,11 @@ final class CapabilityApp {
     let files: ScriptedFiles
     /// What the offscreen presentation shows: its sheets, windows and popovers (Ask to Join's), which a test answers.
     let surfaces: SurfaceRecorder
+    /// The time since the last input in the Mac's session, which the test moves to make the person idle.
+    let input: SessionInput
+    /// The session's lock, unlock, sleep and wake, which the test posts; nil for an app launched with none
+    /// (`SessionEventSource.none`), whose runtime's event stream ends at once.
+    let events: PostedSystemEvents?
     /// The operating-system parts.
     let system: AppSystem
     /// The Mac the app runs on: its notification center, Keychain, data root and signals.
@@ -113,7 +118,7 @@ final class CapabilityApp {
         on server: CapabilityServer, mac: CapabilityMac? = nil, calls: any CallMediaMaking = RefusingCallMedia(), display: DisplayOptions = .standard,
         browser: any WebAuthSessionStarting = RecordedBrowser(), location: any LocationSource = FixedLocationSource(.refused(.restricted)),
         wire: @escaping (any HTTPTransport, FaultProxy) -> any HTTPTransport = { transport, _ in transport },
-        reusing reused: FaultProxy? = nil
+        reusing reused: FaultProxy? = nil, sessionEvents: SessionEventSource = .none
     ) async throws -> CapabilityApp {
         let listener: FaultProxy
         if let reused {
@@ -123,7 +128,7 @@ final class CapabilityApp {
         }
         let app = try CapabilityApp(
             server: server, listener: listener, mac: try mac ?? CapabilityMac(), calls: calls, display: display, browser: browser, location: location,
-            wire: wire)
+            wire: wire, sessionEvents: sessionEvents)
         try await server.join(app.host, through: listener)
         return app
     }
@@ -136,7 +141,7 @@ final class CapabilityApp {
         alone.host.end()
         let app = try CapabilityApp(
             server: quit.server, listener: quit.listener, mac: quit.mac, calls: calls, display: .standard, browser: RecordedBrowser(),
-            location: FixedLocationSource(.refused(.restricted)), wire: { transport, _ in transport })
+            location: FixedLocationSource(.refused(.restricted)), wire: { transport, _ in transport }, sessionEvents: .none)
         try await quit.server.join(app.host, through: quit.listener)
         return app
     }
@@ -145,7 +150,8 @@ final class CapabilityApp {
     /// clock.
     private init(
         server: CapabilityServer, listener: FaultProxy, mac: CapabilityMac, calls: any CallMediaMaking, display: DisplayOptions,
-        browser: any WebAuthSessionStarting, location: any LocationSource, wire: (any HTTPTransport, FaultProxy) -> any HTTPTransport
+        browser: any WebAuthSessionStarting, location: any LocationSource, wire: (any HTTPTransport, FaultProxy) -> any HTTPTransport,
+        sessionEvents: SessionEventSource
     ) throws {
         self.server = server
         self.mac = mac
@@ -156,11 +162,19 @@ final class CapabilityApp {
         let paths = mac.paths
         let build = mac.build
         let census = ResourceCensus(activity: time.activity)
+        let input = SessionInput()
+        self.input = input
+        let events: PostedSystemEvents? =
+            switch sessionEvents {
+            case .none: nil
+            case .posted: PostedSystemEvents()
+            }
+        self.events = events
         let system = AppSystem(
             paths: paths, namespace: mac.namespace, keychain: mac.keychain,
             transport: wire(systemTransport(appVersion: "capability", census: census), listener),
             presenter: RecordingPresenter(center: mac.notifications, build: build, label: "app"), platformSignals: mac.signals.app,
-            systemEvents: NoSystemEvents(), inputIdle: RecentInput(), host: FixedHost(), build: build, probe: mac.probe,
+            systemEvents: events.map { $0 as any SystemEvents } ?? NoSystemEvents(), inputIdle: input, host: FixedHost(), build: build, probe: mac.probe,
             registration: mac.registration, migrations: .current, time: time.timeSource, syncJitter: .none,
             location: location, census: census)
         self.system = system
@@ -338,7 +352,8 @@ final class CapabilityApp {
     /// role's task asks the quit question when quitting would leave an account's notifications worse (answered Quit
     /// Anyway unless `answersQuitSheet` is off), quits the composition and replies; a `true` reply is where AppKit ends
     /// the process, so the role's task is cancelled then and must return at once. Whenever the app rests short of the
-    /// reply, the composition's clock moves to its next deadline (the teardown's bounds); the timeline no longer moves it.
+    /// reply, the composition's clock moves to its next deadline (the teardown's bounds), once no request of the app is on
+    /// the wire unanswered (the timeline settles it with its listener first); the timeline itself no longer moves it.
     ///
     /// Fails with the clock's report, without waiting for the task, when the app refuses to quit, rests with no deadline
     /// left, passes `deadlines` deadlines, or its task does not return once cancelled; the app's listener is closed first,
@@ -348,13 +363,13 @@ final class CapabilityApp {
             return
         }
         quitStarted = true
-        host.end()
         let composition = composition
         let frames = frames
         let delegate = interface.delegate
         var asked = NSApplication.TerminateReply.terminateCancel
         await act { asked = delegate.applicationShouldTerminate(NSApplication.shared) }
         if asked == .terminateLater {
+            var settledWithServer = false
             for _ in 0...deadlines {
                 _ = await time.activity.quiescent(waitingOnlyOn: host.outsideWaits)
                 if termination.replies.last != nil {
@@ -372,9 +387,24 @@ final class CapabilityApp {
                 guard let next = time.nextDeadline else {
                     break
                 }
+                // A request on the wire (a call's hang-up the quit waits for) is the server's to answer before the
+                // clock moves: the timeline settles the app with its listener first, as at any rest, so a bounded wait
+                // of the quit ends by the answer when the server gives one, not by the clock moving under it.
+                // Once per rest: a request the listener holds parked (a long poll) is not answered by settling again.
+                if host.exchanges.current > 0, !settledWithServer {
+                    do {
+                        try await server.timeline.settle()
+                    } catch {
+                        throw await abandon("its quit did not settle with a request on the wire: \(error)")
+                    }
+                    settledWithServer = true
+                    continue
+                }
+                settledWithServer = false
                 await time.advance(by: next.after)
             }
         }
+        host.end()
         let ended = asked == .terminateNow || termination.replies.last == true
         guard ended else {
             let why = termination.replies.last == false ? "it refused to quit" : "it rested short of quitting"

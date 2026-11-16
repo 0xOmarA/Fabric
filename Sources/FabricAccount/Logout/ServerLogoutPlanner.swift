@@ -137,15 +137,14 @@ enum LogoutCredentials {
         let key = AccountSealedColumns.credentialsRowKey
         let access = AccessToken(
             String(decoding: try snapshot.unseal(row.access, column: AccountSealedColumns.accessToken, rowKey: key), as: UTF8.self))
+        let refresh = try row.refresh.map { sealed throws(StoreFailure) in
+            RefreshToken(String(decoding: try snapshot.unseal(sealed, column: AccountSealedColumns.refreshToken, rowKey: key), as: UTF8.self))
+        }
         switch (row.api, row.session) {
         case (.legacy, .none):
-            return .found(.legacy(access))
+            return .found(.legacy(access, refresh: RefreshTokenGrant(refresh)))
         case (.oauth, .some(let sealed)):
             let session = try OAuthSession.unsealed(try snapshot.unseal(sealed, column: AccountSealedColumns.oauthSession, rowKey: key))
-            let refresh = try row.refresh.map { sealed throws(StoreFailure) in
-                RefreshToken(
-                    String(decoding: try snapshot.unseal(sealed, column: AccountSealedColumns.refreshToken, rowKey: key), as: UTF8.self))
-            }
             return .found(.oauth(OAuthEnding(session: session, access: access, refresh: RefreshTokenGrant(refresh))))
         case (.legacy, .some), (.oauth, .none):
             throw .corruptRow(RowLocation(module: .account, column: "oauth_session", defect: .outOfRange))

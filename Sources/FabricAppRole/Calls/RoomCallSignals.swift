@@ -30,6 +30,8 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
     private let feed: ChangeFeed
     /// The signals not yet delivered or failed.
     private let pending = Mutex<[PendingSignal]>([])
+    /// Moves each time a signal stops being followed (delivered, failed or cancelled), so `allSent(by:on:)` wakes.
+    private let left = WakeSignal()
     /// Wakes `run()` when a signal was added.
     private let added: TrackedStream<Void>.Continuation
     /// The wakeups of `run()`, a tracked wait (backbone 3.7).
@@ -76,6 +78,7 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
             pending.removeAll { $0.call == call }
             return matching
         }
+        left.notify()
         for signal in cancelled {
             do {
                 _ = try await commands.submit(try RoomCommands.command(CancelOutgoingCommand(room: call.room, item: signal.transaction), lane: .independent))
@@ -153,9 +156,9 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
         case (.transmitting, .delivered(let event)):
             drop(signal.transaction)
             await signal.reporter.report(.delivered(event))
-        case (_, .failed):
+        case (_, .failed(let failure)):
             drop(signal.transaction)
-            await signal.reporter.report(.failed(.refused))
+            await signal.reporter.report(.failed(failure))
         case (_, .waiting), (.transmitting, .transmitting):
             break
         }
@@ -174,6 +177,27 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
     /// Stops following a signal.
     private func drop(_ transaction: TransactionId) {
         pending.withLock { $0.removeAll { $0.transaction == transaction } }
+        left.notify()
+    }
+
+    /// Returns once no signal is followed any more (each delivered, failed or cancelled), or at `deadline` of `clock`,
+    /// whichever comes first: whether every signal was delivered or ended by then. Progress comes from `run()`, which must
+    /// be running for the wait to end before its deadline. A Quit and a sign-out wait here for the hang-ups they sent
+    /// while this process still sends for the account.
+    package func allSent(by deadline: ClockReading, on clock: OpenedClock) async -> SignalsSent {
+        while true {
+            let generation = left.generation
+            let remaining = followed
+            guard remaining > 0 else {
+                return .sent
+            }
+            switch await clock.wait(until: deadline, or: left, since: generation) {
+            case .signalled:
+                continue
+            case .deadline, .cancelled:
+                return .unsent(remaining)
+            }
+        }
     }
 
     /// Where the send of `transaction` stands in `snapshot`.
@@ -195,11 +219,19 @@ nonisolated package final class RoomCallSignals: CallSignalSender {
             }
             return .delivered(event)
         case .failed:
-            return .failed
+            return .failed(row.failure)
         case .queued, .waiting, .uploading, .blocked:
             return .waiting
         }
     }
+}
+
+/// Whether the signals followed were all delivered or ended before a deadline.
+nonisolated package enum SignalsSent: Sendable, Equatable {
+    /// None is followed any more.
+    case sent
+    /// This many were still on their way at the deadline; they stay in the account's outbox for its next owner.
+    case unsent(Int)
 }
 
 /// One signal being followed.
@@ -230,8 +262,8 @@ nonisolated private enum SendState: Sendable, Equatable {
     case transmitting
     /// The homeserver accepted it as this event.
     case delivered(EventId)
-    /// It failed for good.
-    case failed
+    /// It failed for good: the server refused it, or never answered it.
+    case failed(CallSignalFailure)
 }
 
 /// The phase of a send's `outgoing` row with its event once sent.
@@ -245,7 +277,7 @@ nonisolated private enum OutgoingPhaseQuery: StoreQuery {
     typealias Row = OutgoingPhaseRow
 
     /// The SQL.
-    var sql: StaticString { "SELECT phase, event_nid FROM outgoing WHERE txn_id = ?1" }
+    var sql: StaticString { "SELECT phase, event_nid, failure FROM outgoing WHERE txn_id = ?1" }
     /// `sync`.
     var module: SchemaModuleID { .sync }
 }
@@ -272,6 +304,9 @@ nonisolated private struct OutgoingPhaseRow: SQLRowDecodable, Sendable {
     let phase: SendPhase
     /// The event, once sent.
     let event: EventNid?
+    /// How a failed send failed, for the call: the server's refusal (a rejection with a code, a limit, the user no
+    /// longer a member, an encryption Fabric cannot do), or a send the server never answered or this Mac never got out.
+    let failure: CallSignalFailure
 
     /// Decodes `phase, event_nid`; an unknown phase code is a corrupt row.
     init(row: borrowing RowCursor) throws(StoreFailure) {
@@ -279,6 +314,7 @@ nonisolated private struct OutgoingPhaseRow: SQLRowDecodable, Sendable {
             throw row.failure(0, .outOfRange)
         }
         self.phase = phase
+        failure = Self.callFailure(of: try row.optionalText(2))
         guard let value = try row.optionalInt64(1) else {
             event = nil
             return
@@ -287,6 +323,21 @@ nonisolated private struct OutgoingPhaseRow: SQLRowDecodable, Sendable {
             event = try EventNid(value)
         } catch {
             throw row.failure(1, .outOfRange)
+        }
+    }
+
+    /// The call's reading of a failed send's stored detail; one that does not decode reads as unanswered, the wording
+    /// that claims nothing of the server.
+    private static func callFailure(of detail: String?) -> CallSignalFailure {
+        guard let detail, let document = try? JSONDocument.parse(Array(detail.utf8)),
+            let failure = try? SendFailure(json: document.root)
+        else {
+            return .unanswered
+        }
+        switch failure {
+        case .rejected, .userLimited, .resourceLimited, .notJoined, .encryptionUnsupported: return .refused
+        case .noAnswer, .serverNotAnswering, .identityUnconfirmed, .attachmentUnreadable, .targetGone, .localFault:
+            return .unanswered
         }
     }
 }

@@ -9,6 +9,10 @@ enum FixtureSamples {
     /// The lines the fixture of `module` at `version` must read back after migrating to head: `expected(_:)`, but
     /// `sync-v5`'s `!alpha` lists the counts of its counted timeline (`FixtureContent.countedFixtures`).
     static func expected(_ module: SchemaModuleID, _ version: SchemaVersion) -> [String] {
+        if module == SchemaModuleID("work") {
+            // Versions 1 to 3 have no bounds' table; the upgrade creates it empty, and the version 4 fixture holds one row.
+            return expected(module) + ["intent_bound \(version.value >= 4 ? "1794700800000" : "none")"]
+        }
         guard module == .sync, version == .fifth else {
             return expected(module)
         }
@@ -102,7 +106,9 @@ enum FixtureSamples {
             return fts + coverage + (try txn.query(SampleTextQuery.directory, NoBindings())).map { "directory \($0)" }
         case SchemaModuleID("work"):
             let intents = try txn.query(SampleScalarQuery.intents, NoBindings()).map { "intents \($0)" }
+            let bounds = try txn.query(SampleScalarQuery.intentBound, NoBindings())
             return intents + (try txn.query(SampleScalarQuery.jobMark, NoBindings())).map { "job_mark fixtureJob \($0)" }
+                + ["intent_bound \(bounds.first.map(String.init) ?? "none")"]
         default:
             return []
         }
@@ -235,6 +241,8 @@ enum SampleScalarQuery: StoreQuery {
     case intents
     /// The sample job mark's priority.
     case jobMark
+    /// The sample intent's bound start (work version 4).
+    case intentBound
 
     /// No parameters.
     typealias Bindings = NoBindings
@@ -247,6 +255,7 @@ enum SampleScalarQuery: StoreQuery {
         case .lifecycle: "SELECT lifecycle FROM store_meta WHERE id = 1"
         case .intents: "SELECT count(*) FROM intent"
         case .jobMark: "SELECT priority FROM job_mark WHERE job = 'fixtureJob'"
+        case .intentBound: "SELECT since_ms FROM intent_bound WHERE intent_id = x'000102030405060708090A0B0C0D0E0F'"
         }
     }
 

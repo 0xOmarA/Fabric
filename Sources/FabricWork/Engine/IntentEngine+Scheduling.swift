@@ -85,6 +85,7 @@ extension IntentEngine {
         stopStepsWithoutRows(live: live)
         for id in tracking.keys.filter({ !live.contains($0) && !busy.contains($0) }) {
             dropCheckRetry(of: id)
+            dropBound(of: id)
             tracking[id] = nil
         }
         for id in waiters.keys where !busy.contains(id) {
@@ -140,8 +141,13 @@ extension IntentEngine {
             start(header, registered, .local, slot: .local, mailbox: mailbox, group: &group)
             return
         }
+        let bound = registered.behaviour.connectivityBound(on: header.laneKind)
         guard case .satisfied = path else {
             tracking[header.id]?.activity = .waitingForPath(then: action)
+            boundWaitsForPath(header.id, bound: bound, mailbox: mailbox, group: &group)
+            return
+        }
+        if let bound, !boundAdmits(header.id, bound: bound, mailbox: mailbox, group: &group) {
             return
         }
         let pool = pool(of: header, registered)

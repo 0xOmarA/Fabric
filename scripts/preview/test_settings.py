@@ -270,6 +270,23 @@ struct Agent {
         # The crash points' reader is compiled into debug builds only, so a release build reads no such setting.
         self.assertNotIn("FABRIC_CRASH_POINTS", scan.settings)
 
+    def test_the_test_copy_trust_and_system_event_settings_are_read_only_on_the_suite_path(self) -> None:
+        # check.py's SUITE_ONLY list: each is found in the real sources and gated; a copy of the trust setting's read
+        # moved off the suite path (into a reader every build runs) is classified otherwise, so the check would fail.
+        # (A comment, not a docstring: unittest's verbose line must end in "... ok" for PreviewSettingsScanTests.)
+        modules = settings.app_modules((REPO / "Package.swift").read_text())
+        scan = settings.Scan(REPO / "Sources", modules)
+        self.assertEqual({name: scan.settings[name].classification for name in check.SUITE_ONLY if name in scan.settings},
+                         {name: "gated" for name in check.SUITE_ONLY})
+        ungated = self.tree(self.app(**{"FabricNet/Transport/Trust.swift": '''
+struct Trust {
+    static func current() -> String? {
+        ProcessInfo.processInfo.environment["FABRIC_SUITE_TRUST"]
+    }
+}
+'''}))
+        self.assertNotEqual(ungated.settings["FABRIC_SUITE_TRUST"].classification, "gated")
+
     def test_a_condition_is_read_as_a_release_build_reads_it(self) -> None:
         cases = {"DEBUG": False, "!DEBUG": True, "os(macOS)": None, "DEBUG && os(macOS)": False,
                  "DEBUG || os(macOS)": None, "!DEBUG || X": True, "!(DEBUG)": True, "(DEBUG": None}
@@ -346,16 +363,18 @@ struct Tuning {
         other = getter + "00000001000e1860\tadrp\tx8, 1 ; 0x1\n00000001000e1864\tldrb\tw0, [x8]\n"
         self.assertEqual([check.compiled_index(t) for t in (release, tests, other)], [0, 2, None])
         names = ("app.fabric.mac.tests", "Fabric Tests")
+        asked = ("app.fabric.mac", "Fabric")
         real = {"CFBundleIdentifier": "app.fabric.mac", "CFBundleDisplayName": "Fabric"}
-        self.assertEqual(check.channel_problems(real, 0, cases, "release", names), [])
+        self.assertEqual(check.channel_problems(real, 0, cases, "release", names, asked), [])
         copy = {"CFBundleIdentifier": "app.fabric.mac.acceptance.shared", "CFBundleDisplayName": "Fabric Tests",
                 "FabricBuildChannel": "tests"}
-        problems = check.channel_problems(copy, 2, cases, "release", names)
-        self.assertEqual(len(problems), 3, problems)
-        self.assertIn("compiled as the tests channel", problems[0])
-        self.assertEqual(check.channel_problems(real, 1, cases, "release", names),
+        problems = check.channel_problems(copy, 2, cases, "release", names, asked)
+        self.assertEqual(len(problems), 4, problems)
+        self.assertIn("not the release channel's app.fabric.mac", problems[0])
+        self.assertIn("compiled as the tests channel", problems[1])
+        self.assertEqual(check.channel_problems(real, 1, cases, "release", names, asked),
                          ["the executable was compiled as the development channel"])
-        self.assertIn("cannot be read", check.channel_problems(real, None, cases, "release", names)[0])
+        self.assertIn("cannot be read", check.channel_problems(real, None, cases, "release", names, asked)[0])
 
     def test_an_executable_that_cannot_be_read_fails_the_check(self) -> None:
         before = len(check.failures)

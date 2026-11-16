@@ -1,6 +1,7 @@
 import AppKit
 import FabricAppRole
 import FabricCore
+import FabricJSON
 import FabricPresentation
 import FabricRuntime
 import FabricSync
@@ -37,6 +38,65 @@ struct SidebarRenders {
     /// light and dark renders draw the same section headers in the list's visible rows, in one treatment
     /// (`SidebarLook.sectionHeaderProblems`: the caret shown, the same caret, font and start), and no render holds glass
     /// outside a host (`GlassAudit`: the capsule sits in the pane's `list-capsule-host`).
+    /// The rail's active tile in the assembled window, light and dark (C31, 3.5.1; the owner's report of 2026-11-16):
+    /// Home, DMs, Mentions and the Fabric Design space chosen in turn from the View menu, Home last after the space and
+    /// DMs. In each render exactly one tile draws the chosen look, the one whose content shows: the tab's
+    /// `railTileSelected` square behind its filled glyph, or the space's plate; no space plate in DMs or Mentions.
+    @Test func railLightsOnlyTheShownTileInLightAndDark() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "sidebar")
+
+        // Act
+        let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
+            let session = corpus.session
+            let window = try #require(scene.composition.window)
+            let rail = window.shell.rail
+            let space = try #require(corpus.manifest.rooms[.fabricDesign])
+            let states: [(String, MenuCommand?, @MainActor () -> Void)] = [
+                ("rail-home", .home, {}),
+                ("rail-dms", .directMessages, {}),
+                ("rail-mentions", .mentions, {}),
+                ("rail-space", nil, { session.chooseScope(.space(space)) }),
+                ("rail-dms-after-space", .directMessages, {}),
+                ("rail-home-after-space", .home, {}),
+            ]
+            var outputs: [RenderOutput] = []
+            var lit: [String: [String]] = [:]
+            for (state, command, change) in states {
+                await scene.operate("scene.\(state)") {
+                    if let command {
+                        window.perform(command)
+                    }
+                    change()
+                }
+                for appearance in RenderSet.a.appearances {
+                    try await ShellRenders.appear(appearance, in: scene)
+                    let key = try RenderKey(surface: "s4", state: state, appearance: appearance, size: .standard)
+                    outputs.append(try await scene.render(RenderRequest(key: key), into: folder))
+                    let tabs = zip(["home", "dms", "mentions"], rail.tabTiles).filter { $0.1.drawsChosen }.map(\.0)
+                    let spaces = session.rail.tiles.filter(\.drawsChosen).map { _ in "space" }
+                    lit["\(state) \(appearance)"] = tabs + spaces
+                }
+            }
+            _ = try DesignAudits.write(outputs, surface: "s4-rail-active", context: .other, into: folder)
+            return (outputs, lit)
+        }
+
+        // Assert
+        #expect(run.value.0.count == 12)
+        for output in run.value.0 {
+            #expect(FileManager.default.fileExists(atPath: output.png.path))
+        }
+        let expected = [
+            "rail-home": ["home"], "rail-dms": ["dms"], "rail-mentions": ["mentions"], "rail-space": ["space"], "rail-dms-after-space": ["dms"],
+            "rail-home-after-space": ["home"],
+        ]
+        for (key, tiles) in run.value.1 {
+            let state = String(key.split(separator: " ")[0])
+            #expect(tiles == expected[state], "\(key): lit \(tiles)")
+        }
+    }
+
     @Test func homeListRendersItsSectionsInLightAndDark() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "sidebar")
@@ -167,6 +227,89 @@ struct SidebarRenders {
             let digits = String(expected.hex, radix: 16, uppercase: true)
             let wanted = "#" + String(repeating: "0", count: max(0, 6 - digits.count)) + digits
             #expect(chip == wanted, "\(appearance): the chip is \(chip ?? "missing")")
+        }
+    }
+
+    /// Rooms whose names are longer than the list pane is wide, made in the running scene as people make them and
+    /// favourited at the top of Favourites so they show at every window size; the second one has a message Noor has not
+    /// read, so its row is bold.
+    static let longNames = [
+        "design-review-and-planning-for-the-q3-roadmap", "Customer escalations, incident reviews and follow-ups for the EMEA region",
+    ]
+
+    /// The list pane with long names, at its default width and dragged to its narrowest (`listMinimum`, Slack's sidebar
+    /// minimum), in the standard and the smallest window, light and dark (the owner reported the narrow sidebar): every
+    /// render shows both long-named rooms in the list's visible rows, the narrowest renders draw the list pane at
+    /// `listMinimum`, and no long-named row reaches past the pane's trailing edge.
+    @Test func longNamesRenderAtTheDefaultAndTheNarrowestListWidth() async throws {
+        // Arrange
+        let folder = try DesignRenders.folder(named: "sidebar")
+
+        // Act
+        let run = try await DesignScene.run(seeding: Self.parts) { scene, corpus in
+            let session = corpus.session
+            let window = try #require(scene.composition.window)
+            await scene.show(try #require(corpus.manifest.rooms[.designReview]), in: session)
+            try await scene.settle("design-review's message box") { window.pane.composer != nil }
+            let noor: JSONValue = [.string(CorpusPerson.noor.userID)]
+            var made: [RoomId] = []
+            for (index, name) in Self.longNames.enumerated() {
+                let room = try await corpus.createRoom(by: .sam, ["name": .string(name), "invite": noor])
+                try await corpus.noorAccepts(room, named: false)
+                try await corpus.noorDeviceTags(room, with: "m.favourite", order: "0.00\(index + 1)")
+                made.append(room)
+            }
+            _ = try await corpus.rawSend(
+                as: try corpus.account(.sam), in: made[1], type: "m.room.message", content: ["msgtype": "m.text", "body": "Escalation 4127 is back."])
+            let list = session.list
+            try await scene.settle("the long-named rooms in the list") {
+                made.allSatisfy { room in list.rows.contains { if case .room(let item, _) = $0 { item.id == room } else { false } } }
+            }
+            var outputs: [RenderOutput] = []
+            var widths: [String: CGFloat] = [:]
+            let states: [(String, DesignSize, Bool)] = [
+                ("long-names", .standard, false), ("narrowest-long-names", .standard, true), ("narrowest-long-names", .small, true),
+            ]
+            for (state, size, narrowest) in states {
+                for appearance in RenderSet.a.appearances {
+                    try await ShellRenders.appear(appearance, in: scene)
+                    if narrowest {
+                        await scene.operate("scene.narrowestList") {
+                            window.split.splitView.setPosition(MainSplitViewController.listMinimum, ofDividerAt: 0)
+                            window.split.splitView.layoutSubtreeIfNeeded()
+                        }
+                    }
+                    let key = try RenderKey(surface: "s4", state: state, appearance: appearance, size: size)
+                    let output = try await scene.render(RenderRequest(key: key), into: folder)
+                    outputs.append(output)
+                    widths["\(state).\(size.token).\(appearance.rawValue)"] = window.split.listItem.viewController.view.frame.width
+                }
+            }
+            return (outputs, widths)
+        }
+
+        // Assert
+        let (outputs, widths) = run.value
+        #expect(outputs.count == 6)
+        for output in outputs {
+            let sidecar = output.sidecar
+            let render = sidecar.render
+            let shown = RenderedTranscript.listRows(in: sidecar)
+            for name in Self.longNames {
+                #expect(shown.contains { $0.hasPrefix(name) }, "\(render): the list's visible rows \(shown)")
+            }
+            let pane = try #require(sidecar.views.first { $0.region == .listPane && $0.visibility == .shown }, "\(render): no list pane")
+            if render.state.hasPrefix("narrowest") {
+                #expect(widths["\(render.state).\(render.size.token).\(render.appearance.rawValue)"] == MainSplitViewController.listMinimum)
+                #expect(pane.frame.width == Double(MainSplitViewController.listMinimum), "\(render): the list pane is \(pane.frame.width) pt wide")
+            }
+            let rows = sidecar.views.filter {
+                $0.className == RenderedTranscript.listRowClass && $0.visibility == .shown
+                    && Self.longNames.contains(where: RenderedTranscript.spoken($0, in: sidecar).hasPrefix)
+            }
+            for row in rows {
+                #expect(row.frame.maxX <= pane.frame.maxX + 0.5, "\(render): a long-named row ends at \(row.frame.maxX), the pane at \(pane.frame.maxX)")
+            }
         }
     }
 

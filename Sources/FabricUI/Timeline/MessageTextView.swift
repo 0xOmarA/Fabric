@@ -42,7 +42,7 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     /// The lines drawn, once prepared.
     private var prepared: PreparedText?
     /// The accessibility elements of the shown text's links and pills, kept while it shows (`regionElements`).
-    private var regions: (text: PreparedText, elements: [(InteractiveRegion, TextRegionElement)])?
+    private var regions: (text: PreparedText, revealed: Set<SpoilerID>, elements: [(InteractiveRegion, TextRegionElement)])?
     /// The selected text.
     private var selection = TextSelection.none
     /// The spoilers revealed in this message.
@@ -62,6 +62,9 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     private var inline = ShownInlineImages()
     /// The tooltip views over the shown text's formulas, each with its LaTeX source (C41).
     private var mathsTips: [InlineImageTipView] = []
+    /// The tooltip views over the shown text's web links, each with the address the link really goes to (ES 1.7.4), so
+    /// hovering a link whose text shows another address tells the truth before any click.
+    private var linkTips: [InlineImageTipView] = []
     /// Where inline pictures and custom emotes get their images; nil when the timeline shows no media, and their slots
     /// keep the placeholder. Changing it moves the shown text's interest to the new source.
     package var inlineImages: TimelineInlineImages? {
@@ -115,9 +118,10 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     }
 
     /// The link or pill under `point` (window coordinates), if any: a message's context menu opened there leads with it.
+    /// One under a covered spoiler is none, so the menu offers nothing the person has not seen.
     package func linkTarget(at point: CGPoint) -> RegionTarget? {
         let local = convert(point, from: nil)
-        guard let prepared, let region = prepared.region(at: LayoutPoint(x: local.x, y: local.y)) else {
+        guard let prepared, let region = prepared.region(at: LayoutPoint(x: local.x, y: local.y), revealed: revealed) else {
             return nil
         }
         switch region.target {
@@ -194,12 +198,12 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         return prepared.underline(of: prepared.interactiveRegions[hoveredLink]).map(\.cgRect)
     }
 
-    /// The region under `point` (window coordinates) that a click there reaches, if any: not a spoiler already revealed
-    /// (its click selects), not under something lying over the text.
+    /// The region under `point` (window coordinates) that a click there reaches, if any (`PreparedText.region(at:revealed:)`):
+    /// a covered spoiler before the link inside it, never a spoiler already revealed (its click selects), not under
+    /// something lying over the text.
     private func reachableRegion(at point: CGPoint) -> Int? {
         let local = convert(point, from: nil)
-        guard let prepared, let index = prepared.interactiveRegions.firstIndex(where: { $0.contains(LayoutPoint(x: local.x, y: local.y)) }),
-            !isRevealedSpoilerRegion(prepared.interactiveRegions[index]), receivesClick(at: point)
+        guard let prepared, let index = prepared.regionIndex(at: LayoutPoint(x: local.x, y: local.y), revealed: revealed), receivesClick(at: point)
         else {
             return nil
         }
@@ -355,7 +359,25 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         }
         requestInlineImages()
         placeMathsTips()
+        placeLinkTips()
         needsDisplay = true
+    }
+
+    /// Places a tooltip view over each rectangle of each web link of the shown text, showing the address it goes to
+    /// (`LinkURL.shownAddress`), in place of those of the text shown before.
+    private func placeLinkTips() {
+        linkTips.forEach { $0.removeFromSuperview() }
+        linkTips = (prepared?.interactiveRegions ?? []).flatMap { region -> [InlineImageTipView] in
+            guard case .link(let link) = region.target else {
+                return []
+            }
+            return region.rects.map { rect in
+                let tip = InlineImageTipView(frame: rect.cgRect)
+                tip.toolTip = link.url.shownAddress
+                addSubview(tip)
+                return tip
+            }
+        }
     }
 
     /// Places a tooltip view over each rectangle of each formula of the shown text, showing its LaTeX source as a
@@ -392,9 +414,10 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     }
 
     /// What hovering `point` (the view's coordinates) shows: the tooltip of the inline image under it (an emote's title,
-    /// else the alt text) or of the formula under it (its LaTeX source).
+    /// else the alt text), of the formula under it (its LaTeX source), or of the web link under it (the address it goes
+    /// to).
     package func toolTip(at point: CGPoint) -> String? {
-        (inline.tips + mathsTips).first { $0.frame.contains(point) }?.toolTip
+        (inline.tips + mathsTips + linkTips).first { $0.frame.contains(point) }?.toolTip
     }
 
     /// Whether the inline image of `source` has arrived (tests and diagnostics).
@@ -422,6 +445,27 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
             return
         }
         needsDisplay = true
+    }
+
+    /// Whether the shown text holds a spoiler not revealed yet: VoiceOver hears it as hidden and the message offers
+    /// Reveal Spoiler.
+    package var hasCoveredSpoiler: Bool {
+        prepared?.interactiveRegions.contains { region in
+            guard case .spoiler(let spoiler) = region.target else {
+                return false
+            }
+            return !revealed.contains(spoiler)
+        } ?? false
+    }
+
+    /// Reveals every spoiler of the shown text (VoiceOver's Reveal Spoiler, Space on the message the arrows chose); its
+    /// words and links are read and reachable from then on.
+    package func revealAllSpoilers() {
+        for region in prepared?.interactiveRegions ?? [] {
+            if case .spoiler(let spoiler) = region.target {
+                reveal(spoiler)
+            }
+        }
     }
 
     /// Whether a spoiler is revealed.
@@ -664,7 +708,7 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
             return
         }
         let point = layoutPoint(of: event)
-        if let region = prepared.region(at: point), !isRevealedSpoilerRegion(region) {
+        if let region = prepared.region(at: point, revealed: revealed) {
             press = .region(region.target, start: point)
             return
         }
@@ -765,24 +809,29 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
             regions = nil
             return []
         }
-        if regions?.text !== prepared {
+        if regions?.text !== prepared || regions?.revealed != revealed {
+            let shown = revealed
             let made = prepared.interactiveRegions.compactMap { region -> (InteractiveRegion, TextRegionElement)? in
                 switch region.target {
                 case .link, .mention:
-                    return (region, TextRegionElement(label: prepared.text(in: region.range), target: region.target, view: self))
+                    // A link or pill under a covered spoiler is no element: VoiceOver would read and press what the
+                    // person has not chosen to see.
+                    guard !Self.isCovered(region, in: prepared, revealed: shown) else {
+                        return nil
+                    }
+                    let rect = region.rects.reduce(NSRect.null) { $0.union($1.cgRect) }
+                    return (region, TextRegionElement(label: prepared.text(in: region.range), target: region.target, rect: rect, view: self))
                 case .spoiler, .disclosure:
                     return nil
                 }
             }
-            regions = (prepared, made)
+            regions = (prepared, revealed, made)
         }
-        let elements = regions?.elements ?? []
-        for (region, element) in elements {
-            let bounds = region.rects.reduce(NSRect.null) { $0.union($1.cgRect) }
+        let elements = regions?.elements.map(\.1) ?? []
+        for element in elements {
             element.setAccessibilityParent(parent)
-            element.setAccessibilityFrameInParentSpace(convert(bounds, to: parent))
         }
-        return elements.map(\.1)
+        return elements
     }
 
     /// Writes the plain text and RTF of `range` to `pasteboard`.
@@ -796,12 +845,18 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         pasteboard.setString(prepared.text(in: range), forType: .string)
     }
 
-    /// Whether a click lands on a spoiler already revealed, which then selects text instead.
-    private func isRevealedSpoilerRegion(_ region: InteractiveRegion) -> Bool {
-        guard case .spoiler(let spoiler) = region.target else {
+    /// Whether `region` lies under a spoiler `revealed` does not hold: a press at the middle of its first rectangle
+    /// reaches a covered spoiler.
+    private static func isCovered(_ region: InteractiveRegion, in prepared: PreparedText, revealed: Set<SpoilerID>) -> Bool {
+        guard let rect = region.rects.first,
+            let reached = prepared.region(at: LayoutPoint(x: rect.x + rect.width / 2, y: rect.y + rect.height / 2), revealed: revealed)
+        else {
             return false
         }
-        return revealed.contains(spoiler)
+        if case .spoiler = reached.target {
+            return true
+        }
+        return false
     }
 
     /// The event's location in the text's coordinates.
@@ -819,17 +874,31 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
 package nonisolated final class TextRegionElement: NSAccessibilityElement {
     /// The target pressed.
     package let target: RegionTarget
+    /// Where the text draws it, in the view's own coordinates.
+    package let rect: NSRect
     /// The view that activates it.
     private weak var view: MessageTextView?
 
-    /// An element for `target` showing `label`; `regionElements` gives it its parent and frame.
-    init(label: String, target: RegionTarget, view: MessageTextView) {
+    /// An element for `target` showing `label`, drawn at `rect` of `view`; `regionElements` gives it its parent.
+    init(label: String, target: RegionTarget, rect: NSRect, view: MessageTextView) {
         self.target = target
+        self.rect = rect
         self.view = view
         super.init()
         setAccessibilityElement(true)
         setAccessibilityRole(.link)
         setAccessibilityLabel(label)
+    }
+
+    /// The link's frame on the screen, where the text draws it now (`ViewDrawnFrame`). A frame handed over in the
+    /// parent's space when the parent's children were read stayed where the message was then, and was read from the
+    /// flipped parent's bottom: a click at its middle after later messages pushed the message up met something else.
+    override package func accessibilityFrame() -> NSRect {
+        let view = view
+        let rect = rect
+        return MainActor.assumeIsolated {
+            ViewDrawnFrame.onScreen(rect, of: view)
+        }
     }
 
     /// Enabled: an element of the app's own (no view) answers false by default, which VoiceOver reads as "dimmed" and a
@@ -913,8 +982,8 @@ package enum TextDecorationStyle {
     }
 }
 
-/// An invisible view over one inline image slot or one formula that carries its tooltip, so AppKit shows the title, the
-/// alt text or the LaTeX source on hover; clicks and drags pass through to the text view, and it is no accessibility
+/// An invisible view over one inline image slot, one formula or one web link that carries its tooltip, so AppKit shows the title, the
+/// alt text, the LaTeX source or the address on hover; clicks and drags pass through to the text view, and it is no accessibility
 /// element (the row reads the alt text and the source).
 private final class InlineImageTipView: NSView {
     /// A tip view framed at `frame`.

@@ -40,6 +40,8 @@ package actor SyncEngine {
     var timing: RequestTiming
     /// The failure counters.
     var failures = FailurePolicy()
+    /// How many of the runtime's retry requests (`SyncStopSwitch.retrySoon()`) the failure counters have taken.
+    var retriesSeen: Int
     /// The last response this engine instance received, for observation windows (backbone 2.3).
     var lastReceipt: ObservedReceipt?
     /// Consecutive immediate non-advancing responses to long polls (DC 6.3 step 6).
@@ -60,6 +62,7 @@ package actor SyncEngine {
         clock = OpenedClock.continuous(of: parts.time)
         timing = RequestTiming(parts.timing)
         liveDigest = SyncFilter.live(parts.role).digest
+        retriesSeen = stop.retryRequests
     }
 
     /// Runs until a stop takes effect, returning its reason; throws only the typed exits.
@@ -84,13 +87,15 @@ package actor SyncEngine {
             }
             reportStored(snapshot.stream)
             let plan = timing.plan(
-                snapshot.position, lifecycle: snapshot.lifecycle, role: parts.role, chosen: snapshot.presence, issuedAt: snapshot.commit)
+                snapshot.position, lifecycle: snapshot.lifecycle, role: parts.role, chosen: snapshot.presence, attendance: parts.attendance.now(),
+                issuedAt: snapshot.commit)
             parts.observer.activity(.polling(plan.phase))
             switch await issue(plan) {
             case .stopped(let reason):
                 return reason
             case .failed(let failure, let elapsed, let receivedBytes):
                 parts.observer.progressed(.requestCompleted)
+                takeRetryRequests()
                 try await follow(failures.network(failure, plan: plan, elapsed: elapsed, receivedBytes: receivedBytes, jitter: parts.jitter.next()), plan: plan)
             case .received(let received, let elapsed):
                 parts.observer.progressed(.requestCompleted)
@@ -131,7 +136,11 @@ package actor SyncEngine {
                 report(freshness: .offline)
             }
             parts.observer.activity(blocker.map(SyncActivity.blocked) ?? .backingOff(cause))
-            try await wait(delay)
+            if case .failure(.connectivity) = cause {
+                try await waitUnlessRetried(delay)
+            } else {
+                try await wait(delay)
+            }
         case .continuityLoss:
             try await loseContinuity(.positionRejected)
         case .exit(let failure):
@@ -171,6 +180,44 @@ package actor SyncEngine {
         if case .cancelled = await stop.sleep(for: delay, on: clock), Task.isCancelled {
             throw .cancelled
         }
+    }
+
+    /// Waits a pause after connection failures on the injected clock, until a stop is requested, or until the runtime asks
+    /// for a retry (the path returned or changed, the Mac woke, the person acted) that the failure counters admit: then
+    /// the next request goes at once and the connection streak starts again. A request they do not admit, within a
+    /// minute of the last admitted one, leaves the pause running.
+    func waitUnlessRetried(_ delay: Duration) async throws(SyncEngineFailure) {
+        let deadline = clock.now.advanced(by: delay)
+        while true {
+            switch await stop.sleep(until: deadline, on: clock, retriesAfter: retriesSeen) {
+            case .deadline:
+                return
+            case .cancelled:
+                if Task.isCancelled {
+                    throw .cancelled
+                }
+                return
+            case .signalled:
+                if case .stopping = stop.current {
+                    return
+                }
+                if takeRetryRequests() {
+                    return
+                }
+            }
+        }
+    }
+
+    /// Gives the failure counters the runtime's retry requests made since they last took them; returns whether they
+    /// admitted one.
+    @discardableResult
+    func takeRetryRequests() -> Bool {
+        let requested = stop.retryRequests
+        guard requested != retriesSeen else {
+            return false
+        }
+        retriesSeen = requested
+        return failures.retryRequested(at: clock.elapsed())
     }
 
     /// The stored position, the store's lifecycle and commit, and the user's presence choice, read in one snapshot.

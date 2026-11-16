@@ -110,8 +110,6 @@ package final class AccountSession {
     /// Whether the account's server searches: once it answered a search as not searching, every later search of the
     /// account offers no server search until Fabric relaunches (DESIGN.md 3.6.4).
     package let serverSearchSupport = ServerSearchSupport()
-    /// The gallery windows open, by room.
-    package var galleries: [RoomId: GalleryWindowController] = [:]
     /// Everything the window shows for the account outside its main content, which goes when the account leaves (3.19):
     /// every window, sheet, alert and late presentation of the account shows through it. A session is made once the
     /// registry listed its account, so it is admitted to the window's scopes (`AccountScopes.admit(_:)`) live.
@@ -126,6 +124,12 @@ package final class AccountSession {
     }
     /// Called when `callPeer` changes, so the window redraws its call button, which reads it (`drawnCallItem`).
     package var callPeerChanged: () -> Void = {}
+    /// Called when the person chose a conversation in the list, so the window counts it as their latest navigation and
+    /// a destination still waiting (another account's notification, a link) lands nowhere after it.
+    package var personNavigated: () -> Void = {}
+    /// The number of the latest read of `callPeer`: a read that lands after a later one started is dropped, so a read of
+    /// an older store (the room before its other member arrived) never replaces a newer answer.
+    private var callPeerReading = 0
     /// The rail view the list shows (3.5.1) and, while another view is shown, the Home view's scope and filter, kept for
     /// the user's return to Home (3.5.6).
     package let listView = SessionListView()
@@ -176,6 +180,12 @@ package final class AccountSession {
     /// The conversation last kept as the selection the next launch opens on (written to `ui.sqlite` after its draft is
     /// restored); a search result shown beside the results is never kept.
     package private(set) var keptSelection: RoomId?
+    /// The number of the latest conversation kept as the selection: each open restores its draft before writing it, so
+    /// an earlier open whose draft read was slower writes nothing once a later one started.
+    private var keptSelectionWriting = 0
+    /// Runs once a shown conversation's draft was restored and before it is written as the kept selection; nothing in
+    /// the app. Tests hold one here, as a slow draft read would, and let a later open write first.
+    package var selectionKeeping: @MainActor (RoomId) async -> Void = { _ in }
     /// The standing bar's Accept and Decline, each followed to its end: a root of their own, apart from `tasks`, whose
     /// lifetime listener (`followServerFacts()`) never returns, so a caller can wait for every answer of the bar to have
     /// ended (`standingActionsSettled()`), whichever way it ended.
@@ -241,7 +251,9 @@ package final class AccountSession {
         let threadFallback = StoredThreadFallback(readers: surface.readers)
         stickerSends = StickerSends(sends: surface.sends, fallback: threadFallback, capabilities: capabilities)
         locationSends = LocationSends(sends: surface.sends, source: surface.location, fallback: threadFallback, capabilities: capabilities)
-        mediaOpener = MediaOpener(files: surface.media.repository)
+        let macClock = surface.time.mac
+        mediaOpener = MediaOpener(
+            files: surface.media.repository, mark: ReceivedFileMark(clock: { macClock.now() }))
         viewing = MediaViewing(opener: mediaOpener, presentation: services.presentation)
         composing = ComposingCommands(commands: surface.commands, capabilities: capabilities, time: surface.time)
         let conversations = services.conversations
@@ -254,7 +266,9 @@ package final class AccountSession {
             device: OwnDevice(user: surface.account.userId, device: surface.account.deviceId, account: surface.key), readers: surface.readers,
             feed: surface.feed, commands: surface.commands, time: surface.time)
         let flows = verifications
-        let settings = AccountSettings(surface: surface, context: context.settings, capabilities: capabilities) { target in await flows.request(target) }
+        let settings = AccountSettings(surface: surface, context: context.settings, capabilities: capabilities, freshness: services.freshness) { target in
+            await flows.request(target)
+        }
         self.settings = settings
         alerts = NotificationSettingsBackend(
             user: surface.account.userId, readers: surface.readers, commands: surface.commands, owner: surface.owner,
@@ -269,6 +283,16 @@ package final class AccountSession {
             self.applyStanding(of: model)
         }
         settings.followHeldHealth(of: health)
+        // The account's rings follow its standing at once: a lock, a suspension, an ended sign-in or a lost network path
+        // takes away or disables what the ring mirror, the header's Join and Window › Answer Call offer (`RingResponse`).
+        let coordinator = calls.coordinator
+        coordinator.update(health.ringStanding)
+        health.ringStandingChanged = { [weak health, weak coordinator] in
+            guard let health else {
+                return
+            }
+            coordinator?.update(health.ringStanding)
+        }
         opener = { [weak self] room, origin in
             self?.open(room, origin: origin)
         }
@@ -520,7 +544,7 @@ package final class AccountSession {
 
     /// The account's Forward… reach, made at its first use and kept for every timeline after it; none once the
     /// followers stopped.
-    private func forwardReach() -> ForwardReachModel? {
+    package func forwardReach() -> ForwardReachModel? {
         guard !stopped else {
             return nil
         }
@@ -706,14 +730,30 @@ package final class AccountSession {
         filterChanged()
     }
 
-    /// Rings the Home view's space in the rail, or none: the Home view's scope, not the filter shown, so the chosen tile
-    /// keeps its ring in DMs and Mentions too, and gets it back when a lock lifts.
+    /// Marks the space whose conversations the list shows, or none: a space tile is lit only while the Home view shows
+    /// that space, never in DMs or Mentions, so exactly one rail tile is lit, the one whose content the window shows
+    /// (`RailSelection`), and it comes back when a lock lifts.
     package func markChosenSpace() {
-        let scope = listView.tab == .home ? listModel.filter : listView.home
-        if case .space(let space) = scope {
+        if case .space(let space) = railSelection.space {
             rail.mark(space)
         } else {
             rail.mark(nil)
+        }
+    }
+
+    /// The one rail tile the window's content belongs to (DESIGN.md 3.5.1, C31): the list's view, or in the Home view the
+    /// space it shows. Every tile draws from it, whatever route changed the content (a tile, a key, a menu item, a link,
+    /// the Dock menu, a relaunch), so no tile keeps a stale look.
+    package var railSelection: RailSelection {
+        switch listView.tab {
+        case .directMessages: return RailSelection(tab: .directMessages, space: nil)
+        case .mentions: return RailSelection(tab: .mentions, space: nil)
+        case .home:
+            switch listModel.filter {
+            case .space(let space): return RailSelection(tab: nil, space: .space(space))
+            case .people: return RailSelection(tab: .directMessages, space: nil)
+            case .all, .unread, .section: return RailSelection(tab: .home, space: nil)
+            }
         }
     }
 
@@ -725,6 +765,7 @@ package final class AccountSession {
 
     /// The room list chose `room`: it opens at its live end, unless it is already shown.
     package func open(_ room: RoomId, origin: OpenOrigin) {
+        personNavigated()
         if case .room(let current, _, _) = shown, current == room {
             return
         }
@@ -766,13 +807,22 @@ package final class AccountSession {
                 time: surface.time, presentation: services.presentation, attention: services.attention))
         composer.signalSink = composing
         composers.add(composer)
-        if case .room(let previous, _, _) = shown {
+        if case .room(let previous, _, let leaving) = shown {
+            // The text typed in the last 2 s is held and saved now, not after a wait the composer would take with it.
+            leaving.keepDraftNow()
             composing.release(previous)
             services.focus.unregister(.mainComposer(previous))
             services.focus.unregister(.timeline(previous))
         }
         shownTyping?.end()
         shown = .room(room, model, composer)
+        // Room pills show the rooms' names as the account's list holds them, never the text a sender wrapped them in.
+        services.timeline.environment.textLayout.names.learn(rooms: listModel.content.items.compactMap { item in
+            guard case .plain(let name) = item.title else {
+                return nil
+            }
+            return (id: item.id, alias: nil, name: name)
+        })
         services.timeline.show(model, history: surface.pagination)
         let pane = services.pane
         let bar = standingBar(for: room)
@@ -806,10 +856,17 @@ package final class AccountSession {
         let kept: RoomId? = preview ? nil : room
         if let kept {
             keptSelection = kept
+            keptSelectionWriting += 1
         }
-        tasks.spawn {
+        let writing = keptSelectionWriting
+        let keeping = selectionKeeping
+        tasks.spawn { [weak self] in
             await composer.restoreDraft()
             guard let kept else {
+                return
+            }
+            await keeping(kept)
+            if let self, self.keptSelectionWriting != writing {
                 return
             }
             do {
@@ -1019,20 +1076,40 @@ package final class AccountSession {
     }
 
     /// Reads who a call in `room` would go to, for the Room menu's call commands, while the room is shown; unless
-    /// `keeping`, it is unknown until the read lands.
+    /// `keeping`, it is unknown until the read lands. Reads run side by side (the one of the opening and one at each change
+    /// of the conversation's facts) and may land in any order: only the latest one started is kept.
     private func readCallPeer(of room: RoomId, keeping: Bool = false) {
         if !keeping {
             callPeer = .unknown
         }
+        callPeerReading += 1
+        let reading = callPeerReading
         let calls = calls
         tasks.spawn { [weak self] in
-            await calls.callPeerRead(room)
             let peer = await calls.peer(in: room)
+            await calls.callPeerRead(room)
             Log.voip.notice("who a call in the shown room would go to was read: \(cases: peer)")
-            guard let self, self.shownRoom == room else {
+            guard let self, self.shownRoom == room, self.callPeerReading == reading else {
                 return
             }
             self.callPeer = .known(room, peer)
+        }
+    }
+
+    /// Hands the text of every message box the session made to the drafts now (Quit), so none waits on a timer.
+    package func keepDrafts() {
+        for composer in composers.allObjects {
+            composer.keepDraftNow()
+        }
+    }
+
+    /// Puts `text`, a notification's Reply that could not be recorded, into the shown conversation's message box.
+    package func keepUnsentReply(_ text: UserText) {
+        guard case .room(_, _, let composer) = shown else {
+            return
+        }
+        tasks.spawn {
+            await composer.keepUnsentReply(text)
         }
     }
 
@@ -1044,6 +1121,9 @@ package final class AccountSession {
         }
         shownTyping?.end()
         shownTyping = nil
+        if case .room(_, _, let leaving) = shown {
+            leaving.keepDraftNow()
+        }
         shown = .none
         standing = nil
         callPeer = .unknown
@@ -1220,7 +1300,7 @@ package struct SessionServices {
     func context(for surface: AccountSurface, capabilities: LiveCapabilities, forwarding: ForwardReachModel?) -> TimelineContext {
         TimelineContext(
             account: surface.key, ownUser: surface.account.userId, ownDevice: surface.account.deviceId, reader: surface.readers, feed: surface.feed, scheduler: scheduler,
-            pagination: surface.pagination, events: surface.events, echoes: surface.echoes, freshness: freshness, warm: warm,
+            pagination: surface.pagination, events: surface.events, retryClock: surface.time.continuous, echoes: surface.echoes, freshness: freshness, warm: warm,
             formatter: TimeFormatter(calendar: .autoupdatingCurrent, locale: locale), capabilities: capabilities, uploads: surface.uploads,
             clock: echoClock, forwarding: forwarding)
     }
@@ -1322,7 +1402,10 @@ package final class SessionListView {
         home = scope
     }
 
-    /// Chooses `tab` while the list shows `current`, and returns the filter the list shows next.
+    /// Chooses `tab` while the list shows `current`, and returns the filter the list shows next. Home, from any view
+    /// and by any route (its tab, View › Home, the keyboard), shows the whole account, so its tile is the one lit; a space
+    /// is shown by its own tile (DESIGN.md 3.5.1). Home's filter (Unread) is kept: it comes back with Home after DMs or
+    /// Mentions, and stays when Home is chosen while shown (3.5.6).
     package func choose(_ tab: RailTab, showing current: RoomListFilter) -> RoomListFilter {
         let leaving = self.tab
         self.tab = tab
@@ -1331,15 +1414,21 @@ package final class SessionListView {
         }
         switch tab {
         case .home:
-            guard leaving == .home else {
-                return home
-            }
-            if case .space = current {
+            let kept = leaving == .home ? current : home
+            if case .space = kept {
                 return .all
             }
-            return current
+            return kept
         case .directMessages: return .people
         case .mentions: return current
         }
     }
+}
+
+/// The rail tile lit for what the window shows: a tab, or a space; exactly one of them.
+package struct RailSelection: Sendable, Equatable {
+    /// The lit tab, when a tab's content shows.
+    package let tab: RailTab?
+    /// The lit space, as the list's filter, when the Home view shows a space.
+    package let space: RoomListFilter?
 }

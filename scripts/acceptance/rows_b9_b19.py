@@ -121,9 +121,11 @@ def set_typing(user: matrix.User, room: str, typing: bool, timeout_ms: int = 300
     user.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(room)}/typing/{matrix.quote(user.user_id)}", body)
 
 
-def typing_texts(app: kit.App) -> List[str]:
-    """The typing line's words ("bob is typing", "bob and carol are typing", "Several people are typing")."""
-    return [text for text in app.texts() if " is typing" in text or " are typing" in text]
+def typing_texts(app: kit.App, anchor: str = "") -> List[str]:
+    """The typing line's words ("bob is typing", "bob and carol are typing", "Several people are typing"). With
+    `anchor`, the read must also show it (`steps.texts_with`), so an empty answer is a read of the conversation."""
+    shown = steps.texts_with(app, anchor) if anchor else app.texts()
+    return [text for text in shown if " is typing" in text or " are typing" in text]
 
 
 def dump(t: Row, app: kit.App, name: str) -> None:
@@ -140,19 +142,48 @@ def b9(t: Row) -> None:
     alice, bob = server.register("alice"), server.register("bob")
     app = t.launch(agent=False)
     steps.sign_in(t, app, server, alice)
-    room = steps.open_room(t, app, alice, bob, f"Notice room {secrets.token_hex(2)}")
+    name = f"Notice room {secrets.token_hex(2)}"
+    room = steps.open_room(t, app, alice, bob, name)
     feed = Feed(bob, [room])
     try:
         t.wait("bob's first sync", feed.ready, 30)
-        b9_incoming(t, app, bob, room)
+        b9_incoming(t, app, bob, room, name)
         b9_outgoing(t, app, alice, room, feed)
     finally:
         feed.stop()
+    b9_draft_kept(t, app, alice, bob, room)
 
 
-def b9_incoming(t: Row, app: kit.App, bob: matrix.User, room: str) -> None:
-    """bob types over the API: the line over the composer names him, and goes once he stops."""
-    t.check(not typing_texts(app), f"before bob types, the window shows no typing line ({typing_texts(app)})")
+def b9_draft_kept(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User, room: str) -> None:
+    """Text set in the message box and another conversation chosen within a second, long before the 2 s draft save:
+    back in the first conversation the box holds the text, so the switch itself kept it."""
+    composer = "role=AXTextArea;label=Message"
+    other = f"Second room {secrets.token_hex(2)}"
+    words = f"kept across a switch {secrets.token_hex(3)}"
+    second = bob.create_room(other, invite=[alice.user_id])
+    alice.join(second)
+    t.wait(f"“{other}” in the conversation list", lambda: app.find(role="AXCell", label=other), 20)
+    names = [n.get("label") for n in app.tree() if n.get("role") == "AXCell" and n.get("label", "").startswith("Notice room")]
+    t.check(bool(names), f"the list shows the first conversation ({names})")
+    app.set(composer, words)
+    typed = time.monotonic()
+    app.select(f"role=AXCell;label={other}")
+    switched = time.monotonic() - typed
+    t.check(switched < 1.0, f"the other conversation was chosen {switched:.2f} s after the text was set, inside the 2 s save")
+    app.wait_for(f"the composer of “{other}”", 15, role="AXTextArea", label="Message")
+    app.select(f"role=AXCell;label={names[0]}")
+    # The draft is read from the message box itself: the list's preview of the draft would show the same words.
+    back = t.wait("the first conversation's message box to hold the text again",
+                  lambda: (box := app.find(role="AXTextArea", label="Message")) is not None and box.get("value") == words, 15)
+    t.check(bool(back), f"back in “{names[0]}”, the message box holds “{words}”, typed {switched:.2f} s before the switch")
+    app.set(composer, "")
+
+
+def b9_incoming(t: Row, app: kit.App, bob: matrix.User, room: str, name: str) -> None:
+    """bob types over the API: the line over the composer names him, and goes once he stops. Each read that finds no
+    typing line also shows the open conversation's name, so it read the conversation."""
+    before = typing_texts(app, name)
+    t.check(not before, f"before bob types, the window shows “{name}” and no typing line ({before})")
     started = time.monotonic()
     set_typing(bob, room, True, timeout_ms=60000)
     shown = t.wait("the window to show that bob is typing",
@@ -161,7 +192,7 @@ def b9_incoming(t: Row, app: kit.App, bob: matrix.User, room: str) -> None:
            f"the server took it")
     stopped = time.monotonic()
     set_typing(bob, room, False)
-    t.wait("the typing line to go after bob stopped", lambda: not typing_texts(app), 20)
+    t.wait("the typing line to go after bob stopped", lambda: not typing_texts(app, name), 20)
     took = time.monotonic() - stopped
     t.check(took < 30, f"the typing line went {took:.1f} s after bob's stop, long before his 60 s timeout ran out")
 
@@ -227,7 +258,9 @@ def b9_outgoing(t: Row, app: kit.App, alice: matrix.User, room: str, feed: Feed)
 def b19(t: Row) -> None:
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
-    app = t.launch(agent=False)
+    # A stand-in person at the Mac: alice is online, and her members list is read, whatever the owner does; the kit's
+    # default stand-in is nobody there (away).
+    app = t.launch(agent=False, attention="attended")
     steps.sign_in(t, app, server, alice)
     name = f"Presence room {secrets.token_hex(2)}"
     room = steps.open_room(t, app, alice, bob, name)
@@ -248,9 +281,13 @@ def b19(t: Row) -> None:
 
 
 def member_line(app: kit.App, name: str) -> Optional[str]:
-    """The members list's row of `name`, as VoiceOver reads it ("bob, Online, In a meeting")."""
-    for node in app.tree():
-        if node["role"] == "AXRow":
+    """The members list's row of `name`, as VoiceOver reads it ("bob, Online, In a meeting"). A member reads as the
+    cell inside its table row (a row a person chooses reads as a cell); the table row itself carries no words, so a
+    search of the rows alone never finds the member, whatever presence the row shows."""
+    tree = app.tree()
+    table = next((n["path"] for n in tree if n["role"] == "AXTable" and (n.get("description") or n.get("title")) == "Members"), None)
+    for node in tree:
+        if node["role"] in ("AXCell", "AXRow") and (table is None or node["path"].startswith(table + "/")):
             words = node.get("description") or node.get("title") or ""
             plain = words.replace("\u2068", "").replace("\u2069", "")
             if plain.lower().startswith(name.lower()) and "," in plain:
@@ -304,8 +341,8 @@ def open_account_settings(t: Row, app: kit.App) -> None:
     app.menu(f"{name}/Settings…")
     try:
         sections = app.wait_for("the Settings window's list of sections", 20, role="AXList", label="Settings sections")
-        # The list's rows expose no label (see the defect file), so the account, its first row, is chosen by place.
-        app.select(f"path={sections['path']}/0")
+        # The account's row, found by what it reads (its Matrix ID, the only row with an @), never by its place.
+        steps.select_settings_row(t, app, "@")
         tab = app.wait_for("the account's Account information tab", 20, label="Account information")
         if tab["role"] in ("AXRadioButton", "AXButton", "AXTab"):
             app.press(f"path={tab['path']}")
@@ -328,12 +365,12 @@ def b19_own(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User, room: st
     field = "role=AXTextField;label=Status"
     app.ax("focus", field, check=False)
     app.set(field, status)
-    confirmed = app.ax("action", field, "AXConfirm", check=False)
-    # The field also saves when it loses the focus: hand it to the Name field.
-    moved = app.ax("focus", "role=AXTextField;label=Name", check=False)
+    # Only Return and Save save the Status field; losing the focus does not. Return, as a person presses it: AXConfirm,
+    # which must succeed, and the focus stays in the field, so nothing else can have saved it.
+    app.ax("action", field, "AXConfirm")
     shown_field = (app.find(role="AXTextField", label=status) or {}).get("value")
-    t.note(f"the Status field reads “{shown_field}” after it was set, confirmed (exit {confirmed.returncode}) and left "
-           f"(exit {moved.returncode})")
+    t.note(f"the Status field reads “{shown_field}” after it was set and Return was pressed in it (AXConfirm); the focus "
+           f"was not moved")
     shown = t.wait("the server to show alice's status", lambda: (
         lambda p: p if p.get("status_msg") == status else None)(presence(bob, alice.user_id)), 30)
     t.check(shown.get("presence") == "online", f"after the Status field was set the server shows alice as {shown}")
@@ -349,21 +386,21 @@ def b19_own(t: Row, app: kit.App, alice: matrix.User, bob: matrix.User, room: st
     # The app keeps syncing: bob's message reaching the open conversation proves at least one more /sync.
     text = f"still here {secrets.token_hex(3)}"
     bob.send_text(room, text)
-    steps.wait_shows(t, app, text, timeout=30)
+    steps.wait_transcript_shows(t, app, name, text, timeout=30)
     try:
         took = app.quit(60)
     finally:
         if app.alive():
             dump(t, app, "quit")
     t.note(f"the app quit {took:.1f} s after Quit")
-    relaunched = t.launch(agent=False)
+    relaunched = t.launch(agent=False, attention="attended")
     t.wait("the relaunched app to sync (connected to the server)",
            lambda: t.connected(relaunched.pid, t.servers[0].port), 60)
     second = f"after relaunch {secrets.token_hex(3)}"
     bob.send_text(room, second)
     relaunched.wait_for(f"“{name}” in the relaunched app's list", 30, role="AXCell", label=name)
     relaunched.select(f"role=AXCell;label={name}")
-    steps.wait_shows(t, relaunched, second, timeout=30)
+    steps.wait_shows_anywhere(t, relaunched, second, timeout=30)
     online = [(round(when - after_off, 1), c) for when, c in feed.presence_of(alice.user_id, after_off)
               if c.get("presence") != "offline"]
     t.check(not online and presence(bob, alice.user_id).get("presence") == "offline",

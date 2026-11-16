@@ -22,6 +22,10 @@ internal import os
 /// is live), and an account that left while the alert was being prepared (between the registry's read and the alert)
 /// has a dead scope, which refuses the alert before it shows: it is prepared again about the accounts that remain.
 extension AppComposition {
+    /// The longest the quit question's facts (the registry's accounts, each account's notification state) are read
+    /// before the app quits without asking: a question it cannot prepare is not asked, and the quit is not held up.
+    package static let quitQuestionReadBound = Duration.seconds(2)
+
     /// Asks whether to quit, when quitting would leave an account's notifications worse; returns how to go on. The end
     /// of the session (`request` is `sessionEnds`: log out, restart, shut down) is never asked about: nobody could answer
     /// in time, and a sheet would hold the session's end up.
@@ -34,13 +38,23 @@ extension AppComposition {
             return .quit
         }
         while true {
-            let reading = await process.listedAccounts()
-            let accounts = (reading.accounts ?? window.signedInAccounts).filter { window.scopes.admits($0.key) }
-            let concerns = await Self.concerns(of: accounts, in: process, agent: agentStatus)
-            guard
-                let model = await QuitSheetModel.prepare(
-                    concerns: concerns, suppression: parts.preferences.quitSuppression, accountsUnreadable: reading.accounts == nil)
-            else {
+            let suppression = parts.preferences.quitSuppression
+            let read: @MainActor () async -> PreparedQuitQuestion = {
+                let reading = await process.listedAccounts()
+                let accounts = (reading.accounts ?? window.signedInAccounts).filter { window.scopes.admits($0.key) }
+                let concerns = await Self.concerns(of: accounts, in: process, agent: agentStatus)
+                let model = await QuitSheetModel.prepare(concerns: concerns, suppression: suppression, accountsUnreadable: reading.accounts == nil)
+                return model.map(PreparedQuitQuestion.ask) ?? .nothingToAsk
+            }
+            let prepared = await BoundedWait.first(of: read, within: Self.quitQuestionReadBound, on: parts.time, orElse: .notReadInTime)
+            let model: QuitSheetModel
+            switch prepared {
+            case .ask(let question):
+                model = question
+            case .nothingToAsk:
+                return .quit
+            case .notReadInTime:
+                Log.platform.error("the quit question's facts were not read within its bound; the app quits without asking")
                 return .quit
             }
             await quitPrepared()
@@ -56,6 +70,21 @@ extension AppComposition {
                 return .stay
             }
         }
+    }
+
+    /// Hands every message box's text to the drafts before quitting and asks before a draft that cannot be saved is lost
+    /// (`MainWindowController.keepDraftsBeforeQuit`); returns whether to go on quitting. The end of the session asks
+    /// nothing.
+    package func keepDraftsBeforeQuit(_ request: TerminationRequest = .quitFabric) async -> Bool {
+        guard let window else {
+            return true
+        }
+        let asking: Bool =
+            switch request {
+            case .quitFabric: true
+            case .sessionEnds: false
+            }
+        return await window.keepDraftsBeforeQuit(asking: asking)
     }
 
     /// The notification state of each of `accounts`: the registry's signed-in accounts, or while the registry cannot be
@@ -111,6 +140,47 @@ extension AppComposition: QuitPreparing {
     /// (`MainWindowController.clearForQuit(everything:)`).
     package func takeDownForQuit(everything: Bool) {
         window?.clearForQuit(everything: everything)
+    }
+}
+
+/// What reading the quit question's facts gave.
+enum PreparedQuitQuestion: Sendable {
+    /// A question to ask.
+    case ask(QuitSheetModel)
+    /// No account has a reason the person has not silenced.
+    case nothingToAsk
+    /// The facts were not read within `AppComposition.quitQuestionReadBound`.
+    case notReadInTime
+}
+
+/// A wait for work that may never end, ended by a bound on an injected clock (the quit's preparation: a registry or a
+/// store whose read waits on an account changing hands must not hold a quit up).
+enum BoundedWait {
+    /// The value of `work`, or `fallback` once `bound` passed on `time`, whichever comes first. Work still running when
+    /// the bound passes is cancelled and its value dropped.
+    @MainActor
+    static func first<Value: Sendable>(
+        of work: @escaping @MainActor () async -> Value, within bound: Duration, on time: TimeSource, orElse fallback: Value
+    ) async -> Value {
+        let clock = OpenedClock.continuous(of: time)
+        var tasks: [Task<Void, Never>] = []
+        let value = await TrackedContinuation.wait { (resumer: TrackedResumer<Value, Never>) in
+            let working: @MainActor () async -> Void = {
+                resumer.resume(returning: await work())
+            }
+            let waiting: @MainActor () async -> Void = {
+                do throws(CancellationError) {
+                    try await clock.sleep(for: bound)
+                } catch {
+                    return
+                }
+                resumer.resume(returning: fallback)
+            }
+            tasks.append(time.activity.root("app.boundedWork", operation: working))
+            tasks.append(time.activity.root("app.boundedWait", operation: waiting))
+        }
+        tasks.forEach { $0.cancel() }
+        return value
     }
 }
 

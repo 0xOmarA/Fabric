@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional
 
 import kit
+import nio_peers
 import matrix
 import steps
 from kit import Fail, Row, row
@@ -40,114 +41,18 @@ NIO_EXTENSIONS = [PEERS / "EI", PEERS / "sync", Path(__file__).resolve().parent 
 NIO_PYTHON = kit.TOOLS / "venv" / "bin" / "python3"
 
 
-class NioHost:
-    """One nio peer host process for the row; every peer of the row lives on it. It stops with the row: it adds itself
-    to the row's watches, which `Row.clean` stops. Every request is bounded: one that never answers fails the row."""
+class NioHost(nio_peers.NioHost):
+    """The row's nio peer host (`nio_peers`), every device with the extensions this row loads."""
 
     def __init__(self, t: Row):
-        if not NIO_PYTHON.exists():
-            raise kit.SetupError(f"the tools' Python environment is missing ({NIO_PYTHON}); link .tools first")
-        self.t = t
-        self.log_path = t.folder / "nio-host.stderr.log"
-        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", TMPDIR=str(t.folder) + "/")
-        self.process = subprocess.Popen([str(NIO_PYTHON), str(PEERS / "nio" / "peer_host.py")], stdin=subprocess.PIPE,
-                                        stdout=subprocess.PIPE, stderr=open(self.log_path, "w"), text=True, env=env,
-                                        cwd=str(t.folder), start_new_session=True)
-        self.answers: Dict[int, Dict[str, Any]] = {}
-        self.events: List[Dict[str, Any]] = []
-        self.lock = threading.Condition()
-        self.next_id = 0
-        self.count = 0
-        threading.Thread(target=self._read, daemon=True).start()
-        t.watches.append(self)
-
-    def _read(self) -> None:
-        assert self.process.stdout is not None
-        for line in self.process.stdout:
-            try:
-                message = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            with self.lock:
-                if "event" in message:
-                    self.events.append(message)
-                else:
-                    self.answers[message.get("id")] = message
-                self.lock.notify_all()
-
-    def request(self, message: Dict[str, Any], timeout: float) -> Dict[str, Any]:
-        with self.lock:
-            self.next_id += 1
-            identifier = self.next_id
-        message["id"] = identifier
-        assert self.process.stdin is not None
-        self.process.stdin.write(json.dumps(message) + "\n")
-        self.process.stdin.flush()
-        deadline = time.monotonic() + timeout
-        with self.lock:
-            while identifier not in self.answers:
-                left = deadline - time.monotonic()
-                if left <= 0 or self.process.poll() is not None:
-                    tail = self.log_path.read_text()[-600:] if self.log_path.exists() else ""
-                    raise Fail(f"nio {message.get('cmd')} did not answer within {timeout:g} s: {tail}")
-                self.lock.wait(min(left, 0.5))
-            answer = self.answers.pop(identifier)
-        if not answer.get("ok"):
-            raise Fail(f"nio {message.get('cmd')} failed: {answer.get('error')}")
-        return answer.get("result") or {}
-
-    def open(self, user: matrix.User, device_name: str = "nio peer") -> "NioPeer":
-        """A nio peer signed in with `user`'s password as a new device of its own, its keys uploaded."""
-        self.count += 1
-        peer = NioPeer(self, f"p{self.count}", user)
-        self.request({"peer": peer.name, "cmd": "open_peer",
-                      "args": {"extensions": [str(e) for e in NIO_EXTENSIONS]}}, 60)
-        peer.device_id = peer.call("login", homeserver=user.base, user_id=user.user_id, password=user.password,
-                                   device_name=device_name)["device_id"]
-        peer.call("ext_d6_ignore_nio_sas")  # D6: nio's own SAS crashes on the Mac's verification messages
-        peer.sync()
-        peer.call("ext_ei_verify_drain")  # the EI driver captures to-device events from its first call on
-        return peer
-
-    def stop(self) -> None:
-        if self.process.poll() is None:
-            try:
-                assert self.process.stdin is not None
-                self.process.stdin.close()
-                self.process.wait(5)
-            except (OSError, subprocess.TimeoutExpired):
-                self.process.kill()
+        super().__init__(t, NIO_EXTENSIONS)
 
 
-class NioPeer:
-    """One nio device. Its sync is driven by the row (`sync`, or `wait_message`, which syncs while it waits), never by
-    nio's own loop, because the EI and sync extensions sync by themselves and two syncs of one client corrupt it."""
 
-    def __init__(self, host: NioHost, name: str, user: matrix.User):
-        self.host, self.name, self.user, self.user_id = host, name, user, user.user_id
-        self.device_id = ""
 
-    def call(self, command: str, timeout: float = 60, **args: Any) -> Dict[str, Any]:
-        return self.host.request({"peer": self.name, "cmd": command, "args": args}, timeout)
+NioPeer = nio_peers.NioPeer
 
-    def sync(self) -> None:
-        self.call("sync_once", timeout_ms=0)
 
-    def messages(self, room: str) -> List[Dict[str, Any]]:
-        """Room messages this peer's syncs delivered in `room`, oldest first: {event_id, sender, body, decrypted}."""
-        with self.host.lock:
-            return [e["data"] for e in self.host.events if e.get("peer") == self.name and e["event"] == "room_message"
-                    and e["data"].get("room_id") == room]
-
-    def wait_message(self, t: Row, room: str, match: Callable[[Dict[str, Any]], bool], what: str,
-                     timeout: float = 60) -> Dict[str, Any]:
-        def found() -> Optional[Dict[str, Any]]:
-            hit = next((m for m in self.messages(room) if match(m)), None)
-            if hit is None:
-                self.sync()
-                hit = next((m for m in self.messages(room) if match(m)), None)
-            return hit
-        return t.wait(what, found, timeout, interval=0.5)
 
 
 def events_of(user: matrix.User, room: str, sender: str) -> List[Dict[str, Any]]:
@@ -222,16 +127,30 @@ def conversation_texts(app: kit.App) -> List[str]:
     return [label(n) for n in tree if label(n).strip() and not (base and (n["path"] == base or n["path"].startswith(base + "/")))]
 
 
-def message_rows(app: kit.App, text: str) -> List[str]:
-    """What Accessibility reads for the elements that carry the message `text`: the timeline row and anything inside
-    it, as "role: label"."""
+def transcript_nodes(app: kit.App) -> List[Dict[str, Any]]:
+    """The elements inside the open conversation's transcript (the table "Messages", `steps.conversation`), in one
+    read; none while no transcript is drawn. Never the room list, a banner or the header."""
     tree = app.tree()
-    base = (room_list_path(tree) or "\0") + "/"
-    return [f"{n['role']}: {label(n).strip()}" for n in tree if text in label(n) and not n["path"].startswith(base)]
+    table = steps.conversation(app, tree).table
+    return [n for n in tree if table is not None and n["path"].startswith(table + "/")]
+
+
+def message_rows(app: kit.App, text: str) -> List[str]:
+    """What Accessibility reads for the elements of the transcript that carry the message `text`: the timeline row and
+    anything inside it, as "role: label"."""
+    return [f"{n['role']}: {label(n).strip()}" for n in transcript_nodes(app) if text in label(n)]
+
+
+def warned_cells(app: kit.App) -> List[str]:
+    """The transcript's message elements whose label carries a warning, as "role: label". A message is an AXCell inside
+    AppKit's empty AXRow (TimelineRowCell), so both roles are read; a collapsed message from an unverified device reads
+    "Hidden: sent from a device bob hasn't verified." and never its text."""
+    return [f"{n['role']}: {label(n).strip()}" for n in transcript_nodes(app)
+            if n["role"] in ("AXRow", "AXCell") and WARNING.search(label(n))]
 
 
 def open_room_by_name(t: Row, app: kit.App, name: str) -> None:
-    steps.wait_shows(t, app, name, timeout=90)
+    steps.wait_shows_anywhere(t, app, name, timeout=90)
     app.select(f"role=AXCell;label={name}")
     app.wait_for(f"the composer of “{name}”", 45, role="AXTextArea", label="Message")
 
@@ -239,12 +158,6 @@ def open_room_by_name(t: Row, app: kit.App, name: str) -> None:
 def send(app: kit.App, text: str) -> None:
     app.set("role=AXTextArea;label=Message", text)
     app.press("role=AXButton;exact=Send")
-
-
-def log_leaks(t: Row, pids: List[int], words: List[str]) -> List[str]:
-    entries = t.log(" OR ".join(f"processID == {pid}" for pid in pids))
-    return [f"[{e.get('category')}] {e.get('eventMessage', '')[:160]}" for e in entries
-            if any(w in e.get("eventMessage", "") for w in words)]
 
 
 class Expectations:
@@ -391,6 +304,7 @@ def d6(t: Row) -> None:
            f"and signed itself")
     e = Expectations(t)
 
+    scan = kit.LeakScan(t)
     app = t.launch(agent=False)
     mac = steps.sign_in(t, app, server, alice)
     t.wait("the Mac's device keys and alice's cross-signing identity on the server",
@@ -406,7 +320,7 @@ def d6(t: Row) -> None:
     # Good case for the message mark and the room statement: bob has only his signed device.
     good = f"from bob's signed laptop {secrets.token_hex(3)}"
     signed.call("send_text", room=room, body=good)
-    steps.wait_shows(t, app, good, timeout=90)
+    steps.wait_transcript_shows(t, app, name, good, timeout=90)
     preview = t.wait("the room list preview of bob's message",
                      lambda: any(w in room_row(app, name) for w in (good, UNVERIFIED_PREVIEW)) and room_row(app, name), 60)
     e.expect(UNVERIFIED_PREVIEW not in preview, f"good case: the room list reads “{preview}” for a message from bob's "
@@ -466,14 +380,21 @@ def d6(t: Row) -> None:
     bad = f"from bob's unsigned phone {secrets.token_hex(3)}"
     t.wait("bob's phone to have the room", lambda: (unsigned.sync() or True)
            and room in unsigned.call("joined_rooms").get("rooms", []), 60)
+    cells_before = warned_cells(app)
     unsigned.call("send_text", room=room, body=bad)
     t.wait("the room list or the conversation to show bob's phone's message",
-                    lambda: UNVERIFIED_PREVIEW in room_row(app, name) or steps.shows(app, bad), 90)
+                    lambda: UNVERIFIED_PREVIEW in room_row(app, name) or steps.shows_anywhere(app, bad), 90)
     preview = t.wait("the room list preview of the phone's message",
                      lambda: (UNVERIFIED_PREVIEW in room_row(app, name) or bad in room_row(app, name)) and room_row(app, name), 30)
     e.expect(UNVERIFIED_PREVIEW in preview, f"bad case: the room list reads “{preview}” for the message from bob's "
                                             f"unsigned phone")
-    rows = message_rows(app, bad) or [r for r in (label(n) for n in app.tree() if n["role"] == "AXRow") if WARNING.search(r)]
+    # The phone's message in the transcript: its row read with its text, or a warned row that was not there before it
+    # came (a collapsed message never shows its text). Never a warning row elsewhere, such as the room list's.
+    try:
+        rows = t.wait("the phone's message in the transcript, marked or with its text",
+                      lambda: message_rows(app, bad) or [c for c in warned_cells(app) if c not in cells_before], 30)
+    except Fail:
+        rows = []
     e.expect(any(WARNING.search(r) for r in rows),
              f"bad case: the message row from bob's unsigned phone is marked as from an unverified device; "
              f"the row reads {rows[-1:] or 'nothing'}")
@@ -487,7 +408,7 @@ def d6(t: Row) -> None:
             f"in place of {identity['master'][:8]}…")
     marker = f"bob after his reset {secrets.token_hex(3)}"
     signed.call("send_text", room=room, body=marker)
-    steps.wait_shows(t, app, marker, timeout=90)
+    steps.wait_transcript_shows(t, app, name, marker, timeout=90)
     t.note("the Mac shows bob's message sent after his reset, so its sync passed the identity change")
     risky = f"to changed bob {secrets.token_hex(3)}"
     send(app, risky)
@@ -510,7 +431,7 @@ def d6(t: Row) -> None:
     e.expect(usk not in signers, f"the Mac did not silently trust bob's new identity: alice's user-signing key has not "
                                  f"signed his new master key (signatures {sorted(signers)})")
 
-    leaks = log_leaks(t, [app.pid], [good, after_verify, probe, bad, marker, risky, alice.password])
+    leaks = scan.leaks([good, after_verify, probe, bad, marker, risky, alice.password])
     e.expect(not leaks, "the app's unified log since launch holds no message text and no password"
              + (f": LEAKED {leaks[:3]}" if leaks else ""))
     e.settle()

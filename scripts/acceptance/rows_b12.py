@@ -155,9 +155,9 @@ def ignored(user: matrix.User) -> List[str]:
 
 
 def open_conversation(t: Row, app: App, name: str) -> None:
-    steps.wait_shows(t, app, name, timeout=60)
+    steps.wait_shows_anywhere(t, app, name, timeout=60)
     app.select(f"role=AXCell;label={name}")
-    app.wait_for(f"the composer of “{name}”", 30, role="AXTextArea", label="Message")
+    steps.wait_open(t, app, name, 30)
 
 
 def send_command(t: Row, app: App, text: str) -> None:
@@ -217,20 +217,6 @@ def person_menu(t: Row, app: App, dm_name: str, item: str) -> Dict[str, Any]:
     return open_menu(t, app, f"path={more['path']}", item)
 
 
-def absent_for(t: Row, app: App, texts: List[str], what: str) -> None:
-    """Checks no text in `texts` shows in the window now and on the next few reads (about two seconds)."""
-    deadline = time.monotonic() + 2
-    while time.monotonic() < deadline:
-        shown = [x for x in texts if steps.shows(app, x)]
-        if shown:
-            raise Fail(f"{what}: the window still shows {shown}")
-        time.sleep(0.5)
-
-
-def wait_absent(t: Row, app: App, texts: List[str], what: str, timeout: float = 30) -> None:
-    t.wait(what, lambda: not any(steps.shows(app, x) for x in texts), timeout)
-
-
 def relaunch(t: Row, app: App) -> App:
     if app.alive():
         app.quit(timeout=60)
@@ -279,24 +265,23 @@ class Scene:
 
 
 def privacy_settings(t: Row, app: App) -> None:
-    """Fabric › Settings… › Privacy & Security, its Blocked people card shown. The pane list's rows carry no label
-    through Accessibility (a defect of its own, see the defect file), so the pane is chosen by its place in the list's
-    fixed order (the account, Add Account…, the hairline, then Notifications … Privacy & Security, the fifth pane) and
-    known by the card it shows."""
-    if steps.shows(app, "Blocked people"):
+    """Fabric › Settings… › Privacy & Security, its Blocked people card shown. The pane's row is found by the name it
+    reads, never by its place in the list, which changes whenever the list gains a row."""
+    if steps.shows_anywhere(app, "Blocked people"):
         return
     app.menu("Fabric/Settings…")
-    panes = app.wait_for("the Settings window's pane list", 30, role="AXList", label="Settings sections")
-    app.select(f"path={panes['path']}/7/0")
-    steps.wait_shows(t, app, "Blocked people", timeout=20)
+    app.wait_for("the Settings window's pane list", 30, role="AXList", label="Settings sections")
+    steps.select_settings_row(t, app, "Privacy & security")
+    steps.wait_shows_anywhere(t, app, "Blocked people", timeout=20)
 
 
 def part_ignore(t: Row, s: Scene, app: App) -> App:
     """Block bob in Settings › Privacy & Security: his messages leave the window and stay away after a relaunch, the
     ignore list is on the server; Unblock brings them back."""
-    open_conversation(t, app, s.quiet_name)
-    steps.wait_shows(t, app, s.bob_old, timeout=30)
-    steps.wait_shows(t, app, s.carol_old, timeout=30)
+    room = s.quiet_name
+    open_conversation(t, app, room)
+    steps.wait_transcript_shows(t, app, room, s.bob_old, timeout=30)
+    steps.wait_transcript_shows(t, app, room, s.carol_old, timeout=30)
     privacy_settings(t, app)
     app.press("role=AXButton;label=Block Someone")
     app.wait_for("the Block someone sheet", 15, role="AXTextField", label="@name:example.org")
@@ -308,20 +293,25 @@ def part_ignore(t: Row, s: Scene, app: App) -> App:
     unblock = app.wait_for("bob listed under Blocked people with Unblock", 30, role="AXButton", label="Unblock")
     t.note(f"Blocked people lists bob with “{unblock.get('description') or unblock.get('title')}”")
 
-    wait_absent(t, app, [s.bob_old], "bob's earlier message to leave the window after the block")
-    t.check(steps.shows(app, s.carol_old), "after the block bob's earlier message left the window; carol's stayed")
+    # Each absence below is read in the transcript of the open conversation, in a read that also shows one of carol's
+    # messages: a transcript not drawn or still loading proves nothing gone.
+    steps.wait_transcript_lacks(t, app, room, [s.bob_old], s.carol_old,
+                                "bob's earlier message to leave the transcript after the block, carol's staying")
+    t.note("after the block bob's earlier message left the transcript; carol's stayed")
     bob_new = f"bob while blocked {secrets.token_hex(3)}"
     carol_new = f"carol while bob is blocked {secrets.token_hex(3)}"
     s.bob.send_text(s.quiet, bob_new)
     s.carol.send_text(s.quiet, carol_new)
-    steps.wait_shows(t, app, carol_new, timeout=30)
-    absent_for(t, app, [bob_new, s.bob_old], "bob's message sent while blocked")
+    steps.wait_transcript_shows(t, app, room, carol_new, timeout=30)
+    steps.transcript_lacks_for(t, app, room, [bob_new, s.bob_old], carol_new, "bob's message sent while blocked")
     t.note("bob's message sent while blocked never showed; carol's, sent after it, did")
 
     app = relaunch(t, app)
-    open_conversation(t, app, s.quiet_name)
-    steps.wait_shows(t, app, carol_new, timeout=60)
-    absent_for(t, app, [bob_new, s.bob_old], "after a relaunch, bob's messages")
+    open_conversation(t, app, room)
+    # After the relaunch the transcript has loaded once both of carol's messages show in it, the older first.
+    steps.wait_transcript_shows(t, app, room, s.carol_old, timeout=60)
+    steps.wait_transcript_shows(t, app, room, carol_new, timeout=60)
+    steps.transcript_lacks_for(t, app, room, [bob_new, s.bob_old], s.carol_old, "after a relaunch, bob's messages")
     t.check(s.bob.user_id in ignored(s.alice), "after a relaunch bob's messages stay away; carol's show; the server "
                                                 "still lists bob as ignored")
 
@@ -331,8 +321,8 @@ def part_ignore(t: Row, s: Scene, app: App) -> App:
     t.wait("bob to leave alice's m.ignored_user_list on the server", lambda: s.bob.user_id not in ignored(s.alice), 30)
     t.note(f"“{unblock.get('description') or unblock.get('title')}” → the server's m.ignored_user_list is "
            f"{ignored(s.alice)}")
-    steps.wait_shows(t, app, s.bob_old, timeout=60)
-    steps.wait_shows(t, app, bob_new, timeout=30)
+    steps.wait_transcript_shows(t, app, room, s.bob_old, timeout=60)
+    steps.wait_transcript_shows(t, app, room, bob_new, timeout=30)
     t.note("after Unblock bob's messages, from before and during the block, show again")
     return app
 
@@ -379,7 +369,7 @@ def part_power(t: Row, s: Scene, app: App) -> App:
     for command, notice in (("kick", "You can't remove people from this conversation."),
                             ("ban", "You can't ban people from this conversation.")):
         send_command(t, app, f"/{command} {s.bob.user_id} no power {secrets.token_hex(2)}")
-        took = steps.wait_shows(t, app, notice, timeout=20)
+        took = steps.wait_shows_anywhere(t, app, notice, timeout=20)
         t.note(f"/{command} without the power: the window says “{notice}” ({took:.1f} s)")
     time.sleep(2)  # what a refused command would have sent has had time to reach the proxy
     sent = s.proxy.requests(lambda r: s.low in r["path"] and r["path"].rsplit("/", 1)[-1] in ("kick", "ban"))
@@ -392,7 +382,7 @@ def report_form(t: Row, app: App, reason: str) -> None:
     app.wait_for("the report form", 20, role="AXButton", exact="Send Report")
     app.set("role=AXTextField;label=Reason", reason)
     app.press("role=AXButton;exact=Send Report")
-    steps.wait_shows(t, app, "Your report was sent to the server's administrators.", timeout=30)
+    steps.wait_shows_anywhere(t, app, "Your report was sent to the server's administrators.", timeout=30)
     app.press("role=AXButton;exact=Done")
     close_sheets(t, app)
 
@@ -420,11 +410,53 @@ def expect_report(t: Row, s: Scene, path: str, reason: str, what: str) -> None:
             f"{what}: the server received POST {path} with the typed reason, once, and answered {found[0]['status']}")
 
 
+def advertised_versions(s: Scene) -> List[str]:
+    """The versions the server advertises to the app: `GET /_matrix/client/versions` through the row's proxy."""
+    connection = http.client.HTTPConnection("127.0.0.1", s.proxy.port, timeout=30)
+    try:
+        connection.request("GET", "/_matrix/client/versions")
+        return list(json.loads(connection.getresponse().read() or b"{}").get("versions") or [])
+    finally:
+        connection.close()
+
+
+def advertises(versions: List[str], minor: int) -> bool:
+    """Whether `versions` holds v1.`minor` or a later v1 version (the gate DESIGN 3.13.10 sets on reports)."""
+    for version in versions:
+        major, _, rest = version.lstrip("v").partition(".")
+        if major == "1" and rest.isdigit() and int(rest) >= minor:
+            return True
+    return False
+
+
+def sheet_buttons(app: App) -> List[str]:
+    """The buttons the open sheets offer, by their names, for the evidence of a control that did not show."""
+    tree = app.tree()
+    sheets = [n["path"] for n in tree if n["role"] == "AXSheet"]
+    return [n.get("description") or n.get("title") or "" for n in tree
+            if n["role"] == "AXButton" and any(n["path"].startswith(p + "/") for p in sheets)]
+
+
 def part_report(t: Row, s: Scene, app: App) -> App:
-    """Details › Report conversation… and the person's More › Report…, each with a reason, received by the server."""
+    """Details › Report conversation… and the person's More › Report…, each with a reason, received by the server.
+    Report conversation… is offered on a server that advertises v1.13, which defined reporting a room, and on no other
+    (DESIGN 3.13.10); where the server lacks it, the row checks that the details offer none and leaves the part out."""
+    versions = advertised_versions(s)
+    room_reports = advertises(versions, 13)
+    t.note(f"the server advertises {versions[-1] if versions else 'no versions'}: reporting a room "
+           f"{'is' if room_reports else 'is not'} defined there")
     open_conversation(t, app, s.room_name)
-    report = show_details(t, app, s.room_name, lambda: app.find(role="AXButton", label="Report conversation"),
-                          "Report conversation… in the details")
+    if not room_reports:
+        show_details(t, app, s.room_name, lambda: app.find(role="AXRadioButton", label="Members"), "the details")
+        offered = app.find(role="AXButton", label="Report conversation")
+        t.check(offered is None, "the details offer no Report conversation… on a server without v1.13")
+        close_sheets(t, app)
+        raise Missing("the server does not advertise v1.13, so no room report is offered")
+    try:
+        report = show_details(t, app, s.room_name, lambda: app.find(role="AXButton", label="Report conversation"),
+                              "Report conversation… in the details")
+    except Fail as failure:
+        raise Fail(f"{failure}; the server advertises {versions}; the sheet's buttons: {sheet_buttons(app)}") from failure
     room_reason = f"room report {secrets.token_hex(3)}"
     app.press(f"path={report['path']}")
     report_form(t, app, room_reason)
@@ -457,12 +489,12 @@ def part_knock(t: Row, s: Scene, app: App) -> App:
     s.dave.call("POST", f"/_matrix/client/v3/knock/{matrix.quote(s.room)}", {"reason": knock_reason})
     t.wait("dave's knock on the server", lambda: s.alice.membership(s.room, s.dave.user_id) == "knock", 20)
     open_conversation(t, app, s.room_name)
-    took = steps.wait_shows(t, app, "asked to join", timeout=30)
+    took = steps.wait_shows_anywhere(t, app, "asked to join", timeout=30)
     t.note(f"the window shows dave's request (“asked to join”) {took:.1f} s after the knock")
     tab = show_details(t, app, s.room_name, lambda: app.find(role="AXRadioButton", label="Members"),
                        "the details' Members tab")
     app.press(f"path={tab['path']}")
-    t.wait("dave among the members in the details", lambda: steps.shows(app, "dave"), 20)
+    t.wait("dave among the members in the details", lambda: steps.shows_anywhere(app, "dave"), 20)
     control = approve_control(app, "dave")
     if control is None:
         near = [n.get("title") or n.get("description") for n in app.tree()

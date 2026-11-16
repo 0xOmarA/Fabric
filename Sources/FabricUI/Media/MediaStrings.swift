@@ -42,20 +42,6 @@ nonisolated enum MediaStrings {
     static var tryAgain: String { L10n.filesTabTryAgain() }
     /// A document row's second line.
     static func documentLine(sender: String, day: String) -> String { L10n.filesTabDocumentLine(sender: sender, day: day) }
-    /// The title of a room's media gallery window.
-    static var galleryTitle: String { L10n.galleryTitle() }
-    /// The gallery filter that shows every kind.
-    static var filterAll: String { L10n.galleryFilterAll() }
-    /// The gallery filter for images.
-    static var filterImages: String { L10n.galleryFilterImages() }
-    /// The gallery filter for videos.
-    static var filterVideos: String { L10n.galleryFilterVideos() }
-    /// The gallery filter for audio.
-    static var filterAudio: String { L10n.galleryFilterAudio() }
-    /// The gallery filter for other files.
-    static var filterFiles: String { L10n.galleryFilterFiles() }
-    /// The text of a gallery with no entries and nothing more to load.
-    static var empty: String { L10n.galleryEmpty() }
     /// The text while the gallery asks the server for older messages.
     static var loadingHistory: String { L10n.galleryLoadingHistory() }
     /// The button that continues a search through older messages.
@@ -74,6 +60,8 @@ nonisolated enum MediaStrings {
     static var kindFile: String { L10n.mediaKindFile() }
     /// The text when a file could not be opened and nothing more is known.
     static var openFailed: String { L10n.mediaOpenFailed() }
+    /// A file that is web content, which no viewer is given.
+    static var openWebContent: String { L10n.mediaOpenWebContent() }
     /// The text when the message names no file to open.
     static var openNoFile: String { L10n.mediaOpenNoFile() }
     /// The text when the download failed on the network.

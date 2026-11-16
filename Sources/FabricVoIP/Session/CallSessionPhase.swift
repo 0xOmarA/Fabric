@@ -27,6 +27,24 @@ package enum CallSessionPhase: Sendable, Equatable {
     /// Terminal; capture, power assertion and peer connection are released on entry.
     case ended(CallEndReason)
 
+    /// The media session a keypad tone pressed now goes to (spec "DTMF"): a connected call whose audio carries tones,
+    /// also while it negotiates a change that leaves its audio as it was (a camera or a share turned on or off), where
+    /// the audio keeps flowing; none while a hold, a resume or an ICE restart has the audio stopped or interrupted, and
+    /// none before the call connects or after it ends.
+    package var toneSession: MediaSessionID? {
+        switch self {
+        case .connected(let party, let media) where media.keypad == .available:
+            return party.session
+        case .renegotiating(let party, let negotiation) where negotiation.media.keypad == .available:
+            switch negotiation.purpose {
+            case .addVideo, .removeStream: return party.session
+            case .iceRestart, .hold, .resume: return nil
+            }
+        case .preparingInvite, .incoming, .inviting, .answering, .connecting, .connected, .renegotiating, .ended:
+            return nil
+        }
+    }
+
     /// The media session the phase holds, released when the session ends.
     package var mediaSession: MediaSessionID? {
         switch self {
@@ -246,8 +264,6 @@ package struct ConnectedParty: Sendable, Equatable {
     package private(set) var mute: MuteSettings
     /// Who holds the call.
     package private(set) var hold: HoldState
-    /// Whether the one ICE restart is still available.
-    package private(set) var restart: RestartBudget
     /// The peer's streams: fixed to `notDescribed` when its initial invite or selected answer had no
     /// `sdp_stream_metadata`, otherwise replaced by each later negotiation or metadata change of the peer.
     package private(set) var remoteStreams: RemoteStreamDescription
@@ -257,7 +273,7 @@ package struct ConnectedParty: Sendable, Equatable {
     /// answered: the caller selecting one of them means the user declined elsewhere (spec `m.call.reject`).
     private(set) var rejectedElsewhere: [CallPartyID]
 
-    /// A party at the start of the call: nothing added, not held, the restart available unless the peer is version 0.
+    /// A party at the start of the call: nothing added, not held.
     init(
         remote: CallParty, role: CallRole, level: CallProtocolLevel, session: MediaSessionID, stream: LocalStream,
         mute: MuteSettings, remoteStreams: RemoteStreamDescription, remoteSends: RemoteSending
@@ -270,11 +286,6 @@ package struct ConnectedParty: Sendable, Equatable {
         added = nil
         self.mute = mute
         hold = .none
-        restart =
-            switch level {
-            case .current: .available
-            case .legacy: .spent
-            }
         self.remoteStreams = remoteStreams
         self.remoteSends = remoteSends
         rejectedElsewhere = []
@@ -300,13 +311,6 @@ package struct ConnectedParty: Sendable, Equatable {
     func muting(_ mute: MuteSettings) -> ConnectedParty {
         var party = self
         party.mute = mute
-        return party
-    }
-
-    /// The party with its restart spent.
-    var restartSpent: ConnectedParty {
-        var party = self
-        party.restart = .spent
         return party
     }
 
@@ -510,14 +514,6 @@ package struct MuteSettings: Sendable, Equatable {
     }
 }
 
-/// Whether a connected call may still restart ICE (ES 1.6.4: once per call).
-package enum RestartBudget: Sendable, Equatable {
-    /// The restart is available.
-    case available
-    /// The restart was used.
-    case spent
-}
-
 /// What a connected call's media is doing.
 package struct MediaState: Sendable, Equatable {
     /// Whether ICE is connected.
@@ -531,33 +527,41 @@ package struct MediaState: Sendable, Equatable {
     package let quality: CallQuality?
     /// Whether the call's audio can carry DTMF, as the engine last reported it (spec "DTMF").
     package let keypad: KeypadAvailability
+    /// How many times the audio did not carry keypad tones the call had taken (`CallMediaEvent.tonesRefused`): the call
+    /// window tells the person each time it grows.
+    package let toneRefusals: Int
 
     /// A freshly connected call.
-    static let connected = MediaState(link: .stable, remote: nil, drawn: nil, quality: nil, keypad: .unavailable)
+    static let connected = MediaState(link: .stable, remote: nil, drawn: nil, quality: nil, keypad: .unavailable, toneRefusals: 0)
 
     /// The state with `link` replaced.
     func linking(_ link: IceLink) -> MediaState {
-        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad)
+        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad, toneRefusals: toneRefusals)
     }
 
     /// The state with the remote streams replaced.
     func streaming(_ remote: RemoteStreams) -> MediaState {
-        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad)
+        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad, toneRefusals: toneRefusals)
     }
 
     /// The state with the drawn remote media replaced.
     func drawing(_ drawn: RemoteMedia) -> MediaState {
-        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad)
+        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad, toneRefusals: toneRefusals)
     }
 
     /// The state with the quality replaced.
     func sampling(_ quality: CallQuality) -> MediaState {
-        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad)
+        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad, toneRefusals: toneRefusals)
     }
 
     /// The state with whether the audio carries DTMF replaced.
     func keying(_ keypad: KeypadAvailability) -> MediaState {
-        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad)
+        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad, toneRefusals: toneRefusals)
+    }
+
+    /// The state after the audio did not carry keypad tones the call had taken once more.
+    func refusingTones() -> MediaState {
+        MediaState(link: link, remote: remote, drawn: drawn, quality: quality, keypad: keypad, toneRefusals: toneRefusals + 1)
     }
 }
 
@@ -565,8 +569,32 @@ package struct MediaState: Sendable, Equatable {
 package enum IceLink: Sendable, Equatable {
     /// Connected.
     case stable
-    /// Disconnected or failed since this instant.
-    case interrupted(since: ClockReading)
+    /// Disconnected or failed since `since`, the start of the outage the call's 30 s limit counts from; this device's own
+    /// ICE restart is due at `restartAt` (5 s after the outage began, or after this device last answered the peer's
+    /// offer, so a restart the peer already runs is not met by a second one).
+    case interrupted(since: ClockReading, restartAt: ClockReading)
+
+    /// The link of a connection lost at `now`: the restart is due after the 5 s grace.
+    static func lost(at now: ClockReading) -> IceLink {
+        .interrupted(since: now, restartAt: now.advanced(by: CallSession.disconnectGrace))
+    }
+
+    /// The link once this device answered the peer's offer at `now`: an outage keeps its start, and this device's own
+    /// restart waits another 5 s grace.
+    func answeredPeer(at now: ClockReading) -> IceLink {
+        switch self {
+        case .stable: .stable
+        case .interrupted(let since, _): .interrupted(since: since, restartAt: now.advanced(by: CallSession.disconnectGrace))
+        }
+    }
+
+    /// The instant the call ends without a connection: 30 s after the outage began; none while connected.
+    var givesUpAt: ClockReading? {
+        switch self {
+        case .stable: nil
+        case .interrupted(let since, _): since.advanced(by: CallSession.outageLimit)
+        }
+    }
 }
 
 /// An `m.call.negotiate` exchange in progress, started by this device or answered for the peer.
@@ -585,11 +613,14 @@ package struct Negotiation: Sendable, Equatable {
     package let media: MediaState
     /// The caller of `CallSessionRegistry.change(_:in:)` waiting for the outcome, when the user asked for it.
     let waiter: ChangeTicket?
+    /// Whether the network changed while an ICE restart's offer or answer was being made or awaited: the descriptions
+    /// it applies may have been gathered before the change, so a fresh restart follows unless ICE connects.
+    package let network: NetworkSinceRestart
 
     /// A negotiation from its parts.
     init(
         purpose: NegotiationPurpose, started: ClockReading, progress: NegotiationProgress, ice: IceConnectionState,
-        media: MediaState, waiter: ChangeTicket?
+        media: MediaState, waiter: ChangeTicket?, network: NetworkSinceRestart = .unchanged
     ) {
         self.purpose = purpose
         self.started = started
@@ -597,36 +628,53 @@ package struct Negotiation: Sendable, Equatable {
         self.ice = ice
         self.media = media
         self.waiter = waiter
+        self.network = network
     }
 
-    /// The instant it fails: 15 s after an ICE restart began, the sent lifetime after any other began.
+    /// The instant it gives up. An ICE restart during an outage ends the call 30 s after the connection was lost,
+    /// however many restarts ran meanwhile; a restart begun while the connection held (a network change) that has not
+    /// finished 15 s later is dropped and the call goes on over the connection it has. Any other negotiation fails when
+    /// the lifetime it sent has passed.
     var deadline: ClockReading {
         switch purpose {
-        case .iceRestart: started.advanced(by: CallSession.recoveryTimeout)
+        case .iceRestart: media.link.givesUpAt ?? started.advanced(by: CallSession.restartPatience)
         case .hold, .resume, .addVideo, .removeStream: started.advanced(by: CallSession.inviteLifetime)
         }
     }
 
     /// The negotiation with `progress` replaced.
     func advancing(to progress: NegotiationProgress) -> Negotiation {
-        Negotiation(purpose: purpose, started: started, progress: progress, ice: ice, media: media, waiter: waiter)
+        Negotiation(purpose: purpose, started: started, progress: progress, ice: ice, media: media, waiter: waiter, network: network)
     }
 
     /// The negotiation with `ice` replaced.
     func observing(_ ice: IceConnectionState) -> Negotiation {
-        Negotiation(purpose: purpose, started: started, progress: progress, ice: ice, media: media, waiter: waiter)
+        Negotiation(purpose: purpose, started: started, progress: progress, ice: ice, media: media, waiter: waiter, network: network)
     }
 
     /// The negotiation with the media state to return to replaced.
     func returning(to media: MediaState) -> Negotiation {
-        Negotiation(purpose: purpose, started: started, progress: progress, ice: ice, media: media, waiter: waiter)
+        Negotiation(purpose: purpose, started: started, progress: progress, ice: ice, media: media, waiter: waiter, network: network)
     }
+
+    /// The negotiation remembering that the network changed while it ran.
+    var networkChanged: Negotiation {
+        Negotiation(purpose: purpose, started: started, progress: progress, ice: ice, media: media, waiter: waiter, network: .changed)
+    }
+}
+
+/// Whether the network changed while an ICE restart ran.
+package enum NetworkSinceRestart: Sendable, Equatable {
+    /// No change since its offer was asked for.
+    case unchanged
+    /// A change arrived while its offer or answer was being made or awaited.
+    case changed
 }
 
 /// Why this device sends an `m.call.negotiate` offer (spec: "media pause, hold/resume, ICE restarts and voice/video
 /// call up/downgrading").
 package enum NegotiationPurpose: Sendable, Equatable {
-    /// The one ICE restart after a network change or disconnection.
+    /// An ICE restart after a network change or disconnection; a call restarts as often as either happens.
     case iceRestart
     /// Hold Call: every sender's track was replaced by none when it began.
     case hold
@@ -676,7 +724,7 @@ package enum CallEndReason: Sendable, Equatable {
     case answeredElsewhere
     /// Another device of this user declined.
     case declinedElsewhere
-    /// The connection failed after media had been exchanged: a renegotiation or a spent restart did not recover
+    /// The connection failed after media had been exchanged: no connection for 30 s, whatever restarts ran meanwhile
     /// (spec `m.call.hangup` `ice_timeout`).
     case iceTimeout
     /// No media connection could be established: ICE failed or did not connect within 30 s while connecting (spec
@@ -686,9 +734,14 @@ package enum CallEndReason: Sendable, Equatable {
     case remoteHangup(RemoteEnd)
     /// Capture or the engine failed.
     case mediaFailed(CallMediaFailure)
-    /// A signalling send did not succeed within 10 s of its first transmit attempt, failed, or an invite or
-    /// answer was still unsent when the invite's lifetime ended.
+    /// A signalling send did not succeed within 10 s of its first transmit attempt, the server never answered it, or an
+    /// invite or answer was still unsent when the invite's lifetime ended.
     case signallingFailed
+    /// The server refused one of the call's events (a power level, a membership or a limit of the room or account).
+    case signallingRefused
+    /// The Mac slept through 30 s or more of an established call: the other side has given up on it, so it ends at wake
+    /// with `ice_timeout` instead of reconnecting into a call that is over.
+    case asleep
 }
 
 /// How the other side ended a call.

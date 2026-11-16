@@ -13,6 +13,9 @@ struct IntentTracking: Sendable {
     /// The local attempt the next plan is: `.first` after progress and when an observation's deadline makes its
     /// read-back due, one more after each storage trouble.
     var localAttempt: RetryAttempt = .first
+    /// Whether the intent's current pause follows a connection failure on a satisfied path (`waitForConnectivity`),
+    /// counted only in `localAttempt`: a recovery the engine admits for it ends that pause too (`resetAttempts`).
+    var connectionWait = false
     /// The timer that ends the local backoff of an observation check that hit storage trouble, while that timer is the
     /// one to act on; the observation's deadline timer keeps its own token in `activity`. One per intent: the engine
     /// cancels it whenever it replaces or drops it (`IntentEngine.dropCheckRetry(of:)`).
@@ -21,6 +24,8 @@ struct IntentTracking: Sendable {
     /// longer holds the intent's row, so a step whose intent was cancelled, deleted or withdrawn ends its request at once
     /// instead of running it to the server's answer for a result it can no longer record.
     var stepStop: WakeSignal?
+    /// Its connectivity bound's deadline, gate and work (`IntentEngine.boundAdmits`); unused by a kind without a bound.
+    var bound = BoundTracking()
 }
 
 /// A timer of the engine that can be cancelled (`IntentEngine.startCancellableTimer`): its token, which the event it
@@ -173,6 +178,10 @@ enum EngineEvent: Sendable {
     case observationChecked(IntentID, StepCompletion)
     /// A retry or observation timer fired.
     case timerFired(IntentID, token: UInt64)
+    /// A connectivity bound's read or hold finished (`IntentEngine.boundAnswered`).
+    case boundAnswered(IntentID, BoundAnswer)
+    /// The bound timer with `token` fired.
+    case boundDue(IntentID, token: UInt64)
     /// The backoff of the scheduling retry timer with `token`, started after a scheduling snapshot that could not be
     /// read, ended.
     case schedulingRetryDue(token: UInt64)

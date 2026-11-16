@@ -8,8 +8,8 @@ package import FabricStore
 /// configuration verdict), so a change to any input shows at the next evaluation.
 ///
 /// In order: a valid signature by the own master key this device trusts (`TrustGraph.ownMaster`); a valid
-/// signature by an own device that is listed, keeps its first keys and is cross-signed by the current
-/// self-signing key; a held backup private key whose public half is the version's `public_key` (every source
+/// signature by an own device this Mac trusts (`OwnTrustedDevices`: listed, with its first keys, cross-signed under
+/// a master key this Mac holds or verified); a held backup private key whose public half is the version's `public_key` (every source
 /// of a held key is trusted, because each was checked against the published key or generated here). A
 /// signature by a device this store does not hold, or by a deleted or uncross-signed one, is ignored, not
 /// counted against the version.
@@ -74,7 +74,7 @@ package enum BackupTrustEvaluation {
         return verifies(text, by: master, over: covered)
     }
 
-    /// Whether an own device cross-signed by the current self-signing key signed the `auth_data`.
+    /// Whether an own device this Mac trusts signed the `auth_data`.
     private static func signedByTrustedDevice<Source: TrustSource & ~Copyable>(
         _ signatures: Signatures, covered: [UInt8], own: OwnDevice, in source: borrowing Source
     ) throws(StoreFailure) -> Bool {

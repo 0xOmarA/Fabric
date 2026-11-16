@@ -171,7 +171,7 @@ extension MainWindowController {
             closeDetails()
             openDirectMessage(with: user, in: session)
         case .verify:
-            verify(user, in: session)
+            verify(user, name: details.panelPerson.map { $0.user == user ? $0.name : user.rawValue } ?? user.rawValue, in: session)
         default:
             if let room = details.room {
                 handleDetails(command, room: room, person: user)
@@ -213,9 +213,13 @@ extension MainWindowController {
     /// on the user's own, the presence and status the runtime holds, Message and View Profile; it asks the server
     /// nothing. Message opens the one-to-one conversation (or New Message), View Profile the person page in the profile
     /// panel; either closes the card. The card is one of the account's: its scope closes it when the account leaves, and
-    /// a read that ends after that shows none.
+    /// a read that ends after that shows none. Only the card asked for last shows: a read that lands after a later card
+    /// was asked for shows nothing.
     package func showProfileCard(of user: UserId, in session: AccountSession, at point: CGPoint, clickedIn clicked: RoomId? = nil) {
         closeProfileCard()
+        details.cardReading += 1
+        let reading = details.cardReading
+        let landing = profileCardRead
         let me = session.surface.account.userId
         let account = session.capabilities.current
         let report = session.surface.ephemeral.snapshot().presence[user]
@@ -228,7 +232,8 @@ extension MainWindowController {
             }.value
             let stored = read?.0
             let trust = user == me ? PersonTrust.unverified : read?.1 ?? .unverified
-            guard let self, let session, self.session === session else {
+            await landing(user)
+            guard let self, let session, self.session === session, self.details.cardReading == reading else {
                 return
             }
             var name = user.rawValue
@@ -319,10 +324,11 @@ extension MainWindowController {
 extension MainWindowController {
     /// The presence line and status message a profile shows for `user` (3.13.3, 3.13.12): Online or Away from the
     /// runtime's latest report, as Slack's profile shows the presence under the name, and the report's status message;
-    /// neither for a guest's account, which receives no presence.
+    /// neither for a guest's account, which receives no presence, nor on a server that has presence switched off, which
+    /// reports everyone offline (never a guessed "Away").
     static func profilePresence(of user: UserId, in session: AccountSession) -> (line: DetailsPresence?, status: String?) {
         let guest = session.capabilities.current.tokenAccess == .guest
-        let report = guest ? nil : session.surface.ephemeral.snapshot().presence[user]
+        let report = guest || session.showOnline == .notKeptByServer ? nil : session.surface.ephemeral.snapshot().presence[user]
         return (profileLine(of: report?.state.map(PresenceState.init(wireValue:))), report?.statusMessage)
     }
 
@@ -435,18 +441,24 @@ extension MainWindowController {
     }
 
     /// The Members tab's presence for `session`'s account: each call reads the runtime's reports once and returns the
-    /// lookup of a member's presence, the dot after their name; none for a guest's account.
-    static func memberPresence(in session: AccountSession) -> @MainActor () -> (UserId) -> DetailsPresence? {
+    /// lookup of a member's presence, the dot after their name, and their status message, which the row's tooltip and
+    /// label give; none for a guest's account, nor on a server that has presence switched off.
+    static func memberPresence(in session: AccountSession) -> @MainActor () -> (UserId) -> DetailsMemberPresence? {
         let relay = session.surface.ephemeral
         let guest = session.capabilities.current.tokenAccess == .guest
-        return {
-            let reports = guest ? [:] : relay.snapshot().presence
+        return { [weak session] in
+            let reports = guest || session?.showOnline == .notKeptByServer ? [:] : relay.snapshot().presence
             return { user in
-                switch presenceMark(of: reports[user], guest: guest) {
-                case .online?: .online
-                case .away?: .away
-                case nil: nil
+                guard let report = reports[user] else {
+                    return nil
                 }
+                let presence: DetailsPresence? =
+                    switch presenceMark(of: report, guest: guest) {
+                    case .online?: .online
+                    case .away?: .away
+                    case nil: nil
+                    }
+                return DetailsMemberPresence(presence: presence, status: report.statusMessage)
             }
         }
     }

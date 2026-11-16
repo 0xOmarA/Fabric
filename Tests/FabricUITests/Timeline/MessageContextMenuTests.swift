@@ -87,6 +87,8 @@ struct MessageContextMenuTests {
     /// Copy Link Address; Edit and Delete only on one's own; Save to File… on the picture; a control-click the table keeps
     /// opens the same menu; Reply chosen in it replies to that message, and Copy Link Address copies the link's address.
     /// The linked message reads "see site now" with "site" the link, so its text is clicked on "see", at the line's start.
+    /// Delete on one's own message shows only once the room's rules were read (`RoomCapabilitiesModel`), a read of its own
+    /// that lands after the rows: the wait covers the read, never what it allows, so the items stay the assertions' to check.
     @Test func aSecondaryClickAnywhereOnAMessageOpensItsContextMenu() async throws {
         // Arrange
         let store = try await ListsStore.make()
@@ -94,7 +96,7 @@ struct MessageContextMenuTests {
         try await store.sync(Self.events())
         let window = TimelineWindow(store: store)
         let model = await window.show(Self.room)
-        await window.run { model.backward == .idle && window.scheduler.state == .paused }
+        await window.run { model.backward == .idle && window.scheduler.state == .paused && window.timeline.roomRulesRead }
         let field = Self.hostInTheMainWindowsField(window)
         let table = window.timeline.table
         let rowView = { (id: String) -> TimelineRowView? in
@@ -107,7 +109,7 @@ struct MessageContextMenuTests {
         linked.linkPasteboard = pasteboard
         let middle = { (rect: NSRect?, view: NSView) -> NSPoint? in rect.map { view.convert(NSPoint(x: $0.midX, y: $0.midY), to: nil) } }
         let link = try #require(linked.textView.regionElements(parent: linked).first)
-        let linkFrame = linked.convert(link.accessibilityFrameInParentSpace(), to: nil)
+        let linkFrame = window.window.convertFromScreen(link.accessibilityFrame())
         let places: [(String, NSPoint?, TimelineRowView)] = [
             ("text", linked.textFrames.last.map { linked.convert(NSPoint(x: $0.minX + 6, y: $0.midY), to: nil) }, linked),
             ("empty area", linked.convert(NSPoint(x: linked.bounds.maxX - 24, y: linked.bounds.midY), to: nil), linked),

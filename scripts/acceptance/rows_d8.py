@@ -42,6 +42,7 @@ from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import kit
+import nio_peers
 import matrix
 import mcp_client
 import steps
@@ -332,111 +333,33 @@ def register(peer):
 '''
 
 
-class NioHost:
-    """One nio peer host process for the row; every peer of the row lives on it. It stops with the row: it adds itself
-    to the row's watches, which `Row.clean` stops. Every request is bounded: one that never answers fails the row."""
+class NioHost(nio_peers.NioHost):
+    """The row's nio peer host (`nio_peers`), every device with EI, sync and this row's decrypt extension."""
 
     def __init__(self, t: Row):
-        if not NIO_PYTHON.exists():
-            raise kit.SetupError(f"the tools' Python environment is missing ({NIO_PYTHON}); link .tools first")
-        self.t = t
-        self.extension = t.folder / "nio_d8"
-        self.extension.mkdir(exist_ok=True)
-        (self.extension / "ext_d8.py").write_text(D8_EXTENSION)
-        self.log_path = t.folder / "nio-host.stderr.log"
-        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", TMPDIR=str(t.folder) + "/")
-        self.process = subprocess.Popen([str(NIO_PYTHON), str(PEERS / "nio" / "peer_host.py")], stdin=subprocess.PIPE,
-                                        stdout=subprocess.PIPE, stderr=open(self.log_path, "w"), text=True, env=env,
-                                        cwd=str(t.folder), start_new_session=True)
-        self.answers: Dict[int, Dict[str, Any]] = {}
-        self.events: List[Dict[str, Any]] = []
-        self.lock = threading.Condition()
-        self.next_id = 0
-        self.count = 0
-        threading.Thread(target=self._read, daemon=True).start()
-        t.watches.append(self)
-
-    def _read(self) -> None:
-        assert self.process.stdout is not None
-        for line in self.process.stdout:
-            try:
-                message = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            with self.lock:
-                if "event" in message:
-                    self.events.append(message)
-                else:
-                    self.answers[message.get("id")] = message
-                self.lock.notify_all()
-
-    def request(self, message: Dict[str, Any], timeout: float) -> Dict[str, Any]:
-        with self.lock:
-            self.next_id += 1
-            identifier = self.next_id
-        message["id"] = identifier
-        assert self.process.stdin is not None
-        self.process.stdin.write(json.dumps(message) + "\n")
-        self.process.stdin.flush()
-        deadline = time.monotonic() + timeout
-        with self.lock:
-            while identifier not in self.answers:
-                left = deadline - time.monotonic()
-                if left <= 0 or self.process.poll() is not None:
-                    tail = self.log_path.read_text()[-600:] if self.log_path.exists() else ""
-                    raise Fail(f"nio {message.get('cmd')} did not answer within {timeout:g} s: {tail}")
-                self.lock.wait(min(left, 0.5))
-            answer = self.answers.pop(identifier)
-        if not answer.get("ok"):
-            raise Fail(f"nio {message.get('cmd')} failed: {answer.get('error')}")
-        return answer.get("result") or {}
-
-    def open(self, user: matrix.User, device_name: str = "nio peer") -> "NioPeer":
-        """A nio peer signed in with `user`'s password as a new device of its own, its keys uploaded."""
-        self.count += 1
-        peer = NioPeer(self, f"p{self.count}", user)
-        self.request({"peer": peer.name, "cmd": "open_peer",
-                      "args": {"extensions": [str(e) for e in NIO_EXTENSIONS + [self.extension]]}}, 60)
-        peer.device_id = peer.call("login", homeserver=user.base, user_id=user.user_id, password=user.password,
-                                   device_name=device_name)["device_id"]
-        peer.sync()
-        peer.call("ext_ei_verify_drain")  # the EI driver captures to-device events from its first call on
-        return peer
-
-    def stop(self) -> None:
-        if self.process.poll() is None:
-            try:
-                assert self.process.stdin is not None
-                self.process.stdin.close()
-                self.process.wait(5)
-            except (OSError, subprocess.TimeoutExpired):
-                self.process.kill()
+        extension = t.folder / "nio_d8"
+        extension.mkdir(exist_ok=True)
+        (extension / "ext_d8.py").write_text(D8_EXTENSION)
+        super().__init__(t, NIO_EXTENSIONS + [extension], peer_class=NioPeer)
 
 
-class NioPeer:
-    """One nio device. Its sync is driven by the row (`sync`), never by nio's own loop, because the EI and sync
-    extensions sync by themselves and two syncs of one client corrupt it."""
 
-    def __init__(self, host: NioHost, name: str, user: matrix.User):
-        self.host, self.name, self.user, self.user_id = host, name, user, user.user_id
-        self.device_id = ""
 
-    def call(self, command: str, timeout: float = 60, **args: Any) -> Dict[str, Any]:
-        return self.host.request({"peer": self.name, "cmd": command, "args": args}, timeout)
-
-    def sync(self) -> None:
-        self.call("sync_once", timeout_ms=0)
+class NioPeer(nio_peers.NioPeer):
+    """The shared device (`nio_peers`), with this row's decryption of raw events."""
 
     def decrypt(self, room: str, events: List[Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
         self.sync()
         return self.call("ext_d8_decrypt", room=room, events=events)["events"]
 
     def wait_decrypt(self, t: Row, room: str, event: Dict[str, Any], what: str, timeout: float = 60) -> Dict[str, Any]:
-        """The decryption of `event`, waiting (and syncing) until the peer holds its key."""
+        """The decryption of `event`, waiting (and syncing) until the device holds its key."""
         def opened() -> Optional[Dict[str, Any]]:
             got = self.decrypt(room, [event])[event["event_id"]]
             return got if got.get("decrypted") else None
         return t.wait(what, opened, timeout, interval=1.0)
+
+
 
 
 # MARK: The server's view
@@ -548,14 +471,23 @@ def main_composer(app: kit.App) -> Optional[Dict[str, Any]]:
                  and not (card and n["path"].startswith(card["path"] + "/"))), None)
 
 
+def nth_of(app: kit.App, match: Callable[[Dict[str, Any]], bool], chosen: Dict[str, Any]) -> int:
+    """`chosen`'s place, from 1, among the elements `match` picks in tree order, for a query's `nth`: the driver then
+    finds it by role and name at the moment it acts, never by a path read earlier that a newly drawn view shifts (D8's
+    “before the first sync”, 2026-11-16: the composer's path from one read named nothing at the next)."""
+    found = [n for n in app.tree() if match(n)]
+    return next((i for i, n in enumerate(found, 1) if n["path"] == chosen["path"]), 1)
+
+
 def send(app: kit.App, text: str) -> None:
     composer = app.row.wait("the conversation's composer", lambda: main_composer(app), 30)
-    app.set(f"path={composer['path']}", text)
+    is_composer = lambda n: n["role"] == "AXTextArea" and n.get("identifier") == "composer"  # noqa: E731
+    app.set(f"role=AXTextArea;id=composer;nth={nth_of(app, is_composer, composer)}", text)
     card = thread_card(app)
+    is_send = lambda n: n["role"] == "AXButton" and "Send" in (n.get("title"), n.get("description"))  # noqa: E731
     button = app.row.wait("the composer's Send button", lambda: next(
-        (n for n in app.tree() if n["role"] == "AXButton" and (n.get("title") == "Send" or n.get("description") == "Send")
-         and not (card and n["path"].startswith(card["path"] + "/"))), None), 15)
-    app.press(f"path={button['path']}")
+        (n for n in app.tree() if is_send(n) and not (card and n["path"].startswith(card["path"] + "/"))), None), 15)
+    app.press(f"role=AXButton;exact=Send;nth={nth_of(app, is_send, button)}")
 
 
 def custom_action(node: Dict[str, Any], name: str) -> Optional[str]:
@@ -602,13 +534,13 @@ def in_card(app: kit.App, role: str, match: Callable[[Dict[str, Any]], bool]) ->
 
 
 def open_room(t: Row, app: kit.App, name: str, timeout: float = 60) -> None:
-    steps.wait_shows(t, app, name, timeout=timeout)
+    steps.wait_shows_anywhere(t, app, name, timeout=timeout)
     app.select(f"role=AXCell;label={name}")
     app.wait_for(f"the composer of “{name}”", 30, role="AXTextArea", label="Message")
 
 
 def accept(t: Row, app: kit.App, name: str) -> None:
-    steps.wait_shows(t, app, name, timeout=60)
+    steps.wait_shows_anywhere(t, app, name, timeout=60)
     app.select(f"role=AXCell;label={name}")
     app.wait_for(f"the Accept button of “{name}”", 30, role="AXButton", exact="Accept")
     app.press("role=AXButton;exact=Accept")
@@ -750,6 +682,7 @@ def d8(t: Row) -> None:
 def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: NioPeer, alice: matrix.User,
               bob: matrix.User, carol: matrix.User, parts: Parts, typed: List[str], attachment: Path,
               marker: str) -> None:
+    scan = kit.LeakScan(t)
     app = t.launch(agent=False, extra_env=t.choose_files())
     parts.app = app
     device = steps.sign_in(t, app, SimpleNamespace(url=proxy.url), alice)
@@ -770,7 +703,7 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
 
     theirs = f"bob asks {tag()}"
     bob1.call("send_text", room=room, body=theirs)
-    steps.wait_shows(t, app, theirs, timeout=60)
+    steps.wait_transcript_shows(t, app, name, theirs, timeout=60)
 
     def text_part(label: str, words: str, how: Callable[[], None], kind: str = "m.room.encrypted",
                   target: str = "", peer: Optional[NioPeer] = None) -> Callable[[], str]:
@@ -789,13 +722,13 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
 
     first = f"plain words {tag()}"
     parts.run("text", text_part("the text", first, lambda: send(app, first)))
-    steps.wait_shows(t, app, first, timeout=30)
+    steps.wait_transcript_shows(t, app, name, first, timeout=30)
 
     reply = f"a reply {tag()}"
 
     def do_reply() -> None:
         perform(t, app, theirs, "Reply")
-        t.wait("the composer to show the reply", lambda: steps.shows(app, "Replying to"), 15)
+        t.wait("the composer to show the reply", lambda: steps.shows_anywhere(app, "Replying to"), 15)
         send(app, reply)
     parts.run("reply", text_part("the reply", reply, do_reply))
 
@@ -820,42 +753,28 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
     def react() -> str:
         perform(t, app, theirs, "React")
         t.wait("the emoji picker", lambda: app.find(label="Search all emoji"), 15)
-        app.set("role=AXTextField;label=Search all emoji", "👍")
-        choice = next((n for n in app.tree() if n["role"] in ("AXButton", "AXCell", "AXImage", "AXStaticText")
-                       and ("👍" in (n.get("description", "") + n.get("title", ""))
-                            or "thumbs up" in n.get("description", "").lower())), None)
-        if choice:
-            app.press(f"path={choice['path']}")
-            how = f"the picker's {choice['role']} “{choice.get('description') or choice.get('title')}”"
-        else:
-            # The picker's grid exposes no element to Accessibility (its 1,584 cells: no role, name or action;
-            # b16-b17.md entry D6), so the row types the emoji in its search field and confirms it (AXConfirm, what
-            # Return does there). Pressing the grid's cell waits for that fix.
-            app.ax("action", "role=AXTextField;label=Search all emoji", "AXConfirm", check=False)
-            how = "AXConfirm in the picker's search field (its grid has no Accessibility elements)"
+        # The picker searches the emoji's names, as Slack's does; the grid then shows Thumbs Up first, and each emoji is a
+        # button named by its name that a press chooses.
+        app.set("role=AXTextField;label=Search all emoji", "thumbs up")
+        choice = t.wait("the picker's button “thumbs up sign”", lambda: next(
+            (n for n in app.tree() if n["role"] == "AXButton" and n.get("description", "").lower() == "thumbs up sign"),
+            None), 10)
+        app.press(f"path={choice['path']}")
+        how = f"the picker's {choice['role']} “{choice.get('description')}”, pressed"
         event = wait_new(t, bob, room, alice.user_id, known, f"the reaction after {how}")
         relation = event.get("content", {}).get("m.relates_to", {})
         opened = bob1.wait_decrypt(t, room, event, "the reaction: nio decrypts it") \
             if event["type"] == "m.room.encrypted" else {}
         return f"{how}: {event['event_id']} is {event['type']}, clear m.relates_to {json.dumps(relation, ensure_ascii=False)}" \
                f", decrypting to {opened.get('type')}"
-    def reaction() -> str:
-        try:
-            return react()
-        except Fail as failure:
-            if "its grid has no Accessibility elements" in str(failure):
-                raise Pending("the emoji picker's cells have no Accessibility elements and AXConfirm in its search "
-                              "field chooses nothing (messages.md entry 5, b16-b17.md D6); waits for branch "
-                              "ax-press-gaps") from None
-            raise
-    parts.run("reaction", reaction)
+    parts.run("reaction", react)
 
     def delete() -> str:
         doomed = f"to be deleted {tag()}"
         typed.append(doomed)
         send(app, doomed)
         event = wait_new(t, bob, room, alice.user_id, known, "the message to delete")
-        steps.wait_shows(t, app, doomed, timeout=30)
+        steps.wait_transcript_shows(t, app, name, doomed, timeout=30)
         perform(t, app, doomed, "Delete")
         t.wait("the delete confirmation", lambda: app.find(role="AXButton", exact="Delete"), 15)
         app.press("role=AXButton;exact=Delete")
@@ -1080,7 +999,7 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
             words = [n.get("value") or n.get("title") for n in app.tree() if n["path"].startswith(sheet["path"] + "/")
                      and (n.get("value") or n.get("title"))]
             t.note(f"before Quit a sheet showed “{' '.join(words)}”; pressed its OK")
-            app.ax("press", f"path={sheet['path']}/1", check=False)
+            app.ax("press", f"role=AXButton;exact=OK;within={sheet['path']}", check=False)
         app.quit()
         proxy.hold_sync()
         words = f"before the first sync {tag()}"
@@ -1202,7 +1121,7 @@ def run_parts(t: Row, server: kit.Server, proxy: Proxy, host: NioHost, bob1: Nio
            f"{sum(1 for r in proxy.requests if 'redact' in r)} redaction(s) and {len(uploads)} upload(s) "
            f"({[(u['content_type'], u['query']) for u in uploads]})")
     pids = [a.pid for a in t.apps] + ([t.agent_pid()] if t.agent_pid() else [])
-    entries = t.log(" OR ".join(f"processID == {pid}" for pid in pids))
+    entries = scan.checked_entries(pids)
     names = [w for w in typed if w.endswith((".txt", ".png"))]
     secret = [w for w in typed if w not in names] + [marker, alice.password]
     logged = [e for e in entries if any(w in e.get("eventMessage", "") for w in secret)]

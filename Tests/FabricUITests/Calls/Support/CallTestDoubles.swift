@@ -76,9 +76,13 @@ final class RecordingActions: CallActions {
         sink.yield(.setMute(track, state, room))
     }
 
-    /// Records a hold or resume.
-    func setHold(_ held: Bool, in room: RoomId) async {
+    /// How every hold or resume ends, as the call's negotiation would end it.
+    var holdAnswer = MediaChangeOutcome.changed
+
+    /// Records a hold or resume and answers `holdAnswer`.
+    func setHold(_ held: Bool, in room: RoomId) async -> MediaChangeOutcome {
         sink.yield(.setHold(held, room))
+        return holdAnswer
     }
 
     /// What the call's media says of tones when the more menu asks again; nil tells nothing.
@@ -89,9 +93,13 @@ final class RecordingActions: CallActions {
         keypadNow
     }
 
-    /// Records a keypad tone.
-    func sendTone(_ tone: DialTone, in room: RoomId) async {
+    /// What the call answers to the next keypad tones, in order; it takes every tone after these.
+    var toneOutcomes: [ToneOutcome] = []
+
+    /// Records a keypad tone and answers the next of `toneOutcomes`.
+    func sendTone(_ tone: DialTone, in room: RoomId) async -> ToneOutcome {
         sink.yield(.sendTone(tone, room))
+        return toneOutcomes.isEmpty ? .taken : toneOutcomes.removeFirst()
     }
 
     /// Records Turn On Camera.
@@ -171,15 +179,17 @@ final class CompletingActions: CallActions {
     }
 
     /// Holds or resumes through `inner`, then records it.
-    func setHold(_ held: Bool, in room: RoomId) async {
-        await inner.setHold(held, in: room)
+    func setHold(_ held: Bool, in room: RoomId) async -> MediaChangeOutcome {
+        let outcome = await inner.setHold(held, in: room)
         sink.yield(.setHold(held, room))
+        return outcome
     }
 
     /// Sends a keypad tone through `inner`, then records it.
-    func sendTone(_ tone: DialTone, in room: RoomId) async {
-        await inner.sendTone(tone, in: room)
+    func sendTone(_ tone: DialTone, in room: RoomId) async -> ToneOutcome {
+        let outcome = await inner.sendTone(tone, in: room)
         sink.yield(.sendTone(tone, room))
+        return outcome
     }
 
     /// Turns the camera on through `inner`, then records it.
@@ -253,12 +263,26 @@ final class RecordingMenus: MenuPresenting {
         (arrivals, sink) = AsyncStream.makeStream(of: [MenuEntry].self)
     }
 
-    /// Records the menu.
-    func show(_ menu: NSMenu, below anchor: NSView) {
+    /// What each menu shown asks to hear when it closes, in order; a menu stays open until `close()`.
+    private var closers: [@MainActor () -> Void] = []
+
+    /// Records the menu, which stays open until `close()`.
+    func show(_ menu: NSMenu, below anchor: NSView, closed: @escaping @MainActor () -> Void) {
         let entries = menu.items.map { MenuEntry(title: $0.title, isChecked: $0.state == .on, isEnabled: $0.isEnabled) }
         shown.append(entries)
         menus.append(menu)
+        closers.append(closed)
         sink.yield(entries)
+    }
+
+    /// Closes the last menu shown that is still open, as picking an item or dismissing it does; false when none is.
+    @discardableResult
+    func close() -> Bool {
+        guard let closed = closers.popLast() else {
+            return false
+        }
+        closed()
+        return true
     }
 
     /// The next menu shown, waiting for it (the more control asks the call's media before it opens its menu).

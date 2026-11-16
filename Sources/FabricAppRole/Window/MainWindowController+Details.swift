@@ -42,6 +42,9 @@ package final class WindowDetails {
     var cardPresentation: AccountPresentation?
     /// The card's photo subscription, with the source to release it to.
     var cardPhoto: (any RoomAvatarImages, MediaInterestToken)?
+    /// The number of the latest profile card asked for: the store read of a card that lands after a later card was asked
+    /// for shows nothing, so a quick second click never ends on the first person's card.
+    var cardReading = 0
     /// The conversation the open details belong to.
     package internal(set) var room: RoomId?
     /// The account the open or opening details belong to.
@@ -300,6 +303,8 @@ extension MainWindowController {
             [weak self] command in
             self?.handleDetails(command, room: room)
         }
+        let toasts = Self.toastSchedule(on: tasks, time: parts.time)
+        sheet.schedule = { duration, fire in toasts(duration, fire) }
         let height = window?.frame.height ?? DetailsMetrics.sheetMaxHeight + DetailsMetrics.sheetWindowMargin
         let sheetWindow = sheet.makeWindow(windowHeight: height)
         _ = sheet.view
@@ -333,6 +338,7 @@ extension MainWindowController {
             }
             sheet.members.onNearEnd = { [weak feed] in feed?.loadMore() }
             sheet.members.onFind = { [weak feed] text in feed?.find(text) }
+            sheet.members.memberMenu = { [weak self] user in self?.memberMenu(of: user, in: room) }
             feed.presence = Self.memberPresence(in: session)
             feed.verified = { [weak self] in
                 let trust = self?.peopleTrust
@@ -1425,7 +1431,7 @@ package enum DetailsPlan {
             list.append(.note(L10n.detailsSharedNone()))
         }
         if more {
-            list.append(.action(title: L10n.detailsShowMore(), symbol: nil, isDestructive: false, command: .showMore))
+            list.append(.link(title: L10n.detailsShowMore(), command: .showMore))
         }
         var cards = [DetailsCard(rows: list)]
         switch caption {
@@ -1434,7 +1440,7 @@ package enum DetailsPlan {
         case .serverDidNotList:
             cards.append(
                 DetailsCard(rows: [
-                    .note(L10n.detailsSharedServerFailed()), .action(title: L10n.detailsTryAgain(), symbol: nil, isDestructive: false, command: .tryAgain),
+                    .note(L10n.detailsSharedServerFailed()), .button(title: L10n.detailsTryAgain(), command: .tryAgain),
                 ]))
         }
         return cards

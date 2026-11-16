@@ -57,12 +57,18 @@ package struct AuditFacts: Sendable, Hashable {
     package var conversation: RoomId?
     /// The operation it started.
     package var operation: CommandID?
+    /// The message whose attachment a media read read (9).
+    package var event: EventId?
+    /// How many bytes a media read returned (9): a size Fabric measured, never content.
+    package var bytes: Int64?
 
     /// Facts from their parts; a call starts with none.
-    package init(account: AccountKey? = nil, conversation: RoomId? = nil, operation: CommandID? = nil) {
+    package init(account: AccountKey? = nil, conversation: RoomId? = nil, operation: CommandID? = nil, event: EventId? = nil, bytes: Int64? = nil) {
         self.account = account
         self.conversation = conversation
         self.operation = operation
+        self.event = event
+        self.bytes = bytes
     }
 }
 
@@ -142,13 +148,19 @@ package struct AgentStoreActivity: ActivityRecorder {
     private let clock: any AccessServerClock
     /// The app's refresh signal.
     private let signal: ActivitySignal
+    /// Told of each listed row whose operation had not ended (`ActivitySettler.opened`).
+    private let opened: (@Sendable (OpenActivity) async -> Void)?
 
-    /// A recorder into `store`, announcing its writes through `signal`.
-    package init(store: AgentStatusStore, sealing: any AccountSealingSource, clock: any AccessServerClock, signal: ActivitySignal) {
+    /// A recorder into `store`, announcing its writes through `signal` and handing each row left open to `opened`.
+    package init(
+        store: AgentStatusStore, sealing: any AccountSealingSource, clock: any AccessServerClock, signal: ActivitySignal,
+        opened: (@Sendable (OpenActivity) async -> Void)? = nil
+    ) {
         self.store = store
         self.sealing = sealing
         self.clock = clock
         self.signal = signal
+        self.opened = opened
     }
 
     /// Records `activity` in one write.
@@ -173,7 +185,14 @@ package struct AgentStoreActivity: ActivityRecorder {
         do {
             switch activity.counting {
             case .listed:
-                _ = try await store.appendActivity(record, detail: sealer)
+                let seq = try await store.appendActivity(record, detail: sealer)
+                if let opened, let operation = activity.facts.operation, activity.outcome == .inProgress || activity.outcome == .asked {
+                    let sealed = try sealer?(seq)
+                    await opened(
+                        OpenActivity(
+                            seq: seq, client: activity.client, account: account, tool: activity.tool.rawValue, outcome: activity.outcome, operation: operation,
+                            detail: sealed))
+                }
             case .counted:
                 var digest: String?
                 if let room = activity.facts.conversation, let keys {
@@ -209,7 +228,8 @@ package struct AgentStoreActivity: ActivityRecorder {
         await signal.changed()
     }
 
-    /// The sealed detail: the target references (conversation, operation), never text.
+    /// The sealed detail: the target references (conversation, operation, the message of a media read) and the size a
+    /// media read returned, never text: the pane names the file from the message at display time (11).
     static func detail(of facts: AuditFacts) -> [UInt8] {
         var object = JSONObject()
         if let room = facts.conversation {
@@ -217,6 +237,12 @@ package struct AgentStoreActivity: ActivityRecorder {
         }
         if let operation = facts.operation {
             object["operation"] = .string(GrantHex.text(operation.bytes))
+        }
+        if let event = facts.event {
+            object["event"] = .string(event.rawValue)
+        }
+        if let bytes = facts.bytes {
+            object["size_bytes"] = .number(JSONNumber(bytes))
         }
         return JSONValue.object(object).encoded()
     }
@@ -237,18 +263,54 @@ enum ActivityOutcomes {
         ToolError.fileNotAllowed(.hidden).code, "encrypted_conversations_excluded",
     ]
 
-    /// The outcome of `outcome`: `refused(code)` for a refusal, `failed(code)` for any other tool error, succeeded
-    /// otherwise (a step or confirmation that asked the client is pending).
-    static func of(_ outcome: CallOutcome) -> ActivityOutcome {
+    /// The outcome of `outcome`: `refused(code)` for a refusal, `failed(code)` for any other tool error, `pending` for a
+    /// step or confirmation that asked the client; for a call that started or joined an operation
+    /// (`startedOperation`), the operation's state as its report says it, so the log never says Done before it is
+    /// done: `asked` while the user's approval is awaited, `inProgress` while it is queued, running or waiting otherwise,
+    /// and how it ended once it did; succeeded otherwise.
+    static func of(_ outcome: CallOutcome, startedOperation: Bool) -> ActivityOutcome {
         switch outcome {
-        case .fault: .failed(code: "protocol")
-        case .inputRequired: .pending
+        case .fault: return .failed(code: "protocol")
+        case .inputRequired: return startedOperation ? .asked : .pending
         case .complete(let body):
             switch body.status {
-            case .success: .succeeded
+            case .success:
+                guard startedOperation, case .object(let report)? = body.structured else {
+                    return .succeeded
+                }
+                return reported(report)
             case .error:
-                refusalCodes.contains(code(of: body)) ? .refused(code: code(of: body)) : .failed(code: code(of: body))
+                return refusalCodes.contains(code(of: body)) ? .refused(code: code(of: body)) : .failed(code: code(of: body))
             }
+        }
+    }
+
+    /// The outcome an operation report says: its state, with the approval's when one is present.
+    static func reported(_ report: JSONObject) -> ActivityOutcome {
+        var approval: String?
+        if case .object(let object)? = report["approval"], case .string(let state)? = object["state"] {
+            approval = state
+        }
+        guard case .string(let state)? = report["state"] else {
+            return .succeeded
+        }
+        switch state {
+        case "queued", "running", "waiting":
+            return approval == ApprovalReport.waitingCode ? .asked : .inProgress
+        case "cancelled":
+            switch approval {
+            case ApprovalReport.refusedCode: return .notDone(.refused)
+            case ApprovalReport.timedOutCode: return .notDone(.timedOut)
+            case ApprovalReport.withdrawnCode: return .notDone(.withdrawn)
+            default: return .cancelled
+            }
+        case "failed":
+            if case .object(let failure)? = report["failure"], case .string(let code)? = failure["code"] {
+                return .failed(code: code)
+            }
+            return .failed(code: "unknown")
+        default:
+            return .succeeded
         }
     }
 

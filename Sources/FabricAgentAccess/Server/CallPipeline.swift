@@ -117,6 +117,11 @@ enum CallPipeline {
                     }
                     return .confirming(prompt)
                 }
+                // What other people would see must be what the description says (`OthersSee`): a command with an
+                // effect the tool does not declare is refused before anything is stored or submitted.
+                if let seen = plan.prepared?.othersSee, !seen.isSubset(of: Tool.othersSee) {
+                    throw .internalFault(FaultReference.logged("a tool prepared a command whose effect on other people its description does not state"))
+                }
                 let classes = Set([Tool.actionClass]).union(Tool.alsoActsIn)
                 let identity: CallIdentity =
                     fileStep.map { CallIdentity.step($0.command) } ?? call.framework.clientRequestID.map(CallIdentity.request) ?? invocation.line
@@ -129,6 +134,11 @@ enum CallPipeline {
                 case .submit(let prepared, let charges):
                     return .started(try await invocation.services.gateway.submit(prepared, charges: charges, call: commandCall))
                 case .afterFabricStep(let fabricStep, let prepared, let charges):
+                    // A retry whose first call submitted with no step: its operation, never a step whose Allow would
+                    // act a second time (6.3).
+                    if let joined = try await invocation.services.gateway.requestCommand(commandCall) {
+                        return .started(joined)
+                    }
                     return .stepped(
                         try await invocation.services.gateway.storeStep(
                             fabricStep, prepared, charges: charges, call: commandCall, request: call.framework.clientRequestID, after: fileStep?.id))
@@ -180,6 +190,7 @@ enum CallPipeline {
         guard row.kind != .fileFromThisMac else {
             return nil
         }
+        invocation.audit.operation(row.command)
         let followed = try await gateway.followStep(row, wait: wait)
         return .complete(try await stepReport(Tool.self, followed, invocation, grant: grant))
     }
@@ -202,6 +213,7 @@ enum CallPipeline {
         guard let joined = try await invocation.services.gateway.existing(commandCall) else {
             return nil
         }
+        invocation.audit.operation(joined.record.command)
         let record = try await invocation.services.gateway.follow(joined)
         let report = try await asserted(Tool.self, invocation) { () async throws(ToolError) -> Tool.Output in
             try await reportOf(Tool.self, record, grant: grant, gateway: invocation.services.gateway)
@@ -286,6 +298,7 @@ enum CallPipeline {
         wait: Duration
     ) async throws(ToolError) -> CallOutcome {
         let gateway = invocation.services.gateway
+        invocation.audit.operation(row.command)
         let route = StepRoute(peer: invocation.peer, rendering: invocation.client.stepURLs)
         if row.state == .pending, route != .complete {
             let keys = try await gateway.keys.keys(for: row.account)
@@ -336,7 +349,7 @@ enum CallPipeline {
             throw .operationNotFound
         }
         let context = OutcomeContext(reads: AccountReads(grant: grant, source: gateway.reads), client: origin.client, keys: gateway.keys)
-        return try await OperationReports.report(OperationHandle(record.command), tool: Tool.name, status: record.status) {
+        return try await OperationReports.report(OperationHandle(record.command), tool: Tool.name, status: record.status, approval: record.approval) {
             success async throws(ToolError) -> Tool.Outcome in
             try await Tool.outcome(of: FinishedOperation(id: record.command, origin: origin, account: grant.account, success: success), context)
         }
@@ -425,7 +438,8 @@ enum CallPipeline {
                 hub: invocation.services.events, client: invocation.client.key, connection: invocation.connection, accounts: accounts.grants,
                 reapproval: invocation.reapproval),
             keys: invocation.services.gateway.keys, offers: invocation.services.offers,
-            clock: QueryClock(clock: invocation.services.gateway.time.continuous, assertion: invocation.assertion))
+            clock: QueryClock(clock: invocation.services.gateway.time.continuous, assertion: invocation.assertion),
+            media: MediaHandleClock(epoch: invocation.services.confirmations.epoch, time: invocation.services.gateway.time))
         return PreparedCall(input: input, framework: frameworkValues, accounts: accounts, context: context)
     }
 
@@ -492,7 +506,8 @@ enum CallPipeline {
         guard text.count <= ResultBudget.maximumCharacters else {
             throw .resultTooLarge
         }
-        return ToolResultBody(content: [.text(text)], structured: structured, status: .success, meta: [:])
+        let links = MediaLinks.of(structured).map { ContentBlock.resourceLink(uri: $0, name: MediaLinks.name, mimeType: nil) }
+        return ToolResultBody(content: [.text(text)] + links, structured: structured, status: .success, meta: [:])
     }
 
     /// A page stopped at the budget: as many entries as fit, at least one, with the cursor of the last entry kept

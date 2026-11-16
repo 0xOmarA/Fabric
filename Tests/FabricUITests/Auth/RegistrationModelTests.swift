@@ -27,7 +27,7 @@ struct RegistrationModelTests {
     }
 
     /// Local mistakes are named without any request.
-    @Test func localMistakesAreNamedWithoutARequest() {
+    @Test func localMistakesAreNamedWithoutARequest() async {
         // Arrange
         let harness = Self.harness(ScriptedSignInBackend.Script())
         var seen: [RegistrationFormState] = []
@@ -35,6 +35,7 @@ struct RegistrationModelTests {
         // Act
         for (name, password, confirmation) in [("  ", Self.password, Self.password), ("ada", "", ""), ("ada", Self.password, "other")] {
             harness.model.register(username: name, password: password, confirmation: confirmation)
+            await harness.model.settled()
             seen.append(harness.model.state)
         }
 

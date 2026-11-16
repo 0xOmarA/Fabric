@@ -28,8 +28,8 @@ struct FailurePolicyHealthTests {
         #expect(healths == [.none, .none, .reported(.serverTrouble), .reported(.serverTrouble)])
     }
 
-    /// Connection-level failures report no health of their own: slow ones are retried at once, and fast ones back off
-    /// blocked offline from the third, however many there are; the homeserver's reach is the coordinator's to say.
+    /// Connection-level failures report no health of their own, slow or fast: the first two are retried at once and the
+    /// rest back off blocked offline, however many there are; the homeserver's reach is the coordinator's to say.
     @Test func connectionFailuresReportNoHealth() throws {
         // Arrange
         var slow = FailurePolicy()
@@ -43,10 +43,11 @@ struct FailurePolicyHealthTests {
         let fastDecisions = failures.map { fast.network(.connectivity($0), plan: plan, elapsed: .milliseconds(50), receivedBytes: false, jitter: jitter) }
 
         // Assert
-        #expect(slowDecisions == Array(repeating: .retryNow(.connectivityRegained), count: failures.count))
-        #expect(fastDecisions.prefix(2) == [.retryNow(.connectivityRegained), .retryNow(.connectivityRegained)])
-        #expect(fastDecisions.dropFirst(2).map(Self.health) == Array(repeating: .none, count: failures.count - 2))
-        #expect(fastDecisions.dropFirst(2).map(Self.blocker) == Array(repeating: .offline, count: failures.count - 2))
+        for decisions in [slowDecisions, fastDecisions] {
+            #expect(decisions.prefix(2) == [.retryNow(.connectivityRegained), .retryNow(.connectivityRegained)])
+            #expect(decisions.dropFirst(2).map(Self.health) == Array(repeating: .none, count: failures.count - 2))
+            #expect(decisions.dropFirst(2).map(Self.blocker) == Array(repeating: .offline, count: failures.count - 2))
+        }
     }
 
     /// A storage fault after server trouble reports nothing of the server's: the disk, I/O, a busy store and a local

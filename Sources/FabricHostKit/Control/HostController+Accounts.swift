@@ -218,9 +218,9 @@ private struct SubmittedCommand {
     }
 
     /// The production `sync.sendRoomEvent` payload of an `event` form, as a composer or a room action builds it:
-    /// `{"room", "type", "content", "kind", "target", "thread"}`, where `kind` is `message`, `reaction`, `edit`,
-    /// `sticker`, `poll` or `location`, `target` the event it relates to and `thread` the root of the thread it is sent
-    /// into.
+    /// `{"room", "type", "content", "kind", "target", "thread", "call"}`, where `kind` is `message`, `reaction`, `edit`,
+    /// `sticker`, `poll`, `location` or `callSignal`, `target` the event it relates to, `thread` the root of the thread it
+    /// is sent into and `call` the call whose signalling lane a call signal takes, as the app's calls send it.
     private static func roomEvent(_ event: JSONView) throws(ControlFailure) -> SendRoomEventCommand {
         let room = try event.required(RoomId.self, "room", of: "submit event")
         let type = try event.required(EventType.self, "type", of: "submit event")
@@ -234,12 +234,18 @@ private struct SubmittedCommand {
         case "edit": kind = .edit
         case "sticker": kind = .sticker
         case "poll": kind = .poll
+        case "pollResponse": kind = .pollResponse
+        case "pollEnd": kind = .pollEnd
         case "location": kind = .location
+        case "callSignal": kind = .callSignal
         default: throw .badRequest("submit event has an unknown kind")
         }
         let target = try event.optional(EventId.self, "target", of: "submit event").map(SendTarget.event) ?? .none
         let thread = try event.optional(EventId.self, "thread", of: "submit event").map { SendThread.thread(root: $0) } ?? .main
-        return SendRoomEventCommand(room: room, transaction: .generate(), eventType: type, content: content, kind: kind, target: target, thread: thread)
+        // A call signal goes on its call's own lane, as `RoomCallSignals` sends it.
+        let lane = try event.optional(CallID.self, "call", of: "submit event").map(SendLane.call) ?? .room
+        return SendRoomEventCommand(
+            room: room, transaction: .generate(), lane: lane, eventType: type, content: content, kind: kind, target: target, thread: thread)
     }
 
     /// The action of a `membership` form: `{"action": "join"}` (by room ID, through the servers of `via` when given, as

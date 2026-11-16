@@ -7,6 +7,7 @@ internal import FabricNotify
 package import FabricPresentation
 package import FabricRuntime
 internal import FabricStore
+internal import FabricSync
 package import FabricUI
 package import Foundation
 internal import os
@@ -76,13 +77,16 @@ package final class AccountSettings {
 
     /// What the account may do: the panes leave a guest's rows that need a full account disabled (ES 1.4.7).
     private let capabilities: LiveCapabilities
+    /// The stream standing of the window's accounts, whose `live` says this session's sync engine applied a response.
+    private let freshness: FreshnessBoard
 
     /// The panes of `surface`'s account of `capabilities` over `context`; `verify` asks for a verification through the
     /// account's flows.
     package init(
-        surface: AccountSurface, context: SettingsContext, capabilities: LiveCapabilities,
+        surface: AccountSurface, context: SettingsContext, capabilities: LiveCapabilities, freshness: FreshnessBoard = FreshnessBoard(),
         verify: @escaping @Sendable (VerificationTarget) async -> VerificationRequestOutcome
     ) {
+        self.freshness = freshness
         tasks = ModelTasks(census: surface.feed.census)
         self.surface = surface
         self.capabilities = capabilities
@@ -102,7 +106,7 @@ package final class AccountSettings {
                     Log.ui.error("the own member events could not be read: \(cases: error)")
                     return nil
                 }
-            }, activations: .spaced(by: { time.continuousNow }))
+            }, activations: .spaced(by: { time.continuousNow }), retries: .growing(on: time.continuous))
         followStages()
     }
 
@@ -290,8 +294,12 @@ package final class AccountSettings {
         }
         let reads = surface.presence
         let user = surface.account.userId
-        let reports = OwnPresenceReports(user: user, ephemeral: surface.ephemeral) {
-            _ = await reads.refresh(user)
+        let board = freshness
+        let key = surface.key
+        let reports = OwnPresenceReports(
+            user: user, ephemeral: surface.ephemeral, synced: { board.freshness(of: key) == .live }, syncChanges: { board.changes(of: key) }
+        ) { joining in
+            await reads.refresh(user, joining: joining)
         }
         let model = PresenceSetting(readers: surface.readers, feed: surface.feed, commands: surface.commands, reports: reports)
         presenceModel = model
@@ -400,6 +408,22 @@ package final class AccountSettings {
         let model = SecurityModel(device: device, reader: surface.readers, feed: surface.feed, scheduler: context.scheduler)
         securityOverview = model
         return model
+    }
+
+    /// Whether Settings › Privacy & Security shows a recovery key made for the person, which is shown only that once.
+    package var showsRecoveryKey: Bool {
+        guard case .finished(_, let result)? = securityActionsModel?.state else {
+            return false
+        }
+        return result.showsRecoveryKey
+    }
+
+    /// Drops a shown recovery key's text: the person pressed Done, or said they saved it before Settings closed or the
+    /// pane changed.
+    package func dropShownRecoveryKey() {
+        if showsRecoveryKey {
+            securityActionsModel?.dismiss()
+        }
     }
 
     /// Settings › Security's actions.

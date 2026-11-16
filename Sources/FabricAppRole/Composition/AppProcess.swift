@@ -141,6 +141,18 @@ nonisolated package struct AppProcess: Sendable {
         }
     }
 
+    /// The users of the accounts this Mac signed out of whose session the server still lists, while Fabric keeps trying
+    /// to end it (`PendingServerLogouts.unendedSessions`), for Settings' notice; none while the registry cannot be read,
+    /// which is logged.
+    package func unendedSessions() async -> [UserId] {
+        do {
+            return try await logouts.unendedSessions(among: try await registry.accounts())
+        } catch {
+            Log.launch.error("the sign-outs the server has not confirmed could not be read: \(cases: error)")
+            return []
+        }
+    }
+
     /// The accounts the window can show: `active` or `softLoggedOut` in the registry, in registry order; a registry that
     /// cannot be read throws, so no one takes it as "no account is signed in".
     package func signedInAccounts() async throws(RegistryFailure) -> [RegisteredAccount] {
@@ -183,7 +195,7 @@ nonisolated package struct AppProcess: Sendable {
             deliveredList: .shared, probe: system.probe, resources: system.census,
             migrations: system.migrations, syncJitter: system.syncJitter,
             grantPresence: RegistryGrantPresence(paths: system.paths, profile: .app), freshness: freshness,
-            plaintextSweep: system.plaintextSweep)
+            plaintextSweep: system.plaintextSweep, attendanceSession: system.attendanceSession)
     }
 
     /// The localised words projections insert into previews and notification texts.

@@ -13,6 +13,7 @@ name Bob; its Message must show the chat Alice has, and the server must show not
 
 from __future__ import annotations
 
+import time
 from typing import Any, Dict, List, Optional
 
 import kit
@@ -24,6 +25,10 @@ from kit import Fail, Row, SetupError, row
 # (TimelineRowMetrics: the picture 36 pt at x 20, y 8; the name from x 64 on the first line).
 PICTURE = (38, 26)
 NAME = (70, 14)
+# What the header of the direct chat may read: the room's name, or Bob's.
+DIRECT_NAMES = ("Alice and Bob", "bob")
+# Seconds after Message before the server is read for a chat or invitation it made.
+DIRECT_QUIET_S = 10
 
 
 def joined(user: matrix.User) -> List[str]:
@@ -32,6 +37,15 @@ def joined(user: matrix.User) -> List[str]:
 
 def direct(user: matrix.User) -> Dict[str, Any]:
     return user.call("GET", f"/_matrix/client/v3/user/{matrix.quote(user.user_id)}/account_data/m.direct")
+
+
+def message_cell(app: kit.App, said: str, room_name: str) -> Optional[Dict[str, Any]]:
+    """The transcript's cell of the message reading `said`. The sidebar's cell of the room quotes the newest message as
+    its preview ("Profile path, bob: Lunch at noon?") and comes first in the window's tree, so a query by the words
+    alone found the sidebar row, and a click at the picture's offset met a table row that does not take the first click
+    of an inactive window."""
+    return next((n for n in app.tree() if n["role"] == "AXCell" and said in n.get("description", "")
+                 and not n.get("description", "").startswith(room_name)), None)
 
 
 def card(app: kit.App, bob: matrix.User) -> Optional[Dict[str, Any]]:
@@ -51,11 +65,13 @@ def b24(t: Row) -> None:
     if not hasattr(app, "click"):
         raise SetupError("this runner has no real click (App.click, branch driver-real-clicks): B24 needs it")
     steps.sign_in(t, app, server, alice)
-    room = steps.open_room(t, app, alice, bob, "Profile path")
+    name = "Profile path"
+    room = steps.open_room(t, app, alice, bob, name)
     said = "Lunch at noon?"
     bob.send_text(room, said)
-    message = f"role=AXCell;label={said}"
-    app.wait_for("Bob's message", 30, role="AXCell", label=said)
+    cell = t.wait("Bob's message in the transcript", lambda: message_cell(app, said, name), 30)
+    message = f"path={cell['path']}"
+    t.note(f"Bob's message is the transcript cell “{cell.get('description')}” at {cell.get('frame')}")
     joined_before, direct_before = joined(alice), direct(alice)
 
     # The picture: a real click opens the card where it was clicked.
@@ -70,15 +86,24 @@ def b24(t: Row) -> None:
                    f"{'did open the details, so the click reached the app' if reached else 'opened nothing either'}") from None
     t.note("a real click on Bob's picture opened his profile card, naming him, with Message")
     app.click("role=AXButton;exact=Message")
-    t.wait("the chat Alice has with Bob shown", lambda: app.find(role="AXTextArea", label="Message"), 20)
+    # The composer of "Profile path" already answers to "Message", so the chat shown is read from the header: it must
+    # name the direct chat, never the room the click started in. Then the server is read after DIRECT_QUIET_S seconds,
+    # so a chat or invitation the click made has had time to land.
+    shown = t.wait("the header to name the chat Alice has with Bob",
+                   lambda: (lambda seen: seen if not seen.is_of(name) and any(seen.is_of(x) for x in DIRECT_NAMES)
+                            else None)(steps.conversation(app)), 20)
+    t.note(f"Message showed the chat named “{shown.name or shown.heading}” in the header")
+    quiet = time.monotonic()
+    while time.monotonic() - quiet < DIRECT_QUIET_S:
+        time.sleep(1)
     t.check(joined(alice) == joined_before and direct(alice) == direct_before,
             "Message showed the existing chat and created nothing at the server (joined rooms and m.direct unchanged)")
     t.check(not bob.call("GET", "/_matrix/client/v3/sync?timeout=0").get("rooms", {}).get("invite"),
             "Bob has no new invitation")
 
     # The name: back in the room, a real click on Bob's name opens the card too.
-    app.select("role=AXCell;label=Profile path")
-    app.wait_for("Bob's message", 30, role="AXCell", label=said)
-    app.click(message, at=NAME)
+    app.select(f"role=AXCell;label={name}")
+    cell = t.wait("Bob's message in the transcript again", lambda: message_cell(app, said, name), 30)
+    app.click(f"path={cell['path']}", at=NAME)
     t.wait("Bob's profile card after a real click on his name", lambda: card(app, bob), 20)
     t.note("a real click on Bob's name opened his profile card")

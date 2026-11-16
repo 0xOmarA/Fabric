@@ -66,7 +66,9 @@ struct ChangePasswordCompositionTests {
     /// A guest's upgrade on its own device, run by the app's runtime from the server's whoami to the access change (EI
     /// 1.36 steps 1 to 5), registers a password and records it in the registry row with the access: the open window's
     /// Change Password, which drew New and Verify alone for the guest, asks for the current password at once, without a
-    /// relaunch, though the account's surface still holds the row it opened with.
+    /// relaunch, though the account's surface still holds the row it opened with. The test waits for the form itself to
+    /// draw the member: Privacy & Security is redrawn by other work too (the blocked people's read), so it can show the
+    /// member before the form's own redraw has run.
     @Test func aGuestsUpgradeMakesChangePasswordAskForTheCurrentPassword() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, access: .guest)
@@ -89,7 +91,9 @@ struct ChangePasswordCompositionTests {
 
         // Act
         let outcome = await Self.upgrade(key, in: open)
-        await open.scene.settle { !models.privacy.facts.account.isGuest && models.form.facts.contacts != .loading }
+        await open.scene.settle {
+            models.form.facts.account.access == .member && !models.privacy.facts.account.isGuest && models.form.facts.contacts != .loading
+        }
         let upgraded = (asks: models.form.facts.asksCurrentPassword, fields: Self.secureFields(of: models.form))
         let opened = open.session.surface.account.signIn
         let after = try await registry.account(key)
@@ -374,6 +378,7 @@ struct ChangePasswordCompositionTests {
             SignInCompositionTests.scriptHomeserver(on: transport, flows: #"[{"type":"m.login.sso"}]"#)
         case .oauth:
             SignInCompositionTests.scriptHomeserver(on: transport, flows: #"[{"type":"m.login.password"}]"#)
+            transport.answer(.get, "/_matrix/client/versions", status: 200, body: SignInCompositionTests.oauthVersions)
             transport.answer(.get, "/_matrix/client/v1/auth_metadata", status: 200, body: SignInCompositionTests.oauthMetadata)
             transport.answer(.post, "/oauth/register", status: 201, body: #"{"client_id":"fabric-client"}"#)
             transport.answer(.post, "/oauth/token", status: 200, body: #"{"access_token":"oauth-token","token_type":"Bearer"}"#)

@@ -3,6 +3,7 @@ import CoreGraphics
 import FabricCore
 import FabricPlatform
 import FabricRuntime
+import FabricTestScratch
 import Foundation
 import Synchronization
 
@@ -24,11 +25,17 @@ struct RoleRefusal: Sendable {
     /// Windows it owned while it ran.
     let windows: Int
 
-    /// Starts `app`'s executable with `argument` and waits for it to end.
+    /// Starts `app`'s executable with `argument` on a scratch data root, keychain run and home of its own (a test copy
+    /// started without them refuses before it reads its role) and waits for it to end.
     static func run(_ app: URL, argument: String) throws -> RoleRefusal {
         let process = Process()
         process.executableURL = app.appending(path: "Contents/MacOS/Fabric")
         process.arguments = argument.split(separator: " ").map(String.init)
+        process.environment = ProcessInfo.processInfo.environment.merging([
+            "FABRIC_DATA_ROOT": try TestScratch.newFolder(named: "refusal-root").path(percentEncoded: false),
+            "FABRIC_KEYCHAIN_RUN": "refusal-\(UUID().uuidString.prefix(8).lowercased())",
+            "CFFIXED_USER_HOME": try TestScratch.newFolder(named: "refusal-home").path(percentEncoded: false),
+        ]) { _, own in own }
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         try process.run()
