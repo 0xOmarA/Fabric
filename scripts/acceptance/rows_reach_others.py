@@ -9,8 +9,8 @@ FirstClick.swift`). Each part makes the real click, waits 3 s and reads the serv
 happened, then presses the same control through Accessibility, as the person's second click would, and reads that it
 then did happen: so the part shows both that the first click did nothing and that it was aimed at the right control.
 
-K11: SwiftUI buttons, which `FirstClick.swift` cannot list (row A16 covers Send and the editor's Save, another row the
-AppKit ones): Settings › Privacy & security › Create Identity, the profile Photo sheet's Save, a message report's Send
+K11: SwiftUI buttons, which `FirstClick.swift` cannot list (row A16 covers Send and the editor's Save, row A17 Try
+Again and Room Settings' Save Changes): Settings › Privacy & security › Create Identity, the profile Photo sheet's Save, a message report's Send
 Report, and the Allow of a connected program's request in Settings › Agents.
 
 K12: leaving a field without Return sends and saves nothing: the Ask to Join message field in Browse Public Rooms, and
