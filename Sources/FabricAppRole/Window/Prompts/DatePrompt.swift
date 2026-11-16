@@ -13,7 +13,7 @@ extension SheetPrompts {
         }
         let picker = Self.calendar(latest: latest, calendar: calendar)
         let sheet = PromptSheet(
-            question: PromptQuestion(title: L10n.jumpToDateTitle(), detail: L10n.jumpToDateDetail(), confirm: L10n.jumpToDateConfirm(), cancel: AppCopy.cancel),
+            question: PromptQuestion(title: L10n.jumpToDateTitle(), detail: L10n.jumpToDateDetail(), confirm: L10n.jumpToDateConfirm(), cancel: AppCopy.cancel, reach: .onlyHere),
             control: picker)
         _ = sheet.view
         return begin(sheet, on: window) { response in

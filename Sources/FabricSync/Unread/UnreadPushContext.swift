@@ -259,8 +259,10 @@ struct UnreadServerHintRow: Sendable, SQLRowDecodable {
         highlights = try row.optionalInt64(2)
     }
 
-    /// The counts as a floor (absent counts are no floor).
+    /// The counts as a floor (absent counts are no floor), in `WireNumber.count`'s range: a store written before the
+    /// counts were bounded where they are decoded may hold any `Int64` a server sent.
     var floor: ServerCountHint {
-        ServerCountHint(notifications: Int(clamping: notifications ?? 0), highlights: Int(clamping: highlights ?? 0))
+        ServerCountHint(
+            notifications: Int(WireNumber.count(notifications ?? 0)), highlights: Int(WireNumber.count(highlights ?? 0)))
     }
 }

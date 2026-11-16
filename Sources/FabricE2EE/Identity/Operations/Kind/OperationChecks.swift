@@ -229,7 +229,9 @@ struct OperationChecks {
     }
 
     /// EI 1.28 step 3: the published master is the generated one; the new keys become this device's (stored with
-    /// their public halves, the own identity pinned as verified), so the verdict and trust follow at once.
+    /// their public halves, the own identity pinned as verified), so the verdict and trust follow at once. A read that
+    /// shows another master is weighed by `unconfirmed` (B-6, C67): the upload was accepted, so the generated keys are
+    /// never dropped on one read.
     private func publication(_ keys: DeviceKeysQueryResult?, _ payload: IdentityOperationPayload, in txn: inout WriteTransaction)
         throws(StoreFailure) -> StepResult<IdentityOperationStep, IdentityOperationPayload>
     {
@@ -237,32 +239,77 @@ struct OperationChecks {
         guard let identity = payload.facts.identity, let keys else {
             return .failed(.localFault)
         }
-        guard publishedMaster(in: keys) == identity.master else {
-            Log.identity.notice("published master after our upload is not the generated one")
-            return try flow.end(payload, .resetSuperseded, in: &txn)
-        }
-        let own = context.device.user
         let seeds: CrossSigningSeeds
         switch try IdentityJournal.material(of: payload.operation, in: txn) {
         case .crossSigning(let generated), .reset(let generated, _): seeds = generated
         case .empty, .secretStorageKey, .backup: return .failed(.localFault)
         }
+        let published = publishedMaster(in: keys)
+        guard published == identity.master else {
+            return try unconfirmed(published, seeds: seeds, payload, in: &txn)
+        }
+        let own = context.device.user
         try CrossSigningKeys.store(
             ListedCrossSigningKeys(
                 master: keys.masterKeys[own]?.validValue, selfSigning: keys.selfSigningKeys[own]?.validValue,
                 userSigning: keys.userSigningKeys[own]?.validValue),
             of: own, nid: try txn.intern(own), in: &txn)
-        for role in CrossSigningRole.allCases {
-            guard let publicKey = try? IdentitySigning.key(seeds.seed(role)).publicKey.bytes else {
-                return .failed(.localFault)
-            }
-            try PrivateKeyStore.store(seeds.seed(role), as: role.privateKeyUsage, publicKey: publicKey, source: .generatedHere, in: &txn)
+        guard try hold(seeds, in: &txn) else {
+            return .failed(.localFault)
         }
         if let master = try? Ed25519PublicKey(base64: identity.master) {
             try IdentityPins.markVerified(own, master: master, in: &txn)
         }
         Log.identity.info("generated cross-signing identity confirmed published")
         return try flow.advance(payload, in: &txn)
+    }
+
+    /// A step 3 read that does not show the generated master (B-6). The earlier master or none: a read that has not
+    /// caught up with the accepted upload, read again after a growing pause (`PublicationReads`). Another valid master:
+    /// a later upload by someone else only when the next read shows the same one, which ends `resetSuperseded` as before.
+    /// When the reads run out, the operation ends `publicationUnconfirmed` and the generated private keys go to the
+    /// private-key store, so the identity the server accepted can still be used once it shows it.
+    private func unconfirmed(
+        _ published: String?, seeds: CrossSigningSeeds, _ payload: IdentityOperationPayload, in txn: inout WriteTransaction
+    ) throws(StoreFailure) -> StepResult<IdentityOperationStep, IdentityOperationPayload> {
+        let flow = OperationFlow(context: context)
+        let reads = payload.facts.publication
+        let looks = reads.looks + 1
+        let earlier = try storedMaster(in: txn)
+        let another: String? = (published == nil || published == earlier) ? nil : published
+        if let another, reads.another == another {
+            Log.identity.notice("two reads after our upload show another identity; it stands")
+            return try flow.end(payload, .resetSuperseded, in: &txn)
+        }
+        guard looks < PublicationReads.limit else {
+            Log.identity.notice("the server kept showing another identity after our upload; the generated keys are kept")
+            guard try hold(seeds, in: &txn) else {
+                return .failed(.localFault)
+            }
+            return try flow.end(payload, .publicationUnconfirmed, in: &txn)
+        }
+        Log.identity.info("a read after our upload does not show it yet; reading again (\(looks, privacy: .public))")
+        return .next(.drain, payload.updatingFacts { $0.publication = PublicationReads(looks: looks, another: another) }.at(.waiting))
+    }
+
+    /// Stores the generated private keys with their public halves; false when a seed derives no key.
+    private func hold(_ seeds: CrossSigningSeeds, in txn: inout WriteTransaction) throws(StoreFailure) -> Bool {
+        for role in CrossSigningRole.allCases {
+            guard let publicKey = try? IdentitySigning.key(seeds.seed(role)).publicKey.bytes else {
+                return false
+            }
+            try PrivateKeyStore.store(seeds.seed(role), as: role.privateKeyUsage, publicKey: publicKey, source: .generatedHere, in: &txn)
+        }
+        return true
+    }
+
+    /// The own master key this store held before the operation's reads, unpadded Base64.
+    private func storedMaster(in txn: borrowing WriteTransaction) throws(StoreFailure) -> String? {
+        guard case .interned(let nid) = try txn.lookup(context.device.user), case .found(let stored) = try CrossSigningKeys.key(.master, of: nid, in: txn)
+        else {
+            return nil
+        }
+        return Base64.encode(stored.publicKey)
     }
 
     /// EI 1.28 step 10: the master is still ours and the default is N; the stale sets are frozen from the copies
