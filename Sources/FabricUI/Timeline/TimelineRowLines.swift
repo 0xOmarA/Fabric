@@ -30,6 +30,8 @@ nonisolated package struct RowDrawing: Equatable {
     package var spinner: NSRect?
     /// The direct conversation intro's View Profile button.
     package var profileButton: IntroProfileButton?
+    /// A poll's answers, each a control over its row (DESIGN C44).
+    package var pollOptions: [PollOptionControl] = []
 }
 
 /// The direct conversation intro's View Profile button (Slack's, `owner/02`): whose profile it opens and its frame; the
@@ -126,7 +128,7 @@ nonisolated package enum TimelineRowLines {
     ) -> RowDrawing {
         let textWidth = TimelineRowMetrics.textWidth(inTableOf: width)
         switch TimelineRowMetrics.kind(of: item) {
-        case .message, .media, .file, .notice:
+        case .message, .media, .file, .notice, .poll:
             guard let header = TimelineRowHeader.header(of: item.content) else {
                 return RowDrawing()
             }
@@ -386,7 +388,10 @@ nonisolated package enum TimelineRowLines {
             // The place in the sender's words, as the message's body, not the kind's bare name.
             drawing.lines.append(
                 RowLine(text: location.body.revealForDisplay(), frame: NSRect(x: leading, y: top, width: textWidth, height: height), style: .notice))
-        case .location, .poll:
+        case .poll(let poll):
+            PollCard(item: poll, voting: PollCard.voting(of: poll, context: context))
+                .draw(top: line + TimelineRowMetrics.mediaAbove, textWidth: textWidth, into: &drawing)
+        case .location:
             drawing.lines.append(
                 RowLine(text: TimelineText.summary(of: item.content, context: context), frame: NSRect(x: leading, y: top, width: textWidth, height: height), style: .notice))
         case .media(let media) where media.kind == .file || media.kind == .audio:
@@ -1129,7 +1134,7 @@ nonisolated package enum TimelineRowLines {
     }
 
     /// The width `text` takes in `font` on one line.
-    static func measure(_ text: String, font: NSFont) -> CGFloat {
+    package static func measure(_ text: String, font: NSFont) -> CGFloat {
         (text as NSString).size(withAttributes: [.font: font]).width
     }
 }

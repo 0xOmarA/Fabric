@@ -746,7 +746,9 @@ CREATE TABLE outgoing (                  -- local echo and send state of room-sc
   lane_seq        INTEGER NOT NULL,       -- display order equals queue order
   kind            INTEGER NOT NULL,       -- OutgoingKind: 1 message, 2 media, 3 reaction, 4 edit, 5 redaction, 6 sticker,
                                           --   7 poll, 8 stateChange, 9 callSignal, 10 location, 11 verification
-                                          --   (an in-room verification event, never an echo row or a preview, 12.1)
+                                          --   (an in-room verification event, never an echo row or a preview, 12.1),
+                                          --   12 pollResponse, 13 pollEnd (sync 12: a vote and a poll's end, never
+                                          --   an echo row or a preview; a queued vote is the poll's own vote, 8.10)
   target_kind     INTEGER NOT NULL,       -- RelationTarget: 1 none, 2 event, 3 pendingTxn
   target_event_nid INTEGER,               -- present iff target_kind = 2
   target_txn      TEXT,                   -- present iff target_kind = 3
@@ -2611,6 +2613,22 @@ redaction handling. They never write into timeline positions (relations mode
 leaves out the references an ignored user sent before choosing each voter's
 latest response (9.9, CR-W12-78); the poll's own sender is never left out, so
 an end event keeps ending the poll.
+
+The fold counts by MSC3381, which the stable spec has not taken in: an end
+counts from the poll's sender or from a member whose power reaches the room's
+`redact` level and the `m.room.redaction` event level (read from the room's
+current power levels; while they are unknown only the sender's end counts), and
+the earliest valid one by `origin_server_ts` ends the poll; only responses sent
+at or before the end's `origin_server_ts` count; each voter's latest such
+response counts even when invalid; its selections are cut to `max_selections`
+(one when absent or below one) before a repeated answer counts once, and a
+response naming any answer the poll does not offer (answers past the twentieth
+included) is spoiled whole. The account's newest queued response (`outgoing`
+kind 12) is its vote while the poll is open: the counts follow it at once and
+the poll reads it as being sent, or, when its send failed, keeps the counted
+vote and says the new one was not sent. Fabric sends votes and ends in the
+unstable spelling, since no room version supports extensible events, and
+reads both.
 
 ---
 ## 9. Rooms, membership, invites, spaces, DMs

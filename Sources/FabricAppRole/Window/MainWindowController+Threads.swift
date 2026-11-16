@@ -2,6 +2,7 @@ package import AppKit
 package import FabricCore
 package import FabricPresentation
 internal import FabricStore
+internal import FabricStrings
 internal import FabricSync
 package import FabricUI
 
@@ -65,6 +66,16 @@ extension MainWindowController {
             openThread(event, in: timeline)
         case .showOriginal(let original):
             showOriginal(original, of: item, in: timeline)
+        case .vote(let selections):
+            let actions = session.actions
+            session.ui.spawn { [weak self] ui in
+                do {
+                    try await actions.vote(in: event, of: timeline.room, selections: selections)
+                } catch {
+                    Log.ui.error("a vote could not be recorded: \(cases: error)")
+                    ui.inform(L10n.pollNotRecorded(), on: self?.window)
+                }
+            }
         }
     }
 

@@ -37,6 +37,29 @@ extension MainWindowController {
         }
     }
 
+    /// End Poll… on the poll `event` of `timeline`: after the alert "End this poll?" is confirmed, the end is queued on
+    /// the room's lane; the results are then final for everyone once it is placed (DESIGN C44, C68).
+    func endPoll(_ event: EventId, in timeline: TimelineKey) {
+        guard let session, session.surface.key == timeline.account else {
+            return
+        }
+        let actions = session.actions
+        let question = Confirmation(message: L10n.pollEndConfirmTitle(), detail: L10n.pollEndConfirmMessage(), confirmTitle: L10n.pollEndConfirmButton())
+        session.ui.confirm(question, on: window) { [weak self] answer in
+            guard case .confirmed = answer else {
+                return
+            }
+            session.ui.spawn { ui in
+                do {
+                    try await actions.endPoll(event, of: timeline.room, fallback: L10n.pollEndFallback())
+                } catch {
+                    Log.ui.error("a poll's end could not be recorded: \(cases: error)")
+                    ui.inform(L10n.pollNotRecorded(), on: self?.window)
+                }
+            }
+        }
+    }
+
     /// What the delete modal shows of `event`: its row's sender, time and words, read from the card that shows it.
     func deletePreview(of event: EventId) -> MessagePreview {
         [messageTimeline, timeline, threadCard.timeline].lazy.compactMap { $0.messagePreview(of: event) }.first

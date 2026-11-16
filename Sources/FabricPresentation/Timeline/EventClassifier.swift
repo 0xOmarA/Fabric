@@ -118,6 +118,21 @@ nonisolated struct EventClassifier {
         }
     }
 
+    /// The card of a poll start (DESIGN C44): its question, its first twenty answers, its kind (an absent or unknown
+    /// kind is undisclosed, MSC3381), its selection limit and the results `read` holds.
+    static func poll(_ definition: PollDefinition, header: EventHeader, reply: ReplyMark, read: PollRead?) -> PollItem {
+        var item = PollItem(header: header, question: UserText(definition.question.plainText ?? ""), reply: reply)
+        item.answers = definition.answers.prefix(PollTally.answerLimit).map { answer in
+            PollItemAnswer(id: answer.id, text: UserText(answer.text.plainText ?? ""))
+        }
+        item.disclosure = if case .disclosed? = definition.pollKind { .disclosed } else { .undisclosed }
+        item.maxSelections = max(1, Int(clamping: definition.maxSelections ?? 1))
+        if case .tally(let tally)? = read {
+            item.tally = tally
+        }
+        return item
+    }
+
     /// How decoded content shows.
     private func classify(_ content: EventContent, event: SourceEvent, header: EventHeader) -> ClassifiedEvent {
         switch content {
@@ -144,8 +159,7 @@ nonisolated struct EventClassifier {
         case .callReject(let reject):
             return .visible(.call(CallItem(header: header, call: reject.identity.callId, event: .rejected)))
         case .pollStart(let poll):
-            return .visible(
-                .poll(PollItem(header: header, question: UserText(poll.poll.question.plainText ?? ""), reply: reply(of: event))))
+            return .visible(.poll(Self.poll(poll.poll, header: header, reply: reply(of: event), read: event.poll)))
         case .member(let member):
             guard let change = MembershipTable.change(member, event: event) else {
                 return .hidden

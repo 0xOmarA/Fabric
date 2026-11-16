@@ -99,7 +99,8 @@ nonisolated package enum TimelineRowMetrics {
         case .media(let media): .media(MediaReservation.box(for: media.media.info?.size ?? .absent))
         // A location whose `geo_uri` reads as a position is a card like a file's; any other shows its description alone.
         case .location(let location) where LocationCard(location) != nil: .file
-        case .location, .poll, .awaitingDecryption, .undecryptable, .unsupported, .fromUnverifiedDevice: .notice
+        case .poll: .poll
+        case .location, .awaitingDecryption, .undecryptable, .unsupported, .fromUnverifiedDevice: .notice
         case .gap: .gap
         case .daySeparator: .daySeparator
         case .readMarker: .readMarker
@@ -198,6 +199,11 @@ nonisolated package enum TimelineRowMetrics {
             return eventHeight(of: item, body: fileNameLine(of: item) + mediaAbove + fitted(box).height, textWidth: textWidth)
         case .file:
             return eventHeight(of: item, body: mediaAbove + fileCardHeight, textWidth: textWidth)
+        case .poll:
+            guard case .poll(let poll) = item.content else {
+                return eventHeight(of: item, body: noticeHeight, textWidth: textWidth)
+            }
+            return eventHeight(of: item, body: mediaAbove + PollCard.height(of: poll, textWidth: textWidth), textWidth: textWidth)
         case .compact:
             if case .call(let call) = item.content, isCallStart(call) {
                 // A call's start is Slack's call row: its 36 pt tile from the avatar's top, as a run's first row.
@@ -279,8 +285,11 @@ nonisolated package enum TimelineRowKind: Hashable {
     case media(DisplayBox)
     /// A file, an audio clip or a location, drawn as a card.
     case file
-    /// A message whose one-line body the row draws: a decryption state, an unsupported event, a location or a poll.
+    /// A message whose one-line body the row draws: a decryption state, an unsupported event, a location without a
+    /// position this app reads.
     case notice
+    /// A poll's card (DESIGN C44).
+    case poll
     /// A room change, as Slack draws one (`messages/029`, `033`, `034`): the actor's avatar, name and time, and the
     /// change in grey at the body's size, wrapping as a message's text does.
     case roomChange
@@ -303,6 +312,7 @@ nonisolated package enum TimelineRowKind: Hashable {
         case .media: NSUserInterfaceItemIdentifier("timeline.media")
         case .file: NSUserInterfaceItemIdentifier("timeline.file")
         case .notice: NSUserInterfaceItemIdentifier("timeline.notice")
+        case .poll: NSUserInterfaceItemIdentifier("timeline.poll")
         case .roomChange: NSUserInterfaceItemIdentifier("timeline.roomChange")
         case .compact: NSUserInterfaceItemIdentifier("timeline.compact")
         case .intro: NSUserInterfaceItemIdentifier("timeline.intro")
