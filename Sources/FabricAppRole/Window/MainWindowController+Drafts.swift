@@ -29,9 +29,10 @@ extension MainWindowController {
             destructive: true)
         let prompts = parts.prompts
         let window = window
-        return await withCheckedContinuation { (answered: CheckedContinuation<Bool, Never>) in
+        // The person answers at their own pace: an external wait, which a settling test does not wait out.
+        return await ExternalWait.wait(on: "ui.quitDraftNotSaved") { (answered: TrackedResumer<Bool, Never>) in
             prompts.confirm(question, on: window) { answer in
-                answered.resume(returning: answer == .confirmed)
+                _ = answered.resume(returning: answer == .confirmed)
             }
         }
     }
