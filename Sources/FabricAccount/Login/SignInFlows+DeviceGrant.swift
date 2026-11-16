@@ -1,5 +1,6 @@
 package import FabricAPI
 internal import FabricCore
+internal import os
 
 /// OAuth 2.0 sign-in with the device authorisation grant, "Sign in with another device" (EI 1.9, ES 1.4.3,
 /// RFC 8628): used when no browser session can be presented.
@@ -41,6 +42,12 @@ extension SignInFlows {
     }
 
     /// Waits `interval`, then asks the token endpoint once; pending answers poll again.
+    ///
+    /// A poll that fails for a reason that can pass (no connection, a dropped or timed-out answer, a 5xx, the server's
+    /// limit, whose wait the coordinator's admission holds) is a poll that learned nothing: the grant is still waiting for
+    /// the person on their other device, so the next poll goes on the same interval, until the code's own lifetime ends
+    /// (audit once-and-order-3, N-1). Throwing it away would discard an approval the person may already have given. Only a
+    /// final answer (the person or the server refused, the code expired, any other refusal) ends the grant.
     private func poll(
         _ request: OAuthToken, on homeserver: HomeserverURL, interval: Duration, until deadline: ClockReading
     ) async throws(OAuthFailure) -> Received<OAuthTokenResponse> {
@@ -67,8 +74,13 @@ extension SignInFlows {
                 throw .denied(.accessDenied)
             case .cancelled:
                 throw .cancelled
-            case .connectivity, .outcomeUnknown, .rateLimited, .serverUnavailable, .authentication, .interactiveAuthRequired,
-                .rejected, .protocolViolation, .localFault:
+            case .connectivity(.tls(.certificateDate)), .connectivity(.tls(.certificateUntrusted)), .connectivity(.tls(.certificateInvalid)),
+                .connectivity(.tls(.clientCertificateRequired)):
+                throw .exchange(error)
+            case .connectivity, .outcomeUnknown, .rateLimited, .serverUnavailable:
+                Log.identity.notice("a device grant poll failed (\(cases: error.failureClass)); the grant is still waiting and polls again")
+                return try await poll(request, on: homeserver, interval: interval, until: deadline)
+            case .authentication, .interactiveAuthRequired, .rejected, .protocolViolation, .localFault:
                 throw .exchange(error)
             }
         }
