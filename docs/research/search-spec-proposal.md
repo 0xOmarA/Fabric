@@ -87,6 +87,10 @@ A term is one word or compound of the query (rule 2 cuts the query by the same M
   and, where Fabric has inflection data for the language (M14; part C names which), German `Haus` matches "Häuser" and
   French `aller` matches "allons". Derived words are different words: `search` does not match "searcher" or
   "searchable", `act` does not match "action", `organ` does not match "organization".
+  The match holds when the term as written, or its form, equals the message's word as written, or its form: a single
+  word's form out of context can be wrong (German `Haus` alone gets "Hau"), so form is never compared with form only,
+  and a word the data does not know is matched as written (`search-word-forms-apple.md`, findings 2 and 4). The system
+  gives forms for English, German, French, Spanish, Italian and Turkish (finding 1); other languages follow M14.
 - **M13. The language of a message** is the dominant language the system's on-device language recogniser finds in its
   text, among the languages Fabric has inflection data for. A message shorter than four words, or one the recogniser is
   not sure of, takes each language of the person's preferred languages (System Settings > Language & Region). A query
