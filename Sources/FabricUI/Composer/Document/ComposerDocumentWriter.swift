@@ -87,7 +87,9 @@ struct ComposerDocumentWriter {
             pieces.append(.pill(target, VisibleText.of(children)))
         case .colored(_, let children), .spoiler(_, let children):
             children.forEach { flatten($0, format: format, into: &pieces) }
-        case .inlineImage(_, let alt, _):
+        case .inlineImage(let source, let alt, .customEmote(let title)):
+            pieces.append(.emote(EmoteValue(source: source, alt: alt.revealForDisplay(), title: title?.revealForDisplay())))
+        case .inlineImage(_, let alt, .picture):
             pieces.append(.text(alt.revealForDisplay(), format))
         case .maths(let source, _):
             pieces.append(.text(source.revealForDisplay(), format))
@@ -105,6 +107,11 @@ struct ComposerDocumentWriter {
             let pill = NSMutableAttributedString(attributedString: NSAttributedString(attachment: PillAttachment(target: target, displayText: display)))
             pill.addAttributes(typography.attributes(for: .plain, in: block), range: NSRange(location: 0, length: pill.length))
             return pill
+        case .emote(let emote):
+            let attachment = EmoteAttachment(source: emote.source, alt: emote.alt, title: emote.title)
+            let written = NSMutableAttributedString(attributedString: NSAttributedString(attachment: attachment))
+            written.addAttributes(typography.attributes(for: .plain, in: block), range: NSRange(location: 0, length: written.length))
+            return written
         case .lineBreak:
             return NSAttributedString(string: "\n", attributes: typography.attributes(for: .plain, in: block))
         }
@@ -125,6 +132,8 @@ private enum WrittenPiece {
     case text(String, InlineFormat)
     /// A pill and its display text.
     case pill(MentionTarget, String)
+    /// A custom emote.
+    case emote(EmoteValue)
     /// A line break (split off before writing).
     case lineBreak
 }

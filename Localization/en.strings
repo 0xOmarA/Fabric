@@ -5045,3 +5045,37 @@
 
 /* Said when a sticker was chosen and its message could not be saved to be sent. */
 "stickerNotRecorded" = "Fabric couldn't save your sticker's message. Try again.";
+
+/* The static line ending the composer's autocomplete list in an encrypted conversation while it lists custom emoji. */
+"autocompleteEmoteUnencrypted" = "Custom emoji aren't encrypted, so your server can see them.";
+
+/* Shown in the sticker picker in place of the grid while a room whose packs are offered here is still loading. */
+"stickerPickerLoadingPacks" = "Loading packs…";
+
+/* The menu of a pack's tab in the sticker picker: offers the pack in every conversation; checked while it is. */
+"stickerPickerUseEverywhere" = "Use in All Conversations";
+
+/* The menu of a tab in the sticker picker: opens the list of packs used in all conversations. */
+"stickerPickerManagePacks" = "Manage Packs…";
+
+/* Title of the sheet listing the packs used in all conversations. */
+"managePacksTitle" = "Stickers and emoji";
+
+/* Under the title of the sheet listing the packs used in all conversations. */
+"managePacksSubtitle" = "Packs you use in all conversations.";
+
+/* A row of the packs sheet for a pack Fabric cannot read (its room was left, or the pack was removed). */
+"managePacksUnavailable" = "Unavailable Pack";
+
+/* Shown in the packs sheet when no pack is used in all conversations. */
+"managePacksEmpty" = "You don't use any packs in all conversations.";
+
+/* The button of a row of the packs sheet that stops using the pack in all conversations. */
+"managePacksRemove" = "Remove";
+
+/* VoiceOver help of a row's Remove button in the packs sheet: what it does. */
+/* @args pack:text */
+"managePacksRemoveHelp" = "Stop using %1$@ in all conversations";
+
+/* The button that closes the packs sheet. */
+"managePacksDone" = "Done";

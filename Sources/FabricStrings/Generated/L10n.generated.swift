@@ -4674,6 +4674,39 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Said when a sticker was chosen and its message could not be saved to be sent.
     case stickerNotRecorded
 
+    /// The static line ending the composer's autocomplete list in an encrypted conversation while it lists custom emoji.
+    case autocompleteEmoteUnencrypted
+
+    /// Shown in the sticker picker in place of the grid while a room whose packs are offered here is still loading.
+    case stickerPickerLoadingPacks
+
+    /// The menu of a pack's tab in the sticker picker: offers the pack in every conversation; checked while it is.
+    case stickerPickerUseEverywhere
+
+    /// The menu of a tab in the sticker picker: opens the list of packs used in all conversations.
+    case stickerPickerManagePacks
+
+    /// Title of the sheet listing the packs used in all conversations.
+    case managePacksTitle
+
+    /// Under the title of the sheet listing the packs used in all conversations.
+    case managePacksSubtitle
+
+    /// A row of the packs sheet for a pack Fabric cannot read (its room was left, or the pack was removed).
+    case managePacksUnavailable
+
+    /// Shown in the packs sheet when no pack is used in all conversations.
+    case managePacksEmpty
+
+    /// The button of a row of the packs sheet that stops using the pack in all conversations.
+    case managePacksRemove
+
+    /// VoiceOver help of a row's Remove button in the packs sheet: what it does.
+    case managePacksRemoveHelp
+
+    /// The button that closes the packs sheet.
+    case managePacksDone
+
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
         switch self {
@@ -11462,6 +11495,52 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .stickerNotRecorded:
             L10nTemplate(segments: [
                 .literal("Fabric couldn't save your sticker's message. Try again."),
+            ])
+        case .autocompleteEmoteUnencrypted:
+            L10nTemplate(segments: [
+                .literal("Custom emoji aren't encrypted, so your server can see them."),
+            ])
+        case .stickerPickerLoadingPacks:
+            L10nTemplate(segments: [
+                .literal("Loading packs…"),
+            ])
+        case .stickerPickerUseEverywhere:
+            L10nTemplate(segments: [
+                .literal("Use in All Conversations"),
+            ])
+        case .stickerPickerManagePacks:
+            L10nTemplate(segments: [
+                .literal("Manage Packs…"),
+            ])
+        case .managePacksTitle:
+            L10nTemplate(segments: [
+                .literal("Stickers and emoji"),
+            ])
+        case .managePacksSubtitle:
+            L10nTemplate(segments: [
+                .literal("Packs you use in all conversations."),
+            ])
+        case .managePacksUnavailable:
+            L10nTemplate(segments: [
+                .literal("Unavailable Pack"),
+            ])
+        case .managePacksEmpty:
+            L10nTemplate(segments: [
+                .literal("You don't use any packs in all conversations."),
+            ])
+        case .managePacksRemove:
+            L10nTemplate(segments: [
+                .literal("Remove"),
+            ])
+        case .managePacksRemoveHelp:
+            L10nTemplate(segments: [
+                .literal("Stop using "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" in all conversations"),
+            ])
+        case .managePacksDone:
+            L10nTemplate(segments: [
+                .literal("Done"),
             ])
         }
     }
@@ -24711,5 +24790,94 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func stickerNotRecorded(resolver: L10nResolver = .main) -> String {
         resolver.render(.stickerNotRecorded, arguments: [])
+    }
+
+    /// The static line ending the composer's autocomplete list in an encrypted conversation while it lists custom emoji.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func autocompleteEmoteUnencrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.autocompleteEmoteUnencrypted, arguments: [])
+    }
+
+    /// Shown in the sticker picker in place of the grid while a room whose packs are offered here is still loading.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stickerPickerLoadingPacks(resolver: L10nResolver = .main) -> String {
+        resolver.render(.stickerPickerLoadingPacks, arguments: [])
+    }
+
+    /// The menu of a pack's tab in the sticker picker: offers the pack in every conversation; checked while it is.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stickerPickerUseEverywhere(resolver: L10nResolver = .main) -> String {
+        resolver.render(.stickerPickerUseEverywhere, arguments: [])
+    }
+
+    /// The menu of a tab in the sticker picker: opens the list of packs used in all conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func stickerPickerManagePacks(resolver: L10nResolver = .main) -> String {
+        resolver.render(.stickerPickerManagePacks, arguments: [])
+    }
+
+    /// Title of the sheet listing the packs used in all conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func managePacksTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.managePacksTitle, arguments: [])
+    }
+
+    /// Under the title of the sheet listing the packs used in all conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func managePacksSubtitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.managePacksSubtitle, arguments: [])
+    }
+
+    /// A row of the packs sheet for a pack Fabric cannot read (its room was left, or the pack was removed).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func managePacksUnavailable(resolver: L10nResolver = .main) -> String {
+        resolver.render(.managePacksUnavailable, arguments: [])
+    }
+
+    /// Shown in the packs sheet when no pack is used in all conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func managePacksEmpty(resolver: L10nResolver = .main) -> String {
+        resolver.render(.managePacksEmpty, arguments: [])
+    }
+
+    /// The button of a row of the packs sheet that stops using the pack in all conversations.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func managePacksRemove(resolver: L10nResolver = .main) -> String {
+        resolver.render(.managePacksRemove, arguments: [])
+    }
+
+    /// VoiceOver help of a row's Remove button in the packs sheet: what it does.
+    ///
+    /// - Parameters:
+    ///   - pack: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func managePacksRemoveHelp(pack: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.managePacksRemoveHelp, arguments: [.plain(pack)])
+    }
+
+    /// The button that closes the packs sheet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func managePacksDone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.managePacksDone, arguments: [])
     }
 }

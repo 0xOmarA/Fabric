@@ -302,4 +302,104 @@ struct StickerPickerTests {
         #expect(!encrypted.encryptionDetail.isHidden)
         #expect(encrypted.preferredSize.height > closedHeight)
     }
+
+    /// While a room whose packs are offered here is not loaded completely, an empty shelf reads "Loading packs…", never
+    /// "No Sticker Packs"; when the packs land, the picker shows them in place.
+    @Test func partlyLoadedRoomSaysLoadingUntilItsPacksLand() {
+        // Arrange
+        let images = RecordingInlineImages(delivering: nil)
+        let empty = StickerPickerContent(shelf: StickerShelf(available: []), recents: [], encrypted: false, locale: Locale(identifier: "en_US"), loading: true)
+        let picker = StickerPickerController(content: empty, images: images, presentation: .offscreen(SurfaceRecorder()))
+        picker.loadViewIfNeeded()
+        let view = picker.pickerView
+        let loading = (view.emptyTitle.stringValue, view.emptyTitle.isHidden)
+
+        // Act
+        picker.update(StickerPickerContent(shelf: StickerShelf(available: Self.packs()), recents: [], encrypted: false, locale: Locale(identifier: "en_US")))
+
+        // Assert
+        #expect(loading.0 == "Loading packs…")
+        #expect(!loading.1)
+        #expect(view.emptyTitle.isHidden)
+        #expect(view.activeTab == .pack(0))
+        #expect(view.tabs.map { $0.accessibilityLabel() ?? "" } == ["Recents", "Party", "Design Review"])
+        #expect(view.grid.cells.map { $0.accessibilityLabel() ?? "" } == ["Waving hand", "cat_dance"])
+    }
+
+    /// A pack's tab carries Use in All Conversations, checked while the pack is used everywhere, and Manage Packs…;
+    /// Recents' carries Manage Packs… alone. Choosing Use in All Conversations hands on the pack and the new choice, and
+    /// the checkmark follows at once. A guest's tabs carry no menu.
+    @Test func tabMenusOfferUseEverywhereAndManagePacks() throws {
+        // Arrange
+        var everywhere = Self.packs()
+        everywhere[1] = ImagePack(
+            id: everywhere[1].id, source: .enabledGlobally, name: everywhere[1].name, attribution: nil, avatar: nil, usage: everywhere[1].usage,
+            images: everywhere[1].images, roomName: everywhere[1].roomName)
+        let (picker, _) = Self.picker(packs: everywhere)
+        picker.show(from: NSView())
+        var chosen: [Bool] = []
+        picker.onUseEverywhere = { _, used in chosen.append(used) }
+        var managed = 0
+        picker.onManagePacks = { managed += 1 }
+        let guest = StickerPickerController(
+            content: StickerPickerContent(shelf: StickerShelf(available: everywhere), recents: [], encrypted: false, locale: Locale(identifier: "en_US"), tabMenus: false),
+            images: RecordingInlineImages(delivering: nil), presentation: .offscreen(SurfaceRecorder()))
+        guest.loadViewIfNeeded()
+        let tabs = picker.pickerView.tabs
+        let party = try #require(tabs[1].menu)
+        let room = try #require(tabs[2].menu)
+
+        // Act
+        let titles = tabs.map { $0.menu?.items.map(\.title) ?? [] }
+        let states = [party.items[0].state, room.items[0].state]
+        party.performActionForItem(at: 0)
+        let afterChoosing = party.items[0].state
+        room.performActionForItem(at: 2)
+
+        // Assert
+        #expect(titles[0] == ["Manage Packs…"])
+        #expect(titles[1] == ["Use in All Conversations", "", "Manage Packs…"])
+        #expect(states == [.off, .on])
+        #expect(chosen == [true])
+        #expect(afterChoosing == .on)
+        #expect(managed == 1)
+        #expect(!picker.isShown)
+        #expect(guest.pickerView.tabs.allSatisfy { $0.menu == nil })
+    }
+
+    /// The packs sheet lists each reference: an available pack by its name and room, one Fabric cannot read as
+    /// "Unavailable Pack" with its room ID; Remove takes the row away at once and hands on the reference, asking nothing;
+    /// with no reference the sheet says so; Done closes.
+    @Test func packsSheetListsReferencesAndRemovesWithoutAsking() throws {
+        // Arrange
+        let party = ImagePackID(room: Self.design, stateKey: "party")
+        let gone = ImagePackID(room: try RoomId("!left:fabric.test"), stateKey: "")
+        let sheet = ManagePacksViewController(
+            packs: [ManagedPack(id: party, state: .available(name: "Party", room: "Design Review", avatar: nil)), ManagedPack(id: gone, state: .unavailable)],
+            images: RecordingInlineImages(delivering: nil))
+        var removed: [ImagePackID] = []
+        sheet.onRemove = { removed.append($0) }
+        var done = 0
+        sheet.onDone = { done += 1 }
+        sheet.loadView()
+        let rows = sheet.rows.map { ($0.name.stringValue, $0.room.stringValue) }
+        let emptyBefore = sheet.empty.isHidden
+
+        // Act
+        sheet.rows[0].remove.performClick(nil)
+        sheet.rows[0].remove.performClick(nil)
+        sheet.done.performClick(nil)
+
+        // Assert
+        #expect(sheet.title == "Stickers and emoji")
+        #expect(rows.map(\.0) == ["Party", "Unavailable Pack"])
+        #expect(rows.map(\.1) == ["Design Review", "!left:fabric.test"])
+        #expect(emptyBefore)
+        #expect(removed == [party, gone])
+        #expect(sheet.rows.isEmpty)
+        #expect(!sheet.empty.isHidden)
+        #expect(sheet.empty.stringValue == "You don't use any packs in all conversations.")
+        #expect(done == 1)
+    }
 }
+

@@ -63,6 +63,18 @@ nonisolated package struct ImagePackPreferences: Sendable {
         try await readers.read { snapshot throws(StoreFailure) in try ImagePacks.available(in: room, in: snapshot) }.value
     }
 
+    /// Asks for the complete state of each of `rooms`, whose packs the store may not hold (`ImagePackSet.incompleteRooms`):
+    /// one request per room, which the owner joins to a refresh already running.
+    package func requestFullState(of rooms: [RoomId]) async {
+        for room in rooms {
+            do {
+                _ = try await commands.submit(try Command(RoomStateRequest(room: room), lane: .independent, origin: .ui))
+            } catch {
+                Log.ui.error("the request for a room's state was not recorded: \(cases: error)")
+            }
+        }
+    }
+
     /// Records one edit of `m.image_pack.rooms`.
     private func record(_ patch: ImagePackRoomsPatch) async -> ImagePackPreferenceOutcome {
         do {

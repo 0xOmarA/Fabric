@@ -82,7 +82,7 @@ extension ComposerTextView {
             let opaque: Bool =
                 switch run.attachment {
                 case .none: run.format.isOpaque
-                case .pill, .other: true
+                case .pill, .emote, .other: true
                 }
             return opaque ? (run.range.location - window.location)..<(run.range.location - window.location + run.range.length) : nil
         }

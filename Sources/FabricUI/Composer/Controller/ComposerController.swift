@@ -3,6 +3,7 @@ package import FabricPresentation
 package import FabricRichText
 package import FabricCore
 internal import FabricPlatform
+internal import FabricSync
 
 /// One composer (main, thread or edit; ES 1.8.6): the text view, its model, its draft, its autocomplete and its
 /// composing signals, tied together.
@@ -130,6 +131,7 @@ package final class ComposerController: NSObject {
         textView.actions = self
         textView.delegate = self
         autocomplete.anchor = { [weak self] in self?.caretOnScreen() }
+        autocomplete.encrypted = { [weak model = configuration.model] in model?.roomEncryption == .encrypted }
         autocomplete.composerFrame = { [weak self] in self?.observer?.composerFrameOnScreen() }
     }
 

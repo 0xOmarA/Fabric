@@ -19,13 +19,22 @@ package struct StickerPickerContent {
     package let encrypted: Bool
     /// The locale room names are written in.
     package let locale: Locale
+    /// Whether a room whose packs are offered here is not loaded completely yet, so packs may still come
+    /// (`ImagePackSet.incompleteRooms`): with none on the shelf, the picker says it is loading instead of "No Sticker
+    /// Packs".
+    package let loading: Bool
+    /// Whether the tabs carry their menu (Use in All Conversations, Manage Packs…), which writes account data: a
+    /// guest's do not (`guest_access.md`).
+    package let tabMenus: Bool
 
     /// Content from its parts.
-    package init(shelf: StickerShelf, recents: [StickerChoice], encrypted: Bool, locale: Locale) {
+    package init(shelf: StickerShelf, recents: [StickerChoice], encrypted: Bool, locale: Locale, loading: Bool = false, tabMenus: Bool = true) {
         self.shelf = shelf
         self.recents = recents
         self.encrypted = encrypted
         self.locale = locale
+        self.loading = loading
+        self.tabMenus = tabMenus
     }
 
     /// The name `pack` is shown by: its own, else its room's.
@@ -78,6 +87,10 @@ package final class StickerPickerController: NSViewController, NSPopoverDelegate
     package var onChoose: @MainActor (StickerChoice) -> Void = { _ in }
     /// Called once the picker closed.
     package var onClose: @MainActor () -> Void = {}
+    /// Called with a pack and whether it is now used in all conversations (a tab's Use in All Conversations).
+    package var onUseEverywhere: @MainActor (ImagePackID, Bool) -> Void = { _, _ in }
+    /// Called by Manage Packs…, once the picker closed.
+    package var onManagePacks: @MainActor () -> Void = {}
     /// The picker's view.
     package let pickerView: StickerPickerView
     /// Whether the popover goes on screen.
@@ -101,6 +114,16 @@ package final class StickerPickerController: NSViewController, NSPopoverDelegate
         }
         pickerView.onResize = { [weak self] size in
             self?.popover?.contentSize = size
+        }
+        pickerView.onUseEverywhere = { [weak self] pack, used in
+            self?.onUseEverywhere(pack, used)
+        }
+        pickerView.onManagePacks = { [weak self] in
+            guard let self else {
+                return
+            }
+            self.close()
+            self.onManagePacks()
         }
     }
 
@@ -132,6 +155,11 @@ package final class StickerPickerController: NSViewController, NSPopoverDelegate
         case .offscreen(let recorder):
             recorder.recordShown(.stickerPicker)
         }
+    }
+
+    /// Shows `content` in place of what the picker shows (the packs arrived), keeping the tab when it is still there.
+    package func update(_ content: StickerPickerContent) {
+        pickerView.update(content)
     }
 
     /// Chooses `sticker`: closes, then hands it on.
@@ -217,7 +245,7 @@ package final class StickerPickerView: ComposerFlippedView {
     package static let inset: CGFloat = 12
 
     /// What the picker shows.
-    package let content: StickerPickerContent
+    package private(set) var content: StickerPickerContent
     /// The tabs: Recents, then one per pack.
     package private(set) var tabs: [StickerTabButton] = []
     /// The underline under the active tab.
@@ -260,6 +288,12 @@ package final class StickerPickerView: ComposerFlippedView {
     var onCancel: @MainActor () -> Void = {}
     /// Called with the picker's new size when the footer opens or closes.
     var onResize: @MainActor (CGSize) -> Void = { _ in }
+    /// Called with a pack and whether it is now used in all conversations (its tab's menu).
+    var onUseEverywhere: @MainActor (ImagePackID, Bool) -> Void = { _, _ in }
+    /// Called by a tab menu's Manage Packs….
+    var onManagePacks: @MainActor () -> Void = {}
+    /// The packs whose Use in All Conversations was chosen or cleared here, which the checkmark follows at once.
+    private var usedEverywhere: [ImagePackID: Bool] = [:]
     /// The image source.
     private let images: any InlineImageSource
     /// The header avatar's subscription.
@@ -302,8 +336,25 @@ package final class StickerPickerView: ComposerFlippedView {
         return ceil(encryptionDetail.intrinsicContentSize.height)
     }
 
-    /// The parts.
-    private func build() {
+    /// Shows `content` in place of the picker's: the tabs are made again, the tab shown stays when it is still there,
+    /// and the first pack opens when the picker had none.
+    func update(_ content: StickerPickerContent) {
+        let hadPacks = hasPacks
+        self.content = content
+        tabs.forEach { $0.releaseImage(); $0.removeFromSuperview() }
+        tabs = []
+        buildTabs()
+        let fallback: StickerTab = content.recents.isEmpty && hasPacks ? .pack(0) : .recents
+        switch activeTab {
+        case .pack(let index) where index < content.shelf.packs.count: show(activeTab)
+        case .recents where hadPacks || !content.recents.isEmpty: show(.recents)
+        case .pack, .recents: show(fallback)
+        }
+        linkKeyLoop()
+    }
+
+    /// The tabs: Recents, then one per pack.
+    private func buildTabs() {
         let recents = StickerTabButton(symbol: .clock, label: L10n.stickerPickerRecents())
         recents.target = self
         recents.action = #selector(tabChosen(_:))
@@ -318,6 +369,56 @@ package final class StickerPickerView: ComposerFlippedView {
             tabs.append(tab)
         }
         tabs.forEach(addSubview)
+        if content.tabMenus {
+            for tab in tabs {
+                tab.menu = tabMenu(for: tab.tag)
+            }
+        }
+    }
+
+    /// Whether `pack` is used in all conversations: as chosen here, else as its source says.
+    package func isUsedEverywhere(_ pack: ImagePack) -> Bool {
+        usedEverywhere[pack.id] ?? (pack.source == .enabledGlobally)
+    }
+
+    /// The menu of the tab `tag` (-1 for Recents): Use in All Conversations, checked while the pack is, a separator and
+    /// Manage Packs…; Recents' holds Manage Packs… alone (DESIGN.md C57 "Pack tab menu").
+    private func tabMenu(for tag: Int) -> NSMenu {
+        let menu = NSMenu()
+        if content.shelf.packs.indices.contains(tag) {
+            let use = NSMenuItem(title: L10n.stickerPickerUseEverywhere(), action: #selector(useEverywhereChosen(_:)), keyEquivalent: "")
+            use.target = self
+            use.tag = tag
+            use.state = isUsedEverywhere(content.shelf.packs[tag]) ? .on : .off
+            menu.addItem(use)
+            menu.addItem(.separator())
+        }
+        let manage = NSMenuItem(title: L10n.stickerPickerManagePacks(), action: #selector(managePacksChosen(_:)), keyEquivalent: "")
+        manage.target = self
+        menu.addItem(manage)
+        return menu
+    }
+
+    /// Use in All Conversations was chosen: the pack's reference is added or removed, and the checkmark follows at once.
+    @objc private func useEverywhereChosen(_ sender: NSMenuItem) {
+        guard content.shelf.packs.indices.contains(sender.tag) else {
+            return
+        }
+        let pack = content.shelf.packs[sender.tag]
+        let now = !isUsedEverywhere(pack)
+        usedEverywhere[pack.id] = now
+        sender.state = now ? .on : .off
+        onUseEverywhere(pack.id, now)
+    }
+
+    /// Manage Packs… was chosen.
+    @objc private func managePacksChosen(_ sender: NSMenuItem) {
+        onManagePacks()
+    }
+
+    /// The parts.
+    private func build() {
+        buildTabs()
         addSubview(stripRule)
         addSubview(tabUnderline)
         search.isBordered = false
@@ -379,6 +480,11 @@ package final class StickerPickerView: ComposerFlippedView {
         grid.onCancel = { [weak self] in
             self?.onCancel()
         }
+        linkKeyLoop()
+    }
+
+    /// Tab moves through the tabs, the search field, the grid and, in an encrypted conversation, the footer's line.
+    private func linkKeyLoop() {
         for (tab, next) in zip(tabs, tabs.dropFirst()) {
             KeyViewLinkIsland.link(tab, to: next)
         }
@@ -437,7 +543,7 @@ package final class StickerPickerView: ComposerFlippedView {
             stickers = []
             headerName.stringValue = L10n.stickerPickerRecents()
             headerSource.stringValue = ""
-            empty = (L10n.stickerPickerNoPacks(), L10n.stickerPickerNoPacksDetail())
+            empty = content.loading ? (L10n.stickerPickerLoadingPacks(), "") : (L10n.stickerPickerNoPacks(), L10n.stickerPickerNoPacksDetail())
         } else {
             switch activeTab {
             case .recents:

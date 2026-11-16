@@ -724,6 +724,8 @@ package enum PresentedFormKind {
     case authentication(UIAStageModel)
     /// Signing in again as the same user and device.
     case reauthentication(ReauthenticationModel)
+    /// The packs the account uses in all conversations (DESIGN.md C57 "Manage Packs…").
+    case managePacks
 
     /// What quitting with the form open loses, said as the question over it says it (`FabricApplication`), or nil when
     /// it loses nothing (browsing the directory, exploring a space, previewing a room), so a quit takes it down without
@@ -734,7 +736,7 @@ package enum PresentedFormKind {
         case .invite: AppCopy.quitLosesInvitations
         case .report: AppCopy.quitLosesReport
         case .authentication, .reauthentication: AppCopy.quitCancelsAuthentication
-        case .directory, .spaceExplorer, .roomPreview: nil
+        case .directory, .spaceExplorer, .roomPreview, .managePacks: nil
         }
     }
 

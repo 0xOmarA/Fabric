@@ -260,6 +260,7 @@ package struct OwnerAssembly: Sendable {
             try SharedDocumentImport(kinds: kinds).register(into: &handlers)
             try handlers.register(RepairRoomCommandHandler(anomalies: RoomAnomalies(kinds: kinds)))
             try handlers.register(LoadMembersCommandHandler(creator: IntentCreator(kinds: kinds)))
+            try handlers.register(RoomStateRequestHandler(creator: IntentCreator(kinds: kinds)))
             try AccountManagement.registerHandlers(into: &handlers, kinds: kinds)
             try handlers.register(VerificationCommandHandler(service: services.verification))
             try registerTrustCommands(into: &handlers, release: services.release)
