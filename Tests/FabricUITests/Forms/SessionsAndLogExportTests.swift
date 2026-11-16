@@ -288,6 +288,7 @@ struct SessionsAndLogExportTests {
         #expect(one == "“Work Mac” (WORKMAC) will be signed out and its keys will no longer reach new messages.")
         #expect(other == "“Unnamed session” (OLDPAD) will be signed out and its keys will no longer reach new messages.")
         #expect(two == "2 sessions will be signed out and their keys will no longer reach new messages.")
+    }
 
     /// The sign-out's limit stops while its password prompt waits for the person (the fourth audit's A5, the third's
     /// SE4): a prompt left up five times the limit still takes the answer, with no line saying the sign-out is slow or may
