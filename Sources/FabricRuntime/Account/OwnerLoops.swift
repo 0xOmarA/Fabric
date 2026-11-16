@@ -317,7 +317,8 @@ package struct BootstrapLoop: SupervisedLoop {
 
 /// The cleanup pass of the account's staged media as a supervised loop (DC 12.5): a pass after the lease's first import
 /// pass, so what an earlier process left (a send cancelled just before a quit, a file staged by a process killed before
-/// its inbox commit) goes at launch, then after every change to the outgoing work and once an hour.
+/// its inbox commit) goes at launch, then after every change to the outgoing work, and once a file nothing claimed is
+/// an hour old; an idle account with no such file leaves no timer.
 package struct StagedMediaSweepLoop: SupervisedLoop {
     /// `stagedMediaSweep`.
     package static let name = LoopName("stagedMediaSweep")

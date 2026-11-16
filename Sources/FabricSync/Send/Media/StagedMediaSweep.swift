@@ -23,7 +23,10 @@ internal import os
 /// `unclaimedAge` old: a writer still writing it keeps its date current.
 ///
 /// One pass runs after the lease's first import pass (what the previous process left) and after every change to the
-/// outgoing work (`follow`), and once an hour for files that only age.
+/// outgoing work (`follow`). A file only ages between passes when nothing claimed it yet, so a timer runs only while such
+/// a file (or a partial one) is younger than `unclaimedAge`, and only until the first of them is old enough: an idle
+/// account whose staging folder holds nothing the sweep could later delete leaves no timer (the idle owner's sleepers,
+/// backbone 3.7).
 ///
 /// ```swift
 /// let sweep = StagedMediaSweep(readers: readers, staging: paths.staging, inbox: inbox)
@@ -36,8 +39,8 @@ package struct StagedMediaSweep: Sendable {
     package static let unclaimedAge: Duration = .seconds(3_600)
     /// The modification date of a staged file a live intent was seen referring to.
     package static let releasedMark = Date(timeIntervalSince1970: 0)
-    /// How often a pass runs with no outgoing change.
-    package static let interval: Duration = .seconds(3_600)
+    /// When the next pass runs after a pass that could not read the store, with no outgoing change before it.
+    package static let retryAfterFailure: Duration = .seconds(3_600)
 
     /// Store snapshots.
     private let readers: ReaderPool
@@ -59,6 +62,7 @@ package struct StagedMediaSweep: Sendable {
         let unclaimed = await unclaimedPolicy()
         let cutoff = now.addingTimeInterval(-Double(Self.unclaimedAge.components.seconds))
         var report = StagedSweepReport()
+        let age = Double(Self.unclaimedAge.components.seconds)
         for entry in Self.entries(of: staging) {
             guard let values = try? entry.url.resourceValues(forKeys: [.contentModificationDateKey, .isRegularFileKey]), values.isRegularFile == true,
                 let modified = values.contentModificationDate
@@ -79,8 +83,11 @@ package struct StagedMediaSweep: Sendable {
                 Self.remove(entry, as: name, into: &report.unclaimed)
             case .staged(let name):
                 report.waiting.append(name)
+                if modified > cutoff {
+                    report.ages(at: modified.addingTimeInterval(age))
+                }
             case .partial:
-                continue
+                report.ages(at: modified.addingTimeInterval(age))
             }
         }
         report.sort()
@@ -88,9 +95,10 @@ package struct StagedMediaSweep: Sendable {
     }
 
     /// Runs a pass once `firstImport` moved past `importGeneration` (the lease's first import pass ended, so what the
-    /// inbox held is an intent by then), then after every change of `feed` to the outgoing work and every `interval` of
-    /// `time`'s continuous clock, until the calling task is cancelled. A pass that cannot read the store is logged and
-    /// the next cause runs another.
+    /// inbox held is an intent by then), then after every change of `feed` to the outgoing work, until the calling task is
+    /// cancelled. Between passes it sleeps on `time`'s continuous clock only until the first file the last pass kept
+    /// unclaimed is `unclaimedAge` old (`StagedSweepReport.nextUnclaimed`), and without any clock while there is none. A
+    /// pass that cannot read the store is logged, and the next runs at the next change or `retryAfterFailure` later.
     package func follow(feed: ChangeFeed, firstImport: WakeSignal, since importGeneration: Int, time: TimeSource) async {
         let changes = feed.subscribe([.outgoing])
         let changed = WakeSignal()
@@ -105,25 +113,33 @@ package struct StagedMediaSweep: Sendable {
             await firstImport.wait(since: importGeneration)
             while !Task.isCancelled {
                 let generation = changed.generation
-                await passLogged(now: time.mac.now())
-                if case .cancelled = await clock.wait(until: clock.now.advanced(by: Self.interval), or: changed, since: generation) {
-                    break
+                switch await passLogged(now: time.mac.now()) {
+                case .some(let delay):
+                    if case .cancelled = await clock.wait(until: clock.now.advanced(by: delay), or: changed, since: generation) {
+                        group.cancelAll()
+                        return
+                    }
+                case .none:
+                    await changed.wait(since: generation)
                 }
             }
             group.cancelAll()
         }
     }
 
-    /// One pass whose failure is logged.
-    private func passLogged(now: ServerInstant) async {
+    /// One pass whose failure is logged; how long until the next pass is due with no outgoing change, nil when none is.
+    private func passLogged(now: ServerInstant) async -> Duration? {
+        let date = Date(timeIntervalSince1970: Double(now.milliseconds) / 1_000)
         do {
-            let report = try await sweep(now: Date(timeIntervalSince1970: Double(now.milliseconds) / 1_000))
+            let report = try await sweep(now: date)
             let deleted = report.released.count + report.unclaimed.count
             if deleted > 0 {
                 Log.media.info("staged files deleted: \(report.released.count, privacy: .public) released, \(report.unclaimed.count, privacy: .public) unclaimed")
             }
+            return report.nextUnclaimed.map { next in .milliseconds(max(Int64(next.timeIntervalSince(date) * 1_000), 1_000)) }
         } catch {
             Log.media.error("the staged files could not be swept: \(cases: error)")
+            return Self.retryAfterFailure
         }
     }
 
@@ -184,9 +200,16 @@ package struct StagedSweepReport: Sendable, Equatable {
     package var unclaimed: [String] = []
     /// Files nothing claimed yet, kept while their send may still be on its way.
     package var waiting: [String] = []
+    /// When the first file the pass kept unclaimed (or a partial one) becomes `unclaimedAge` old; nil when none will.
+    package var nextUnclaimed: Date?
 
     /// An empty report.
     package init() {}
+
+    /// Records that a kept file becomes old enough at `date`.
+    mutating func ages(at date: Date) {
+        nextUnclaimed = min(nextUnclaimed ?? date, date)
+    }
 
     /// Sorts every list.
     mutating func sort() {

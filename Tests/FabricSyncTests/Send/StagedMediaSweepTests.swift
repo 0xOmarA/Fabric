@@ -247,6 +247,66 @@ struct StagedMediaSweepTests {
         #expect(left.isEmpty)
     }
 
+    /// An idle account whose staging folder holds nothing the sweep could later delete (a file a queued send refers to,
+    /// a history bundle) leaves no timer after its passes: an idle owner wakes for nothing.
+    @Test func followerLeavesNoTimerWhileNothingCanAge() async throws {
+        // Arrange
+        let harness = try await SendHarness.make()
+        let file = try SendLimitFailureTests.stage(Data("queued".utf8), into: harness.staging)
+        try await harness.submit(try SendLimitFailureTests.media(file))
+        try Data("bundle".utf8).write(to: harness.staging.appending(path: "history-bundle-1.bin", directoryHint: .notDirectory))
+        let time = harness.time
+        let sweep = Self.sweep(harness)
+        let feed = harness.feed
+        let imports = harness.importer.passEnds
+
+        // Act
+        let follower = time.activity.root("test.stagedSweep") { await sweep.follow(feed: feed, firstImport: imports, since: 0, time: time.timeSource) }
+        _ = try await harness.importer.importPending()
+        await time.settle()
+        let sleepers = time.sleeperCount
+        let marked = Self.modified(file, in: harness)
+        follower.cancel()
+        await follower.value
+
+        // Assert
+        #expect(marked == StagedMediaSweep.releasedMark)
+        #expect(sleepers == 0, "sleepers: \(time.sleepers)")
+    }
+
+    /// A file a killed process staged and never recorded keeps one timer, set to the moment it is an hour old: the pass
+    /// then deletes it and no timer is left.
+    @Test func followerSleepsUntilAnUnclaimedFileIsAnHourOldThenDeletesIt() async throws {
+        // Arrange
+        let harness = try await SendHarness.make()
+        let time = harness.time
+        let file = try SendLimitFailureTests.stage(Data("never recorded".utf8), into: harness.staging)
+        let staged = Date(timeIntervalSince1970: Double(time.timeSource.mac.now().milliseconds) / 1_000)
+        try FileManager.default.setAttributes([.modificationDate: staged], ofItemAtPath: file.url(in: harness.staging).path(percentEncoded: false))
+        let sweep = Self.sweep(harness)
+        let feed = harness.feed
+        let imports = harness.importer.passEnds
+        let follower = time.activity.root("test.stagedSweep") { await sweep.follow(feed: feed, firstImport: imports, since: 0, time: time.timeSource) }
+        _ = try await harness.importer.importPending()
+        await time.settle()
+        let sleepersWhileYoung = time.sleeperCount
+
+        // Act
+        await time.advance(by: .seconds(3_599))
+        let leftBeforeTheHour = try Self.stagedNames(harness)
+        await time.advance(by: .seconds(1))
+        let leftAfterTheHour = try Self.stagedNames(harness)
+        let sleepersAfter = time.sleeperCount
+        follower.cancel()
+        await follower.value
+
+        // Assert
+        #expect(sleepersWhileYoung == 1)
+        #expect(leftBeforeTheHour == [file.name])
+        #expect(leftAfterTheHour.isEmpty)
+        #expect(sleepersAfter == 0)
+    }
+
     /// The Mac's time a pass runs at, where the test does not say: before any file's date, so a file nothing claimed is
     /// always too recent to delete and only a mark or a reference decides.
     static let moment = Date(timeIntervalSince1970: 1_000_000)

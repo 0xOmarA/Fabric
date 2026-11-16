@@ -3611,8 +3611,10 @@ The target room is captured in the command at creation, never read from
 navigation state (C33). Cancel at any step deletes the intent and the
 `outgoing` row in one transaction; the staged files go after that commit, in
 the next pass of `StagedMediaSweep`, an owner loop (`StagedMediaSweepLoop`)
-that runs after the lease's first import pass, after every change to the
-outgoing work and once an hour. It judges only the staging writer's names (32
+that runs after the lease's first import pass and after every change to the
+outgoing work; it sleeps on a clock only while a file nothing claimed yet (or a
+partial one) is younger than an hour, until the first of them is that old, so
+an idle account with nothing to age leaves no timer. It judges only the staging writer's names (32
 hexadecimal digits, and `.<name>.partial`); every pass sets the modification
 date of each file a live send, room photo or hold refers to to the start of
 1970, so a file with that mark and no live reference had its send end
