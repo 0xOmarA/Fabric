@@ -1,4 +1,5 @@
 package import AppKit
+internal import FabricCore
 internal import FabricStrings
 
 /// A text field that takes a value set through Accessibility as an edit (a password manager, Voice Control, VoiceOver's
@@ -60,6 +61,14 @@ package class AccessibleSecureField: NSSecureTextField {
         }
     }
 
+    /// Text a client inserts at the selection through the field rather than its cell: as the cell takes it.
+    override package func setAccessibilitySelectedText(_ accessibilitySelectedText: String?) {
+        let cell = cell as? AccessibleSecureFieldCell
+        if cell?.takeClientText(accessibilitySelectedText, as: NSAccessibility.Attribute.selectedText.rawValue, by: .fieldSelectedText) != true {
+            super.setAccessibilitySelectedText(accessibilitySelectedText)
+        }
+    }
+
     /// The field editor asks before every change (the text field is its delegate): a change that would pass
     /// `entryLimit` is refused and reported; any other goes ahead.
     @objc(textView:shouldChangeTextInRange:replacementString:)
@@ -85,6 +94,11 @@ package class AccessibleSecureField: NSSecureTextField {
 /// an insertion into the field editor at its selection as typed text (refused there past the entry limit), or, while
 /// the field is not being edited, after the text it holds. Reading stays as AppKit's: the field's text is never read
 /// out.
+///
+/// A client's set can arrive by four routes: the cell's legacy `accessibilitySetValue(_:forAttribute:)` (measured for an
+/// AppKit form, 2026-11-15), the cell's own setters (`setAccessibilityValue(_:)`, `setAccessibilitySelectedText(_:)`),
+/// and the field's (`AccessibleSecureField`); a field hosted in SwiftUI (the Create an Account sheet) still left its form
+/// empty on 2026-11-16, so every route is taken and each set logs its route (`ClientTextRoute`), never its text.
 package class AccessibleSecureFieldCell: NSSecureTextFieldCell {
     /// The two attributes a client types with.
     private static let typed: Set<String> = [NSAccessibility.Attribute.value.rawValue, NSAccessibility.Attribute.selectedText.rawValue]
@@ -105,17 +119,41 @@ package class AccessibleSecureFieldCell: NSSecureTextFieldCell {
     nonisolated override package func accessibilitySetValue(_ value: Any?, forAttribute attribute: NSAccessibility.Attribute) {
         let text = value as? String
         let name = attribute.rawValue
-        if !MainActor.assumeIsolated({ takeClientText(text, as: name) }) {
+        if !MainActor.assumeIsolated({ takeClientText(text, as: name, by: .cellLegacy) }) {
             super.accessibilitySetValue(value, forAttribute: attribute)
         }
     }
 
-    /// Hands `text`, which a client set as the attribute `name`, to the field; answers false, changing nothing, for any
-    /// other attribute or value, or while the field is not editable.
-    func takeClientText(_ text: String?, as name: String) -> Bool {
-        guard Self.typed.contains(name), let text, let field, field.isEditable, field.isEnabled else {
+    /// A client's value through the cell's own setter: as the legacy set.
+    nonisolated override package func setAccessibilityValue(_ accessibilityValue: Any?) {
+        let text = accessibilityValue as? String
+        if !MainActor.assumeIsolated({ takeClientText(text, as: NSAccessibility.Attribute.value.rawValue, by: .cellValue) }) {
+            super.setAccessibilityValue(accessibilityValue)
+        }
+    }
+
+    /// A client's insertion through the cell's own setter: as the legacy set.
+    nonisolated override package func setAccessibilitySelectedText(_ accessibilitySelectedText: String?) {
+        if !MainActor.assumeIsolated({ takeClientText(accessibilitySelectedText, as: NSAccessibility.Attribute.selectedText.rawValue, by: .cellSelectedText) }) {
+            super.setAccessibilitySelectedText(accessibilitySelectedText)
+        }
+    }
+
+    /// Hands `text`, which a client set as the attribute `name` by `route`, to the field; answers false, changing nothing,
+    /// for any other attribute or value, or while the field is not editable.
+    func takeClientText(_ text: String?, as name: String, by route: ClientTextRoute) -> Bool {
+        guard Self.typed.contains(name), let text else {
             return false
         }
+        guard let field = field else {
+            Log.ui.notice("secure field: a client's text came by \(cases: route) to a cell without its field")
+            return false
+        }
+        guard field.isEditable, field.isEnabled else {
+            Log.ui.notice("secure field: a client's text came by \(cases: route) while the field takes none")
+            return false
+        }
+        Log.ui.notice("secure field: a client's text came by \(cases: route), editing \(field.currentEditor() != nil, privacy: .public)")
         if name == NSAccessibility.Attribute.value.rawValue {
             field.setAccessibilityValue(text)
         } else if let editor = field.currentEditor() as? NSTextView {
@@ -125,6 +163,18 @@ package class AccessibleSecureFieldCell: NSSecureTextFieldCell {
         }
         return true
     }
+}
+
+/// How a client's text reached a secure field, for the log.
+package enum ClientTextRoute: Sendable, Equatable {
+    /// The cell's legacy `accessibilitySetValue(_:forAttribute:)`.
+    case cellLegacy
+    /// The cell's `setAccessibilityValue(_:)`.
+    case cellValue
+    /// The cell's `setAccessibilitySelectedText(_:)`.
+    case cellSelectedText
+    /// The field's `setAccessibilitySelectedText(_:)`.
+    case fieldSelectedText
 }
 
 /// The most a field takes (`AccessibleSecureField.entryLimit`), in UTF-16 units as the field editor counts, and what
