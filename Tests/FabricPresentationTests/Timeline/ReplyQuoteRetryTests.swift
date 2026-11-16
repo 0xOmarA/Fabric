@@ -12,9 +12,12 @@ import Testing
 
 /// A reply whose target the store lacks, in a conversation where nothing new arrives (DC 8.8): a fetch of the target
 /// that failed is asked again at the best-effort backoff on the timeline's retry clock, without waiting for a commit to
-/// the room, and a target that keeps failing is never asked for more often than that pace. Before the fix the timeline
-/// asked again only when a commit touched the room, and the loader answered that ask from its retry instant without a
-/// request or a commit, so in a quiet conversation the quote stayed missing for good.
+/// the room, and a target that keeps failing is never asked for more often than that pace, however often the view reads.
+/// Before the fix the timeline asked again only when a commit touched the room, and the loader answered that ask from
+/// its retry instant without a request or a commit, so in a quiet conversation the quote stayed missing for good.
+///
+/// No test here waits on a retry it has not seen waiting: each first checks that the failed fetch left a retry waiting
+/// and fails with a sentence when it did not, and only then waits for that retry to park on the manual clock.
 @MainActor
 @Suite(.scratchDirectory)
 struct ReplyQuoteRetryTests {
@@ -32,6 +35,13 @@ struct ReplyQuoteRetryTests {
             context: store.timelineContext(frames: frames, events: store.loader(server: server, time: time), retryClock: time.timeSource.continuous),
             room: ReplyQuoteTests.room, thread: .main)
         await frames.run { ReplyQuoteTests.quote(in: timeline)?.target == .missing(.unavailable) }
+        await timeline.untilReplyTargetsAsked()
+        let waiting = timeline.replyTargetsWaiting
+        guard waiting == 1 else {
+            Issue.record("the failed fetch of the quoted message left no retry waiting on the timeline's clock")
+            await store.release()
+            return
+        }
         await time.continuous.sleepers(atLeast: 1)
         let whileFailing = ReplyQuoteTests.quote(in: timeline)?.target
 
@@ -48,25 +58,29 @@ struct ReplyQuoteRetryTests {
         #expect(requests == 2)
     }
 
-    /// The target's fetch fails with a 503 every time. Over 50 minutes the requests go out 2 s, 4 s, 8 s ... 512 s apart,
-    /// then every 600 s: never more often than the best-effort backoff, and never stopped while the quote is shown.
-    @Test func aQuotedMessageThatKeepsFailingIsAskedAtTheGrowingPaceCappedAtTenMinutes() async throws {
+    /// A missing event whose fetch fails with a 503 every time, read again after every failure as the failed fetch's
+    /// commit makes the view read: over 50 minutes the requests go out 2 s, 4 s, 8 s ... 512 s apart, then every 600 s,
+    /// never more often and never further apart. Before the fix each read restarted the waiting retry from 2 s, so once
+    /// the loader's own backoff had grown the requests drifted apart to about 17 minutes. Each round waits for the failed
+    /// fetch to wait out its backoff, then wants the event again as the read its failure's commit brings does.
+    @Test func aMissingEventThatKeepsFailingIsAskedAtTheGrowingPaceAcrossReads() async throws {
         // Arrange
         let store = try await PresentationStore.make()
         try await store.join(ReplyQuoteTests.room, name: "Replies", members: [PresentationStore.alice, PresentationStore.bob])
-        try await store.sync([ReplyQuoteTests.reply(at: 1_700_000_200_000)])
         let time = ManualTimeSource()
         let server = FailingEventServer(events: [:], failures: Int.max, time: time)
-        let frames = TestFrames()
-        let timeline = TimelineModel(
-            context: store.timelineContext(frames: frames, events: store.loader(server: server, time: time), retryClock: time.timeSource.continuous),
-            room: ReplyQuoteTests.room, thread: .main)
-        await frames.run { timeline.statistics.applications == 1 }
+        let fetches = MissingEventFetches(events: store.loader(server: server, time: time), clock: time.timeSource.continuous, census: store.feed.census)
+        let wanted: Set = [PinnedEventReference(room: ReplyQuoteTests.room, event: ReplyQuoteTests.target)]
 
         // Act
-        for _ in 0..<12 {
+        fetches.want(wanted)
+        for round in 1...12 {
+            await time.continuous.sleepers(atLeast: 1)
+            fetches.want(wanted)
+            await fetches.untilIdle()
             await time.continuous.sleepers(atLeast: 1)
             guard let next = time.nextDeadline else {
+                Issue.record("round \(round): no retry waits on the clock")
                 break
             }
             await time.continuous.advance(by: next.after)
@@ -74,13 +88,12 @@ struct ReplyQuoteRetryTests {
         await time.continuous.sleepers(atLeast: 1)
         let times = server.requestTimes
         let gaps = zip(times.dropFirst(), times).map { $0 - $1 }
-        let running = timeline.runningTasks
+        fetches.stop()
         await store.release()
 
         // Assert
         let expected: [Duration] = [2, 4, 8, 16, 32, 64, 128, 256, 512, 600, 600, 600].map { .seconds($0) }
         #expect(gaps == expected)
-        #expect(running > 0)
     }
 }
 

@@ -2603,7 +2603,11 @@ each in the background, so no read of the list waits on a request, and asks
 again for one that answered `unavailable` after the `bestEffort` backoff of its
 attempt (capped at 600 s) on the process's continuous clock: a failed root is
 never left a placeholder for good, and the loader's retry instants still decide
-whether a request goes out.
+whether a request goes out. A read that still wants a root whose fetch waits out
+its backoff asks the loader once more beside the waiting retry, which keeps its
+place in the backoff, so the retries stay 2 s, 4 s, 8 s ... 600 s apart however
+often the list is read. The timeline's reply quotes, the Pins tab and the server
+notices banner fetch what they lack the same way.
 
 ### 8.9 Bundled aggregations
 

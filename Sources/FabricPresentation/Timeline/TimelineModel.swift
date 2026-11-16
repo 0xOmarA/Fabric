@@ -454,6 +454,16 @@ package final class TimelineModel: Observable {
         replyTargets.asked
     }
 
+    /// How many missing reply targets wait out a retry's backoff (tests).
+    package var replyTargetsWaiting: Int {
+        replyTargets.waitingCount
+    }
+
+    /// Returns once no fetch of a reply target is asking the loader (tests).
+    package func untilReplyTargetsAsked() async {
+        await replyTargets.untilIdle()
+    }
+
     /// The tasks the model's rows query owns: its listener and any running read.
     package var queryTasks: Int {
         query.runningTasks
