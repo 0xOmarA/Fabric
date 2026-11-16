@@ -326,9 +326,21 @@ package final class AppComposition {
             // server's key: every read `AccountUIScope.spawn` started), which the server may never answer. An act the
             // person confirmed is recorded first, so the next owner sends it (`AccountUIScope.record(_:then:)`): its
             // record is a write into the account's own store, never a wait for the server.
-            for session in sessions.values {
-                await session.ui.recordsSettled()
-                session.ui.cancelWorkForQuit()
+            // The wait for those records is bounded (`quitRecordBound`), so Quit ends even when a record cannot be
+            // made; the person was asked before quitting over a record still being made (`FabricApplication`).
+            let scopes = sessions.values.map(\.ui)
+            let recorded = await BoundedWait.first(
+                of: {
+                    for scope in scopes {
+                        await scope.recordsSettled()
+                    }
+                    return true
+                }, within: Self.quitRecordBound, on: parts.time, orElse: false)
+            if !recorded {
+                Log.platform.fault("a confirmed act was still being recorded at the quit's bound; it may be lost")
+            }
+            for scope in scopes {
+                scope.cancelWorkForQuit()
             }
             // A verification sheet the quit closed cancelled its flow (`MainWindowController.clearForQuit`): the cancel is
             // recorded before the accounts yield, so the next owner sends it and the other device stops waiting.

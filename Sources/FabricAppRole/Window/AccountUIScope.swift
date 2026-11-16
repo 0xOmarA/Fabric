@@ -125,6 +125,11 @@ package final class AccountUIScope {
         }
     }
 
+    /// How many records of confirmed acts are still being made.
+    package var recordsInProgress: Int {
+        recordings.count
+    }
+
     /// Returns once every record of a confirmed act begun so far is made.
     package func recordsSettled() async {
         while let next = recordings.values.first {

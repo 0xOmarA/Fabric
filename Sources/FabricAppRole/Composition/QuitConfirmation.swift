@@ -121,6 +121,24 @@ extension AppComposition: QuitPreparing {
         parts.prompts.confirm(question, on: sheet) { answer($0 == .confirmed) }
     }
 
+    /// The acts the person confirmed that every account's window scope is still recording (`AccountUIScope.record`).
+    package func confirmedActsBeingSaved() -> Int {
+        sessions.values.map(\.ui.recordsInProgress).reduce(0, +)
+    }
+
+    /// Asks on the main window whether to quit while a confirmed act is still being saved: "Quit Fabric?", that it may
+    /// be lost and not sent, Cancel and Quit Anyway.
+    package func askToQuitLosingActs(answer: @escaping @MainActor (Bool) -> Void) {
+        let question = Confirmation(
+            message: AppCopy.quitWithSheetTitle, detail: AppCopy.quitLosesConfirmedAct, confirmTitle: AppCopy.quitAnyway, destructive: true)
+        parts.prompts.confirm(question, on: window?.window) { answer($0 == .confirmed) }
+    }
+
+    /// The longest the quit waits for the records of acts the person confirmed (`AccountUIScope.recordsSettled`): a
+    /// record is a write into the account's own store and ends in moments; one that cannot (a locked store, a full disk)
+    /// does not hold the quit up past this bound, as the quit question's read does not (`quitQuestionReadBound`).
+    package static let quitRecordBound = Duration.seconds(2)
+
     /// Takes down the window's sheets, forms and menus that lose nothing, or with `everything` all of them
     /// (`MainWindowController.clearForQuit(everything:)`).
     package func takeDownForQuit(everything: Bool) {

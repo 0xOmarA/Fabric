@@ -3,6 +3,7 @@ import FabricAPI
 import FabricAccount
 @testable import FabricAppRole
 import FabricCore
+import FabricTestTime
 import FabricJSON
 import FabricStrings
 import FabricSync
@@ -155,6 +156,66 @@ struct QuitKeepsConfirmedActsCompositionTests {
         // Assert
         #expect(!settledWhileHeld, "the quit's wait for records ended while a record was still being made")
         #expect(cancelledInside == false, "the quit cancelled a record still being made")
+    }
+
+    /// A record that cannot be made (here it does not end for a minute of the app's clock: a locked store, a full disk)
+    /// does not hold Quit up: the quit ends at its bound (`AppComposition.quitRecordBound`), before the record ends.
+    @Test func aRecordThatDoesNotEndDoesNotHoldQuitUp() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        let gate = RecordGate()
+        let clock = OpenedClock.continuous(of: open.scene.time)
+        open.session.ui.record({
+            try? await clock.sleep(for: .seconds(60))
+            if !Task.isCancelled {
+                gate.settled = true
+            }
+            return true
+        }) { _, _ in }
+        await open.scene.settle { open.session.ui.recordsInProgress == 1 }
+        let started = open.scene.time.continuous.now.offset
+
+        // Act
+        let end = await open.scene.quit(open.composition, run: open.run)
+        let took = open.scene.time.continuous.now.offset - started
+        let recordEnded = gate.settled
+
+        // Assert
+        #expect(end == .quit)
+        #expect(!recordEnded, "the quit waited for a record that does not end")
+        #expect(took < .seconds(60), "the quit took \(took)")
+    }
+
+    /// Quit chosen while a confirmed act is still being saved: the interface counts it and asks first, "Quit Fabric?",
+    /// saying it may be lost and not sent, with Quit Anyway; nothing is counted once the record is made.
+    @Test func quittingOverAnActStillBeingSavedAsksFirst() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        let gate = RecordGate()
+        open.session.ui.record({
+            await gate.wait()
+            return true
+        }) { _, _ in }
+        await open.scene.settle { gate.waiting }
+
+        // Act
+        let whileSaving = open.composition.confirmedActsBeingSaved()
+        var answered: Bool?
+        open.scene.prompts.confirmation = .cancelled
+        open.composition.askToQuitLosingActs { answered = $0 }
+        let asked = open.scene.prompts.confirmations.last
+        gate.release()
+        await open.scene.settle { open.composition.confirmedActsBeingSaved() == 0 }
+        let afterwards = open.composition.confirmedActsBeingSaved()
+        await open.close()
+
+        // Assert
+        #expect(whileSaving == 1)
+        #expect(asked?.message == "Quit Fabric?")
+        #expect(asked?.detail == AppCopy.quitLosesConfirmedAct)
+        #expect(asked?.confirmTitle == AppCopy.quitAnyway)
+        #expect(answered == false)
+        #expect(afterwards == 0)
     }
 }
 
