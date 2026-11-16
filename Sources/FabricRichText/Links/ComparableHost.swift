@@ -316,8 +316,10 @@ nonisolated package enum Punycode {
 
     /// The bias adaptation of RFC 3492 section 6.1.
     private static func adapt(_ delta: Int, _ points: Int, first: Bool) -> Int {
+        /// The scaled delta.
         var delta = first ? delta / damp : delta / 2
         delta += delta / points
+        /// The position the bias is found at.
         var k = 0
         while delta > ((base - tmin) * tmax) / 2 {
             delta /= base - tmin

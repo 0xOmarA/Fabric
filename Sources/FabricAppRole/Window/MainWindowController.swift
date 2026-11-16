@@ -951,11 +951,11 @@ package final class MainWindowController: NSWindowController {
             }
             self?.open(.external(link.url))
         }
-        if let ui = session?.ui {
-            ui.confirm(question, on: window, answer: answer)
-        } else {
-            parts.prompts.confirm(question, on: window, answer: answer)
+        guard let ui = session?.ui else {
+            Log.ui.notice("a message link was pressed with no account shown")
+            return
         }
+        ui.confirm(question, on: window, answer: answer)
     }
 
     /// Opens what a clicked link leads to: a destination of the window, or a web link through `openExternal(_:)` (the
