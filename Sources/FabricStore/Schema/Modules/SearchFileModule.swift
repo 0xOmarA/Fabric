@@ -44,7 +44,6 @@ package enum SearchFileModule: SchemaModule {
         ) STRICT
         """,
         "CREATE INDEX search_record_room ON search_record (room_id, doc_id)",
-        "CREATE INDEX recent_search_newest ON recent_search (last_run)",
         """
         CREATE VIRTUAL TABLE search_text USING fts5(
           t, f, content='', contentless_delete=1, detail=full, tokenize='fabric', prefix='3'
@@ -79,6 +78,7 @@ package enum SearchFileModule: SchemaModule {
           last_run INTEGER NOT NULL              -- local ms of the last run; the writer keeps the newest five
         ) STRICT, WITHOUT ROWID
         """,
+        "CREATE INDEX recent_search_newest ON recent_search (last_run)",
     ]
     /// No steps yet.
     package static let steps: [MigrationStep] = []
