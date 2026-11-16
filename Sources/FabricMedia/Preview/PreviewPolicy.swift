@@ -99,6 +99,14 @@ package struct LinkPreviewSettings: Sendable, Hashable {
         self.shown = shown
         self.inEncryptedRooms = inEncryptedRooms
     }
+
+    /// The settings two stored values stand for, as the app's user defaults hold them: a missing value, or one that is
+    /// not a Boolean, is the default (`standard`), so encrypted conversations stay without previews until the person
+    /// turns that on.
+    package init(storedShown: Any?, storedInEncryptedRooms: Any?) {
+        shown = ((storedShown as? Bool) ?? true) ? .on : .off
+        inEncryptedRooms = ((storedInEncryptedRooms as? Bool) ?? false) ? .on : .off
+    }
 }
 
 /// Whether a room turned previews off.
