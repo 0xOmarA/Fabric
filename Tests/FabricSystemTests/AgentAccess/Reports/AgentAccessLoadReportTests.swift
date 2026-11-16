@@ -148,8 +148,8 @@ enum AccessLoadReportRun {
     /// then quits, connected through the shipped relay; `beforeClients` runs once the agent owns the account again and
     /// before any client connects.
     private static func withAgent<Value: Sendable, Result: Sendable>(
-        clients: Int, beforeClients: (SystemScenario, SystemHost, SystemAccount) async throws -> Value,
-        _ body: (SystemScenario, SystemHost, [MCPClientPeer], Baseline<Value>) async throws -> Result
+        clients: Int, beforeClients: @escaping @Sendable (SystemScenario, SystemHost, SystemAccount) async throws -> Value,
+        _ body: @escaping @Sendable (SystemScenario, SystemHost, [MCPClientPeer], Baseline<Value>) async throws -> Result
     ) async throws -> Result {
         try await SystemScenario.with { scenario in
             let preferences = try await DevicePreferences.open(FabricPaths(root: scenario.root), profile: .host, signals: SilentSignals())
