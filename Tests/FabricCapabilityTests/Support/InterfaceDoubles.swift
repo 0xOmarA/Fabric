@@ -124,9 +124,13 @@ final class ScriptedFiles: FileChoosing {
     /// Nothing scripted.
     init() {}
 
-    /// Records the offered name and answers `destination`.
+    /// The windows the save panel was asked on, in order.
+    private(set) var exportWindows: [NSWindow?] = []
+
+    /// Records the offered name and the window, and answers `destination`.
     func chooseExportDestination(suggestedName: String, on window: NSWindow?, chosen: @escaping @MainActor (URL?) -> Void) {
         suggestedNames.append(suggestedName)
+        exportWindows.append(window)
         chosen(destination)
     }
 

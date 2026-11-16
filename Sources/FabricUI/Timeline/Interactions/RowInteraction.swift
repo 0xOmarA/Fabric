@@ -17,6 +17,10 @@ nonisolated package enum RowInteraction: Sendable, Equatable {
     case openThread
     /// Scroll to the original of the row's rich reply and flash it, or open the thread card at it.
     case showOriginal(EventId)
+    /// Vote in the row's poll with these selections, the whole vote as it then stands (empty takes the vote back,
+    /// MSC3381): a click on an answer or a VoiceOver vote action, never hover, selection or a click that only brings
+    /// Fabric forward (DESIGN C44).
+    case vote([String])
 }
 
 extension TimelineActionHandling {
