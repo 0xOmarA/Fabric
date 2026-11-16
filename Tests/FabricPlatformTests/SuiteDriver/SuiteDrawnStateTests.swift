@@ -14,7 +14,9 @@ struct SuiteDrawnStateTests {
         view.wantsLayer = true
         view.layer?.backgroundColor = NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1).cgColor
         let ring = CAShapeLayer()
-        ring.path = CGPath(rect: CGRect(x: -4, y: -4, width: 44, height: 44), transform: nil)
+        let outline = CGMutablePath()
+        outline.addRect(CGRect(x: -4, y: -4, width: 44, height: 44))
+        ring.path = outline
         ring.fillColor = NSColor(srgbRed: 0, green: 0, blue: 1, alpha: 0.5).cgColor
         let hidden = CAShapeLayer()
         hidden.isHidden = true
