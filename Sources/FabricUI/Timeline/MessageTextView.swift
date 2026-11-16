@@ -62,6 +62,9 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     private var inline = ShownInlineImages()
     /// The tooltip views over the shown text's formulas, each with its LaTeX source (C41).
     private var mathsTips: [InlineImageTipView] = []
+    /// The tooltip views over the shown text's web links, each with the address the link really goes to (ES 1.7.4), so
+    /// hovering a link whose text shows another address tells the truth before any click.
+    private var linkTips: [InlineImageTipView] = []
     /// Where inline pictures and custom emotes get their images; nil when the timeline shows no media, and their slots
     /// keep the placeholder. Changing it moves the shown text's interest to the new source.
     package var inlineImages: TimelineInlineImages? {
@@ -355,7 +358,25 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
         }
         requestInlineImages()
         placeMathsTips()
+        placeLinkTips()
         needsDisplay = true
+    }
+
+    /// Places a tooltip view over each rectangle of each web link of the shown text, showing the address it goes to
+    /// (`LinkURL.shownAddress`), in place of those of the text shown before.
+    private func placeLinkTips() {
+        linkTips.forEach { $0.removeFromSuperview() }
+        linkTips = (prepared?.interactiveRegions ?? []).flatMap { region -> [InlineImageTipView] in
+            guard case .link(let link) = region.target else {
+                return []
+            }
+            return region.rects.map { rect in
+                let tip = InlineImageTipView(frame: rect.cgRect)
+                tip.toolTip = link.url.shownAddress
+                addSubview(tip)
+                return tip
+            }
+        }
     }
 
     /// Places a tooltip view over each rectangle of each formula of the shown text, showing its LaTeX source as a
@@ -392,9 +413,10 @@ package final class MessageTextView: NSView, NSServicesMenuRequestor {
     }
 
     /// What hovering `point` (the view's coordinates) shows: the tooltip of the inline image under it (an emote's title,
-    /// else the alt text) or of the formula under it (its LaTeX source).
+    /// else the alt text), of the formula under it (its LaTeX source), or of the web link under it (the address it goes
+    /// to).
     package func toolTip(at point: CGPoint) -> String? {
-        (inline.tips + mathsTips).first { $0.frame.contains(point) }?.toolTip
+        (inline.tips + mathsTips + linkTips).first { $0.frame.contains(point) }?.toolTip
     }
 
     /// Whether the inline image of `source` has arrived (tests and diagnostics).
@@ -926,8 +948,8 @@ package enum TextDecorationStyle {
     }
 }
 
-/// An invisible view over one inline image slot or one formula that carries its tooltip, so AppKit shows the title, the
-/// alt text or the LaTeX source on hover; clicks and drags pass through to the text view, and it is no accessibility
+/// An invisible view over one inline image slot, one formula or one web link that carries its tooltip, so AppKit shows the title, the
+/// alt text, the LaTeX source or the address on hover; clicks and drags pass through to the text view, and it is no accessibility
 /// element (the row reads the alt text and the source).
 private final class InlineImageTipView: NSView {
     /// A tip view framed at `frame`.

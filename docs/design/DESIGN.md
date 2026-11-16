@@ -14850,6 +14850,15 @@ References: `shell/018`, `shell/022`, `sidebar/025`, `preferences/062`.
   needs one, the sheet explains it and offers "Create Account…" (3.22).
 - Settings > Accounts lists the accounts with + and − and shows the chosen
   account's details [S24].
+- An account signed out of this Mac whose session the server has not ended yet
+  (the sign-out's server step failed at least once and keeps trying, EI 1.11)
+  gets a notice under the account rows, before Add Account…: its user ID over
+  "This Mac is signed out, but the server still lists its session. Fabric keeps
+  trying. You can also remove it from Sessions on another device." in the
+  pane list's note style, never chosen, read by VoiceOver as text, and gone once
+  the session ended. Slack has no counterpart; the notice follows the line that
+  says the accounts cannot be read. Check:
+  `aSignedOutAccountWhoseSessionTheServerStillListsGetsANotice`.
 
 Keyboard: the tile is in the key-view loop; Space or Return opens the menu;
 type-select works in the menu. VoiceOver: the tile reads "Account, Noor
@@ -15761,7 +15770,12 @@ state (each medium set, `M_THREEPID_DENIED` for each medium, `M_THREEPID_MEDIUM_
   `ASWebAuthenticationSession`, which the system presents as its own sheet on the window. While it is open the page is
   in its busy state with the status line "Continue in the browser." (AuthCopy's sentence) and Cancel; when the session
   ends without a result the page returns as it was; a failure shows its `SignInNotice` sentence in the notice slot (a
-  weather line). The OAuth flow is unchanged (ES-S1 in W13.2).
+  weather line). The OAuth flow is unchanged (ES-S1 in W13.2). Once the browser hands back, the status line reads
+  "Finishing sign-in…" while the last requests run (the login token's exchange; OAuth's code exchange and `whoami`).
+  When one of them fails for a reason that can pass (no connection, a timeout, a 5xx, the server's limit) it goes again
+  on the app's growing pause, a few times and only while the token or code lives (60 s), and the line reads "Couldn't
+  reach example.org. Trying again…" until a request answers; Cancel works throughout. A final answer, or the last try,
+  ends it with the failure's sentence.
 - Sign In with Another Device… (the device grant) opens its page, after Slack's sign-in QR dialog (`states/015`):
   header the server's tile; title "Sign in with another device"; body "Scan with a device where you're signed in"; the
   QR code at 200 pt in a 224 pt white rounded square (radius 12; white in both modes so the code scans, with a 1 pt
@@ -19972,7 +19986,10 @@ the card never shows a state for several rows. Check: `conversationListSelectsOn
   only the account tile, so another account can be chosen [S19]. Symbol `externaldrive.badge.exclamationmark`;
   headline "Fabric Can't Read This Account" (new wording, for every case); the sentence and the actions are
   `BannerCopy`'s for the account's `StorageHealth` case (damaged, or written by a newer Fabric), the first action
-  tinted. Never an empty window.
+  tinted. Never an empty window. An older copy opened after a newer one changed the Mac's data (PN 1.2.3,
+  `NewerStoreCheck`) shows the same page before any account opens, with no account tile, the sentence "This is an
+  older version of Fabric. Your account was opened by a newer one. Open the newer Fabric." and Quit as its one
+  (tinted) button; check `anOlderCopyChangesNothingAndAsksToBeQuit`.
 
 Checks: [C38]'s `cardStatesAreTextOnly` and `fullPageOnlyForLockedAndStoreFailure`; 3.3's
 `storeCannotOpenShowsTheFullPage`; `emptyStatesUseTheirLayout` (new: every row of 3.31.4 rendered and its frames
