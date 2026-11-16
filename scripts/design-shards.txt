@@ -20,7 +20,7 @@ dialogs AuthenticationDialogRenders
 settings SettingsRenders,SettingsReplicaRenders,SettingsSheetRenders,IdentityServerLeaveRenders
 agentspress AgentsPanePressTests,AgentAsksPressTests
 sidebar SidebarRenders,RailPreviewRenders
-transcript TranscriptRenders
+transcript TranscriptRenders,NotEncryptedRenders
 composer ComposerRenders,InvitationBarRenders
 security SecuritySettingsRenders
 details DetailsRenders,PeopleReplicaRenders

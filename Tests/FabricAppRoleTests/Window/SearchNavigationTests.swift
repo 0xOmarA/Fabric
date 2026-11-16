@@ -427,9 +427,11 @@ struct SearchNavigationTests {
         #expect(widened.1.more.minX == widened.1.circle.maxX + SearchBesideCloseView.gap, "\(widened.1)")
     }
 
-    /// Photo results can be opened (3.6.5): the Files tab draws the photos as a row of tiles, a click on a tile chooses
-    /// that photo and shows its message beside the results with the tile marked, → chooses the next photo, ↓ the
-    /// document under them, Space opens the chosen photo in the media viewer (DESIGN.md C71) and the document in Quick
+    /// Photo results can be opened (3.6.5): the Files tab lists its files in the results' order, so the document
+    /// "photo-notes.pdf", where "photo" is a whole word, comes before the photos "photo0.png" to "photo2.png", where it
+    /// only begins a word (DC 14.5 "Order", the interim of the search spec's O1), and draws the photos as a row of
+    /// tiles; a click on a tile chooses that photo and shows its message beside the results with the tile marked, →
+    /// chooses the next photo, Space opens the chosen photo in the media viewer (DESIGN.md C71) and the document in Quick
     /// Look over the tab's documents, and Return makes the chosen photo's message the window's conversation.
     @Test func photoResultsOpenTheirMessageTheViewerAndQuickLookForDocuments() async throws {
         // Arrange
@@ -471,23 +473,25 @@ struct SearchNavigationTests {
 
         // Assert
         #expect(files.count == 4)
-        #expect(files.last?.event == (try EventId("$notes:fabric.test")))
-        #expect(clicked.0 == files[1].event)
+        #expect(files.first?.event == (try EventId("$notes:fabric.test")))
+        #expect(documentRow < tilesRow)
+        #expect(clicked.0 == files[2].event)
         #expect(clicked.1 == tilesRow)
-        #expect(clicked.2 == files[1].event)
+        #expect(clicked.2 == files[2].event)
         #expect(clicked.3)
-        #expect(stepped == files[2].event)
-        #expect(photoView.0 == files[2].event && photoView.1)
-        #expect(documentLook?.entries.map(\.id) == [files[3].event])
+        #expect(stepped == files[3].event)
+        #expect(photoView.0 == files[3].event && photoView.1)
+        #expect(documentLook?.entries.map(\.id) == [files[0].event])
         #expect(documentLook?.index == 0)
         #expect(committed.0 == false)
         #expect(committed.1 == open.rooms[0])
         #expect(committed.2 == open.rooms[0])
     }
 
-    /// A double-click on a file opens it and leaves the results open, as Space does: the document row in Quick Look over
-    /// the tab's documents, a photo tile (its first click choosing it) and the row of photos around its tiles (the photo
-    /// chosen there) in the media viewer (C71); none of them makes the file's message the window's conversation.
+    /// A double-click on a file opens it and leaves the results open, as Space does: the document row (first in the
+    /// list: "photo" is a whole word of its name, DC 14.5 "Order") in Quick Look over the tab's documents, a photo tile
+    /// (its first click choosing it) and the row of photos around its tiles (the photo chosen there) in the media viewer
+    /// (C71); none of them makes the file's message the window's conversation.
     @Test func doubleClickOnAFileOpensItNotItsMessage() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 2, messages: 1, extra: (0..<3).map { Self.image($0) } + [Self.photoNotes()])
@@ -529,10 +533,10 @@ struct SearchNavigationTests {
         #expect(onDocument.0 == 0)
         #expect(onDocument.1)
         #expect(onDocument.2 == open.rooms[1])
-        #expect(onTile.0 == files[2].event)
+        #expect(onTile.0 == files[3].event)
         #expect(onTile.1)
-        #expect(onTile.2 == files[2].event)
-        #expect(onRow.0 == files[2].event)
+        #expect(onTile.2 == files[3].event)
+        #expect(onRow.0 == files[3].event)
         #expect(onRow.1)
         #expect(onRow.2 == 1)
     }
