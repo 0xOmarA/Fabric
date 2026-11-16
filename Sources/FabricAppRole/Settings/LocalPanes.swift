@@ -714,10 +714,11 @@ package final class SettingsAccountModels {
         let user = session.surface.account.userId.rawValue
         let erasure = action == .deactivate && security.actions.erasure == .offered
         let readers = session.surface.readers
+        let readRisk = parts.signOutRisk
         tasks.spawn { [weak self] in
             var keys: String?
             if action == .signOutOfAllDevices {
-                keys = AppCopy.signOutEverywhereKeys(await SignOutRisk.read(from: readers))
+                keys = AppCopy.signOutEverywhereKeys(await readRisk(readers))
             }
             self?.form.showDepartureSheet(.asking(DepartureConsentFacts(action: action, user: user, offersErasure: erasure, keysAtRisk: keys)))
         }
@@ -1107,6 +1108,8 @@ package struct SettingsWindowParts {
     package let accounts: () async -> AccountsReading
     /// The users of the accounts signed out of this Mac whose session the server still lists (`AppProcess.unendedSessions`).
     package var unendedSessions: () async -> [UserId] = { [] }
+    /// Reads which message keys a sign-out would lose (`WindowProcessParts.signOutRisk`).
+    package var signOutRisk: @Sendable (ReaderPool) async -> SignOutRisk? = { await SignOutRisk.read(from: $0) }
     /// Opens an account's session for its panes without showing it in the main window.
     package let openSession: (AccountKey) async -> AccountSession?
     /// Whether the link preview rows have anything to set for the signed-in accounts (3.24.7).
