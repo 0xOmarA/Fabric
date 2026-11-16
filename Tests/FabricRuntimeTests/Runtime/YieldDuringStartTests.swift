@@ -26,9 +26,9 @@ struct YieldDuringStartTests {
         let account = try await unit.signIn()
         let coordinator = try OwnershipCoordinator(environment: unit.environment, conditions: ProcessConditions(), crashLoop: .notTracked)
         let recorder = OwnershipRecorder(coordinator, account: account.key)
+        let since = gate.arrived.generation
         let running = time.activity.root("test.coordinator") { await coordinator.run(account) }
-        _ = await recorder.waitFor { $0 == .acquiring }
-        await time.settle()
+        await gate.arrived.wait(since: since)
         let heldAtStart = gate.arrivals
         try await unit.beginLogout(account.key)
         await coordinator.yield(account.key, reason: .loggingOut)
@@ -61,6 +61,8 @@ struct YieldDuringStartTests {
 private final class GrantGate: AgentGrantPresence {
     /// Whether it opened, the reads so far and the parked reader.
     private let state = Mutex(GrantGateState())
+    /// Notified at every read that reaches the gate.
+    let arrived = WakeSignal()
 
     /// A closed gate.
     init() {}
@@ -91,6 +93,7 @@ private final class GrantGate: AgentGrantPresence {
                 }
                 return true
             }
+            arrived.notify()
             if pass {
                 resumer.resume(returning: ())
             }

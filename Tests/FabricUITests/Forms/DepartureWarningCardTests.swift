@@ -39,11 +39,11 @@ struct DepartureWarningCardTests {
             password: .change, signOut: true, createAccount: false, signOutAll: true, deactivate: false)
         let model = AccountFormModel(facts: form) { _ in }
         model.showDepartureSheet(.asking(facts))
-        let host = NSHostingView(rootView: AccountDepartureSheet(model: model))
+        let host = NSHostingView(rootView: AccountDepartureSheet(model: model).frame(width: 520, height: 600))
         let window = NSWindow(contentRect: CGRect(x: 0, y: 0, width: 520, height: 600), styleMask: [.borderless], backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
         window.contentView = host
-        host.setFrameSize(host.fittingSize)
+        host.setFrameSize(CGSize(width: 520, height: 600))
         host.layoutSubtreeIfNeeded()
         defer { window.close() }
         return read(host)
