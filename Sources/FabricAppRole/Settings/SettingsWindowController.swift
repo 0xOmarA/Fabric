@@ -194,6 +194,9 @@ package final class SettingsPanes {
     /// its store when Storage lists it, again whenever Storage is chosen, and shown as the person chose while that is
     /// recorded.
     private var retention: [AccountKey: ObservedValue<StorageRetentionFacts?>] = [:]
+    /// The "Keep all encrypted history" choice clicked for each account and not yet seen in a store report: a report read
+    /// before the click, or before the store applied it, shows the checkbox as clicked, not as it was.
+    private var keepChoices: [AccountKey: Bool] = [:]
     /// The agent reads started, so only the newest one's answer is shown.
     private var agentReads = 0
     /// The approval sheets (by `AgentApproval.code`) whose answer is being written: a second answer meanwhile (an
@@ -471,14 +474,19 @@ package final class SettingsPanes {
             return
         }
         figure.value = facts.keeping(keep)
+        keepChoices[key] = keep
         let commands = session.surface.commands
-        tasks.spawn {
+        tasks.spawn { [weak self] in
             do {
                 let settings = StorageSettings(budget: try StoreBytes(facts.budgetBytes), encryptedHistory: keep ? .keptAll : .evictable)
                 _ = try await commands.submit(try Command(SetStorageSettingsCommand(settings: settings), lane: .independent, origin: .ui))
             } catch {
                 Log.ui.error("the encrypted history choice could not be recorded: \(cases: error)")
-                figure.value = facts
+                guard self?.keepChoices[key] == keep else {
+                    return
+                }
+                self?.keepChoices[key] = nil
+                figure.value = figure.value?.keeping(!keep)
             }
         }
     }
@@ -500,15 +508,26 @@ package final class SettingsPanes {
         return nil
     }
 
-    /// Reads `session`'s store's report into `figure`, off the main actor.
+    /// Reads `session`'s store's report into `figure`, off the main actor. While a click of "Keep all encrypted history"
+    /// is not yet in the store, the checkbox keeps the click: the report, read before the click or before the store
+    /// applied it, says only what was stored then.
     private func reread(retentionOf session: AccountSession, into figure: ObservedValue<StorageRetentionFacts?>) {
         let readers = session.surface.readers
-        tasks.spawn {
+        let key = session.surface.key
+        tasks.spawn { [weak self] in
             do {
                 let report = try await readers.read { snapshot throws(StoreFailure) in try StorageReport.measure(in: snapshot) }.value
+                let stored = report.record.settings.encryptedHistory == .keptAll
+                var keepsAll = stored
+                if let clicked = self?.keepChoices[key] {
+                    if clicked == stored {
+                        self?.keepChoices[key] = nil
+                    }
+                    keepsAll = clicked
+                }
                 figure.value = StorageRetentionFacts(
-                    usedBytes: report.space.live.value, encryptedBytes: report.encryptedEventBytes.value,
-                    keepsAll: report.record.settings.encryptedHistory == .keptAll, budgetBytes: report.record.settings.budget.value)
+                    usedBytes: report.space.live.value, encryptedBytes: report.encryptedEventBytes.value, keepsAll: keepsAll,
+                    budgetBytes: report.record.settings.budget.value)
             } catch {
                 Log.ui.error("the storage report could not be read: \(cases: error)")
             }
@@ -558,6 +577,7 @@ package final class SettingsPanes {
         accounts[key] = nil
         openedForPanes[key] = nil
         retention[key] = nil
+        keepChoices[key] = nil
         opening.remove(key)
         unopenable.remove(key)
         rows?.removeAll { $0.key == key }
