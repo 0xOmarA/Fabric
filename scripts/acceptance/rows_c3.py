@@ -1164,7 +1164,7 @@ def c3(t: Row) -> None:
     t.wait("the Mac's device keys on the server", lambda: steps.keys_uploaded(alice, device), 60)
     name = f"Encrypted files {secrets.token_hex(2)}"
     room = nio.call("create_room", name=name, invite=[alice.user_id], encrypted=True)["room_id"]
-    steps.wait_shows(t, app, name, timeout=60)
+    steps.wait_shows_anywhere(t, app, name, timeout=60)
     app.select(f"role=AXCell;label={name}")
     app.wait_for(f"the Accept button of “{name}”", 30, role="AXButton", exact="Accept")
     app.press("role=AXButton;exact=Accept")

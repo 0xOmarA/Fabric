@@ -12,7 +12,7 @@
 #                   comma separated rule ids not to run out of those selected; scripts/test.sh lints every rule but
 #                   L6 before its build and `--rules L6 --symbol-graphs` after it
 #   --symbol-graphs DIR
-#                   L6 reads the symbol graphs the debug build wrote into DIR (scripts/lib/swift-flags.sh) instead of
+#                   L6 and L49 read the symbol graphs the debug build wrote into DIR (scripts/lib/swift-flags.sh) instead of
 #                   building first; a Sources target without its graph is an internal error. Without this option a
 #                   run that selects L6 first runs that incremental build (`swift build` with the options of
 #                   scripts/lib/swift-flags.sh, in FABRIC_SCRATCH_PATH or the root's `.build`) and reads the graphs
@@ -85,17 +85,19 @@ done
 
 [[ -n "${FABRIC_SCRATCH_PATH:-}" && "$ROOT" == "$OWN_ROOT" ]] && SCRATCH_ARGS=(--scratch-path "$FABRIC_SCRATCH_PATH")
 
-# L6 selected without --symbol-graphs: the engine runs the debug build of scripts/test.sh (same options, same build
-# folder, so neither invalidates the other) and reads the graphs it writes. Only the root's own build folder is used,
-# as above.
-if [[ $GRAPHS_GIVEN -eq 0 && ( "$RULES" == all || ",$RULES," == *,L6,* ) && ",$SKIPPED," != *,L6,* ]]; then
+# L6 or L49 selected without --symbol-graphs: the engine runs the debug build of scripts/test.sh (same options, same
+# build folder, so neither invalidates the other) and reads the graphs it writes. Only the root's own build folder is
+# used, as above. L49 also needs that build's options with --symbol-graphs, to ask SwiftPM where the modules are.
+graph_rule_selected() {
+    [[ ( "$RULES" == all || ",$RULES," == *,$1,* ) && ",$SKIPPED," != *,$1,* ]]
+}
+if graph_rule_selected L6 || graph_rule_selected L49; then
     # shellcheck source=lib/swift-flags.sh
     source "$SCRIPT_DIR/lib/swift-flags.sh" || { echo "lint: internal error: cannot read scripts/lib/swift-flags.sh" >&2; exit 70; }
     BUILD_FOLDER=""
     [[ ${#SCRATCH_ARGS[@]} -gt 0 ]] && BUILD_FOLDER="$FABRIC_SCRATCH_PATH"
-    GRAPH_FOLDER="$(fabric_symbol_graph_folder "$ROOT")"
     fabric_debug_swift_flags "$SWIFTPM_CACHE" "$BUILD_FOLDER"
-    ENGINE_ARGS+=(--graph-build "$GRAPH_FOLDER")
+    [[ $GRAPHS_GIVEN -eq 0 ]] && ENGINE_ARGS+=(--graph-build "$(fabric_symbol_graph_folder "$ROOT")")
     for flag in "${FABRIC_DEBUG_SWIFT_FLAGS[@]}"; do ENGINE_ARGS+=(--build-arg "$flag"); done
 fi
 

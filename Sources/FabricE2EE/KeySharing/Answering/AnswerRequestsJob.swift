@@ -9,8 +9,8 @@ internal import os
 /// `e2ee.answerRequests` (EI 1.22, 1.34): answers the open `m.room_key_request`s of this account's other devices.
 ///
 /// The batch only records requests (and collapses a request with its cancellation, element-desktop#1571); this
-/// coalescing job answers them in chunks. A requester listed and cross-signed by the current self-signing key
-/// gets `m.forwarded_room_key` exported at our first index over Olm (after a key claim when no Olm session to
+/// coalescing job answers them in chunks. A requester this Mac trusts (`OwnTrustedDevices`: cross-signed under a
+/// master key this Mac holds or verified) gets `m.forwarded_room_key` exported at our first index over Olm (after a key claim when no Olm session to
 /// it exists); an unverified own device gets `m.room_key.withheld` with `m.unauthorised`; a session this device
 /// does not hold is refused without an answer. Requests from devices not stored yet stay open until their list
 /// arrives; other users' requests are never recorded at all. Either owner drains it (`anyOwner`).

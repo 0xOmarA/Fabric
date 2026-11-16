@@ -190,19 +190,41 @@ class Connections:
     """Every TCP and UDP endpoint the row's app processes (anything running from the row's bundle copy: the window's
     process, the agent, helper tools) hold, polled from lsof every second (the list of processes every 5 s). A connection to anything but the proxy is
     a request to a third party. Weak spot: a connection that opens and closes within a second, or a refused one
-    (nothing listening on that host), can be missed; the recorder and the unified log scan cover part of that."""
+    (nothing listening on that host), can be missed; the recorder and the unified log scan cover part of that.
+
+    The watcher proves it looked (`problems`, judged at every stage): a poll that fails (an lsof or ps that timed out
+    on a loaded Mac) is recorded, never the end of the thread; each stage must have at least one poll per
+    `POLL_EVERY_S` seconds it lasted; and one of the stage's polls must have seen a connection the row itself made the
+    app open, to the proxy on this Mac, before the stage may conclude that no other connection was there."""
+
+    # The most seconds a stage may last per lsof poll that answered (a poll takes 1 s plus lsof's own time).
+    POLL_EVERY_S = 5.0
 
     def __init__(self, t: Row, allowed_ports: List[int]):
         self.t = t
         self.allowed = {f"127.0.0.1:{p}" for p in allowed_ports} | {f"[::1]:{p}" for p in allowed_ports}
         self.found: Dict[str, str] = {}
         self.every_pid: Dict[int, str] = {}
-        self.stage = "before"
+        self._stage = "before"
+        self.stage_started = time.monotonic()
         self.polls = 0
+        # Per stage: the lsof polls that answered for the row's pids, and those that saw a connection to the proxy.
+        self.stage_polls: Dict[str, int] = {}
+        self.stage_proven: Dict[str, int] = {}
+        self.errors: List[str] = []
         self.running = True
         self.thread = threading.Thread(target=self._poll, daemon=True)
         self.thread.start()
         t.watches.append(self)
+
+    @property
+    def stage(self) -> str:
+        return self._stage
+
+    @stage.setter
+    def stage(self, stage: str) -> None:
+        self._stage = stage
+        self.stage_started = time.monotonic()
 
     def pids(self) -> List[int]:
         prefix = os.path.realpath(self.t.bundle) + "/"
@@ -212,24 +234,60 @@ class Connections:
         pids: List[int] = []
         listed = 0.0
         while self.running:
-            if time.monotonic() - listed > 5:
-                pids, listed = self.pids(), time.monotonic()
-                for pid in pids:
-                    self.every_pid.setdefault(pid, os.path.basename(kit.executable(pid)))
-            if pids:
-                out = kit.run(["/usr/sbin/lsof", "-a", "-n", "-P", "-p", ",".join(map(str, pids)), "-i", "-F", "pcPn"],
-                              check=False, timeout=30).stdout
-                command = ""
-                for line in out.splitlines():
-                    if line.startswith("c"):
-                        command = line[1:]
-                    elif line.startswith("n"):
-                        name = line[1:]
-                        remote = name.split("->", 1)[1] if "->" in name else ""
-                        if remote and remote not in self.allowed and remote not in self.found:
-                            self.found[remote] = f"{self.stage}: {command} -> {remote}"
-                self.polls += 1
+            try:
+                if time.monotonic() - listed > 5:
+                    pids, listed = self.pids(), time.monotonic()
+                    for pid in pids:
+                        self.every_pid.setdefault(pid, os.path.basename(kit.executable(pid)))
+                if pids:
+                    self.read(kit.run(["/usr/sbin/lsof", "-a", "-n", "-P", "-p", ",".join(map(str, pids)), "-i",
+                                       "-F", "pcPn"], check=False, timeout=30).stdout, pids)
+            except Exception as error:  # noqa: BLE001 - a failed poll is recorded and judged, never the watcher's end
+                self.errors.append(f"{self._stage}: {type(error).__name__}: {str(error)[:160]}")
             time.sleep(1.0)
+
+    def read(self, out: str, pids: List[int]) -> None:
+        """Takes one lsof answer: the remote ends other than the proxy, and whether it named the row's processes and
+        saw a connection to the proxy."""
+        stage = self._stage
+        command = ""
+        named = False
+        proven = False
+        for line in out.splitlines():
+            if line.startswith("p") and line[1:].isdigit() and int(line[1:]) in pids:
+                named = True
+            elif line.startswith("c"):
+                command = line[1:]
+            elif line.startswith("n"):
+                name = line[1:]
+                remote = name.split("->", 1)[1] if "->" in name else ""
+                if remote in self.allowed:
+                    proven = True
+                elif remote and remote not in self.found:
+                    self.found[remote] = f"{stage}: {command} -> {remote}"
+        if named:
+            self.polls += 1
+            self.stage_polls[stage] = self.stage_polls.get(stage, 0) + 1
+            self.stage_proven[stage] = self.stage_proven.get(stage, 0) + (1 if proven else 0)
+
+    def problems(self, stage: str) -> List[str]:
+        """Why the watcher cannot vouch that `stage` made no connection to a third party; none when it can."""
+        found: List[str] = []
+        lasted = time.monotonic() - self.stage_started
+        polls = self.stage_polls.get(stage, 0)
+        needed = max(1, int(lasted // self.POLL_EVERY_S))
+        if not self.thread.is_alive():
+            found.append("the lsof watcher's thread has ended")
+        errors = [e for e in self.errors if e.startswith(stage + ":")]
+        if errors:
+            found.append(f"{len(errors)} lsof polls failed during the stage (first: {errors[0]})")
+        if polls < needed:
+            found.append(f"lsof answered for the row's processes {polls} times in {lasted:.0f} s, fewer than the "
+                         f"{needed} a poll every {self.POLL_EVERY_S:g} s gives")
+        if not self.stage_proven.get(stage, 0):
+            found.append("no lsof poll of the stage saw the app's connection to the proxy, so none proves the watcher "
+                         "sees the app's connections")
+        return found
 
     def stop(self) -> None:
         self.running = False
@@ -828,12 +886,18 @@ class Judge:
             entry = next((name for name, match, _ in ALLOWED if match(request, self.c)), None)
             (ok_writes if entry else bad_writes).append(describe(request, self.c) + (f"  [allowed: {entry}]" if entry else ""))
         third = [v for v in self.links.found.values() if v.startswith(stage + ":")]
+        # The watcher must have looked, and been seen to see the app's connections, before "no third party" counts.
+        blind = self.links.problems(stage)
+        if blind:
+            self.failures.append(f"{stage}: the connection watcher cannot vouch for the stage: {'; '.join(blind)}")
         hits = list(self.recorder.hits[self.hits_seen:])
         self.hits_seen += len(hits)
         third += [f"recorder (identity server / integration manager URL): {h}" for h in hits]
         self.emit(f"\n## Stage {stage}: {what}\n")
         self.emit(f"{len(everything)} requests through the proxy ({len(writes)} writes); {len(changes)} differences "
-                  f"from the stage before; lsof polls so far {self.links.polls}")
+                  f"from the stage before; lsof polls so far {self.links.polls}, this stage "
+                  f"{self.links.stage_polls.get(stage, 0)} ({self.links.stage_proven.get(stage, 0)} seeing the proxy)"
+                  + (f"; WATCHER: {'; '.join(blind)}" if blind else ""))
         for title, items in (("NOT ALLOWED differences", bad_changes), ("NOT ALLOWED writes", bad_writes),
                              ("allowed differences", ok_changes), ("allowed writes", ok_writes),
                              ("third-party requests (lsof and the recorder)", third)):
@@ -886,12 +950,11 @@ ENDPOINT = re.compile(r"(?:https?://)?\b((?:\d{1,3}\.){3}\d{1,3}|\[[0-9a-f:]+\]|
 
 
 def log_scan(t: Row, pids: List[int], proxy_port: int, words: List[str]) -> Tuple[List[str], List[str], int]:
-    """The unified log since the row began of `pids`: the network endpoints that libnetwork and CFNetwork name in it
+    """The unified log since the row began of `pids` (`kit.LeakScan`: only a read that returned the app's own debug
+    marker counts): the network endpoints that libnetwork and CFNetwork name in it
     other than the proxy (weak: macOS often writes a host as <private>), and which of `words` appear anywhere (by
     length only; the words never go into evidence)."""
-    if not pids:
-        return [], [], 0
-    entries = t.log(" OR ".join(f"processID == {pid}" for pid in pids))
+    entries = t.leak_scan.checked_entries(pids)
     elsewhere: List[str] = []
     leaked: List[str] = []
     values = [w for w in words if w]
@@ -988,10 +1051,8 @@ def every_settings_pane(t: Row, app: kit.App) -> List[str]:
         before = d7.settings_texts(app)
         target = t.wait(f"the Settings sections' {len(rows)} rows", lambda: (lambda listed: listed[index] if len(listed) >= len(rows) else None)(settings_rows(app)), 30)
         d7.act(t, app, "select", lambda: target, f"Settings row {index}", 30)
-        try:
-            t.wait(f"Settings pane {index} to show", lambda: d7.settings_texts(app) != before, 20)
-        except Fail:
-            pass
+        # A pane that never showed was never looked at: the stage would vouch for a pane it did not open.
+        t.wait(f"Settings pane {index} to show", lambda: d7.settings_texts(app) != before, 20)
         texts = [s for s in d7.settings_texts(app) if len(s) > 3]
         seen.append(f"row {index}: " + " | ".join(texts[1:4])[:100])
         t.wait(f"pane {index} to settle", lambda: not any(s.endswith("…") and s.startswith(("Checking", "Loading", "Reading"))
@@ -1007,7 +1068,8 @@ def press_and_cancel(t: Row, app: kit.App, title: str) -> str:
     what the press opened (the windows' words that were not there before)."""
     present = [n for n in d7.settings_nodes(app) if title in (n.get("title"), n.get("description"))]
     if not present:
-        return f"“{title}” not offered"
+        # The stage names this sheet; a run that could not open it has not judged what opening it does.
+        raise Fail(f"Settings did not offer “{title}”, so the sheets stage could not open it")
     before = set(app.texts())
     d7.press_in_settings(t, app, title, 30)
 
@@ -1097,6 +1159,7 @@ def a12_body(t: Row, server: kit.Server, proxy: Proxy, recorder: Recorder) -> No
     stage = "sign-in"
     proxy.set_stage(stage)
     links.stage = stage
+    t.leak_scan = kit.LeakScan(t)
     app = t.launch()
     c.device = steps.sign_in(t, app, Via(proxy.url), a.alice)
     app.wait_for("the main window after signing in", 90, role="AXRadioButton", label="Home")
@@ -1137,8 +1200,8 @@ def a12_body(t: Row, server: kit.Server, proxy: Proxy, recorder: Recorder) -> No
         try:
             d7.open_room(t, app, name)
         except Fail as failure:
-            t.note(f"could not open “{name}”: {failure}")
-            continue
+            raise Fail(f"the rooms stage could not open “{name}”, so it cannot judge what opening it does: "
+                       f"{failure}") from None
         room = a.rooms[key]
         c.opened.append(room)
         if len(c.opened) == 1:
@@ -1173,7 +1236,18 @@ def a12_body(t: Row, server: kit.Server, proxy: Proxy, recorder: Recorder) -> No
     d7.close_settings(t, app)
     waited = idle(t, proxy, stage, minimum=20)
     judge.stage(stage, "; ".join(results) + f"; idle {waited:.0f} s")
+    t.leak_scan.mark()
+
+    # Stage final quit: the window quits again and the agent runs alone; what either sends now is judged too, not
+    # filed under a stage already judged.
+    stage = "final quit"
+    proxy.set_stage(stage)
+    links.stage = stage
     d7.quit_app(t, app)
+    agent = t.wait("the background agent to run after the final Quit", t.agent_pid, 60)
+    waited = idle(t, proxy, stage, minimum=AGENT_ALONE_S)
+    syncs = sum(1 for r in proxy.seen(stage) if r["path"].endswith("/sync"))
+    judge.stage(stage, f"the window quit; the agent (pid {agent}) alone for {waited:.0f} s, {syncs} syncs")
 
     # The unified log of every process of the row's bundle: network endpoints other than the proxy, and secrets or
     # message texts (matched here, never in a predicate).
