@@ -131,6 +131,9 @@ package struct TrackedUserRecord: Sendable, Equatable {
     package let applied: AppliedListGeneration
     /// When the server last confirmed the list.
     package let validation: ListValidation
+    /// The queries in a row whose answer named the user's server in `failures` (`tracked_user.failures`), kept while the
+    /// list is marked dirty again and cleared when a query answers for it.
+    package var consecutiveFailures: Int64 = 0
 }
 
 /// Which dirty generation the last query that made a user's list fresh covered (`tracked_user.applied_gen`), so
