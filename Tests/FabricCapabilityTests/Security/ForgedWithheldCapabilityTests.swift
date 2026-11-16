@@ -4,6 +4,7 @@ import FabricJSON
 import FabricPresentation
 import FabricTestHarness
 import FabricTestScratchTesting
+import FabricTestTime
 import FabricUI
 import Foundation
 import Testing
@@ -17,7 +18,8 @@ import Testing
 @Suite(.serialized, .scratchDirectory)
 struct ForgedWithheldCapabilityTests {
     /// Mallory's forged notice changes nothing: Bob's message still says its key has not arrived yet, never that Bob
-    /// withheld it; once Bob's device sends the key, the message shows Bob's words.
+    /// withheld it (its reason and its row's words are those it had before the notice); once Bob's device sends the key,
+    /// the message shows Bob's words.
     @Test(arguments: HomeserverKind.allCases) func aWithheldNoticeForgedByAnotherMemberChangesNothing(on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
             // Arrange
@@ -39,9 +41,11 @@ struct ForgedWithheldCapabilityTests {
             let sent = try held.member("sent").elements()
             let event = try #require(try sent.first?.decode(EventId.self, at: "event_id"))
             let session = try #require(try sent.first?.decode(String.self, at: "session_id"))
-            try await app.settle("Bob's message waiting for its key") {
-                if case .undecryptable(_, .keyNotYetReceived) = (try? app.shownItem(event))?.content { true } else { false }
-            }
+            try await Self.advance(app, "Bob's message shown without its key", until: {
+                if case .undecryptable = (try? app.shownItem(event))?.content { true } else { false }
+            })
+            let beforeNotice = (try? app.shownItem(event))?.content
+            let labelBefore = try app.rowView(of: event, in: .conversation).accessibilityLabel() ?? ""
 
             let bobCurve = try await Self.curve25519(of: bob, askedBy: mallory, on: scenario.server)
             let mark = try await app.listener.logMark()
@@ -55,24 +59,44 @@ struct ForgedWithheldCapabilityTests {
             let body: JSONValue = ["messages": [JSONKey(alice.userID.rawValue): [JSONKey(mac.rawValue): notice]]]
             _ = try await scenario.server.tenant.request(RawAdminRequest(method: .put, path: path, body: body), as: mallory)
                 .requiring(status: 200..<300, path: path)
-            try await app.settle("two syncs after the notice", untilAsync: {
+            try await Self.advance(app, "two syncs after the notice", until: {
                 ((try? await app.listener.finishedLog(since: mark) { $0.path.contains("/sync") }) ?? []).count >= 2
             })
             let afterNotice = (try? app.shownItem(event))?.content
             let label = try app.rowView(of: event, in: .conversation).accessibilityLabel() ?? ""
             let released = try await bob.nio.peer.send(
                 "ext_sync_release_held", ["session_ids": [.string(session)], "user_id": .string(alice.userID.rawValue), "device_id": .string(mac.rawValue)])
-            try await app.settle("Bob's message readable") { (try? app.shownMessages().contains { $0.event == event }) == true }
+            try await Self.advance(app, "Bob's message readable", until: { (try? app.shownMessages().contains { $0.event == event }) == true })
 
             // Assert
-            if case .undecryptable(_, let reason) = afterNotice {
-                #expect(reason == .keyNotYetReceived)
-            } else {
-                Issue.record("Bob's message is not waiting for its key after the forged notice: \(String(describing: afterNotice))")
+            guard case .undecryptable(_, let before) = beforeNotice, case .undecryptable(_, let after) = afterNotice else {
+                Issue.record("Bob's message is not shown without its key: \(String(describing: beforeNotice)), \(String(describing: afterNotice))")
+                return
             }
-            #expect(label.contains("hasn't shared the key to this message yet"))
+            if case .withheld = after {
+                Issue.record("the forged notice labelled Bob's message withheld")
+            }
+            #expect(after == before)
+            #expect(label == labelBefore)
             #expect(try released.decode(Int.self, at: "released") == 1)
             #expect(try app.shownMessages().first { $0.event == event }?.text == "Meet at noon")
+        }
+    }
+
+    /// Advances the app's clock deadline by deadline, at most a minute in all, until `done` holds.
+    static func advance(_ app: CapabilityApp, _ what: String, until done: () async -> Bool) async throws {
+        var passed = Duration.zero
+        while true {
+            try await app.server.timeline.settle()
+            if await done() {
+                return
+            }
+            guard let next = app.time.nextDeadline, passed < .seconds(60) else {
+                throw CapabilityFailure.rested(what, report: "\(passed) passed: \(app.time.report)")
+            }
+            let step = Duration.milliseconds(max(ComposedAppHost.millisecondsReaching(next.after), 1))
+            try await app.server.timeline.advance(by: step)
+            passed += step
         }
     }
 
