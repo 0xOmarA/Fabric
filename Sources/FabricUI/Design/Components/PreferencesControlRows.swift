@@ -148,10 +148,9 @@ package struct PrefsFieldRow: View {
     package var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             PrefsText(label, role: .prefsLabel, colour: .fixed(.bodyText))
-            TextField(label, text: $draft.text).labelsHidden().focused($focused).prefsField(focused: focused)
+            PrefsTextField(label: label, placeholder: label, text: $draft.text, focused: $focused, submit: commit, exit: { draft.revert() })
+                .prefsField(focused: focused)
                 .frame(width: width).padding(.top, 6)
-                .onSubmit(commit)
-                .onExitCommand { draft.revert() }
                 .onChange(of: focused) { _, isFocused in
                     if !isFocused {
                         commit()
