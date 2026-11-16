@@ -1,5 +1,6 @@
 package import FabricCore
 package import FabricStore
+internal import FabricJSON
 internal import os
 
 /// Why the app's grant writer stopped (agent access 4.3). Nothing it reports leaves a grant row that the anchor does
@@ -114,6 +115,47 @@ package actor AccessGrantWriter: StepAnswerRecording {
                 try Self.macs(of: request, under: keys)
             }
         }
+    }
+
+    /// Rewrites every approval whose grants are stored in the options' first form (no `asks`, as builds before the six
+    /// asks wrote them) into the second form, with every ask on, which this build already reads them as; answers how many
+    /// programs were rewritten. The app runs it at each launch, before its background part is registered: an older
+    /// build's code cannot open the second form, so an older background part still running after an update stops acting
+    /// for those programs at its next request (it re-reads the module's generation, which the rewrite moves) instead of
+    /// acting on the old form's "don't ask". A program with any grant that does not open is left as it is, so no grant is
+    /// dropped by the rewrite; the import gate still refuses its commands that lack an approval (`AgentAskImportGate`).
+    package func resealFirstForm() async throws(GrantWriteFailure) -> Int {
+        let snapshot = try await snapshot()
+        var rewritten = 0
+        for client in snapshot.clients where client.decision == .approved {
+            let rows = snapshot.grants.filter { $0.client == client.identity.key }
+            var bodies: [AccountKey: GrantBody] = [:]
+            var firstForm = false
+            var allOpen = !rows.isEmpty
+            for row in rows {
+                let keys = AccessKeyring(account: row.account, source: sealing)
+                guard let plaintext = try? keys.unseal(SealedBlob(bytes: row.body), column: .grantBody, rowKey: row.bodyRowKey),
+                    let document = try? JSONDocument.parse(plaintext), let body = try? GrantBody(json: document.root)
+                else {
+                    allOpen = false
+                    continue
+                }
+                if (try? document.root.member("options").member("asks")) == nil {
+                    firstForm = true
+                }
+                bodies[row.account] = body
+            }
+            guard firstForm else {
+                continue
+            }
+            guard allOpen else {
+                Log.agentAccess.error("an approval in the options' first form has a grant that does not open; it is left as it is")
+                continue
+            }
+            try await setGrants(of: client, grants: bodies)
+            rewritten += 1
+        }
+        return rewritten
     }
 
     /// Records `answer` to `step` on `account` with its MAC under the account's control key (4.7) and signals.

@@ -785,11 +785,38 @@ package final class AppComposition {
         return rooms
     }
 
+    /// Rewrites the connected programs' approvals stored in their older form into the form this build writes, before the
+    /// background part is registered (agent access 4.2; `AccessGrantWriter.resealFirstForm`): an older build's background
+    /// part still running after an update then acts for none of them on the older form's "don't ask". It runs at every
+    /// launch and rewrites nothing once every approval is in the new form; one it cannot rewrite now (a locked sealing
+    /// key) is tried again at the next launch, and the import gate refuses that program's unapproved commands meanwhile.
+    private static func resealOldApprovals(of process: AppProcess) async {
+        let registry: AgentAccessRegistry
+        do {
+            registry = try await AgentAccessRegistry.open(process.system.paths, profile: .app)
+        } catch {
+            Log.launch.error("the program approvals could not be opened to bring them to this build's form: \(cases: error)")
+            return
+        }
+        let writer = AccessGrantWriter(
+            registry: registry, anchor: KeychainGrantAnchorWriter(backend: process.system.keychain, item: process.system.namespace.grantAnchorItem),
+            sealing: CustodianAccessSealing(custodian: process.environment.custodian), signals: process.signals)
+        do {
+            let rewritten = try await writer.resealFirstForm()
+            if rewritten > 0 {
+                Log.launch.notice("\(rewritten, privacy: .public) program approval(s) rewritten in this build's form, every ask on")
+            }
+        } catch {
+            Log.launch.error("the program approvals could not be brought to this build's form: \(cases: error)")
+        }
+    }
+
     /// Runs the runtime and the parts beside it until the runtime ended after a quit.
     private func runRuntime(_ process: AppProcess, receipts: ReceiptGateDriver) async {
         let helpers = helpers
         let queue = queue
         let signals = process.signals.incoming()
+        await Self.resealOldApprovals(of: process)
         let registrar = Self.registrar(of: process)
         let activity = process.environment.time.activity
         let registrations = registrar.map { RegistrationRuns(registrar: $0, activity: activity) }
