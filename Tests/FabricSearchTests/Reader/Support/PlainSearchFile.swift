@@ -7,16 +7,10 @@ import Testing
 
 @testable import FabricSearch
 
-/// A plain (unsealed) SQLite file in the search file's shape, standing in for `search.sqlite` until the FTS5 bridge
-/// and the sealed-page layer land: `search_record` exactly as `SearchFileModule` creates it, and `search_text` with
-/// the same columns, options and token spellings, cut by SQLite's own tokenizer with every character but white
-/// space a token character (the `fabric` tokenizer does not exist yet).
-///
-/// Two differences from the bridge, both inside this file only. SQLite's tokenizer cannot put two tokens at one
-/// position, so a row's words fill `t` in order and its other spellings follow them: MATCH, phrases and beginnings
-/// select the same rows, but FTS5's positions of the other spellings are not the words'. So this file reports a
-/// row's instances (`xInst`) from the row's tokens kept in `standin_tokens`, as the bridge's instance function
-/// will from the index: same phrases, same positions, one more statement per row in the counted work.
+/// The search file's index on a plain (unsealed) file: `SearchFileModule`'s tables over the FTS5 bridge (the tokenizer
+/// `fabric` and `fabric_instances`), rows written with `SearchTextColumns`, and the reader's statement. Sealing pages
+/// is the file layer's (`search-sealed-pages`) and changes no statement here; opening the file attached to an account
+/// store's connection, as the app will, is not proven by these tests.
 final class PlainSearchFile: SearchMatchStore {
     /// The connection.
     let connection: SQLiteConnection
@@ -29,17 +23,11 @@ final class PlainSearchFile: SearchMatchStore {
     init(named name: String = "search") throws {
         let folder = try TestScratch.newFolder(named: name)
         connection = try SQLiteConnection(path: folder.appending(path: "search.sqlite").path(percentEncoded: false), mode: .createIfMissing)
+        try connection.registerFabricText()
         try connection.execute("PRAGMA journal_mode = WAL")
-        try connection.execute("\(SearchFileModule.creation[0])")
-        try connection.execute("\(SearchFileModule.creation[1])")
-        try connection.execute(
-            """
-            CREATE VIRTUAL TABLE search_text USING fts5(
-              t, f, content='', contentless_delete=1, detail=full,
-              tokenize="unicode61 remove_diacritics 0 categories 'L* M* N* P* S* Cc Co'", prefix='3'
-            )
-            """)
-        try connection.execute("CREATE TABLE standin_tokens (doc_id INTEGER PRIMARY KEY, tokens TEXT NOT NULL) STRICT")
+        for statement in SearchFileModule.creation {
+            try connection.execute("\(statement)")
+        }
     }
 
     deinit {
@@ -75,23 +63,19 @@ final class PlainSearchFile: SearchMatchStore {
                 record.threadRoot.map { .text($0.rawValue) } ?? .null, .integer(record.kinds.rawValue), .blob(record.contentVersion),
                 .text(record.text.revealForDisplay()),
             ])
-        let words = tokens.filter { $0.mark == .word }.map(\.stored)
-        let others = tokens.filter { $0.mark != .word }.map(\.stored)
         var fields = [FieldToken.conversation(record.room), .sender(record.sender)] + record.kinds.kinds.map(FieldToken.kind)
         if let root = record.threadRoot {
             fields.append(.thread(root))
         }
         try run(
             "INSERT INTO search_text (rowid, t, f) VALUES (?, ?, ?)",
-            [.integer(record.key.rawValue), .text((words + others).joined(separator: " ")), .text(fields.map(\.stored).joined(separator: " "))])
-        try run("INSERT INTO standin_tokens (doc_id, tokens) VALUES (?, ?)", [.integer(record.key.rawValue), .text(Self.encode(tokens))])
+            [.integer(record.key.rawValue), .text(try SearchTextColumns.text(tokens)), .text(SearchTextColumns.fields(fields))])
     }
 
     /// Removes the record and tokens of `key`, if any (a redaction).
     func remove(_ key: SearchDocKey) throws {
         try run("DELETE FROM search_text WHERE rowid = ?", [.integer(key.rawValue)])
         try run("DELETE FROM search_record WHERE doc_id = ?", [.integer(key.rawValue)])
-        try run("DELETE FROM standin_tokens WHERE doc_id = ?", [.integer(key.rawValue)])
     }
 
     /// Fills the file with `count` generated messages, one every `spacing` milliseconds back from `newest`, inside
@@ -111,10 +95,9 @@ final class PlainSearchFile: SearchMatchStore {
         try run(
             """
             INSERT INTO search_text (rowid, t, f)
-            SELECT doc_id, text, 'c:' || room_id || ' s:' || sender_id || CASE WHEN kinds & 8 THEN ' k:3' ELSE '' END
+            SELECT doc_id, replace(text, ' ', char(31)), 'c:' || room_id || char(31) || 's:' || sender_id || CASE WHEN kinds & 8 THEN char(31) || 'k:3' ELSE '' END
             FROM search_record WHERE event_id GLOB '$f*'
             """)
-        try run("INSERT INTO standin_tokens (doc_id, tokens) SELECT doc_id, replace(text, ' ', char(10)) FROM search_record WHERE event_id GLOB '$f*'")
         try connection.execute("COMMIT")
     }
 
@@ -149,29 +132,31 @@ final class PlainSearchFile: SearchMatchStore {
 
     func matches(_ probe: MatchProbe) throws(StoreFailure) -> MatchBatch {
         let order = probe.newestFirst ? "DESC" : "ASC"
-        let keys = try rows(
-            "SELECT rowid FROM search_text WHERE search_text MATCH ? AND rowid BETWEEN ? AND ? ORDER BY rowid \(order) LIMIT ?",
-            [.text(probe.plan.expression), .integer(probe.lowest.rawValue), .integer(probe.highest.rawValue), .integer(Int64(probe.limit))]
-        ).compactMap { row -> Int64? in if case .integer(let key) = row[0] { key } else { nil } }
+        let found = try rows(
+            """
+            SELECT search_text.rowid, fabric_instances(search_text), search_record.room_id, search_record.sender_id, search_record.kinds
+            FROM search_text LEFT JOIN search_record ON search_record.doc_id = search_text.rowid
+            WHERE search_text MATCH ? AND search_text.rowid BETWEEN ? AND ? ORDER BY search_text.rowid \(order) LIMIT ?
+            """,
+            [.text(probe.plan.expression), .integer(probe.lowest.rawValue), .integer(probe.highest.rawValue), .integer(Int64(probe.limit))])
         var matched: [MatchedRow] = []
         var orphans: [SearchDocKey] = []
-        for key in keys {
-            let found = try rows(
-                "SELECT r.room_id, r.sender_id, r.kinds, s.tokens FROM search_record r JOIN standin_tokens s ON s.doc_id = r.doc_id WHERE r.doc_id = ?",
-                [.integer(key)])
-            guard let row = found.first else {
+        for row in found {
+            guard case .integer(let key) = row[0] else {
+                throw .corrupt
+            }
+            guard case .text(let room) = row[2], case .text(let sender) = row[3], case .integer(let kinds) = row[4] else {
                 orphans.append(SearchDocKey(rawValue: key))
                 continue
             }
-            guard case .text(let room) = row[0], case .text(let sender) = row[1], case .integer(let kinds) = row[2],
-                case .text(let tokens) = row[3], let roomID = try? RoomId(room), let senderID = try? UserId(sender)
-            else {
+            let blob: [UInt8] = if case .blob(let bytes) = row[1] { bytes } else { [] }
+            guard let roomID = try? RoomId(room), let senderID = try? UserId(sender), let instances = try? MatchInstances(blob: blob) else {
                 throw .corrupt
             }
             matched.append(
                 MatchedRow(
                     key: SearchDocKey(rawValue: key), room: roomID, sender: senderID, kinds: SearchMessageKinds(rawValue: kinds),
-                    instances: Self.instances(of: probe.plan, in: Self.decode(tokens))))
+                    instances: probe.plan.instances(instances)))
         }
         return MatchBatch(rows: matched, orphans: orphans)
     }
@@ -202,46 +187,6 @@ final class PlainSearchFile: SearchMatchStore {
 
     var work: SearchFileWork {
         SearchFileWork(statementSteps: connection.virtualMachineSteps, pageRequests: connection.pageRequests)
-    }
-
-    // MARK: instances
-
-    /// What the bridge's instance function reports for a row holding `positions`: for each text phrase of the plan
-    /// outside an exclusion, every position where its tokens stand in order (the last one as a beginning when the
-    /// phrase says so).
-    static func instances(of plan: MatchPlan, in positions: [[String]]) -> [PhraseInstance] {
-        var instances: [PhraseInstance] = []
-        for (number, phrase) in plan.phrases.enumerated() where phrase.column == .text && phrase.role != .excluded {
-            guard positions.count >= phrase.length else {
-                continue
-            }
-            for start in 0...(positions.count - phrase.length) {
-                let holds = phrase.tokens.enumerated().allSatisfy { index, token in
-                    let here = positions[start + index]
-                    let last = index == phrase.tokens.count - 1
-                    return last && phrase.beginning ? here.contains { $0.hasPrefix(token) } : here.contains(token)
-                }
-                if holds {
-                    instances.append(PhraseInstance(phrase: number, offset: start))
-                }
-            }
-        }
-        return instances
-    }
-
-    /// Tokens by position: positions on lines, tokens of one position separated by tabs.
-    static func encode(_ tokens: [IndexToken]) -> String {
-        let count = Int(tokens.map(\.position).max() ?? -1) + 1
-        var positions = [[String]](repeating: [], count: count)
-        for token in tokens {
-            positions[Int(token.position)].append(token.stored)
-        }
-        return positions.map { $0.joined(separator: "\t") }.joined(separator: "\n")
-    }
-
-    /// The inverse of `encode`.
-    static func decode(_ text: String) -> [[String]] {
-        text.isEmpty ? [] : text.split(separator: "\n", omittingEmptySubsequences: false).map { $0.split(separator: "\t").map(String.init) }
     }
 
     /// Every row of a statement.

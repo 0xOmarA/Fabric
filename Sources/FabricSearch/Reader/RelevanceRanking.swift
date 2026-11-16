@@ -114,16 +114,31 @@ package struct RelevanceRanking: Sendable {
     }
 
     /// The grade of the weakest text requirement, each at the best grade it matched with (R4); 0 for a query of
-    /// filters only. A requirement met only through a field alternative has no grade and is left out.
+    /// filters only. A requirement met only through a field alternative has no grade and is left out. At a position
+    /// a compound-part mark matched, the requirement grades at most `part` (M11): the part's own word token matches
+    /// there too.
     func quality(_ instances: [PhraseInstance]) -> Int {
-        var best = [Int](repeating: 0, count: plan.textRequirements)
+        var best = [[Int: Int]](repeating: [:], count: plan.textRequirements)
+        var parts = [Set<Int>](repeating: [], count: plan.textRequirements)
         for instance in instances {
-            guard case .text(let requirement) = plan.phrases[instance.phrase].role else {
+            let phrase = plan.phrases[instance.phrase]
+            guard case .text(let requirement) = phrase.role else {
                 continue
             }
-            best[requirement] = max(best[requirement], plan.phrases[instance.phrase].grade.rawValue)
+            if phrase.partMark {
+                parts[requirement].insert(instance.offset)
+            } else {
+                best[requirement][instance.offset] = max(best[requirement][instance.offset] ?? 0, phrase.grade.rawValue)
+            }
         }
-        return best.filter { $0 > 0 }.min() ?? 0
+        let grades = (0..<plan.textRequirements).map { requirement -> Int in
+            let positions = Set(best[requirement].keys).union(parts[requirement])
+            return positions.map { position in
+                let grade = best[requirement][position] ?? MatchGrade.part.rawValue
+                return parts[requirement].contains(position) ? min(grade, MatchGrade.part.rawValue) : grade
+            }.max() ?? 0
+        }
+        return grades.filter { $0 > 0 }.min() ?? 0
     }
 
     /// R5's closeness of the text requirements' instances, in the requirements' order.

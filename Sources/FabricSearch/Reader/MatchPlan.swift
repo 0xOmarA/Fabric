@@ -1,5 +1,3 @@
-internal import Foundation
-
 /// The column of `search_text` a phrase is matched in.
 package enum MatchColumn: Int, Sendable, Hashable {
     /// `t`: the words and their other spellings, at word positions.
@@ -32,6 +30,9 @@ package struct MatchPhrase: Sendable, Hashable {
     package let beginning: Bool
     /// The grade a match through it earns; the weakest of its tokens' alternatives.
     package let grade: MatchGrade
+    /// Whether it is a compound-part mark (`TokenMark.part`): a position it matches is a part of a compound, and
+    /// the term grades at most `part` there whatever else matched at that position (M11).
+    package let partMark: Bool
 
     /// How many word positions an instance covers.
     package var length: Int { tokens.count }
@@ -110,6 +111,18 @@ package struct MatchPlan: Sendable, Hashable {
     }
 }
 
+extension MatchPlan {
+    /// The instances of this plan's text phrases in a row's `fabric_instances` (column `t` only).
+    package func instances(_ matched: MatchInstances) -> [PhraseInstance] {
+        matched.all.compactMap { instance in
+            guard instance.column == MatchColumn.text.rawValue, instance.phrase < phrases.count else {
+                return nil
+            }
+            return PhraseInstance(phrase: instance.phrase, offset: Int(instance.position))
+        }
+    }
+}
+
 /// Writes clauses as FTS5 text and records each phrase in the order written.
 private struct ExpressionWriter {
     /// The phrases written so far.
@@ -120,31 +133,35 @@ private struct ExpressionWriter {
         switch clause {
         case .term(let term):
             var alternatives = term.alternatives.map { alternative in
-                phrase([alternative.token.stored], beginning: alternative.beginning, grade: alternative.grade, column: .text, role: role)
+                phrase(
+                    [alternative.token.stored], beginning: alternative.beginning, grade: alternative.grade, column: .text, role: role,
+                    partMark: alternative.token.mark == .part)
             }
             let parts = term.parts.compactMap(Self.representative)
             if !parts.isEmpty && parts.count == term.parts.count {
                 let grade = parts.map(\.grade).min() ?? .folded
-                alternatives.append(phrase(parts.map(\.token.stored), beginning: parts.last?.beginning ?? false, grade: grade, column: .text, role: role))
+                alternatives.append(
+                    phrase(parts.map(\.token.stored), beginning: parts.last?.beginning ?? false, grade: grade, column: .text, role: role, partMark: false))
             }
             return alternatives.count == 1 ? alternatives[0] : "(" + alternatives.joined(separator: " OR ") + ")"
         case .phrase(let words):
             let chosen = words.compactMap(Self.representative)
             let grade = chosen.map(\.grade).min() ?? .folded
-            return phrase(chosen.map(\.token.stored), beginning: false, grade: grade, column: .text, role: role)
+            return phrase(chosen.map(\.token.stored), beginning: false, grade: grade, column: .text, role: role, partMark: false)
         case .field(let token):
-            return phrase([token.stored], beginning: false, grade: .folded, column: .field, role: role == .excluded ? .excluded : .field)
+            return phrase(
+                [token.stored], beginning: false, grade: .folded, column: .field, role: role == .excluded ? .excluded : .field, partMark: false)
         }
     }
 
-    /// One FTS5 phrase behind its column filter: each token its own string, joined by `+`.
+    /// One FTS5 phrase behind its column filter: the tokens as one quoted string, cut back into them by the
+    /// tokenizer `fabric` as the writer's column text is (`SearchTextColumns`).
     private mutating func phrase(
-        _ tokens: [String], beginning: Bool, grade: MatchGrade, column: MatchColumn, role: MatchPhrase.Role
+        _ tokens: [String], beginning: Bool, grade: MatchGrade, column: MatchColumn, role: MatchPhrase.Role, partMark: Bool
     ) -> String {
-        phrases.append(MatchPhrase(role: role, column: column, tokens: tokens, beginning: beginning, grade: grade))
+        phrases.append(MatchPhrase(role: role, column: column, tokens: tokens, beginning: beginning, grade: grade, partMark: partMark))
         let name = column == .text ? "t" : "f"
-        let body = tokens.map(Self.quoted).joined(separator: " + ")
-        return name + " : " + body + (beginning ? " *" : "")
+        return name + " : " + SearchTextColumns.phrase(tokens) + (beginning ? " *" : "")
     }
 
     /// The one alternative a phrase takes at a position (a phrase cannot OR within a position): the word itself
@@ -156,10 +173,5 @@ private struct ExpressionWriter {
     /// Overload for an analysed term of a phrase.
     private static func representative(_ term: AnalyzedTerm) -> TermAlternative? {
         representative(term.alternatives)
-    }
-
-    /// `text` as an FTS5 string: in double quotes, each double quote doubled.
-    private static func quoted(_ text: String) -> String {
-        "\"" + text.replacingOccurrences(of: "\"", with: "\"\"") + "\""
     }
 }

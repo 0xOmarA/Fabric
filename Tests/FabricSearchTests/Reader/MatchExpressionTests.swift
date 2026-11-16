@@ -8,7 +8,7 @@ import Testing
 /// The MATCH expression the reader builds from a structured query (search engine options 4.5 step 2; spec Q1 to Q7,
 /// SEARCH-03): what it says, what each phrase number stands for, and that nothing typed becomes FTS5 syntax.
 @Suite(.scratchDirectory)
-struct MatchPlanTests {
+struct MatchExpressionTests {
     /// A term is the OR of its alternatives, each behind the text column; requirements AND; a filter is a field
     /// token of column `f`. Mistake caught: a filter left out of the expression (to be applied after the walk), or
     /// an alternative left out.
@@ -53,7 +53,8 @@ struct MatchPlanTests {
         #expect(plan.phrases.filter { $0.role == .excluded }.count == 4)
     }
 
-    /// A phrase is one FTS5 phrase of its words joined by `+`; a beginning carries `*`. Mistake caught: a phrase
+    /// A phrase is one FTS5 string of its words joined by U+001F, which the tokenizer cuts back into the phrase; a
+    /// beginning carries `*`. Mistake caught: a phrase
     /// written as separate terms (any order, any distance), or `term*` matched as a whole word.
     @Test func phrasesAndBeginningsAreWrittenAsFTS5PhrasesAndPrefixes() throws {
         // Arrange
@@ -64,7 +65,7 @@ struct MatchPlanTests {
         let plan = try #require(MatchPlan(try fixture.engine(query)))
 
         // Assert
-        #expect(plan.expression == #"(t : "release" + "notes") AND ((t : "dep" OR t : "\#u{3}dep" OR t : "dep" *))"#)
+        #expect(plan.expression == #"(t : "release\#u{1F}notes") AND ((t : "dep" OR t : "\#u{3}dep" OR t : "dep" *))"#)
         #expect(plan.phrases.map(\.length) == [2, 1, 1, 1])
         #expect(plan.phrases.map(\.beginning) == [false, false, false, true])
         #expect(plan.phrases[3].grade == .beginning)
