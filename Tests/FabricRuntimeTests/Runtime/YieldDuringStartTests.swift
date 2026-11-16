@@ -40,6 +40,8 @@ struct YieldDuringStartTests {
             leased.withLock { $0 = (lease as? CoordinatorWipeLease)?.origin }
             await lease.release()
         }
+        await time.settle()
+        let stillStarting = await coordinator.state(of: account.key)
 
         // Act
         gate.open()
@@ -51,6 +53,7 @@ struct YieldDuringStartTests {
         await running.value
 
         // Assert
+        #expect(stillStarting == .acquiring)
         #expect(heldAtStart == 1, "\(heldAtStart) grant reads were held when the account entered loggingOut; history \(recorder.history)")
         #expect(origin == .ownLockHandedOver, "the wipe did not get the lock: \(String(describing: origin)); history \(recorder.history)")
     }
