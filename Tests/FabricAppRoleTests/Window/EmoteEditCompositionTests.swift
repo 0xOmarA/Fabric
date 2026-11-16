@@ -26,7 +26,8 @@ struct EmoteEditCompositionTests {
     nonisolated static let png = Array(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")!)
 
     /// Edit in place loads the message with its emoji as an emote attachment and draws the emoji's picture, which the
-    /// homeserver served.
+    /// homeserver served; the media repository's fetch waits on the scene's clock, whose deadlines are passed in order
+    /// until the picture arrives.
     @Test func editInPlaceDrawsTheMessagesCustomEmoji() async throws {
         // Arrange
         let room = try RoomId("!room0:fabric.test")
@@ -42,7 +43,6 @@ struct EmoteEditCompositionTests {
         // Act
         window.pane.perform(.edit, on: window.timeline.displayed[index], in: open.timelineKey)
         let editor = try #require(window.pane.inlineEditor)
-        // The media repository's fetch waits on the scene's clock: its deadlines are passed in order until the picture arrives.
         await open.scene.run(until: { EmoteImageCache.shared.image(for: source) != nil }, passingAtMost: 10)
         let asked = open.scene.transport.urls.filter { $0.contains("editcat") }
         let loaded = editor.composer.textView.document

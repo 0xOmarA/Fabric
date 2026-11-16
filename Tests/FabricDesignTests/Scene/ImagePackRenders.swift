@@ -39,7 +39,9 @@ struct ImagePackRenders {
         return outputs
     }
 
-    /// The picker open on the pack, the `:` list with the emoji pack's pictures, and the packs sheet, each in the window.
+    /// The picker open on Team Stickers with its stickers drawn, the `:` list with the emoji pack's pictures, and the
+    /// packs sheet dropped from the bottom of the title bar and toolbar (the top of the content layout rect), as AppKit
+    /// drops a sheet, each in the window.
     @Test func packSurfacesRenderInTheAssembledWindow() async throws {
         // Arrange
         let folder = try DesignRenders.folder(named: "image-packs")
@@ -65,7 +67,6 @@ struct ImagePackRenders {
             let plus = window.pane.composerSurface.plusButton
             var outputs: [RenderOutput] = []
 
-            // The picker, on Team Stickers, its images loaded.
             await scene.operate("scene.stickers") { window.chooseSticker(for: composer, from: plus) }
             try await scene.settle("the sticker picker") { window.stickerPicker?.pickerView.grid.cells.isEmpty == false }
             let picker = try #require(window.stickerPicker)
@@ -83,7 +84,6 @@ struct ImagePackRenders {
                 picker.close()
             }
 
-            // The `:` list with the emoji pack's pictures.
             await ComposerRenders.clear(in: scene, window: window)
             await ComposerRenders.type("Nice :party", in: scene, window: window)
             try await scene.settle("the pack rows") { composer.suggestions.contains { if case .packImage = $0.leading { true } else { false } } }
@@ -108,7 +108,6 @@ struct ImagePackRenders {
             }
             await ComposerRenders.clear(in: scene, window: window)
 
-            // The packs sheet.
             await scene.operate("scene.managePacks") { window.manageImagePacks(returningTo: composer) }
             try await scene.settle("the packs sheet") { window.form?.window.contentViewController is ManagePacksViewController }
             let sheetWindow = try #require(window.form?.window)
@@ -117,7 +116,6 @@ struct ImagePackRenders {
             let sheet = try #require(sheetWindow.contentView)
             sheet.layoutSubtreeIfNeeded()
             let size = sheet.fittingSize
-            // AppKit drops a sheet from the bottom of the title bar and toolbar, the top of the content layout rect.
             let layoutTop = content.convert(try #require(window.window?.contentLayoutRect), from: nil)
             let top = content.isFlipped ? layoutTop.minY : layoutTop.maxY - size.height
             let sheetFrame = CGRect(x: (content.bounds.width - size.width) / 2, y: top, width: size.width, height: size.height)
