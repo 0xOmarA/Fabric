@@ -131,11 +131,11 @@ struct InWindowMediaViewerTests {
         // Act
         #expect(viewer.key(try Self.key(NSRightArrowFunctionKey)))
         await source.asked.until(2)
-        let late = try Self.temporaryFile()
+        let late = try Self.temporaryFile(try Self.png(side: 40), kind: .image)
         source.answer(.success(late.file), at: 0)
         await arrivals.until(1)
         let lateKept = FileManager.default.fileExists(atPath: late.url.path(percentEncoded: false))
-        let lateShown = viewer.view.showsOriginal
+        let lateShown = (viewer.view.showsOriginal, viewer.view.phase)
         viewer.perform(.next)
         let atLast = (viewer.view.previousButton.isHidden, viewer.view.nextButton.isHidden, viewer.sequence.index)
         viewer.perform(.next)
@@ -144,7 +144,7 @@ struct InWindowMediaViewerTests {
 
         // Assert
         #expect(atFirst == (true, false))
-        #expect(!lateShown && !lateKept)
+        #expect(!lateShown.0 && lateShown.1 == .loading(.waiting) && !lateKept)
         #expect(atLast == (false, true, 2))
         #expect(stillLast == 2)
     }
@@ -348,21 +348,25 @@ struct InWindowMediaViewerTests {
         return CIContext().createCGImage(CIImage(color: CIColor(red: 0.5, green: 0.5, blue: 0.5)).cropped(to: rect), from: rect)
     }
 
+    /// The PNG bytes of a grey square of `side` pixels.
+    static func png(side: Int) throws -> Data {
+        let image = try #require(Self.image(side: side))
+        return try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+    }
+
     /// A cache file holding a PNG of `side` pixels.
     static func file(png side: Int) throws -> OpenedFile {
         let url = try TestScratch.newFolder(named: "original").appending(path: "original.png")
-        let image = try #require(Self.image(side: side))
-        let data = try #require(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
-        try data.write(to: url)
+        try Self.png(side: side).write(to: url)
         return OpenedFile(kind: .image, title: "original.png", plaintext: .cacheFile(url))
     }
 
-    /// A decrypted temporary file, which closing deletes.
-    static func temporaryFile() throws -> (file: OpenedFile, url: URL) {
+    /// A decrypted temporary file of `kind` holding `bytes`, which closing deletes.
+    static func temporaryFile(_ bytes: Data = Data([0, 1, 2]), kind: MediaKind = .video) throws -> (file: OpenedFile, url: URL) {
         let area = TemporaryPlaintextArea(root: try TestScratch.newFolder(named: "viewer"), processID: 1)
         let temporary = try area.create()
-        try Data([0, 1, 2]).write(to: temporary.url)
-        return (OpenedFile(kind: .video, title: "clip.mov", plaintext: .temporary(temporary)), temporary.url)
+        try bytes.write(to: temporary.url)
+        return (OpenedFile(kind: kind, title: "clip", plaintext: .temporary(temporary)), temporary.url)
     }
 
     /// A key-down of `key` (a function key's code) in no window.
