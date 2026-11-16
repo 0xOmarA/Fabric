@@ -11,7 +11,8 @@ internal import FabricUI
 /// ```swift
 /// let threads = ThreadListViewController(scheduler: scheduler, locale: locale) { root in window.openThread(root, in: conversation) }
 /// threads.show(
-///     ThreadListModel(room: room, own: device, reader: pool, feed: feed, scheduler: scheduler, formatter: formatter, history: threads, events: loader))
+///     ThreadListModel(room: room, own: device, reader: pool, feed: feed, scheduler: scheduler, formatter: formatter, history: threads, events: loader,
+///         clock: time.continuous))
 /// ```
 package final class ThreadListViewController: NSViewController, FrameClient {
     /// The row height.

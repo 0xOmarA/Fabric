@@ -18,7 +18,7 @@ struct RespondToInviteToolTests {
     func acceptJoinsAndDeclineLeavesAsBobSees(owner: MCPOwner) async throws {
         try await MCPScenario.with(owner: owner) { kit in
             // Arrange
-            let client = try await kit.client(.readAndSend)
+            let client = try await kit.client(.readAndSend, asks: .nothing)
             let alice = kit.world.alice.user.userID
             var rooms: [RoomId] = []
             try await kit.atServerForTheOwner {
@@ -62,7 +62,7 @@ struct RespondToInviteToolTests {
     @Test func acceptOfARoomThatTurnedEncryptedIsHiddenByAGrantThatExcludesThem() async throws {
         try await MCPScenario.with { kit in
             // Arrange
-            let client = try await kit.client(.readAndSend, encrypted: .excluded)
+            let client = try await kit.client(.readAndSend, encrypted: .excluded, asks: .nothing)
             let alice = kit.world.alice.user.userID
             var created: RoomId?
             try await kit.atServer {
@@ -97,7 +97,7 @@ struct RespondToInviteToolTests {
     @Test func respondingToAMissingInvitationSaysSo() async throws {
         try await MCPScenario.with { kit in
             // Arrange
-            let client = try await kit.client(.readAndSend)
+            let client = try await kit.client(.readAndSend, asks: .nothing)
             let alice = kit.world.alice.user.userID
             let left = try kit.scratchRoom()
             try await kit.atServer {
@@ -149,7 +149,7 @@ struct RespondToInviteToolTests {
     @Test func acceptWaitsForTheUserWhenAskIsOnAndDeclineDoesNot() async throws {
         try await MCPScenario.with { kit in
             // Arrange
-            let client = try await kit.client(.readAndSend, joining: .ask)
+            let client = try await kit.client(.readAndSend, asks: .only(.joining))
             let alice = kit.world.alice.user.userID
             var rooms: [RoomId] = []
             try await kit.atServer {
@@ -201,7 +201,7 @@ struct RespondToInviteToolTests {
     @Test func declineThenDismissOn404() async throws {
         try await MCPScenario.with { kit in
             // Arrange
-            let client = try await kit.client(.readAndSend)
+            let client = try await kit.client(.readAndSend, asks: .nothing)
             var invited: RoomId?
             try await kit.atServer {
                 invited = try await kit.createRoom(by: kit.world.bob, ["invite": [.string(kit.world.alice.user.userID.rawValue)]])

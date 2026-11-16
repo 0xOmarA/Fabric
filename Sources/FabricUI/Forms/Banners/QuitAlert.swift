@@ -102,8 +102,9 @@ package final class QuitAlert: FormSheetController {
         quit.target = self
         quit.action = #selector(quitPressed)
         quit.keyEquivalent = "\r"
-        // Slack's confirm dialog opens with its red primary button focused, drawn with Slack's focus ring (`states/046`).
-        quit.drawsFocusRing = true
+        // Slack's confirm dialog opens with its red primary button focused, drawn with Slack's focus ring (`states/046`);
+        // the ring moves off it when Tab gives the keyboard to another button, so two rings never show.
+        quit.ringFollowsFocus = true
         footer += [cancel, quit]
         buttons = footer
         show(FormSheetView(width: Self.width, title: BannerCopy.quitTitle, body: body, buttons: footer, closeLabel: BannerCopy.quitCancel))
@@ -206,6 +207,7 @@ package final class QuitAlert: FormSheetController {
             window.standardWindowButton(button)?.isHidden = true
         }
         window.isReleasedWhenClosed = false
+        window.initialFirstResponder = buttons.last
         return window
     }
 
@@ -300,6 +302,8 @@ package final class QuitCheckbox: NSView {
     package let words: NSTextField
     /// Told after each turn.
     package var onToggle: () -> Void = {}
+    /// The pointing hand over the square.
+    package let pointerHand = PointerHand()
 
     /// A checkbox reading `title`, off.
     package init(title: String) {
@@ -310,6 +314,7 @@ package final class QuitCheckbox: NSView {
         box.translatesAutoresizingMaskIntoConstraints = false
         box.target = self
         box.action = #selector(boxTurned)
+        pointerHand.install(on: box)
         addSubview(box)
         addSubview(words)
         words.hideFromVoiceOver()

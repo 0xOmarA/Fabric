@@ -3,6 +3,7 @@ import FabricPresentation
 import FabricStore
 import FabricSync
 import FabricTestScratchTesting
+import FabricTestTime
 import Testing
 
 /// Server notices on the thread surfaces (DC 9.9, 11.4; spec `server_notices.md`): the thread list and a thread's
@@ -32,10 +33,10 @@ struct ServerNoticeThreadTests {
         // Act
         let untagged = ThreadListModel(
             room: Self.group, own: PresentationStore.own, reader: store.readers, feed: store.feed, scheduler: frames, formatter: formatter,
-            history: ScriptedThreadHistory([.notOwned]), events: RecordingFetches())
+            history: ScriptedThreadHistory([.notOwned]), events: RecordingFetches(), clock: ManualClock())
         let tagged = ThreadListModel(
             room: Self.notices, own: PresentationStore.own, reader: store.readers, feed: store.feed, scheduler: frames, formatter: formatter,
-            history: ScriptedThreadHistory([.notOwned]), events: RecordingFetches())
+            history: ScriptedThreadHistory([.notOwned]), events: RecordingFetches(), clock: ManualClock())
         await frames.run { untagged.statistics.applications == 1 && tagged.statistics.applications == 1 }
         let untaggedItems = ThreadListTests.items(of: untagged)
         let taggedItems = ThreadListTests.items(of: tagged)

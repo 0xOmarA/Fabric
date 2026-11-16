@@ -160,7 +160,7 @@ nonisolated package struct AgentActivityFacts: Sendable, Hashable {
 /// The selected app's section of Settings › Agents (DESIGN.md 3.24.13): titled with its name, "Signed by", the Access
 /// pop-up and its accounts while it holds a verified grant, when it was approved, when it was last used, Show
 /// Activity…, and Remove…, whose alert asks first.
-struct AgentAppSection: View {
+package struct AgentAppSection: View {
     /// The app's row.
     let app: AgentAppRow
     /// What the section shows of it.
@@ -172,8 +172,16 @@ struct AgentAppSection: View {
     /// The person's locale, for the times.
     @Environment(\.locale) private var locale
 
+    /// The section of `app`.
+    package init(app: AgentAppRow, detail: AgentAppDetail, failed: Bool, perform: @escaping (AgentsAction) -> Void) {
+        self.app = app
+        self.detail = detail
+        self.failed = failed
+        self.perform = perform
+    }
+
     /// The section.
-    var body: some View {
+    package var body: some View {
         PrefsSection(app.name) {
             PrefsValueRow(AgentsCopy.signedBy, value: detail.signer)
             if let scope = detail.scope {
@@ -186,6 +194,13 @@ struct AgentAppSection: View {
                         }
                     }))
                 PrefsValueRow(AgentsCopy.accounts, value: detail.accounts.joined(separator: ", "))
+                if scope == .readAndSend {
+                    ForEach(AgentAsk.allCases, id: \.self) { kind in
+                        PrefsCheckboxRow(
+                            kind.title, isOn: Binding(get: { !detail.notAsked.contains(kind) }, set: { on in perform(.setAsk(app.id, kind, on)) }))
+                    }
+                    PrefsText(AgentsCopy.asksHelp, role: .prefsHelp, colour: .fixed(.metaText)).padding(.bottom, 6)
+                }
                 PrefsValueRow(AgentsCopy.approved, value: detail.approved.map { AgentsCopy.time($0, locale: locale) } ?? AgentsCopy.timeNotKnown)
                 if let pushes = detail.pushes {
                     PrefsCheckboxRow(
@@ -284,7 +299,10 @@ package struct AgentActivitySheet: View {
                     header
                     hairline
                     ScrollView {
-                        LazyVStack(alignment: .leading, spacing: 0) {
+                        // Every listed row is built, not only those on screen: a lazy stack gives Accessibility only the
+                        // rows in view, so VoiceOver's list and an outside reader saw the newest dozen of a page. A page
+                        // holds at most `AgentActivityReader.pageSize` rows until Show More.
+                        VStack(alignment: .leading, spacing: 0) {
                             ForEach(entries) { entry in
                                 row(entry)
                                 hairline
