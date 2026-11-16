@@ -472,9 +472,10 @@ package struct PrefsTextInput: View {
         _text = text
     }
 
-    /// The field.
+    /// The field: AppKit's text field inside Slack's chrome (`PrefsTextField`), since SwiftUI's `TextField` never hands
+    /// a value an assistive application sets (a password manager's fill, VoiceOver, Voice Control) to its binding.
     package var body: some View {
-        TextField(label, text: $text).labelsHidden().focused($focused).prefsField(focused: focused).accessibilityLabel(label)
+        PrefsTextField(label: label, placeholder: label, text: $text, focused: $focused).prefsField(focused: focused)
     }
 }
 
@@ -522,9 +523,7 @@ package struct PrefsTextArea: View {
     /// The area.
     package var body: some View {
         let shape = RoundedRectangle(cornerRadius: PrefsFieldChrome.radius, style: .circular)
-        TextField(label, text: $text, axis: .vertical).labelsHidden().textFieldStyle(.plain).focusEffectDisabled().focused($focused)
-            .lineLimit(lines...maxLines)
-            .font(Font(FabricFont.font(.prefsBody))).foregroundStyle(colour(.bodyText))
+        PrefsTextField(label: label, placeholder: label, text: $text, focused: $focused, lines: lines...maxLines, submit: commit)
             .padding(.horizontal, Self.sideInset).padding(.vertical, Self.verticalInset)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(shape.fill(colour(.cardBackground)))
@@ -532,7 +531,6 @@ package struct PrefsTextArea: View {
             .background(
                 RoundedRectangle(cornerRadius: PrefsFieldChrome.radius + SlackFocus.halo, style: .circular)
                     .fill(colour(.link).opacity(focused ? SlackFocus.haloOpacity : 0)).padding(-SlackFocus.halo))
-            .onSubmit(commit)
             .onChange(of: focused) { _, isFocused in
                 if !isFocused {
                     commit()
@@ -659,6 +657,154 @@ struct PrefsSecureField: NSViewRepresentable {
         /// The edit ended.
         func controlTextDidEndEditing(_ notification: Notification) {
             parent.focused.wrappedValue = false
+        }
+    }
+}
+
+/// The text field of Settings' text inputs (`PrefsTextInput`, `PrefsTextArea`, a Preferences row's field, the status,
+/// a device's new name): an `AccessibleTextField`, borderless, in the chrome's font and ink, whose typed text and the
+/// text an assistive application sets or inserts reach `text` alike (`AccessibleTextFieldCell`), whose editing reaches
+/// `focused`, whose Return runs `submit` and whose Escape runs `exit`. With `lines` it wraps and grows from the
+/// range's lower bound to its upper bound of lines; Option-Return puts a new line in it.
+package struct PrefsTextField: NSViewRepresentable {
+    /// What VoiceOver reads it as.
+    let label: String
+    /// What it shows while empty.
+    let placeholder: String
+    /// The text.
+    @Binding var text: String
+    /// Whether the field is being edited, which draws the chrome's focus look; nil when nothing reads it.
+    let focused: FocusState<Bool>.Binding?
+    /// The lines a wrapping field shows; nil for one line.
+    let lines: ClosedRange<Int>?
+    /// What Return does; nil leaves Return to the field.
+    let submit: (() -> Void)?
+    /// What Escape does; nil leaves Escape to the window.
+    let exit: (() -> Void)?
+
+    /// A field for `text`, read as `label`, showing `placeholder` while empty.
+    package init(
+        label: String, placeholder: String, text: Binding<String>, focused: FocusState<Bool>.Binding? = nil, lines: ClosedRange<Int>? = nil,
+        submit: (() -> Void)? = nil, exit: (() -> Void)? = nil
+    ) {
+        self.label = label
+        self.placeholder = placeholder
+        _text = text
+        self.focused = focused
+        self.lines = lines
+        self.submit = submit
+        self.exit = exit
+    }
+
+    /// The font, the chrome's.
+    static var font: NSFont { FabricFont.font(.prefsBody) }
+
+    /// The field: a one-line field draws its resting text on the field editor's line (`SetupTextInput`), so a click
+    /// moves neither the text nor the placeholder (the centring of 3.22.2); a wrapping one is a plain field.
+    package func makeNSView(context: Context) -> AccessibleTextField {
+        let field: AccessibleTextField = lines == nil ? SetupTextInput() : AccessibleTextField()
+        field.stringValue = text
+        field.isEditable = true
+        field.isSelectable = true
+        field.isBordered = false
+        field.isBezeled = false
+        field.drawsBackground = false
+        field.focusRingType = .none
+        field.font = Self.font
+        field.textColor = FabricColor.color(.bodyText)
+        field.placeholderAttributedString = NSAttributedString(
+            string: placeholder, attributes: [.font: Self.font, .foregroundColor: FabricColor.color(.placeholder)])
+        if lines != nil {
+            field.usesSingleLineMode = false
+            field.cell?.wraps = true
+            field.cell?.isScrollable = false
+            field.lineBreakMode = .byWordWrapping
+            field.maximumNumberOfLines = 0
+        } else {
+            field.usesSingleLineMode = true
+            field.cell?.wraps = false
+            field.cell?.isScrollable = true
+        }
+        field.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        field.setVoiceOverLabel(label)
+        field.delegate = context.coordinator
+        return field
+    }
+
+    /// Follows `text` when the form changes it (a revert, a cleared field) and the environment's enabled state.
+    package func updateNSView(_ field: AccessibleTextField, context: Context) {
+        context.coordinator.parent = self
+        if field.stringValue != text {
+            field.stringValue = text
+        }
+        field.isEnabled = context.environment.isEnabled
+    }
+
+    /// A wrapping field's height: its text's lines within `lines`; one line's for a single-line field.
+    package func sizeThatFits(_ proposal: ProposedViewSize, nsView field: AccessibleTextField, context: Context) -> CGSize? {
+        let width = proposal.width ?? field.intrinsicContentSize.width
+        let line = NSLayoutManager().defaultLineHeight(for: Self.font).rounded(.up)
+        guard let lines, let cell = field.cell else {
+            return CGSize(width: width, height: line)
+        }
+        let needed = cell.cellSize(forBounds: NSRect(x: 0, y: 0, width: max(width, 1), height: .greatestFiniteMagnitude)).height
+        let shown = min(max((needed / line).rounded(.up), CGFloat(lines.lowerBound)), CGFloat(lines.upperBound))
+        return CGSize(width: width, height: shown * line)
+    }
+
+    /// The field's delegate, which hands its edits, editing state, Return and Escape to the SwiftUI side.
+    package func makeCoordinator() -> Coordinator {
+        Coordinator(self)
+    }
+
+    /// Hands the field's edits and editing state to the SwiftUI side.
+    @MainActor
+    package final class Coordinator: NSObject, NSTextFieldDelegate {
+        /// The representable, kept current by `updateNSView`.
+        var parent: PrefsTextField
+
+        /// A delegate for `parent`.
+        init(_ parent: PrefsTextField) {
+            self.parent = parent
+        }
+
+        /// A typed change, or text an assistive application set or inserted.
+        package func controlTextDidChange(_ notification: Notification) {
+            guard let field = notification.object as? NSTextField else {
+                return
+            }
+            parent.text = field.stringValue
+        }
+
+        /// The edit began.
+        package func controlTextDidBeginEditing(_ notification: Notification) {
+            parent.focused?.wrappedValue = true
+        }
+
+        /// The edit ended.
+        package func controlTextDidEndEditing(_ notification: Notification) {
+            parent.focused?.wrappedValue = false
+        }
+
+        /// Return runs `submit` and Escape `exit`, where the field has them; anything else is the field's.
+        package func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+            switch selector {
+            case #selector(NSResponder.insertNewline(_:)):
+                guard let submit = parent.submit else {
+                    return false
+                }
+                submit()
+                return true
+            case #selector(NSResponder.cancelOperation(_:)):
+                guard let exit = parent.exit else {
+                    return false
+                }
+                exit()
+                return true
+            default:
+                return false
+            }
         }
     }
 }
