@@ -2000,9 +2000,9 @@ exemption for code.
 | `menuCardHighlight` | #1264A3 | #1164A3 | #0B4F84 | #0B4F84 | `menuCardFill` | `onPrimary` text on it L 6.22 | C65: the highlighted row, full width (`message-actions/018`, `026`) |
 | `modalScrim` | black 50% | black 60% | black 60% | black 70% | the window | decorative | C68: the dimmed window behind Slack's modal (`message-actions/036`) |
 | `destructiveButton` | #E01E5A | #E01E5A | #B5123F | #B5123F | `menuCardFill` | `onPrimary` text on it 4.5:1 | C68: Slack's red Delete button (`message-actions/036`, `038`) |
-| `viewerBackdrop` | #1D1C1D 94% | #1D1C1D 94% | #1D1C1D | #1D1C1D | the window, edge to edge; opaque under Reduce Transparency too | decorative; carries `viewerText` | C71: the media viewer's surround, Slack's near-black, dark in both appearances (`rich-content/066`, sampled) (new role, 2026-11-16) |
-| `viewerText` | #FFFFFF | #FFFFFF | #FFFFFF | #FFFFFF | `viewerBackdrop` | text 14.4 at its worst (over a white field), 17.3 over black, 17.0 opaque | C71: the file name line, the failure line, the progress bar's fill |
-| `viewerSecondaryText` | white 70% | white 70% | white 85% | white 85% | `viewerBackdrop` | text 7.82 at its worst, IC 12.5 | C71: sender and time, the failure's reason, the loading indicator and the failure symbol |
+| `viewerBackdrop` | #1D1C1D | #1D1C1D | #1D1C1D | #1D1C1D | the window, edge to edge, opaque: nothing of the window shows through (the lead, 2026-11-17, on the assembled render) | decorative; carries `viewerText` | C71: the media viewer's surround, Slack's near-black, dark in both appearances (`rich-content/066`, sampled) (new role, 2026-11-16) |
+| `viewerText` | #FFFFFF | #FFFFFF | #FFFFFF | #FFFFFF | `viewerBackdrop` | text 17.0 | C71: the file name line, the failure line, the progress bar's fill |
+| `viewerSecondaryText` | white 70% | white 70% | white 85% | white 85% | `viewerBackdrop` | text 8.85, IC 12.5 | C71: sender and time, the failure's reason, the loading indicator and the failure symbol |
 | `viewerProgressTrack` | white 20% | white 20% | white 30% | white 30% | `viewerBackdrop`, the picture's bottom edge | decorative; the fill carries the value | C71: the loading bar's track |
 
 Red stays for a send that definitely failed, for destructive actions (3.0) and for a refusal of what the user typed
@@ -2822,9 +2822,9 @@ The list pane is the only frost surface.
 12. Modal work dims, and the system draws the dim (sheets, alerts). Parallel
     work does not dim: the thread card, the profile card and the search
     preview sit beside the conversation undimmed. Fabric's own dims are
-    `mediaDim` under clear glass, the delete modal's `modalScrim` (C68) and
-    the media viewer's `viewerBackdrop` (C71). Checked by `MaterialAudit` (no
-    other translucent full-area layer).
+    `mediaDim` under clear glass and the delete modal's `modalScrim` (C68);
+    the media viewer's `viewerBackdrop` (C71) is opaque and dims nothing.
+    Checked by `MaterialAudit` (no other translucent full-area layer).
 13. Glass controls are 24, 28 or 36 pt tall; call-window controls are 44 pt. The composer and the bars follow [C55] and [C60]. Density comes from type and row pitch, never from smaller glass.
     Checked by the geometry check.
 14. The macOS 27 glass appearance setting (ultraclear to tinted) needs nothing
@@ -7743,7 +7743,7 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
  ││                                     ( −  ⤢  + )                                              ││ 28 pt, 16 pt up
  │└──────────────────────────────────────────────────────────────────────────────────────────────┘│
  └──────────────────────────────────────────────────────────────────────────────────────────────────┘
-   backdrop: `viewerBackdrop` over the whole content view, the toolbar band included
+   backdrop: `viewerBackdrop`, opaque, over the whole content view, the toolbar band included
 ```
 
 - Where it opens from, and with what. A click on the media, Return or Space on the selected row, and Open in Viewer
@@ -7768,8 +7768,9 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   window and is spent, and the next click opens. The viewer's backdrop does not take it either, so the click that
   brings Fabric forward never closes the viewer; its buttons are AppKit's and take it, as the header's do.
 - Backdrop: the viewer covers the main window's content view edge to edge, the 40 pt toolbar band, the rail, the list
-  pane and the cards included, with `viewerBackdrop`, Slack's #1D1C1D at 94 percent (opaque under Reduce Transparency
-  and Increase Contrast). The viewer is dark in both appearances, as Slack's is and as the call windows are (3.25):
+  pane and the cards included, with `viewerBackdrop`, Slack's #1D1C1D, opaque in every appearance and setting, so
+  nothing of the window shows through it, as nothing of Slack's does (`rich-content/066`; the lead, 2026-11-17: at 94
+  percent the conversation showed through as ghost text). The viewer is dark in both appearances, as Slack's is and as the call windows are (3.25):
   its view takes the dark appearance, so its glass and symbols take their dark look in light mode too. The window's
   toolbar stays over it and works: the sidebar button, Back, Forward and the search field each close the viewer first
   and then do what they do. The traffic lights are the window's.
