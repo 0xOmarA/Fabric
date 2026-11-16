@@ -2154,11 +2154,17 @@ pinned `verified` instead.
   `timeout: 10000`, batched per send. Per device the result is a typed
   `ClaimResult`: `.key(SignedKeyObject)` (signature checked against the
   device's Ed25519 key, `fallback: true` accepted) creates an outbound session
-  in a local step; `.noKeysAvailable` records the device for a `m.no_olm`
-  withheld notice and retries at the next send after an hour or after the
-  device's list changes; `.transientFailure` (in `failures`, timeout, 5xx)
-  keeps its shares pending under backoff (element-web#24138: never treated as
-  "no keys").
+  in a local step, and every channel it opens queues the late shares owed to
+  that device (`OwedShareWake`); `.noKeysAvailable` records the device for a
+  `m.no_olm` withheld notice, and while a room key, current or kept after its
+  replacement, still owes the listed device a share, the same intent claims it
+  again after 2 s, doubling to at most 600 s, until a key comes or the device
+  no longer qualifies (the intent carries the device from round to round, so
+  its claims never overlap; a send waits only for a claim that has not had its
+  answer); a send also claims it again after an hour; `.transientFailure` (in
+  `failures`, timeout, 5xx)
+  keeps its shares pending under backoff, at once when the network returns
+  (element-web#24138: never treated as "no keys").
 
 Channel repair (C37). Any undecryptable Olm message from a peer device
 (normal message with no matching session, MAC failure, or a lost message key
