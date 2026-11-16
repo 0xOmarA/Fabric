@@ -1,6 +1,7 @@
 """Row A16, the basic path, with a person's own clicks: sign in, open a conversation, click the message box, type and
 send, click another conversation and send there, edit and react to that message (reported), right-click a conversation
-and a message, quit and read the Dock at 2, 10 and 60 s.
+and a message, quit and read the Dock at 2, 10 and 60 s. Row A17 holds the clicks from another app on Try Again and on
+Save Changes.
 
 Every click is a real one (`app.click`, `app.right_click`): mouse-down and mouse-up posted to the test copy's own process
 at the middle of the element, so the app's own hit testing decides what is reached, as for the owner's mouse. A test copy

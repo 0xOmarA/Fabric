@@ -279,6 +279,48 @@ struct AgentRegistrarTests {
             ])
     }
 
+    /// Step 4 over another build's item (an update replaced in place, or another copy) publishes `updating`, which the
+    /// window shows as "Fabric is updating its background item.", while it waits for this build's agent; over this
+    /// build's item at another path it publishes `verifying(.first)` as before. With no agent by the end of the 30 s
+    /// wait, `notRunning(.noLiveAgent)`.
+    @Test(arguments: [UpdatingCase.updateInPlace, .anotherCopy, .movedBundle])
+    func replacingAnotherBuildsItemPublishesUpdatingUntilTheAgentIsLive(_ replacing: UpdatingCase) async throws {
+        // Arrange
+        let rig = try await RegistrationRig.make()
+        try await rig.addAccount()
+        try await rig.preferences.writeStamp(replacing.stamp)
+        let live = rig.registrar(rig.launchd(status: .enabled, agent: .runs))
+        let liveStates = await live.states()
+        let missingRig = try await RegistrationRig.make()
+        try await missingRig.addAccount()
+        try await missingRig.preferences.writeStamp(replacing.stamp)
+        let missing = missingRig.registrar(missingRig.launchd(status: .enabled, agent: .dies))
+        let missingStates = await missing.states()
+
+        // Act
+        _ = try await live.reconcile()
+        let livePublished = await Self.published(liveStates) { if case .running = $0 { true } else { false } }
+        let ended = try await missingRig.reconcileThroughBothWindows(missing)
+        let missingPublished = await Self.published(missingStates) { if case .notRunning = $0 { true } else { false } }
+
+        // Assert
+        #expect(livePublished == [.registering, replacing.waiting, .running(AgentInstance(pid: LaunchdStandIn.agentPid, build: RegistrationRig.build))])
+        #expect(ended == .notRunning(.noLiveAgent))
+        #expect(missingPublished == [.registering, replacing.waiting, .notRunning(.noLiveAgent)])
+    }
+
+    /// The states of `stream` up to and including the first that `last` accepts.
+    private static func published(_ stream: TrackedStream<RegistrationState>, until last: (RegistrationState) -> Bool) async -> [RegistrationState] {
+        var states: [RegistrationState] = []
+        for await state in stream {
+            states.append(state)
+            if last(state) {
+                break
+            }
+        }
+        return states
+    }
+
     /// Agent access 2.3: a live agent serving `serving(.noAccounts)` (agent access on, no account) and one serving
     /// `serving(.onDemand)` (an account, delivery off) are each verified at launch from their serving phase, with no
     /// unregister-register pair, and published as `serving` with the reason. The reconcile runs as a tracked task
@@ -484,6 +526,60 @@ struct AgentRegistrarTests {
         // Assert
         #expect(state == .running(AgentInstance(pid: LaunchdStandIn.agentPid, build: RegistrationRig.build)))
         #expect(launchd.calls == ["register"])
+    }
+
+    /// The log line of step 4 names whose background part this copy puts its own in place of: after an older copy
+    /// opened from the Desktop took the item, the next launch of this copy says that it takes it back.
+    @Test func stepFourNamesWhoseBackgroundPartItReplaces() {
+        // Arrange
+        let own = RegistrationRig.own
+        let stamps: [StampReading] = [
+            .absent, .present(RegistrationStamp(build: RegistrationRig.olderBuild, path: RegistrationRig.otherPath)),
+            .present(RegistrationStamp(build: RegistrationRig.olderBuild, path: own.path)),
+            .present(RegistrationStamp(build: own.build, path: RegistrationRig.otherPath)), .present(own),
+        ]
+
+        // Act
+        let takeovers = stamps.map { RegistrationTakeover(stamp: $0, own: own) }
+
+        // Assert
+        #expect(takeovers == [.unstamped, .anotherCopy, .anotherBuildHere, .thisBuildMoved, .thisCopy])
+    }
+}
+
+/// Whose item step 4 replaces.
+enum UpdatingCase: Sendable, CustomTestStringConvertible {
+    /// An older build of this copy, replaced in place.
+    case updateInPlace
+    /// Another copy of another build.
+    case anotherCopy
+    /// This build, moved from another path.
+    case movedBundle
+
+    /// The stamp the item was registered under.
+    var stamp: RegistrationStamp {
+        switch self {
+        case .updateInPlace: RegistrationStamp(build: RegistrationRig.olderBuild, path: RegistrationRig.own.path)
+        case .anotherCopy: RegistrationStamp(build: RegistrationRig.olderBuild, path: RegistrationRig.otherPath)
+        case .movedBundle: RegistrationStamp(build: RegistrationRig.build, path: RegistrationRig.otherPath)
+        }
+    }
+
+    /// The state published while this build's agent is waited for.
+    var waiting: RegistrationState {
+        switch self {
+        case .updateInPlace, .anotherCopy: .updating
+        case .movedBundle: .verifying(attempt: .first)
+        }
+    }
+
+    /// The case's name in the test report.
+    var testDescription: String {
+        switch self {
+        case .updateInPlace: "update in place"
+        case .anotherCopy: "another copy"
+        case .movedBundle: "moved bundle"
+        }
     }
 }
 

@@ -10681,7 +10681,7 @@ shows, whatever the server, the room or the account's power, and only the action
 | Link previews | [C42] | unencrypted rooms only, and only while Settings > General allows them (ES 1.5.8, a privacy rule); never fetched or drawn in an encrypted room |
 | Emoji, custom emotes and inline images (`image_packs.md`, `img`) | [C41] | only `mxc` sources are ever fetched; a broken emote reads as its `alt` or `:shortcode:` |
 | Maths (`data-mx-maths`) | [C41] | typeset after W12.6, the sender's HTML before; the LaTeX source on hover and in VoiceOver |
-| Spoilers (`data-mx-spoiler`) | [C41] | hidden until clicked; revealed for as long as the conversation stays open |
+| Spoilers (`data-mx-spoiler`) | [C41] | hidden until clicked; revealed for as long as the conversation stays open. A click on a covered spoiler reveals it and opens nothing, even over a link inside it; only a click on the revealed link opens it. While covered, a link inside has no underline, no Open Link in the message's menu and no VoiceOver element; VoiceOver hears "spoiler, hidden", never the words, and the message offers Reveal Spoiler, as Space does on the message the arrows chose; once every spoiler of the message is revealed its words are read |
 | Images and video (`m.image`, `m.video`) | [C42] | a click or Space opens Quick Look with the conversation's media [S26]; the caption (`filename` differing from `body`) is the row's body, above the file name |
 | Animated images and stickers | [C42] | `AnimationPolicy`: plays only while visible, key and active, autoplay on and Reduce Motion off; the play circle, Return and Play once otherwise |
 | Several photos from one sender | [C43] | grouped within `TranscriptRules.photoStackWindow` (60 s); a rich reply or a captioned item stands alone; the photo grid replaces the list until Back |
@@ -13749,6 +13749,14 @@ directory page.
   rows' facts (a hierarchy page loading, or `/capabilities` not yet read), it is drawn disabled, the same temporary
   state as a waiting row, and once enabled it joins the rows that offer Join. Joined rows then take the per-row states
   above.
+- Join All asks first (lead's decision on the third audit's SB1, 2026-11-15). It loads the space's remaining pages,
+  joining nothing, in a card over the page ("Finding every room in Engineering…", "Nothing is joined until you say so.",
+  Cancel; Cancel, Escape and a click on the dimmed page stop the loading); then the same card asks "Join 23 rooms in
+  Engineering?" with "People in these rooms will see you join.", the rooms' names in a bordered list that scrolls past
+  eight, the rooms that take a request named apart ("Not joined, as they take a request to join: …"), and Cancel and
+  Join (green; it refuses a first click). Join joins exactly the listed rooms, never one listed later, and the band's
+  notice ends it: "Joined 20 rooms. 1 more will be joined shortly. Couldn't join Builds, Ops." A space with nothing to
+  join without asking says so and asks nothing. Slack has no such action; the card is Slack's confirm dialog.
 
 #### 3.16.4 Networks and Find a Room on This Network
 
@@ -14850,6 +14858,15 @@ References: `shell/018`, `shell/022`, `sidebar/025`, `preferences/062`.
   needs one, the sheet explains it and offers "Create Account…" (3.22).
 - Settings > Accounts lists the accounts with + and − and shows the chosen
   account's details [S24].
+- An account signed out of this Mac whose session the server has not ended yet
+  (the sign-out's server step failed at least once and keeps trying, EI 1.11)
+  gets a notice under the account rows, before Add Account…: its user ID over
+  "This Mac is signed out, but the server still lists its session. Fabric keeps
+  trying. You can also remove it from Sessions on another device." in the
+  pane list's note style, never chosen, read by VoiceOver as text, and gone once
+  the session ended. Slack has no counterpart; the notice follows the line that
+  says the accounts cannot be read. Check:
+  `aSignedOutAccountWhoseSessionTheServerStillListsGetsANotice`.
 
 Keyboard: the tile is in the key-view loop; Space or Return opens the menu;
 type-select works in the menu. VoiceOver: the tile reads "Account, Noor
@@ -15761,7 +15778,12 @@ state (each medium set, `M_THREEPID_DENIED` for each medium, `M_THREEPID_MEDIUM_
   `ASWebAuthenticationSession`, which the system presents as its own sheet on the window. While it is open the page is
   in its busy state with the status line "Continue in the browser." (AuthCopy's sentence) and Cancel; when the session
   ends without a result the page returns as it was; a failure shows its `SignInNotice` sentence in the notice slot (a
-  weather line). The OAuth flow is unchanged (ES-S1 in W13.2).
+  weather line). The OAuth flow is unchanged (ES-S1 in W13.2). Once the browser hands back, the status line reads
+  "Finishing sign-in…" while the last requests run (the login token's exchange; OAuth's code exchange and `whoami`).
+  When one of them fails for a reason that can pass (no connection, a timeout, a 5xx, the server's limit) it goes again
+  on the app's growing pause, a few times and only while the token or code lives (60 s), and the line reads "Couldn't
+  reach example.org. Trying again…" until a request answers; Cancel works throughout. A final answer, or the last try,
+  ends it with the failure's sentence.
 - Sign In with Another Device… (the device grant) opens its page, after Slack's sign-in QR dialog (`states/015`):
   header the server's tile; title "Sign in with another device"; body "Scan with a device where you're signed in"; the
   QR code at 200 pt in a 224 pt white rounded square (radius 12; white in both modes so the code scans, with a 1 pt
@@ -16369,8 +16391,12 @@ Keyboard Shortcuts › App Shortcuts, and its one key preference is the Return k
   `rowHover` plate while hovered, darker while pressed (Slack's chip, `preferences/025`). A quiet link and a terms
   sheet's policy link are the shared link: underlined while hovered or pressed, acting on the first click. A
   checkbox's or radio's mark draws the system's focus ring round its own shape while it has keyboard focus, and it does
-  not act on the first click from another app (some of these switches change what other people see). Hovering changes
-  nothing VoiceOver reads. Check: `SettingsPointerTests`, `SettingsWindowPointerTests` (the real window's layout),
+  not act on the first click from another app (some of these switches change what other people see). A button whose
+  action other people see at once (Save of the profile photo, Sign Out and Sign Out of All Devices, a device's Sign Out,
+  Deactivate, Create Identity and the other encryption actions, Allow for a connected program, Use and Accept Terms of
+  an identity server, Find Me's Continue, Report's Send Report) does not act on it either; the other buttons do, as
+  AppKit's hosting lets a SwiftUI button (`FirstClick.swift`, `FirstClickInventoryTests` counts every button). Hovering
+  changes nothing VoiceOver reads. Check: `SettingsPointerTests`, `SettingsWindowPointerTests` (the real window's layout),
   `SettingsHoverReadingTests`.
 - Every change is applied when it is made (Settings has no Apply and no Save), and its effect reaches the main window
   at once. Writes that go to a server show their progress in the row (a small spinner after the control while the
@@ -17995,8 +18021,10 @@ Ended (both layouts):
   `NSGlassEffectContainerView` with `spacing = 0` in region `call-ended-actions` (2.9.2's "Ended call window actions"
   row, Appendix C, C.4.3). Call Back follows the placing fact (3.25.5, first row) and is not drawn where it fails; Close
   then sits alone, centred. Escape and Close close the window. Return activates Call Back where
-  it is drawn.
-- Check: `callBackFollowsThePowerToInvite` (kept, 3.25.12); render of the ended window with and without Call Back.
+  it is drawn. A click on Call Back while another app is in front only brings the window forward: it would ring the
+  other person (`FirstClick.swift`). Close, and a live call's Mute, Camera, Share Screen, More and Leave, act on that
+  click (the lead's decision: the window floats over other apps and is made to be used while another app is in front).
+- Check: `callBackRingsOnlyOnTheSecondClickAndALiveCallsControlsTakeTheFirst`; `callBackFollowsThePowerToInvite` (kept, 3.25.12); render of the ended window with and without Call Back.
 
 Transcript call events are [C46]'s (3.8.8). This section decides one of their words: a call placed by sharing reads
 "Screen sharing · 12 min" (3.25.7).
@@ -19966,7 +19994,10 @@ the card never shows a state for several rows. Check: `conversationListSelectsOn
   only the account tile, so another account can be chosen [S19]. Symbol `externaldrive.badge.exclamationmark`;
   headline "Fabric Can't Read This Account" (new wording, for every case); the sentence and the actions are
   `BannerCopy`'s for the account's `StorageHealth` case (damaged, or written by a newer Fabric), the first action
-  tinted. Never an empty window.
+  tinted. Never an empty window. An older copy opened after a newer one changed the Mac's data (PN 1.2.3,
+  `NewerStoreCheck`) shows the same page before any account opens, with no account tile, the sentence "This is an
+  older version of Fabric. Your account was opened by a newer one. Open the newer Fabric." and Quit as its one
+  (tinted) button; check `anOlderCopyChangesNothingAndAsksToBeQuit`.
 
 Checks: [C38]'s `cardStatesAreTextOnly` and `fullPageOnlyForLockedAndStoreFailure`; 3.3's
 `storeCannotOpenShowsTheFullPage`; `emptyStatesUseTheirLayout` (new: every row of 3.31.4 rendered and its frames

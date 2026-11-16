@@ -66,7 +66,7 @@ package struct PresenceContent: JSONCodable, Sendable, Hashable {
         presence = try fields.required("presence", as: PresenceState.self)
         avatarUrl = fields.lenient("avatar_url", as: MxcUri.self)
         displayName = fields.lenient("displayname", as: String.self)
-        lastActiveAgo = fields.lenient("last_active_ago", as: Int64.self)
+        lastActiveAgo = fields.lenient("last_active_ago", as: Int64.self).map(WireNumber.milliseconds)
         currentlyActive = fields.lenient("currently_active", as: Bool.self)
         statusMessage = fields.lenient("status_msg", as: String.self)
         extensions = try fields.extensions()

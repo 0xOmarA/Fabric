@@ -186,8 +186,16 @@ struct SetStateHandler: CommandHandler {
     /// Creates the intent; its registry holds `SetStateKind`.
     let creator: IntentCreator
 
-    /// Creates the intent.
+    /// Creates the intent. A change of the room's `m.room.encryption` also makes the room expected encrypted in this
+    /// transaction (DC 9.4, `ExpectedEncryption`): from the press on, every send into the room, on its own lane or a call's,
+    /// waits for the encryption event or is encrypted, and the last check refuses clear bytes for it, whether or not the
+    /// server has the change or has echoed it. A change that fails leaves the room held: nothing is sent into it in clear,
+    /// and its sends wait until the change is tried again and lands, or end not sent at their bound.
     func handle(_ command: ImportedCommand<SetStateCommand>, in txn: inout WriteTransaction) throws(StoreFailure) {
-        _ = try creator.insert(NewIntent<SetStateKind>(command: command.context, payload: SetStatePayload(command: command.payload, sent: .notYet)), in: &txn)
+        let change = command.payload
+        _ = try creator.insert(NewIntent<SetStateKind>(command: command.context, payload: SetStatePayload(command: change, sent: .notYet)), in: &txn)
+        if change.eventType.rawValue == StateTypes.encryption, change.stateKey.rawValue.isEmpty {
+            try ExpectedEncryption.expect(change.room, nid: try txn.intern(change.room), source: .turnedOnHere, invitees: [], in: &txn)
+        }
     }
 }

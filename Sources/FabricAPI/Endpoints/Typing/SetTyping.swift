@@ -102,7 +102,7 @@ package struct SetTypingRequest: JSONCodable, Equatable {
     /// Decodes the object, keeping unmodelled members in `extensions`.
     package init(json: JSONView) throws(JSONDecodingError) {
         typing = try json.decode(Bool.self, at: "typing")
-        timeout = try json.decodeOptional(Int64.self, at: "timeout")
+        timeout = try json.decodeOptional(Int64.self, at: "timeout").map(WireNumber.integer)
         extensions = try json.unmodelledMembers(except: Self.modelledKeys)
     }
 
