@@ -16,11 +16,10 @@ import FabricWork
 /// registered kind declares its own readings return (`RegisteredCommandPayload.needsUserReasons`, the only ones the
 /// reader passes on). The leak-probe leg (every `AgentReadable` type has a probe in the generated index) is W12.8's.
 enum KitCoverage {
-    /// The gaps the kit knows it has today, each closed by the package named, so AA-T16 fails on any other: the
-    /// `messages_missing` trigger (the proxy cutting a sync short in the muted room, 17.6, not built yet; W12.8's AA-S10
-    /// and `mutedRoomGapReturnsMessagesMissingThenTheMessages` need it), and the to-device and account-data sources,
-    /// which W12.7m's `fixture_device_ping` and `fixture_account_data` kinds use (with their triggers) when they land.
-    static let owed: Set<KitGap> = [.kindWithoutTrigger("messages_missing"), .sourceWithoutKind(.toDevice), .sourceWithoutKind(.accountData)]
+    /// The gaps the kit knows it has today, so AA-T16 fails on any other: the to-device and account-data sources, which
+    /// the `fixture_device_ping` and `fixture_account_data` kinds read (with their triggers) once they land. The
+    /// `messages_missing` kind's trigger is `GapTrigger`, a limited sync in the muted room (17.6).
+    static let owed: Set<KitGap> = [.sourceWithoutKind(.toDevice), .sourceWithoutKind(.accountData)]
 
     /// The gate cases no fixture declares: each case needs a fixture that runs it before a real tool does (7.9).
     static func gateCasesWithoutAFixture(declaredByFixtures: Set<GateCase>) -> [KitGap] {
