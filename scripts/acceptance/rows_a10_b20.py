@@ -246,6 +246,19 @@ def synced(proxy: TokenProxy, token: str, event_id: str, after: float) -> bool:
                and event_id.encode() in r["body"] for r in proxy.seen(after))
 
 
+def exchanges_since(proxy: TokenProxy, since: float, event_id: str) -> str:
+    """What the agent exchanged since `since`, for a failed wait: the refreshes and their tokens, then the last 25
+    requests (seconds after `since`, method, path, status, token, error code, and whether a sync answer held
+    `event_id`), so a failure says whether the agent stopped syncing, synced with another token, or was refused."""
+    grants = [f"+{g['at'] - since:.1f} s {short(g['presented'] or '')}→{short(g['access'])}" for g in proxy.grants("refresh", after=since)]
+    lines = []
+    for r in proxy.seen(since)[-25:]:
+        held = " holds the message" if r["path"].endswith("/sync") and event_id.encode() in r["body"] else ""
+        lines.append(f"+{r['at'] - since:.1f}..{r['done'] - since:.1f} s {r['method']} {r['path']} {r['status']} "
+                     f"{short(r['token'] or '')}{' ' + r['errcode'] if r['errcode'] else ''}{held}")
+    return f"refreshes since the quit: {grants or 'none'}; the agent's last requests: {lines or 'none'}"
+
+
 def stale_use(proxy: TokenProxy, grace: float = 3.0) -> List[str]:
     """Requests that presented an access token later than `grace` seconds after a refresh answer replaced it."""
     found = []
@@ -459,9 +472,12 @@ def a10_round(t: Row, server: kit.Server, proxy: TokenProxy, app: kit.App, alice
     background = f"bob while only the agent runs {secrets.token_hex(3)}"
     texts.append(background)
     event = bob.send_text(t.room, background)
-    t.wait("a sync answer with bob's message to the agent's refreshed token",
-           lambda: any(synced(proxy, g["access"], event, agent_refresh["at"])
-                       for g in proxy.grants("refresh", after=quit_at)), 60)
+    try:
+        t.wait("a sync answer with bob's message to the agent's refreshed token",
+               lambda: any(synced(proxy, g["access"], event, agent_refresh["at"])
+                           for g in proxy.grants("refresh", after=quit_at)), 60)
+    except Fail as failure:
+        raise Fail(f"{failure}; {exchanges_since(proxy, quit_at, event)}") from failure
     t.note(f"the agent's sync with its refreshed token received bob's {event}")
     note_agent()
 
