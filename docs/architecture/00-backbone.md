@@ -2724,7 +2724,10 @@ command submitted (any process, inbox commit, echo visible)
   survives), so no later change rewrites bytes bound to that transaction ID.
   The one exception is a cancel, which reads committed data, never memory:
   the transmission marker (`intent_transmission`, DC 5.1) is written `clear`
-  by the freeze, `armed` by the step's `RequestStartGate` right before
+  by the freeze (or at creation, for an intent created at a frozen remote
+  step whose creator asks for it, `CreationTransmission.trackedFromCreation`:
+  so far only reports; any other intent created frozen has no marker and a
+  cancel answers `bytesFrozen` from its creation), `armed` by the step's `RequestStartGate` right before
   FabricNet starts a request of the frozen bytes (after admission and the
   slot, EI 1.3.1), back to `clear` when that request ends with
   `RemoteFailure.notSent` (the transport's own metrics prove no byte was
