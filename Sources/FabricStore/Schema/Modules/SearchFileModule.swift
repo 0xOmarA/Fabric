@@ -2,6 +2,14 @@
 /// record of every indexed message, the FTS5 index over Fabric's own tokens, the facts ranking reads (use of
 /// conversations and people) and the recent searches.
 ///
+/// Use facts are written when a conversation becomes the window's conversation (not a preview from search) and when a
+/// person's profile or direct conversation opens, and read by a list of conversations or people in one statement
+/// (primary-key probes; the suggestions panel orders a few hundred names a keystroke). Recent searches (O6, V4): one row
+/// per distinct query text, newest first by `last_run`, at most five (the writer deletes the oldest beyond five);
+/// removed by Clear, by removing one, by sign-out and by turning the setting off. The setting "Remember recent
+/// searches" is not here: it lives in the account's settings, readable before and without the search file, because a
+/// search file that is unreadable or being rebuilt must not turn remembering back on.
+///
 /// The file is opened only through the sealed-page file layer (`search-sealed-pages`), so every table holds its values
 /// in clear inside a file whose pages are sealed; nothing here is a sealed column. Eviction of events never touches
 /// `search_record`: a message stays findable after its event row is gone (part D's provisional decision of
@@ -44,14 +52,15 @@ package enum SearchFileModule: SchemaModule {
         """
         CREATE TABLE search_meta (
           key   TEXT PRIMARY KEY,                -- SearchMetaKey
-          value BLOB NOT NULL
+          value ANY  NOT NULL                    -- INTEGER (sealedWrites, appliedCommit, analyzer, built) or BLOB
         ) STRICT, WITHOUT ROWID
         """,
         """
         CREATE TABLE use_conversation (
           room_id      TEXT PRIMARY KEY,
           last_sent_ms INTEGER,                  -- origin_server_ts of this person's last message there
-          openings     BLOB NOT NULL             -- OpeningTimes: up to ten local ms, newest first
+          openings     BLOB NOT NULL,            -- OpeningTimes: up to ten local ms, newest first (R12)
+          opened_days  BLOB NOT NULL             -- OpeningDays: the distinct local days of the last 14 it was opened on (R7)
         ) STRICT, WITHOUT ROWID
         """,
         """
@@ -64,14 +73,46 @@ package enum SearchFileModule: SchemaModule {
         """,
         """
         CREATE TABLE recent_search (
-          slot  INTEGER PRIMARY KEY CHECK (slot BETWEEN 1 AND 5),
-          query BLOB    NOT NULL,                -- the structured query, encoded
-          at_ms INTEGER NOT NULL                 -- local ms
-        ) STRICT
+          text     TEXT    PRIMARY KEY,          -- the query as typed: the same text is kept once
+          query    BLOB    NOT NULL,             -- the structured query, encoded
+          last_run INTEGER NOT NULL              -- local ms of the last run; the writer keeps the newest five
+        ) STRICT, WITHOUT ROWID
         """,
+        "CREATE INDEX recent_search_newest ON recent_search (last_run)",
     ]
     /// No steps yet.
     package static let steps: [MigrationStep] = []
+
+    /// What every connection that attaches the search file as `search` sets on it, after the file layer's own
+    /// settings (DC 2.8.11).
+    ///
+    /// `synchronous = NORMAL`: the store commits first and the search file never holds a commit the store lacks
+    /// (DC 2.8.10), so a power cut can lose only recent search commits, which the outbox repairs (search engine
+    /// options 4.4); `FULL` would add a flush to every commit for nothing the outbox does not already give.
+    /// `cache_size = -32768` (32 MiB per connection): a beginning such as `who*` at a million messages reads about
+    /// 10,000 pages, which missed the lab's 8 MiB cache (3,766 pages opened per run, 20 ms against 8.6 ms with them
+    /// cached, search engine options 3.4); decrypted pages stay in memory while cached (DC 2.8.8).
+    package static let attachedSettings: [String] = [
+        "PRAGMA search.synchronous = NORMAL",
+        "PRAGMA search.cache_size = -32768",
+    ]
+
+    /// What creating the search file runs, in this order, on the empty file attached as `search`, before `creation`
+    /// (DC 2.8.1). Between the page size and the journal, the file layer's attachment sets the 28 reserved bytes, a file
+    /// control and not SQL. The journal is in memory while `auto_vacuum` is set and WAL is switched on, because with the
+    /// default journal SQLite writes page 1 as a page record into `search.sqlite-journal`, which the layer refuses
+    /// (*measured* by the layer's author). `auto_vacuum = INCREMENTAL` from creation: free pages go back in bounded
+    /// chunks of `PRAGMA search.incremental_vacuum(n)`, and `VACUUM` is never run on the search file (its work database
+    /// would be the whole file in plaintext on the heap; sealed-pages review, finding 7).
+    package static let creationSettings: [String] = [
+        "PRAGMA search.page_size = 4096",
+        "PRAGMA search.journal_mode = MEMORY",
+        "PRAGMA search.auto_vacuum = INCREMENTAL",
+        "PRAGMA search.journal_mode = WAL",
+    ]
+
+    /// The schema name the search file is attached under.
+    package static let schemaName = "search"
 }
 
 extension SchemaModuleID {

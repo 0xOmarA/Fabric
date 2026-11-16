@@ -118,7 +118,8 @@ package struct UseFacts: Sendable, Equatable {
 /// the sealed search file, at most the last ten per conversation and person, gone at sign-out and when the person
 /// clears recent searches (the lead's exception to Law 14, 2026-11-16).
 package enum UseEvent: Sendable, Equatable {
-    /// The person opened a conversation, at local `atMs`.
+    /// A conversation became the window's conversation (not a preview from search), at local `atMs`: its openings
+    /// and its days opened (R7, R12).
     case openedConversation(RoomId, atMs: Int64)
     /// The person opened a person's profile or direct conversation, at local `atMs`.
     case openedPerson(UserId, atMs: Int64)
@@ -134,10 +135,15 @@ package enum SearchMetaKey: String, Sendable, CaseIterable {
     case formsBuild
     /// The `AnalyzerRevision.fabric` that cut the stored tokens; a newer revision re-analyses in the background.
     case analyzer
-    /// The last account-store commit whose search-file changes this file holds (the outbox's check, 4.4).
+    /// The last account-store commit whose search-file changes this file holds (the outbox's check, 4.4); the account
+    /// store keeps the value it last saw (`SearchStateKey.appliedCommit`) and a mismatch at open rebuilds.
     case appliedCommit
     /// Whether the move from the blind index has filled this file (4.6).
     case built
+    /// Sealed page writes under this file's key, an integer the background checkpointer adds the file layer's count
+    /// to after each pass of the file's log (DC 2.8.4), so a kill loses at most one pass's writes; the layer is
+    /// registered with it (`sealedBefore`) and changes the key at 2^31.
+    case sealedWrites
 }
 
 /// The keys of the account store's `search_state` (search engine options 4.6); a missing key takes its default.
@@ -146,6 +152,23 @@ package enum SearchStateKey: String, Sendable, CaseIterable {
     case answering
     /// How far the move has filled the search file: the smallest document key copied, default none.
     case buildCursor
+    /// The key generation the search file's pages are sealed under (DC 2.8.3), default 1.
+    case generation
+    /// The search file's salt: 16 random bytes drawn whenever a search file is created, so every file has its own
+    /// key (DC 2.8.3; sealed-pages review, finding 8). No default: a missing salt means no search file yet.
+    case salt
+    /// The generation a key change is building the next file under (DC 2.8.9 step 2), default none.
+    case pendingGeneration
+    /// The salt of the file a key change is building, default none.
+    case pendingSalt
+    /// The generation before the last completed key change, default none: on open the owner tries the stored, the
+    /// pending and the previous key against `search.sqlite` and `search.sqlite.next` (DC 2.8.9).
+    case previousGeneration
+    /// The salt before the last completed key change, default none.
+    case previousSalt
+    /// The search file's `appliedCommit` as this store last saw it; compared with the file's own at every open, and a
+    /// mismatch rebuilds the search file (sealed-pages review, finding 6).
+    case appliedCommit
 }
 
 /// Which index answers queries during the move (search engine options 4.6).

@@ -101,12 +101,15 @@ package enum SearchModule: SchemaModule {
         ) STRICT
         """
 
-    /// The move from the blind index to the search file (search engine options 4.6), one row per key; a missing key
-    /// takes its default (`SearchStateKey`): the blind index answers and the search file's build is owed.
+    /// The search file as the account store sees it, one row per key (`SearchStateKey`; a missing key takes its
+    /// default): which index answers during the move (search engine options 4.6), the search file's key generation and
+    /// salt with the pending and the previous ones (DC 2.8.3, 2.8.9), and the search file's last applied commit as this
+    /// store saw it, compared with the file's own at every open (a mismatch rebuilds; sealed-pages review, finding 6).
+    /// `value` is an integer, or the 16 bytes of a salt.
     static let searchState: StaticString = """
         CREATE TABLE search_state (
-          key   TEXT    PRIMARY KEY,             -- SearchStateKey
-          value INTEGER NOT NULL
+          key   TEXT PRIMARY KEY,                -- SearchStateKey
+          value ANY  NOT NULL                    -- INTEGER, or BLOB for a salt
         ) STRICT, WITHOUT ROWID
         """
     /// Version 1 to 2: `search_doc.kind`, every existing document taking `message`, and a request for the message
