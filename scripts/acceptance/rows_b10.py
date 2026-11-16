@@ -57,6 +57,15 @@ NioPeer = nio_peers.NioPeer
 # MARK: The server's view
 
 
+def display_name(user: matrix.User) -> str:
+    """`user`'s display name as the server holds it (their localpart when they have none)."""
+    try:
+        profile = user.call("GET", f"/_matrix/client/v3/profile/{matrix.quote(user.user_id)}/displayname")
+    except matrix.MatrixError:
+        return user.localpart
+    return profile.get("displayname") or user.localpart
+
+
 def joined_rooms(user: matrix.User) -> Set[str]:
     return set(user.call("GET", "/_matrix/client/v3/joined_rooms").get("joined_rooms", []))
 
@@ -316,9 +325,12 @@ def b10(t: Row) -> None:
     got = carols.wait_text(t, dm, first, alice.user_id)
     t.check(bool(got.get("decrypted")), f"carol's nio, after joining, read the first message “{first}” decrypted "
                                         f"({got['event_id']}), from {got['read_from']}")
-    words = open_conversation(t, app, "carol")
+    # A direct chat is named by the person's display name as the server holds it ("carol 💕": tuwunel gives a new
+    # account's name a suffix), and the conversation header names it so; "carol" alone is only part of that name.
+    carol_name = display_name(carol)
+    words = open_conversation(t, app, carol_name)
     t.check("not encrypted" not in words, f"the window says of the direct chat: “{words}” (no “not encrypted”)")
-    both_ways(t, app, alice, dm, "carol", [carols], encrypted=True)
+    both_ways(t, app, alice, dm, carol_name, [carols], encrypted=True)
 
     # A group chat with bob and carol, encryption left on.
     group = f"Group {suffix}"
