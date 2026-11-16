@@ -3885,10 +3885,21 @@ edit is still queued.
 
 One search model (SEARCH-08): the local index covers every stored event of
 every room, encrypted or not, and answers first; for unencrypted rooms whose
-stored history does not reach the room start, the user can extend a query to
-the server (`POST /search`, 14.9). Results are merged by event ID, labelled
-by source, rendered by the normal timeline row renderer, and carry coverage
-per room.
+stored history does not reach the room start, the server is searched by itself
+when results open and when the person scrolls past the last local hit, never
+while typing (`POST /search`, 14.9; search spec C2, open choice O3, decided
+2026-11-16). Results are merged by event ID, labelled by source, ranked
+together, rendered by the normal timeline row renderer, and carry coverage per
+room.
+
+What a query means is the search spec of 2026-11-16
+(`docs/research/search-spec-proposal.md`, the owner's order on search, the
+lead's decisions on its open choices): M1 to M26 what a term matches, Q1 to
+Q17 the query language, R1 to R12 the order, C1 to C9 coverage, P1 to P5
+speed and freshness, T1 to T7 typing mistakes, V1 to V5 privacy at rest.
+DESIGN.md 3.6 is the window over it. 14.5 states what changes for the query;
+how the index stores what those statements need (14.3, 14.4) is rewritten by
+the engine work, and until then 14.3 describes the index as built.
 
 ### 14.2 What is indexed
 
@@ -3948,10 +3959,27 @@ and co-occurrence, not the text.
 
 ### 14.5 Queries
 
+#### 14.5.0 What a query means (search spec, 2026-11-16)
+
+These rules replace the "Parse", "Plan" and "Post-filter" rows of the table
+below where they differ, and the order those rows give. The table describes
+the code as built until the engine work rewrites it.
+
+| Stage | Rule |
+|-------|------|
+| Parse | One parser (`Sources/FabricSearch/Language`) reads the text by the grammar of Q1 to Q8: clauses separated by spaces are ANDed, uppercase `OR` between two clauses ORs them, `-` excludes, `"…"` is a phrase, `term*` a prefix of three scalars or more (one in CJK), and `name:value` a modifier of Q10 to Q13's table (`from:`, `in:`, `with:`, `mentions:`, `before:`, `after:`, `on:`, `during:`, `has:`, `hasmy:`, `is:thread`, `is:dm`, `type:`). An unknown modifier is text (Q4); parsing never fails (Q6); an unresolved value yields no results and is reported, never dropped. Nothing becomes FTS syntax (Q7, SEARCH-03, kept). The window, the engine and `search_messages` (AA 15.17) share this parser. |
+| Words | Text and terms are cut by Unicode word boundaries after today's normalisation (M1); compounds and their parts (M2, M10, M11; letters and digits stay together), numbers with and without group separators (M3), links (M4), mention pills by shown name and user ID (M5), emoji ignoring skin tone (M6). CJK by character sequence (M20), Korean by a word's beginning (M22), Thai and its neighbours by dictionary breaking (M23). |
+| Match | A term matches the same word (M9), another form of it in the message's language (M12, M13; derived words do not), a whole part of a compound (M11), a beginning only with `*` (M15) or, in the suggestions only, for the last term being typed (M16, open choice O1). Another form matches when the term as written or its form equals the message word as written or its form, never form against form only; a word with no form is matched as written; forms come from the system's data for English, German, French, Spanish, Italian and Turkish, asked per language at run time (`docs/research/search-word-forms-apple.md`). Never the inside of a word: `search` never matches "research" (M9). One or two letters match whole words only (M17, M24). Accents and case never decide a match (M18, M19). The old substring post-filter ("every term as a substring") is retired: a candidate is verified against these rules on its unsealed text. |
+| Filters | Modifiers are applied on the index where it can (the room token for `in:`, 14.3) and otherwise on each candidate's stored facts: sender, time (the document key's clamped time, 14.3), thread relation, `m.mentions` and pills, msgtype, annotations, pins, DM membership. `before:` and `after:` leave out the day given (Q12, O2). |
+| Order | Three sorts (R1): Most Relevant (the default, inside one conversation too, O4), Newest, Oldest; all three list the same messages (R2). Most Relevant follows R4 to R9 and starts from R10's weights; the target is to rank every match, and ranking only the newest N is allowed only on the engine's measured numbers, stated in coverage (R11, O9). Closeness (R5) is computed on the unsealed text of candidates, not from stored positions (V2). |
+| Corrections | A term of five or more letters that finds nothing may be corrected to a word of this account's own index within one or two edits (T1, T2); the page says so (T4, T5). Any word list kept for it is sealed (V3). |
+| Freshness | A message is findable in the transaction that makes it visible; an edit by its new text and not its old; a redaction removes it in its own transaction; a late decryption indexes it then (P5, kept from 14.4). |
+| Speed | The first page of 30 ranked hits within 100 ms at a million messages, suggestions within 50 ms, proven by counted statement steps (P1, P2, 17). |
+
 ```swift
-/// One search request; results apply only if `sequence` is still the newest for its view (SEARCH-05). Results
-/// are always newest message first (14.3 document key): `detail=none` keeps no term frequencies, so FTS5's
-/// `bm25()` is 0.0 for every row (D23) and Fabric offers no relevance order.
+/// One search request; results apply only if `sequence` is still the newest for its view (SEARCH-05). As built
+/// before 2026-11-16: results newest message first only (14.3 document key; `detail=none` keeps no term
+/// frequencies, so FTS5's `bm25()` is 0.0 for every row, D23). The query's meaning since then is 14.5.0.
 package struct SearchQuery: Sendable, Equatable {
     /// The user's text, never interpreted as FTS syntax.
     package let text: UserText
@@ -4073,8 +4101,13 @@ written: the damage is logged, and the next query that meets it reports it again
 
 ### 14.9 Server search
 
-For unencrypted rooms whose coverage is `gapsRemain`, "search older messages
-on the server" issues `POST /search` (`room_events`, `order_by: recent`, matching the local order,
+For unencrypted rooms whose coverage is `gapsRemain`, the server is searched by
+itself when results open and when the person scrolls past the last local hit,
+never while typing (search spec C2, O3; until 2026-11-16 a "search older
+messages on the server" button did it). The request carries the query in the
+server's terms (a phrase stays a phrase; modifiers the filter can express go in
+the filter, the rest are applied to the hits locally) and asks `order_by: rank`
+under Most Relevant and `recent` under Newest and Oldest. As built it issues `POST /search` (`room_events`, `order_by: recent`, matching the local order,
 `event_context` with 3 before and after, filter restricted to those rooms).
 Results and their context are merged as islands (7.5, `Arrival.serverSearch`)
 and indexed inline, so opening a result needs no further request and the
