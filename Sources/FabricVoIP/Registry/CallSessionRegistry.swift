@@ -42,6 +42,15 @@ package actor CallSessionRegistry {
     let iceServers: any IceServerSource
     /// The call clock.
     let clock: OpenedClock
+    /// When the relay credentials held now are due again, while a call holds a media session.
+    var serversDue: ClockReading?
+    /// How long to wait before looking again when a fetch of new credentials was started and has not landed (or failed):
+    /// 30 s, doubling to 10 minutes while they stay due, back to 30 s once fresh ones are held.
+    var serversRetry = CallSessionRegistry.serversFirstRetry
+    /// The first wait before looking at the credentials again.
+    static let serversFirstRetry = Duration.seconds(30)
+    /// The longest wait before looking at the credentials again.
+    static let serversLongestRetry = Duration.seconds(600)
     /// The tracked tasks `run()`'s children belong to (backbone 3.7).
     let tasks: Activity
     /// Every session not yet retired, by serial.
@@ -287,6 +296,13 @@ package actor CallSessionRegistry {
     /// moving their clock.
     package func fireDueTimers() async {
         let now = clock.now
+        if let due = serversDue, due <= now {
+            serversDue = nil
+            if let remaining = await iceServers.untilRefresh(), remaining <= .zero {
+                await iceServers.prefetch()
+            }
+            await noteServersDue()
+        }
         let due = slots.filter { slot in slot.value.session.deadline.map { $0 <= now } ?? false }.keys.sorted()
         for serial in due {
             await process(serial, .timersDue)

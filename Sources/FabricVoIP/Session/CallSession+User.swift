@@ -161,8 +161,9 @@ extension CallSession {
         }
     }
 
-    /// Starts an ICE restart: a restart offer through `m.call.negotiate`, with `media` the state the call returns to
-    /// (its outage, if any, keeps its start) and `ice` the connection state last reported.
+    /// Starts an ICE restart: the homeserver's current relay credentials, then a restart offer through `m.call.negotiate`,
+    /// with `media` the state the call returns to (its outage, if any, keeps its start) and `ice` the connection state last
+    /// reported.
     mutating func restartIce(
         _ party: ConnectedParty, _ media: MediaState, ice: IceConnectionState, at now: ClockReading, _ out: inout EffectList
     ) {
@@ -170,6 +171,7 @@ extension CallSession {
             .renegotiating(
                 party, Negotiation(purpose: .iceRestart, started: now, progress: .makingOffer, ice: ice, media: media, waiter: nil)))
         batcher.restart()
+        out.append(.refreshIceServers(party.session))
         out.append(.makeOffer(party.session, .restart))
     }
 

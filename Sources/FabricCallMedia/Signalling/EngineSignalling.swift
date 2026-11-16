@@ -82,6 +82,11 @@ enum EngineSignalling {
         return configuration
     }
 
+    /// The WebRTC entries of `servers`, for a peer connection's new configuration.
+    static func webRTCServers(_ servers: [IceServer]) -> [RTCIceServer] {
+        servers.map(webRTCServer)
+    }
+
     /// One validated ICE server entry; the TURN password is revealed here and nowhere else.
     private static func webRTCServer(_ server: IceServer) -> RTCIceServer {
         let urls = server.uris.map(\.description)

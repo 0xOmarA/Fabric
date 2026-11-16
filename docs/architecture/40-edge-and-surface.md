@@ -2900,6 +2900,14 @@ at launch, while the agent still yields, the fetch can wait for the hand-over;
 without the bound an answer to a call ringing at launch waited for it until the
 invite ran out.
 
+A call outlives the credentials it started with, and WebRTC asks the relay again only when it gathers again, at an
+ICE restart. So every restart first hands the peer connection the servers the cache holds then
+(`CallSessionEffect.refreshIceServers`, `CallMediaEngine.setIceServers`, WebRTC's `setConfiguration` with the rest of
+the configuration kept), fetched first when they are past half their `ttl` (the same 3 s bound). While a call holds a
+media session the registry also wakes when the held credentials reach half their `ttl`
+(`IceServerSource.untilRefresh`) and starts a fetch without waiting for it (`prefetch`), so a restart rarely waits;
+while that fetch has not landed it looks again 30 s later, doubling to 10 minutes.
+
 #### 1.6.5 The media engine protocol
 
 ```swift
@@ -2909,6 +2917,8 @@ package protocol CallMediaEngine: Sendable {
     func prepare(_ request: MediaSessionRequest) async throws(CallMediaFailure) -> MediaSessionID
     /// Creates and applies a local offer (also for ICE restarts).
     func makeOffer(_ session: MediaSessionID, _ restart: IceRestart) async throws(CallMediaFailure) -> SessionDescription
+    /// Replaces the peer connection's STUN and TURN servers; the next gathering (an ICE restart) uses them.
+    func setIceServers(_ session: MediaSessionID, _ servers: [IceServer]) async
     /// Applies a remote offer and returns the applied local answer.
     func answer(_ session: MediaSessionID, _ offer: SessionDescription) async throws(CallMediaFailure) -> SessionDescription
     /// Applies a remote answer.
