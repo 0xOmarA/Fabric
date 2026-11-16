@@ -1,3 +1,4 @@
+import FabricCore
 import Foundation
 import Testing
 
@@ -119,26 +120,60 @@ struct QueryValueTests {
     /// messages) or an ambiguous name picks one of its people.
     @Test func resolverMarksUnresolvedFilters() async throws {
         // Arrange
+        let directory = try StandInSearchDirectory.sample()
         let query = try LanguageFixture.parse(
             #"from:@ann from:"Avva" from:"Ava Chen" in:Engineering in:Standup before:someday -from:@nobody in:@ann x OR with:me"#)
 
         // Act
-        let resolved = await query.resolved(by: StandInSearchDirectory.sample)
+        let resolved = await query.resolved(by: directory)
 
         // Assert
         let at = { (group: Int) in SearchClauseIndex(group: group, position: 0) }
-        #expect(resolved.people[at(0)] == .person(ResolvedPerson(userID: "@ann:example.org", displayName: "Ann Lee")))
+        let person = StandInSearchDirectory.person
+        let conversation = StandInSearchDirectory.conversation
+        #expect(resolved.people[at(0)] == .person(try person("@ann:example.org", "Ann Lee")))
         #expect(resolved.people[at(1)] == .notFound)
-        #expect(resolved.people[at(2)] == .ambiguous([
-            ResolvedPerson(userID: "@ava:example.org", displayName: "Ava Chen"),
-            ResolvedPerson(userID: "@ava.chen:other.org", displayName: "Ava Chen"),
-        ]))
-        #expect(resolved.conversations[at(3)] == .conversations([
-            ResolvedConversation(roomID: "!api:example.org", name: "API"),
-            ResolvedConversation(roomID: "!web:example.org", name: "Web"),
-        ]))
-        #expect(resolved.conversations[at(7)] == .conversations([ResolvedConversation(roomID: "!dm-ann:example.org", name: "Ann Lee")]))
-        #expect(resolved.people[SearchClauseIndex(group: 8, position: 1)] == .person(StandInSearchDirectory.sample.me))
+        #expect(resolved.people[at(2)] == .ambiguous([try person("@ava:example.org", "Ava Chen"), try person("@ava.chen:other.org", "Ava Chen")]))
+        #expect(resolved.conversations[at(3)] == .conversations([try conversation("!api:example.org", "API"), try conversation("!web:example.org", "Web")]))
+        #expect(resolved.conversations[at(7)] == .conversations([try conversation("!dm-ann:example.org", "Ann Lee")]))
+        #expect(resolved.people[SearchClauseIndex(group: 8, position: 1)] == .person(directory.me))
         #expect(resolved.unresolved == [at(1), at(2), at(4), at(5), at(6)])
+        #expect(resolved.structured == nil)
+    }
+
+    /// Engine design 4.7 item 5: the reader's query holds each term as typed with whether it is a word or a
+    /// beginning, phrases, exclusions, OR groups, people and conversations as IDs (a space as its conversations),
+    /// repeated people joined (Q5), and dates as milliseconds with O2's bounds. Fails if a resolved value is lost,
+    /// a star is lost, an exclusion moves, or a date bound includes its day.
+    @Test func resolvedQueryBecomesTheReadersQuery() async throws {
+        // Arrange
+        let directory = try StandInSearchDirectory.sample()
+        let query = try LanguageFixture.parse(
+            #"Deploy* -"marketing report" budget OR finance from:@ann from:me -in:Engineering before:2026-11-16 has::eyes: hasmy:👍 is:thread type:pdf,images"#)
+
+        // Act
+        let structured = await query.resolved(by: directory).structured
+
+        // Assert
+        let ann = try UserId("@ann:example.org")
+        let me = try UserId("@me:example.org")
+        let rooms: Set<RoomId> = [try RoomId("!api:example.org"), try RoomId("!web:example.org")]
+        let midnight = Int64(try LanguageFixture.instant("2026-11-16T00:00:00-08:00").timeIntervalSince1970 * 1_000)
+        let condition = { (test: QueryTest) in QueryRequirement(anyOf: [QueryCondition(excluded: false, test: test)]) }
+        #expect(structured?.requirements == [
+            condition(.term("Deploy", beginning: true)),
+            QueryRequirement(anyOf: [QueryCondition(excluded: true, test: .phrase("marketing report"))]),
+            QueryRequirement(anyOf: [
+                QueryCondition(excluded: false, test: .term("budget", beginning: false)),
+                QueryCondition(excluded: false, test: .term("finance", beginning: false)),
+            ]),
+            QueryRequirement(anyOf: [QueryCondition(excluded: false, test: .sender(ann)), QueryCondition(excluded: false, test: .sender(me))]),
+            QueryRequirement(anyOf: [QueryCondition(excluded: true, test: .conversation(rooms))]),
+            condition(.time(notBefore: nil, before: midnight)),
+            condition(.reaction(.shortcode("eyes"), mine: false)),
+            condition(.reaction(.character("👍"), mine: true)),
+            condition(.inThread),
+            condition(.fileType([.fileExtension("pdf"), .kind(.images)])),
+        ])
     }
 }

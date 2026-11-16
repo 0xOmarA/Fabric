@@ -91,19 +91,40 @@ struct QueryParserPropertyTests {
         #expect(failures.isEmpty, "\(failures.prefix(5))")
     }
 
-    /// Q6: hostile texts of a mebibyte or up to 64 KiB (quotes only, a quote in every third scalar, one long word, one
-    /// long unclosed value, minus signs, stars, ten thousands of `OR`s, tens of thousands of modifiers, curly quotes)
-    /// all parse within linear work. Fails if any input makes the parser's work quadratic (an earlier parser
-    /// looked ahead for a closing quote at every quote) or makes it fail.
-    @Test func hostileTextsParseWithinLinearWork() throws {
+    /// Q6: hostile texts of a mebibyte (quotes only, one long word ending in a colon, one long unclosed value) parse
+    /// within linear work. Fails if the parser's work grows faster than the text (an earlier parser looked ahead
+    /// for a closing quote at every quote) or it fails.
+    @Test func megabyteTextsParseWithinLinearWork() throws {
         // Arrange
         let context = try LanguageFixture.context()
         let mebibyte = 1 << 20
         let texts = [
             String(repeating: "\"", count: mebibyte),
-            String(repeating: "\"a ", count: 1 << 14),
             String(repeating: "x", count: mebibyte) + ":y",
             "from:\"" + String(repeating: "a", count: mebibyte),
+        ]
+
+        // Act
+        let results = texts.map { text in
+            var parsing = SearchQueryParsing(text: text, dates: context)
+            return (parsing.run(), parsing.work)
+        }
+
+        // Assert
+        #expect(results.enumerated().allSatisfy { $0.element.1 <= Self.workBound(texts[$0.offset]) })
+        #expect(results[0].0.isEmpty)
+        #expect(results[1].0.meaning == [[Clause.word(texts[1])]])
+        #expect(results[2].0.meaning == [[Clause.filter(.from(.name(String(repeating: "a", count: mebibyte))))]])
+    }
+
+    /// Q6: texts of many clauses (a quote in every third scalar, minus signs, stars, thousands of `OR`s and of
+    /// modifiers, curly quotes) parse within linear work. Fails if any shape makes the work grow faster than the
+    /// text.
+    @Test func manyClauseTextsParseWithinLinearWork() throws {
+        // Arrange
+        let context = try LanguageFixture.context()
+        let texts = [
+            String(repeating: "\"a ", count: 1 << 14),
             String(repeating: "-", count: 1 << 16),
             String(repeating: "- ", count: 1 << 15),
             String(repeating: "*", count: 1 << 16),
@@ -122,10 +143,8 @@ struct QueryParserPropertyTests {
         // Assert
         let over = results.enumerated().filter { $0.element.1 > Self.workBound(texts[$0.offset]) }.map(\.offset)
         #expect(over.isEmpty)
-        #expect(results[0].0.isEmpty)
-        #expect(results[2].0.meaning == [[Clause.word(texts[2])]])
-        #expect(results[7].0.groups.count == 1 && results[7].0.groups[0].clauses.count == 1 << 13)
-        #expect(results[9].0.groups.count == 1 << 12)
+        #expect(results[4].0.groups.count == 1 && results[4].0.groups[0].clauses.count == 1 << 13)
+        #expect(results[6].0.groups.count == 1 << 12)
     }
 
     /// Q5, Q8 at scale: 5,000 different senders join one requirement and 5,000 identical date clauses count once,

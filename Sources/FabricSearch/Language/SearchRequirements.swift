@@ -21,19 +21,28 @@ extension ParsedSearchQuery {
     /// `type:` joining is a reading of the spec, which says nothing about repeating it: a file has one type, so
     /// ANDing two would find nothing, and `type:pdf,key` already means either.
     package var requirements: [SearchRequirement] {
-        var result: [[SearchClauseMeaning]] = []
+        indexedRequirements.map { indices in
+            SearchRequirement(alternatives: indices.compactMap { clause(at: $0)?.meaning })
+        }
+    }
+
+    /// `requirements` as the places of their clauses, the first of each set of duplicates.
+    package var indexedRequirements: [[SearchClauseIndex]] {
+        var result: [[SearchClauseIndex]] = []
         var resultKeys: [Set<RequirementKey>] = []
         var joined: [SearchModifier: Int] = [:]
         var seenRequirements = Set<Set<RequirementKey>>()
-        for group in groups {
-            var alternatives: [SearchClauseMeaning] = []
+        for (groupIndex, group) in groups.enumerated() {
+            var alternatives: [SearchClauseIndex] = []
             var keys = Set<RequirementKey>()
-            for clause in group.clauses where keys.insert(RequirementKey(clause.meaning)).inserted {
-                alternatives.append(clause.meaning)
+            for (position, clause) in group.clauses.enumerated() where keys.insert(RequirementKey(clause.meaning)).inserted {
+                alternatives.append(SearchClauseIndex(group: groupIndex, position: position))
             }
-            if alternatives.count == 1, let modifier = Self.joiningModifier(of: alternatives[0]) {
+            if alternatives.count == 1, let only = clause(at: alternatives[0]),
+                let modifier = Self.joiningModifier(of: only.meaning)
+            {
                 if let at = joined[modifier] {
-                    if resultKeys[at].insert(RequirementKey(alternatives[0])).inserted {
+                    if resultKeys[at].insert(RequirementKey(only.meaning)).inserted {
                         result[at].append(alternatives[0])
                     }
                 } else {
@@ -48,7 +57,7 @@ extension ParsedSearchQuery {
                 resultKeys.append(keys)
             }
         }
-        return result.map(SearchRequirement.init(alternatives:))
+        return result
     }
 
     /// The modifier under which a lone positive clause joins others of its kind; nil for clauses that AND.

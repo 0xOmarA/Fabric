@@ -1,3 +1,5 @@
+package import FabricCore
+
 /// Turns the people and conversations a query names into users and rooms (Q10, Q11). The parser yields what was
 /// typed; a resolver over the account's people and room directories decides who or what it is, so the window can
 /// say "No person named …" (S7) and a program gets the candidates (`understood.unresolved`).
@@ -19,12 +21,12 @@ package protocol SearchValueResolver: Sendable {
 /// A person a value resolved to.
 package struct ResolvedPerson: Sendable, Hashable {
     /// The user ID, `@alice:example.org`.
-    package let userID: String
+    package let userID: UserId
     /// The name to show for them.
     package let displayName: String
 
     /// A person.
-    package init(userID: String, displayName: String) {
+    package init(userID: UserId, displayName: String) {
         self.userID = userID
         self.displayName = displayName
     }
@@ -33,12 +35,12 @@ package struct ResolvedPerson: Sendable, Hashable {
 /// A conversation a value resolved to.
 package struct ResolvedConversation: Sendable, Hashable {
     /// The room ID.
-    package let roomID: String
+    package let roomID: RoomId
     /// The name to show for it.
     package let name: String
 
     /// A conversation.
-    package init(roomID: String, name: String) {
+    package init(roomID: RoomId, name: String) {
         self.roomID = roomID
         self.name = name
     }

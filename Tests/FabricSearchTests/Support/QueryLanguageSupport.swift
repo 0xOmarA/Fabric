@@ -1,3 +1,4 @@
+import FabricCore
 import Foundation
 import Testing
 
@@ -77,15 +78,15 @@ struct StandInSearchDirectory: SearchValueResolver {
     /// A conversation and, for a space, its children.
     struct Room: Sendable {
         /// The room ID.
-        let id: String
+        let id: RoomId
         /// Its name.
         let name: String
         /// Its canonical alias, `#x:server`.
         let alias: String?
-        /// For a direct conversation, the other person's user ID.
-        let directWith: String?
-        /// For a space, the room IDs of its conversations.
-        let children: [String]
+        /// For a direct conversation, the other person.
+        let directWith: UserId?
+        /// For a space, its conversations.
+        let children: [RoomId]
     }
 
     /// The account's own user.
@@ -102,9 +103,9 @@ struct StandInSearchDirectory: SearchValueResolver {
         case .me:
             return .person(me)
         case .userID(let id):
-            found = people.filter { $0.userID == id }
+            found = people.filter { $0.userID.rawValue == id }
         case .localpart(let local):
-            found = people.filter { $0.userID.hasPrefix("@" + local + ":") }
+            found = people.filter { $0.userID.rawValue.hasPrefix("@" + local + ":") }
         case .name(let name):
             found = people.filter { $0.displayName.lowercased() == name.lowercased() }
         }
@@ -127,7 +128,7 @@ struct StandInSearchDirectory: SearchValueResolver {
                 return full == alias || full.hasPrefix(alias + ":")
             }
         case .roomID(let id):
-            found = rooms.filter { $0.id == id }
+            found = rooms.filter { $0.id.rawValue == id }
         case .direct(let person):
             guard case .person(let other) = await resolve(person: person) else {
                 return .notFound
@@ -154,22 +155,38 @@ struct StandInSearchDirectory: SearchValueResolver {
         ResolvedConversation(roomID: room.id, name: room.name)
     }
 
+    /// A person by user ID and name.
+    static func person(_ id: String, _ name: String) throws -> ResolvedPerson {
+        ResolvedPerson(userID: try UserId(id), displayName: name)
+    }
+
+    /// A conversation by room ID and name.
+    static func conversation(_ id: String, _ name: String) throws -> ResolvedConversation {
+        ResolvedConversation(roomID: try RoomId(id), name: name)
+    }
+
     /// The directory the resolver tests use: two people named Ava Chen, a space of two conversations, two
     /// conversations named Standup and a direct conversation with Ann.
-    static let sample = StandInSearchDirectory(
-        me: ResolvedPerson(userID: "@me:example.org", displayName: "Me"),
-        people: [
-            ResolvedPerson(userID: "@ann:example.org", displayName: "Ann Lee"),
-            ResolvedPerson(userID: "@ava:example.org", displayName: "Ava Chen"),
-            ResolvedPerson(userID: "@ava.chen:other.org", displayName: "Ava Chen"),
-        ],
-        rooms: [
-            Room(id: "!design:example.org", name: "Design Review", alias: "#design-review:example.org", directWith: nil, children: []),
-            Room(id: "!eng:example.org", name: "Engineering", alias: nil, directWith: nil, children: ["!api:example.org", "!web:example.org"]),
-            Room(id: "!api:example.org", name: "API", alias: "#api:example.org", directWith: nil, children: []),
-            Room(id: "!web:example.org", name: "Web", alias: nil, directWith: nil, children: []),
-            Room(id: "!standup1:example.org", name: "Standup", alias: nil, directWith: nil, children: []),
-            Room(id: "!standup2:example.org", name: "Standup", alias: nil, directWith: nil, children: []),
-            Room(id: "!dm-ann:example.org", name: "Ann Lee", alias: nil, directWith: "@ann:example.org", children: []),
-        ])
+    static func sample() throws -> StandInSearchDirectory {
+        let room = { (id: String, name: String, alias: String?, direct: String?, children: [String]) throws -> Room in
+            Room(
+                id: try RoomId(id), name: name, alias: alias, directWith: try direct.map { try UserId($0) },
+                children: try children.map { try RoomId($0) })
+        }
+        return StandInSearchDirectory(
+            me: try person("@me:example.org", "Me"),
+            people: [
+                try person("@ann:example.org", "Ann Lee"), try person("@ava:example.org", "Ava Chen"),
+                try person("@ava.chen:other.org", "Ava Chen"),
+            ],
+            rooms: [
+                try room("!design:example.org", "Design Review", "#design-review:example.org", nil, []),
+                try room("!eng:example.org", "Engineering", nil, nil, ["!api:example.org", "!web:example.org"]),
+                try room("!api:example.org", "API", "#api:example.org", nil, []),
+                try room("!web:example.org", "Web", nil, nil, []),
+                try room("!standup1:example.org", "Standup", nil, nil, []),
+                try room("!standup2:example.org", "Standup", nil, nil, []),
+                try room("!dm-ann:example.org", "Ann Lee", nil, "@ann:example.org", []),
+            ])
+    }
 }
