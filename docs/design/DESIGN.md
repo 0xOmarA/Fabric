@@ -3025,7 +3025,7 @@ pt), and set B renders at 760 x 480.
 
 | Check | Asserts | Over |
 |-------|---------|------|
-| `GlassAudit` | every glass view or glass bezel is an element of 2.9.2 in its allowed host (the toolbar, a header container, a side card header, a card's floating-controls view (hover bar, pills, toasts), a bottom accessory, the edited row's editor, the list pane's capsule host, the call window's `call-controls`, `call-audio-controls` and `call-ended-actions`, the photo grid's `photo-grid-controls` region); none descends from another glass view's `contentView`, a table row other than the edited row, a card's document view, or a never-glass element of 2.9.3; neighbouring glass shares a container; only `contentView`s hold subviews; every glass shape holds an enabled control, except C70 toasts, which are transient confirmations and must hold none (`toastNeverCarriesAButton`) | every render |
+| `GlassAudit` | every glass view or glass bezel is an element of 2.9.2 in its allowed host (the toolbar, a header container, a side card header, a card's floating-controls view (hover bar, pills, toasts), a bottom accessory, the edited row's editor, the list pane's capsule host, the call window's `call-controls`, `call-audio-controls` and `call-ended-actions`, the photo grid's `photo-grid-controls` region, the media viewer's `media-viewer-controls`, `media-viewer-paging`, `media-viewer-zoom` and `media-viewer-retry` regions); none descends from another glass view's `contentView`, a table row other than the edited row, a card's document view, or a never-glass element of 2.9.3; neighbouring glass shares a container; only `contentView`s hold subviews; every glass shape holds an enabled control, except C70 toasts, which are transient confirmations and must hold none (`toastNeverCarriesAButton`) | every render |
 | `GlassTintAudit` | `tintColor` is nil on every `NSGlassEffectView`; tint prominence other than `.none` and `.prominent` toolbar items appear only on 2.9.2's tint column, at most one per area; Send, Save and the bars' forward action are untinted when the window is not key | every render |
 | `MaterialAudit` | every `NSVisualEffectView` in the tree is AppKit's own and fully covered by the wash; no view in the list pane returns `allowsVibrancy = true`; no shadow, border or filter on glass; no translucent full-area layer except `mediaDim` | every render |
 | `ScrollEdgeAudit` | each accessory's live `preferredScrollEdgeEffectStyle` matches 2.9.8 | every render |
@@ -4628,7 +4628,8 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   followed by `chevron.down` at 9 pt. The name is a button that opens the
   media viewer [C71] for an image or a video and Quick Look [S26] for a
   file; the chevron opens the media menu [C65]: Open in Viewer (images and
-  video), Open in Quick Look, Save…, Copy and Share, each as [S26] offers it.
+  video) or Open in Quick Look (files), Save…, Copy and Share, each as [S26]
+  offers it.
 - Images and video: fitted inside a 360 x 360 pt box (never wider than the
   text column), at least 60 pt on the short side, radius 8, a 1 pt
   `hairline` edge, aspect kept. The size is reserved from `info.w` and
@@ -7698,7 +7699,7 @@ then a click or Space on an image or a video opened a window of its own (Quick L
 or a player window). C71 replaces that for images, animated images and video: they open in Fabric's own viewer,
 drawn inside the main window over its content, never a separate window, a sheet or a panel. Other files (PDFs,
 documents, archives) and audio keep what 3.26 and [C42] say (Quick Look; audio plays inline), and Open in Quick Look
-stays in the media menu of every item. It replaces, for images and video: C42's "Click or Space opens Quick Look"
+stays in the media menu of those files only. It replaces, for images and video: C42's "Click or Space opens Quick Look"
 and its file name line's "opens Quick Look"; C43's tile click; the Return and Space rules of the row's keyboard
 selection, 3.8.5 and the shortcut list; 3.13.8's Files tab and 3.6's file results for media; and 3.26.1 and 3.26.2
 for every row that is not a file.
@@ -7749,7 +7750,8 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
 - Never opens: a sticker or a custom emoji (a click selects its row, as now); a file that is not an image or a video
   (Quick Look, 3.26); audio (inline). A click that only brings Fabric forward from another app opens nothing: the
   media and the tiles do not take the first click (the first-click rule, `FirstClick.swift`), so the click activates the
-  window and is spent, and the next click opens. The same holds for the viewer's own controls and its backdrop.
+  window and is spent, and the next click opens. The viewer's backdrop does not take it either, so the click that
+  brings Fabric forward never closes the viewer; its buttons are AppKit's and take it, as the header's do.
 - Backdrop: the viewer covers the main window's content view edge to edge, the 40 pt toolbar band, the rail, the list
   pane and the cards included, with `viewerBackdrop`, Slack's #1D1C1D at 94 percent (opaque under Reduce Transparency
   and Increase Contrast). The viewer is dark in both appearances, as Slack's is and as the call windows are (3.25):
@@ -7765,8 +7767,9 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   (`square.and.arrow.down`), Copy (`doc.on.doc`, images only) and Share (`square.and.arrow.up`, the
   system share menu, opening from the button), then 8 pt, a 28 pt glass circle More (`ellipsis`), then 16 pt, a 28 pt
   glass circle Close (`xmark`). More opens a menu [C65] that holds every action: Show in Conversation, Open in
-  Preview (images; Open in QuickTime Player for video; absent when that app is absent), Open in Quick Look, then
-  Save…, Copy, Share. Each follows 3.26.3: Save…, Copy and Share are disabled while the original is still loading,
+  Preview (images; Open in QuickTime Player for video; absent when that app is absent), then Save…, Copy, Share. Quick
+  Look appears nowhere for an image or a video (the lead, 2026-11-16: the owner called it "this weird window"): not in
+  the viewer and not in their media menu. Each follows 3.26.3: Save…, Copy and Share are disabled while the original is still loading,
   with "Available when the download finishes", and Show in Conversation closes the viewer and scrolls the
   conversation to the row (the jump of [C40], its row flashing). A link's picture has Save… and Copy only. Each
   action that hands a file to the system hands the marked copy of 3.26.3; showing the picture hands nothing.
@@ -7803,8 +7806,10 @@ are Slack's CSS pixels at 100 percent zoom taken as points, as the SM table does
   damaged, cannot be decrypted, the disk), and a 28 pt glass capsule button "Try Again", which asks again at once and
   shows the progress again. Web content sent as an image (3.26.3) says its sentence and has no Try Again.
 - Video: plays in place in the picture's frame, fitted the same way, with the system's own player view
-  (`AVPlayerView`, `controlsStyle = .floating`), starting when the original can play, since the user opened it. Space
-  plays and pauses; paging or closing stops it and releases the file.
+  (`AVPlayerView`, `controlsStyle = .floating`), starting when the original can play, with its sound as the file has
+  it, since the user opened it. While a call is connected the video opens paused, so a call is never talked over; the
+  person starts it. Space plays and pauses; paging or closing stops it and releases the player and the file. Checks:
+  `mediaViewerVideoStartsWithSoundAndStopsOnClose`, `mediaViewerVideoOpensPausedDuringACall`.
 - Close: Escape, the Close button, ⌘W (File > Close becomes Close Viewer while it shows), and a click on the
   backdrop outside the picture and the controls. A click on the picture does nothing. Closing gives the keyboard back
   to the row, tile or result the viewer opened from (or, after paging, to the row of the shown picture where it is
@@ -10644,8 +10649,9 @@ it (CR-W14-26's request to W14.6).
 
 Selection and keyboard:
 
-- A click on a row's empty area selects the message ([C40]'s selection: `rowHover` and the 2 pt `accent` bar); with
-  the transcript focused, Up and Down move the selection between messages (3.0) and the hover bar shows on the
+- A click on a message selects nothing and clears a selection the arrows made, as in Slack ([C40]; the owner,
+  2026-11-13). With the transcript focused, Up and Down select and move the selection between messages ([C40]'s
+  selection: `rowHover` and the 2 pt `accent` bar; 3.0) and the hover bar shows on the
   selected row. Full Keyboard Access focus draws [C40]'s focus ring. Return on a selected thread root opens its thread
   card, on a paused animated image or sticker plays it once [C42], on an image or a video opens the media viewer [C71]
   and on a file opens Quick Look; Space opens selected media the same way [S26]; the Menu key and ⇧F10 open the message menu; the Delete key on a selected own
@@ -12356,7 +12362,7 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
   Forward… (`arrowshape.turn.up.right`, only while a conversation qualifies, 3.8.5), Show in Conversation
   (`info.circle`) and More (`ellipsis`).
 - The item's menu, which More, a secondary click on the item and its VoiceOver actions all offer: Open in Viewer
-  (photos and videos, [C71]), Open in Quick Look,
+  (photos and videos, [C71]) or Open in Quick Look (documents),
   Save…, Copy Image (images only), Copy Link, Forward… (as on the bar) and Show in Conversation. Save… and Copy Image
   are 3.26.3's (the save panel as a sheet, the decrypted original; nothing decrypted stays on disk after); Copy Link
   copies the message's permalink as the message menu's Copy Link does; Show in Conversation shows the Messages tab at
@@ -18805,14 +18811,14 @@ Slack opens media in its own dark viewer with the file name as its title (`rich-
 window") images, animated images and video open in Fabric's own media viewer, drawn inside the main window [C71].
 Files that are not images or video keep the system's Quick Look (`QLPreviewPanel`, ES's Quick Look window, CR-W11-2),
 which no offscreen render can draw and whose checks read what Fabric hands it; audio plays inline [C42]. Open in
-Quick Look stays in every media item's menu. There is no separate gallery window.
+Quick Look stays in the menu of a file that is not an image or a video, and nowhere else. There is no separate gallery
+window.
 
 #### 3.26.1 Where media opens from
 
 | From | Gesture | Quick Look's items, in order | Starts at |
 |------|---------|------------------------------|-----------|
 | A message's file card [C42] | click on the card or the file name line; Space or Return on the selected row; Open in Quick Look in the media menu | that message's item alone | it |
-| A message's image or video [C42], a photo group's tile, the photo grid [C43] | Open in Quick Look in the media menu only; a click, Space and Return open the media viewer [C71] | that item alone | it |
 | The Files tab (3.13.8), Documents | double-click, Space or Return | the tab's documents in the shown filter, newest first | that item |
 | Search's Files tab and the All tab's Files group (3.6), a file that is not an image or a video | Space or double-click | the tab's files that are not images or video, in result order | that file |
 
@@ -18850,8 +18856,8 @@ Quick Look stays in every media item's menu. There is no separate gallery window
 
 [C42]'s chevron after the file name line opens the media menu [C65]. This section decides what each item does.
 
-- Open in Viewer: images and video [C71]. Open in Quick Look: images, video and files (3.26.1). Neither for
-  stickers, which have no file name line.
+- Open in Viewer: images and video [C71]. Open in Quick Look: files that are not images or video (3.26.1). Neither
+  for stickers, which have no file name line.
 - Save…: `NSSavePanel` as a sheet on the window (ES 1.5.9), the Downloads folder chosen at first, the name from
   `SafeFileName`; Fabric writes the decrypted file to the chosen place. A photo group's menu holds Save All…, which
   asks for a folder and writes every item under its own safe name, numbering duplicates as Finder does ("Photo
@@ -18897,7 +18903,7 @@ Quick Look stays in every media item's menu. There is no separate gallery window
 
 - The Quick Look title is the file name, as in Slack's viewer, instead of the kind.
 - Revised 2026-11-16 (owner): images and video open in Fabric's media viewer [C71] instead of Quick Look; Quick Look
-  stays for files and in the media menu.
+  stays for files that are not images or video, and only there.
 - The gallery moves from the Details panel's Photos and Documents tabs to the header's Files tab.
 - The media menu's items and their behaviour are specified here for [C42]: Save… (through the save panel, as ES
   1.5.9 has always said) and Copy Image.
@@ -21322,7 +21328,7 @@ corner radius for the radii.
 
 | Kind | Regions |
 |------|---------|
-| Glass hosts | `toolbar`, `header-capsules`, `side-card-header`, `floating-controls` (each card's view for the hover bar, jump pills, the floating date pill and toasts), `bottom-accessory` (the composer and the bars that replace it), `edited-row-editor`, `list-capsule-host`, `call-controls` (the call window's controls and title capsule), `call-audio-controls`, `call-ended-actions`, `photo-grid-controls` |
+| Glass hosts | `toolbar`, `header-capsules`, `side-card-header`, `floating-controls` (each card's view for the hover bar, jump pills, the floating date pill and toasts), `bottom-accessory` (the composer and the bars that replace it), `edited-row-editor`, `list-capsule-host`, `call-controls` (the call window's controls and title capsule), `call-audio-controls`, `call-ended-actions`, `photo-grid-controls`, `media-viewer-controls`, `media-viewer-paging`, `media-viewer-zoom`, `media-viewer-retry` (C71) |
 | Content (never glass) | `field`, `rail`, `list-pane`, `card`, `card-document`, `table-row`, `conversation-header` (its title row and tab row), `sheet-content`, `settings-window`, `settings-example` (each Appearance example of 3.24.9, the one place Settings may draw theme colours), `call-capsule` (the docked call bar) and `ring-mirror`, both solid as Slack's (3.25) |
 | Retired with the Messages look | `composer-container`, `edit-field-group`, `floating-button-host`, `details-top-bar`, `details-tabs`, `photos-bottom-bar`, `tapback-picker-panel`, `invite-bar`, `new-message-capsule`, `transcript-document` |
 
