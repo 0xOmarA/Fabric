@@ -700,7 +700,11 @@ for PN's development channel); both are prefixed by `app.fabric.mac`, the
 reverse DNS of the `client_uri` host, as the spec and tuwunel require (E13), `response_types: [code]`,
 `grant_types: [authorization_code, refresh_token,
 urn:ietf:params:oauth:grant-type:device_code]`, `token_endpoint_auth_method:
-none` (E13). Scope: `urn:matrix:client:api:* urn:matrix:client:device:<id>`.
+none` (E13). Scope: `urn:matrix:client:api:* urn:matrix:client:device:<id>` for a server whose `/versions` advertises
+v1.15 or later (the OAuth 2.0 API was added in v1.15), and MSC2967's
+`urn:matrix:org.matrix.msc2967.client:api:* urn:matrix:org.matrix.msc2967.client:device:<id>` for one advertising only
+older versions, as authentication servers from before the specification know only those (`MatrixScopeNames`, from the
+versions the executor's discovery saw; the stable names when it saw none).
 No `openid` scope and no `id_token` validation, so the local clock is never
 consulted during sign-in (A6). `AccountManagementAction` has the six v1.19
 values (`org.matrix.profile`, `devices_list`, `device_view`, `device_delete`,
