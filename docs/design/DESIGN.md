@@ -17926,6 +17926,10 @@ sections with full-width hairlines and never box a section's contents.
   exporting keys is a rare manual step and the policy a choice made once. Import Keys… ends with one line that says the
   import finished and how many keys it imported, held until a message needs them, and refused, then those already on
   this Mac when there were any and each reason for a refusal with its count (`SecurityCopy.importFinished`).
+- Closing Settings, or choosing another pane or tab, while the status strip shows a recovery key drops the key's text
+  from the window and from memory, as Later does: it is never "I saved it", the key stays sealed on this Mac, the
+  Recovery row and the window's foot keep reminding, and Show Recovery Key… shows it again. Check:
+  `leavingWhileTheKeyShowsDropsItsTextAndShowRecoveryKeyBringsItBack`.
 - The group's anatomy, which 3.14.12 leaves to this section: the group's title in `prefsLabel`; 4 pt; the slot's
   view, laid out in the measure (496 pt); 20 pt to the next group. A slot view holds one
   status line in `prefsDescription` (a sentence ending with a period), at most one push button at `.regular` size (24
