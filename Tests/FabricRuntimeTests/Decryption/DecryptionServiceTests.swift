@@ -4,6 +4,7 @@ import FabricCrypto
 import FabricJSON
 import FabricProtocol
 import FabricStore
+import FabricTestScratch
 import FabricTestScratchTesting
 import FabricWork
 import Testing
@@ -103,8 +104,10 @@ struct DecryptionServiceTests {
 
     #if DEBUG
     /// Backbone 7.1: the to-device step runs on every sync response, so a batch with nothing to count writes no kept
-    /// line; one that withholds two sessions writes its counts. No process writes the all-zero line, so the tap, which
-    /// hears every test running beside this one, must never hear it.
+    /// line; one that withholds two sessions writes its counts. No process writes the all-zero line, so the tap must
+    /// never hear it. The tap hears every test running beside this one, and the test above writes the same ", 2 withheld
+    /// notices" line, so only the lines of this test's own task count: it runs in a crash world of its own, which every
+    /// line it writes carries as its origin.
     @Test func toDeviceBatchWithNothingToCountWritesNoLine() async throws {
         // Arrange
         let unit = try await DecryptionUnit.make()
@@ -114,12 +117,16 @@ struct DecryptionServiceTests {
             Self.withheld(session: try MegolmSessionIdText.of(session), room: unit.room, sender: creator, from: bob)
         }
         let zeros = "to-device batch: 0 decrypted, 0 duplicates, 0 undecryptable, 0 discarded, 0 plaintext, 0 room keys, 0 forwarded keys, 0 withheld notices"
+        let own = CrashScope(world: try TestScratch.newFolder(named: "to-device-lines"))
 
         // Act
         let lines = try await LogTap.listen { tap in
-            _ = try await Self.applyToDevice([], in: unit)
-            _ = try await Self.applyToDevice(notices, in: unit)
-            return tap.records.filter { $0.category == .crypto && $0.text.hasPrefix("to-device batch:") }.map(\.text)
+            try await CrashPoints.withScope(own) {
+                _ = try await Self.applyToDevice([], in: unit)
+                _ = try await Self.applyToDevice(notices, in: unit)
+            }
+            return tap.records.filter { $0.origin == .crashWorld(own.world) && $0.category == .crypto && $0.text.hasPrefix("to-device batch:") }
+                .map(\.text)
         }
 
         // Assert

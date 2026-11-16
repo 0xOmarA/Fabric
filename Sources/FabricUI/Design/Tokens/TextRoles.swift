@@ -276,9 +276,12 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
     case prefsDescription
     /// prefsBody (checkbox and radio titles, read-only values): 15 regular, line height 22 ([C69]; 3.24 pane layout).
     case prefsBody
-    /// prefsHelp (help under a control, "Here's an example:"): 13 regular, line height 18, Slack's "Here's an example:"
-    /// (`preferences/045`; [C69]; 3.24 pane layout).
+    /// prefsHelp (help under a control): 15 regular, line height 22, as Slack sets every help line of its Preferences
+    /// (`preferences/056`; [C69]; 3.24 pane layout).
     case prefsHelp
+    /// prefsCaption ("Here's an example:" over an example card, a Settings row's weather line): 13 regular, line height
+    /// 18, Slack's "Here's an example:" (`preferences/045`; [C69]; 3.21.1; 3.24 pane layout).
+    case prefsCaption
     /// prefsLabel (the label line over a pop-up, field or value, a radio group's label): 15 bold, one line, line height 22, as Slack's "What to notify you about" ([C69]; 3.24 pane layout).
     case prefsLabel
     /// prefsNavRow (pane rows and "Add Account…" in the pane list): 15 regular, one line, line height 19.5; semibold when selected (3.24 pane list).
@@ -443,7 +446,8 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .prefsSectionTitle: TextStyle(15, .bold, lines: .atMost(1), lineHeight: .exact(20))
         case .prefsDescription: TextStyle(15, .regular, lineHeight: .exact(22))
         case .prefsBody: TextStyle(15, .regular, lineHeight: .exact(22))
-        case .prefsHelp: TextStyle(13, .regular, lineHeight: .exact(18))
+        case .prefsHelp: TextStyle(15, .regular, lineHeight: .exact(22))
+        case .prefsCaption: TextStyle(13, .regular, lineHeight: .exact(18))
         case .prefsLabel: TextStyle(15, .bold, lines: .atMost(1), lineHeight: .exact(22))
         case .prefsNavRow: TextStyle(15, .regular, lines: .atMost(1), lineHeight: .exact(19.5))
         case .prefsNavAccount: TextStyle(15, .regular, lines: .atMost(1), lineHeight: .exact(19.5))
@@ -597,7 +601,7 @@ nonisolated package enum TextRole: String, CaseIterable, Sendable {
         case .prefsSectionTitle: .role(.fixed(.bodyText))
         case .prefsDescription: .role(.fixed(.metaText))
         case .prefsBody: .role(.fixed(.bodyText))
-        case .prefsHelp: .role(.fixed(.metaText))
+        case .prefsHelp, .prefsCaption: .role(.fixed(.metaText))
         case .prefsLabel: .role(.fixed(.bodyText))
         case .prefsNavRow: .role(.fixed(.prefsNavText))
         case .prefsNavAccount: .role(.fixed(.prefsNavText))

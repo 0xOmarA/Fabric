@@ -68,14 +68,15 @@ nonisolated package struct AccountMedia: Sendable {
         self.readers = readers
         user = account.userId
         threadFallback = StoredThreadFallback(readers: readers)
+        let downloadLimit = DownloadLimitSource(DownloadLimit(facts.values.mediaConfig))
         let repository = MediaRepository(
             MediaDependencies(
                 scope: .account(account.key), homeserver: account.userId.server, generation: facts.mediaEndpointGeneration(for: account.access),
                 transfers: environment.network.transfers, cache: cache, decoded: shared.decoded, gate: shared.gate,
                 outgoing: StagedUploads(records: OutgoingMediaRecords(readers: readers, staging: paths.staging), staging: paths.staging),
-                temporary: temporary, time: environment.time, census: environment.resources))
+                temporary: temporary, time: environment.time, census: environment.resources, downloadLimit: downloadLimit))
         self.repository = repository
-        follower = ServerFactsFollower(readers: readers, feed: feed, repository: repository, access: account.access)
+        follower = ServerFactsFollower(readers: readers, feed: feed, repository: repository, downloadLimit: downloadLimit, access: account.access)
     }
 
     /// The preparers of the next file the user sends, limited by the media configuration of the account's stored server
@@ -123,12 +124,16 @@ nonisolated struct ServerFactsFollower: Sendable {
     private let repository: MediaRepository
     /// The account's access, which decides a guest's generation (ES 1.2.7).
     private let access: AccountAccess
+    /// The download limit it keeps on the facts' `m.upload.size` (hostile-input audit A11).
+    private let downloadLimit: DownloadLimitSource
 
-    /// A follower of the facts `readers` read, woken by `feed`, applying them to `repository` for an account of `access`.
-    init(readers: ReaderPool, feed: ChangeFeed, repository: MediaRepository, access: AccountAccess) {
+    /// A follower of the facts `readers` read, woken by `feed`, applying them to `repository` and `downloadLimit` for an
+    /// account of `access`.
+    init(readers: ReaderPool, feed: ChangeFeed, repository: MediaRepository, downloadLimit: DownloadLimitSource, access: AccountAccess) {
         self.readers = readers
         self.feed = feed
         self.repository = repository
+        self.downloadLimit = downloadLimit
         self.access = access
     }
 
@@ -142,11 +147,13 @@ nonisolated struct ServerFactsFollower: Sendable {
         }
     }
 
-    /// Reads the stored facts once and hands their generation to the repository; a failed read keeps the current one.
+    /// Reads the stored facts once and hands their generation to the repository and their upload limit to the downloads;
+    /// a failed read keeps the current ones.
     private func apply() async {
         do {
             let stored = try await readers.read { snapshot throws(StoreFailure) in try ServerFactsRecord.read(in: snapshot) }.value
             await repository.useEndpointGeneration(stored.mediaEndpointGeneration(for: access))
+            downloadLimit.use(DownloadLimit(stored.values.mediaConfig))
         } catch {
             Log.media.error("stored server facts unreadable for media: \(cases: error)")
         }

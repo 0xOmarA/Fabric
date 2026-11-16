@@ -26,6 +26,23 @@ extension HostController {
     }
 }
 
+/// The `receiptSwitch` control line: a conversation's Send Read Receipts switch as its details turn it (DESIGN.md 3.13.2).
+///
+/// ```
+/// {"cmd": "receiptSwitch", "args": {"account": "…", "room": "!r", "send": false}}
+/// ```
+extension HostController {
+    /// Turns the switch of `room` of `account` on (`send: true`), off (`false`) or back to never turned (`null`); the gate's
+    /// later receipts in that room take their type from it through `ReceiptKindRule`.
+    func receiptSwitch(_ arguments: JSONView) throws(ControlFailure) -> JSONValue {
+        let account = try arguments.required(AccountKey.self, "account", of: "receiptSwitch")
+        let room = try arguments.required(RoomId.self, "room", of: "receiptSwitch")
+        let send = try arguments.optional(Bool.self, "send", of: "receiptSwitch")
+        surface.receiptSwitches.set(send, of: room, account: account)
+        return [:]
+    }
+}
+
 /// Reads attention facts from a control line.
 private enum AttentionReading {
     /// The facts of `arguments` with offsets from `now`.
