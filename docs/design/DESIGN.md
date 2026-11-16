@@ -12212,14 +12212,21 @@ The header's Files tab (3.7.3) is the conversation's gallery from the gallery qu
   (`ReportModel.reasonLimit`), with no reason pop-up: both endpoints take free text only. The request always carries
   `reason`, empty when the field is, since the spec requires the key and lets it be blank. Buttons: an outlined Cancel
   and a green Report, Report the default and not destructive, since a report changes nothing for anyone.
-- Sending: the buttons give way to a progress row "Sending…" with Cancel. Sent: "Thanks. Your report was sent to
+- Sending: the buttons give way to a progress row "Sending your report…" and the sentence "A report can't be taken back
+  once it reaches your server. Closing this window won't stop it.", with no button: nothing claims to stop a report
+  (lead's decision on the third audit's RP1, 2026-11-15; Cancel there used to put the form back while the report went
+  anyway). Sent: "Thanks. Your report was sent to
   example.org's administrators." (the Report Message sheet's sentence) and Done. After a person's report, Block Alice…
   sits before Done while the account does not ignore Alice, because `report_content.yaml` suggests it ("Clients may
   wish to ignore users after reporting them"); it opens the Block alert of 3.13.14.
 - Failures keep the form and the typed reason, with one line under the field in 13 pt `metaText`: `M_NOT_FOUND`,
   "example.org couldn't find this conversation." or "example.org couldn't find Alice's account."; a rate limit or
-  another refusal, `RoomAdminCopy`'s sentence; no answer within `ReportModel.limit` (30 s on the injected clock),
-  "Fabric stopped waiting. The report may still arrive." with Done and Try Again.
+  another refusal, `RoomAdminCopy`'s sentence; no answer within `ReportModel.limit` (30 s on the injected clock): "Your
+  server hasn't answered yet. Fabric keeps sending your report until it does, even after you quit. If nothing of it has
+  left this Mac yet, Don't Send takes it back." with Don't Send and Close, never Try Again, so one press files one
+  report. Don't Send removes the report's intent only while none of its request has left this Mac (the report's
+  intent is tracked from its creation, `CreationTransmission.trackedFromCreation`) and says "Your report was not
+  sent." or "It's too late to take your report back: it may already have reached your server's administrators."
 - Checks: `reportConversationNeedsV113` (kept: a server advertising v1.12 shows no Report conversation…; on v1.13 it
   is offered and sends `POST /rooms/{roomId}/report`; absent for a guest); `reportPersonNeedsV114` (kept, on the
   Person kind's overflow, the person page's and the member menu, where Report… follows Block and Server Administration
