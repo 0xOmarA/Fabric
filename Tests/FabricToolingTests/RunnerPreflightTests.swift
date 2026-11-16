@@ -45,8 +45,8 @@ struct RunnerPreflightTests {
         // Assert
         #expect(result.status == 0, "\(result.standardError)")
         #expect(try repository.lines(of: repository.lintLog) == [
-            "\(folder)\t--skip-rules L6",
-            "\(folder)\t--rules L6 --symbol-graphs \(root)/.build/symbolgraphs",
+            "\(folder)\t--skip-rules L6,L48",
+            "\(folder)\t--rules L6,L48 --symbol-graphs \(root)/.build/symbolgraphs",
         ])
         #expect(Array(tools.prefix(4)) == ["lint", "swift", "swift", "lint"])
         #expect(calls.filter { $0.hasPrefix("test ") }.count == 9)
@@ -69,9 +69,9 @@ struct RunnerPreflightTests {
 
         // Assert
         #expect(result.status == 1)
-        #expect(result.standardError.contains("test.sh: lint failed (L6)\n"))
+        #expect(result.standardError.contains("test.sh: lint failed (L6, L48)\n"))
         #expect(lintCalls.count == 2)
-        #expect(lintCalls.last?.contains("\t--rules L6 --symbol-graphs ") == true)
+        #expect(lintCalls.last?.contains("\t--rules L6,L48 --symbol-graphs ") == true)
         #expect(tests.isEmpty)
     }
 

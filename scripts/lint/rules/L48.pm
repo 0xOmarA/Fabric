@@ -5,7 +5,7 @@
 # name, and judges the others by their printable conformances. Each failure is a finding at the type's declaration.
 #
 # A root without Package.swift (lint's own fixtures) has graphs and no modules: the script then judges every holder
-# by its conformances alone (`--graphs-only`).
+# by its conformances alone (`--graphs-only`); without `--symbol-graphs` such a root has nothing to check.
 package Lint::Rule::L48;
 
 use strict;
@@ -23,6 +23,8 @@ return {
         my $root = $context->{root};
         return () unless -d "$root/Sources";
         my $folder = $context->{symbol_graphs} // $context->{graph_build};
+        # A root that is no package and was handed no graphs has nothing to check against.
+        return () if !defined $context->{symbol_graphs} && !-f "$root/Package.swift";
         return {
             name => 'unloggable',
             run => sub {
