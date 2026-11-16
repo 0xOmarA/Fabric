@@ -253,7 +253,7 @@ struct FilesTabPointerTests {
             L10n.filesTabOpenInQuickLook(), L10n.filesTabSave(), L10n.filesTabCopyImage(), L10n.actionCopyLink(), L10n.actionsMenuForward(),
             L10n.filesTabShowInConversation(),
         ]
-        let menu = every.dropLast() + [StandInSharing.title, L10n.filesTabShowInConversation()]
+        let menu = Array(every.dropLast()) + [StandInSharing.title, L10n.filesTabShowInConversation()]
         #expect(photoItems == menu)
         #expect(secondaryClick == menu)
         #expect(voiceOver == every)
