@@ -239,6 +239,8 @@ package final class ComposerController: NSObject {
             return
         }
         attachments.remove(at: index)
+        // The pasteboard's content may be pasted again now: the chip it made is gone.
+        pastedChangeCounts.removeAll()
         host?.composerAttachmentsChanged(self)
         stateChanged()
     }
@@ -415,6 +417,8 @@ extension ComposerController: ComposerTextViewActions {
             return []
         }
         attachments = []
+        // Sent or taken: the same pasteboard content may be pasted again as a new chip.
+        pastedChangeCounts.removeAll()
         host?.composerAttachmentsChanged(self)
         stateChanged()
         return taken

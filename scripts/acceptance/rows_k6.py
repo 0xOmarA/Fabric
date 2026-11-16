@@ -32,6 +32,7 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import kit
 import matrix
+import rows_c2 as c2
 import rows_d3 as d3
 import steps
 from kit import Fail, Row, row
@@ -67,6 +68,7 @@ class Context:
     room_name: str = ""
     plain: str = ""
     thread_root: str = ""
+    files: List[str] = field(default_factory=list)
     seen: Dict[Tuple[str, str], str] = field(default_factory=dict)
     report: Dict[str, List[str]] = field(default_factory=dict)
     flow: List[str] = field(default_factory=list)
@@ -463,6 +465,66 @@ def close_search(ctx: "Context") -> None:
                                                          "role=AXButton;exact=Back"], {"title": ctx.room_name})
 
 
+# The Files tab's grid as VoiceOver reads it: one group named "Files" listing every file of the tab (DESIGN 3.13.8).
+FILES_GRID = {"role": "AXGroup", "exact": "Files"}
+# More pictures than the tab shows at once at the window's size, so some are below the fold.
+FILES_COUNT = 40
+
+
+def files_in_grid(ctx: "Context") -> Tuple[Optional[Dict[str, Any]], List[Dict[str, Any]]]:
+    """The Files group and the buttons it lists, in its order."""
+    nodes = audit(ctx)
+    grid = next((n for n in nodes if matches(n, **FILES_GRID)), None)
+    if grid is None:
+        return None, []
+    return grid, [n for n in nodes if n["path"].rsplit("/", 1)[0] == grid["path"] and n["role"] == "AXButton"]
+
+
+def open_files_tab(ctx: "Context") -> None:
+    """Bob shares FILES_COUNT small pictures in the room, more than the Files tab shows at once; then the header's Files
+    tab is pressed, and the tab counts as open once its group lists every one of them."""
+    for index in range(FILES_COUNT):
+        name = f"reach-{index:02d}.png"
+        data = c2.png(8, 6)
+        mxc = c2.upload(ctx.bob, data, "image/png", name)
+        c2.send_media(ctx.bob, ctx.room, "m.image", name, mxc, {"mimetype": "image/png", "w": 8, "h": 6, "size": len(data)})
+        ctx.files.append(name)
+    press_button("Files", FILES_GRID)(ctx)
+    ctx.t.wait(f"the Files group to list the {FILES_COUNT} pictures bob shared", lambda: len(files_in_grid(ctx)[1]) >= FILES_COUNT,
+               90, 1)
+
+
+def check_files_tab(ctx: "Context") -> None:
+    """Reads the Files group from outside as VoiceOver walks it: every picture bob shared is a button named by its file,
+    newest first; one laid out below the group's visible frame is pressed, which must scroll to it and open Quick Look
+    on it (a window titled with its name). Then Quick Look is closed and the Messages tab chosen again."""
+    lines = ctx.report.setdefault("Files tab", [])
+    grid, items = files_in_grid(ctx)
+    named = [next((f for f in ctx.files if f in name_of(item)), None) for item in items]
+    expected = list(reversed(ctx.files))
+    if named != expected:
+        lines.append(f"the Files group does not name every picture newest first: read {named[:6]}… of {len(items)} buttons, "
+                     f"expected {expected[:6]}… of {len(expected)}")
+    below = [(item, name) for item, name in zip(items, named) if name and not visible(item, grid["frame"] if grid else None)]
+    if not below:
+        lines.append("no picture was below the fold, so reaching one off screen was not checked")
+    else:
+        item, name = below[-1]
+        pressed = answer(drive(ctx, "press", f"path={item['path']};role=AXButton"))
+        try:
+            window = wait_shown(ctx, f"Quick Look on {name}", 30, title=name)
+            ctx.flow.append(f"pressed {name}, below the fold of the Files tab ({pressed}): a window titled "
+                            f"“{window['title']}” opened")
+            close = next((n for n in audit(ctx) if n["path"].startswith(window["path"] + "/")
+                          and n.get("subrole") == "AXCloseButton"), None)
+            if close is not None:
+                drive(ctx, "press", f"path={close['path']};role=AXButton")
+        except Fail as failure:
+            ctx.flow.append(f"FAILED: pressing {name}, below the fold of the Files tab ({pressed}), opened no Quick Look: "
+                            f"{failure}")
+    press_button("Messages", {"role": "AXTextArea", "label": "Message"})(ctx)
+
+
 def open_settings(ctx: "Context") -> None:
     drive(ctx, "menu", "Fabric/Settings…")
 
@@ -556,6 +618,7 @@ SURFACES: List[Surface] = [
     Surface("room details", open_details, {"exact": "About"}),
     Surface("member list", open_members, {"label": "Find members"}),
     Surface("search", search_for_message, {"label": "Search results"}, close_search),
+    Surface("Files tab", open_files_tab, FILES_GRID, check_files_tab),
     Surface("Settings", open_settings, {"label": "Settings sections"}),
     *[Surface(f"Settings: {pane}", settings_pane(pane), {"title": pane}) for pane in PANES],
     Surface("Settings: account", lambda ctx: settings_pane("alice", {"label": "Account information"}, 0)(ctx),

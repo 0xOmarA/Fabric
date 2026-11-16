@@ -1,14 +1,17 @@
+import AppKit
 import FabricAccount
 import FabricAgentAccess
 @testable import FabricAgentRole
 import FabricCore
 import FabricNotify
+import FabricPlatform
 import FabricRuntime
 import FabricStore
 import FabricSync
 import FabricTestScratch
 import FabricTestScratchTesting
 import FabricTestTime
+import FabricWork
 import Foundation
 import Synchronization
 import Testing
@@ -125,6 +128,41 @@ struct AgentRuntimesTests {
         #expect(rounds == Array(repeating: EpisodeRound(running: true, sharedBook: true), count: 5))
     }
 
+    /// The Mac's wake reaches the background part (L-5): the agent's own source of system events, `WorkspaceSystemEvents`
+    /// as the agent's production system makes it, observes a workspace center in a process with no `NSApplication`
+    /// whose test thread runs no run loop, as the agent's main thread runs only `CFRunLoopRun()`. `didWakeNotification`
+    /// posted there reaches a running episode's process conditions as `.wake`, the event every loop that paces itself
+    /// follows (the send queue, sync, the bootstrap, the job drain). What only a real sleep proves is that macOS posts
+    /// the notification to the agent at all; that is the lead's check on the real app.
+    @Test func aWakePostedOnTheWorkspaceCenterReachesARunningEpisodesConditions() async throws {
+        // Arrange
+        let time = ManualTimeSource()
+        let suffix = UUID().uuidString
+        let sources = SystemEventSources(
+            workspace: NotificationCenter(), distributed: .default(), screenLocked: Notification.Name("app.fabric.test.locked." + suffix),
+            screenUnlocked: Notification.Name("app.fabric.test.unlocked." + suffix))
+        let events = WorkspaceSystemEvents(sources: sources)
+        let parts = try await AgentEpisodeFixture.parts(named: "wake", time: time.timeSource, systemEvents: events)
+        let runtimes = try AgentRuntimes(parts: parts, safetyPasses: AgentEventFeed())
+        let handle = try #require(try await runtimes.start() as? ProcessRuntimeHandle)
+        let conditions = handle.runtime.conditions.subscribe()
+        let running = time.activity.root("test.episode") { await handle.run() }
+        await time.settle()
+
+        // Act
+        sources.workspace.post(name: NSWorkspace.didWakeNotification, object: nil)
+        var heard: WorkConditionEvent?
+        for await event in conditions where event == .wake {
+            heard = event
+            break
+        }
+        await handle.stop()
+        await running.value
+
+        // Assert
+        #expect(heard == .wake)
+    }
+
     /// Each activity begins with `.userInitiatedAllowingIdleSystemSleep` and the work's reason, and ends exactly once
     /// however often `end` is called.
     @Test func processActivityBeginsUserInitiatedWorkAndEndsOnce() {
@@ -153,7 +191,7 @@ struct AgentRuntimesTests {
 /// the system events and the presenter (a test process has no application bundle for UserNotifications).
 enum AgentEpisodeFixture {
     /// Parts over a fresh root named `name` (its own data root and Keychain namespace), with every clock on `time`.
-    static func parts(named name: String, time: TimeSource) async throws -> AgentEpisodeParts {
+    static func parts(named name: String, time: TimeSource, systemEvents: any SystemEvents = QuietSystemEvents()) async throws -> AgentEpisodeParts {
         let root = try TestScratch.newFolder(named: name)
         let options = AgentLaunchOptions(time: time, root: .folder(root), keychain: .testRun("agent-runtimes-\(name)"), dataJob: .released)
         let paths = try options.paths()
@@ -163,7 +201,7 @@ enum AgentEpisodeFixture {
         return AgentEpisodeParts(
             options: options, paths: paths, signals: signals, registry: registry, logouts: try await PendingServerLogouts.open(paths, profile: .agent),
             agentStore: try await AgentStatusStore.open(paths, profile: .agent), presenter: FixedPermissionPresenter(.alertsOff),
-            systemEvents: QuietSystemEvents(), build: BuildStamp(bytes: Array(repeating: 7, count: 16)), appVersion: "test")
+            systemEvents: systemEvents, build: BuildStamp(bytes: Array(repeating: 7, count: 16)), appVersion: "test")
     }
 }
 

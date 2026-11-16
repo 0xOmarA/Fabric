@@ -479,6 +479,30 @@ package struct PrefsTextInput: View {
     }
 }
 
+/// A text field in Slack's input chrome whose text an assistive application can fill: an `AccessibleTextField`, so a value
+/// set through Accessibility (Voice Control, a password manager's fill, the acceptance runner) reaches `text` as typing
+/// does, which SwiftUI's own `TextField` does not promise. For short codes a person types to confirm something, such as a
+/// recovery key's last group.
+package struct PrefsFillableInput: View {
+    /// The accessibility label.
+    let label: String
+    /// The text.
+    @Binding var text: String
+    /// Whether the field has focus.
+    @FocusState private var focused: Bool
+
+    /// A field for `text`, labelled `label`.
+    package init(_ label: String, text: Binding<String>) {
+        self.label = label
+        _text = text
+    }
+
+    /// The field.
+    package var body: some View {
+        PrefsSecureField(label: label, text: $text, content: nil, limit: nil, focused: $focused, secure: false).prefsField(focused: focused)
+    }
+}
+
 /// Slack's text area (C69, `preferences/003`'s keyword area, the report's reason): a plain Lato text that grows from
 /// `lines` lines to `maxLines`, 12 pt in at the sides and 13 pt at the top and bottom, inside a 1 pt `controlEdge` on
 /// `cardBackground` at radius 8 (44 pt tall for one line, as Slack's keyword area measures); focused, Slack's focus look
@@ -595,25 +619,35 @@ struct PrefsSecureField: NSViewRepresentable {
     /// Whether the field is being edited, which draws the chrome's focus look.
     var focused: FocusState<Bool>.Binding
 
+    /// Whether the text shows as bullets; false draws it in the clear, in the chrome's body font.
+    var secure = true
+
     /// The field.
-    func makeNSView(context: Context) -> AccessibleSecureField {
-        let field = AccessibleSecureField()
+    func makeNSView(context: Context) -> NSTextField {
+        let field: NSTextField
+        if secure {
+            let secret = AccessibleSecureField()
+            secret.entryLimit = limit
+            secret.font = Self.secretFont
+            field = secret
+        } else {
+            field = AccessibleTextField()
+            field.font = FabricFont.font(.prefsBody)
+        }
         field.isBordered = false
         field.drawsBackground = false
         field.focusRingType = .none
-        field.font = Self.secretFont
         field.textColor = FabricColor.color(.bodyText)
         field.contentType = content
         field.cell?.isScrollable = true
         field.setVoiceOverLabel(label)
         field.delegate = context.coordinator
-        field.entryLimit = limit
         field.stringValue = text
         return field
     }
 
     /// Follows `text` when the sheet changes it (a cleared field after a failure).
-    func updateNSView(_ field: AccessibleSecureField, context: Context) {
+    func updateNSView(_ field: NSTextField, context: Context) {
         context.coordinator.parent = self
         if field.stringValue != text {
             field.stringValue = text
