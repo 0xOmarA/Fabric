@@ -41,6 +41,10 @@ package final class AccountVerifications {
     private let time: TimeSource
     /// Shows a sheet; set by the window.
     package var present: (VerificationSheetModel) -> Void = { _ in }
+    /// Shows the sheet of a flow the person just asked for here (Settings' Verify This Mac…, a profile's Verify), also
+    /// while the window shows another account: set by the window, which then shows this account first, so asking always
+    /// ends in the sheet in front. `present` when not set.
+    package var presentAsked: ((VerificationSheetModel) -> Void)?
     /// Takes a sheet away that closed by itself (an untouched incoming request that ended elsewhere); set by the window.
     package var dismiss: (VerificationSheetModel) -> Void = { _ in }
     /// The sheet shown, if any.
@@ -147,7 +151,7 @@ package final class AccountVerifications {
         // Never two requests to the own devices at once: a matrix-rust-sdk device that holds two cancels both (the owner's
         // log: every click sent one, and each pair died together). Asking again while one is open shows that one.
         if Self.asksOwnDevices(target), let open = openOwnRequest() {
-            bringForward(open.id)
+            bringForward(open.id, asked: true)
             return .started(open.id)
         }
         let before = Set(flows.keys)
@@ -168,7 +172,7 @@ package final class AccountVerifications {
                     // from an earlier flow (one that ended, or that waits on a request nobody answers) never holds it
                     // back, so asking always ends in a sheet in front.
                     take(read, asked: open.id)
-                    bringForward(open.id)
+                    bringForward(open.id, asked: true)
                     return .started(open.id)
                 }
                 // A start the service could not begin is recorded as a flow that already failed, with its reason
@@ -216,7 +220,7 @@ package final class AccountVerifications {
         if let answer = answerToShownRequest() {
             bringForward(answer.id)
         }
-        presentNext()
+        presentNext(asked: asked)
     }
 
     /// The request the other side sent while the sheet shows this side's own request still waiting for an answer from
@@ -234,7 +238,7 @@ package final class AccountVerifications {
 
     /// Shows the sheet of the open flow `id` in place of the sheet shown, which closes, its flow cancelled at the other
     /// side if still open.
-    private func bringForward(_ id: FlowID) {
+    private func bringForward(_ id: FlowID, asked: Bool = false) {
         guard let flow = flows[id], flow.phase.isOpen else {
             return
         }
@@ -245,12 +249,21 @@ package final class AccountVerifications {
             dismiss(current)
         }
         closed.remove(id)
-        guard shown == nil else {
+        if let shown {
+            // The account's watch may have read the flow first and shown its sheet the way an arriving flow's is shown,
+            // which waits while the window shows another account: the person asked for it, so it comes up in front.
+            if asked, let presentAsked {
+                presentAsked(shown)
+            }
             return
         }
         let model = sheet(for: flow)
         shown = model
-        present(model)
+        if asked, let presentAsked {
+            presentAsked(model)
+        } else {
+            present(model)
+        }
     }
 
     /// The sheet of `flow`; one of this device's requests to its own devices can be asked again from its end.
@@ -330,7 +343,7 @@ package final class AccountVerifications {
 
     /// Shows the sheet of the newest open flow the user has not closed, when no sheet is shown: the one most recently
     /// begun (a received request's receipt), so of two open requests the newest is the one offered.
-    private func presentNext() {
+    private func presentNext(asked: FlowID? = nil) {
         guard shown == nil,
             let flow = flows.values.filter({ $0.phase.isOpen && !closed.contains($0.id) }).max(by: { Self.isOlder($0, than: $1) })
         else {
@@ -338,7 +351,11 @@ package final class AccountVerifications {
         }
         let model = sheet(for: flow)
         shown = model
-        present(model)
+        if flow.id == asked, let presentAsked {
+            presentAsked(model)
+        } else {
+            present(model)
+        }
     }
 
     /// Whether `flow` began before `other` (ties broken by the later deadline, then the flow ID, so the choice never
