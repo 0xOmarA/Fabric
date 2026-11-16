@@ -29,11 +29,11 @@ nonisolated package struct AdminModeration: Sendable {
     /// The administrator's reads.
     private let reads: AccountReads
     /// The account's operations in its owner.
-    private let operations: any AccountOperationRunner
+    private let operations: any RecordingOperationRunner
 
     /// Administration by `user`'s account: offers from `permissions`, reads through `reads`, changes through
     /// `operations`.
-    package init(user: UserId, permissions: ServerAccountPermissions, reads: AccountReads, operations: any AccountOperationRunner) {
+    package init(user: UserId, permissions: ServerAccountPermissions, reads: AccountReads, operations: any RecordingOperationRunner) {
         self.user = user
         self.permissions = permissions
         self.reads = reads
@@ -130,10 +130,29 @@ nonisolated package struct AdminModeration: Sendable {
 
     /// Runs `action` on `target` in the owner; a remote user is refused before anything is queued.
     private func apply(_ action: ModerationAction, to target: UserId) async -> AdminActionOutcome {
+        await follow(await record(action, for: target))
+    }
+
+    /// Records `action` on `target` in the owner, asking the server nothing: the record of a confirmed act, made before
+    /// work that may be cancelled (the quit cancels the window's work in flight), then followed (`follow(_:)`). A remote
+    /// user is refused before anything is recorded.
+    package func record(_ action: ModerationAction, for target: UserId) async -> AdminRecord {
         guard target.server == user.server else {
-            return .notPermittedByServer
+            return .ended(.notPermittedByServer)
         }
-        return AdminActionOutcome(await operations.run(AdminModerationOperation(user: target, action: action), responder: NoChallenge()))
+        let ticket = OperationTicket.random()
+        switch await operations.record(AdminModerationOperation(user: target, action: action), ticket: ticket) {
+        case .recorded: return .recorded(ticket)
+        case .notRecorded(let end): return .ended(AdminActionOutcome(end))
+        }
+    }
+
+    /// Follows the recorded act `record` to its end.
+    package func follow(_ record: AdminRecord) async -> AdminActionOutcome {
+        switch record {
+        case .recorded(let ticket): AdminActionOutcome(await operations.follow(AdminModerationOperation.self, ticket: ticket, responder: NoChallenge()))
+        case .ended(let outcome): outcome
+        }
     }
 }
 
@@ -222,6 +241,14 @@ nonisolated package enum AdminFailure: Sendable, Equatable {
         default: self = .connection(ConnectionNotice(reason))
         }
     }
+}
+
+/// An administration act as recorded in the account's owner.
+nonisolated package enum AdminRecord: Sendable, Equatable {
+    /// Recorded as the intent this ticket names, to be followed.
+    case recorded(OperationTicket)
+    /// Not recorded: it ended this way.
+    case ended(AdminActionOutcome)
 }
 
 /// How an administration change ended.

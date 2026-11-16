@@ -323,8 +323,11 @@ package final class AppComposition {
                 session.settings.stopFollowing()
             }
             // So do the window's reads for each account (a Settings card's listing, a person's sessions, a policy
-            // server's key: every read `AccountUIScope.spawn` started), which the server may never answer.
+            // server's key: every read `AccountUIScope.spawn` started), which the server may never answer. An act the
+            // person confirmed is recorded first, so the next owner sends it (`AccountUIScope.record(_:then:)`): its
+            // record is a write into the account's own store, never a wait for the server.
             for session in sessions.values {
+                await session.ui.recordsSettled()
                 session.ui.cancelWorkForQuit()
             }
             // A verification sheet the quit closed cancelled its flow (`MainWindowController.clearForQuit`): the cancel is

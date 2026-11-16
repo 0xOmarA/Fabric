@@ -1,0 +1,125 @@
+import AppKit
+import FabricAPI
+import FabricAccount
+@testable import FabricAppRole
+import FabricCore
+import FabricJSON
+import FabricStrings
+import FabricSync
+import FabricTestScratchTesting
+import FabricUI
+import FabricWork
+import Foundation
+import Testing
+
+/// Quitting cancels the window's work in flight (`AccountUIScope.cancelWorkForQuit`), and never loses an act the person
+/// confirmed in the instant before Quit: each act is recorded into the account's queue as a record the quit waits for and
+/// never cancels (`AccountUIScope.record(_:then:)`), and only following it to the server's answer is cancelled. Each test
+/// confirms one act and quits in the same turn, before any of the app's work ran, and then finds the act in the account's
+/// queue: the app launched again on the same data, as the next owner, imports it. The acts: a directory change, a server
+/// administration act, a policy server save, an unblock.
+@MainActor
+@Suite(.serialized, .scratchDirectory)
+struct QuitKeepsConfirmedActsCompositionTests {
+    /// Launches the app again on `open`'s data, as the next owner of the account, until its store holds an intent of
+    /// `kind` (the act imported from the account's inbox, where the quit left it) or the app comes to rest without one,
+    /// then quits it; the kinds of the account's intents then.
+    static func kinds(afterRelaunching open: OpenWindow, until kind: String) async throws -> [String] {
+        let again = await ServerTimeSendCompositionTests.relaunch(open)
+        var kinds: [String] = []
+        _ = await again.scene.settleEnding(untilAsync: {
+            kinds = (try? await again.scene.intentKinds(of: again.account.key)) ?? []
+            return kinds.contains(kind)
+        })
+        _ = await again.scene.quit(again.composition, run: again.run)
+        return kinds
+    }
+
+    /// Turning the directory switch off and quitting at once leaves the listing change queued.
+    @Test func aDirectoryChangeConfirmedBeforeQuitIsQueued() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1, state: [0: [DirectorySwitchCompositionTests.levels(#"{"@me:fabric.test":100}"#)]]) {
+            scene, _ in
+            scene.transport.answer(.get, DirectorySwitchCompositionTests.path, status: 200, body: DirectorySwitchCompositionTests.listed)
+        }
+        let tab = try await DirectorySwitchCompositionTests.openSettings(of: open)
+        await open.scene.settle { DirectorySwitchCompositionTests.box(in: tab) != nil }
+        let box = try #require(DirectorySwitchCompositionTests.box(in: tab))
+
+        // Act
+        box.performClick(nil)
+        let end = await open.scene.quit(open.composition, run: open.run)
+        let kinds = try await Self.kinds(afterRelaunching: open, until: RoomAdminKind.id.rawValue)
+
+        // Assert
+        #expect(end == .quit)
+        #expect(kinds.contains(RoomAdminKind.id.rawValue), "the directory change was lost at quit: \(kinds)")
+    }
+
+    /// Unblock and quitting at once leaves the server list's edit queued.
+    @Test func anUnblockConfirmedBeforeQuitIsQueued() async throws {
+        // Arrange
+        let acl = SceneState(type: "m.room.server_acl", content: #"{"allow":["*"],"deny":["bad.example"]}"#)
+        let open = try await OpenWindow.launch(
+            rooms: 1, messages: 1, state: [0: [ServerACLCardsCompositionTests.levels(#"{"@me:fabric.test":100}"#), acl]])
+        let tab = try await ServerACLCardsCompositionTests.openSettings(of: open, until: L10n.roomAdminBlockedServersTitle())
+        let card = try #require(ServerACLCardsCompositionTests.card(L10n.roomAdminBlockedServersTitle(), in: tab))
+        let unblock = try #require(ServerACLCardsCompositionTests.button(L10n.roomAdminUnblock(), in: card))
+
+        // Act
+        unblock.performClick(nil)
+        let end = await open.scene.quit(open.composition, run: open.run)
+        let kinds = try await Self.kinds(afterRelaunching: open, until: SharedDocumentEditKind<UserDocuments>.id.rawValue)
+
+        // Assert
+        #expect(end == .quit)
+        #expect(kinds.contains(SharedDocumentEditKind<UserDocuments>.id.rawValue), "the unblock was lost at quit: \(kinds)")
+    }
+
+    /// Confirming "Use policy.example as the Policy Server?" and quitting at once leaves the policy event queued.
+    @Test func aPolicyServerSaveConfirmedBeforeQuitIsQueued() async throws {
+        // Arrange
+        let bot = try UserId("@bot:policy.example")
+        let joined = SceneState(type: "m.room.member", content: #"{"membership":"join"}"#, sender: bot, stateKey: bot.rawValue)
+        let open = try await OpenWindow.launch(
+            rooms: 1, messages: 1, state: [0: [ServerACLCardsCompositionTests.levels(#"{"@me:fabric.test":100}"#), joined]]
+        ) { scene, account in
+            try await scene.recordFacts(versions: ["v1.18"], capabilities: #"{"capabilities":{}}"#, of: account.key)
+            scene.transport.answer(.get, "/.well-known/matrix/policy_server", status: 200, body: #"{"public_keys":{"ed25519":"KEY"}}"#)
+        }
+        let tab = try await ServerACLCardsCompositionTests.openSettings(of: open, until: L10n.roomAdminPolicyTitle())
+        let card = try #require(ServerACLCardsCompositionTests.card(L10n.roomAdminPolicyTitle(), in: tab))
+        open.scene.prompts.textAnswer = "policy.example"
+        open.scene.prompts.holds = true
+        ServerACLCardsCompositionTests.button(L10n.roomAdminPolicySet(), in: card)?.performClick(nil)
+        await open.scene.settle { open.scene.prompts.held.contains { $0.isOpen } }
+        let question = try #require(open.scene.prompts.held.last { $0.isOpen })
+
+        // Act
+        question.answer(.confirmed)
+        let end = await open.scene.quit(open.composition, run: open.run)
+        let kinds = try await Self.kinds(afterRelaunching: open, until: SetStateKind.id.rawValue)
+
+        // Assert
+        #expect(end == .quit)
+        #expect(kinds.contains(SetStateKind.id.rawValue), "the policy server save was lost at quit: \(kinds)")
+    }
+
+    /// Confirming Suspend Account and quitting at once leaves the administration act in the account's owner.
+    @Test func aServerAdministrationActConfirmedBeforeQuitIsRecorded() async throws {
+        // Arrange
+        let open = try await ServerAdministrationCompositionTests.launch()
+        let sheet = try await ServerAdministrationCompositionTests.openAdministration(of: open)
+        let box = try #require(ServerAdministrationCompositionTests.box(L10n.serverAdminSuspend(), in: sheet))
+
+        // Act
+        box.performClick(nil)
+        let end = await open.scene.quit(open.composition, run: open.run)
+        let kinds = try await Self.kinds(afterRelaunching: open, until: AccountOperationKind<AdminModerationOperation>.id.rawValue)
+
+        // Assert
+        #expect(end == .quit)
+        #expect(open.scene.prompts.confirmations.count == 1)
+        #expect(kinds.contains(AccountOperationKind<AdminModerationOperation>.id.rawValue), "the suspension was lost at quit: \(kinds)")
+    }
+}
