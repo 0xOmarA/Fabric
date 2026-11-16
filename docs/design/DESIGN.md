@@ -11403,6 +11403,303 @@ Checks: render of each kind from the design corpus (5.2) in light, dark, both ac
 text size step, and the components' checks named in each row's component; `contentKindsNeverGated` (every kind above
 renders unchanged for a guest, in a held conversation, in an upgraded room and with the `spec-minimum` proxy profile).
 
+#### 3.8.8 Activity lines being built (branches `activity-lines-settings` and `activity-lines-filter`)
+
+This part is the design being built on branches `activity-lines-settings` (where the choices are kept and the two
+places a person sets them) and `activity-lines-filter` (the message list honouring them), to the owner's order of
+2026-11-16: the lines in a conversation that no person wrote (someone joined, someone changed their profile, the topic
+changed) are grouped into kinds, each kind can be shown or hidden in Settings, and each conversation can follow
+Settings or override it for each kind. It is not drawn yet: 3.8.2, [C46], 3.13.2's Preferences card, 3.13.3's "This
+conversation" card, 3.24.7's Conversations section and 3.29's View menu describe what the app draws today, and their
+tables are the ones the render matrix and the menu tests read. When a builder's renders land, that builder replaces
+the statements 3.8.8.9 lists, moves this part's situations into the state tables of 3.24 and 3.13.18, and updates
+`SetAStates` in the same change (`RenderMatrixTests` must pass). Until then this part's tables are headed "Kind",
+"Line" and "Situation", not "State". Where this part names "3.8.8.x", it means its own subsections.
+
+The neutral name in code and documents is **activity lines**: `ActivityLineKind`, `ActivityLineChoice`, the account
+data type `app.fabric.activity_lines`. No string, accessibility label, tool field, account data name or log line uses
+any other collective name for them, and the interface never names the group at all: it names each kind in plain words
+(3.8.8.1). Check: `noStringNamesTheGroupByTheOwnersWord` (3.8.8.8).
+
+References: Slack's Preferences › Messages & media (`preferences/040`, `preferences/045`: a bold section title over
+checkbox rows each reading "Show …"), Slack's channel details stacked modal (`channel-management/032`,
+`states/050`). The Slack references hold no per-kind, per-conversation choice of this sort [R]; the rows below use
+the anatomy of [C69] and [C67] and invent no control.
+
+##### 3.8.8.1 The kinds
+
+Seven kinds, each a set of lines a person can hold in their head. The order is the order of every list below.
+
+| Kind | `ActivityLineKind` | Settings row (3.8.8.4) | Conversation row (3.8.8.5) | Lines |
+|------|--------------------|------------------------|----------------------------|-------|
+| People joining and leaving | `joinsAndLeaves` | "Show when people join or leave", help "Includes invitations and requests to join." | "People joining and leaving" | joined; left; invited; declined an invitation; an invitation withdrawn; a third-party invitation sent, cancelled, or gone to a person; asked to join, asked again; a request accepted, declined or withdrawn; a membership Fabric does not know ("…'s membership changed") |
+| Name and picture changes | `profileChanges` | "Show when people change their name or picture" | "Name and picture changes" | a member's display name or avatar changed (join → join) |
+| Removals and bans | `removalsAndBans` | "Show when people are removed or banned", help "Includes moderation rules that ban people, conversations or servers." | "Removals and bans" | removed; banned; removed and banned; unbanned; a moderation policy rule added or removed (`m.policy.rule.*`) |
+| Conversation changes | `conversationChanges` | "Show changes to the conversation", help "Its name, topic, picture, address, who can join or read history, permissions and which servers take part." | "Conversation changes" | name set or removed; topic set or removed; picture changed; address changed; who can join; who can read history; permissions; which servers can take part; the policy server set or turned off |
+| Pinned messages | `pins` | "Show when messages are pinned or unpinned" | "Pinned messages" | "… changed the pinned messages" |
+| Deleted messages | `deletedMessages` | "Show where messages were deleted" | "Deleted messages" | "This message was deleted." |
+| Messages Fabric can't display | `unsupported` | "Show messages Fabric can't display" | "Messages Fabric can't display" | the unsupported row of an event Fabric does not model or whose content is malformed (3.8.3's Unsupported) |
+
+Rules that cut across the kinds, in order (the first that applies decides):
+
+1. **Never hidden** (3.8.8.2) wins over every choice.
+2. A line folded into a new room's setup or a direct conversation's opening (TimelineBuilder's creation setup, [C46])
+   stays folded: it shows nothing today and shows nothing with every kind shown.
+3. Otherwise the line's kind decides, by the conversation's effective choice (3.8.8.3).
+
+##### 3.8.8.2 Never hidden
+
+These lines show whatever is chosen, and no row offers them:
+
+- anything about encryption and trust: "turned on encryption", the in-room verification line [C47], the shared
+  history line, the waiting, undecryptable and unverified-device rows (3.8.3), the authenticity shields;
+- the conversation being replaced and continued: the tombstone row, the predecessor row ("This conversation continues
+  from an earlier room", with its Go to Earlier Room), and the creation row "… created the room" (the top of history,
+  which carries that way back);
+- anything that happened to the person themselves: every membership line whose member is the account's user ("You
+  were invited", "Bob removed you", "Bob banned you", "You joined", "You left", your own name or picture), including the
+  held conversation's last row (3.8.1);
+- calls ([C46]'s call rows, silenced and missed calls included);
+- anything with a button the person may need: a deleted thread root keeps its replies bar [C53], so its "This message
+  was deleted." row shows; the predecessor's Go to Earlier Room; a failed own message's fixes;
+- what is not an activity line at all: messages, media, stickers, polls, locations, server notices, own messages on
+  their way, gaps, the start of history and "Earlier messages are not visible to you", day pills, the New line, the
+  intro.
+
+##### 3.8.8.3 Choices and precedence
+
+- Settings holds one choice per kind and account: `show` or `hide`. Absent is `show` (owner's decision 4: nothing
+  changes for anyone until they choose).
+- Each conversation holds, per kind, `sameAsSettings` (absent), `alwaysShow` or `alwaysHide`.
+- Effective choice: the conversation's `alwaysShow` or `alwaysHide` when set, otherwise Settings' choice for that kind,
+  read at every rebuild, so a conversation that overrides nothing follows a later change of Settings at once, and an
+  override wins in both directions (Always Show under a hiding Settings, Always Hide under a showing one).
+- The choices are the account's (3.8.8.6): with two accounts in one window, each conversation follows its own
+  account's Settings.
+
+##### 3.8.8.4 Where Settings holds them (Messages & media)
+
+Messages & media is where the old "Show Joins and Leaves" sat (3.24.7) and is Slack's pane for what shows among
+messages. Its existing sections are app-wide; these choices are the account's (3.8.8.6), so the pane takes the shape
+Notifications already has (3.24, "Rows that belong to one account"): its app-wide sections first (Link previews,
+Media), a section break, then, with two or more accounts, the Account pop-up row, then this section. With one account
+there is no pop-up and the section simply follows Media.
+
+```
+  Media
+  …
+  ─────────────────────────────────────────────────────────────────────────────────
+  Account  [ (AC) Ava Chen        v ]                       two or more accounts only
+  Activity in conversations                                 section title
+  Each conversation can be set differently in its details.  description
+  [✓] Show when people join or leave
+      Includes invitations and requests to join.
+  [✓] Show when people change their name or picture
+  [✓] Show when people are removed or banned
+      Includes moderation rules that ban people, conversations or servers.
+  [✓] Show changes to the conversation
+      Its name, topic, picture, address, who can join or read history, permissions and which servers take part.
+  [✓] Show when messages are pinned or unpinned
+  [✓] Show where messages were deleted
+  [✓] Show messages Fabric can't display
+```
+
+- [C69] checkbox rows, one per kind, in 3.8.8.1's order, under the section title "Activity in conversations" and the
+  description "Each conversation can be set differently in its details." Checked is `show`. A change applies when it is
+  made (3.24's rule): the open conversations rebuild at once; the write goes to the server as 3.8.8.6 says, with
+  3.24's spinner after the row while it runs and its inline error line with Try Again under the row when it fails, the
+  row returning to the account's stored value.
+- Encryption, calls and the person's own lines are not offered (3.8.8.2).
+- A guest account has no account data to keep them in (DC 13.1: a guest edits only room state), so with a guest
+  chosen the section is absent and the pane's guest line reads "With a full account you can also choose which activity
+  shows in conversations." (3.24's Guests; when every signed-in account is a guest it joins the existing line: "Guest
+  accounts don't send read receipts, show link previews or choose which activity shows in conversations.").
+- With no account signed in the section shows 3.24's "Sign in to change these settings." line.
+- VoiceOver: the section title is a level-2 heading; each row reads its title and help.
+
+##### 3.8.8.5 Where a conversation holds them (its details)
+
+A conversation's own choices are personal, like its Send read receipts switch, and every member must be able to set
+them. The details' Settings tab (3.13.9, 3.18.1) is absent for a member who cannot change the room's state, and a
+one-to-one conversation's details are the profile panel, which has no Settings tab (3.13.1). So the row sits where a
+conversation's personal choices already are: the About tab's Preferences card (3.13.2), where "Show joins and leaves"
+sits today and which it replaces, and the profile panel's "This conversation" card (3.13.3).
+
+```
+ Preferences card (3.13.2) or "This conversation" card (3.13.3)
+ ╭─────────────────────────────────────╮
+ │ Send read receipts           (on )  │  switch row, unchanged
+ │ Activity     Same as Settings    ›  │  disclosure row; "Set for this conversation" when any kind is overridden
+ ╰─────────────────────────────────────╯
+
+ Stacked sheet over the details ([C67], 520 pt)
+ ╭───────────────────────────────────────────────────────╮
+ │ Activity in this conversation                    (×)  │  22/28 Black title
+ │ Choose what shows among this conversation's messages. │  13 pt sheetBody
+ │                                                       │
+ │ People joining and leaving                            │  pop-up row ([C69], sheet variant)
+ │ [ Same as Settings (Shown)               ⌄ ]          │
+ │ Name and picture changes                              │
+ │ [ Always Hide                            ⌄ ]          │
+ │ …                                                     │  seven rows, 3.8.8.1's order
+ │                                                       │
+ │ [ Reset to Settings ]                                 │  button row; disabled when nothing differs
+ │ ───────────────────────────────────────────────────── │
+ │                          [ Cancel ]  [ Save Changes ] │  outlined, primaryGreen
+ ╰───────────────────────────────────────────────────────╯
+```
+
+- The disclosure row ("Activity", value "Same as Settings" or "Set for this conversation", `chevron.right`) opens the
+  stacked sheet "Activity in this conversation" over the details sheet or over the window from the profile panel
+  ([C67], Slack's second scrim, `states/050`).
+- One [C69] pop-up row per kind, labelled with 3.8.8.1's conversation name. Items, in order: "Same as Settings
+  (Shown)" or "Same as Settings (Hidden)" (naming what Settings holds for that kind now, for this conversation's
+  account), "Always Show", "Always Hide". The pop-up shows the conversation's choice.
+- "Reset to Settings" ([C69] button row) puts every pop-up back to "Same as Settings (…)". It is enabled while any
+  pop-up differs from it.
+- Save Changes (enabled once a pop-up changed) writes the conversation's choices in one edit (3.8.8.6) and closes the
+  sheet; Cancel and Escape close it unchanged. The choices apply to the message list when saved, before the server
+  answers. A refused write keeps the sheet open with the edits and the weather line (3.21.1) above its footer with
+  Try Again, as 3.18.1's stacked sheets do.
+- Where it is offered: every conversation that has a message list: a room, a group and a one-to-one conversation,
+  joined or held (3.13.17). Every kind can happen in any of them (Matrix lets any room carry each of these events), so
+  each kind is offered in each. A space's details have no row (a space has no message list); a preview and an
+  invitation have no details. A guest has no row (3.8.8.4's reason).
+- Never offered: encryption, calls, the person's own lines (3.8.8.2).
+- VoiceOver: the row reads "Activity, Same as Settings, button"; each pop-up reads its kind and its choice ("People
+  joining and leaving, Same as Settings, shown").
+
+##### 3.8.8.6 Where the choices are kept
+
+With the account, in its own account data on the server, the way a conversation's favourite is kept with that
+conversation (`m.tag`), so the person's two Macs agree. Private to the account: account data is never seen by other
+people, and nothing here is sent into a conversation.
+
+- Settings' choices: global account data of type `app.fabric.activity_lines`, content
+  `{"v": 1, "kinds": {"joins_and_leaves": "hide", …}}`, values `"show"` or `"hide"`.
+- A conversation's choices: room account data of the same type in that conversation, content
+  `{"v": 1, "kinds": {"profile_changes": "always_hide", …}}`, values `"always_show"` or `"always_hide"`; a kind that
+  follows Settings is absent; a conversation that follows Settings for every kind has `{"v": 1, "kinds": {}}` or no
+  document.
+- Kind keys: `joins_and_leaves`, `profile_changes`, `removals_and_bans`, `conversation_changes`, `pins`,
+  `deleted_messages`, `unsupported`. Versioned so a later build can add a kind: a new kind is a new key under the same
+  `v` (a build ignores keys it does not know and keeps them on every write); `v` changes only if a value changes
+  meaning, and a build that meets a `v` above its own reads that document as absent, writes nothing to it, and shows
+  its rows read-only with "These choices were made in a newer version of Fabric." under them.
+- Written through the one path that writes account data (DC 13, `sync.sharedDocumentEdit`): latest copy plus a typed
+  patch, so an edit made on the other Mac in between is never lost. The local echo applies at once on this Mac; offline,
+  the edit waits and is sent when the server can be reached; a choice made on the other Mac arrives through the normal
+  sync and rebuilds open conversations.
+- Display only: nothing is deleted from the store, nothing is sent to anyone else, and showing a kind again rebuilds
+  the lines from the stored events without asking the server.
+- The old per-Mac "Show joins and leaves" switch (`ConversationSwitch.joinsAndLeaves` in this Mac's user defaults) is
+  carried over once: a conversation whose switch is off gets "Always Hide" for People joining and leaving and for Name
+  and picture changes (the lines that switch hid), unless the conversation's document already sets those kinds; then
+  the switch is dropped. A switch that is on is dropped (it equals the default). A guest's switches are dropped (no
+  account data).
+
+##### 3.8.8.7 What hidden means in the message list
+
+- A hidden line is gone from the conversation's message list and from its folded lines. A folded line counts only the
+  lines shown: "Ava Chen and 7 others joined. Cy left." with Name and picture changes hidden never mentions them; a
+  run whose lines are all hidden leaves no row; a run left with one line shows that line as itself.
+- No trace: no gap, no empty date pill (a day whose every line is hidden has no pill), no "New" line resting on a
+  hidden line (the New line follows the last shown item at or before the read position, and only when someone else's
+  shown item follows), no run broken by a hidden line (a hidden line between two joins does not split them).
+- Nothing is sent differently: the read position the list reports when the person reads to the end, and every read
+  receipt, are what they would be with every kind shown (the newest event of the room the person did not send, DC
+  11.5), so another device's and other people's view of what was read does not depend on this choice.
+- No unread, no badge, no move: none of these lines counts as unread or bumps a conversation in the list (DC 11.2,
+  10.4: state events, membership and redacted or unsupported events never count, and only the account's own membership
+  is a candidate, which is never hidden), and a hidden kind adds nothing to the sidebar, the Dock badge or the jump
+  pills. Notifications follow the account's push rules as today; the choice changes no rule.
+- A stretch of history with no shown line: the list keeps fetching older history until it has a screen of shown rows,
+  reaches the start of history, or reaches a gap, within the pagination's bounds, and never shows an empty window.
+- Changing a choice (here or on the other Mac) rebuilds the open lists from what they hold, keeping the row the person
+  reads where it is (an anchored update, 1.8.5 of the surface architecture).
+
+##### 3.8.8.8 Situations, checks and the tools
+
+| Situation | Shows |
+|-----------|-------|
+| Settings, one full account | the section after Media, seven checked rows by default |
+| Settings, two accounts | the Account pop-up above the section; the rows show the chosen account's choices |
+| Settings, a guest chosen | no section; the pane's guest line |
+| Settings, no account | the section's "Sign in to change these settings." line |
+| Settings, a write running or failed | 3.24's spinner after the row; on failure the row back at the stored value with the inline error line and Try Again |
+| Settings, a document from a newer version | rows read-only with "These choices were made in a newer version of Fabric." |
+| Conversation row, nothing overridden | "Activity", "Same as Settings" |
+| Conversation row, a kind overridden | "Activity", "Set for this conversation" |
+| Conversation sheet, default | seven "Same as Settings (Shown)" pop-ups; Reset to Settings disabled |
+| Conversation sheet, mixed | pop-ups showing their choices; Reset to Settings enabled; Save Changes enabled after a change |
+| Conversation sheet, write refused | the sheet open with the edits and the weather line with Try Again |
+| Message list, a kind hidden | 3.8.8.7 |
+
+Checks (each fails on the mistake named; the builder shows each failing once with that mistake made):
+
+- `conversationOverrideWinsInBothDirections`: Settings hide + conversation Always Show shows the line, and Settings
+  show + Always Hide hides it (mistake: Settings read before the override, or the override read only one way).
+- `sameAsSettingsFollowsALaterChangeOfSettings`: a conversation with no override shows joins, Settings hides them, the
+  open list drops them without reopening (mistake: the effective choice copied into the conversation when the sheet
+  saved, or read once when the list opened).
+- `hiddenKindRaisesNoUnreadAndNoBadge`: with every kind hidden, a burst of joins, profile changes, a topic change, a
+  pin change and a removal of another member leaves the room's count, the sidebar order and the Dock badge unchanged,
+  and no New line (mistake: the read marker placed against all rows, or the list's "someone else's item follows" test
+  counting hidden rows).
+- `foldedLineCountsOnlyShownLines`: a run of 3 joins and 5 profile changes with Name and picture changes hidden reads
+  "… and 2 others joined.", and with joins hidden too leaves no row and no day pill (mistake: the run counting before
+  the filter).
+- `neverHiddenLinesStayWhateverIsSet`: with every kind hidden in Settings and Always Hide in the conversation, the
+  encryption line, the tombstone, the creation and predecessor rows, call rows, a verification line, "Bob removed
+  you" and a deleted thread root with its replies bar all show (mistake: a kind assigned to one of them).
+- `choiceSurvivesARestartAndArrivesOnASecondDevice`: over tuwunel, a choice saved on device A is in the server's
+  account data, still applied after A relaunches with the server unreachable, and applied on device B after B's next
+  sync without B opening Settings (mistake: the choice kept only in this Mac's defaults, or read only at launch).
+- `aWindowWithNoShownLineFetchesOnAndNeverFlips`: a generated room whose newest 300 events are joins and profile
+  changes, with both kinds hidden, over the harness the interface tests use for the real list: the list fetches until
+  it has shown rows or the start, and its row set is stable over 120 frames (mistake: the window's row target counted
+  before the filter; the fault of the row-set repair, made worse).
+- `showingAKindAgainAsksNothingOfTheServer`: hide, then show: the lines return in the same frame of the rebuild, and
+  the fault proxy sees no request (mistake: a refetch on change).
+- `noStringNamesTheGroupByTheOwnersWord`: no entry of `Localization/*.strings`, no account data type and no tool field
+  of 50-agent-access contains the owner's private word for these lines, compared case-insensitively against a word
+  the test spells from its parts (mistake: a key or a value using it).
+- `oldJoinsAndLeavesSwitchIsCarriedOnce`: a Mac whose old switch is off for one room writes Always Hide for the two
+  kinds once, and a second launch writes nothing (mistake: the carry repeated, or a choice made since overwritten).
+- The renders of 3.24.14 gain Messages & media with the section (one account, two accounts, guest), and 3.13's renders
+  gain the row and the sheet (default, mixed), light and dark.
+
+The tools of agent access (50-agent-access 15.4, 15.5) return the message list they return today:
+`read_messages` with `include: messages_and_events` and `wait_for_events` report every kind whatever the person
+chose here. Whether they should follow these choices is open (3.8.8.9).
+
+##### 3.8.8.9 What this replaces when built, and what is open
+
+When built, these statements change, each in the change that builds it:
+
+- 3.8.2: the 50-member threshold (`TranscriptRules.churnMemberThreshold`) is dropped; the app never built it, and with
+  every kind shown by default (decision 4) it would hide lines nobody chose to hide. Folding stays [C46].
+- [C46] and the membership table: "hidden with Show Joins and Leaves off" becomes "hidden when its kind is hidden
+  (3.8.8)".
+- 3.13.2's Preferences card and 3.13.3's "This conversation" card: "Show joins and leaves" becomes the Activity row;
+  3.13.19's gating names it (a display choice kept in the account's data; absent for a guest).
+- 3.24.7: the Conversations section and its "Show Joins and Leaves" row become 3.8.8.4's section, after Media; the
+  "Where revision 2's rows went" row follows; 3.24's guest lines take 3.8.8.4's wording.
+- 3.29: View › Show Joins and Leaves is removed. It switched one conversation's one choice, which no longer exists as
+  one switch, and Slack has no such item. 1.5's feature row "Show Joins and Leaves" becomes "Activity lines shown or
+  hidden, per kind" with [S24] Messages & media and 3.13.
+- Surface map and 3.24.7's check `showJoinsAndLeavesSetsTheDefault`, 3.8.2's `churnHiddenAboveTheThreshold`: replaced
+  by 3.8.8.8's checks.
+
+Open, for the lead:
+
+- Whether `read_messages` and `wait_for_events` follow these choices. (a) They do not (today's behaviour; no cost; a
+  connected program sees lines the person hid, which are not secret from it). (b) They follow them for
+  `messages_and_events` and for the membership and room-change event kinds: a program's view then depends on a
+  display choice made on another Mac; the tools' pages shrink and need the same fetch-on rule as 3.8.8.7; about a day
+  of work with tests over the MCP SDK. (c) A tool input to ask for either: (b)'s cost plus a schema change every
+  connected program sees. Recommended: (a).
+
 ### 3.9 Replies and threads
 
 References: `threads/001`, `threads/002`, `threads/006`, `threads/009`, `threads/014`, `threads/017`, `threads/021`,
