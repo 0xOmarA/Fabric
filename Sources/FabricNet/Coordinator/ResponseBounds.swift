@@ -26,7 +26,10 @@ struct ResponseBound: Sendable, Equatable {
 /// | any other answer (`/messages`, `/context`, `/members`, `/hierarchy`, errors) | 64 MiB |
 /// | discovery, login probes and token answers | 1 MiB |
 /// | the answer to an upload | 1 MiB |
-/// | a download | the server's advertised `m.upload.size` + 1 MiB, else 4 GiB |
+/// | a download, to a file or read into memory (a media read of `.transfer` profile) | the server's advertised `m.upload.size` + 1 MiB; 4 GiB when it advertises none, its facts are not known yet, or it advertises zero or less |
+///
+/// A caller narrows one request's bound with `SendOptions.answerLimit` (an agent's attachment read: 4 MiB), never
+/// widens it.
 ///
 /// The total of every kind is its first-byte deadline (`TimeoutProfile`) plus the time the largest answer it accepts,
 /// and an upload's own body, take at 20 KiB/s, the slowest link on which a flowing answer must still complete (C82: an
@@ -57,16 +60,26 @@ enum ResponseBounds {
     /// The slowest link on which a flowing exchange must still complete, in bytes a second (C82).
     static let slowestLinkBytesPerSecond = 20 * 1024
 
-    /// The bound of a request with `profile` whose answer goes to `destination`; `limit` is a download's, `sent` the
-    /// bytes of the request's own body.
-    static func bound(profile: TimeoutProfile, destination: DestinationRule, download limit: DownloadLimit?, sent: Int = 0) -> ResponseBound {
+    /// The bound of a request with `profile` and `effect` whose answer goes to `destination`; `limit` is a download's,
+    /// `sent` the bytes of the request's own body, `caller` what the caller narrowed it to.
+    static func bound(
+        profile: TimeoutProfile, destination: DestinationRule, download limit: DownloadLimit?, sent: Int = 0, effect: EffectClass = .read,
+        caller: AnswerLimit = .kindBound
+    ) -> ResponseBound {
+        let kind: Int =
+            switch (destination, profile, effect) {
+            case (.file, _, _), (.memory, .transfer, .read): downloadBytes(limit ?? .unadvertised)
+            case (.spillSync, _, _): syncBytes
+            case (.memory, .longPoll, _), (.memory, .computed, _): computedBytes
+            case (.memory, .transfer, .idempotentWrite), (.memory, .transfer, .nonIdempotentWrite), (.memory, .discovery, _),
+                (.memory, .tokenRotation, _):
+                smallBytes
+            case (.memory, .standard, _): standardBytes
+            }
         let bytes: Int =
-            switch (destination, profile) {
-            case (.file, _): downloadBytes(limit ?? .unadvertised)
-            case (.spillSync, _): syncBytes
-            case (.memory, .longPoll), (.memory, .computed): computedBytes
-            case (.memory, .transfer), (.memory, .discovery), (.memory, .tokenRotation): smallBytes
-            case (.memory, .standard): standardBytes
+            switch caller {
+            case .kindBound: kind
+            case .atMost(let most): min(kind, max(most, 0))
             }
         return ResponseBound(bytes: bytes, total: profile.firstByteDeadline + slowestLinkTime(of: max(sent, 0) &+ bytes))
     }
@@ -76,11 +89,12 @@ enum ResponseBounds {
         .seconds(bytes / slowestLinkBytesPerSecond + (bytes % slowestLinkBytesPerSecond == 0 ? 0 : 1))
     }
 
-    /// The largest download under `limit`.
+    /// The largest download under `limit`: an advertised limit of zero or less is no limit the server can mean, so it
+    /// takes the fallback as an unknown one does, never a bound of the slack alone.
     static func downloadBytes(_ limit: DownloadLimit) -> Int {
         switch limit {
-        case .advertised(let bytes): min(Int(clamping: max(bytes, 0)), Int.max - downloadSlack) + downloadSlack
-        case .unadvertised: unadvertisedDownloadBytes
+        case .advertised(let bytes) where bytes > 0: min(Int(clamping: bytes), Int.max - downloadSlack) + downloadSlack
+        case .advertised, .unadvertised: unadvertisedDownloadBytes
         }
     }
 }

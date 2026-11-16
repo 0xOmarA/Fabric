@@ -30,7 +30,7 @@ struct ResponseBoundsTests {
             ResponseBounds.bound(profile: .standard, destination: .memory, download: nil),
             ResponseBounds.bound(profile: .discovery, destination: .memory, download: nil),
             ResponseBounds.bound(profile: .tokenRotation, destination: .memory, download: nil),
-            ResponseBounds.bound(profile: .transfer, destination: .memory, download: nil),
+            ResponseBounds.bound(profile: .transfer, destination: .memory, download: nil, effect: .nonIdempotentWrite),
             ResponseBounds.bound(profile: .transfer, destination: .file(plan), download: .advertised(bytes: 50 * Int64(mebibyte))),
             ResponseBounds.bound(profile: .transfer, destination: .file(plan), download: .unadvertised),
         ]
@@ -46,7 +46,9 @@ struct ResponseBoundsTests {
             ResponseBound(bytes: 51 * mebibyte, total: .seconds(60 + 2_612)),
             ResponseBound(bytes: 4_096 * mebibyte, total: .seconds(60 + 209_716)),
         ])
-        #expect(ResponseBounds.bound(profile: .transfer, destination: .memory, download: nil, sent: 100 * mebibyte).total == .seconds(60 + 5_172))
+        #expect(
+            ResponseBounds.bound(profile: .transfer, destination: .memory, download: nil, sent: 100 * mebibyte, effect: .nonIdempotentWrite).total
+                == .seconds(60 + 5_172))
     }
 
     /// A read's body of exactly 64 MiB keeps going; one byte more ends it as an unreadable answer, which the sync engine
@@ -127,6 +129,64 @@ struct ResponseBoundsTests {
         // Assert
         #expect(endingAtTheBound == .running)
         #expect(failure == .protocolViolation(.tooLarge(limit: limit)))
+    }
+
+    /// A media read into memory (an agent's attachment read, `GetContentAuthed` sent as a read) is a download, never
+    /// the 1 MiB answer of an upload: with no limit of its caller it runs to the 4 GiB fallback and is cut one byte past
+    /// it; with its caller's 4 MiB it is cut one byte past that.
+    @Test(arguments: [(AnswerLimit.kindBound, 4_096 << 20), (AnswerLimit.atMost(bytes: 4 << 20), 4 << 20)])
+    func mediaReadIntoMemoryIsADownload(caller: AnswerLimit, limit: Int) async throws {
+        // Arrange
+        let fixture = try CoordinatorFixture()
+        let server = try ServerName("fabric.test")
+        let read = fixture.call { () throws(NetworkFailure) in
+            try await fixture.coordinator.read(
+                GetContentAuthed(serverName: server, mediaId: "large"), scope: fixture.scope,
+                options: ReadOptions(base: SendOptions(trace: .random(), answerLimit: caller)))
+        }
+        let exchange = await fixture.transport.next()
+        exchange.head()
+
+        // Act
+        exchange.bytes(limit)
+        let endingAtTheBound = exchange.ending
+        exchange.bytes(1)
+        exchange.fail(.networkConnectionLost, start: .started)
+        let failure = await read.value.failure
+
+        // Assert
+        #expect(endingAtTheBound == .running)
+        #expect(failure == .protocolViolation(.tooLarge(limit: limit)))
+    }
+
+    /// A download whose server's limit is unknown, or advertised as zero, runs to the 4 GiB fallback, never to the
+    /// mebibyte of slack alone.
+    @Test(arguments: [DownloadLimit.unadvertised, .advertised(bytes: 0), .advertised(bytes: -5)])
+    func downloadWithoutAUsableLimitRunsToTheFallback(limit: DownloadLimit) async throws {
+        // Arrange
+        let fixture = try CoordinatorFixture()
+        let destination = try TestScratch.newFolder(named: "fallback").appending(path: "large.bin")
+        let uri = try MxcUri("mxc://fabric.test/large")
+        let download = fixture.call { () throws(NetworkFailure) in
+            try await fixture.coordinator.download(
+                DownloadRequest(
+                    scope: fixture.scope, download: MediaLocator(generation: .authenticated).download(uri, name: .serverChoice),
+                    options: fixture.options(.visible), limit: limit),
+                into: DownloadTarget(destination: destination), progress: TransferID(owner: "fallback-test", part: .original))
+        }
+        let exchange = await fixture.transport.next()
+        exchange.head()
+
+        // Act
+        exchange.bytes(4_096 << 20)
+        let endingAtTheBound = exchange.ending
+        exchange.bytes(1)
+        exchange.fail(.networkConnectionLost, start: .started)
+        let failure = await download.value.failure
+
+        // Assert
+        #expect(endingAtTheBound == .running)
+        #expect(failure == .protocolViolation(.tooLarge(limit: 4_096 << 20)))
     }
 
     /// A read that trickles a byte every 29 s never meets its 30 s idle deadline, and still ends at its total bound

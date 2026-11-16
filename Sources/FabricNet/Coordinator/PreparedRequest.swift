@@ -77,7 +77,9 @@ struct PreparedRequest: Sendable {
         default: pathRule = .anyPath
         }
         destination = E.rateClass == .sync ? .spillSync : .memory
-        bound = ResponseBounds.bound(profile: endpoint.timeout, destination: destination, download: nil, sent: Self.sentBytes(of: body))
+        bound = ResponseBounds.bound(
+            profile: endpoint.timeout, destination: destination, download: nil, sent: Self.sentBytes(of: body), effect: E.effect,
+            caller: options.answerLimit)
         transfer = nil
         extraHeaders = []
         guestAdmission = GuestAdmission.of(endpoint)
@@ -101,7 +103,7 @@ struct PreparedRequest: Sendable {
         sharing = .exclusive
         pathRule = .anyPath
         destination = .file(plan)
-        bound = ResponseBounds.bound(profile: .transfer, destination: destination, download: download.limit)
+        bound = ResponseBounds.bound(profile: .transfer, destination: destination, download: download.limit, caller: download.options.answerLimit)
         self.transfer = transfer
         extraHeaders = headers
         guestAdmission = GuestAdmission.of(operation: operation, auth: auth, effect: .read, profileField: nil)
