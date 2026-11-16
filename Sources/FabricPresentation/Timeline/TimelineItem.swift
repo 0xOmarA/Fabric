@@ -297,7 +297,7 @@ nonisolated package struct EventHeader: Sendable, Equatable {
     package var disclosure: MessageDisclosure {
         switch authenticity {
         case .decrypted(.notCrossSigned): .collapsedUnverifiedDevice
-        case .notEncrypted, .decrypted: .shown
+        case .notEncrypted, .decrypted, .sentInClear: .shown
         }
     }
 
@@ -369,6 +369,18 @@ nonisolated package enum AuthenticityMark: Sendable, Equatable {
     case notEncrypted
     /// The shown content was decrypted; how far its session and sending device can be trusted.
     case decrypted(MessageAuthenticity)
+    /// The event arrived in clear in a room this Mac knows to be encrypted (`ClearArrival`): the row says "Not encrypted"
+    /// in `failure`, whoever its sender claims to be.
+    case sentInClear(ClearSend)
+}
+
+/// What arrived in clear in an encrypted room.
+nonisolated package enum ClearSend: Sendable, Equatable {
+    /// A message (a reply in clear to an encrypted message included).
+    case message
+    /// An edit, which the relations index refused (an edit in clear never replaces an encrypted message's text): it shows
+    /// as its own message, and the original keeps its text.
+    case ignoredEdit
 }
 
 /// Whether a row shows its content at once.

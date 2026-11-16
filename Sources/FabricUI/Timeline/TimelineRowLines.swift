@@ -30,6 +30,17 @@ nonisolated package struct RowDrawing: Equatable {
     package var spinner: NSRect?
     /// The direct conversation intro's View Profile button.
     package var profileButton: IntroProfileButton?
+    /// The "Not encrypted" mark of a message that arrived in clear in an encrypted conversation, with its tooltip.
+    package var notEncrypted: NotEncryptedMark?
+}
+
+/// The "Not encrypted" mark in the name row's badge slot (`AuthenticityMark.sentInClear`): its frame, which a tooltip
+/// view covers, and the sentence the tooltip and VoiceOver say.
+nonisolated package struct NotEncryptedMark: Equatable {
+    /// The frame of the glyph and its words in the row.
+    package let frame: NSRect
+    /// The tooltip's sentence.
+    package let help: String
 }
 
 /// The direct conversation intro's View Profile button (Slack's, `owner/02`): whose profile it opens and its frame; the
@@ -232,7 +243,7 @@ nonisolated package enum TimelineRowLines {
         let start: CGFloat = 0
         drawing.lines = [RowLine(text: "", frame: .zero, style: .sender)]
         badges(of: item, header: header, at: start, into: &drawing)
-        return drawing.marks.map(\.frame.maxX).max() ?? 0
+        return (drawing.marks.map(\.frame.maxX) + drawing.lines.dropFirst().map(\.frame.maxX)).max() ?? 0
     }
 
     /// The mention facts of a message or media row.
@@ -264,6 +275,9 @@ nonisolated package enum TimelineRowLines {
     private static func shield(of header: EventHeader, at x: CGFloat, into drawing: inout RowDrawing) {
         let colour: ColourRole
         switch header.authenticity {
+        case .sentInClear(let send):
+            notEncrypted(send, at: x, into: &drawing)
+            return
         case .notEncrypted, .decrypted(.verified), .decrypted(.crossSignedUnverifiedUser), .decrypted(.sharedByInviter): return
         case .decrypted(.otherUsersDevice): colour = .failure
         case .decrypted(.identitylessDevice), .decrypted(.notCrossSigned), .decrypted(.unauthenticatedSource), .decrypted(.deletedDevice),
@@ -277,6 +291,27 @@ nonisolated package enum TimelineRowLines {
             RowMark(
                 frame: NSRect(x: x, y: centre - 7, width: 14, height: 14),
                 shape: .symbol(.exclamationmarkShield, size: 11, weight: .regular, colour: colour)))
+    }
+
+    /// The "Not encrypted" mark at `x` in the name row's badge slot (A1; the lead's decision of 2026-11-16): `shield.slash`
+    /// and "Not encrypted" in `failure`, 3 pt apart, on the time's centre line; its tooltip says what arrived in clear.
+    private static func notEncrypted(_ send: ClearSend, at x: CGFloat, into drawing: inout RowDrawing) {
+        let timeFont = RowLineStyle.secondary.font
+        let centre = nameBaseline - timeFont.capHeight / 2
+        let glyph = NSRect(x: x, y: centre - 7, width: 14, height: 14)
+        drawing.marks.append(RowMark(frame: glyph, shape: .symbol(.shieldSlash, size: 11, weight: .regular, colour: .failure)))
+        let words = L10n.timelineNotEncryptedMark()
+        let font = RowLineStyle.failure.font
+        let width = ceil(measure(words, font: font)) + 1
+        let height = ceil(font.ascender - font.descender)
+        let text = NSRect(x: glyph.maxX + 3, y: top(of: font, onBaseline: nameBaseline), width: width, height: height + 1)
+        drawing.lines.append(RowLine(text: words, frame: text, style: .failure))
+        let help: String
+        switch send {
+        case .message: help = L10n.timelineNotEncryptedMessage()
+        case .ignoredEdit: help = L10n.timelineNotEncryptedEdit()
+        }
+        drawing.notEncrypted = NotEncryptedMark(frame: glyph.union(text), help: help)
     }
 
     /// The baseline of the name row and of a message's first body line, from the line's top: Slack's 22 pt line holds

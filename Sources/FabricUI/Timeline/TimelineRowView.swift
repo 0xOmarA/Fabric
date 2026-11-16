@@ -56,6 +56,9 @@ package final class TimelineRowView: NSTableRowView {
     package let senderPictureTarget = SenderTargetView()
     /// The click target over the run's sender name: opens their profile, underlined while hovered (3.13.3).
     package let senderNameTarget = SenderTargetView()
+    /// The tooltip over the "Not encrypted" mark (`RowDrawing.notEncrypted`); VoiceOver hears its sentence in the row's
+    /// description, so the view is not an element of its own.
+    private let notEncryptedTip = RowToolTipView()
     /// The person whose profile the intro's button opens.
     private var profilePerson: UserId?
     /// A rich reply's context in the name row.
@@ -152,7 +155,7 @@ package final class TimelineRowView: NSTableRowView {
         layerContentsRedrawPolicy = .onSetNeedsDisplay
         for view in [
             lines, avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext,
-            replyQuote, pills, repliesBar, inlineActionButton, senderPictureTarget, senderNameTarget,
+            replyQuote, pills, repliesBar, inlineActionButton, senderPictureTarget, senderNameTarget, notEncryptedTip,
         ] as [NSView] {
             addSubview(view)
         }
@@ -301,7 +304,7 @@ package final class TimelineRowView: NSTableRowView {
     private var parts: [NSView] {
         [
             avatar, introAvatar, profileButton, messageText, media, gapButton, spinner, fixButton, deleteButton, glyphButton, replyContext, replyQuote, pills,
-            repliesBar, inlineActionButton, senderPictureTarget, senderNameTarget,
+            repliesBar, inlineActionButton, senderPictureTarget, senderNameTarget, notEncryptedTip,
         ] + previewCards
     }
 
@@ -619,6 +622,7 @@ package final class TimelineRowView: NSTableRowView {
             avatar.isHidden = true
         }
         placeSenderTargets(over: drawing)
+        placeNotEncryptedTip(over: drawing)
         if let shown = drawing.introAvatar {
             introAvatar.isHidden = false
             let photo = shown.photo.flatMap { configuration.photos[PersonPhoto(uri: $0, pixels: TimelinePeoplePhotos.introPixels)] }
@@ -782,6 +786,8 @@ package final class TimelineRowView: NSTableRowView {
         introAvatar.isHidden = true
         senderPictureTarget.isHidden = true
         senderNameTarget.isHidden = true
+        notEncryptedTip.isHidden = true
+        notEncryptedTip.toolTip = nil
         profileButton.isHidden = true
         profileButton.setHovering(false)
         profilePerson = nil
@@ -1188,6 +1194,23 @@ package final class TimelineRowView: NSTableRowView {
         }
     }
 
+    /// Places the tooltip over the "Not encrypted" mark the row draws, or hides it where none is drawn.
+    private func placeNotEncryptedTip(over drawing: RowDrawing) {
+        guard let mark = drawing.notEncrypted else {
+            notEncryptedTip.isHidden = true
+            notEncryptedTip.toolTip = nil
+            return
+        }
+        notEncryptedTip.frame = mark.frame
+        notEncryptedTip.toolTip = mark.help
+        notEncryptedTip.isHidden = false
+    }
+
+    /// The tooltip the "Not encrypted" mark shows, nil where the row draws none (tests read it).
+    package var notEncryptedToolTip: String? {
+        notEncryptedTip.isHidden ? nil : notEncryptedTip.toolTip
+    }
+
     /// The sender's picture or name was clicked, or the message's Show Profile chosen: the sender's profile opens as a
     /// pill of them opens it, the card where a click was, the person page otherwise.
     private func openSender(_ user: UserId) {
@@ -1408,4 +1431,25 @@ private enum DrawnPicture: Equatable {
     case placeholder
     /// The picture of this message is drawn.
     case drawn(MediaItem)
+}
+
+/// A view that only carries a tooltip over part of a row's drawing: no element of its own for VoiceOver, never a target of
+/// a click (the row's own handling sees it).
+private final class RowToolTipView: NSView {
+    /// A tip view.
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        setAccessibilityElement(false)
+        isHidden = true
+    }
+
+    /// Views are built in code only.
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    /// Clicks pass to the row beneath.
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
 }

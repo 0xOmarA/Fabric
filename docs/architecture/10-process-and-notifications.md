@@ -1220,6 +1220,14 @@ Integer codes map to the Swift enums named in the comments; an unknown code
 reads as `StoreFailure.corruptRow` (backbone 5.2). `NULL` appears only where a
 `CHECK` ties it to an enum case.
 
+The module is at version 3. Version 2 added `notify_history` and
+`notify_ring_ignored`. Version 3 changes no table: from it a presented row's
+sealed payload may hold `NotificationText.messageNotEncrypted`, the text of a
+message that arrived in clear in a room this Mac knows to be encrypted
+(`ClearArrival`; it says "Not encrypted" above the preview). A build that knows
+only version 2 cannot decode that text, so it refuses a version 3 store as too
+new (`schemaTooNew`) and leaves it unchanged.
+
 ```sql
 CREATE TABLE notify_state (
   id                 INTEGER PRIMARY KEY CHECK (id = 1),

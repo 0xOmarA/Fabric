@@ -236,14 +236,14 @@ enum ReadMessages: QueryTool {
     }
 
     /// One message as the result shows it.
-    private static func item(_ message: ConversationMessage) -> MessageItem {
+    static func item(_ message: ConversationMessage) -> MessageItem {
         let cut = message.text.map { UntrustedText.cut($0, to: textCharacters) }
         return MessageItem(
             id: message.id, sender: message.sender, at: message.at.milliseconds, kind: MessageKindValueWire(message.kind), text: cut?.text,
             textTruncated: cut?.cut == true ? true : nil, media: message.media.map { MediaFacts(name: UntrustedText.nonEmpty($0.name)) },
             replyTo: message.replyTo, threadRoot: message.threadRoot, threadReplyCount: message.threadReplies, edited: message.edited,
             reactions: message.reactions.map { ReactionItem(key: UntrustedText($0.key), count: $0.count, includesYou: $0.includesYou) },
-            mentionsYou: message.mentionsYou, decryption: message.decryption.map(DecryptionValue.init))
+            mentionsYou: message.mentionsYou, decryption: message.decryption.map(DecryptionValue.init), notEncrypted: message.clear == .notEncrypted ? true : nil)
     }
 
     /// `cursor` sealed to this client, the account and `room`.
@@ -335,11 +335,13 @@ struct MessageItem: ToolOutput, Hashable {
     let mentionsYou: Bool
     /// Why it has no text.
     let decryption: DecryptionValue?
+    /// True when it arrived in clear in an encrypted conversation (`ClearArrival`); absent otherwise.
+    let notEncrypted: Bool?
 
     /// The shape.
     static let shape = ObjectShape(
         MessageItem.init(
-            id:sender:at:kind:text:textTruncated:media:replyTo:threadRoot:threadReplyCount:edited:reactions:mentionsYou:decryption:),
+            id:sender:at:kind:text:textTruncated:media:replyTo:threadRoot:threadReplyCount:edited:reactions:mentionsYou:decryption:notEncrypted:),
         Field("id", \.id, doc: "The message's event ID."), Field("sender", \.sender, doc: "Who sent it."),
         Field("at", \.at, doc: "When it was sent, in milliseconds since 1970."),
         Field("kind", \.kind, doc: "text, emote, notice, image, video, audio, file, location, sticker, poll, event, deleted or unsupported."),
@@ -352,7 +354,8 @@ struct MessageItem: ToolOutput, Hashable {
         Field("mentions_you", \.mentionsYou, doc: "Whether it mentions the user, as Fabric marks a mention: by name, @room or a keyword."),
         Field(
             "decryption", \.decryption,
-            doc: "pending or failed when the message cannot be read, unverified_device when it was sent from a device its owner has not verified; it then has no text."))
+            doc: "pending or failed when the message cannot be read, unverified_device when it was sent from a device its owner has not verified; it then has no text."),
+        Field("not_encrypted", \.notEncrypted, doc: "true when it arrived without encryption in a conversation that is encrypted: This message was sent without encryption."))
 }
 
 /// A message's kind on the wire.
