@@ -101,7 +101,7 @@ package struct AgentStepsSection: View {
                     }
                     PrefsButtonRow([
                         PrefsButton(AgentStepsCopy.dontAllow) { perform(.answerStep(step.id, account: step.account, allow: false)) },
-                        PrefsButton(AgentStepsCopy.allow) { perform(.answerStep(step.id, account: step.account, allow: true)) },
+                        PrefsButton(AgentStepsCopy.allow, reach: .others) { perform(.answerStep(step.id, account: step.account, allow: true)) },
                     ])
                     .padding(.top, 4)
                 }

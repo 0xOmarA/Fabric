@@ -81,7 +81,7 @@ struct SyncTimelineEvents {
             return nil
         }
         guard let id = try? root.decode(EventId.self, at: "event_id"), let sender = try? root.decode(UserId.self, at: "sender"),
-            let type = try? root.decode(EventType.self, at: "type"), let timestamp = try? root.decode(Int64.self, at: "origin_server_ts")
+            let type = try? root.decode(EventType.self, at: "type"), let timestamp = (try? root.decode(Int64.self, at: "origin_server_ts")).map(WireNumber.pinnedInstant)?.milliseconds
         else {
             return nil
         }

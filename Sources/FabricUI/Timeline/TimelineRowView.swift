@@ -31,7 +31,7 @@ package final class TimelineRowView: NSTableRowView {
     private let spinner = GapSpinner()
     /// The failure line's inline fix (DESIGN 3.12.1); not an element of its own: VoiceOver reaches it through Options and
     /// the row's actions.
-    private let fixButton = KeyStopButton()
+    private let fixButton = RowFixButton()
     /// The failure line as one accessibility element, "Not delivered, <reason>", whose one child is the Options button,
     /// the failure glyph (DESIGN 3.12.5).
     private let failureLine = NSAccessibilityElement()
@@ -166,6 +166,7 @@ package final class TimelineRowView: NSTableRowView {
         fixButton.isBordered = false
         fixButton.target = self
         fixButton.action = #selector(inlineFix(_:))
+        fixButton.act = { [weak self] in self?.configuration.flatMap { SendingFixes.of($0.item)?.inline } }
         fixButton.hideFromVoiceOver(because: .rowAction)
         failureLine.setAccessibilityRole(.group)
         failureLine.setAccessibilityParent(self)
