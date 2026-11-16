@@ -14850,6 +14850,15 @@ References: `shell/018`, `shell/022`, `sidebar/025`, `preferences/062`.
   needs one, the sheet explains it and offers "Create Account…" (3.22).
 - Settings > Accounts lists the accounts with + and − and shows the chosen
   account's details [S24].
+- An account signed out of this Mac whose session the server has not ended yet
+  (the sign-out's server step failed at least once and keeps trying, EI 1.11)
+  gets a notice under the account rows, before Add Account…: its user ID over
+  "This Mac is signed out, but the server still lists its session. Fabric keeps
+  trying. You can also remove it from Sessions on another device." in the
+  pane list's note style, never chosen, read by VoiceOver as text, and gone once
+  the session ended. Slack has no counterpart; the notice follows the line that
+  says the accounts cannot be read. Check:
+  `aSignedOutAccountWhoseSessionTheServerStillListsGetsANotice`.
 
 Keyboard: the tile is in the key-view loop; Space or Return opens the menu;
 type-select works in the menu. VoiceOver: the tile reads "Account, Noor
