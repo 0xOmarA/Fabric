@@ -706,7 +706,7 @@ package struct PrefsSheet<Body: View, Footer: View>: View {
     package var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .center, spacing: 12) {
-                PrefsText(title, role: .prefsPaneTitle, colour: .fixed(.bodyText)).accessibilityAddTraits(.isHeader)
+                PrefsText(title, role: .sheetTitle, colour: .fixed(.bodyText)).accessibilityAddTraits(.isHeader)
                 Spacer(minLength: 0)
                 Button(action: close) {
                     Image(nsImage: FabricSymbol.image(Self.closeSymbol) ?? NSImage()).renderingMode(.template)
@@ -725,7 +725,7 @@ package struct PrefsSheet<Body: View, Footer: View>: View {
             }
             .padding(.top, 24)
         }
-        .padding(.horizontal, 28).padding(.vertical, 24).frame(width: width)
+        .padding(.horizontal, 24).padding(.vertical, 24).frame(width: width)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(colour(.cardBackground))
         .ignoresSafeArea()
