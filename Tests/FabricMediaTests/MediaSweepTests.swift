@@ -36,7 +36,10 @@ struct MediaSweepTests {
                 try Self.plantSparse(url, bytes: Int64(mebibytes) << 20, daysAgo: days)
                 stale.append(url)
             }
-            let request = MediaRequest(key: key, role: .content, target: .file, priority: .visible, demand: .automatic)
+            // The message declares the original's size, as a download this large is bounded by it (`ReceivedMediaBounds`).
+            let declared = try ByteCount(received + Int64(rest.count))
+            let request = MediaRequest(
+                key: key, role: .content, target: .file, priority: .visible, demand: .automaticUpTo(declared, declared: .valid(declared)))
             let subscription = await harness.repository.subscribe(request, for: MediaConsumer())
             await harness.time.settle()
             let downloading = harness.transfers.requests.count
