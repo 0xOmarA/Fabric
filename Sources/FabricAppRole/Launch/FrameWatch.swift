@@ -99,7 +99,7 @@ final class FrameWatch: NSObject {
     /// The current line's tally.
     private var tally = FrameTally()
     /// The window's close notice.
-    private var closing: NSObjectProtocol?
+    private var closing: (any NSObjectProtocol)?
 
     /// A running watch on `window`'s display, ended when the window closes.
     init(window: NSWindow) {
