@@ -12,7 +12,7 @@ import Testing
 /// entitled to and why it did not get the key, and what an older build does with a store this build moved to version 8.
 @Suite(.serialized, .scratchDirectory)
 struct WithheldShareReasonsMigrationTests {
-    /// The checked-in version 7 fixture, given a recorded device, is migrated by the owner to version 8: the row is kept,
+    /// The checked-in version 7 fixture, given a recorded device, is migrated by the owner through version 8 to the current version: the row is kept,
     /// with `from_index` 0 (it counts against every message of its session, as version 7 read it) and `reason` 0, the
     /// mark of a row recorded before reasons were kept, which the menu reads from its code and today's trust; and
     /// `readable_from` empty (the device got no key later).
@@ -33,8 +33,8 @@ struct WithheldShareReasonsMigrationTests {
             on: file)
 
         // Assert
-        #expect(version == 8)
-        #expect(E2EEModule.currentVersion == .eighth)
+        #expect(version == E2EEModule.currentVersion.value)
+        #expect(E2EEModule.currentVersion.value >= 8)
         #expect(kept == 1)
     }
 

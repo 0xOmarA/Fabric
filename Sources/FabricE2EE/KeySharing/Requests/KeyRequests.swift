@@ -13,8 +13,8 @@ internal import os
 /// another own cross-signed device exists to ask; otherwise no request is opened. An own device shares keys only with a
 /// verified device, so an unverified one's requests could only go unanswered: its sessions are asked for when it is
 /// verified (`KeyReRequests`), and until then its rows show their own reason, never that a key is being asked for. The `e2ee.requestKey` intent
-/// waits 10 s for the key to arrive by itself, then asks only the own devices cross-signed by the current
-/// self-signing key (spec lines 1345 to 1350); requests are never sent to other users (matrix-js-sdk#2982). When
+/// waits 10 s for the key to arrive by itself, then asks only the own devices this Mac trusts
+/// (`OwnTrustedDevices`, spec lines 1345 to 1350); requests are never sent to other users (matrix-js-sdk#2982). When
 /// the key arrives after the request went out, a `request_cancellation` is owed to every own device, which
 /// `KeyCancellations` sends at a bounded pace.
 ///
@@ -47,7 +47,7 @@ struct KeyRequests: Sendable {
         if case .found(let existing) = try KeyRequestStore.request(for: session, in: txn), try Self.stands(existing, in: txn) {
             return false
         }
-        // Only another own device cross-signed by the current self-signing key is ever asked. With none, a request could
+        // Only another own device this Mac trusts is ever asked. With none, a request could
         // only be cancelled unsent, and as a cancelled request does not stand, every further undecryptable event of the
         // session would open and cancel one again: on a first device with a long encrypted history, an intent and a
         // line per event and nothing sent. The intent still checks its targets when it freezes, for a device that

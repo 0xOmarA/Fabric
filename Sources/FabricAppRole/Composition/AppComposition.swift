@@ -33,6 +33,10 @@ internal import os
 ///
 /// A store that cannot be opened is a visible state with its message, never an empty or memory-only UI (C81).
 ///
+/// Before step 3 opens anything, `NewerStoreCheck` reads every file's catalog read-only: when a newer copy of Fabric
+/// already changed one past this build, the window shows the older-version page with Quit and nothing is opened,
+/// registered or written, so the background part stays the newer copy's.
+///
 /// ```swift
 /// let composition = AppComposition(parts: .production(recording: recording), interval: interval, signIn: options.signIn)
 /// composition.prepareWindow()                      // applicationWillFinishLaunching
@@ -181,6 +185,9 @@ package final class AppComposition {
     /// quits; returns how the run ended.
     package func run(_ system: AppSystem) async -> AppRunEnd {
         let window = prepareWindow()
+        if case .newer(let file, let version) = await NewerStoreCheck.survey(system.paths, profile: .app) {
+            return await stepAside(newer: file, at: version, in: window)
+        }
         let process: AppProcess
         do {
             process = try await AppProcess.open(system)
@@ -227,6 +234,21 @@ package final class AppComposition {
         closeMediaAtQuit()
         phase = .ended
         return .quit
+    }
+
+    /// A newer copy of Fabric already changed `file` past this build (`NewerStoreCheck`): nothing is opened, registered or
+    /// written. The notification router's accounts are failed, the window shows the older-version page, whose Quit asks
+    /// AppKit to quit as the Quit menu item does, and the composition is `failed`, so that quit ends the app at once.
+    private func stepAside(newer file: NewerStoreFile, at version: SchemaVersion, in window: MainWindowController) async -> AppRunEnd {
+        Log.launch.notice(
+            "a newer copy of Fabric changed \(cases: file) to version \(version.value, privacy: .public): this copy opens, registers and writes nothing, and asks to be quit")
+        await deferred.fail()
+        window.showNewerVersionPage { [weak self] in
+            self?.parts.activator.requestQuit()
+        }
+        let quitting = phase == .quitting
+        phase = .failed
+        return quitting ? .quit : .notComposed
     }
 
     /// The app quits, whichever way (the menu, the Dock, a quit event, the end of the session at log out), once every
@@ -534,6 +556,12 @@ package final class AppComposition {
                 sealing: CustodianAccessSealing(custodian: environment.custodian), signals: process.signals, clocks: environment.serverClocks),
             agentActivity: AgentActivityReader(
                 agentStore: process.agentStore, paths: process.system.paths, sealing: CustodianAccessSealing(custodian: environment.custodian),
+                attachmentName: { account, event in
+                    guard case .readers(let readers) = await process.runtime.accounts.readers(for: account) else {
+                        return nil
+                    }
+                    return try? await readers.read { snapshot throws(StoreFailure) in try AttachmentNames.name(of: event, account: account, in: snapshot) }.value
+                },
                 conversationName: { [locale = parts.locale] account, room in
                     guard case .readers(let readers) = await process.runtime.accounts.readers(for: account) else {
                         return nil
@@ -697,7 +725,8 @@ package final class AppComposition {
                 access: surface.account.access, versions: surface.serverFacts.values.versions, policy: AccountManagementPolicy(surface.serverFacts)))
         let calls = AccountCalls(
             surface: surface, media: parts.calls.media(), cameras: parts.capture.cameras, display: parts.callDisplay, activity: parts.appActivity, time: process.environment.time,
-            sender: process.environment.network.sender, recording: parts.recording, start: start, capabilities: capabilities,
+            sender: process.environment.network.sender, networkChanges: process.environment.network.changes, recording: parts.recording,
+            start: start, capabilities: capabilities,
             poster: services.poster)
         calls.devices.select(MainWindowController.cameraChoice(parts.preferences.pinnedCamera))
         calls.signedInAccounts = rows.count
@@ -799,6 +828,33 @@ package final class AppComposition {
         return rooms
     }
 
+    /// Rewrites the connected programs' approvals stored in their older form into the form this build writes, beside the
+    /// runtime's start and before any pass of the background part's registration, which waits for it (agent access 4.2;
+    /// `AccessGrantWriter.resealFirstForm`; `RegistrationRuns`): an older build's background
+    /// part still running after an update then acts for none of them on the older form's "don't ask". It runs at every
+    /// launch and rewrites nothing once every approval is in the new form; one it cannot rewrite now (a locked sealing
+    /// key) is tried again at the next launch, and the import gate refuses that program's unapproved commands meanwhile.
+    private static func resealOldApprovals(of process: AppProcess) async {
+        let registry: AgentAccessRegistry
+        do {
+            registry = try await AgentAccessRegistry.open(process.system.paths, profile: .app)
+        } catch {
+            Log.launch.error("the program approvals could not be opened to bring them to this build's form: \(cases: error)")
+            return
+        }
+        let writer = AccessGrantWriter(
+            registry: registry, anchor: KeychainGrantAnchorWriter(backend: process.system.keychain, item: process.system.namespace.grantAnchorItem),
+            sealing: CustodianAccessSealing(custodian: process.environment.custodian), signals: process.signals)
+        do {
+            let rewritten = try await writer.resealFirstForm()
+            if rewritten > 0 {
+                Log.launch.notice("\(rewritten, privacy: .public) program approval(s) rewritten in this build's form, every ask on")
+            }
+        } catch {
+            Log.launch.error("the program approvals could not be brought to this build's form: \(cases: error)")
+        }
+    }
+
     /// Runs the runtime and the parts beside it until the runtime ended after a quit.
     private func runRuntime(_ process: AppProcess, receipts: ReceiptGateDriver) async {
         let helpers = helpers
@@ -806,7 +862,13 @@ package final class AppComposition {
         let signals = process.signals.incoming()
         let registrar = Self.registrar(of: process)
         let activity = process.environment.time.activity
-        let registrations = registrar.map { RegistrationRuns(registrar: $0, activity: activity) }
+        // Beside the runtime, never in front of it: only the background part's registration waits for the rewrite, its
+        // passes held until the rewrite opens them.
+        let registrations = registrar.map { RegistrationRuns(registrar: $0, activity: activity, open: false) }
+        _ = activity.root("app.resealApprovals") {
+            await Self.resealOldApprovals(of: process)
+            registrations?.open()
+        }
         await withTrackedTaskGroup(in: activity, of: RuntimeChild.self) { group in
             group.addTask("app.runtime") {
                 await process.runtime.run()
@@ -1214,31 +1276,55 @@ nonisolated private enum RuntimeChild: Sendable {
 /// after it, so requests made together cost one more pass. The next launch's first pass reconciles whatever a cut call
 /// left: an item still registered that is not wanted is removed, one that is wanted and missing is registered.
 nonisolated final class RegistrationRuns: Sendable {
-    /// The registrar.
-    private let registrar: AgentRegistrar
+    /// One pass: the registrar's reconciliation, logged.
+    private let pass: @Sendable () async -> Void
     /// Where the passes run.
     private let activity: Activity
     /// The passes not yet ended, and whether the app stopped asking.
     private let state = Mutex(RegistrationRunsState())
 
-    /// Passes of `registrar` as tasks of `activity`.
-    init(registrar: AgentRegistrar, activity: Activity) {
-        self.registrar = registrar
+    /// Passes of `registrar` as tasks of `activity`; closed (`open: false`), requests start nothing until `open()`.
+    convenience init(registrar: AgentRegistrar, activity: Activity, open: Bool = true) {
+        self.init(activity: activity, open: open) { await registrar.reconcileLogging() }
+    }
+
+    /// Passes running `pass` as tasks of `activity`; closed, requests start nothing until `open()`.
+    init(activity: Activity, open: Bool, pass: @escaping @Sendable () async -> Void) {
+        self.pass = pass
         self.activity = activity
+        state.withLock { $0.closed = !open }
+    }
+
+    /// Lets passes run: the launch's rewrite of older approvals ended, so this build's background part is never
+    /// registered while an approval is still in the form an older build reads as asking nothing. A request made while
+    /// closed starts its pass now.
+    func open() {
+        let asked = state.withLock { runs -> Bool in
+            runs.closed = false
+            defer { runs.askedWhileClosed = false }
+            return runs.askedWhileClosed
+        }
+        if asked {
+            request()
+        }
     }
 
     /// Asks for one more pass, unless the app is quitting.
     func request() {
-        let registrar = registrar
+        let pass = pass
         let activity = activity
         state.withLock { runs in
             guard !runs.stopped else {
                 return
             }
+            guard !runs.closed else {
+                runs.askedWhileClosed = true
+                return
+            }
             runs.last &+= 1
             let number = runs.last
             runs.tasks[number] = activity.root("app.agentReconcile") { [self] in
-                await registrar.reconcileLogging()
+                await pass()
                 ended(number)
             }
         }
@@ -1273,6 +1359,10 @@ nonisolated private struct RegistrationRunsState {
     var last: UInt64 = 0
     /// Whether the app stopped asking.
     var stopped = false
+    /// Whether passes wait for `open()`.
+    var closed = false
+    /// Whether a pass was asked for while closed.
+    var askedWhileClosed = false
 }
 
 /// The app's use of the registrar: reconciliation whose outcome is logged, never thrown into the run.

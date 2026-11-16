@@ -86,7 +86,7 @@ extension RoomNameFacts {
         switch (coverage, hint) {
         case (.complete, _): local
         case (.partial, .some(let hint)) where hint.joined != nil || hint.invited != nil:
-            max(0, Int(truncatingIfNeeded: (hint.joined ?? 0) &+ (hint.invited ?? 0)) &- 1)
+            max(0, Int(WireNumber.count(hint.joined ?? 0) + WireNumber.count(hint.invited ?? 0)) - 1)
         case (.partial, _) where local > 0 || hinted > 0: max(local, hinted)
         case (.partial, _): nil
         }

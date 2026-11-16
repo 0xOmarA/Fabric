@@ -125,6 +125,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Body of the notification that tells the user new messages cannot be delivered while the background agent is paused.
     case healthNoticeAgentPaused
 
+    /// Body of the notification shown when Fabric's background item stopped for an update and the updated one did not start within 20 seconds.
+    case healthNoticeAgentUpdated
+
     /// Title of the notice that a signed or platform app asks to use Fabric through agent access (agent access 4.4 step 3); the argument is the measured display name, never what the app calls itself.
     case agentRequestTitle
 
@@ -286,6 +289,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Agent activity: a read of a resource that does not exist (a URI Fabric does not offer).
     case agentsToolReadResource
+
+    /// Agent activity: a read of a message's attachment whose message is gone or no longer readable, so its file name cannot be shown; the size is not known either (the read failed).
+    case agentsToolReadMedia
+
+    /// Agent activity: a read of a message's attachment whose file name cannot be shown (the message is gone or names no file); the argument is the size read, such as "1.2 MB".
+    case agentsToolReadMediaOfSize
+
+    /// Agent activity: a read of a message's attachment; the arguments are the file's name as its message names it now and the size read, such as "1.2 MB".
+    case agentsToolReadNamedMedia
 
     /// Agent activity: events pushed into the app's session with the names and message text of the people who wrote them.
     case agentsToolPushWithText
@@ -473,6 +485,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error file_not_prepared).
     case agentsReasonFileNotPrepared
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error other_server_not_allowed: a Read Only app's lookup would have made the user's server contact another server).
+    case agentsReasonOtherServerNotAllowed
 
     /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error result_too_large).
     case agentsReasonResultTooLarge
@@ -792,6 +807,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The text when a file could not be opened and nothing more is known.
     case mediaOpenFailed
 
+    /// The text when a received file is web content (SVG, HTML and the like), which Fabric never previews (hostile-input audit).
+    case mediaOpenWebContent
+
     /// The text when the message names no file to open.
     case mediaOpenNoFile
 
@@ -1080,6 +1098,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Window menu item that shows the call window.
     case menuCallWindow
 
+    /// Window menu item that answers the call ringing for the user, from whichever window is in front.
+    case menuAnswerCall
+
+    /// Window menu item that declines the call ringing for the user, from whichever window is in front.
+    case menuDeclineCall
+
     /// Title of the Help menu.
     case menuHelp
 
@@ -1248,6 +1272,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Sidebar row menu item that opens the conversation with its details.
     case sidebarViewDetails
 
+    /// The question before removing a conversation the user was removed or banned from from the list, where the server has already forgotten it.
+    case sidebarRemoveFromListQuestion
+
+    /// What removing such a conversation from the list does.
+    case sidebarRemoveFromListDetail
+
+    /// The button that removes such a conversation from the list.
+    case sidebarRemoveFromListConfirm
+
     /// Sidebar section header menu item that marks every unread conversation of the section read.
     case sidebarMarkAllAsRead
 
@@ -1343,6 +1376,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Placeholder and accessibility label of the optional reason field of Remove, Ban, Unban and Report.
     case moderationReasonPlaceholder
+
+    /// The line under the reason field of Remove and Ban in a conversation that is or may be encrypted: the reason travels in the person's membership event, which the server must read.
+    case moderationReasonNotEncrypted
+
+    /// The line under the Name row of Room Settings in an encrypted conversation: state events are never encrypted.
+    case roomSettingsStateNotEncrypted
 
     /// Message menu item that reports another person's message to the server's administrators.
     case messageMenuReport
@@ -2745,6 +2784,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// A file card's kind line when the file's name has no extension (DESIGN C42).
     case timelineFileKind
 
+    /// A file card's kind line when the file's extension is one macOS runs, installs or mounts (an app, a script, Terminal settings, a disk image, a shortcut, an installer package); the kind is the system's name for it (hostile-input audit A5).
+    case timelineFileRunsKind
+
+    /// A file card's kind line when the type the sender declared differs from the one the file's name gives; the first is the name's type, the second the declared one (hostile-input audit A5).
+    case timelineFileTypeDiffersKind
+
     /// Typing line under the composer when one other person is typing (DESIGN C59).
     case typingOne
 
@@ -3060,8 +3105,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Word VoiceOver reads for revealed spoiler text.
     case a11ySpoiler
 
-    /// Word VoiceOver reads in place of hidden spoiler text.
+    /// Words VoiceOver reads in place of hidden spoiler text; never the spoiler's own words.
     case a11yHiddenSpoiler
+
+    /// VoiceOver action on a message, and what Space does on the message the arrows chose, that reveals its hidden spoilers.
+    case a11yRevealSpoiler
 
     /// Word VoiceOver reads before a quote in a message.
     case a11yQuote
@@ -4419,6 +4467,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Settings › Messages & Media: the media cache line; the argument is the size in the system's file style ("119 KB").
     case settingsMediaCacheUsage
 
+    /// Settings › Advanced › Logs: the help line under Export Logs…, saying what the file holds. On a Mac set to keep private log data (a logging profile) an administrator's export shows identifiers in clear, so the line says so.
+    case settingsLogExportExplanation
+
     /// Settings › Messages & Media: the media cache line when its size cannot be read.
     case settingsMediaCacheUnreadable
 
@@ -4858,6 +4909,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Fabric can't deliver new messages while it's closed. Open Fabric to fix this."),
             ])
+        case .healthNoticeAgentUpdated:
+            L10nTemplate(segments: [
+                .literal("Fabric was updated. Open Fabric once to keep notifications working when it is closed."),
+            ])
         case .agentRequestTitle:
             L10nTemplate(segments: [
                 .literal("“"),
@@ -5088,6 +5143,24 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .agentsToolReadResource:
             L10nTemplate(segments: [
                 .literal("Read a resource"),
+            ])
+        case .agentsToolReadMedia:
+            L10nTemplate(segments: [
+                .literal("Read an attachment"),
+            ])
+        case .agentsToolReadMediaOfSize:
+            L10nTemplate(segments: [
+                .literal("Read an attachment ("),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(")"),
+            ])
+        case .agentsToolReadNamedMedia:
+            L10nTemplate(segments: [
+                .literal("Read “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("” ("),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(")"),
             ])
         case .agentsToolPushWithText:
             L10nTemplate(segments: [
@@ -5341,6 +5414,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .agentsReasonFileNotPrepared:
             L10nTemplate(segments: [
                 .literal("the file was not ready"),
+            ])
+        case .agentsReasonOtherServerNotAllowed:
+            L10nTemplate(segments: [
+                .literal("it would have reached another server"),
             ])
         case .agentsReasonResultTooLarge:
             L10nTemplate(segments: [
@@ -5790,6 +5867,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("The file could not be opened"),
             ])
+        case .mediaOpenWebContent:
+            L10nTemplate(segments: [
+                .literal("This file is a web page or drawing, which Fabric doesn’t preview. Save it to open it in another app."),
+            ])
         case .mediaOpenNoFile:
             L10nTemplate(segments: [
                 .literal("This message has no file to open"),
@@ -6178,6 +6259,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Call Window"),
             ])
+        case .menuAnswerCall:
+            L10nTemplate(segments: [
+                .literal("Answer Call"),
+            ])
+        case .menuDeclineCall:
+            L10nTemplate(segments: [
+                .literal("Decline Call"),
+            ])
         case .menuHelp:
             L10nTemplate(segments: [
                 .literal("Help"),
@@ -6404,6 +6493,20 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("View Details"),
             ])
+        case .sidebarRemoveFromListQuestion:
+            L10nTemplate(segments: [
+                .literal("Remove “"),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("” from the List?"),
+            ])
+        case .sidebarRemoveFromListDetail:
+            L10nTemplate(segments: [
+                .literal("Its messages are removed from this Mac. Your server has already forgotten this conversation."),
+            ])
+        case .sidebarRemoveFromListConfirm:
+            L10nTemplate(segments: [
+                .literal("Remove"),
+            ])
         case .sidebarMarkAllAsRead:
             L10nTemplate(segments: [
                 .literal("Mark All as Read"),
@@ -6539,6 +6642,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .moderationReasonPlaceholder:
             L10nTemplate(segments: [
                 .literal("Reason (optional)"),
+            ])
+        case .moderationReasonNotEncrypted:
+            L10nTemplate(segments: [
+                .literal("The reason is not encrypted."),
+            ])
+        case .roomSettingsStateNotEncrypted:
+            L10nTemplate(segments: [
+                .literal("A conversation's name, topic and picture are not encrypted."),
             ])
         case .messageMenuReport:
             L10nTemplate(segments: [
@@ -8572,6 +8683,17 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("File"),
             ])
+        case .timelineFileRunsKind:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" · Can run on this Mac"),
+            ])
+        case .timelineFileTypeDiffersKind:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" · Sent as "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+            ])
         case .typingOne:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
@@ -9090,7 +9212,11 @@ package enum L10nKey: String, CaseIterable, Sendable {
             ])
         case .a11yHiddenSpoiler:
             L10nTemplate(segments: [
-                .literal("hidden spoiler"),
+                .literal("spoiler, hidden"),
+            ])
+        case .a11yRevealSpoiler:
+            L10nTemplate(segments: [
+                .literal("Reveal Spoiler"),
             ])
         case .a11yQuote:
             L10nTemplate(segments: [
@@ -11077,6 +11203,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" on this Mac."),
             ])
+        case .settingsLogExportExplanation:
+            L10nTemplate(segments: [
+                .literal("Saves the last 24 hours of Fabric's logs to a file you choose. The file can contain the IDs of people, conversations and messages. It does not contain message text, names, keys or tokens."),
+            ])
         case .settingsMediaCacheUnreadable:
             L10nTemplate(segments: [
                 .literal("Fabric couldn't read the media cache's size."),
@@ -12193,6 +12323,14 @@ package enum L10n {
         resolver.render(.healthNoticeAgentPaused, arguments: [])
     }
 
+    /// Body of the notification shown when Fabric's background item stopped for an update and the updated one did not start within 20 seconds.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func healthNoticeAgentUpdated(resolver: L10nResolver = .main) -> String {
+        resolver.render(.healthNoticeAgentUpdated, arguments: [])
+    }
+
     /// Title of the notice that a signed or platform app asks to use Fabric through agent access (agent access 4.4 step 3); the argument is the measured display name, never what the app calls itself.
     ///
     /// - Parameters:
@@ -12634,6 +12772,33 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func agentsToolReadResource(resolver: L10nResolver = .main) -> String {
         resolver.render(.agentsToolReadResource, arguments: [])
+    }
+
+    /// Agent activity: a read of a message's attachment whose message is gone or no longer readable, so its file name cannot be shown; the size is not known either (the read failed).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolReadMedia(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolReadMedia, arguments: [])
+    }
+
+    /// Agent activity: a read of a message's attachment whose file name cannot be shown (the message is gone or names no file); the argument is the size read, such as "1.2 MB".
+    ///
+    /// - Parameters:
+    ///   - size: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolReadMediaOfSize(size: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolReadMediaOfSize, arguments: [.plain(size)])
+    }
+
+    /// Agent activity: a read of a message's attachment; the arguments are the file's name as its message names it now and the size read, such as "1.2 MB".
+    ///
+    /// - Parameters:
+    ///   - name: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - size: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsToolReadNamedMedia(name: UserText, size: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsToolReadNamedMedia, arguments: [.user(name), .plain(size)])
     }
 
     /// Agent activity: events pushed into the app's session with the names and message text of the people who wrote them.
@@ -13136,6 +13301,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func agentsReasonFileNotPrepared(resolver: L10nResolver = .main) -> String {
         resolver.render(.agentsReasonFileNotPrepared, arguments: [])
+    }
+
+    /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error other_server_not_allowed: a Read Only app's lookup would have made the user's server contact another server).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func agentsReasonOtherServerNotAllowed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.agentsReasonOtherServerNotAllowed, arguments: [])
     }
 
     /// Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error result_too_large).
@@ -14006,6 +14179,14 @@ package enum L10n {
         resolver.render(.mediaOpenFailed, arguments: [])
     }
 
+    /// The text when a received file is web content (SVG, HTML and the like), which Fabric never previews (hostile-input audit).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func mediaOpenWebContent(resolver: L10nResolver = .main) -> String {
+        resolver.render(.mediaOpenWebContent, arguments: [])
+    }
+
     /// The text when the message names no file to open.
     ///
     /// - Parameters:
@@ -14776,6 +14957,22 @@ package enum L10n {
         resolver.render(.menuCallWindow, arguments: [])
     }
 
+    /// Window menu item that answers the call ringing for the user, from whichever window is in front.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuAnswerCall(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuAnswerCall, arguments: [])
+    }
+
+    /// Window menu item that declines the call ringing for the user, from whichever window is in front.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func menuDeclineCall(resolver: L10nResolver = .main) -> String {
+        resolver.render(.menuDeclineCall, arguments: [])
+    }
+
     /// Title of the Help menu.
     ///
     /// - Parameters:
@@ -15226,6 +15423,31 @@ package enum L10n {
         resolver.render(.sidebarViewDetails, arguments: [])
     }
 
+    /// The question before removing a conversation the user was removed or banned from from the list, where the server has already forgotten it.
+    ///
+    /// - Parameters:
+    ///   - name: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarRemoveFromListQuestion(name: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarRemoveFromListQuestion, arguments: [.plain(name)])
+    }
+
+    /// What removing such a conversation from the list does.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarRemoveFromListDetail(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarRemoveFromListDetail, arguments: [])
+    }
+
+    /// The button that removes such a conversation from the list.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func sidebarRemoveFromListConfirm(resolver: L10nResolver = .main) -> String {
+        resolver.render(.sidebarRemoveFromListConfirm, arguments: [])
+    }
+
     /// Sidebar section header menu item that marks every unread conversation of the section read.
     ///
     /// - Parameters:
@@ -15484,6 +15706,22 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func moderationReasonPlaceholder(resolver: L10nResolver = .main) -> String {
         resolver.render(.moderationReasonPlaceholder, arguments: [])
+    }
+
+    /// The line under the reason field of Remove and Ban in a conversation that is or may be encrypted: the reason travels in the person's membership event, which the server must read.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func moderationReasonNotEncrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.moderationReasonNotEncrypted, arguments: [])
+    }
+
+    /// The line under the Name row of Room Settings in an encrypted conversation: state events are never encrypted.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func roomSettingsStateNotEncrypted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.roomSettingsStateNotEncrypted, arguments: [])
     }
 
     /// Message menu item that reports another person's message to the server's administrators.
@@ -19339,6 +19577,25 @@ package enum L10n {
         resolver.render(.timelineFileKind, arguments: [])
     }
 
+    /// A file card's kind line when the file's extension is one macOS runs, installs or mounts (an app, a script, Terminal settings, a disk image, a shortcut, an installer package); the kind is the system's name for it (hostile-input audit A5).
+    ///
+    /// - Parameters:
+    ///   - kind: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineFileRunsKind(kind: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineFileRunsKind, arguments: [.plain(kind)])
+    }
+
+    /// A file card's kind line when the type the sender declared differs from the one the file's name gives; the first is the name's type, the second the declared one (hostile-input audit A5).
+    ///
+    /// - Parameters:
+    ///   - kind: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - declared: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func timelineFileTypeDiffersKind(kind: String, declared: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.timelineFileTypeDiffersKind, arguments: [.plain(kind), .plain(declared)])
+    }
+
     /// Typing line under the composer when one other person is typing (DESIGN C59).
     ///
     /// - Parameters:
@@ -20264,12 +20521,20 @@ package enum L10n {
         resolver.render(.a11ySpoiler, arguments: [])
     }
 
-    /// Word VoiceOver reads in place of hidden spoiler text.
+    /// Words VoiceOver reads in place of hidden spoiler text; never the spoiler's own words.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func a11yHiddenSpoiler(resolver: L10nResolver = .main) -> String {
         resolver.render(.a11yHiddenSpoiler, arguments: [])
+    }
+
+    /// VoiceOver action on a message, and what Space does on the message the arrows chose, that reveals its hidden spoilers.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yRevealSpoiler(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yRevealSpoiler, arguments: [])
     }
 
     /// Word VoiceOver reads before a quote in a message.
@@ -24020,6 +24285,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func settingsMediaCacheUsage(size: String, resolver: L10nResolver = .main) -> String {
         resolver.render(.settingsMediaCacheUsage, arguments: [.plain(size)])
+    }
+
+    /// Settings › Advanced › Logs: the help line under Export Logs…, saying what the file holds. On a Mac set to keep private log data (a logging profile) an administrator's export shows identifiers in clear, so the line says so.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func settingsLogExportExplanation(resolver: L10nResolver = .main) -> String {
+        resolver.render(.settingsLogExportExplanation, arguments: [])
     }
 
     /// Settings › Messages & Media: the media cache line when its size cannot be read.

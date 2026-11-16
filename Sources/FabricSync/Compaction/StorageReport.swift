@@ -186,6 +186,7 @@ package enum StorageClass: Sendable, Hashable, CaseIterable {
         "backup_fetch_asked": .crypto,
         "backup_keys_mark": .crypto,
         "withheld_share": .crypto,
+        "retired_outbound": .crypto,
         "import_held_copy": .crypto,
         "pending_bundle": .crypto,
         "identity_binding": .crypto,

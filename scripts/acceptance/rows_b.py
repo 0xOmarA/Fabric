@@ -18,8 +18,8 @@ def b1(t: Row) -> None:
     accept_name, decline_name = f"Accept me {secrets.token_hex(2)}", f"Decline me {secrets.token_hex(2)}"
     accept_room = bob.create_room(accept_name, invite=[alice.user_id])
     decline_room = bob.create_room(decline_name, invite=[alice.user_id])
-    took = steps.wait_shows(t, app, accept_name)
-    steps.wait_shows(t, app, decline_name)
+    took = steps.wait_shows_anywhere(t, app, accept_name)
+    steps.wait_shows_anywhere(t, app, decline_name)
     t.note(f"both invitations appeared in the room list ({took:.1f} s after the invite)")
     for name, room, button, expected in ((accept_name, accept_room, "Accept", "join"),
                                          (decline_name, decline_room, "Decline", "leave")):
@@ -41,8 +41,8 @@ def b2(t: Row) -> None:
     for index in range(3):
         text = f"live message {index} {secrets.token_hex(3)}"
         bob.send_text(t.room, text)
-        took = steps.wait_shows(t, app, text, timeout=10)
-        t.note(f"bob's “{text}” showed in the open conversation {took:.2f} s after the server accepted it")
+        took = steps.wait_transcript_shows(t, app, t.room_name, text, timeout=10)
+        t.note(f"bob's “{text}” showed in the open conversation's transcript {took:.2f} s after the server accepted it")
 
 
 @row("B3", "Send text once; it reaches the server", unlocked=True)
@@ -63,5 +63,5 @@ def b3(t: Row) -> None:
     t.check(len(copies) == 1 and copies[0]["sender"] == alice.user_id,
             f"the server holds “{text}” from {alice.user_id} exactly once ({len(copies)} copies 3 s later), "
             f"event {found[0]['event_id']}, {took:.2f} s after Send")
-    t.check(not steps.shows(app, text) or all(n.get("value") != text for n in app.tree() if n["role"] == "AXTextArea"),
+    t.check(not steps.shows_anywhere(app, text) or all(n.get("value") != text for n in app.tree() if n["role"] == "AXTextArea"),
             "the composer emptied after sending")

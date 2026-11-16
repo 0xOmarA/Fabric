@@ -3,6 +3,7 @@ package import FabricPresentation
 package import FabricRichText
 internal import FabricE2EE
 internal import FabricStrings
+internal import FabricTextLayout
 internal import FabricWork
 package import FabricSync
 package import Foundation
@@ -26,9 +27,10 @@ package struct TimelineRowDescription {
     /// The actions, in menu order.
     package let actions: [TimelineRowAction]
 
-    /// The description of `item` in `context`.
-    package init(item: TimelineItem, context: TimelineRowContext) {
-        label = Self.label(of: item, context: context)
+    /// The description of `item` in `context`, its spoilers read as `spoilers` says (revealed only once the person
+    /// revealed every spoiler of the message).
+    package init(item: TimelineItem, context: TimelineRowContext, spoilers: SpoilerSpeech = .hidden) {
+        label = Self.label(of: item, context: context, spoilers: spoilers)
         actions = TimelineRowAction.available(for: item, in: context)
     }
 
@@ -78,7 +80,7 @@ package struct TimelineRowDescription {
     }
 
     /// The label of `item`.
-    private static func label(of item: TimelineItem, context: TimelineRowContext) -> String {
+    private static func label(of item: TimelineItem, context: TimelineRowContext, spoilers: SpoilerSpeech) -> String {
         if case .outgoing(let echo) = item.content {
             return echoLabel(of: item, echo: echo, context: context)
         }
@@ -96,7 +98,7 @@ package struct TimelineRowDescription {
             parts.append(words.context)
             parts.append(words.line)
         }
-        parts.append(text(of: item.content, context: context))
+        parts.append(text(of: item.content, context: context, spoilers: spoilers))
         // The name row's shield in words: VoiceOver hears the warning a sighted user sees (DESIGN 3.8.3). A collapsed
         // row's own text already says it.
         if case .fromUnverifiedDevice = item.content {
@@ -184,7 +186,7 @@ package struct TimelineRowDescription {
 
     /// The text part of a row with a header: a message's accessibility projection, a location's description and
     /// position as its card shows them (`LocationCard.spoken`), otherwise its summary.
-    private static func text(of content: TimelineItemContent, context: TimelineRowContext) -> String {
+    private static func text(of content: TimelineItemContent, context: TimelineRowContext, spoilers: SpoilerSpeech) -> String {
         if case .location(let location) = content {
             return LocationCard.spoken(location, locale: context.locale)
         }
@@ -194,7 +196,10 @@ package struct TimelineRowDescription {
         guard case .message(let message) = content else {
             return TimelineText.summary(of: content, context: context)
         }
-        return PlainProjection.text(of: message.document, for: .accessibility(vocabulary), names: context.names).revealForDisplay()
+        // A formula reads as drawn (DESIGN C41): its source when typeset, the fallback the row draws when it cannot be.
+        return PlainProjection.text(
+            of: message.document, for: .accessibility(vocabulary.reading(spoilers)), names: context.names, maths: .asDrawn(DrawnMaths())
+        ).revealForDisplay()
     }
 }
 

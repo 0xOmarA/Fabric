@@ -51,6 +51,21 @@ package struct OutgoingRepository: Sendable {
         return stored + inboxItems + submitted.filter { !known.contains($0.transaction) }
     }
 
+    /// How many of the account's outgoing items, in every room, have not reached the server: messages, edits, files,
+    /// reactions and removals still queued, waiting, uploading, sending, held or refused. An item the server took (sent,
+    /// waiting only for its placed event) or withdrawn is not counted. The three sources are read as `items(in:)` reads
+    /// them and merged by transaction ID, so an item moving between them is counted once. Sign Out says this count,
+    /// since signing out discards every such item (H-2).
+    package func unsentCount() async throws(StoreFailure) -> Int {
+        let submitted = submissions.all().map { OutgoingItem(submitted: $0.command, source: .submitted) }
+        let inboxed = try await inboxSends()
+        let stored = try await readers.read { snapshot throws(StoreFailure) in
+            try snapshot.query(OutgoingAllQuery.all, NoBindings()).map { row throws(StoreFailure) in try OutgoingItem(row: row, in: snapshot) }
+        }.value
+        var seen = Set<TransactionId>()
+        return (stored + inboxed + submitted).filter { seen.insert($0.transaction).inserted && $0.isUnsent }.count
+    }
+
     /// Every item that needs the user: blocked or failed rows, and rows whose intent parked or failed. Redactions are not
     /// listed: one that was refused left the room's lane at once and the window's alert reports it (`OutgoingRedactions`,
     /// CR-W14-20).
@@ -157,6 +172,17 @@ package struct OutgoingItem: Sendable, Equatable {
             withdrawal = try OutgoingWithdrawal.of(header, in: snapshot)
         }
         source = .store
+    }
+
+    /// Whether the item has not reached the server: anything but an item the server took or one withdrawn.
+    var isUnsent: Bool {
+        if case .sent = phase {
+            return false
+        }
+        if case .withdrawn = phase {
+            return false
+        }
+        return true
     }
 
     /// Whether the user must act on the item as an unsent message: a blocked or failed phase, or an intent that parked or

@@ -124,16 +124,28 @@ package enum VerificationMachine {
         case .sasNegotiating(let negotiation):
             return receiveNegotiating(message, negotiation: negotiation, in: phase, context: context)
         case .sasComparing(let display):
-            guard case .mac(let mac) = message.body, display.earlyMac == nil else {
+            // A second message of the comparison's own steps (another key, or a MAC after the one kept) never cancels a
+            // comparison the user is looking at: the codes shown are the first key's, and the first MAC is the one the
+            // confirmation checks. An exact repeat never reaches here (`VerificationFlowState`).
+            switch message.body {
+            case .mac(let mac) where display.earlyMac == nil:
+                return .moving(
+                    to: .sasComparing(SasDisplay(agreement: display.agreement, theirKey: display.theirKey, codes: display.codes, earlyMac: mac)))
+            case .mac, .key:
+                return .ignoring(phase, .notApplicable)
+            case .request, .ready, .start, .accept, .done, .cancel:
                 return unexpected(in: phase, context: context)
             }
-            return .moving(
-                to: .sasComparing(SasDisplay(agreement: display.agreement, theirKey: display.theirKey, codes: display.codes, earlyMac: mac)))
         case .sasConfirmed(let confirmation):
-            guard case .mac(let mac) = message.body else {
+            switch message.body {
+            case .mac(let mac):
+                return checkMac(mac, agreement: confirmation.agreement, theirKey: confirmation.theirKey, context: context)
+            case .key:
+                // Another key of the exchange whose codes the user already confirmed: the confirmation stands.
+                return .ignoring(phase, .notApplicable)
+            case .request, .ready, .start, .accept, .done, .cancel:
                 return unexpected(in: phase, context: context)
             }
-            return checkMac(mac, agreement: confirmation.agreement, theirKey: confirmation.theirKey, context: context)
         case .qrExchanging, .qrHeld:
             return unexpected(in: phase, context: context)
         case .confirmingSignatures, .awaitingSecrets, .done:

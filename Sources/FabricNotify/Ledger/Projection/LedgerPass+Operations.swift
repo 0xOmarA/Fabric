@@ -98,6 +98,11 @@ extension LedgerPass {
             summaries.join(row.key, roomId: roomId, highlight: presentation.highlight)
             return
         }
+        // The person opened the conversation while the message waited: they are reading it now (PN 1.7.9).
+        if try isFocused(on: row, roomId: roomId, in: txn) {
+            try settle(row.with(state: .suppressed(.focused)), roomId: roomId, in: &txn)
+            return
+        }
         try draftPresent(row, event: stored, sender: sender, evaluation: evaluation, presentation: presentation, facts: facts, claim: .live(presentation.highlight, presentation.sound), in: &txn)
         try settle(row.with(state: evaluation.form == .undecryptable ? .placeholderShown : .shown(.individual)), roomId: roomId, in: &txn)
     }

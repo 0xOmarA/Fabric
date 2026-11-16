@@ -52,6 +52,9 @@ package final class RoomPaneController: NSViewController {
     package var accountUI: () -> AccountUIScope? = { nil }
     /// Opens destinations a link or pill names.
     package var navigate: (LinkResolution) -> Void = { _ in }
+    /// Opens a web link of a message (a click, the link's Open Link, VoiceOver's press), asking first when its text shows
+    /// another address than the one it goes to; the window sets it.
+    var openLink: (LinkTarget) -> Void = { _ in }
     /// Hands a URL to the window's opener (the system's in the shipping app, a recorder in a test copy and in tests):
     /// Open in Maps' Apple Maps link.
     package var openExternal: (URL) -> Void = { _ in }
@@ -628,7 +631,7 @@ extension RoomPaneController: TimelineActionHandling {
         case .mention(let mention, let action):
             navigate(DestinationParser.resolve(MatrixLink(target: mention, action: action), in: timeline.account))
         case .link(let link):
-            navigate(.external(link.url))
+            openLink(link)
         case .spoiler, .disclosure:
             break
         }

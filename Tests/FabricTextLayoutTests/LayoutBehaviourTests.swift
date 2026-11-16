@@ -263,7 +263,8 @@ struct LayoutBehaviourTests {
         let document = RichDocument(blocks: [
             .paragraph([.mention(.user(alice), [.text(UserText("Alice"))]), .text(UserText(" and ")), .mention(.roomNotification, [.text(UserText("@room"))])])
         ])
-        let request = LayoutRequest(document: document, width: try LayoutWidth(points: 600), style: .standard, names: NoMentionNames(), details: .allCollapsed)
+        let names = TableMentionNames(users: [alice.rawValue: "Alice"])
+        let request = LayoutRequest(document: document, width: try LayoutWidth(points: 600), style: .standard, names: names, details: .allCollapsed)
 
         // Act
         let prepared = TextLayoutEngine.preparedText(for: request)

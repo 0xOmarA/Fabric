@@ -162,6 +162,9 @@
 /* Body of the notification that tells the user new messages cannot be delivered while the background agent is paused. */
 "healthNoticeAgentPaused" = "Fabric can't deliver new messages while it's closed. Open Fabric to fix this.";
 
+/* Body of the notification shown when Fabric's background item stopped for an update and the updated one did not start within 20 seconds. */
+"healthNoticeAgentUpdated" = "Fabric was updated. Open Fabric once to keep notifications working when it is closed.";
+
 /* Title of the notice that a signed or platform app asks to use Fabric through agent access (agent access 4.4 step 3); the argument is the measured display name, never what the app calls itself. */
 /* @args client:text */
 "agentRequestTitle" = "“%1$@” wants to use Fabric";
@@ -332,6 +335,17 @@
 
 /* Agent activity: a read of a resource that does not exist (a URI Fabric does not offer). */
 "agentsToolReadResource" = "Read a resource";
+
+/* Agent activity: a read of a message's attachment whose message is gone or no longer readable, so its file name cannot be shown; the size is not known either (the read failed). */
+"agentsToolReadMedia" = "Read an attachment";
+
+/* Agent activity: a read of a message's attachment whose file name cannot be shown (the message is gone or names no file); the argument is the size read, such as "1.2 MB". */
+/* @args size:text */
+"agentsToolReadMediaOfSize" = "Read an attachment (%1$@)";
+
+/* Agent activity: a read of a message's attachment; the arguments are the file's name as its message names it now and the size read, such as "1.2 MB". */
+/* @args name:user, size:text */
+"agentsToolReadNamedMedia" = "Read “%1$@” (%2$@)";
 
 /* Agent activity: events pushed into the app's session with the names and message text of the people who wrote them. */
 "agentsToolPushWithText" = "Push events with names and text";
@@ -524,6 +538,9 @@
 
 /* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error file_not_prepared). */
 "agentsReasonFileNotPrepared" = "the file was not ready";
+
+/* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error other_server_not_allowed: a Read Only app's lookup would have made the user's server contact another server). */
+"agentsReasonOtherServerNotAllowed" = "it would have reached another server";
 
 /* Agent activity: why an action failed or was refused, after "Failed: " or "Refused: " (error result_too_large). */
 "agentsReasonResultTooLarge" = "the answer was too large";
@@ -861,6 +878,9 @@
 /* The text when a file could not be opened and nothing more is known. */
 "mediaOpenFailed" = "The file could not be opened";
 
+/* The text when a received file is web content (SVG, HTML and the like), which Fabric never previews (hostile-input audit). */
+"mediaOpenWebContent" = "This file is a web page or drawing, which Fabric doesn’t preview. Save it to open it in another app.";
+
 /* The text when the message names no file to open. */
 "mediaOpenNoFile" = "This message has no file to open";
 
@@ -1152,6 +1172,12 @@
 /* Window menu item that shows the call window. */
 "menuCallWindow" = "Call Window";
 
+/* Window menu item that answers the call ringing for the user, from whichever window is in front. */
+"menuAnswerCall" = "Answer Call";
+
+/* Window menu item that declines the call ringing for the user, from whichever window is in front. */
+"menuDeclineCall" = "Decline Call";
+
 /* Title of the Help menu. */
 "menuHelp" = "Help";
 
@@ -1320,6 +1346,16 @@
 /* Sidebar row menu item that opens the conversation with its details. */
 "sidebarViewDetails" = "View Details";
 
+/* The question before removing a conversation the user was removed or banned from from the list, where the server has already forgotten it. */
+/* @args name:text */
+"sidebarRemoveFromListQuestion" = "Remove “%1$@” from the List?";
+
+/* What removing such a conversation from the list does. */
+"sidebarRemoveFromListDetail" = "Its messages are removed from this Mac. Your server has already forgotten this conversation.";
+
+/* The button that removes such a conversation from the list. */
+"sidebarRemoveFromListConfirm" = "Remove";
+
 /* Sidebar section header menu item that marks every unread conversation of the section read. */
 "sidebarMarkAllAsRead" = "Mark All as Read";
 
@@ -1419,6 +1455,12 @@
 
 /* Placeholder and accessibility label of the optional reason field of Remove, Ban, Unban and Report. */
 "moderationReasonPlaceholder" = "Reason (optional)";
+
+/* The line under the reason field of Remove and Ban in a conversation that is or may be encrypted: the reason travels in the person's membership event, which the server must read. */
+"moderationReasonNotEncrypted" = "The reason is not encrypted.";
+
+/* The line under the Name row of Room Settings in an encrypted conversation: state events are never encrypted. */
+"roomSettingsStateNotEncrypted" = "A conversation's name, topic and picture are not encrypted.";
 
 /* Message menu item that reports another person's message to the server's administrators. */
 "messageMenuReport" = "Report Message…";
@@ -2921,6 +2963,14 @@
 /* A file card's kind line when the file's name has no extension (DESIGN C42). */
 "timelineFileKind" = "File";
 
+/* A file card's kind line when the file's extension is one macOS runs, installs or mounts (an app, a script, Terminal settings, a disk image, a shortcut, an installer package); the kind is the system's name for it (hostile-input audit A5). */
+/* @args kind:text */
+"timelineFileRunsKind" = "%1$@ · Can run on this Mac";
+
+/* A file card's kind line when the type the sender declared differs from the one the file's name gives; the first is the name's type, the second the declared one (hostile-input audit A5). */
+/* @args kind:text, declared:text */
+"timelineFileTypeDiffersKind" = "%1$@ · Sent as %2$@";
+
 /* Typing line under the composer when one other person is typing (DESIGN C59). */
 /* @args person:user */
 "typingOne" = "%1$@ is typing…";
@@ -3305,8 +3355,11 @@
 /* Word VoiceOver reads for revealed spoiler text. */
 "a11ySpoiler" = "spoiler";
 
-/* Word VoiceOver reads in place of hidden spoiler text. */
-"a11yHiddenSpoiler" = "hidden spoiler";
+/* Words VoiceOver reads in place of hidden spoiler text; never the spoiler's own words. */
+"a11yHiddenSpoiler" = "spoiler, hidden";
+
+/* VoiceOver action on a message, and what Space does on the message the arrows chose, that reveals its hidden spoilers. */
+"a11yRevealSpoiler" = "Reveal Spoiler";
 
 /* Word VoiceOver reads before a quote in a message. */
 "a11yQuote" = "quote";
@@ -4774,6 +4827,9 @@
 /* Settings › Messages & Media: the media cache line; the argument is the size in the system's file style ("119 KB"). */
 /* @args size:text */
 "settingsMediaCacheUsage" = "Downloaded media uses %1$@ on this Mac.";
+
+/* Settings › Advanced › Logs: the help line under Export Logs…, saying what the file holds. On a Mac set to keep private log data (a logging profile) an administrator's export shows identifiers in clear, so the line says so. */
+"settingsLogExportExplanation" = "Saves the last 24 hours of Fabric's logs to a file you choose. The file can contain the IDs of people, conversations and messages. It does not contain message text, names, keys or tokens.";
 
 /* Settings › Messages & Media: the media cache line when its size cannot be read. */
 "settingsMediaCacheUnreadable" = "Fabric couldn't read the media cache's size.";

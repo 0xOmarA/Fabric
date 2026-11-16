@@ -242,6 +242,11 @@ extension TimelineViewController {
 
 /// Row actions, link activations and focus changes from the row views.
 extension TimelineViewController: TimelineRowHandling {
+    /// The timeline shown now; nil while hidden.
+    package var shownTimeline: TimelineKey? {
+        model?.key
+    }
+
     /// Loads a gap's history here; hands every other action to the app.
     package func perform(_ action: TimelineRowAction, on item: TimelineItem) {
         guard let model else {

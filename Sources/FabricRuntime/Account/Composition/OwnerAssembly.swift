@@ -142,7 +142,7 @@ package struct OwnerAssembly: Sendable {
                 device: own, sender: sender, changes: context.access.keyChanges,
                 answers: ListAnswerFanOut([services.verification, DeferredShareWake(creator: creator)]), clock: context.homeserverClock))
             try kinds.register(ClaimKeysKind(device: own, sender: sender, custody: custody))
-            try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody))
+            try kinds.register(SendToDeviceKind(device: own, sender: sender, custody: custody, readers: lease.readers))
             try kinds.register(RequestKeyKind(device: own, sender: sender, custody: custody))
             try kinds.register(CancelKeyRequestKind(device: own, sender: sender, custody: custody))
             try kinds.register(RepairChannelKind(device: own, sender: sender, custody: custody, tracker: DeviceTracker(creator: creator)))

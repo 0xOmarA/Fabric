@@ -47,7 +47,7 @@ package struct TimelineEvent: Sendable, Equatable {
         eventId = try view.decode(EventId.self, at: "event_id")
         type = try view.decode(EventType.self, at: "type")
         sender = try view.decode(UserId.self, at: "sender")
-        originServerTimestamp = ServerInstant(milliseconds: try view.decode(Int64.self, at: "origin_server_ts"))
+        originServerTimestamp = WireNumber.pinnedInstant(try view.decode(Int64.self, at: "origin_server_ts"))
         content = try view.decode(EventContentView.self, at: "content")
         category = try view.decodeIfPresent(StateKey.self, at: "state_key").map(EventCategory.state) ?? .message
         let own = try view.decodeIfPresent(RoomId.self, at: "room_id")

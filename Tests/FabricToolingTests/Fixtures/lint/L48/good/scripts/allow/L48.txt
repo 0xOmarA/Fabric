@@ -1,0 +1,2 @@
+# Fixture allowlist of L48.
+Sources/FabricProtocol/Sync/Hints.swift:level  # bounded by its caller in the fixture
