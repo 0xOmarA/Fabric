@@ -1,6 +1,5 @@
 package import AppKit
-package import AVFoundation
-internal import AVKit
+package import AVKit
 internal import FabricCallMedia
 package import FabricCore
 internal import FabricMedia
@@ -23,8 +22,8 @@ package protocol MediaViewerSource: AnyObject {
     func offers(_ action: MediaViewerAction) -> Bool
     /// Whether a call is connected now, so a video opens paused.
     var callConnected: Bool { get }
-    /// The player of the video file at `url` (tests give one without sound).
-    func player(for url: URL) -> AVPlayer
+    /// The player of the video file at `url` (tests give one that records and never plays).
+    func player(for url: URL) -> any MediaViewerPlayer
     /// Whether this process may play through the Mac's speakers at all: only the shipping app (`SystemDeviceGate`); a test
     /// process or a suite bundle never does, so its videos stay paused.
     var speakersAllowed: Bool { get }
@@ -32,8 +31,8 @@ package protocol MediaViewerSource: AnyObject {
 
 extension MediaViewerSource {
     /// The system's player of the file, with the file's own sound.
-    package func player(for url: URL) -> AVPlayer {
-        AVPlayer(url: url)
+    package func player(for url: URL) -> any MediaViewerPlayer {
+        SystemVideoPlayer(url: url)
     }
 
     /// The process's standing: the shipping app only.
@@ -84,21 +83,27 @@ package final class MediaViewer {
     private weak var previousResponder: NSResponder?
     /// The keyboard monitor.
     private var monitor: Any?
+    /// The viewer's tasks: the fetch of each original.
+    private let tasks = ModelTasks()
     /// The fetch of the shown picture's original.
-    private var loading: Task<Void, Never>?
+    private var loading: ModelTask?
+    /// Hears each original that arrived or failed, and each late one let go (tests wait on it).
+    package var onArrival: @MainActor () -> Void = {}
     /// Counts loads, so a late answer for a picture no longer shown is dropped.
     private var generation = 0
     /// The file the shown picture plays from (a video), released when it changes or the viewer closes.
     private var openFile: OpenedFile?
-    /// The player of a shown video.
+    /// The view of a shown video, with the system's controls.
     private(set) var playerView: AVPlayerView?
-    /// Whether a video plays now (nil without a video): its rate is not zero.
+    /// The player of a shown video.
+    private var video: (any MediaViewerPlayer)?
+    /// Whether a video plays now (nil without a video).
     package var videoPlays: Bool? {
-        playerView?.player.map { $0.rate != 0 }
+        video?.isPlaying
     }
     /// Whether a shown video's sound is on (nil without a video): not muted, at the file's own volume.
     package var videoSoundOn: Bool? {
-        playerView?.player.map { !$0.isMuted && $0.volume > 0 }
+        video?.soundOn
     }
     /// Whether the viewer still shows.
     package private(set) var isShown = false
@@ -289,21 +294,32 @@ package final class MediaViewer {
         guard let source else {
             return
         }
-        loading = Task { [weak self] in
+        loading = tasks.spawnCancellable { [weak self] in
             let result = await source.original(of: item) { [weak self] progress in
-                guard let self, self.generation == current, self.isShown else {
-                    return
-                }
-                self.view.update(.loading(progress))
+                self?.progressed(progress, generation: current)
             }
-            guard let self, self.generation == current, self.isShown else {
-                if case .success(let file) = result {
-                    file.close()
-                }
-                return
-            }
-            self.arrived(result, for: item)
+            self?.answered(result, for: item, generation: current)
         }
+    }
+
+    /// The original of load `generation` came `progress` far: shown while that load is the shown picture's.
+    private func progressed(_ progress: MediaViewerProgress, generation load: Int) {
+        guard generation == load, isShown else {
+            return
+        }
+        view.update(.loading(progress))
+    }
+
+    /// Load `generation` ended: shown while it is the shown picture's; a late original is released.
+    private func answered(_ result: Result<OpenedFile, MediaOpenFailure>, for item: MediaViewerItem, generation load: Int) {
+        defer { onArrival() }
+        guard generation == load, isShown else {
+            if case .success(let file) = result {
+                file.close()
+            }
+            return
+        }
+        arrived(result, for: item)
     }
 
     /// The original arrived, or did not.
@@ -336,32 +352,38 @@ package final class MediaViewer {
 
     /// Plays the video at `url` in place, with its sound, unless a call is connected.
     private func play(_ url: URL) {
-        let player = AVPlayerView(frame: view.shownPictureFrame())
-        player.controlsStyle = .floating
-        player.player = source?.player(for: url) ?? AVPlayer(url: url)
-        view.addSubview(player, positioned: .above, relativeTo: view.picture)
-        playerView = player
+        guard let source else {
+            return
+        }
+        let shown = AVPlayerView(frame: view.shownPictureFrame())
+        shown.controlsStyle = .floating
+        let player = source.player(for: url)
+        shown.player = player.avPlayer
+        view.addSubview(shown, positioned: .above, relativeTo: view.picture)
+        playerView = shown
+        video = player
         view.update(.shown)
-        if source?.speakersAllowed == true, MediaViewerPlayback.start(callConnected: source?.callConnected ?? false) == .plays {
-            player.player?.play()
+        if source.speakersAllowed, MediaViewerPlayback.start(callConnected: source.callConnected) == .plays {
+            player.play()
         }
     }
 
     /// Space on a video.
     private func togglePlayback() {
-        guard let player = playerView?.player else {
+        guard let video else {
             return
         }
-        if player.rate == 0 {
-            player.play()
+        if video.isPlaying {
+            video.pause()
         } else {
-            player.pause()
+            video.play()
         }
     }
 
     /// Stops the video, if one plays, and lets its player and file go.
     private func releasePlayer() {
-        playerView?.player?.pause()
+        video?.pause()
+        video = nil
         playerView?.player = nil
         playerView?.removeFromSuperview()
         playerView = nil
@@ -374,6 +396,8 @@ package final class MediaViewer {
     /// The More menu: Show in Conversation, Open in Preview (or QuickTime Player), Save…, Copy, Share.
     package func moreMenu() -> NSMenu {
         let menu = NSMenu()
+        let target = MoreTarget(viewer: self)
+        moreTarget = target
         let item = sequence.current
         let loaded = view.phase == .shown
         let entries: [(String, MediaViewerAction, Bool)] = [
@@ -388,7 +412,7 @@ package final class MediaViewer {
                 menu.addItem(.separator())
             }
             let menuItem = NSMenuItem(title: entry.0, action: #selector(MoreTarget.chosen(_:)), keyEquivalent: "")
-            menuItem.target = moreTarget
+            menuItem.target = target
             menuItem.representedObject = MoreChoice(action: entry.1)
             menuItem.isEnabled = entry.2
             menu.addItem(menuItem)
@@ -397,12 +421,12 @@ package final class MediaViewer {
         return menu
     }
 
-    /// The target of the More menu's items.
-    private lazy var moreTarget = MoreTarget { [weak self] action in
-        guard let self else {
-            return
-        }
-        self.act(action, from: self.view.moreButton)
+    /// The target of the More menu's items, made with the menu.
+    private var moreTarget: MoreTarget?
+
+    /// A choice of the More menu.
+    fileprivate func chooseFromMore(_ action: MediaViewerAction) {
+        act(action, from: view.moreButton)
     }
 
     /// Pops the More menu up under its button.
@@ -421,6 +445,7 @@ package final class MediaViewer {
         isShown = false
         loading?.cancel()
         loading = nil
+        tasks.cancelAll()
         releasePlayer()
         view.removeFromSuperview()
         if let monitor {
@@ -443,6 +468,58 @@ package final class MediaViewer {
     }
 }
 
+/// The player of a video the viewer shows: the system's (`SystemVideoPlayer`), or a test's that records and plays nothing.
+@MainActor
+package protocol MediaViewerPlayer: AnyObject {
+    /// The system player the player view shows, if there is one.
+    var avPlayer: AVPlayer? { get }
+    /// Whether it plays now.
+    var isPlaying: Bool { get }
+    /// Whether its sound is on: not muted, at the file's own volume.
+    var soundOn: Bool { get }
+    /// Starts playing.
+    func play()
+    /// Pauses.
+    func pause()
+}
+
+/// The system's player of a video file, with the file's own sound.
+@MainActor
+final class SystemVideoPlayer: MediaViewerPlayer {
+    /// The player.
+    let player: AVPlayer
+
+    /// A player of the file at `url`.
+    init(url: URL) {
+        player = AVPlayer(url: url)
+    }
+
+    /// The player.
+    var avPlayer: AVPlayer? {
+        player
+    }
+
+    /// Whether its rate is not zero.
+    var isPlaying: Bool {
+        player.rate != 0
+    }
+
+    /// Whether it is not muted and its volume is up.
+    var soundOn: Bool {
+        !player.isMuted && player.volume > 0
+    }
+
+    /// Plays.
+    func play() {
+        player.play()
+    }
+
+    /// Pauses.
+    func pause() {
+        player.pause()
+    }
+}
+
 /// A More menu item's choice.
 private final class MoreChoice: NSObject {
     /// The action.
@@ -457,12 +534,12 @@ private final class MoreChoice: NSObject {
 /// The More menu's target.
 @MainActor
 private final class MoreTarget: NSObject {
-    /// Hears the choice.
-    let onChoose: (MediaViewerAction) -> Void
+    /// The viewer the menu acts for.
+    private weak var viewer: MediaViewer?
 
-    /// A target that hands every choice to `onChoose`.
-    init(_ onChoose: @escaping (MediaViewerAction) -> Void) {
-        self.onChoose = onChoose
+    /// A target that hands every choice to `viewer`.
+    init(viewer: MediaViewer) {
+        self.viewer = viewer
     }
 
     /// An item was chosen.
@@ -470,7 +547,7 @@ private final class MoreTarget: NSObject {
         guard let choice = sender.representedObject as? MoreChoice else {
             return
         }
-        onChoose(choice.action)
+        viewer?.chooseFromMore(choice.action)
     }
 }
 

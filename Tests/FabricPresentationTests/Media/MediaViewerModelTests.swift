@@ -1,4 +1,3 @@
-import CoreGraphics
 import FabricCore
 import FabricProtocol
 import FabricSync
@@ -92,7 +91,7 @@ struct MediaViewerModelTests {
         #expect(item.fileName == "beach.jpg")
         #expect(item.senderName == "Alice")
         #expect(item.time == "09:00")
-        #expect(item.declaredSize == CGSize(width: 4000, height: 3000))
+        #expect(item.declaredSize == MediaViewerSize(width: 4000, height: 3000))
     }
 
     // MARK: Zoom
@@ -101,7 +100,7 @@ struct MediaViewerModelTests {
     /// no smaller than fitted, no larger than 800 percent.
     @Test func zoomStepsStayWithinTheLimits() {
         // Arrange
-        var zoom = MediaViewerZoom(picture: CGSize(width: 4000, height: 3000), area: CGSize(width: 1000, height: 1000))
+        var zoom = MediaViewerZoom(picture: MediaViewerSize(width: 4000, height: 3000), area: MediaViewerSize(width: 1000, height: 1000))
 
         // Act
         let fitted = zoom.scale
@@ -133,7 +132,7 @@ struct MediaViewerModelTests {
     /// than that.
     @Test func aSmallPictureOpensAtActualSizeAndGoesNoSmaller() {
         // Arrange
-        var zoom = MediaViewerZoom(picture: CGSize(width: 200, height: 100), area: CGSize(width: 1000, height: 800))
+        var zoom = MediaViewerZoom(picture: MediaViewerSize(width: 200, height: 100), area: MediaViewerSize(width: 1000, height: 800))
 
         // Act
         let opened = zoom.scale
@@ -149,8 +148,8 @@ struct MediaViewerModelTests {
     /// percent; Actual Size and Zoom to Fit go where they say.
     @Test func doubleClickSwitchesBetweenFittedAndActualSize() {
         // Arrange
-        var large = MediaViewerZoom(picture: CGSize(width: 2000, height: 1000), area: CGSize(width: 1000, height: 1000))
-        var small = MediaViewerZoom(picture: CGSize(width: 300, height: 200), area: CGSize(width: 1000, height: 1000))
+        var large = MediaViewerZoom(picture: MediaViewerSize(width: 2000, height: 1000), area: MediaViewerSize(width: 1000, height: 1000))
+        var small = MediaViewerZoom(picture: MediaViewerSize(width: 300, height: 200), area: MediaViewerSize(width: 1000, height: 1000))
 
         // Act
         large.toggle()
@@ -177,13 +176,13 @@ struct MediaViewerModelTests {
     /// A fitted picture stays fitted when the window changes size; a zoomed one keeps its scale.
     @Test func resizingKeepsFittedOrTheScale() {
         // Arrange
-        var zoomed = MediaViewerZoom(picture: CGSize(width: 2000, height: 1000), area: CGSize(width: 1000, height: 1000))
+        var zoomed = MediaViewerZoom(picture: MediaViewerSize(width: 2000, height: 1000), area: MediaViewerSize(width: 1000, height: 1000))
         let fitted = zoomed
         zoomed.zoomIn()
 
         // Act
-        let fittedAfter = fitted.resized(to: CGSize(width: 500, height: 500))
-        let zoomedAfter = zoomed.resized(to: CGSize(width: 500, height: 500))
+        let fittedAfter = fitted.resized(to: MediaViewerSize(width: 500, height: 500))
+        let zoomedAfter = zoomed.resized(to: MediaViewerSize(width: 500, height: 500))
 
         // Assert
         #expect(fittedAfter.isFitted && fittedAfter.scale == 0.25)
@@ -194,8 +193,14 @@ struct MediaViewerModelTests {
 
     /// A video plays when it opens, unless a call is connected: then it waits, so the call is never talked over.
     @Test func aVideoOpensPausedDuringACall() {
-        #expect(MediaViewerPlayback.start(callConnected: false) == .plays)
-        #expect(MediaViewerPlayback.start(callConnected: true) == .paused)
+        // Arrange
+        let calls = [false, true]
+
+        // Act
+        let starts = calls.map { MediaViewerPlayback.start(callConnected: $0) }
+
+        // Assert
+        #expect(starts == [.plays, .paused])
     }
 
     // MARK: Fixtures

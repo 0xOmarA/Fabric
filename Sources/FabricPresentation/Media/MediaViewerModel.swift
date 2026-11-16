@@ -1,4 +1,3 @@
-package import CoreGraphics
 package import FabricCore
 internal import FabricProtocol
 
@@ -12,7 +11,7 @@ nonisolated package struct MediaViewerItem: Sendable, Equatable, Identifiable {
     /// The message as the timeline holds it, which the window fetches the original of.
     package let media: MediaItem
     /// The declared size in pixels (`info.w`, `info.h`), when the event gives a valid one.
-    package let declaredSize: CGSize?
+    package let declaredSize: MediaViewerSize?
 
     /// The item of a timeline media message; nil for what the viewer never shows (stickers, audio, files).
     package init?(_ media: MediaItem) {
@@ -23,7 +22,7 @@ nonisolated package struct MediaViewerItem: Sendable, Equatable, Identifiable {
         self.kind = kind
         self.media = media
         switch media.media.info?.size {
-        case .valid(let size): declaredSize = CGSize(width: size.width, height: size.height)
+        case .valid(let size): declaredSize = MediaViewerSize(width: Double(size.width), height: Double(size.height))
         case .invalid, .absent, .none: declaredSize = nil
         }
     }
@@ -49,6 +48,20 @@ nonisolated package struct MediaViewerItem: Sendable, Equatable, Identifiable {
     /// The time as the row shows it.
     package var time: String {
         media.header.time
+    }
+}
+
+/// A size in points or pixels, as the viewer's model measures pictures and the space they show in.
+nonisolated package struct MediaViewerSize: Sendable, Equatable {
+    /// The width.
+    package var width: Double
+    /// The height.
+    package var height: Double
+
+    /// A size of `width` by `height`.
+    package init(width: Double, height: Double) {
+        self.width = width
+        self.height = height
     }
 }
 
@@ -157,28 +170,28 @@ nonisolated package struct MediaViewerSequence: Sendable, Equatable {
 /// fitted size or actual size, whichever is smaller, and 800 percent.
 nonisolated package struct MediaViewerZoom: Sendable, Equatable {
     /// The steps ⌘+ and ⌘− move through, as fractions of actual size.
-    package static let steps: [CGFloat] = [0.25, 1.0 / 3, 0.5, 2.0 / 3, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8]
+    package static let steps: [Double] = [0.25, 1.0 / 3, 0.5, 2.0 / 3, 0.75, 1, 1.25, 1.5, 2, 3, 4, 6, 8]
     /// The largest scale.
-    package static let maximum: CGFloat = 8
+    package static let maximum: Double = 8
     /// The closest two scales are taken as the same: a step reached by a pinch to within this counts as that step.
-    private static let tolerance: CGFloat = 0.001
+    private static let tolerance: Double = 0.001
 
     /// The picture's actual size in points.
-    package let picture: CGSize
+    package let picture: MediaViewerSize
     /// The space the picture is shown in.
-    package let area: CGSize
+    package let area: MediaViewerSize
     /// The scale now.
-    package private(set) var scale: CGFloat
+    package private(set) var scale: Double
 
     /// A zoom of `picture` in `area`, fitted.
-    package init(picture: CGSize, area: CGSize) {
+    package init(picture: MediaViewerSize, area: MediaViewerSize) {
         self.picture = picture
         self.area = area
         scale = Self.fittedScale(picture: picture, area: area)
     }
 
     /// The fitted scale: actual size, or smaller to fit the area, never enlarged.
-    package static func fittedScale(picture: CGSize, area: CGSize) -> CGFloat {
+    package static func fittedScale(picture: MediaViewerSize, area: MediaViewerSize) -> Double {
         guard picture.width > 0, picture.height > 0, area.width > 0, area.height > 0 else {
             return 1
         }
@@ -186,12 +199,12 @@ nonisolated package struct MediaViewerZoom: Sendable, Equatable {
     }
 
     /// The fitted scale of this picture in this area.
-    package var fitted: CGFloat {
+    package var fitted: Double {
         Self.fittedScale(picture: picture, area: area)
     }
 
     /// The smallest scale: the fitted size or actual size, whichever is smaller.
-    package var minimum: CGFloat {
+    package var minimum: Double {
         min(fitted, 1)
     }
 
@@ -247,13 +260,13 @@ nonisolated package struct MediaViewerZoom: Sendable, Equatable {
     }
 
     /// A pinch or a magnification the scroll view asked for: `proposed`, kept within the limits.
-    package mutating func set(_ proposed: CGFloat) {
+    package mutating func set(_ proposed: Double) {
         scale = clamped(proposed)
     }
 
     /// The same zoom for a new area (the window resized): a fitted picture stays fitted, any other keeps its scale
     /// within the new limits.
-    package func resized(to newArea: CGSize) -> MediaViewerZoom {
+    package func resized(to newArea: MediaViewerSize) -> MediaViewerZoom {
         var zoom = MediaViewerZoom(picture: picture, area: newArea)
         if !isFitted {
             zoom.set(scale)
@@ -262,7 +275,7 @@ nonisolated package struct MediaViewerZoom: Sendable, Equatable {
     }
 
     /// `value` within the minimum and the maximum.
-    private func clamped(_ value: CGFloat) -> CGFloat {
+    private func clamped(_ value: Double) -> Double {
         min(Self.maximum, max(minimum, value))
     }
 }

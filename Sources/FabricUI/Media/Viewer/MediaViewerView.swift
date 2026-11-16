@@ -207,7 +207,7 @@ package final class MediaViewerView: NSView {
         guard let item else {
             return
         }
-        let size = item.declaredSize ?? image.size
+        let size = item.declaredSize?.cgSize ?? image.size
         let wasShowing = showsPicture
         picture.show(image, size: size, keepingScale: wasShowing)
         if wasShowing, let layer = picture.imageView.layer {
@@ -270,7 +270,7 @@ package final class MediaViewerView: NSView {
     /// The size the picture is laid out at: the original's declared size, else the preview's own.
     static func pictureSize(item: MediaViewerItem, preview: CGImage?) -> CGSize? {
         if let declared = item.declaredSize {
-            return declared
+            return declared.cgSize
         }
         return preview.map { CGSize(width: $0.width, height: $0.height) }
     }
@@ -338,8 +338,8 @@ package final class MediaViewerView: NSView {
         guard let zoom = picture.zoom, zoom.picture.width > 0 else {
             return area
         }
-        let width = min(area.width, zoom.picture.width * zoom.scale)
-        let height = min(area.height, zoom.picture.height * zoom.scale)
+        let width = min(area.width, CGFloat(zoom.picture.width * zoom.scale))
+        let height = min(area.height, CGFloat(zoom.picture.height * zoom.scale))
         return CGRect(x: area.midX - width / 2, y: area.midY - height / 2, width: width, height: height)
     }
 
@@ -465,7 +465,7 @@ package final class MediaViewerView: NSView {
     private func buildFailure() {
         failureSymbol.image = FabricSymbol.image(SymbolUse(.exclamationmarkTriangle, 28))
         failureSymbol.contentTintColor = FabricColor.color(.viewerSecondaryText)
-        failureSymbol.setAccessibilityElement(false)
+        failureSymbol.hideFromVoiceOver()
         failureTitle.font = FabricFont.font(size: 15, weight: .semibold, design: .standard)
         failureTitle.textColor = FabricColor.color(.viewerText)
         failureTitle.alignment = .center
@@ -632,6 +632,7 @@ final class PassThroughView: NSView {
     }
 }
 
+/// The viewer's reading of a phase.
 extension MediaViewerPhase {
     /// Whether the original failed.
     var isFailed: Bool {
@@ -642,6 +643,7 @@ extension MediaViewerPhase {
     }
 }
 
+/// A sender's label as the viewer's header writes it.
 extension SenderLabel {
     /// The label as user text, for strings that isolate it.
     var userText: UserText {

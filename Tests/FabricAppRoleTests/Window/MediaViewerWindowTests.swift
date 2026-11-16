@@ -139,8 +139,9 @@ struct MediaViewerWindowTests {
     }
 
     /// The click that only brings Fabric forward from another app opens nothing: the picture's box under the pointer
-    /// refuses that click, and a press the table itself took as a first click opens no picture either; the next click on
-    /// the same picture opens it.
+    /// refuses that click, and a press the table itself took as a first click (AppKit asks the table about it, as on the
+    /// row around the picture) opens no picture either; the next click on the same picture opens it. The content view fills
+    /// the window, so the window's coordinates are the ones its `hitTest` takes.
     @Test func theFirstClickOnAPictureOpensNothingAndTheNextOpensIt() async throws {
         // Arrange
         let open = try await OpenWindow.launch(rooms: 1, extra: [Self.media("$beach:fabric.test", name: "beach", type: "m.image")])
@@ -149,15 +150,12 @@ struct MediaViewerWindowTests {
         let table = open.window.timeline.table
         let index = try #require(Self.row("$beach:fabric.test", in: open.window))
         let point = try Self.pictureMiddle(at: index, in: open.window)
-        // The content view fills the window, so its superview's coordinates, which `hitTest` takes, are the window's.
         let hit = window.contentView?.hitTest(point)
         let first = try #require(Self.press(at: point, in: window, number: 1))
         let second = try #require(Self.press(at: point, in: window, number: 2))
 
         // Act
         let takes = hit?.acceptsFirstMouse(for: first)
-        // A press that reaches the table while the window is inactive (on the row around the picture) is one AppKit asked
-        // the table about first: it opens nothing either.
         _ = table.acceptsFirstMouse(for: first)
         table.pressEnded(first)
         let afterFirst = MediaViewer.showing(in: window)

@@ -32,7 +32,6 @@ package final class MediaViewerPictureView: NSScrollView {
         borderType = .noBorder
         documentView = imageView
         imageView.onDoubleClick = { [weak self] point in self?.toggle(about: point) }
-        NotificationCenter.default.addObserver(self, selector: #selector(liveMagnifyEnded(_:)), name: NSScrollView.didEndLiveMagnifyNotification, object: self)
         setAccessibilityElement(false)
     }
 
@@ -47,11 +46,12 @@ package final class MediaViewerPictureView: NSScrollView {
     package func show(_ image: NSImage?, size: CGSize, keepingScale: Bool) {
         imageView.image = image
         imageView.frame = CGRect(origin: .zero, size: size)
-        let area = bounds.size
-        if keepingScale, let zoom, zoom.picture == size {
+        let area = MediaViewerSize(bounds.size)
+        let picture = MediaViewerSize(size)
+        if keepingScale, let zoom, zoom.picture == picture {
             apply(zoom.resized(to: area))
         } else {
-            apply(MediaViewerZoom(picture: size, area: area))
+            apply(MediaViewerZoom(picture: picture, area: area))
         }
     }
 
@@ -59,7 +59,7 @@ package final class MediaViewerPictureView: NSScrollView {
     override package func setFrameSize(_ newSize: NSSize) {
         super.setFrameSize(newSize)
         if let zoom {
-            apply(zoom.resized(to: newSize))
+            apply(zoom.resized(to: MediaViewerSize(newSize)))
         }
     }
 
@@ -116,23 +116,25 @@ package final class MediaViewerPictureView: NSScrollView {
     /// the picture when given.
     private func apply(_ zoom: MediaViewerZoom, about point: NSPoint? = nil) {
         self.zoom = zoom
-        minMagnification = zoom.minimum
-        maxMagnification = MediaViewerZoom.maximum
+        minMagnification = CGFloat(zoom.minimum)
+        maxMagnification = CGFloat(MediaViewerZoom.maximum)
         if let point {
-            setMagnification(zoom.scale, centeredAt: point)
+            setMagnification(CGFloat(zoom.scale), centeredAt: point)
         } else {
-            magnification = zoom.scale
+            magnification = CGFloat(zoom.scale)
         }
         imageView.overfills = zoom.overfills
         onZoom(zoom)
     }
 
-    /// A pinch ended: the model takes the scale the gesture left, within its limits.
-    @objc private func liveMagnifyEnded(_ notification: Notification) {
-        guard var zoom else {
+    /// A pinch: the scroll view magnifies within the model's limits, and when the gesture ends the model takes the
+    /// scale it left.
+    override package func magnify(with event: NSEvent) {
+        super.magnify(with: event)
+        guard event.phase == .ended || event.phase == .cancelled, var zoom else {
             return
         }
-        zoom.set(magnification)
+        zoom.set(Double(magnification))
         apply(zoom)
     }
 }
@@ -230,5 +232,18 @@ final class MediaViewerClipView: NSClipView {
     /// The picture is never flipped against its clip.
     override var isFlipped: Bool {
         true
+    }
+}
+
+/// The model's size of an AppKit size.
+extension MediaViewerSize {
+    /// `size` as the model measures it.
+    init(_ size: CGSize) {
+        self.init(width: Double(size.width), height: Double(size.height))
+    }
+
+    /// The size as AppKit measures it.
+    var cgSize: CGSize {
+        CGSize(width: width, height: height)
     }
 }

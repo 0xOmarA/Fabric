@@ -42,17 +42,14 @@ struct MediaViewerRenders {
             let key = try #require(window.timeline.model?.key)
             var outputs: [RenderOutput] = []
 
-            // Fitted, with the original.
             await scene.operate("scene.openViewer") { window.pane.openRow(row, in: key) }
             try await scene.settle("the original shown") { MediaViewer.showing(in: nsWindow)?.view.showsOriginal == true }
             outputs += try await Self.render("fitted", in: scene, into: folder)
 
-            // Zoomed to actual size.
             await scene.operate("scene.actualSize") { MediaViewer.showing(in: nsWindow)?.perform(.zoomIn) }
             outputs += try await Self.render("zoomed", in: scene, into: folder)
             await scene.operate("scene.closeViewer") { MediaViewer.showing(in: nsWindow)?.close() }
 
-            // Loading, failed and a video, over a scripted source showing the row's own picture.
             let preview = window.timeline.environment.media?.image(for: row.id)
             let source = RenderViewerSource(preview: preview)
             let sequence = try #require(MediaViewerSequence.conversation(window.timeline.displayed, opening: image))
@@ -134,8 +131,9 @@ struct MediaViewerRenders {
 final class RenderViewerSource: MediaViewerSource {
     /// The row's picture.
     let preview: CGImage?
-    /// The waiting request.
-    private var waiting: (progress: @MainActor (MediaViewerProgress) -> Void, answer: CheckedContinuation<Result<OpenedFile, MediaOpenFailure>, Never>)?
+    /// The waiting request: parked as a server holds an exchange (`DesignWire.parkedExchange`), so the scene rests while
+    /// it waits, as it does for a held download.
+    private var waiting: (progress: @MainActor (MediaViewerProgress) -> Void, answer: TrackedResumer<Result<OpenedFile, MediaOpenFailure>, Never>)?
 
     /// A source drawing `preview`.
     init(preview: CGImage?) {
@@ -149,9 +147,9 @@ final class RenderViewerSource: MediaViewerSource {
 
     /// Waits for the render's answer.
     func original(of item: MediaViewerItem, progress: @escaping @MainActor (MediaViewerProgress) -> Void) async -> Result<OpenedFile, MediaOpenFailure> {
-        await withCheckedContinuation { continuation in
-            waiting?.answer.resume(returning: .failure(.interrupted))
-            waiting = (progress, continuation)
+        await ExternalWait.wait(on: DesignWire.parkedExchange) { (resumer: TrackedResumer<Result<OpenedFile, MediaOpenFailure>, Never>) in
+            _ = waiting?.answer.resume(returning: .failure(.interrupted))
+            waiting = (progress, resumer)
         }
     }
 
@@ -162,7 +160,7 @@ final class RenderViewerSource: MediaViewerSource {
 
     /// Answers the waiting request.
     func answer(_ result: Result<OpenedFile, MediaOpenFailure>) {
-        waiting?.answer.resume(returning: result)
+        _ = waiting?.answer.resume(returning: result)
         waiting = nil
     }
 

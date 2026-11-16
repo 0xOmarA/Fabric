@@ -1,5 +1,6 @@
 import AppKit
-import AVFoundation
+import AVKit
+import CoreImage
 import FabricCore
 import FabricMedia
 import FabricProtocol
@@ -31,12 +32,13 @@ struct InWindowMediaViewerTests {
 
         // Act
         let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
+        let arrivals = Self.arrivals(of: viewer)
         await source.asked.until(1)
         let opened = (viewer.view.showsPicture, viewer.view.showsOriginal, viewer.view.phase, viewer.view.progressBar.isHidden)
         source.progress(.downloading(0.5))
         let half = viewer.view.progressBar.progress
         source.answer(.success(try Self.file(png: 400)))
-        await stage.settle { viewer.view.showsOriginal }
+        await arrivals.until(1)
         let arrived = (viewer.view.phase, viewer.view.progressBar.isHidden)
         viewer.close()
 
@@ -72,15 +74,16 @@ struct InWindowMediaViewerTests {
 
         // Act
         let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
+        let arrivals = Self.arrivals(of: viewer)
         await source.asked.until(1)
         let savableWhileLoading = viewer.view.saveButton.isEnabled
         source.answer(.failure(failure))
-        await stage.settle { viewer.view.phase != .loading(.waiting) }
+        await arrivals.until(1)
         let failed = (viewer.view.phase, viewer.view.failureReason.stringValue, viewer.view.retry.isHidden, viewer.view.failureTitle.stringValue)
         viewer.view.retryButton.performClick(nil)
         await source.asked.until(2)
         source.answer(.success(try Self.file(png: 400)))
-        await stage.settle { viewer.view.showsOriginal }
+        await arrivals.until(2)
         let savableAfter = viewer.view.saveButton.isEnabled
         viewer.close()
 
@@ -101,9 +104,10 @@ struct InWindowMediaViewerTests {
 
         // Act
         let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: source))
+        let arrivals = Self.arrivals(of: viewer)
         await source.asked.until(1)
         source.answer(.failure(.unavailable(.hashMismatch)))
-        await stage.settle { viewer.view.phase != .loading(.waiting) }
+        await arrivals.until(1)
         let retryHidden = viewer.view.retry.isHidden
         viewer.close()
 
@@ -120,6 +124,7 @@ struct InWindowMediaViewerTests {
         let stage = try Stage()
         let source = ScriptedViewerSource(preview: Self.image(side: 40))
         let viewer = try #require(MediaViewer.show(try Self.sequence([.image, .image, .image], index: 0), in: stage.window, source: source))
+        let arrivals = Self.arrivals(of: viewer)
         await source.asked.until(1)
         let atFirst = (viewer.view.previousButton.isHidden, viewer.view.nextButton.isHidden)
 
@@ -128,7 +133,8 @@ struct InWindowMediaViewerTests {
         await source.asked.until(2)
         let late = try Self.temporaryFile()
         source.answer(.success(late.file), at: 0)
-        await stage.settle { !FileManager.default.fileExists(atPath: late.url.path(percentEncoded: false)) }
+        await arrivals.until(1)
+        let lateKept = FileManager.default.fileExists(atPath: late.url.path(percentEncoded: false))
         let lateShown = viewer.view.showsOriginal
         viewer.perform(.next)
         let atLast = (viewer.view.previousButton.isHidden, viewer.view.nextButton.isHidden, viewer.sequence.index)
@@ -138,7 +144,7 @@ struct InWindowMediaViewerTests {
 
         // Assert
         #expect(atFirst == (true, false))
-        #expect(!lateShown)
+        #expect(!lateShown && !lateKept)
         #expect(atLast == (false, true, 2))
         #expect(stillLast == 2)
     }
@@ -182,19 +188,20 @@ struct InWindowMediaViewerTests {
         let stage = try Stage()
         let source = ScriptedViewerSource(preview: Self.image(side: 40))
         let viewer = try #require(MediaViewer.show(try Self.sequence([.video]), in: stage.window, source: source))
+        let arrivals = Self.arrivals(of: viewer)
         await source.asked.until(1)
         let file = try Self.temporaryFile()
 
         // Act
         source.answer(.success(file.file))
-        await stage.settle { viewer.videoPlays != nil }
+        await arrivals.until(1)
         let playing = (viewer.videoPlays, viewer.videoSoundOn)
         let player = try #require(source.players.last)
         viewer.close()
 
         // Assert
         #expect(playing.0 == true && playing.1 == true)
-        #expect(player.rate == 0)
+        #expect(!player.isPlaying && player.paused)
         #expect(viewer.videoPlays == nil)
         #expect(!FileManager.default.fileExists(atPath: file.url.path(percentEncoded: false)))
     }
@@ -206,11 +213,12 @@ struct InWindowMediaViewerTests {
         let source = ScriptedViewerSource(preview: nil)
         source.callConnected = true
         let viewer = try #require(MediaViewer.show(try Self.sequence([.video]), in: stage.window, source: source))
+        let arrivals = Self.arrivals(of: viewer)
         await source.asked.until(1)
 
         // Act
         source.answer(.success(try Self.temporaryFile().file))
-        await stage.settle { viewer.videoPlays != nil }
+        await arrivals.until(1)
         let playing = viewer.videoPlays
         viewer.close()
 
@@ -229,7 +237,7 @@ struct InWindowMediaViewerTests {
             ("Escape", { _ = $0.key(try Self.key("\u{1B}")) }),
             ("⌘W", { _ = $0.key(try Self.key("w", command: true)) }),
             ("Close", { $0.view.closeButton.performClick(nil) }),
-            ("backdrop", { viewer in viewer.view.mouseDown(with: try #require(Self.click(in: viewer.view))) }),
+            ("backdrop", { viewer in viewer.view.mouseDown(with: try #require(Self.click(in: stage.window))) }),
         ]
         var results: [String: (Bool, Bool, Bool)] = [:]
 
@@ -256,8 +264,8 @@ struct InWindowMediaViewerTests {
         let viewer = try #require(MediaViewer.show(try Self.sequence([.image]), in: stage.window, source: ScriptedViewerSource(preview: nil)))
 
         // Act
-        let takes = viewer.view.acceptsFirstMouse(for: Self.click(in: viewer.view))
-        let pictureTakes = viewer.view.picture.imageView.acceptsFirstMouse(for: Self.click(in: viewer.view))
+        let takes = viewer.view.acceptsFirstMouse(for: Self.click(in: stage.window))
+        let pictureTakes = viewer.view.picture.imageView.acceptsFirstMouse(for: Self.click(in: stage.window))
         viewer.close()
 
         // Assert
@@ -308,13 +316,6 @@ struct InWindowMediaViewerTests {
             return responder === field || (responder as? NSTextView)?.delegate === field
         }
 
-        /// Runs the main actor until `condition` holds, failing after a bounded number of turns.
-        func settle(_ condition: () -> Bool, sourceLocation: SourceLocation = #_sourceLocation) async {
-            for _ in 0..<2_000 where !condition() {
-                await Task.yield()
-            }
-            #expect(condition(), "the condition did not hold", sourceLocation: sourceLocation)
-        }
     }
 
     /// A sequence of pictures of `kinds`, Alice's, named `picture-n.png`, showing the one at `index`.
@@ -334,14 +335,17 @@ struct InWindowMediaViewerTests {
         return try #require(MediaViewerSequence(items: items, index: index))
     }
 
+    /// Counts the originals the viewer took in, or let go.
+    static func arrivals(of viewer: MediaViewer) -> Arrivals {
+        let arrivals = Arrivals()
+        viewer.onArrival = { arrivals.record() }
+        return arrivals
+    }
+
     /// A grey square of `side` pixels.
     static func image(side: Int) -> CGImage? {
-        let context = unsafe CGContext(
-            data: nil, width: side, height: side, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
-        context?.setFillColor(gray: 0.5, alpha: 1)
-        context?.fill(CGRect(x: 0, y: 0, width: side, height: side))
-        return context?.makeImage()
+        let rect = CGRect(x: 0, y: 0, width: side, height: side)
+        return CIContext().createCGImage(CIImage(color: CIColor(red: 0.5, green: 0.5, blue: 0.5)).cropped(to: rect), from: rect)
     }
 
     /// A cache file holding a PNG of `side` pixels.
@@ -374,11 +378,9 @@ struct InWindowMediaViewerTests {
                 characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: 0))
     }
 
-    /// A left mouse-down near the top leading corner of `view`'s window, on the backdrop.
-    static func click(in view: NSView) -> NSEvent? {
-        unsafe NSEvent.mouseEvent(
-            with: .leftMouseDown, location: CGPoint(x: 4, y: 4), modifierFlags: [], timestamp: 0, windowNumber: view.window?.windowNumber ?? 0, context: nil,
-            eventNumber: 0, clickCount: 1, pressure: 1)
+    /// A left mouse-down near the top leading corner of `window`, on the backdrop.
+    static func click(in window: NSWindow) -> NSEvent? {
+        InactiveWindowClick.mouseDown(at: CGPoint(x: 4, y: 4), in: window)
     }
 }
 
@@ -394,7 +396,7 @@ final class ScriptedViewerSource: MediaViewerSource {
     /// Whether a call is connected.
     var callConnected = false
     /// The players handed out.
-    private(set) var players: [AVPlayer] = []
+    private(set) var players: [RecordingPlayer] = []
     /// The actions performed.
     private(set) var actions: [MediaViewerAction] = []
 
@@ -440,15 +442,45 @@ final class ScriptedViewerSource: MediaViewerSource {
         true
     }
 
-    /// A player with nothing to play, so nothing is heard.
-    func player(for url: URL) -> AVPlayer {
-        let player = AVPlayer()
+    /// A player that records what it is told and plays nothing.
+    func player(for url: URL) -> any MediaViewerPlayer {
+        let player = RecordingPlayer()
         players.append(player)
         return player
     }
 
-    /// The test plays as the shipping app would; its players have no item, so nothing reaches the speakers.
+    /// The test plays as the shipping app would; its players record and play nothing, so nothing reaches the speakers.
     var speakersAllowed: Bool {
         true
+    }
+}
+
+/// A video player that records play and pause, with its sound on, and plays nothing.
+@MainActor
+final class RecordingPlayer: MediaViewerPlayer {
+    /// Whether it was told to play last.
+    private(set) var isPlaying = false
+    /// Whether it was ever paused.
+    private(set) var paused = false
+
+    /// No system player.
+    var avPlayer: AVPlayer? {
+        nil
+    }
+
+    /// The file's sound, untouched.
+    var soundOn: Bool {
+        true
+    }
+
+    /// Records playing.
+    func play() {
+        isPlaying = true
+    }
+
+    /// Records the pause.
+    func pause() {
+        isPlaying = false
+        paused = true
     }
 }
