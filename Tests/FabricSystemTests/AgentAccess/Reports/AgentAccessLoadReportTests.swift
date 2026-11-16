@@ -72,7 +72,7 @@ enum AccessLoadReportRun {
 
     /// Four clients each in `wait_for_events` (50 s, with a progress token), each renewed when it answers, for `window`.
     static func waiting(clients: Int, window: Duration) async throws -> AccessWaitingReport {
-        try await withAgent(clients: clients, lifted: false, beforeClients: { _, _, _ in Int64(0) }) { scenario, agent, peers, _ in
+        try await withAgent(clients: clients, lifted: false, withWaiters: false, beforeClients: { _, _, _ in Int64(0) }) { scenario, agent, peers, _ in
             let ended = ContinuousClock.now.advanced(by: window)
             let measuring = Task { try await IdleMeasurement.measure(agent.pid, proxy: scenario.proxy, for: window) }
             let answers = try await withThrowingTaskGroup(of: Int.self) { group in
@@ -98,7 +98,7 @@ enum AccessLoadReportRun {
     /// reads with a wait pending, one 4 MiB media read among them, the footprint sampled every second; then, a minute
     /// after they disconnected, the footprint again.
     static func footprint(clients: Int, calls: Int) async throws -> AccessFootprintReport {
-        try await withAgent(clients: clients, lifted: true, beforeClients: { _, agent, _ in
+        try await withAgent(clients: clients, lifted: true, withWaiters: true, beforeClients: { _, agent, _ in
             try await Task.sleep(for: .seconds(60))
             return try await agent.footprintReading().bytes
         }) { scenario, agent, peers, baseline in
@@ -114,7 +114,7 @@ enum AccessLoadReportRun {
             let loading = LoadFlag()
             let waits = Task {
                 try await withThrowingTaskGroup(of: Void.self) { group in
-                    for peer in peers {
+                    for peer in baseline.waiters {
                         group.addTask {
                             while loading.on {
                                 _ = try await peer.startCall("wait_for_events", arguments: ["timeout_seconds": 50]).finish()
@@ -148,7 +148,7 @@ enum AccessLoadReportRun {
             try await waits.value
             sampling.cancel()
             let peak = await sampling.value
-            for peer in peers {
+            for peer in peers + baseline.waiters {
                 try await peer.disconnect()
                 await peer.stop()
             }
@@ -163,7 +163,7 @@ enum AccessLoadReportRun {
     /// footprint mix makes its 1,000 calls per client as fast as they answer, as AA-B8's throughput run does);
     /// `beforeClients` runs once the agent owns the account again and before any client connects.
     private static func withAgent<Value: Sendable, Result: Sendable>(
-        clients: Int, lifted: Bool, beforeClients: @escaping @Sendable (SystemScenario, SystemHost, SystemAccount) async throws -> Value,
+        clients: Int, lifted: Bool, withWaiters: Bool, beforeClients: @escaping @Sendable (SystemScenario, SystemHost, SystemAccount) async throws -> Value,
         _ body: @escaping @Sendable (SystemScenario, SystemHost, [MCPClientPeer], Baseline<Value>) async throws -> Result
     ) async throws -> Result {
         try await SystemScenario.with { scenario in
@@ -195,7 +195,11 @@ enum AccessLoadReportRun {
             for identity in identities {
                 peers.append(try await Self.connect(identity, port: port))
             }
-            return try await body(scenario, agent, peers, Baseline(value: value, account: account))
+            var waiters: [MCPClientPeer] = []
+            for identity in identities where withWaiters {
+                waiters.append(try await Self.connect(identity, port: port))
+            }
+            return try await body(scenario, agent, peers, Baseline(value: value, account: account, waiters: waiters))
         }
     }
 
@@ -255,6 +259,9 @@ struct Baseline<Value: Sendable>: Sendable {
     let value: Value
     /// Alice's account.
     let account: SystemAccount
+    /// A second connection of each client, which holds its waits: the MCP peer reads one command at a time, so a wait
+    /// on the connection that makes the calls would hold them up.
+    let waiters: [MCPClientPeer]
 }
 
 /// What AA-B3's report window measured.
