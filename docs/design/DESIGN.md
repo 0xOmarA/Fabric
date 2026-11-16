@@ -15761,7 +15761,12 @@ state (each medium set, `M_THREEPID_DENIED` for each medium, `M_THREEPID_MEDIUM_
   `ASWebAuthenticationSession`, which the system presents as its own sheet on the window. While it is open the page is
   in its busy state with the status line "Continue in the browser." (AuthCopy's sentence) and Cancel; when the session
   ends without a result the page returns as it was; a failure shows its `SignInNotice` sentence in the notice slot (a
-  weather line). The OAuth flow is unchanged (ES-S1 in W13.2).
+  weather line). The OAuth flow is unchanged (ES-S1 in W13.2). Once the browser hands back, the status line reads
+  "Finishing sign-in…" while the last requests run (the login token's exchange; OAuth's code exchange and `whoami`).
+  When one of them fails for a reason that can pass (no connection, a timeout, a 5xx, the server's limit) it goes again
+  on the app's growing pause, a few times and only while the token or code lives (60 s), and the line reads "Couldn't
+  reach example.org. Trying again…" until a request answers; Cancel works throughout. A final answer, or the last try,
+  ends it with the failure's sentence.
 - Sign In with Another Device… (the device grant) opens its page, after Slack's sign-in QR dialog (`states/015`):
   header the server's tile; title "Sign in with another device"; body "Scan with a device where you're signed in"; the
   QR code at 200 pt in a 224 pt white rounded square (radius 12; white in both modes so the code scans, with a 1 pt

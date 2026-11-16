@@ -31,11 +31,13 @@ package actor SignInFlows {
     let clock: OpenedClock
     /// The activity discovery's parallel requests are counted in.
     let activity: Activity
+    /// The jitter of the pauses before a finishing request goes again (backbone 4.6); tests fix it.
+    let jitter: JitterSource
 
-    /// An executor over `sender` that opens `authenticator` for browser stages.
+    /// An executor over `sender` that opens `authenticator` for browser stages and pauses its retries with `jitter`.
     package init(
         sender: any RequestSender, authenticator: any WebAuthenticator, channel: Channel, estimate: ServerClockEstimate,
-        time: TimeSource
+        time: TimeSource, jitter: JitterSource = .random
     ) {
         self.sender = sender
         self.authenticator = authenticator
@@ -43,6 +45,7 @@ package actor SignInFlows {
         self.estimate = estimate
         clock = .continuous(of: time)
         activity = time.activity
+        self.jitter = jitter
     }
 
     /// How often the browser sheet opens for one OAuth or SSO attempt before callbacks that are not the attempt's
