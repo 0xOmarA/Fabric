@@ -146,7 +146,8 @@ enum OtherQuestions {
     // MARK: Other scripts
 
     /// Questions in German, French, Spanish, Arabic, Chinese and Japanese, typed without accents where the word has
-    /// them (M18); another form of the word is "mentions" where the spec leaves inflection data to the engine (M12, M14).
+    /// them (M18); another form of the word is "mentions" where the spec leaves inflection data to the engine (M12, M14),
+    /// and it is the newest message, so an engine that lists newest first misses the answer.
     private static func languages() -> [QueryDraft] {
         let items: [(QueryClass, String, String, String, String?, String)] = [
             (.german, "Rechnung", "Die Rechnung für den Server ist da, bitte prüfen.", "Wo liegt die Rechnung vom März?", "Rechnungen bitte bis Freitag einreichen.", "berlin-office"),
@@ -181,7 +182,7 @@ enum OtherQuestions {
                 PlantedMessage(office, QueryBook.cycle(QueryBook.writers, index + 3), age: 80 + index, about, .about),
             ]
             if let mentions {
-                messages.append(PlantedMessage(office, QueryBook.cycle(QueryBook.writers, index + 5), age: 30 + index, mentions, .mentions))
+                messages.append(PlantedMessage(office, QueryBook.cycle(QueryBook.writers, index + 5), age: 2, mentions, .mentions))
             }
             if queryClass == .chinese {
                 messages.append(PlantedMessage(office, QueryBook.cycle(QueryBook.writers, index + 6), age: 1,

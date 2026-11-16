@@ -17,6 +17,12 @@ enum SharedRuns {
         return try await YardstickRun.measure(TruthEngine(corpus: corpus), on: corpus)
     }
 
+    /// The starting weights' run on the everyday corpus.
+    static let startingWeights = ProcessOnce {
+        let corpus = try await SharedCorpus.corpus(.small)
+        return try await YardstickRun.measure(StartingWeightsEngine(corpus: corpus), on: corpus)
+    }
+
     /// Today's search's run.
     static let today = ProcessOnce {
         let corpus = try await SharedCorpus.corpus(.small)
@@ -75,6 +81,25 @@ struct TruthEngineTests {
         #expect(scores.reciprocalRank == 1)
         #expect(scores.exactSets.right == scores.exactSets.of && scores.exactSets.of >= 70)
         #expect(scores.precisionAtFive > 0.3)
+    }
+}
+
+/// The question book's order pairs follow from the spec's own starting weights (R10), not only from the book: an engine
+/// that scores as R10 says, knowing nothing of the pairs, orders every pair as the book does.
+@Suite(.scratchDirectory)
+struct StartingWeightsTests {
+    /// Mistake: a pair written against the spec (the "first" message scoring lower under R10), or two messages that
+    /// differ in more than the named signal. Every pair of every statement holds under the starting weights.
+    @Test(arguments: SharedRuns.orderStatements)
+    func theStartingWeightsOrderThePairAsTheBookDoes(_ statement: String) async throws {
+        // Arrange
+        let run = try await SharedRuns.startingWeights.value()
+
+        // Act
+        let violations = run.orderViolations(of: statement)
+
+        // Assert
+        #expect(violations.isEmpty, "\(violations)")
     }
 }
 
@@ -191,7 +216,11 @@ struct TodaysSearchTests {
         let path = ProcessInfo.processInfo.environment["FABRIC_SEARCH_YARDSTICK_REPORT"] ?? ""
 
         // Act
-        let report = YardstickReport.markdown(today, title: "Today's search (develop)", ceiling: truth)
+        let weights = try await SharedRuns.startingWeights.value()
+        let report =
+            YardstickReport.markdown(today, title: "Today's search (develop)", ceiling: truth)
+            + "\n" + YardstickReport.markdown(weights, title: "The spec's starting weights (R10) over the yardstick's reading", ceiling: truth)
+            + "\n" + (try await Self.worseEngineTable())
 
         // Assert
         try report.write(toFile: path, atomically: true, encoding: .utf8)
@@ -202,6 +231,33 @@ struct TodaysSearchTests {
     /// grew past the bound.
     static func judgeWork(_ grown: [String]) {
         judge("firstPageWork", grown)
+    }
+
+    /// What each deliberately worse engine does to the overall scores and the rules, on the planted messages alone.
+    private static func worseEngineTable() async throws -> String {
+        let corpus = try await SharedCorpus.planted.value()
+        let truth = try await SharedRuns.plantedTruth.value()
+        var lines = [
+            "## The deliberately worse engines (planted messages alone)", "",
+            "| Engine | Success at 1 | nDCG at 10 | Exact sets | Hard rules broken | Order statements broken |", "|---|---|---|---|---|---|",
+        ]
+        for (name, run) in [("the truth", truth)] + (try await worseRuns(corpus)) {
+            let scores = run.scores()
+            let rules = HardRule.allCases.filter { !run.violations(of: $0).isEmpty }.map(\.rawValue)
+            let statements = SharedRuns.orderStatements.filter { !run.orderViolations(of: $0).isEmpty }
+            lines.append(
+                "| \(name) | \(Int((scores.successAtOne * 100).rounded()))% | \(Int((scores.ndcgAtTen * 100).rounded()))% | \(scores.exactSets.right) of \(scores.exactSets.of) | \(rules.joined(separator: ", ")) | \(statements.joined(separator: ", ")) |")
+        }
+        return lines.joined(separator: "\n") + "\n"
+    }
+
+    /// Every worse engine's run on `corpus`.
+    private static func worseRuns(_ corpus: Corpus) async throws -> [(String, YardstickRun)] {
+        var runs: [(String, YardstickRun)] = []
+        for fault in WorseEngine.Fault.allCases {
+            runs.append((fault.rawValue, try await YardstickRun.measure(WorseEngine(corpus: corpus, fault: fault), on: corpus)))
+        }
+        return runs
     }
 
     /// Fails on violations, or, for a known failure, expects them.
