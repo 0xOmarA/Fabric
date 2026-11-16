@@ -17,6 +17,36 @@ import Testing
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct SearchNavigationTests {
+    /// The person moves quickly down the list: the first conversation's draft restore is slow (held here), the second
+    /// conversation opens and is kept, then the first's write lands. The next launch opens on the second, the one the
+    /// person stopped on; without the order kept, the first's late write left the earlier conversation.
+    @Test func anEarlierOpenWhoseDraftWasSlowerDoesNotKeepItsConversation() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 2, messages: 1)
+        let state = try #require(open.composition.process).uiState.database
+        let stored: () async -> StoredSelection? = { try? await SelectionStore(database: state).selection() }
+        let account = open.account.key
+        let held = HeldFirstPass()
+        open.session.selectionKeeping = { _ in await held.pass() }
+        open.scene.waitEndedOnlyByTheTest(HeldGate.wait)
+        open.session.open(open.rooms[0], origin: .keyboard)
+        await open.scene.settle { held.gate.waiting == 1 }
+        open.session.open(open.rooms[1], origin: .keyboard)
+        await open.scene.settle(untilAsync: { await stored() == .room(account, open.rooms[1]) })
+
+        // Act
+        held.gate.release()
+        await open.scene.settle { held.firstLanded }
+        _ = await open.scene.rest()
+        let kept = await stored()
+        let shown = open.session.shownRoom
+        await open.close()
+
+        // Assert
+        #expect(shown == open.rooms[1])
+        #expect(kept == .room(account, open.rooms[1]), "the next launch would open on \(String(describing: kept))")
+    }
+
     /// Return on a result makes its conversation the window's (its list row selected, search closed); Back shows the
     /// results again with their query, tab and chosen result; Back again leaves them for the conversation search started
     /// from, as the history's Back (no new visit of it); Forward shows them again and Forward again the result, as a
