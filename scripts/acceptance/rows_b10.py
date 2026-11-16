@@ -158,9 +158,24 @@ class NioPeer:
                lambda: room in self.invited or (self.sync() is not None and room in self.invited), 60, interval=0.5)
 
     def wait_text(self, t: Row, room: str, text: str, sender: str) -> Dict[str, Any]:
+        """The message `text` from `sender` in `room` as this device reads it: from its sync, or else from the room's
+        history read backwards (`/messages` from the latest sync), as a client does when it opens a conversation. A room
+        joined after the message was sent may carry only state in the join's sync: tuwunel starts a newly joined room's
+        timeline at the client's `since`, so a message sent before the join (readable to the member under `shared`
+        history) is reached only by paging back. nio decrypts the paged events with the keys it holds. The answer's
+        `read_from` says which."""
+        def matching(events: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+            return next((m for m in events if m.get("body") == text and m.get("sender") == sender), None)
+
         def found() -> Optional[Dict[str, Any]]:
             self.sync()
-            return next((m for m in self.messages(room) if m.get("body") == text and m.get("sender") == sender), None)
+            synced = matching(self.messages(room))
+            if synced is not None:
+                return {**synced, "read_from": "its sync"}
+            history = matching(self.call("room_messages", room=room, limit=50).get("events", []))
+            if history is not None:
+                return {**history, "read_from": "the room's history, paged back"}
+            return None
         return t.wait(f"{self.user_id}'s nio to read “{text}”", found, 60, interval=0.5)
 
 
@@ -425,7 +440,7 @@ def b10(t: Row) -> None:
     t.wait("carol's join of the direct chat", lambda: alice.membership(dm, carol.user_id) == "join", 30)
     got = carols.wait_text(t, dm, first, alice.user_id)
     t.check(bool(got.get("decrypted")), f"carol's nio, after joining, read the first message “{first}” decrypted "
-                                        f"({got['event_id']})")
+                                        f"({got['event_id']}), from {got['read_from']}")
     words = open_conversation(t, app, "carol")
     t.check("not encrypted" not in words, f"the window says of the direct chat: “{words}” (no “not encrypted”)")
     both_ways(t, app, alice, dm, "carol", [carols], encrypted=True)
