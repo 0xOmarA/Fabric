@@ -14,7 +14,7 @@ import Testing
 /// `access.footprint` (eight clients after 1,000 mixed reads each, eight pending waits and one 4 MiB media read: the
 /// agent's footprint sampled every second, its share over the no-client baseline read first, and how far it is from that
 /// baseline a minute after the clients left). What gates the same rows is counted in `Counts/`
-/// (`AgentAccessWaitCountTests`); nothing here fails on a number. Only a report run (`FABRIC_REPORT=1`) runs it.
+/// (`PendingWaitCountTests` in FabricHostTests); nothing here fails on a number. Only a report run (`FABRIC_REPORT=1`) runs it.
 ///
 /// Not in this mix: AA-B4's three `fixture_upload`s of 12-megapixel pictures, which need the fixture catalog the
 /// production agent does not serve; `attachmentPreparerDecodesWithinTheAgentsPixelLimit` covers their decode budget.
