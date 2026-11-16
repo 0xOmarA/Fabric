@@ -2827,6 +2827,7 @@ Transition rules (verification report mode 4, spec S9):
 | Situation | Rule |
 |-----------|------|
 | Duplicate event (same type and content for the flow) | ignored |
+| A second `key`, or a `mac` after the one kept, while the codes are compared or after the user confirmed them (`sasComparing`, `sasConfirmed`) | ignored: the codes shown are the first key's and the first MAC is the one checked, so a comparison in progress never ends `m.unexpected_message` over a message of its own steps |
 | `ready` arriving before our own request row (fan-out race) | buffered in `requested` |
 | Both sides send `start` with the same method | the start from the lexicographically larger user ID, then device ID, is ignored |
 | Both send `start` with different methods | cancel `m.unexpected_message` |
