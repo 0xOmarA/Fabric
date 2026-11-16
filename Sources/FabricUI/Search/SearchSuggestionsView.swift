@@ -2,6 +2,7 @@ package import AppKit
 package import FabricPresentation
 package import FabricCore
 package import FabricRuntime
+internal import FabricSearch
 internal import FabricStrings
 
 /// The suggestions panel ([C63], DESIGN.md 3.6.2): dropped from the toolbar's search field as Slack's is, its leading

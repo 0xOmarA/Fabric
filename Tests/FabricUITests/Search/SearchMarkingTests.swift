@@ -15,16 +15,16 @@ struct SearchMarkingTests {
     /// "research"; for "a" it marks the word "a" and none of the other seven letters a; a conversation's name for "s"
     /// marks the "S" of "Sales" and nothing inside "Design" or "Bass". Mistake caught: the old marking of every
     /// case-insensitive substring (a letter marked wherever it stands).
-    @Test func rowsMarkWordBeginningsNeverFragments() {
+    @Test func rowsMarkWordBeginningsNeverFragments() throws {
         // Arrange
         let font = NSFont.systemFont(ofSize: 13)
         let body = "Research on search: Searching a database"
         let name = "Sales Design Bass"
 
         // Act
-        let search = Self.marked(SearchMarking.marked(body, marks: ["search"], attributes: [.font: font], bold: font))
-        let letter = Self.marked(SearchMarking.marked(body, marks: ["a"], attributes: [.font: font], bold: font))
-        let room = Self.marked(SearchMarking.marked(name, marks: ["s"], rule: .name, attributes: [.font: font], bold: font))
+        let search = try Self.marked(SearchMarking.marked(body, marks: ["search"], attributes: [.font: font], bold: font))
+        let letter = try Self.marked(SearchMarking.marked(body, marks: ["a"], attributes: [.font: font], bold: font))
+        let room = try Self.marked(SearchMarking.marked(name, marks: ["s"], rule: .name, attributes: [.font: font], bold: font))
 
         // Assert
         #expect(search == ["search", "Search"])
@@ -33,13 +33,8 @@ struct SearchMarkingTests {
     }
 
     /// The pieces of `text` drawn on the match fill, in order.
-    static func marked(_ text: NSAttributedString) -> [String] {
-        var pieces: [String] = []
-        text.enumerateAttribute(.backgroundColor, in: NSRange(location: 0, length: text.length)) { value, range, _ in
-            if value != nil {
-                pieces.append((text.string as NSString).substring(with: range))
-            }
-        }
-        return pieces
+    static func marked(_ text: NSAttributedString) throws -> [String] {
+        let attributed = try AttributedString(text, including: \.appKit)
+        return attributed.runs.filter { $0.appKit.backgroundColor != nil }.map { String(attributed[$0.range].characters) }
     }
 }
