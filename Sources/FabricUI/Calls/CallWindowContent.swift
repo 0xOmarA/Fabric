@@ -56,12 +56,7 @@ nonisolated package struct CallWindowContent: Sendable, Equatable {
         self.facts = facts
         let streams = facts.streams
         layout = Self.layout(of: facts)
-        held =
-            switch streams.hold {
-            case .none: nil
-            case .local: .local
-            case .remote, .both: .remote
-            }
+        held = Self.held(of: streams)
         statusLine = Self.statusLine(of: facts.stage, held: held, connectedFor: connectedFor)
         stage = Self.stage(of: facts)
         nameCapsule = streams.remoteScreen ? .peerSharing : .name
@@ -110,6 +105,30 @@ nonisolated package struct CallWindowContent: Sendable, Equatable {
         return facts.media == .video || streams.sharing || streams.remoteScreen ? .video : .audio
     }
 
+    /// Who holds the call as the held label states it: the peer's hold wins; this side's own hold or resume reads as
+    /// under way until the other side answers it, so "On hold" is never shown for a hold that may still fail (3.25.8).
+    static func held(of streams: CallMediaFacts) -> CallHeld? {
+        if streams.hold.isRemote {
+            return .remote
+        }
+        switch streams.holdChange {
+        case .holding: return .holding
+        case .resuming: return .resuming
+        case nil: return streams.hold.isLocal ? .local : nil
+        }
+    }
+
+    /// Why the media controls are disabled by a hold: the peer's hold or this side's settled one reads "The call is on
+    /// hold", a hold or resume under way reads as under way; nil when nobody holds the call.
+    static func holdReason(of streams: CallMediaFacts) -> UnavailableReason? {
+        switch held(of: streams) {
+        case .local, .remote: .held
+        case .holding: .holdChanging(.holding)
+        case .resuming: .holdChanging(.resuming)
+        case nil: nil
+        }
+    }
+
     /// The status line of a stage.
     static func statusLine(of stage: CallStage, held: CallHeld?, connectedFor: Duration?) -> CallStatusLine {
         switch stage {
@@ -120,6 +139,8 @@ nonisolated package struct CallWindowContent: Sendable, Equatable {
             switch held {
             case .local: .onHold
             case .remote: .peerHeld
+            case .holding: .holding
+            case .resuming: .resuming
             case nil: .duration(connectedFor ?? .zero)
             }
         case .ended(let reason): .ended(reason)
@@ -171,8 +192,8 @@ nonisolated package struct CallWindowContent: Sendable, Equatable {
             return []
         }
         let streams = facts.streams
-        let held = streams.hold != .none
-        let free: ControlAvailability = held ? .unavailable(.held) : .available
+        let held = holdReason(of: streams)
+        let free: ControlAvailability = held.map { .unavailable($0) } ?? .available
         var row = [CallControlState(control: .microphone, availability: free, reading: ToggleReading(facts.microphone))]
         if streams.cameraTrack {
             row.append(CallControlState(control: .camera, availability: free, reading: ToggleReading(facts.camera)))
@@ -191,11 +212,11 @@ nonisolated package struct CallWindowContent: Sendable, Equatable {
     }
 
     /// The availability of a negotiated control, or nil where it is not drawn.
-    private static func negotiated(_ offer: FabricVoIP.ControlAvailability, held: Bool) -> ControlAvailability? {
+    private static func negotiated(_ offer: FabricVoIP.ControlAvailability, held: UnavailableReason?) -> ControlAvailability? {
         switch offer {
         case .absent: nil
-        case .disabled: .unavailable(held ? .held : .notConnected)
-        case .enabled: held ? .unavailable(.held) : .available
+        case .disabled: .unavailable(held ?? .notConnected)
+        case .enabled: held.map { .unavailable($0) } ?? .available
         }
     }
 
@@ -241,8 +262,12 @@ nonisolated package enum CallStatusLine: Sendable, Equatable {
     case reconnecting
     /// The time since the call connected, "12:04".
     case duration(Duration)
-    /// "On hold": this side holds the call.
+    /// "On hold": this side holds the call, and the other side answered the hold.
     case onHold
+    /// "Putting the call on hold…": Hold Call was chosen and the other side has not answered yet.
+    case holding
+    /// "Resuming the call…": Resume Call was chosen and the other side has not answered yet.
+    case resuming
     /// "Ava Chen put the call on hold".
     case peerHeld
     /// How the call ended.
@@ -256,6 +281,8 @@ nonisolated package enum CallStatusLine: Sendable, Equatable {
         case .reconnecting: CallStrings.statusReconnecting
         case .duration(let duration): CallDurationText.text(duration)
         case .onHold: CallStrings.onHold
+        case .holding: CallStrings.holding
+        case .resuming: CallStrings.resuming
         case .peerHeld: CallStrings.peerHeld(name)
         case .ended(let reason): Self.ended(reason)
         }
@@ -292,8 +319,12 @@ nonisolated package enum CallStageArea: Sendable, Equatable {
 
 /// Who holds the call, as the held label states it (3.25.8): the peer's hold wins the label.
 nonisolated package enum CallHeld: Sendable, Equatable {
-    /// This side alone holds: "On hold".
+    /// This side alone holds, and the other side answered the hold: "On hold".
     case local
+    /// This side chose Hold Call and the other side has not answered: "Putting the call on hold…".
+    case holding
+    /// This side chose Resume Call and the other side has not answered: "Resuming the call…".
+    case resuming
     /// The peer holds: "Ava Chen put the call on hold".
     case remote
 
@@ -301,6 +332,8 @@ nonisolated package enum CallHeld: Sendable, Equatable {
     package func text(name: UserText) -> String {
         switch self {
         case .local: CallStrings.onHold
+        case .holding: CallStrings.holding
+        case .resuming: CallStrings.resuming
         case .remote: CallStrings.peerHeld(name)
         }
     }

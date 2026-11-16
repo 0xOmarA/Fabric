@@ -356,7 +356,12 @@ package final class CallSurfaceCoordinator {
     package var inCallItem: InCallItemContent? {
         let sorted = facts.values.sorted { $0.room.rawValue < $1.room.rawValue }
         if let call = sorted.first(where: \.isInCall) {
-            let held = call.streams.hold != .none
+            // A hold or resume the other side has not answered reads as the duration, never "On Hold" (3.25.8).
+            let held: Bool =
+                switch CallWindowContent.held(of: call.streams) {
+                case .local, .remote: true
+                case .holding, .resuming, nil: false
+                }
             let label: InCallLabel =
                 switch call.stage {
                 case .preparing, .calling: .calling

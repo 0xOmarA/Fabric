@@ -107,6 +107,14 @@ nonisolated enum CallStrings {
     static var resumeCall: String { L10n.callResumeCall() }
     /// This side holds the call.
     static var onHold: String { L10n.callOnHold() }
+    /// A hold chosen and not yet answered.
+    static var holding: String { L10n.callHolding() }
+    /// A resume chosen and not yet answered.
+    static var resuming: String { L10n.callResuming() }
+    /// The failure text of a hold that did not work.
+    static var holdFailed: String { L10n.callHoldFailed() }
+    /// The failure text of a resume that did not work.
+    static var resumeFailed: String { L10n.callResumeFailed() }
     /// The capsule on the share preview.
     static var sharingScreen: String { L10n.callSharingScreen() }
     /// The self view showing the camera.

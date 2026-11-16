@@ -18289,7 +18289,11 @@ The iPhone Phone app's in-call hold; Slack has none.
     a share continues with the same content.
   - A hold that fails puts the tracks back at once, as they were; a resume that fails leaves them off.
 
-  What the window shows while this side holds:
+  Until the other side answers, the outcome is unknown and the window never reads "On hold": the status line and the
+  held label read "Putting the call on hold…" after Hold Call and "Resuming the call…" after Resume Call, the media
+  controls give the same words as their reason, and the account's call keeps its duration.
+
+  What the window shows while this side holds (once the other side answered the hold):
   - Audio window: the status line reads "On hold" in place of the duration, in the sentence case of "Calling…" and
     "Connecting…". The account's call reads "On Hold".
   - Video window: the remote video becomes its last frame, held still and blurred (a Gaussian blur of the image, not
@@ -18318,7 +18322,8 @@ The iPhone Phone app's in-call hold; Slack has none.
   resumes and the peer still holds, it keeps "Ava Chen put the call on hold" and the media controls stay disabled.
   The more menu always follows this side alone: "Resume Call" while this side holds, "Hold Call" otherwise.
 - A hold that fails leaves the call as it was, with the failure text "Couldn't put the call on hold". A resume that
-  fails leaves the call on hold, with the failure text "Couldn't resume the call" (3.25.5).
+  fails leaves the call on hold, with the failure text "Couldn't resume the call" (3.25.5). The same text shows when the
+  call no longer offers the change by the time it is asked; a call that ended first shows only the ended window.
 - Hold writes no timeline event, so [C46]'s call rows are unchanged. Window › Call Window is unchanged.
 
 #### 3.25.9 Camera upgrade and downgrade
