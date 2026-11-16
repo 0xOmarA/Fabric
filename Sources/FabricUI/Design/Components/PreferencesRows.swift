@@ -47,7 +47,12 @@ package struct PrefsSection<Content: View>: View {
                 if let description {
                     PrefsText(description, role: .prefsDescription, colour: .fixed(.prefsDescriptionText)).padding(.top, 4)
                 }
-                content.padding(.top, 12)
+                // One stack, padded once: padding a `@ViewBuilder` content of several rows pads each row, which set
+                // checkbox rows 38 pt apart instead of Slack's 26 (`preferences/003`).
+                VStack(alignment: .leading, spacing: 0) {
+                    content
+                }
+                .padding(.top, 12)
             }
             .frame(maxWidth: PreferencesRows.measure, alignment: .leading)
             .accessibilityElement(children: .contain)
