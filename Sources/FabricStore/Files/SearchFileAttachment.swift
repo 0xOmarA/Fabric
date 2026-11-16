@@ -48,9 +48,10 @@ package struct SearchFileAttachment: Sendable {
     }
 
     /// Attaches the file to `connection`, which runs on `SealedPageVFS` with `temp_store = MEMORY`. A missing or empty
-    /// file is created for `.write(.createIfMissing)` in the order of DC 2.8.1: 4096-byte pages, 28 reserved bytes, the
-    /// journal in memory, `auto_vacuum = INCREMENTAL`, then WAL, so no journal file is ever opened. Refuses a connection
-    /// whose temporary files would not stay in memory and a file whose layout is not the sealed one.
+    /// file is created for `.write(.createIfMissing)` in the order of DC 2.8.1 (`create(on:)`). Refuses a connection
+    /// whose temporary files would not stay in memory and a file whose layout is not the sealed one; then applies
+    /// `SearchFileModule.attachedSettings` and registers the tokenizer `fabric`, so every connection that touches the
+    /// file has it. The schema's tables are search-store-v3's, created after this.
     package func attach(to connection: SQLiteConnection, access: SearchFileAccess) throws(StoreFailure) {
         let manager = FileManager.default
         guard try StatementRunner.scalar("PRAGMA temp_store", on: connection) == .integer(2) else {
@@ -74,22 +75,11 @@ package struct SearchFileAttachment: Sendable {
         let quoted = path.replacing("'", with: "''")
         do {
             try connection.execute("ATTACH '\(quoted)' AS \(Self.schema)")
-            if new {
-                _ = try connection.reservedBytes(of: Self.schema, setting: Int32(28))
-                try connection.execute("PRAGMA \(Self.schema).page_size = 4096")
-            }
         } catch {
             throw StoreFailure(error)
         }
         if new {
-            guard try StatementRunner.scalar("PRAGMA \(Self.schema).journal_mode = MEMORY", on: connection) == .text("memory")
-            else {
-                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the search file refused journal_mode=MEMORY"))
-            }
-            try StatementRunner.script("PRAGMA \(Self.schema).auto_vacuum = INCREMENTAL;", on: connection)
-            guard try StatementRunner.scalar("PRAGMA \(Self.schema).journal_mode = WAL", on: connection) == .text("wal") else {
-                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the search file refused journal_mode=WAL"))
-            }
+            try Self.create(on: connection)
         }
         let reserved: Int32
         do {
@@ -101,6 +91,41 @@ package struct SearchFileAttachment: Sendable {
             try StatementRunner.scalar("PRAGMA \(Self.schema).auto_vacuum", on: connection) == .integer(2)
         else {
             throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the search file is not in the sealed layout"))
+        }
+        for setting in SearchFileModule.attachedSettings {
+            try StatementRunner.script(setting + ";", on: connection)
+        }
+        do {
+            try connection.registerFabricText()
+        } catch {
+            throw StoreFailure(error)
+        }
+    }
+
+    /// Creates the empty attached file's settings in the order of DC 2.8.1 and `SearchFileModule.creationSettings`:
+    /// the page size, then the 28 reserved bytes (a file control, not SQL), then the journal in memory,
+    /// `auto_vacuum = INCREMENTAL` and WAL, each checked, so no journal file is ever opened.
+    private static func create(on connection: SQLiteConnection) throws(StoreFailure) {
+        let settings = SearchFileModule.creationSettings
+        guard let pageSize = settings.first else {
+            return
+        }
+        try StatementRunner.script(pageSize + ";", on: connection)
+        do {
+            _ = try connection.reservedBytes(of: schema, setting: Int32(28))
+        } catch {
+            throw StoreFailure(error)
+        }
+        for setting in settings.dropFirst() {
+            guard let mode = setting.split(separator: "=").last?.trimmingCharacters(in: .whitespaces).lowercased(),
+                setting.contains("journal_mode")
+            else {
+                try StatementRunner.script(setting + ";", on: connection)
+                continue
+            }
+            guard try StatementRunner.scalar(setting, on: connection) == .text(mode) else {
+                throw .constraint(ConstraintName(kind: .storeInvariant, detail: "the search file refused journal_mode=\(mode)"))
+            }
         }
     }
 }
