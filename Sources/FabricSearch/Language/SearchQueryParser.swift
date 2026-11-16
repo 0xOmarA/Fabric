@@ -77,9 +77,9 @@ struct SearchQueryParsing {
             }
             readClause()
         }
-        let groups = assembleGroups()
-        let ordered = diagnostics.enumerated().sorted { ($0.element.span.start, $0.offset) < ($1.element.span.start, $1.offset) }
-        return ParsedSearchQuery(text: text, groups: groups, diagnostics: ordered.map(\.element))
+        var operatorDiagnostics: [SearchDiagnostic] = []
+        let groups = assembleGroups(diagnostics: &operatorDiagnostics)
+        return ParsedSearchQuery(text: text, groups: groups, diagnostics: Self.merge(diagnostics, operatorDiagnostics))
     }
 
     // MARK: Clauses
@@ -108,7 +108,8 @@ struct SearchQueryParsing {
         }
         let bareStart = index
         let bareEnd = scanBare(from: bareStart)
-        if let colon = firstColon(in: bareStart..<bareEnd), colon > bareStart {
+        let nameLimit = min(bareEnd, bareStart + Self.longestModifierName + 1)
+        if let colon = firstColon(in: bareStart..<nameLimit), colon > bareStart {
             let name = string(bareStart..<colon)
             if let modifier = SearchModifier(name: name) {
                 readModifier(modifier, start: start, excluded: excluded, colon: colon, bareEnd: bareEnd)
@@ -219,17 +220,18 @@ struct SearchQueryParsing {
 
     // MARK: Groups
 
-    /// Joins clauses separated by `OR` into groups (Q1); an `OR` without a clause on each side is ignored.
-    private mutating func assembleGroups() -> [SearchClauseGroup] {
+    /// Joins clauses separated by `OR` into groups (Q1); an `OR` without a clause on each side is ignored, and
+    /// said in `operatorDiagnostics`, in text order.
+    private func assembleGroups(diagnostics operatorDiagnostics: inout [SearchDiagnostic]) -> [SearchClauseGroup] {
         var groups: [[SearchClause]] = []
         var pendingOr: QueryTextSpan?
         for item in items {
             switch item {
             case .or(let orSpan):
                 if groups.isEmpty {
-                    diagnostics.append(SearchDiagnostic(kind: .danglingOr, span: orSpan))
+                    operatorDiagnostics.append(SearchDiagnostic(kind: .danglingOr, span: orSpan))
                 } else if pendingOr != nil {
-                    diagnostics.append(SearchDiagnostic(kind: .repeatedOr, span: orSpan))
+                    operatorDiagnostics.append(SearchDiagnostic(kind: .repeatedOr, span: orSpan))
                 } else {
                     pendingOr = orSpan
                 }
@@ -243,9 +245,27 @@ struct SearchQueryParsing {
             }
         }
         if let pendingOr {
-            diagnostics.append(SearchDiagnostic(kind: .danglingOr, span: pendingOr))
+            operatorDiagnostics.append(SearchDiagnostic(kind: .danglingOr, span: pendingOr))
         }
         return groups.map(SearchClauseGroup.init(clauses:))
+    }
+
+    /// Two lists in text order merged into one in text order, `first`'s entry first where both start together.
+    private static func merge(_ first: [SearchDiagnostic], _ second: [SearchDiagnostic]) -> [SearchDiagnostic] {
+        var merged: [SearchDiagnostic] = []
+        merged.reserveCapacity(first.count + second.count)
+        var left = 0
+        var right = 0
+        while left < first.count || right < second.count {
+            if right == second.count || (left < first.count && first[left].span.start <= second[right].span.start) {
+                merged.append(first[left])
+                left += 1
+            } else {
+                merged.append(second[right])
+                right += 1
+            }
+        }
+        return merged
     }
 
     // MARK: Scanning
@@ -322,6 +342,10 @@ struct SearchQueryParsing {
     private mutating func diagnose(_ kind: SearchDiagnosticKind, _ start: Int, _ end: Int) {
         diagnostics.append(SearchDiagnostic(kind: kind, span: span(start, end)))
     }
+
+    /// The length of the longest name a modifier or an unsupported modifier has (`mentions`), so the colon of a
+    /// modifier is never sought further into a word.
+    static let longestModifierName = 8
 
     /// Unicode white space separates clauses (2.1).
     static func isSpace(_ scalar: Unicode.Scalar) -> Bool {

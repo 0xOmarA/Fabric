@@ -146,6 +146,22 @@ struct QueryGrammarTests {
         ])
     }
 
+    /// 2.3, Q13: every modifier of the table, in any case, is read as a filter, and `to:` and `creator:` as
+    /// modifiers Fabric does not have. Fails if a modifier is missing from the parser, or if a name is longer than
+    /// the stretch of a word the parser searches for a modifier's colon.
+    @Test func everyModifierNameIsRead() throws {
+        // Arrange
+        let names = SearchModifier.allCases.map(\.rawValue) + SearchModifier.allCases.map { $0.rawValue.uppercased() }
+
+        // Act
+        let modifiers = try names.map { Clause.onlyFilter(of: try LanguageFixture.parse($0 + ":x"))?.modifier }
+        let unsupported = try ["to:x", "CREATOR:x"].map { LanguageFixture.kinds(try LanguageFixture.parse($0)) }
+
+        // Assert
+        #expect(modifiers == (SearchModifier.allCases + SearchModifier.allCases).map(Optional.some))
+        #expect(unsupported == [[.unsupportedModifier(.to)], [.unsupportedModifier(.creator)]])
+    }
+
     /// Q5: repeated people and conversations OR their values; repeated dates and `has:` AND; exclusions AND.
     /// Fails if `from:@ann from:@bob` requires both senders or `has:link has:image` either.
     @Test func repeatedModifiersCombineAsTheSpecSays() throws {
