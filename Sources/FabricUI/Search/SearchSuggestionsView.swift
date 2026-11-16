@@ -2,6 +2,7 @@ package import AppKit
 package import FabricPresentation
 package import FabricCore
 package import FabricRuntime
+internal import FabricSearch
 internal import FabricStrings
 
 /// The suggestions panel ([C63], DESIGN.md 3.6.2): dropped from the toolbar's search field as Slack's is, its leading
@@ -496,7 +497,7 @@ final class SearchSuggestionRowView: NSView {
         case .space:
             avatar.show(.roomMonogram(roomID: conversation.room.rawValue, name: conversation.name))
         }
-        text = SearchMarking.marked(conversation.name, marks: [query], attributes: [.font: Self.font], bold: Self.font)
+        text = SearchMarking.marked(conversation.name, marks: [query], rule: .name, attributes: [.font: Self.font], bold: Self.font)
     }
 
     /// Adds the parts.

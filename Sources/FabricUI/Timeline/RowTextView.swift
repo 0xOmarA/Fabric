@@ -14,6 +14,16 @@ package final class RowTextView: NSView {
     private var lines: [RowLine] = []
     /// The marks drawn under the texts.
     private var marks: [RowMark] = []
+    /// Whether the states hover and keyboard selection reveal are drawn: a continuation's gutter time and the hover fill
+    /// over an open thread's root. The row lays them out once, revealed; hover only switches whether they draw, so a
+    /// pointer moving over the transcript lays nothing out and redraws only the rows whose hover changed.
+    package var reveal = RowReveal.resting {
+        didSet {
+            if reveal != oldValue, lines.contains(where: Self.revealsOnly) || marks.contains(where: Self.revealsOnly) {
+                needsDisplay = true
+            }
+        }
+    }
 
     /// An empty view.
     package override init(frame frameRect: NSRect) {
@@ -34,13 +44,25 @@ package final class RowTextView: NSView {
     /// The texts drawn, at the frames they are drawn in (tests and the render sidecar read them back).
     package var shownLines: [RowLine] {
         let mirror = LayoutMirror(self)
-        return mirror.rightToLeft ? lines.map { $0.mirrored(mirror) } : lines
+        let drawn = reveal == .revealed ? lines : lines.filter { !Self.revealsOnly($0) }
+        return mirror.rightToLeft ? drawn.map { $0.mirrored(mirror) } : drawn
     }
 
     /// The marks drawn, at the frames they are drawn in (tests read them back).
     package var shownMarks: [RowMark] {
         let mirror = LayoutMirror(self)
-        return mirror.rightToLeft ? marks.map { RowMark(frame: mirror($0.frame), shape: $0.shape) } : marks
+        let drawn = reveal == .revealed ? marks : marks.filter { !Self.revealsOnly($0) }
+        return mirror.rightToLeft ? drawn.map { RowMark(frame: mirror($0.frame), shape: $0.shape) } : drawn
+    }
+
+    /// Whether `line` draws only while revealed: a continuation's gutter time.
+    static func revealsOnly(_ line: RowLine) -> Bool {
+        line.style == .gutterTime
+    }
+
+    /// Whether `mark` draws only while revealed: the hover fill over an open thread's root (`TimelineRowLines.tint`).
+    static func revealsOnly(_ mark: RowMark) -> Bool {
+        mark.shape == RowMark.hoverFill
     }
 
     /// The direction changed: the lines and marks are drawn at their mirrors.
@@ -244,6 +266,8 @@ nonisolated package enum RowLineAlignment: Equatable {
 
 /// One mark a row draws under its texts: a filled or edged shape in a colour role, or a symbol.
 nonisolated package struct RowMark: Equatable {
+    /// The shape of the hover fill drawn over a row's tint while the row is hovered or selected.
+    package static let hoverFill = Shape.rounded(radius: 0, fill: .rowHover, edge: nil)
     /// What the mark is.
     package enum Shape: Equatable {
         /// A rounded rectangle filled with `fill` and edged with `edge` (1 pt), either of which may be absent.
