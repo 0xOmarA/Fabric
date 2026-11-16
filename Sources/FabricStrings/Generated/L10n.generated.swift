@@ -675,6 +675,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The call's status while this side holds it, in the call window's status line and held label.
     case callOnHold
 
+    /// The call's status from the moment Hold Call is chosen until the other side answers the hold, in the call window's status line and held label; never "On hold" before the hold is known to have worked.
+    case callHolding
+
+    /// The call's status from the moment Resume Call is chosen until the other side answers the resume.
+    case callResuming
+
+    /// The call window's failure text when a hold did not work: the call goes on as it was and the other side hears this side.
+    case callHoldFailed
+
+    /// The call window's failure text when a resume did not work: the call stays on hold.
+    case callResumeFailed
+
     /// The call's status while the other side holds it.
     case callPeerHeld
 
@@ -702,8 +714,20 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Help text of a call control that is disabled until the call connects.
     case callAvailableOnConnect
 
+    /// Help text of a ringing call's Join that is disabled while the account is offline: no answer can be sent then (DESIGN 3.25.3).
+    case callOfflineReason
+
     /// Help text of an ended call window's Call Back while another call of the account rings or is under way.
     case callAnotherCallReason
+
+    /// Said when a call the person asked for was not placed because the conversation is no longer with exactly one other person (DESIGN 3.25.1).
+    case callNotOneToOne
+
+    /// Said when a call the person asked for was not placed because the conversation's settings now refuse the user the call invite (DESIGN 3.25.1, 3.25.5).
+    case callBelowInviteLevel
+
+    /// Said when a call the person asked for could not start on this Mac (its microphone or camera, or Fabric itself), and nothing was sent (DESIGN 3.25.1).
+    case callNotStarted
 
     /// Help text of the call window's screen share control while the share it started is being added to the call.
     case callShareStarting
@@ -2340,6 +2364,12 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The window's foot banner while the account has no recovery: losing every device would lose its encrypted messages.
     case bannerRecoveryNotSetUp
 
+    /// The window's foot banner while recovery is set up with the key this Mac made and the person has not confirmed they saved it.
+    case bannerRecoveryKeyNotSaved
+
+    /// The link of the foot banner of an account whose recovery key is not confirmed saved, which shows the key again in Settings.
+    case bannerShowRecoveryKey
+
     /// The window's banner when the session ended because the server refused to renew it (its refresh token was refused): the person signs in again on the same device.
     case bannerSessionRenewalStopped
 
@@ -2633,6 +2663,15 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The composer's trust row while three or more people's identities changed (DESIGN 3.11.8, 3.14.6).
     case composerTrustIdentityChangedMany
+
+    /// The composer's trust row while Fabric could not get one person's devices from their server (the device query failed).
+    case composerTrustUnreadDevicesOne
+
+    /// The composer's trust row while Fabric could not get two people's devices from their servers.
+    case composerTrustUnreadDevicesTwo
+
+    /// The composer's trust row while Fabric could not get three or more people's devices from their servers.
+    case composerTrustUnreadDevicesMany
 
     /// The composer's trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72).
     case composerTrustUnsignedOne
@@ -4029,6 +4068,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The key sharing item that follows the account's choice, naming that choice.
     case detailsKeysUseDefault
 
+    /// The key sharing item that sends keys to every device of every member, verified or not: the most open choice.
+    case detailsKeysEveryone
+
     /// The key sharing item that sends keys to devices their owners verified.
     case detailsKeysVerifiedDevices
 
@@ -4038,6 +4080,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The key sharing item that sends keys only to people the user verified.
     case detailsKeysVerifiedPeople
 
+    /// What sending keys to every device of every member means: the risk the choice takes.
+    case detailsKeysEveryoneEffect
+
     /// What sending keys to devices their owners verified means.
     case detailsKeysVerifiedDevicesEffect
 
@@ -4046,6 +4091,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// What sending keys only to verified people means.
     case detailsKeysVerifiedPeopleEffect
+
+    /// Settings › Privacy & Security's "Send message keys to" item that sends keys to every device of every member, verified or not: the most open choice, listed first.
+    case privacyKeysEveryone
 
     /// Caption of Shared Conversations while the list holds only what this Mac knows.
     case detailsSharedOnThisMac
@@ -4298,6 +4346,18 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// The identity server sheet's error when the text is not an address.
     case identityServerAddressInvalid
+
+    /// The title of the question before leaving an identity server that may find the account by its email or phone.
+    case identityServerLeaveTitle
+
+    /// The body of that question.
+    case identityServerLeaveBody
+
+    /// One box of that question: stop people finding the account by this address at the server it leaves.
+    case identityServerLeaveStop
+
+    /// Under the question's boxes when one stop failed: nothing was switched.
+    case identityServerLeaveStopFailed
 
     /// The identity server sheet's error when the server answered but is not an identity server Fabric can use.
     case identityServerNotAnIdentityServer
@@ -4655,6 +4715,66 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// Line of a draft conversation with several people, where its messages would be: their names as a list ("Ava and Ben").
     case newMessageDraftLineGroup
+
+    /// The hint under a poll's question when one answer may be chosen.
+    case pollChooseOne
+
+    /// The hint under a poll's question when several answers may be chosen; the argument is how many, at least 2.
+    case pollChooseUpTo
+
+    /// The footer of an open poll: how many people voted.
+    case pollVoteCount
+
+    /// The footer of an ended poll: how many people voted.
+    case pollEndedVoteCount
+
+    /// The footer of an open poll whose results are hidden until it ends (an undisclosed poll).
+    case pollResultsWhenEnded
+
+    /// Added to a poll's footer while the user's vote has not reached the server yet.
+    case pollSendingVote
+
+    /// A line under a poll's footer when the user's newest vote could not be sent; the poll shows the vote the server has.
+    case pollVoteNotSent
+
+    /// The message menu's item and VoiceOver action on a poll that ends it for everyone.
+    case actionEndPoll
+
+    /// Title of the alert that confirms ending a poll.
+    case pollEndConfirmTitle
+
+    /// Message of the alert that confirms ending a poll.
+    case pollEndConfirmMessage
+
+    /// The confirming button of the alert that ends a poll.
+    case pollEndConfirmButton
+
+    /// The text sent with a poll's end for apps that do not show polls; other people read it.
+    case pollEndFallback
+
+    /// Said when a vote or the end of a poll could not be saved to be sent.
+    case pollNotRecorded
+
+    /// A poll's VoiceOver label after the sender and time; the argument is the question.
+    case a11yPoll
+
+    /// Part of a poll's VoiceOver label: how many answers it offers.
+    case a11yPollAnswerCount
+
+    /// Part of a poll's VoiceOver label: one answer and how many voted for it.
+    case a11yPollAnswerVotes
+
+    /// Part of a poll's VoiceOver label: what the user voted for; the argument lists the answers.
+    case a11yPollYouVoted
+
+    /// Part of a poll's VoiceOver label when the poll has ended.
+    case a11yPollEnded
+
+    /// A poll answer's VoiceOver action that votes for it; the argument is the answer.
+    case actionVoteFor
+
+    /// A poll answer's VoiceOver action that takes the user's vote back from it; the argument is the answer.
+    case actionRemoveVote
 
     /// The English template of the key, parsed at generation time.
     package var base: L10nTemplate {
@@ -5621,6 +5741,22 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("On hold"),
             ])
+        case .callHolding:
+            L10nTemplate(segments: [
+                .literal("Putting the call on hold…"),
+            ])
+        case .callResuming:
+            L10nTemplate(segments: [
+                .literal("Resuming the call…"),
+            ])
+        case .callHoldFailed:
+            L10nTemplate(segments: [
+                .literal("Couldn't put the call on hold"),
+            ])
+        case .callResumeFailed:
+            L10nTemplate(segments: [
+                .literal("Couldn't resume the call"),
+            ])
         case .callPeerHeld:
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
@@ -5662,9 +5798,25 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Available when the call connects"),
             ])
+        case .callOfflineReason:
+            L10nTemplate(segments: [
+                .literal("You're offline, so the call can't be answered"),
+            ])
         case .callAnotherCallReason:
             L10nTemplate(segments: [
                 .literal("You're in another call"),
+            ])
+        case .callNotOneToOne:
+            L10nTemplate(segments: [
+                .literal("This conversation isn't with one other person now, so no call was placed"),
+            ])
+        case .callBelowInviteLevel:
+            L10nTemplate(segments: [
+                .literal("This conversation's settings don't let you start a call"),
+            ])
+        case .callNotStarted:
+            L10nTemplate(segments: [
+                .literal("Couldn't start the call"),
             ])
         case .callShareStarting:
             L10nTemplate(segments: [
@@ -7953,6 +8105,14 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Recovery isn't set up, so you could lose your encrypted messages if you lose your devices."),
             ])
+        case .bannerRecoveryKeyNotSaved:
+            L10nTemplate(segments: [
+                .literal("You haven't confirmed you saved your recovery key, so you could lose your encrypted messages if you lose your devices."),
+            ])
+        case .bannerShowRecoveryKey:
+            L10nTemplate(segments: [
+                .literal("Show Recovery Key…"),
+            ])
         case .bannerSessionRenewalStopped:
             L10nTemplate(segments: [
                 .literal("The server stopped renewing this session. Sign in again; your messages and keys stay on this Mac."),
@@ -8387,6 +8547,26 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                 .literal(" people here changed identity. Messages you send here wait until you verify them again or choose Send Anyway."),
+            ])
+        case .composerTrustUnreadDevicesOne:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't get "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal("'s devices from their server, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their server answers."),
+            ])
+        case .composerTrustUnreadDevicesTwo:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't get the devices of "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" and "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(" from their servers, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their servers answer."),
+            ])
+        case .composerTrustUnreadDevicesMany:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't get the devices of "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" people here from their servers, so what you send here may not reach them yet. Fabric keeps asking and sends the keys when their servers answer."),
             ])
         case .composerTrustUnsignedOne:
             L10nTemplate(segments: [
@@ -10493,6 +10673,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(")"),
             ])
+        case .detailsKeysEveryone:
+            L10nTemplate(segments: [
+                .literal("Everyone in the conversation, on all their devices"),
+            ])
         case .detailsKeysVerifiedDevices:
             L10nTemplate(segments: [
                 .literal("Devices their owners verified"),
@@ -10505,6 +10689,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Only people I've verified"),
             ])
+        case .detailsKeysEveryoneEffect:
+            L10nTemplate(segments: [
+                .literal("Devices their owners haven't verified can read what you send. Anyone who gets into a person's account can add such a device."),
+            ])
         case .detailsKeysVerifiedDevicesEffect:
             L10nTemplate(segments: [
                 .literal("Devices their owners haven't verified can't read your new messages here."),
@@ -10516,6 +10704,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .detailsKeysVerifiedPeopleEffect:
             L10nTemplate(segments: [
                 .literal("Only people you've verified can read your new messages here."),
+            ])
+        case .privacyKeysEveryone:
+            L10nTemplate(segments: [
+                .literal("Everyone in the Conversation, on All Their Devices"),
             ])
         case .detailsSharedOnThisMac:
             L10nTemplate(segments: [
@@ -10900,6 +11092,29 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .identityServerAddressInvalid:
             L10nTemplate(segments: [
                 .literal("Enter the identity server's address, starting with https://."),
+            ])
+        case .identityServerLeaveTitle:
+            L10nTemplate(segments: [
+                .literal("Stop people finding you first?"),
+            ])
+        case .identityServerLeaveBody:
+            L10nTemplate(segments: [
+                .literal("People can find you on "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" by these addresses. Once you change identity server, Fabric can't stop that any more. Checked addresses stop being findable there first."),
+            ])
+        case .identityServerLeaveStop:
+            L10nTemplate(segments: [
+                .literal("Stop people finding me by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .identityServerLeaveStopFailed:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't stop people finding you by "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(" on "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .text)),
+                .literal(". Your identity server wasn't changed."),
             ])
         case .identityServerNotAnIdentityServer:
             L10nTemplate(segments: [
@@ -11425,6 +11640,98 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(" haven't talked as a group yet. Sending your first message creates the conversation and invites them."),
             ])
+        case .pollChooseOne:
+            L10nTemplate(segments: [
+                .literal("Choose one"),
+            ])
+        case .pollChooseUpTo:
+            L10nTemplate(segments: [
+                .literal("Choose up to "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+            ])
+        case .pollVoteCount:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" votes"),
+            ])
+        case .pollEndedVoteCount:
+            L10nTemplate(segments: [
+                .literal("Poll ended · "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" votes"),
+            ])
+        case .pollResultsWhenEnded:
+            L10nTemplate(segments: [
+                .literal("Results show when the poll ends"),
+            ])
+        case .pollSendingVote:
+            L10nTemplate(segments: [
+                .literal("Sending your vote…"),
+            ])
+        case .pollVoteNotSent:
+            L10nTemplate(segments: [
+                .literal("Your vote wasn't sent. Choose an answer to try again."),
+            ])
+        case .actionEndPoll:
+            L10nTemplate(segments: [
+                .literal("End Poll…"),
+            ])
+        case .pollEndConfirmTitle:
+            L10nTemplate(segments: [
+                .literal("End this poll?"),
+            ])
+        case .pollEndConfirmMessage:
+            L10nTemplate(segments: [
+                .literal("Everyone will see the final results, and no one can vote after it ends."),
+            ])
+        case .pollEndConfirmButton:
+            L10nTemplate(segments: [
+                .literal("End Poll"),
+            ])
+        case .pollEndFallback:
+            L10nTemplate(segments: [
+                .literal("The poll has ended."),
+            ])
+        case .pollNotRecorded:
+            L10nTemplate(segments: [
+                .literal("Fabric couldn't save that to send. Try again."),
+            ])
+        case .a11yPoll:
+            L10nTemplate(segments: [
+                .literal("Poll, "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .a11yPollAnswerCount:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                .literal(" options"),
+            ])
+        case .a11yPollAnswerVotes:
+            L10nTemplate(segments: [
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                .literal(", "),
+                .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                .literal(" votes"),
+            ])
+        case .a11yPollYouVoted:
+            L10nTemplate(segments: [
+                .literal("you voted "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .a11yPollEnded:
+            L10nTemplate(segments: [
+                .literal("ended"),
+            ])
+        case .actionVoteFor:
+            L10nTemplate(segments: [
+                .literal("Vote for "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
+        case .actionRemoveVote:
+            L10nTemplate(segments: [
+                .literal("Remove Vote for "),
+                .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+            ])
         }
     }
 
@@ -11776,6 +12083,45 @@ package enum L10nKey: String, CaseIterable, Sendable {
                     L10nTemplate(segments: [
                         .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
                         .literal(" New Message"),
+                    ]))
+        case .pollVoteCount:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" vote"),
+                    ]))
+        case .pollEndedVoteCount:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .literal("Poll ended · "),
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" vote"),
+                    ]))
+        case .a11yPollAnswerCount:
+            L10nPluralForms(
+                selector: .p1,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .integer)),
+                        .literal(" option"),
+                    ]))
+        case .a11yPollAnswerVotes:
+            L10nPluralForms(
+                selector: .p2,
+                zero: nil,
+                one:
+                    L10nTemplate(segments: [
+                        .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
+                        .literal(", "),
+                        .placeholder(L10nPlaceholder(position: .p2, kind: .integer)),
+                        .literal(" vote"),
                     ]))
         default:
             nil
@@ -13626,6 +13972,38 @@ package enum L10n {
         resolver.render(.callOnHold, arguments: [])
     }
 
+    /// The call's status from the moment Hold Call is chosen until the other side answers the hold, in the call window's status line and held label; never "On hold" before the hold is known to have worked.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callHolding(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callHolding, arguments: [])
+    }
+
+    /// The call's status from the moment Resume Call is chosen until the other side answers the resume.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callResuming(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callResuming, arguments: [])
+    }
+
+    /// The call window's failure text when a hold did not work: the call goes on as it was and the other side hears this side.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callHoldFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callHoldFailed, arguments: [])
+    }
+
+    /// The call window's failure text when a resume did not work: the call stays on hold.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callResumeFailed(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callResumeFailed, arguments: [])
+    }
+
     /// The call's status while the other side holds it.
     ///
     /// - Parameters:
@@ -13703,12 +14081,44 @@ package enum L10n {
         resolver.render(.callAvailableOnConnect, arguments: [])
     }
 
+    /// Help text of a ringing call's Join that is disabled while the account is offline: no answer can be sent then (DESIGN 3.25.3).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callOfflineReason(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callOfflineReason, arguments: [])
+    }
+
     /// Help text of an ended call window's Call Back while another call of the account rings or is under way.
     ///
     /// - Parameters:
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func callAnotherCallReason(resolver: L10nResolver = .main) -> String {
         resolver.render(.callAnotherCallReason, arguments: [])
+    }
+
+    /// Said when a call the person asked for was not placed because the conversation is no longer with exactly one other person (DESIGN 3.25.1).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callNotOneToOne(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callNotOneToOne, arguments: [])
+    }
+
+    /// Said when a call the person asked for was not placed because the conversation's settings now refuse the user the call invite (DESIGN 3.25.1, 3.25.5).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callBelowInviteLevel(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callBelowInviteLevel, arguments: [])
+    }
+
+    /// Said when a call the person asked for could not start on this Mac (its microphone or camera, or Fabric itself), and nothing was sent (DESIGN 3.25.1).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func callNotStarted(resolver: L10nResolver = .main) -> String {
+        resolver.render(.callNotStarted, arguments: [])
     }
 
     /// Help text of the call window's screen share control while the share it started is being added to the call.
@@ -18149,6 +18559,22 @@ package enum L10n {
         resolver.render(.bannerRecoveryNotSetUp, arguments: [])
     }
 
+    /// The window's foot banner while recovery is set up with the key this Mac made and the person has not confirmed they saved it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerRecoveryKeyNotSaved(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerRecoveryKeyNotSaved, arguments: [])
+    }
+
+    /// The link of the foot banner of an account whose recovery key is not confirmed saved, which shows the key again in Settings.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func bannerShowRecoveryKey(resolver: L10nResolver = .main) -> String {
+        resolver.render(.bannerShowRecoveryKey, arguments: [])
+    }
+
     /// The window's banner when the session ended because the server refused to renew it (its refresh token was refused): the person signs in again on the same device.
     ///
     /// - Parameters:
@@ -18957,6 +19383,34 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func composerTrustIdentityChangedMany(count: Int, resolver: L10nResolver = .main) -> String {
         resolver.render(.composerTrustIdentityChangedMany, arguments: [.integer(count)])
+    }
+
+    /// The composer's trust row while Fabric could not get one person's devices from their server (the device query failed).
+    ///
+    /// - Parameters:
+    ///   - person: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustUnreadDevicesOne(person: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustUnreadDevicesOne, arguments: [.user(person)])
+    }
+
+    /// The composer's trust row while Fabric could not get two people's devices from their servers.
+    ///
+    /// - Parameters:
+    ///   - first: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - second: User text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustUnreadDevicesTwo(first: UserText, second: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustUnreadDevicesTwo, arguments: [.user(first), .user(second)])
+    }
+
+    /// The composer's trust row while Fabric could not get three or more people's devices from their servers.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func composerTrustUnreadDevicesMany(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.composerTrustUnreadDevicesMany, arguments: [.integer(count)])
     }
 
     /// The composer's trust row while one person has one device they have not verified (cross-signed), which never gets the conversation's keys (end_to_end_encryption.md lines 55 to 72).
@@ -22884,6 +23338,14 @@ package enum L10n {
         resolver.render(.detailsKeysUseDefault, arguments: [.plain(policy)])
     }
 
+    /// The key sharing item that sends keys to every device of every member, verified or not: the most open choice.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsKeysEveryone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsKeysEveryone, arguments: [])
+    }
+
     /// The key sharing item that sends keys to devices their owners verified.
     ///
     /// - Parameters:
@@ -22908,6 +23370,14 @@ package enum L10n {
         resolver.render(.detailsKeysVerifiedPeople, arguments: [])
     }
 
+    /// What sending keys to every device of every member means: the risk the choice takes.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsKeysEveryoneEffect(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsKeysEveryoneEffect, arguments: [])
+    }
+
     /// What sending keys to devices their owners verified means.
     ///
     /// - Parameters:
@@ -22930,6 +23400,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsKeysVerifiedPeopleEffect(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsKeysVerifiedPeopleEffect, arguments: [])
+    }
+
+    /// Settings › Privacy & Security's "Send message keys to" item that sends keys to every device of every member, verified or not: the most open choice, listed first.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func privacyKeysEveryone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.privacyKeysEveryone, arguments: [])
     }
 
     /// Caption of Shared Conversations while the list holds only what this Mac knows.
@@ -23632,6 +24110,42 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func identityServerAddressInvalid(resolver: L10nResolver = .main) -> String {
         resolver.render(.identityServerAddressInvalid, arguments: [])
+    }
+
+    /// The title of the question before leaving an identity server that may find the account by its email or phone.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerLeaveTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerLeaveTitle, arguments: [])
+    }
+
+    /// The body of that question.
+    ///
+    /// - Parameters:
+    ///   - server: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerLeaveBody(server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerLeaveBody, arguments: [.plain(server)])
+    }
+
+    /// One box of that question: stop people finding the account by this address at the server it leaves.
+    ///
+    /// - Parameters:
+    ///   - address: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerLeaveStop(address: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerLeaveStop, arguments: [.plain(address)])
+    }
+
+    /// Under the question's boxes when one stop failed: nothing was switched.
+    ///
+    /// - Parameters:
+    ///   - address: Text for `%1$@`, isolated for bidirectional rendering.
+    ///   - server: Text for `%2$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func identityServerLeaveStopFailed(address: String, server: String, resolver: L10nResolver = .main) -> String {
+        resolver.render(.identityServerLeaveStopFailed, arguments: [.plain(address), .plain(server)])
     }
 
     /// The identity server sheet's error when the server answered but is not an identity server Fabric can use.
@@ -24617,5 +25131,175 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func newMessageDraftLineGroup(names: UserText, resolver: L10nResolver = .main) -> String {
         resolver.render(.newMessageDraftLineGroup, arguments: [.user(names)])
+    }
+
+    /// The hint under a poll's question when one answer may be chosen.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollChooseOne(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollChooseOne, arguments: [])
+    }
+
+    /// The hint under a poll's question when several answers may be chosen; the argument is how many, at least 2.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollChooseUpTo(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollChooseUpTo, arguments: [.integer(count)])
+    }
+
+    /// The footer of an open poll: how many people voted.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollVoteCount(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollVoteCount, arguments: [.integer(count)])
+    }
+
+    /// The footer of an ended poll: how many people voted.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollEndedVoteCount(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEndedVoteCount, arguments: [.integer(count)])
+    }
+
+    /// The footer of an open poll whose results are hidden until it ends (an undisclosed poll).
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollResultsWhenEnded(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollResultsWhenEnded, arguments: [])
+    }
+
+    /// Added to a poll's footer while the user's vote has not reached the server yet.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollSendingVote(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollSendingVote, arguments: [])
+    }
+
+    /// A line under a poll's footer when the user's newest vote could not be sent; the poll shows the vote the server has.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollVoteNotSent(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollVoteNotSent, arguments: [])
+    }
+
+    /// The message menu's item and VoiceOver action on a poll that ends it for everyone.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionEndPoll(resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionEndPoll, arguments: [])
+    }
+
+    /// Title of the alert that confirms ending a poll.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollEndConfirmTitle(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEndConfirmTitle, arguments: [])
+    }
+
+    /// Message of the alert that confirms ending a poll.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollEndConfirmMessage(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEndConfirmMessage, arguments: [])
+    }
+
+    /// The confirming button of the alert that ends a poll.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollEndConfirmButton(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEndConfirmButton, arguments: [])
+    }
+
+    /// The text sent with a poll's end for apps that do not show polls; other people read it.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollEndFallback(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollEndFallback, arguments: [])
+    }
+
+    /// Said when a vote or the end of a poll could not be saved to be sent.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func pollNotRecorded(resolver: L10nResolver = .main) -> String {
+        resolver.render(.pollNotRecorded, arguments: [])
+    }
+
+    /// A poll's VoiceOver label after the sender and time; the argument is the question.
+    ///
+    /// - Parameters:
+    ///   - question: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yPoll(question: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yPoll, arguments: [.user(question)])
+    }
+
+    /// Part of a poll's VoiceOver label: how many answers it offers.
+    ///
+    /// - Parameters:
+    ///   - count: The integer for `%1$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yPollAnswerCount(count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yPollAnswerCount, arguments: [.integer(count)])
+    }
+
+    /// Part of a poll's VoiceOver label: one answer and how many voted for it.
+    ///
+    /// - Parameters:
+    ///   - answer: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - count: The integer for `%2$d`.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yPollAnswerVotes(answer: UserText, count: Int, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yPollAnswerVotes, arguments: [.user(answer), .integer(count)])
+    }
+
+    /// Part of a poll's VoiceOver label: what the user voted for; the argument lists the answers.
+    ///
+    /// - Parameters:
+    ///   - answers: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yPollYouVoted(answers: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yPollYouVoted, arguments: [.user(answers)])
+    }
+
+    /// Part of a poll's VoiceOver label when the poll has ended.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func a11yPollEnded(resolver: L10nResolver = .main) -> String {
+        resolver.render(.a11yPollEnded, arguments: [])
+    }
+
+    /// A poll answer's VoiceOver action that votes for it; the argument is the answer.
+    ///
+    /// - Parameters:
+    ///   - answer: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionVoteFor(answer: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionVoteFor, arguments: [.user(answer)])
+    }
+
+    /// A poll answer's VoiceOver action that takes the user's vote back from it; the argument is the answer.
+    ///
+    /// - Parameters:
+    ///   - answer: User text for `%1$@`, isolated for bidirectional rendering.
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func actionRemoveVote(answer: UserText, resolver: L10nResolver = .main) -> String {
+        resolver.render(.actionRemoveVote, arguments: [.user(answer)])
     }
 }

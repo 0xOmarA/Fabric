@@ -282,6 +282,30 @@ package struct BackupFetchRetriesLoop: SupervisedLoop {
     }
 }
 
+/// The timer that asks again for device lists whose server failed (EI 1.14, C75) as a supervised loop: one per owner,
+/// run for the lease and cancelled when it ends; a new lease asks every failing list at once.
+package struct FailingListRetriesLoop: SupervisedLoop {
+    /// `failingListRetries`.
+    package static let name = LoopName("failingListRetries")
+
+    /// The lease's timer.
+    private let retries: FailingListRetries
+
+    /// A loop over `retries`.
+    package init(retries: FailingListRetries) {
+        self.retries = retries
+    }
+
+    /// Runs until cancelled.
+    package func run(liveness: LivenessReporter) async throws(LoopExit) {
+        do {
+            try await retries.run()
+        } catch {
+            throw LoopExit(error)
+        }
+    }
+}
+
 /// The bootstrap of a new stream as a supervised loop, app only (DC 6.5, backbone 10.3 `appOnly`): drains every
 /// pending room at the lease's start and again after each committed skeleton, which may plan new rooms.
 package struct BootstrapLoop: SupervisedLoop {

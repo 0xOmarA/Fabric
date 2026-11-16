@@ -74,7 +74,7 @@ extension EncryptionService {
         case .unmet(let preparation): return bounded(preparation, send: send)
         case .met(let met): inputs = met
         }
-        let lists = try DeviceListReadiness(tracker: DeviceTracker(creator: creator)).check(inputs.users, now: inputs.now, in: &txn)
+        let lists = try DeviceListReadiness(tracker: DeviceTracker(creator: creator)).check(inputs.users, now: inputs.now, failing: .askAgain, in: &txn)
         if !lists.pending.isEmpty {
             let waited = context.waits.elapsed(.deviceLists, of: send)
             guard waited >= context.bounds.deviceLists else {
@@ -106,6 +106,7 @@ extension EncryptionService {
         }
         try ShareDistribution(creator: creator).distribute(
             ensured.session, room: room, plan: plan, ownCurve: inputs.own.curve25519, in: &txn)
+        try sharing.logTally(of: share, in: txn)
         return .ready(
             session: OutboundSessionRef(sessionId: share.session), dependencies: try sharing.dependencies(of: share.session, in: txn),
             outcome: try sharing.outcome(of: share.session, in: txn))

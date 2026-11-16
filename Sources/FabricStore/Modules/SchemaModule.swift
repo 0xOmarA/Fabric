@@ -105,11 +105,11 @@ package struct SchemaVersion: Sendable, Hashable, Comparable, CustomStringConver
     /// The version after a module's tenth migration step (`sync` reached it first: the rooms expected encrypted before
     /// their encryption event is seen, DC 9.4).
     package static let eleventh = SchemaVersion(validated: 11)
-    /// The version after a module's eleventh migration step (`e2ee` reached it first: keys sent to every device, and a
-    /// refused device caught up, EI 1.18).
+    /// The version after a module's eleventh migration step (`sync` reached it first: display names compared by their
+    /// look-alike key, hostile-input A8).
     package static let twelfth = SchemaVersion(validated: 12)
-    /// The version after a module's twelfth migration step (`e2ee` reached it first: a key request asked again at a stored
-    /// pace, EI 1.22).
+    /// The version after a module's twelfth migration step (`sync` reached it first: the outgoing kinds of a poll's
+    /// response and end, DC 12.1).
     package static let thirteenth = SchemaVersion(validated: 13)
 
     /// The version after this one.
