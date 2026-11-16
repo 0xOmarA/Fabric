@@ -1080,9 +1080,11 @@ CREATE TABLE search_outbox (              -- search-file changes this store comm
   written_commit  INTEGER NOT NULL
 ) STRICT;
 CREATE TABLE search_state (               -- SearchStateKey -> value; a missing key takes its default:
-  key   TEXT    PRIMARY KEY,              --   answering (SearchIndexGeneration, default blind), buildCursor,
-  value INTEGER NOT NULL                  --   generation (the page key's, default 1), pendingGeneration (2.8.9)
-) STRICT, WITHOUT ROWID;
+  key   TEXT PRIMARY KEY,                 --   answering (SearchIndexGeneration, default blind), buildCursor;
+  value ANY  NOT NULL                     --   the page key's generation (default 1) and salt (16 bytes, drawn for each
+) STRICT, WITHOUT ROWID;                  --   file created), their pending and previous values (2.8.3, 2.8.9); and
+                                          --   appliedCommit, the search file's last applied commit as this store saw
+                                          --   it, compared at every open: a mismatch rebuilds the search file
 ```
 
 The search file, `search.sqlite` beside the store, sealed page by page (2.8) and attached to the store's connections
@@ -1091,11 +1093,15 @@ message, kept when eviction deletes the event: text, conversation, sender, threa
 analyser revision), `search_text` (FTS5 `detail=full`, `prefix='3'`, contentless with deletes, over the tokenizer
 `fabric`, which puts a word's form, accented spelling and compound-part mark at the word's own position; column `t`
 the text's tokens, `f` the field tokens for `in:`, `from:`, `has:`, `is:` and threads), `search_meta` (`formsBuild`,
-`analyzer`, `appliedCommit`, `built`, `sealedWrites`), `use_conversation` and `use_person` (R7, R8, R12: last send or
-reply time and up to ten local opening times, the lead's exception to Law 14) and `recent_search` (at most five). A
-connection that attaches it sets `search.synchronous = NORMAL` and `search.cache_size = -32768`
-(`SearchFileModule.attachedSettings`); the background checkpointer follows its log with a pass of its own when its
-writer attaches it (`SearchCheckpoint.attach`), and the WAL hook names the database each commit wrote (`WALSchema`).
+`analyzer`, `appliedCommit`, `built`, `sealedWrites`; `value ANY`), `use_conversation` and `use_person` (R7, R8, R12: last send or
+reply time and up to ten local opening times, the lead's exception to Law 14) and `recent_search` (at most five). It is
+created, before its tables, with `page_size = 4096`, the 28 reserved bytes, `journal_mode = MEMORY`,
+`auto_vacuum = INCREMENTAL` and `journal_mode = WAL`, in that order (`SearchFileModule.creationSettings`, 2.8.1): free
+pages go back in chunks of `incremental_vacuum`, and `VACUUM` is never run on it. A connection that attaches it sets
+`search.synchronous = NORMAL` and `search.cache_size = -32768` (`SearchFileModule.attachedSettings`); the background
+checkpointer follows its log with a pass of its own when its writer attaches it (`SearchCheckpoint.attach`), the WAL
+hook naming the database each commit wrote (`WALSchema`), and after each pass adds the file layer's count of sealed
+writes to `search_meta.sealedWrites` (2.8.4).
 The tokenizer and the function `fabric_instances` (each match's phrase, column and position) are FabricSQLite's
 `FTS5Bridge`; `MatchPlan` (FabricSearch) writes the MATCH expression and turns instances into grades and closeness.
 
