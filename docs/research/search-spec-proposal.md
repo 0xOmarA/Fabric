@@ -313,7 +313,7 @@ sender, same age to the hour, same length within 20%, unless the rule names thos
 
 ### 3.4 Conversations, people and files
 
-- **R12.** Conversations and people (suggestions and their tabs): a name that begins with the query before one where a
+- **R12.** Conversations and people (suggestions and their kinds in the results): a name that begins with the query before one where a
   later word begins with it; then by use, with Slack's frecency (Slack §3.3: the last ten openings per item, weighted
   100, 80, 60, 40, 20, 10, 0 for 4 hours, a day, 3 days, a week, a month, 90 days and older); then alphabetical.
 - **R13.** Files: as messages (the file's message is the message), with the file's name counting as text.
@@ -346,7 +346,7 @@ This rule says what the person must be told.
 
 ### 4.2 What the person is told
 
-The coverage note is the first row of every tab (DESIGN 3.6.3's place and look, kept). Its words, exactly:
+The coverage note sits above the first result of every kind, under the count line (DESIGN 3.6.3). Its words, exactly:
 
 | State | Words |
 |---|---|
@@ -397,7 +397,8 @@ work rather than a clock.
   not grow with the number of messages.
 - **P2.** The first results page under each sort, 30 hits, ranked as rule 3 says (R11), within 100 ms at one million
   messages for a query of up to five terms, including a term that appears in 10% of messages; proven by counted work.
-- **P3.** Tab counts may arrive later than the first page, within 500 ms; until then the tab shows no number (S10).
+- **P3.** Counts may arrive later than the first page, within 500 ms; until then the count line says "Searching…" and
+  the kind chooser's menu "…" (S16).
 - **P4.** Every query runs off the main actor and is cancelled when a newer one replaces it (SEARCH-05, kept).
 - **P5.** Freshness: a message is findable in the same transaction that makes it visible in the timeline; an edit is
   findable by its new text, and no longer by its old, when the edit is shown; a redacted message is gone from results
@@ -413,7 +414,8 @@ filters, the matched words marked, the surrounding messages one click away.
 
 **Verdict: kept and made concrete, state by state.** DESIGN 3.6's field, panel geometry, cards, coverage note place and
 "beside" layout stay. What changes: the panel gains recent searches, modifier hints, filter suggestions and a message
-preview; the results gain a People tab, a filter row and a sort menu; scope becomes `in:` text in the field.
+preview; the results follow Slack's current window (`search/022`): one filter row led by a kind chooser, a sort line
+and a count line; scope becomes `in:` text in the field.
 
 ### 6.1 The field
 
@@ -447,26 +449,29 @@ preview; the results gain a People tab, a filter row and a sort menu; scope beco
 ### 6.3 The results page
 
 - **S11.** Opens on Return in the field or on the query row. Layout, header and master-detail as DESIGN 3.6.3 (kept).
-- **S12. Tabs:** All, Messages, Files, Conversations, People, each with its count (S16). People lists people matching
-  the query's words (M25, R12) from this account's conversations and, after Return, the server's user directory
-  (DC 14.6, kept); a click opens the person's profile. (Slack's "Channels" is Fabric's "Conversations", the word Fabric
-  uses everywhere.)
-- **S13. Filter row** under the tab edge (where DESIGN draws the scope chips today), left to right: "From", "In", "Date",
-  "Has" (Messages and All), or "From", "In", "Date", "Type" (Files); each a chip of DESIGN C64's look that opens a menu
-  of values (the S5 lists, with a search field at the top for people and conversations). A chosen chip shows its value
-  ("From: Ava Chen") filled as DESIGN's chosen chip, with an `xmark` that removes it. The Date menu offers Today,
-  Yesterday, Last 7 days, Last 30 days, This year, and "Custom range…" (two date pickers). The Everywhere / In #x chips
-  of today become the "In" chip.
+- **S12. Kinds** (revised 2026-11-16: the lead chose Slack's current window, `search/022`, over the older tabs): the
+  first chip of the filter row chooses the kind listed: Messages (chosen when the results open), Files, Conversations,
+  People; its menu shows each kind with its count (S16). There is no "All" kind. People lists people matching the
+  query's words (M25, R12) from this account's conversations and, after Return, the server's user directory (DC 14.6,
+  kept); a click opens the person's profile. (Slack's "Channels" is Fabric's "Conversations", the word Fabric uses
+  everywhere.)
+- **S13. Filter row,** one row under the title, wrapping when narrow: the kind chooser; "From" and "In" (popovers with a
+  search field and checkable people or conversations); a divider; the toggles "Mentions Me" (`mentions:me`), "Has a
+  Link" (`has:link`), "In a Thread" (`is:thread`), "Last 7 Days" (`after:` the day before the seventh day back); "More"
+  (a menu of Date with Today, Yesterday, Last 30 Days, This Year and Custom Range…, Has, With…, Mentions…, Type while
+  Files is chosen, Direct Messages Only); "Clear Filters" while any filter is on. A chosen chip shows its value ("From
+  Ava Chen") filled as DESIGN's chosen chip; a filter chosen through More shows as a chip with an `xmark`.
+  Conversations and People show only the kind chooser. The Everywhere / In #x chips of revision 3 become "In".
 - **S14.** A chip and the field are one state (Q9): choosing a chip rewrites the field's text, typing a modifier sets the
   chip, and either reruns the query.
-- **S15. Sort menu** at the trailing end of the filter row: "Most Relevant", "Newest", "Oldest" (R1), on the Messages,
-  Files and All tabs.
-- **S16. Counts:** the exact number when it is known; "1,000+" when counting stopped at its bound; no number until
-  known (P3). The counts and the coverage note agree: a count covers what was searched and nothing else.
-- **S17. A message hit** is DESIGN C64's card (kept), with: every matched word marked, including the inflected,
-  compound-part, prefix and corrected forms that matched (the word in the message, not the query's word); for a body
-  longer than four lines whose first match lies below the fourth, the four lines around the first match with a leading
-  "…"; for a reply in a thread, the context line "Reply in thread in #design-review" and under the card "Thread · 4
+- **S15. Sort line** under the filter row, on Messages and Files: "Sorted by Most Relevant (default)", "Newest" or
+  "Oldest", a pop-up of the three (R1).
+- **S16. Counts:** the count line under the sort line ("248 results") and each kind's count in the kind chooser's menu:
+  the exact number when it is known; "1,000+" when counting stopped at its bound; "Searching…" or "…" until known (P3).
+  The counts and the coverage note agree: a count covers what was searched and nothing else.
+- **S17. A message hit** is DESIGN C64's card as `search/022` draws it, with: every matched word marked, including the
+  inflected, compound-part, prefix and corrected forms that matched (the word in the message, not the query's word); at
+  most three lines around the first match, "…" where text is left out and "Show More" to see it all; for a reply in a thread, the context line "Reply in thread in #design-review" and under the card "Thread · 4
   replies"; for a root with replies, "4 replies" under it.
 - **S18. Opening:** a click or ↑/↓ shows the message beside the results, centred and flashed (DESIGN 3.6.5, kept). Return
   or a double-click makes it the window's conversation at that message. The surrounding messages are therefore one
@@ -493,8 +498,8 @@ preview; the results gain a People tab, a filter row and a sort menu; scope beco
   the panel, Return acts, Tab completes the selected modifier value (S5), Escape clears and closes (DESIGN). On the
   results: ↑ ↓ choose hits, Return opens, ⌘G and ⇧⌘G choose the next and previous hit from anywhere in the window while
   the results are open (the Mac's Find Next; Slack uses ⌘G to start a search, Mac convention wins, DESIGN 1.3
-  "Keyboard"; ⌘G is free in Fabric today), ← → move between tabs when the tab row has focus (⌘1 to ⌘9 stay Go to
-  Favourite, DESIGN 3.3), Escape closes (DESIGN 3.6.6).
+  "Keyboard"; ⌘G is free in Fabric today), Tab moves through the filter row's chips and the sort (⌘1 to ⌘9 stay Go
+  to Favourite, DESIGN 3.3), Escape closes (DESIGN 3.6.6).
 
 ### 6.6 Search inside one conversation
 
@@ -688,7 +693,7 @@ cannot answer at all. An unresolved in-query modifier is not an error: it is `un
 | Newest first only (owner decision 16) | Most Relevant default, Newest, Oldest | R1 to R12 |
 | "Search Older Messages on the Server" button | automatic for unencrypted gaps, on Return and scroll | C2 |
 | Coverage note: indexing count only | exact dates, conversations, unreadable counts | 4.2 |
-| Tabs All, Messages, Conversations, Files; scope chips only; no sort, no recents | adds People, filter row, sort, recent searches, filter suggestions, message preview | S2 to S17 |
+| Tabs All, Messages, Conversations, Files; scope chips only; no sort, no recents | Slack's current window: a kind chooser (Messages, Files, Conversations, People) leading one filter row, sort and count lines, recent searches, filter suggestions, message preview | S2 to S17 |
 | Scope shown as placeholder and trailing label | `in:` written in the field | Q14, S1 |
 | No typo tolerance | bounded correction with "Showing results for" and "Did you mean" | T1 to T7 |
 | No message search for programs | `search_messages` | For programs |
