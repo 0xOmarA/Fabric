@@ -38,6 +38,28 @@ struct TranscriptRunsTests {
         #expect(placed.map(\.placement.run) == [.first, .continuation, .first, .first, .first])
     }
 
+    /// Two messages of one sender stored with times at opposite ends of `Int64` (a hostile server's, kept by a store
+    /// written before times were bounded where they are decoded) start runs of their own; their distance does not trap.
+    @Test func timesAtOppositeEndsOfTheRangeNeitherTrapNorJoinARun() throws {
+        // Arrange
+        let rows = try [Int64.min, Int64.max, Int64.min].enumerated().map { index, milliseconds in
+            let header = EventHeader(
+                event: try EventId("$far\(index)"), sender: Self.alice, senderLabel: .named(UserText("Them")), authorship: .others,
+                timestamp: ServerInstant(milliseconds: milliseconds), time: "09:00", edit: .unedited, reactions: [], thread: .none,
+                authenticity: .notEncrypted)
+            let item = MessageItem(
+                header: header, style: .text, document: RichContent.document(plainBody: "text"),
+                mentions: DocumentMentions(users: [], room: .absent), reply: .none, mentionsOfYou: .unmentioned)
+            return TimelineItem(id: .item(.event(header.event)), content: .message(item))
+        }
+
+        // Act
+        let placed = TranscriptRuns.placed(rows)
+
+        // Assert
+        #expect(placed.map(\.placement.run) == [.first, .first, .first])
+    }
+
     /// A row that is not a message (a day divider, the New line, a system row) breaks the run around it.
     @Test func dividersAndSystemRowsBreakARun() throws {
         // Arrange

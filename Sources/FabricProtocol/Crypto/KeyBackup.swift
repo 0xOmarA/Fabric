@@ -204,8 +204,8 @@ package struct RollbackMarker: JSONCodable, Sendable, Hashable {
     package init(json: JSONView) throws(JSONDecodingError) {
         var fields = try ContentFields(json)
         storeId = try fields.required("store_id", as: String.self)
-        watermark = try fields.required("watermark", as: Int64.self)
-        version = try fields.required("v", as: Int64.self)
+        watermark = WireNumber.integer(try fields.required("watermark", as: Int64.self))
+        version = WireNumber.integer(try fields.required("v", as: Int64.self))
         extensions = try fields.extensions()
     }
 

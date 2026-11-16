@@ -125,6 +125,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// Body of the notification that tells the user new messages cannot be delivered while the background agent is paused.
     case healthNoticeAgentPaused
 
+    /// Body of the notification shown when Fabric's background item stopped for an update and the updated one did not start within 20 seconds.
+    case healthNoticeAgentUpdated
+
     /// Title of the notice that a signed or platform app asks to use Fabric through agent access (agent access 4.4 step 3); the argument is the measured display name, never what the app calls itself.
     case agentRequestTitle
 
@@ -4764,6 +4767,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .healthNoticeAgentPaused:
             L10nTemplate(segments: [
                 .literal("Fabric can't deliver new messages while it's closed. Open Fabric to fix this."),
+            ])
+        case .healthNoticeAgentUpdated:
+            L10nTemplate(segments: [
+                .literal("Fabric was updated. Open Fabric once to keep notifications working when it is closed."),
             ])
         case .agentRequestTitle:
             L10nTemplate(segments: [
@@ -11923,6 +11930,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func healthNoticeAgentPaused(resolver: L10nResolver = .main) -> String {
         resolver.render(.healthNoticeAgentPaused, arguments: [])
+    }
+
+    /// Body of the notification shown when Fabric's background item stopped for an update and the updated one did not start within 20 seconds.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func healthNoticeAgentUpdated(resolver: L10nResolver = .main) -> String {
+        resolver.render(.healthNoticeAgentUpdated, arguments: [])
     }
 
     /// Title of the notice that a signed or platform app asks to use Fabric through agent access (agent access 4.4 step 3); the argument is the measured display name, never what the app calls itself.

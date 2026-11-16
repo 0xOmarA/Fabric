@@ -1,6 +1,8 @@
 """Row A16, the basic path, with a person's own clicks: sign in, open a conversation, click the message box, type and
 send, click another conversation and send there, edit and react to that message (reported), right-click a conversation
-and a message, quit and read the Dock at 2, 10 and 60 s.
+and a message, click Try Again on a message the server refused and Save Changes in Room Settings (reported: each click
+from another app sends and saves nothing, the press after it does), quit and read the Dock at 2, 10 and 60 s. The app
+reaches its server through a proxy of the row's (row D8's), which refuses one message for step 7.
 
 Every click is a real one (`app.click`, `app.right_click`): mouse-down and mouse-up posted to the test copy's own process
 at the middle of the element, so the app's own hit testing decides what is reached, as for the owner's mouse. A test copy
@@ -18,11 +20,15 @@ from __future__ import annotations
 
 import json
 import time
+from http.server import BaseHTTPRequestHandler
+from types import SimpleNamespace
 from typing import Any, Dict, List, Optional
 
 import kit
+import rows_b11 as b11
 import steps
 from kit import Fail, Row, row
+from rows_d8 import Proxy
 
 BOX = "role=AXTextArea;label=Message"
 FIRST = "Basic Path One"
@@ -557,13 +563,145 @@ def react(t: Row, app: kit.App, room: str, author: Any, text: str, event: str) -
     return problems
 
 
+class RefusingProxy(Proxy):
+    """Row D8's proxy between the app and its server (every request passes it, nothing is changed), which can also refuse
+    the app's text messages: while `refusing`, a PUT of an `m.room.message` is answered 400 M_UNKNOWN without reaching the
+    server, so the message fails as a refused send does ("Not delivered", Try Again)."""
+
+    def __init__(self, t: Row, upstream_port: int, port: int):
+        super().__init__(t, upstream_port, port)
+        self.refusing = False
+        self.refusals = 0
+        self.message_puts = 0
+
+    def handle(self, h: BaseHTTPRequestHandler) -> None:
+        if h.command == "PUT" and "/send/m.room.message/" in h.path:
+            self.message_puts += 1
+            if self.refusing:
+                length = int(h.headers.get("Content-Length") or 0)
+                if length:
+                    h.rfile.read(length)
+                data = b'{"errcode":"M_UNKNOWN","error":"refused by the row\'s proxy"}'
+                self.refusals += 1
+                h.send_response(400)
+                h.send_header("Content-Type", "application/json")
+                h.send_header("Content-Length", str(len(data)))
+                h.end_headers()
+                h.wfile.write(data)
+                return
+        super().handle(h)
+
+
+def failure_line(app: kit.App, text: str) -> Optional[Dict[str, Any]]:
+    """The failure line ("Not delivered, <reason>") of the message showing `text`, None while it shows none."""
+    cell = message_cell(app, text)
+    if cell is None:
+        return None
+    return next((n for n in app.tree() if n["path"].startswith(cell["path"] + "/")
+                 and (n.get("title") or n.get("description") or "").startswith("Not delivered")), None)
+
+
+def fix_point(app: kit.App, line: Dict[str, Any]) -> Optional[tuple]:
+    """Where on the failure line the inline fix (Try Again) is, found in the app: the point, from the line's top-left, at
+    which the window's own hit test meets the fix's button (`first-click`, in-app). The inline fix is not an
+    Accessibility element of its own (VoiceOver reaches it through the line's Options), so its place is found this way."""
+    width, height = float(line.get("width") or 0), float(line.get("height") or 0)
+    x = 4.0
+    while x < width:
+        result = app.ax("first-click", f"path={line['path']}", f"{x:.0f},{height / 2:.0f}", check=False,
+                        backend=kit.backends.IN_APP)
+        lines = [json.loads(out) for out in result.stdout.splitlines() if out.startswith("{")]
+        if lines and lines[0].get("hit") == "RowFixButton":
+            return (x + 6, height / 2)
+        x += 6
+    return None
+
+
+def try_again_after_refusal(t: Row, app: kit.App, proxy: RefusingProxy, room: str, author: Any) -> None:
+    """Step 7: a message the server refused shows "Not delivered" with Try Again in red; a real click on Try Again, made
+    from another app as every click of this row is, sends nothing (the proxy sees no new send for 3 s); Try Again from
+    the message's actions, as the person's next click presses it, sends it, and it reaches the server."""
+    text = f"basic path refused {int(time.time())}"
+    proxy.refusing = True
+    app.set(BOX, text)
+    app.press("role=AXButton;exact=Send")
+    try:
+        line = t.wait(f"“{text}” to show Not delivered", lambda: failure_line(app, text), 60)
+    finally:
+        proxy.refusing = False
+    t.note(f"step 7: the proxy refused {proxy.refusals} send(s) of “{text}”; the message shows "
+           f"“{line.get('title') or line.get('description')}”")
+    point = fix_point(app, line)
+    if point is None:
+        raise Fail(f"step 7: the failure line of “{text}” has no Try Again where the window's hit test meets it "
+                   f"(probed across its {line.get('width')} pt in the app)")
+    before = proxy.message_puts
+    app.click(f"path={line['path']}", at=point)
+    refused_until = time.monotonic() + 3
+    while time.monotonic() < refused_until:
+        if proxy.message_puts > before or [m for m in author.texts(room) if m["body"] == text]:
+            raise Fail(f"step 7: a click on Try Again of “{text}”, made from another app, sent the message again: that "
+                       "click may only bring the window forward")
+        time.sleep(0.25)
+    t.note(f"step 7: a real click on Try Again at {point} of the failure line, from another app, sent nothing in 3 s "
+           "(no send reached the proxy)")
+    cell = message_cell(app, text)
+    actions = [a for a in (cell or {}).get("actions", []) if a == "Try Again"]
+    if not actions:
+        raise Fail(f"step 7: the message “{text}” offers no Try Again action after the refused click")
+    app.ax("action", f"role=AXCell;label={text}", actions[0])
+    try:
+        t.wait(f"“{text}” at the server after Try Again", lambda: [m for m in author.texts(room) if m["body"] == text], 60)
+    except Fail:
+        raise Fail(f"step 7: Try Again pressed after the refused click did not send “{text}”: the other person would "
+                   "never get it") from None
+    t.note(f"step 7: Try Again pressed after the refused click sent “{text}”; it is at the server")
+
+
+def save_changes_after_refusal(t: Row, app: kit.App, room: str, name: str, admin: Any, author: Any) -> None:
+    """Step 8: Room Settings' Save Changes. `admin` makes the account an administrator of `room`; in Details › Settings,
+    Edit on the Name row and a new name typed in; a real click on Save Changes, from another app, saves nothing (the
+    server's name is unchanged and the sheet stays for 3 s); Save Changes pressed after it saves the name."""
+    levels = b11.state(admin, room, "m.room.power_levels") or {}
+    levels.setdefault("users", {})[author.user_id] = 100
+    b11.put_state(admin, room, "m.room.power_levels", levels)
+    b11.open_details(t, app, name)
+    b11.open_settings_tab(t, app)
+    edit = t.wait("Edit on the Name row once the account may rename the room", lambda: b11.edit_of(app, "Name"), 20)
+    app.press(f"path={edit['path']}")
+    app.wait_for("the Name sheet's Save Changes", 15, role="AXButton", exact="Save Changes")
+    renamed = f"Basic Path Renamed {int(time.time())}"
+    app.set("role=AXTextField;label=e.g. Design Review", renamed)
+    t.wait("Save Changes to be enabled", lambda: (app.find(role="AXButton", exact="Save Changes") or {}).get("enabled"), 10)
+    app.click("role=AXButton;exact=Save Changes")
+    refused_until = time.monotonic() + 3
+    while time.monotonic() < refused_until:
+        if (b11.state(admin, room, "m.room.name") or {}).get("name") == renamed:
+            raise Fail(f"step 8: a click on Save Changes, made from another app, renamed the room to “{renamed}”: that "
+                       "click may only bring the window forward")
+        time.sleep(0.25)
+    if not app.find(role="AXButton", exact="Save Changes"):
+        raise Fail("step 8: a click on Save Changes, made from another app, closed the Name sheet")
+    t.note("step 8: a real click on Save Changes from another app saved nothing in 3 s and the sheet stayed")
+    app.press("role=AXButton;exact=Save Changes")
+    try:
+        t.wait("m.room.name at the server to hold the new name",
+               lambda: (b11.state(admin, room, "m.room.name") or {}).get("name") == renamed, 20)
+    except Fail:
+        raise Fail("step 8: Save Changes pressed after the refused click did not rename the room") from None
+    t.note(f"step 8: Save Changes pressed after the refused click renamed the room to “{renamed}” at the server")
+    b11.close_details(t, app)
+
+
 @row("A16", "The basic path: click the box, send, switch conversations, right-click, quit", unlocked=True)
 def a16(t: Row) -> None:
     t.seen_events = set()
     server = t.server()
     alice, bob = server.register("alice"), server.register("bob")
     app = t.launch()
-    steps.sign_in(t, app, server, alice)
+    # Every request of the app passes the row's proxy, which step 7 has refuse one message.
+    proxy = RefusingProxy(t, server.port, t.instance.port_base + 7)
+    steps.sign_in(t, app, SimpleNamespace(url=proxy.url), alice)
     first = steps.open_room(t, app, alice, bob, FIRST)
     second = bob.create_room(SECOND, invite=[alice.user_id])
     alice.join(second)
@@ -664,6 +802,15 @@ def a16(t: Row) -> None:
             menu_after_right_click(t, app, target, what)
         except Fail as failure:
             failures.append(f"step 5: {failure}")
+
+    # 7. A failed message's Try Again and 8. Room Settings' Save Changes: a real click from another app acts for nobody,
+    # the press after it does. Reported, not must-pass. They come after every must-pass click: step 7 reads in the app.
+    for step, body in (("7", lambda: try_again_after_refusal(t, app, proxy, second, alice)),
+                       ("8", lambda: save_changes_after_refusal(t, app, second, SECOND, bob, alice))):
+        try:
+            body()
+        except Fail as failure:
+            failures.append(f"step {step}: {failure}" if not str(failure).startswith("step") else str(failure))
 
     # 6. Quit from the menu: the process ends, nothing of the copy runs but the background agent, and the Dock shows the
     # app as not running 10 s after (read at 2, 10 and 60 s, as row A14 reads it).

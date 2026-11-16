@@ -100,6 +100,7 @@ package struct FilePanels {
     /// cancelled. With no window, or one not on screen, no panel shows and `chosen` hears none at once.
     package func choose(_ kind: FilePanelKind, on window: NSWindow?, chosen: @escaping @MainActor ([URL]) -> Void) {
         guard let window, window.isVisible else {
+            Log.ui.notice("a \(kind.logName, privacy: .public) request came with no window on screen: nothing chosen")
             chosen([])
             return
         }
