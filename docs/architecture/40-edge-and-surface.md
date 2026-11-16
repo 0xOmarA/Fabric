@@ -3813,7 +3813,11 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
 #### 1.8.5 Timeline
 
 - Window: DC's `TimelineWindow` (at most 400 materialised items, pages of 100
-  from the store, gap items explicit). The scroll anchor (item ID plus offset)
+  from the store, gap items explicit). Its size is counted in the rows the list
+  draws: a window drawing more than 300 rows moves and keeps 300, one drawing
+  fewer grows and drops nothing, up to 10,000 stored rows, so the list is never
+  handed a window that sits at its other end (the list that swapped between
+  two windows of a folded stretch, 2026-11-16). The scroll anchor (item ID plus offset)
   is stored in `ui.sqlite` per room for restoration without layout reads.
 - Items (pure builder): text, notice, emote, image, sticker, video, audio, file,
   location, call event (an incoming invite whose ring PN suppressed is
@@ -3936,7 +3940,9 @@ shown, is logged and counted in `ActivationStatistics.refusedURLs`.
   view stays pinned; otherwise a "new messages" pill appears.
 - Pagination: when the visible top comes within 1.5 screens of the window top
   or of a gap, the model asks DC to paginate (one request per direction in
-  flight, DC). A gap row names its kind (`HistoryGap`: a room gap or a thread
+  flight, DC). The list asks again after each update of its rows and after each
+  new read of the window, which may draw the same rows (a window that grew
+  through rows that draw nothing), and asks while it draws no row at all. A gap row names its kind (`HistoryGap`: a room gap or a thread
   gap, whose rowids are separate), and the kind picks the demand: `visibleGap`
   for a room gap, `threadGap` for a thread view's gap, filled through
   `/relations` (DC 7.4, 8.5). Gap rows show "Load missing messages" with progress; offline they

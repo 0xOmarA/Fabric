@@ -6,7 +6,7 @@ import FabricRuntime
 import FabricSync
 import FabricTextLayout
 import FabricTestTime
-import FabricUI
+@testable import FabricUI
 import Foundation
 
 /// A real window holding a timeline controller over a `ListsStore`, with every window service the timeline uses:
@@ -111,10 +111,11 @@ final class TimelineWindow {
     }
 
     /// A timeline model of `room` (its main timeline, or the thread `thread` names) over the store, reading at this
-    /// window's frames, opened at `anchor`.
+    /// window's frames, opened at `anchor`, its joins and leaves shown as `churn`.
     func model(
         of room: RoomId, thread: ThreadSelection = .main, warm: WarmTimelines = WarmTimelines(), anchor: TimelineAnchor = .liveEnd,
-        echoes: any EchoSource = ListsNoEchoes(), clock: any EchoClock = SystemEchoClock()
+        echoes: any EchoSource = ListsNoEchoes(), clock: any EchoClock = SystemEchoClock(), churn: TimelineChurn = .folded,
+        storedRowCap: Int = TimelineRows.storedCap
     ) -> TimelineModel {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "UTC") ?? calendar.timeZone
@@ -123,7 +124,7 @@ final class TimelineWindow {
             scheduler: scheduler,
             pagination: pagination, events: ListsNoFetches(), retryClock: time.timeSource.continuous, echoes: echoes, freshness: FreshnessBoard(), warm: warm,
             formatter: TimeFormatter(calendar: calendar, locale: Locale(identifier: "en_US_POSIX")), clock: clock)
-        return TimelineModel(context: context, room: room, thread: thread, anchor: anchor)
+        return TimelineModel(context: context, room: room, thread: thread, anchor: anchor, churn: churn, storedRowCap: storedRowCap)
     }
 
     /// Shows `room`'s timeline and runs frames until its rows are on the table.
@@ -158,6 +159,54 @@ final class TimelineWindow {
         return views
     }
 
+    /// Gives the list the frames it asks for, up to `bound`, and records every update it applies: its set of rows and
+    /// where the rows on screen sat. Settled when it asks for no frame with no read of `model`'s window and no task of the
+    /// list running; a list that keeps swapping windows with nothing arriving never settles. Any test that opens or
+    /// moves a conversation can call it and check `TimelineSettling.problems` (the standing guard against a list that
+    /// keeps changing without input).
+    func settle(_ model: TimelineModel, bound: Int = 80) async -> TimelineSettling {
+        var updates: [TimelineSettling.Update] = []
+        var applications = timeline.statistics.applications
+        var before = visibleOffsets()
+        var pinnedBefore = timeline.isPinnedToLiveEdge
+        var newestBefore = timeline.displayed.last?.id
+        for _ in 0..<bound {
+            await model.untilQueryRunning(atMost: 1)
+            await timeline.tasks.untilRunning(atMost: 0)
+            if scheduler.state == .paused {
+                return TimelineSettling(settled: true, updates: updates)
+            }
+            frames.refresh()
+            layout()
+            if timeline.statistics.applications != applications {
+                applications = timeline.statistics.applications
+                let after = visibleOffsets()
+                updates.append(
+                    TimelineSettling.Update(
+                        rows: timeline.displayed.map(\.id), before: before, after: after, pinnedBefore: pinnedBefore, pinned: timeline.isPinnedToLiveEdge,
+                        newestChanged: timeline.displayed.last?.id != newestBefore))
+                before = after
+            } else {
+                before = visibleOffsets()
+            }
+            pinnedBefore = timeline.isPinnedToLiveEdge
+            newestBefore = timeline.displayed.last?.id
+        }
+        return TimelineSettling(settled: false, updates: updates)
+    }
+
+    /// The rows on screen with the distance of each one's top from the viewport's top.
+    func visibleOffsets() -> [TimelineRowID: CGFloat] {
+        let clip = timeline.scrollView.contentView
+        let viewport = clip.documentVisibleRect
+        let range = timeline.table.rows(in: viewport)
+        var offsets: [TimelineRowID: CGFloat] = [:]
+        for index in range.lowerBound..<range.upperBound where timeline.displayed.indices.contains(index) {
+            offsets[timeline.displayed[index].id] = timeline.table.rect(ofRow: index).minY - viewport.minY
+        }
+        return offsets
+    }
+
     /// Closes the window.
     func close() {
         card?.clear()
@@ -182,5 +231,66 @@ extension TimelineViewController {
             return false
         }
         return rules != RoomCapabilities.notRead(user: rules.user)
+    }
+}
+
+/// What a list did while `TimelineWindow.settle(_:bound:)` gave it frames.
+struct TimelineSettling {
+    /// One update the list applied.
+    struct Update {
+        /// The rows it showed after.
+        let rows: [TimelineRowID]
+        /// The rows on screen before, with their offsets from the viewport's top.
+        let before: [TimelineRowID: CGFloat]
+        /// The same after.
+        let after: [TimelineRowID: CGFloat]
+        /// Whether the list was at its newest row before.
+        let pinnedBefore: Bool
+        /// Whether the list was at its newest row after.
+        let pinned: Bool
+        /// Whether the update changed the newest row (a row arrived below, or the newest row took a new identity).
+        let newestChanged: Bool
+    }
+
+    /// Whether it stopped asking for frames within the bound.
+    let settled: Bool
+    /// The updates it applied, in order.
+    let updates: [Update]
+
+    /// What went wrong, one sentence each, empty when nothing did: `swaps` and `moves` together.
+    var problems: [String] {
+        swaps + moves
+    }
+
+    /// The list did not settle, or showed a set of rows it had shown before (a swap back).
+    var swaps: [String] {
+        var found: [String] = []
+        let sets = updates.map(\.rows)
+        if !settled {
+            found.append("the list kept asking for frames: \(sets.count) updates, \(Set(sets).count) different sets of rows")
+        }
+        if Set(sets).count != sets.count {
+            found.append("a set of rows came back: \(sets.count) updates, \(Set(sets).count) different sets")
+        }
+        return found
+    }
+
+    /// An update moved a row that stayed on screen, one sentence per update; except where the list follows its newest
+    /// row (at its newest row before and after an update that changed the newest row: what arrives below pushes up).
+    var moves: [String] {
+        var found: [String] = []
+        for (number, update) in updates.enumerated() where !(update.pinnedBefore && update.pinned && update.newestChanged) {
+            for (row, offset) in update.before {
+                guard let moved = update.after[row], abs(moved - offset) > 0.5 else {
+                    continue
+                }
+                let shown = number > 0 ? updates[number - 1].rows.count : -1
+                found.append(
+                    "update \(number + 1) (\(shown) to \(update.rows.count) rows, first rows \(update.rows.prefix(2))) moved the row \(row) on screen from \(offset) to \(moved)"
+                )
+                break
+            }
+        }
+        return found
     }
 }
