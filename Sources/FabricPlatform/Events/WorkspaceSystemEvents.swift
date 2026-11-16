@@ -1,6 +1,7 @@
 package import AppKit
 package import FabricCore
 package import FabricRuntime
+internal import FabricNet
 internal import Network
 internal import Synchronization
 internal import os

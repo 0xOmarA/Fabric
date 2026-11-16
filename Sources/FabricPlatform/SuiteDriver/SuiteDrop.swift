@@ -140,9 +140,6 @@ package final class SuiteDraggingInfo: NSObject, NSDraggingInfo {
     /// The image never slides.
     package func slideDraggedImage(to screenPoint: NSPoint) {}
 
-    /// No file promises.
-    package func namesOfPromisedFilesDropped(atDestination dropDestination: URL) -> [String]? { nil }
-
     /// No items are enumerated: a destination reads the files from the pasteboard, as the app's does.
     package func enumerateDraggingItems(
         options enumOpts: NSDraggingItemEnumerationOptions, for view: NSView?, classes classArray: [AnyClass],

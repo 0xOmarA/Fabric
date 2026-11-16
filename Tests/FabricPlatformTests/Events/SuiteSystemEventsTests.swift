@@ -1,4 +1,5 @@
 import AppKit
+import FabricNet
 import FabricPlatform
 import FabricRuntime
 import Foundation
