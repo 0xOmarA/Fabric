@@ -10,16 +10,16 @@ import Foundation
 import Testing
 
 /// A withheld notice another member forges, through the app as it ships against tuwunel and Synapse (EI 1.20). Bob is a
-/// nio client whose sync key-delivery commands (`Tests/Peers/sync/ext_sync_keys.py`) send a message while keeping its key
-/// from the Mac; Mallory, another member, then sends the Mac a withheld notice in clear naming Bob's session and Bob's
-/// device key. Before, any notice was looked up by session alone: Bob's message read "withheld" and the Mac stopped asking
-/// for its key. Now only Bob's device can say that, over its Olm channel.
+/// nio client whose sync key-delivery commands (`Tests/Peers/sync/ext_sync_keys.py`) send into a Megolm session whose key
+/// is kept from the Mac; Mallory, another member, then sends the Mac a withheld notice in clear naming that session and
+/// Bob's device key, and Bob writes again in the same session. Before, a notice was looked up by session alone, so Bob's
+/// message decrypted after the notice read "withheld" and the Mac stopped asking for its key. Now only Bob's device can
+/// say that, over its Olm channel.
 @MainActor
 @Suite(.serialized, .scratchDirectory)
 struct ForgedWithheldCapabilityTests {
-    /// Mallory's forged notice changes nothing: Bob's message still says its key has not arrived yet, never that Bob
-    /// withheld it (its reason and its row's words are those it had before the notice); once Bob's device sends the key,
-    /// the message shows Bob's words.
+    /// The forged notice changes nothing: Bob's message that arrives after it is shown without its key for the reason the
+    /// one before it has, never as withheld by Bob; once Bob's device sends the key, both show his words.
     @Test(arguments: HomeserverKind.allCases) func aWithheldNoticeForgedByAnotherMemberChangesNothing(on server: HomeserverKind) async throws {
         try await SecurityPeers.run(on: server) { scenario, peers in
             // Arrange
@@ -39,16 +39,11 @@ struct ForgedWithheldCapabilityTests {
                     "device_id": .string(mac.rawValue),
                 ])
             let sent = try held.member("sent").elements()
-            let event = try #require(try sent.first?.decode(EventId.self, at: "event_id"))
+            let first = try #require(try sent.first?.decode(EventId.self, at: "event_id"))
             let session = try #require(try sent.first?.decode(String.self, at: "session_id"))
-            try await Self.advance(app, "Bob's message shown without its key", until: {
-                if case .undecryptable = (try? app.shownItem(event))?.content { true } else { false }
-            })
-            let beforeNotice = (try? app.shownItem(event))?.content
-            let labelBefore = try app.rowView(of: event, in: .conversation).accessibilityLabel() ?? ""
-
+            try await Self.advance(app, "Bob's first message shown without its key", until: { Self.undecryptable(first, in: app) != nil })
+            let firstReason = Self.undecryptable(first, in: app)
             let bobCurve = try await Self.curve25519(of: bob, askedBy: mallory, on: scenario.server)
-            let mark = try await app.listener.logMark()
 
             // Act
             let path = "/_matrix/client/v3/sendToDevice/m.room_key.withheld/forged1"
@@ -59,28 +54,31 @@ struct ForgedWithheldCapabilityTests {
             let body: JSONValue = ["messages": [JSONKey(alice.userID.rawValue): [JSONKey(mac.rawValue): notice]]]
             _ = try await scenario.server.tenant.request(RawAdminRequest(method: .put, path: path, body: body), as: mallory)
                 .requiring(status: 200..<300, path: path)
-            try await Self.advance(app, "two syncs after the notice", until: {
-                ((try? await app.listener.finishedLog(since: mark) { $0.path.contains("/sync") }) ?? []).count >= 2
-            })
-            let afterNotice = (try? app.shownItem(event))?.content
-            let label = try app.rowView(of: event, in: .conversation).accessibilityLabel() ?? ""
+            let second = try await bob.sendText("Bring the plans", to: room)
+            try await Self.advance(app, "Bob's second message shown without its key", until: { Self.undecryptable(second, in: app) != nil })
+            let secondReason = Self.undecryptable(second, in: app)
+            let label = try app.rowView(of: second, in: .conversation).accessibilityLabel() ?? ""
             let released = try await bob.nio.peer.send(
                 "ext_sync_release_held", ["session_ids": [.string(session)], "user_id": .string(alice.userID.rawValue), "device_id": .string(mac.rawValue)])
-            try await Self.advance(app, "Bob's message readable", until: { (try? app.shownMessages().contains { $0.event == event }) == true })
+            try await Self.advance(app, "Bob's messages readable", until: {
+                let shown = (try? app.shownMessages()) ?? []
+                return shown.contains { $0.event == first } && shown.contains { $0.event == second }
+            })
 
             // Assert
-            guard case .undecryptable(_, let before) = beforeNotice, case .undecryptable(_, let after) = afterNotice else {
-                Issue.record("Bob's message is not shown without its key: \(String(describing: beforeNotice)), \(String(describing: afterNotice))")
-                return
-            }
-            if case .withheld = after {
+            if case .withheld = secondReason {
                 Issue.record("the forged notice labelled Bob's message withheld")
             }
-            #expect(after == before)
-            #expect(label == labelBefore)
+            #expect(secondReason == firstReason)
+            #expect(!label.contains("didn't share"))
             #expect(try released.decode(Int.self, at: "released") == 1)
-            #expect(try app.shownMessages().first { $0.event == event }?.text == "Meet at noon")
+            #expect(try app.shownMessages().filter { [first, second].contains($0.event) }.map(\.text) == ["Meet at noon", "Bring the plans"])
         }
+    }
+
+    /// Why `event` is shown without its key, nil while it is not shown so.
+    static func undecryptable(_ event: EventId, in app: CapabilityApp) -> UndecryptableReason? {
+        if case .undecryptable(_, let reason) = (try? app.shownItem(event))?.content { reason } else { nil }
     }
 
     /// Advances the app's clock deadline by deadline, at most a minute in all, until `done` holds.
