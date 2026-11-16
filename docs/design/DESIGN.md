@@ -16503,7 +16503,13 @@ password fields is probed like any other, because the password it resets is the 
      sent a code there.", one text field in `recoveryKey` type, centred, `.textContentType(.oneTimeCode)`, whose text
      is passed through unchanged, and Resend Code as a 13 pt link button right-aligned 6 pt under it. A phone number
      whose response has no `submit_url` reads "If example.org has an account with **+44 7700 900123**, it sent a text
-     message there. Follow its link, then click Continue." with no field.
+     message there. Follow its link, then click Continue." with no field. Resend Email and Resend Code send `requestToken`
+     again with the same `client_secret` and a `send_attempt` one higher, so the server keeps the session and the
+     earlier email or code stays good; Try Again after a request whose answer was lost, and Continue with the same address
+     again, send the same secret (the same attempt after a lost answer, which the server answers without a second
+     message). Only an address or number different from the one already sent to opens a new session; its page then
+     says "An email sent earlier no longer works. Use the newest one." (or "A text sent earlier…", or "A code sent earlier
+     no longer works. Use the one just sent.") as a weather line.
   3. "Choose a new password": New Password and Verify Password with the Create Account page's help line, and a
      checkbox "Sign out of your other devices" (3.24.2's wording), 16 pt under the fields, on by default
      (`logout_devices`); while it is checked a line under it says "Encryption keys that only those devices hold go with
@@ -16522,7 +16528,10 @@ password fields is probed like any other, because the password it resets is the 
   contact option, so the sentence names the address, as the phone stage's does); "example.org can't reset a password
   by phone number." or "… by email address." (`M_THREEPID_MEDIUM_NOT_SUPPORTED`, which the probe makes rare: it
   remains for a server whose flows change between the probe and the request); "Open the link in the email first."
-  under Continue while the server still refuses the stage, as a weather line; "That code isn't right."; a weak
+  under Continue while the server still refuses the stage, as a weather line; when the answer to step 3's password
+  change is lost after the request left, "Fabric didn't hear back from the server, so your password may already be
+  changed. Try signing in with the new one, or click Continue to change it again." as a weather line with the link
+  "Sign In with the New Password", which goes to step 4's sign-in; "That code isn't right."; a weak
   password as on the Create Account page; offline as step 1. "Enter an email address.", "Enter a phone number.", "That
   code isn't right.", a weak password and the not-matching passwords are refusals of input; the others are weather
   lines, because the user typed a well-formed address the server answered about. Fallback only: when the 401 that step
