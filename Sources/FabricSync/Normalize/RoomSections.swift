@@ -65,11 +65,26 @@ struct RoomSections {
     /// The bytes of every section, joined.
     let raw: RawJSON
 
-    /// Reads `room`'s sections from `reader`.
-    static func read(_ room: CataloguedRoom, reader: JSONStreamReader, limit: TimelineLimit) throws(JSONStreamError) -> RoomSectionsReading {
+    /// The bytes of `member` that are parsed whole: its value without the arrays read in parts.
+    static func parsedBytes(of member: IndexedMember) -> Int {
+        member.range.count - member.partitions.reduce(0) { $0 + $1.range.count }
+    }
+
+    /// Reads `room`'s sections from `reader`; a section past `sectionBytes` outside its partitioned arrays
+    /// (`SegmentBudget.sectionBytes`) is quarantined unread.
+    static func read(
+        _ room: CataloguedRoom, reader: JSONStreamReader, limit: TimelineLimit, sectionBytes: Int
+    ) throws(JSONStreamError) -> RoomSectionsReading {
         var views: [ReadSection] = []
         var bytes: [UInt8] = []
         for member in room.members {
+            guard Self.parsedBytes(of: member) <= sectionBytes else {
+                guard let id = try? RoomId(room.key.rawValue), let group = MembershipGroup.named(member.group) else {
+                    return .unknown
+                }
+                let tooLarge = JSONDecodingError(.constraint(JSONConstraintViolation(rule: "sync.roomSectionTooLarge")))
+                return .malformed(MalformedRoom(room: id, group: group, raw: RawJSON(bytes: Array("{}".utf8)), error: tooLarge, limit: limit))
+            }
             let view = try reader.view(of: member)
             bytes += view.raw.bytes
             switch SyncSectionView(.member(member, view)) {

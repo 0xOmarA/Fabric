@@ -37,6 +37,8 @@ struct PreparedRequest: Sendable {
     let pathRule: PathRule
     /// Where the body of the answer goes.
     let destination: DestinationRule
+    /// The most its answer may hold and the longest it may take (`ResponseBounds`).
+    let bound: ResponseBound
     /// The transfer the request moves, if it is one.
     let transfer: TransferTarget?
     /// Headers the request sends besides `Content-Type` and `Authorization`: a download's range and encoding
@@ -75,6 +77,7 @@ struct PreparedRequest: Sendable {
         default: pathRule = .anyPath
         }
         destination = E.rateClass == .sync ? .spillSync : .memory
+        bound = ResponseBounds.bound(profile: endpoint.timeout, destination: destination, download: nil)
         transfer = nil
         extraHeaders = []
         guestAdmission = GuestAdmission.of(endpoint)
@@ -98,6 +101,7 @@ struct PreparedRequest: Sendable {
         sharing = .exclusive
         pathRule = .anyPath
         destination = .file(plan)
+        bound = ResponseBounds.bound(profile: .transfer, destination: destination, download: download.limit)
         self.transfer = transfer
         extraHeaders = headers
         guestAdmission = GuestAdmission.of(operation: operation, auth: auth, effect: .read, profileField: nil)
@@ -206,6 +210,7 @@ struct PreparedRequest: Sendable {
         sharing = other.sharing
         pathRule = other.pathRule
         destination = other.destination
+        bound = other.bound
         self.transfer = transfer
         extraHeaders = other.extraHeaders
         guestAdmission = other.guestAdmission

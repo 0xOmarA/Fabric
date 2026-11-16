@@ -37,6 +37,8 @@ package enum FailureClassifier {
             .localFault(.unreadableStagedFile)
         case (.destinationUnwritable, _, _):
             .localFault(.unclassifiedTransportOutcome)
+        case (.responseTooLarge(let limit), _, .read):
+            .protocolViolation(.tooLarge(limit: limit))
         case (_, .notStarted, _):
             notStartedFailure(code)
         case (_, .started, .read):
@@ -59,6 +61,7 @@ package enum FailureClassifier {
         case .badServerResponse, .cannotParseResponse, .other, .notURLLoading: .localFault(.unclassifiedTransportOutcome)
         case .stagedFileUnreadable: .localFault(.unreadableStagedFile)
         case .destinationUnwritable: .localFault(.unclassifiedTransportOutcome)
+        case .responseTooLarge(let limit): .protocolViolation(.tooLarge(limit: limit))
         }
     }
 
@@ -66,7 +69,7 @@ package enum FailureClassifier {
     private static func outcomeCause(of code: TransportErrorCode) -> OutcomeUnknownCause {
         switch code {
         case .timedOut: .timedOutAfterSend
-        case .badServerResponse, .cannotParseResponse: .truncatedResponse
+        case .badServerResponse, .cannotParseResponse, .responseTooLarge: .truncatedResponse
         case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff, .cannotFindHost, .dnsLookupFailed,
             .cannotConnectToHost, .tls, .networkConnectionLost, .stagedFileUnreadable, .destinationUnwritable, .other,
             .notURLLoading:
