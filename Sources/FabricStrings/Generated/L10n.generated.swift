@@ -4068,6 +4068,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The key sharing item that follows the account's choice, naming that choice.
     case detailsKeysUseDefault
 
+    /// The key sharing item that sends keys to every device of every member, verified or not: the most open choice.
+    case detailsKeysEveryone
+
     /// The key sharing item that sends keys to devices their owners verified.
     case detailsKeysVerifiedDevices
 
@@ -4077,6 +4080,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
     /// The key sharing item that sends keys only to people the user verified.
     case detailsKeysVerifiedPeople
 
+    /// What sending keys to every device of every member means: the risk the choice takes.
+    case detailsKeysEveryoneEffect
+
     /// What sending keys to devices their owners verified means.
     case detailsKeysVerifiedDevicesEffect
 
@@ -4085,6 +4091,9 @@ package enum L10nKey: String, CaseIterable, Sendable {
 
     /// What sending keys only to verified people means.
     case detailsKeysVerifiedPeopleEffect
+
+    /// Settings › Privacy & Security's "Send message keys to" item that sends keys to every device of every member, verified or not: the most open choice, listed first.
+    case privacyKeysEveryone
 
     /// Caption of Shared Conversations while the list holds only what this Mac knows.
     case detailsSharedOnThisMac
@@ -10664,6 +10673,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
                 .placeholder(L10nPlaceholder(position: .p1, kind: .text)),
                 .literal(")"),
             ])
+        case .detailsKeysEveryone:
+            L10nTemplate(segments: [
+                .literal("Everyone in the conversation, on all their devices"),
+            ])
         case .detailsKeysVerifiedDevices:
             L10nTemplate(segments: [
                 .literal("Devices their owners verified"),
@@ -10676,6 +10689,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
             L10nTemplate(segments: [
                 .literal("Only people I've verified"),
             ])
+        case .detailsKeysEveryoneEffect:
+            L10nTemplate(segments: [
+                .literal("Devices their owners haven't verified can read what you send. Anyone who gets into a person's account can add such a device."),
+            ])
         case .detailsKeysVerifiedDevicesEffect:
             L10nTemplate(segments: [
                 .literal("Devices their owners haven't verified can't read your new messages here."),
@@ -10687,6 +10704,10 @@ package enum L10nKey: String, CaseIterable, Sendable {
         case .detailsKeysVerifiedPeopleEffect:
             L10nTemplate(segments: [
                 .literal("Only people you've verified can read your new messages here."),
+            ])
+        case .privacyKeysEveryone:
+            L10nTemplate(segments: [
+                .literal("Everyone in the Conversation, on All Their Devices"),
             ])
         case .detailsSharedOnThisMac:
             L10nTemplate(segments: [
@@ -23317,6 +23338,14 @@ package enum L10n {
         resolver.render(.detailsKeysUseDefault, arguments: [.plain(policy)])
     }
 
+    /// The key sharing item that sends keys to every device of every member, verified or not: the most open choice.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsKeysEveryone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsKeysEveryone, arguments: [])
+    }
+
     /// The key sharing item that sends keys to devices their owners verified.
     ///
     /// - Parameters:
@@ -23341,6 +23370,14 @@ package enum L10n {
         resolver.render(.detailsKeysVerifiedPeople, arguments: [])
     }
 
+    /// What sending keys to every device of every member means: the risk the choice takes.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func detailsKeysEveryoneEffect(resolver: L10nResolver = .main) -> String {
+        resolver.render(.detailsKeysEveryoneEffect, arguments: [])
+    }
+
     /// What sending keys to devices their owners verified means.
     ///
     /// - Parameters:
@@ -23363,6 +23400,14 @@ package enum L10n {
     ///   - resolver: The translations to use; the main bundle's by default.
     package static func detailsKeysVerifiedPeopleEffect(resolver: L10nResolver = .main) -> String {
         resolver.render(.detailsKeysVerifiedPeopleEffect, arguments: [])
+    }
+
+    /// Settings › Privacy & Security's "Send message keys to" item that sends keys to every device of every member, verified or not: the most open choice, listed first.
+    ///
+    /// - Parameters:
+    ///   - resolver: The translations to use; the main bundle's by default.
+    package static func privacyKeysEveryone(resolver: L10nResolver = .main) -> String {
+        resolver.render(.privacyKeysEveryone, arguments: [])
     }
 
     /// Caption of Shared Conversations while the list holds only what this Mac knows.

@@ -106,6 +106,7 @@ extension EncryptionService {
         }
         try ShareDistribution(creator: creator).distribute(
             ensured.session, room: room, plan: plan, ownCurve: inputs.own.curve25519, in: &txn)
+        try sharing.logTally(of: share, in: txn)
         return .ready(
             session: OutboundSessionRef(sessionId: share.session), dependencies: try sharing.dependencies(of: share.session, in: txn),
             outcome: try sharing.outcome(of: share.session, in: txn))

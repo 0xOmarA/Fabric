@@ -4392,6 +4392,9 @@
 /* @args policy:text */
 "detailsKeysUseDefault" = "Use default (%1$@)";
 
+/* The key sharing item that sends keys to every device of every member, verified or not: the most open choice. */
+"detailsKeysEveryone" = "Everyone in the conversation, on all their devices";
+
 /* The key sharing item that sends keys to devices their owners verified. */
 "detailsKeysVerifiedDevices" = "Devices their owners verified";
 
@@ -4401,6 +4404,9 @@
 /* The key sharing item that sends keys only to people the user verified. */
 "detailsKeysVerifiedPeople" = "Only people I've verified";
 
+/* What sending keys to every device of every member means: the risk the choice takes. */
+"detailsKeysEveryoneEffect" = "Devices their owners haven't verified can read what you send. Anyone who gets into a person's account can add such a device.";
+
 /* What sending keys to devices their owners verified means. */
 "detailsKeysVerifiedDevicesEffect" = "Devices their owners haven't verified can't read your new messages here.";
 
@@ -4409,6 +4415,9 @@
 
 /* What sending keys only to verified people means. */
 "detailsKeysVerifiedPeopleEffect" = "Only people you've verified can read your new messages here.";
+
+/* Settings › Privacy & Security's "Send message keys to" item that sends keys to every device of every member, verified or not: the most open choice, listed first. */
+"privacyKeysEveryone" = "Everyone in the Conversation, on All Their Devices";
 
 /* Caption of Shared Conversations while the list holds only what this Mac knows. */
 "detailsSharedOnThisMac" = "Showing conversations on this Mac.";
