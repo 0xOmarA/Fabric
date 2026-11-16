@@ -1041,7 +1041,7 @@ change surfaces; the others change only the engine or record a choice.
 | 15 | The key-sharing policy has a setting and a per-conversation override. | [S24], [S13] |
 | 17 | A Mentions list of highlight records only (mentions of you, `@room`, keywords and highlight rules), reached from the rail's Mentions tab and the Dock menu's Show All Mentions item (revised 2026-10-28: the rail tab replaces the Filter menu). | [S5], [S28] |
 | 18 | A conversation you were removed or banned from stays in the list as a held conversation, with a line saying so and Forget Conversation…; one you left on another device leaves the list. | [S4], [C60 Join bar], [S29] |
-| 19 | A formula's tooltip on hover and its VoiceOver reading give its LaTeX source; formulas show the sender's HTML until W12.6 lands. | [C41 Message text] |
+| 19 | A formula's tooltip on hover and its VoiceOver reading give its LaTeX source; formulas show the sender's HTML until W12.6 lands. A formula the typesetter cannot set is read as the fallback it draws (B22). | [C41 Message text] |
 
 ## 2. Design system
 
@@ -4557,8 +4557,12 @@ C23) are listed at the end under "Carried to part 1", so none is lost.
   the transcript's text size; a block formula takes its own line. A formula
   the typesetter cannot set, and every formula before W12.6 lands, shows the
   sender's HTML version (the A65 repair, W3.5). Hovering a formula shows its
-  LaTeX source as a standard tooltip and VoiceOver reads the source in the
-  label, before and after W12.6. Received content: never gated.
+  LaTeX source as a standard tooltip. VoiceOver reads what the row draws: a
+  typeset formula as its LaTeX source in the label, a formula the
+  typesetter cannot set as exactly the fallback drawn in its place (or the
+  source, where that fallback shows nothing and the source is drawn in
+  monospace), never both (`ProjectedMaths.asDrawn`, `DrawnMaths`). Received
+  content: never gated.
 - Links: `link` colour, underlined while hovered and always under
   Differentiate Without Color, pointing-hand cursor. A link opens in the
   default browser; `matrix.to` and `matrix:` links open inside Fabric.
@@ -10687,7 +10691,7 @@ shows, whatever the server, the room or the account's power, and only the action
 | Links | [C41] | a web link opens in the default browser; a permalink to an event opens it in place (3.8.6); to a room, the room or its preview; to a person, the profile card |
 | Link previews | [C42] | unencrypted rooms only, and only while Settings > General allows them (ES 1.5.8, a privacy rule); never fetched or drawn in an encrypted room |
 | Emoji, custom emotes and inline images (`image_packs.md`, `img`) | [C41] | only `mxc` sources are ever fetched; a broken emote reads as its `alt` or `:shortcode:` |
-| Maths (`data-mx-maths`) | [C41] | typeset after W12.6, the sender's HTML before; the LaTeX source on hover and in VoiceOver |
+| Maths (`data-mx-maths`) | [C41] | typeset after W12.6, the sender's HTML before; the LaTeX source on hover and in VoiceOver, the fallback in VoiceOver where it is drawn |
 | Spoilers (`data-mx-spoiler`) | [C41] | hidden until clicked; revealed for as long as the conversation stays open. A click on a covered spoiler reveals it and opens nothing, even over a link inside it; only a click on the revealed link opens it. While covered, a link inside has no underline, no Open Link in the message's menu and no VoiceOver element; VoiceOver hears "spoiler, hidden", never the words, and the message offers Reveal Spoiler, as Space does on the message the arrows chose; once every spoiler of the message is revealed its words are read |
 | Images and video (`m.image`, `m.video`) | [C42] | a click or Space opens Quick Look with the conversation's media [S26]; the caption (`filename` differing from `body`) is the row's body, above the file name |
 | Animated images and stickers | [C42] | `AnimationPolicy`: plays only while visible, key and active, autoplay on and Reduce Motion off; the play circle, Return and Play once otherwise |
