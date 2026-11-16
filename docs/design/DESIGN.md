@@ -17767,7 +17767,10 @@ Rules:
   header's call button never outlives its conversation: while another conversation's facts are being read, the
   header still shows the one before but its call button takes the rule as it reads now. A press the rule refuses
   anyway redraws the button as the rule reads and, offline, says the offline line; it is never dropped without a
-  word. Checks: `JoinPillCompositionTests`.
+  word. A call asked for that does not start says why in the window too: "This conversation isn't with one other
+  person now, so no call was placed", "This conversation's settings don't let you start a call", or, when the
+  microphone, the camera or Fabric itself fails before anything is sent, "Couldn't start the call". Checks:
+  `JoinPillCompositionTests`, `CallStartRefusalsCompositionTests`.
 - The header's Join pill and green button, the docked call bar's Show Call Window and the ring mirror's Accept call
   one action. While the call rings for the user it is the ring mirror's answer action (3.25.3); otherwise it shows
   the call window, unminimising it or ordering it front. So the menu bar needs no Join item: its counterparts are the
