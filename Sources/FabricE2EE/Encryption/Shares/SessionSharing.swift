@@ -89,6 +89,20 @@ struct SessionSharing {
         return live
     }
 
+    /// The claims among `claims` a send waits for: the live ones, but for a claim paused after an answer that opened no
+    /// channel, which asks again at its own pace (`ClaimKeysKind.pause(afterRound:)`, the audit's B-3) and which no send
+    /// waits behind: the send has had the claim's answer.
+    func awaited(_ claims: [IntentID], in txn: borrowing WriteTransaction) throws(StoreFailure) -> [IntentID] {
+        var awaited: [IntentID] = []
+        for claim in claims where try Self.isLive(claim, in: txn) {
+            if case .found(let payload) = try IntentRecords.payload(of: claim, as: ClaimKeysKind.self, in: txn), payload.round > 0 {
+                continue
+            }
+            awaited.append(claim)
+        }
+        return awaited
+    }
+
     /// The to-device intents a send with `session` must wait for (`mustSucceedFirst`, C39): every live intent
     /// carrying a share or a withheld notice for a recipient of the session.
     func dependencies(of session: FabricCore.MegolmSessionId, in txn: borrowing WriteTransaction) throws(StoreFailure) -> [IntentID] {

@@ -12,7 +12,10 @@ internal import FabricWork
 /// deferred recipient whose list arrived), excluded devices get withheld shares, devices the policy now allows
 /// get pending shares from the index they were first refused at (EI 1.18), a share whose to-device intent failed or was cancelled is pending
 /// again, a device whose `m.no_olm` share now has a session is pending again, and users whose list never arrived
-/// become deferred recipients.
+/// become deferred recipients. An owed share, pending or after `m.no_olm`, is checked against the plan as it stands
+/// now each time: one whose device the plan now refuses is withheld with today's code, and one whose device is no
+/// longer planned (its owner left, or it was removed) goes. A replaced session's late share has no rotation test
+/// before it, so this is what keeps a key decided earlier from a device refused now.
 ///
 /// ```swift
 /// if case .rotate(let reason) = ShareReconciler.rotation(rows: rows, plan: plan, purpose: purpose) { ... }
@@ -88,7 +91,11 @@ enum ShareReconciler {
                 if try !delivering(batch, in: txn) {
                     try KeyShareStore.update(row.with(.pending), session: context.session, room: context.room, in: &txn)
                 }
-            case (.pending, _), (.sent, _), (.withheld, _):
+            case (.pending, .some(.withhold(let code))):
+                try KeyShareStore.update(row.with(.withheld(code, notice: .notQueued)), session: context.session, room: context.room, in: &txn)
+            case (.pending, .none):
+                try KeyShareStore.delete(user: row.user, device: row.device, session: context.session, room: context.room, in: &txn)
+            case (.pending, .some(.share)), (.sent, _), (.withheld, _):
                 break
             }
         }
