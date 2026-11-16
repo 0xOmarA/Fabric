@@ -132,7 +132,8 @@ final class RuntimeScenario: Sendable {
             throw RuntimeScenarioError.custody
         }
         let own = OwnDevice(user: user.userID, device: user.deviceID, account: account)
-        let keys = KeyMaintenance(creator: IntentCreator(kinds: try GateOwner.creationKinds(own: own, sender: coordinator)))
+        let readers = try ReaderPool(store: store, connections: ReaderCount(1), profile: .host, sealing: custodian.sealingKey(for: account))
+        let keys = KeyMaintenance(creator: IntentCreator(kinds: try GateOwner.creationKinds(own: own, sender: coordinator, readers: readers)))
         let tokens = IssuedTokens(
             access: AccessToken(user.accessToken), refresh: .notIssued, lifetime: .unstated, issuedAt: .unknown(.notReportedByServer))
         _ = try await writer.write(.commandImport(TraceID.random()), context: context) { txn throws(StoreFailure) in

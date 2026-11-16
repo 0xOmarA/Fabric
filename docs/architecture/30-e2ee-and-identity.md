@@ -1766,7 +1766,13 @@ not depend on FabricAccount (backbone G1).
 
 Logout journal (C10, C66). The user confirms in a dialog that shows the keys
 at risk: inbound sessions with `backed_up_gen IS NULL OR backed_up_gen <
-current` and whether a trusted backup exists (backup report mode 12).
+current` and whether a trusted backup exists (backup report mode 12). The
+wipe also discards the send queue, so the dialog first says how many
+messages, edits, files, reactions and removals have not reached the server
+("3 messages haven't been sent yet. Signing out discards them."), from the
+outgoing repository's own count (`OutgoingRepository.unsentCount`), read when
+the dialog shows and again at the press: a larger count at the press asks
+again with it, and a count that cannot be read is said, never read as none.
 Confirmation constructs `DestructiveConsent`; dismissal changes nothing.
 
 | Step | Effect | Idempotence | Executor |
@@ -2117,7 +2123,9 @@ pinned `verified` instead.
   up to 100 devices or 60 KiB, commits every successor session state with the
   complete request body and a fresh `TransactionId` (E2); the remote step is
   `PUT /sendToDevice/{eventType}/{txnId}` with exactly those bytes, retried
-  with the same ID by either process after a handover. Plaintext to-device
+  with the same ID by either process after a handover. For a secret or a
+  forwarded room key each attempt first drops the own devices no longer
+  trusted (1.24, "Answering secret requests"). Plaintext to-device
   messages (withheld notices, key and secret requests, verification messages)
   use the same kind without the Olm step.
 - `e2ee.claimKeys` (profile `mustSucceed`): `POST /keys/claim` with
@@ -2211,7 +2219,7 @@ To-device processing of one event:
 | Type | Effect in the same transaction |
 |------|-------------------------------|
 | `m.room_key` | The single merge upsert of 1.21 (provenance `direct(evidence)`, `shared_history`); re-decrypt waiting events of the session (1.20). |
-| `m.forwarded_room_key` | Accepted only when an outstanding `key_request` exists for the session and the sender is an own device cross-signed by the current self-signing key; then upsert with provenance `forwarded`. Otherwise dropped and logged (C60, C70). |
+| `m.forwarded_room_key` | Accepted only when an outstanding `key_request` exists for the session and the sender is an own device this Mac trusts (`OwnTrustedDevices`, 1.23); then upsert with provenance `forwarded`. Otherwise dropped and logged (C60, C70). |
 | `m.room_key.withheld` | Upsert `withheld_notice`; update `undecryptable.reason` of the session's waiting events whose `sender_nid` is the to-device sender of the notice, so nobody relabels another user's events as withheld (marks `decryption`). |
 | `m.room_key_request`, `m.secret.request` | Insert or cancel `incoming_request`; a cancellation removes the matching open request before any answer is built, so a backlog of thousands collapses before work (element-desktop#1571). |
 | `m.secret.send` (Olm only) | Accepted only for an outstanding `secret_request` sent to that device; validated against published public keys (1.24); stored in `private_key`. |
@@ -2650,18 +2658,18 @@ Merge rules, applied by the single upsert used by every path:
   live, stands; any other row reopens with a new request ID)
   when no trusted backup exists or the backup fetch answered "not found". The
   `e2ee.requestKey` intent waits 10 s for the key to arrive by observation,
-  then sends `m.room_key_request` to the own devices cross-signed by the
-  current self-signing key only (spec note, lines 1345 to 1350). The arrival
+  then sends `m.room_key_request` only to the own devices this Mac trusts
+  (`OwnTrustedDevices`, 1.23; spec note, lines 1345 to 1350). The arrival
   of the key from any source cancels with `request_cancellation`. Requests
   are never sent to other users (matrix-js-sdk#2982).
 - Incoming: answered by the coalescing job `e2ee.answerRequests` from open
-  `incoming_request` rows: a requester device of our own user cross-signed by
-  our current self-signing key gets `m.forwarded_room_key` exported at our
+  `incoming_request` rows: a requester device of our own user that this Mac
+  trusts (`OwnTrustedDevices`, 1.23) gets `m.forwarded_room_key` exported at our
   first index (with the `withheld` object when the key had been withheld);
   an unverified own device gets `m.room_key.withheld` with `m.unauthorised`;
   other users get nothing.
 - Accepting forwards: only for an outstanding request, only from an own
-  cross-signed device, only over an authenticated Olm channel (1.16).
+  device this Mac trusts, only over an authenticated Olm channel (1.16).
 - A guest account (1.36) neither sends nor answers key requests. It has one
   device (nothing can sign a guest in elsewhere, T5) and no self-signing key,
   so no device qualifies as a recipient of its requests, and every request
@@ -2683,6 +2691,28 @@ in the next read; readers re-query on `trust` or `decryption` change records
 is such a reader: each decrypted row's `EventHeader.authenticity` comes from
 `TrustReader.authenticity` in the window's snapshot, and the window re-reads on
 any `trust` mark (ES 1.8.5, CR-W14-41).
+
+Own devices (C64). The server publishes this account's master and
+self-signing keys, so a signature by them proves nothing until this Mac trusts
+the master key by its own record: it holds the master private key that derives
+it, or a `verified` pin on it, which only a verification whose MACs covered it,
+an unlock that opened the master key from secret storage, this Mac's own upload
+or a retired store of this Mac writes (`TrustGraph.ownMaster`). Holding the
+self-signing private key is no evidence: a server can publish a master key of its
+own that signs this Mac's self-signing key. `OwnTrustedDevices` is the one
+answer to "is this own device trusted": listed, with the keys first seen for its
+ID, cross-signed by the stored self-signing key, under a master key `ownMaster`
+trusts. Every path that sends a secret or a forwarded key to an own device,
+asks one for keys, accepts a forward from one, counts its signature on a backup
+version, or asks whether this device is verified asks it. A master key the
+server changed without this Mac (a reset elsewhere, or keys the server made)
+turns the pin `changedUnacknowledged` or `verifiedThenChanged`, the own identity
+reads `identityChanged`, and until the person verifies again no own device is
+trusted: acknowledging the change pins the new key without trusting it. The
+devices a new device can verify with (`TrustGraph.verifiers`) are candidates,
+listed and cross-signed by the published self-signing key: a device not
+verified yet trusts no master key, and nothing is sent to a candidate on that
+basis.
 
 ```swift
 /// This account's own cross-signing state (backbone 5.5).
@@ -2821,6 +2851,7 @@ Transition rules (verification report mode 4, spec S9):
 | Situation | Rule |
 |-----------|------|
 | Duplicate event (same type and content for the flow) | ignored |
+| A second `key`, or a `mac` after the one kept, while the codes are compared or after the user confirmed them (`sasComparing`, `sasConfirmed`) | ignored: the codes shown are the first key's and the first MAC is the one checked, so a comparison in progress never ends `m.unexpected_message` over a message of its own steps |
 | `ready` arriving before our own request row (fan-out race) | buffered in `requested` |
 | Both sides send `start` with the same method | the start from the lexicographically larger user ID, then device ID, is ignored |
 | Both send `start` with different methods | cancel `m.unexpected_message` |
@@ -2960,10 +2991,17 @@ request addressed to the user is represented by the alert only: PN records its
 event candidate as `suppressed(.representedByAlert)`, so one request is one
 notification.
 
-Answering secret requests: an `m.secret.request` from an own device
-cross-signed by the current self-signing key is answered with an
-Olm-encrypted `m.secret.send` by the owner (app or agent); any other
-requester is refused and logged (C70). A request is decided only once the own
+Answering secret requests: an `m.secret.request` from an own device this Mac
+trusts (`OwnTrustedDevices`, 1.23) is answered with an Olm-encrypted
+`m.secret.send` by the owner (app or agent); any other requester is refused
+and logged (C70). The answer is checked again before every attempt of its
+`PUT /sendToDevice`, from a fresh snapshot of the store and not from the
+decision that queued it: the send step carries only the recipients still
+trusted, under the same transaction ID, and keeps the engine's growing pause
+between attempts. A device that lost that trust meanwhile (an identity reset
+here or elsewhere, a master key the server changed, the device signed out)
+gets nothing, and so does a forwarded room key
+(`OwnTrustedDevices.ownTrustedOnly`). A request is decided only once the own
 device list is fresh and no verification flow of this device with the
 requester is open: a new device asks for the secrets as soon as its MACs pass,
 while the verifying device is still uploading its signature of the new device
@@ -3094,7 +3132,7 @@ no longer has the older key.
 package enum BackupTrust: Sendable, Equatable {
     /// Signed by our trusted master key.
     case signedByMaster
-    /// Signed by an own device cross-signed by our current self-signing key.
+    /// Signed by an own device this Mac trusts (`OwnTrustedDevices`, 1.23).
     case signedByVerifiedOwnDevice
     /// Its public key matches a backup private key obtained from a trusted source.
     case keyMatchesTrustedKey(KeySource)
@@ -4323,13 +4361,13 @@ folder). Counterparts are named per test; section 4 gives the oracle level.
 | C61 | Untrusted markup and file names | Owned by ES (FabricRichText sanitiser, safe leaf names). EI's part: decrypted attachment plaintext is exposed only after the ciphertext hash matches (1.29). | | `tamperedAttachmentNeverExposed` (IT; proxy flips a byte) |
 | C62, C86, C94 | Plaintext into encrypted rooms when state is unknown or lost | One decision from DC's sticky tri-state; `unknown` waits for a fetched state; unsupported algorithms refuse; every content type and the attachment path use it (1.17, 1.29). | rust-sdk moved to a tri-state in 2025 after years of boolean patches; Element iOS fixed the image path with a timing hack. There is no boolean and no second path here. | `strippedEncryptionStateNeverSendsPlaintext` (IT; proxy strips the event from sync and `/state`; text, image, reaction all `m.room.encrypted`, warning shown), `EncryptionTurnedOnHereTests` (unit; every kind sent between Turn On and its echo held a minute), `EncryptionTurnedOnRigTests` (system), `EncryptionTurnedOnCapabilityTests` (tuwunel and Synapse), `killBetweenCreateAndRemainingStateLeavesUnknown` (IT) |
 | C63 | Secrets leak into logs | Backbone 7.3 types; EI's secret types listed in 1.32; recovery-key scan in export. | Element redacted `Debug` per type after leaks. | BB-A17 extended with the recovery key, secret-storage key, backup key and a marker body; `wrappersPrintNothing` (FabricCoreTests: every secret wrapper, `RecoveryKeyText` and `SecretBytes` among them, prints none of its text) |
-| C64 | A malicious server weakens E2EE | Trust from cryptographic identity: non-cross-signed devices of users with identities get withheld notices; device key changes refused; sticky encryption; bundles only to cross-signed devices (1.14, 1.18, 1.30). | Element relied on server-provided device lists and membership. | `uncrossSignedDeviceOfVerifiedUserWithheld` (IT; vodozemac driver uploads an unsigned nio device), `serverChangedDeviceKeysRefused` (IT; proxy rewrites keys) |
+| C64 | A malicious server weakens E2EE | Trust from cryptographic identity: an own device is trusted only under a master key this Mac holds or verified itself, never one the server merely lists (`OwnTrustedDevices`, 1.23), and a secret or forwarded key is checked again before each attempt to send it; non-cross-signed devices of users with identities get withheld notices; device key changes refused; sticky encryption; bundles only to cross-signed devices (1.14, 1.18, 1.30). | Element relied on server-provided device lists and membership. | `uncrossSignedDeviceOfVerifiedUserWithheld` (IT; vodozemac driver uploads an unsigned nio device), `serverChangedDeviceKeysRefused` (IT; proxy rewrites keys), `OwnDeviceTrustRelayTests` (IT; the relay swaps the published own keys before a request, over this Mac's self-signing key, while an answer waits for its claim, and while its send is held: a swap, a reset here, a sign-out), `aVerifiedOwnDeviceGetsTheSecretAndAnUnverifiedOneGetsNone` (CAP; tuwunel and Synapse) |
 | C65 | Hand-written crypto hygiene | Constant-time compare and Base64 for secrets; low-order and zero key rejection; vodozemac limits; strict padding; unloggable secret types (1.3). | vodozemac fixed these by advisories; Fabric copies the decisions and checks them against vodozemac case by case. | `lowOrderAndZeroKeysRejectedLikeVodozemac`, `malformedInputsAcceptRejectAgreeWithVodozemac` (OT; Olm, Megolm, SAS, backup) |
 | C66 | Secrets survive logout; logout non-atomic | Logout journal completing locally first, server logout from the registry journal (1.11); owners stop at `stoppingOwners`, the wipe takes its lease from its own process's coordinator and acquisition refuses accounts that are logging out; notifications are removed under the wipe lease, after which no owner exists to present; a reinstall without Application Support finds only an orphan item. | Element destroyed the key first, then waited on the network (element-web#35064). | `logoutWithoutNetworkWipesLocallyThenLogsOutServer`, `killAtEachLogoutStepCompletesWipe` (IT; tuwunel, proxy; the journal and the coordinator on test clocks, no time limit: the offline state, zero logout requests included, is read once the journal's work is idle at the coordinator's path gate, so a request that went out would have been answered first), `RegistryJournalStepTests/aReinstallWithoutApplicationSupportResumesNothingAndKeepsTheOrphanItems` (AT), `agentStandingByNeverOwnsTheAccountTheQuittingAppSignedOutAndTheWipeCompletes` (ST; sign-out confirmed while the agent's standby thread is blocked on the lock, app quits at once: the agent never owns the account, its journal runner wipes), `anOwnerYieldsAsALogoutAtOnceWhenItsAccountEntersLoggingOut` (IT; the owner of an account whose stage becomes `loggingOut(.stoppingOwners)` while a `/sync` response is flowing cancels it, runs no reconciler pass, finishes the mirror write and releases; no process acquires the account again, and `acquireForWipe` then obtains the lease without a second open), PN-S41 `logoutRemovesEveryNotificationOfTheAccount` (ST; notifications posted by both roles while nio sends throughout the logout: none of the account's identifiers survives the wipe, and none is added after `stoppingOwners`) |
 | C67 | Cross-signing bootstrap and reset non-atomic | Journaled identity operations; generated material committed first; nothing destroyed before replacement confirmed, and the generated keys never dropped on a read after their accepted upload (step 3 reads again until it shows them, and keeps them when it never does); UIA as parked step; secret storage written only with additive or compare-and-set patches whose inverses compensate a concurrent reset; the published master re-read before every group of writes and after the default switch, and every write resumes from its check; the new keys never encrypted under the old key; the default switches seconds after the secrets are stored (1.25, 1.28). | Element's 2020 reset bug returned in 2026 (element-web#34642). The order here is data, not code paths, no slow step sits between writing secrets and switching to them, and no retry can skip a check. | `resetIdentityEndsAsTheJournalSaysAfterAHaltAtEveryStepOnTheKeyServer` (FabricRuntimeTests, CR-W13-121; production's identity operations, intent engine and store against `IdentityKeyServer`, an in-process server of tuwunel's MSC3967 and password-stage, signature, account-data and backup-version rules: a scoped `halt` kills the reset at each crash point `afterIdentityStep(k)` of the 13 steps and each compensation step, nothing after the point commits or reaches the server, and new engines resume the journal from the store alone; a Swift port of `checker.py`'s rules confirms published master equals the 4S copy, the default key decrypts every secret, no secret has a copy under another key, the backup is signed by the master key and the 4S backup key opens it, and a fresh engine afterwards sends nothing; the real-kill system variant is removed, CR-W13-103), `identityResetConvergesOnTuwunelAfterAHaltAtStepNineOrCompensationStepTwo` (IT; the same halt after step 9 and after compensation step 2 on tuwunel, judged by `checker.py`), `concurrentResetFromOtherDeviceAbortsBeforeDefaultKeyWrite` (IT; driver resets between steps 7 and 9), `concurrentResetDuringSecretWritesLeavesOtherDevicesSecretsIntact` (IT; driver resets between steps 5 and 7: its secrets under its key survive, ours are removed by compensation), `resetNeverEncryptsNewKeysUnderOldRecoveryKey` (IT; the old key held: the checker decrypts nothing new with it at any step), `lostDefaultKeyResponseThenOtherDeviceResetNeverSwitchesToStaleKey` (IT; proxy drops step 9's response while the driver completes a reset: compensation, default stays the driver's), `wrongUiaPasswordRepromptsWithoutPartialState` (IT; tuwunel UIA), `readsThatHaveNotCaughtUpAreReadAgainAndTheBootstrapSucceeds`, `readsThatNeverCatchUpEndUnconfirmedAndKeepTheKeys`, `anotherIdentityOnTwoReadsEndsSuperseded` (IT; the sender answers `/keys/query` after the upload with the answer from before it) |
 | C68 | Verification reports success but the device stays unverified | `verified` only after signature read-back and validated secrets; secret requests are upserts in separate rows; `verifiedWithoutSecrets` keeps the result (1.24). | rust-sdk shared one transaction between the request insert and verification state; a constraint error failed both for two years (#6518, #6631). | `selfVerificationWithoutSecretsEndsTypedOverTheRelay` (IT; vodozemac driver as device A), `lostSignatureUploadAnswerIsUploadedAgainAndVerifiedOnlyAfterTheReadBack`, `refusedSignatureEndsTheFlowWithItsTypedFailureOverTheRelay` (IT; proxy) |
 | C69 | Unverified-device policy drops sends | Policy outcome stored on the queued send; `blocked` parks in order with named users; followers wait (1.18). | Element X evaluated policy as an error inside the send path and lost the first of two messages (element-x-ios#3473). | `blockedSendsQueueInOrderAndDeliverAfterAcknowledge` (IT; driver changes a verified nio identity; two sends one after the other) |
-| C70 | Security properties of verification and key acceptance | Keys fixed at start from stored server data; exact key-ID set; unverified own devices cannot verify; secrets only to own cross-signed devices after requests; forwards and bundles only from allowed senders (1.22, 1.24, 1.30). | Element's rules were implicit and spread over paths (element-web#25720). | `macNamingAKeyOutsideTheStartCancelsWithKeyMismatchOverTheRelay`, `macOverAKeyOtherThanThePublishedOneCancelsWithKeyMismatchOverTheRelay`, `freshUnverifiedOwnDevicesCannotVerifyEachOtherOverTheRelay`, `secretAskedByAnUncrossSignedOwnDeviceIsRefusedAndTheSignedOneGetsTheSeed` (IT; vodozemac SAS driver) |
+| C70 | Security properties of verification and key acceptance | Keys fixed at start from stored server data; exact key-ID set; unverified own devices cannot verify; secrets only to own devices trusted under a master key this Mac holds or verified, checked again before each attempt to send them; forwards and bundles only from allowed senders (1.22, 1.24, 1.30). | Element's rules were implicit and spread over paths (element-web#25720). | `macNamingAKeyOutsideTheStartCancelsWithKeyMismatchOverTheRelay`, `macOverAKeyOtherThanThePublishedOneCancelsWithKeyMismatchOverTheRelay`, `freshUnverifiedOwnDevicesCannotVerifyEachOtherOverTheRelay`, `secretAskedByAnUncrossSignedOwnDeviceIsRefusedAndTheSignedOneGetsTheSeed` (IT; vodozemac SAS driver) |
 | C71 | Secret storage and backup configuration drift | One aggregate, one verdict function, one repair per verdict, recomputed after repair; writer invariants (1.26); copies under non-default keys are a verdict of their own; Fabric's own reset never leaves its secrets under a non-default key for longer than steps 7 to 9 of 1.28, removes the superseded copies at step 11 and carries the backup forward without a restore at step 12; `resetBackup` keeps the old key in secret storage until the new version holds every key (1.27). | Element's detector and repair were computed differently and drifted (element-web#29164), and its reset wrote secrets long before switching keys. | `eachInconsistentConfigurationReportsVerdictAndRepairs` (IT; driver creates each configuration on tuwunel; Python checker confirms consistency), `resetIdentityCarriesBackupForwardWithoutRestore` (IT; 1,000 server keys, 10 local: after the reset the 4S backup key under N opens the unchanged version, which carries the new master's signature; no restore job ran and no version was created or deleted), `resetBackupKeepsOldKeyInSecretStorageUntilNewVersionHoldsEveryKey` (IT; restore and upload each held 10 minutes, checker reads 4S and both versions throughout: at every instant the 4S backup key under the default key opens a version holding all 1,000 keys; R3-NOTIFICATIONS-06) |
 | C72 | Backup work freezes large accounts | O(1) version change; chunked upload, restore, import, export off the writer and off main (1.27, 1.31). | Element rewrote every row in one transaction behind a global save lock (element-web#26892). | `versionChangesWriteOneRowInStepsEqualAtOneThousandAndFortyThousandSessions` (steps equal at 1,000 and 40,000 sessions, CR-W13-69), `uploadDoesNotDelaySends`, `keyImportHoldsTheSamePeakBytesForAFileEightTimesLarger` (IT; the readers' bytes and the sessions held peak equally for a file eight times larger, CR-W13-85), `importMergesInTransactionsOfExactlyTheInjectedChunk` (IT; every transaction but the last merges exactly the injected batch, CR-W13-117), `killAtHalfUploadResumesWithoutReupload` (IT; proxy counts uploads) |
 | C73 | Backups created, replaced or deleted unexpectedly | Versions created only by user operations with read, create, read-back, yield-to-winner; `M_WRONG_ROOM_KEYS_VERSION` re-reads; replacement only after full restore or consent with a count, and the old key stays in secret storage until the new version holds every key; an identity reset carries the backup forward instead of replacing it (1.27, 1.28). | Element's login path created versions (element-web#26814). There is no such path here. | `simultaneousBackupEnableYieldsOneVersion`, `freshLoginVerifiedByRecoveryKeyCreatesNoVersion`, `wrongRoomKeysVersionNeverCreates`, `resetWithServerOnlyKeysRestoresFirstOrNamesCount` (IT; two Fabric devices, proxy; the reset is `resetBackup`, since `resetIdentity` no longer replaces the backup) |

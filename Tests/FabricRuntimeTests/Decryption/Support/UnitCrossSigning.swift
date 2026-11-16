@@ -53,6 +53,15 @@ struct UnitCrossSigning {
         }
     }
 
+    /// Records the identity's master key as verified by this store (as a verification or an unlock leaves it), so the
+    /// store trusts the user's devices the self-signing key signed; call it after `install`. Without it an own
+    /// identity is one the server published and this Mac never checked.
+    func markVerifiedHere(in txn: inout WriteTransaction) throws(StoreFailure) {
+        guard case .written = try IdentityPins.markVerified(user, master: master.publicKey, in: &txn) else {
+            throw .constraint(ConstraintName(kind: .storeInvariant, detail: "master key not stored"))
+        }
+    }
+
     /// The master key object.
     private func masterObject() throws -> CrossSigningKeyObject {
         let key = master.publicKey.base64

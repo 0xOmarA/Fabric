@@ -29,7 +29,7 @@ package enum OwnIdentityState: Sendable, Equatable {
 
 /// What an unverified device can do to become verified, computed from loaded data in one read.
 package struct VerificationOptions: Sendable, Equatable {
-    /// Other own devices cross-signed by the current self-signing key, which can act as verifiers, in ID order.
+    /// Other own devices cross-signed by the published self-signing key, which this device can verify with, in ID order.
     package let verifiers: [DeviceId]
     /// Whether recovery (secret storage with a default key) is set up.
     package let recovery: RecoverySetup

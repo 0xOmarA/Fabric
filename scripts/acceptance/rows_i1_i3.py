@@ -660,7 +660,7 @@ def i2(t: Row) -> None:
         peer_user.call("PUT", f"/_matrix/client/v3/rooms/{matrix.quote(links)}/send/m.room.message/{uuid.uuid4().hex}",
                        {"msgtype": "m.text", "body": f"{words}: {href}", "format": "org.matrix.custom.html",
                         "formatted_body": f'<a href="{href}">{words}</a>'})
-        steps.wait_shows(t, app, f"{PREFIX} links", 60)
+        steps.wait_shows_anywhere(t, app, f"{PREFIX} links", 60)
         app.select(f"role=AXCell;label={PREFIX} links")
 
         seen_cell: Dict[str, Any] = {}

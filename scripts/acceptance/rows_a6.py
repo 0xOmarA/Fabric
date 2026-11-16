@@ -86,13 +86,13 @@ def shows_account(t: Row, app: kit.App, user: matrix.User, own_room: str, other_
     """The window shows `user`: the rail tile names it, the sidebar lists its room and not the other account's, and the
     opened conversation shows the message sent to it and not the one sent to the other account."""
     t.wait(f"the rail account tile to name {user.user_id}", lambda: account_tile(app, user), 20)
-    steps.wait_shows(t, app, own_room, timeout=30)
-    t.check(not steps.shows(app, other_room),
+    steps.wait_shows_anywhere(t, app, own_room, timeout=30)
+    t.check(not steps.shown_of(app, [other_room], own_room),
             f"with {user.user_id} in view the sidebar lists “{own_room}” and not the other account's “{other_room}”")
     act(t, app, "select", f"role=AXCell;label={own_room}")
-    app.wait_for(f"the composer of “{own_room}”", 15, role="AXTextArea", label="Message")
-    steps.wait_shows(t, app, own_text, timeout=30)
-    t.check(not steps.shows(app, other_text),
+    steps.wait_open(t, app, own_room)
+    steps.wait_transcript_shows(t, app, own_room, own_text, timeout=30)
+    t.check(not steps.transcript_shown_of(app, own_room, [other_text], own_text),
             f"the open conversation “{own_room}” shows “{own_text}” sent to {user.user_id} and not “{other_text}” sent "
             f"to the other account")
 
@@ -106,8 +106,8 @@ def send_from(t: Row, app: kit.App, sender: matrix.User, reader: matrix.User, ro
     found = t.wait(f"“{text}” on the server", lambda: [m for m in reader.texts(room) if m["body"] == text], 20)
     t.check([m["sender"] for m in found] == [sender.user_id],
             f"the server holds “{text}” once, sent by {sender.user_id} ({[m['sender'] for m in found]})")
-    t.check(not [m for m in other_reader.texts(other_room) if m["body"] == text],
-            "and not in the other account's room")
+    absent, why = other_reader.text_absent(other_room, text)
+    t.check(absent, f"and not in the other account's room: {why}")
 
 
 @row("A6", "Two accounts side by side and switching between them", unlocked=True)
@@ -150,7 +150,8 @@ def a6(t: Row) -> None:
     app.quit()
     second = t.launch(agent=False)
     second.wait_for("the main window after the relaunch", 30, role="AXRadioButton", label="Home")
-    t.check(not second.find(label="Sign in to Matrix"), "the relaunch shows the main window, not the sign-in")
+    steps.find_absent(second, dict(role="AXRadioButton", label="Home"), label="Sign in to Matrix")
+    t.note("the relaunch shows the main window (its Home tab read), not the sign-in")
     later = f"after relaunch {secrets.token_hex(3)}"
     carol.send_text(bob_room, later)
     shown = t.wait("the relaunched window's rail to name an account",
@@ -178,9 +179,9 @@ def a6(t: Row) -> None:
     last = f"after removal {secrets.token_hex(3)}"
     carol.send_text(alice_room, last)
     t.wait("the window to show alice", lambda: account_tile(second, alice), 30)
-    steps.wait_shows(t, second, alice_name, timeout=30)
+    steps.wait_shows_anywhere(t, second, alice_name, timeout=30)
     act(t, second, "select", f"role=AXCell;label={alice_name}")
-    steps.wait_shows(t, second, last, timeout=30)
+    steps.wait_transcript_shows(t, second, alice_name, last, timeout=30)
     t.note(f"alice's conversation still receives: “{last}” arrived after bob was removed")
     # Choosing the account the window already shows closes the menu and changes nothing.
     titles = account_menu(t, second, alice, alice.user_id)

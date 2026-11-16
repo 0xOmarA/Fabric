@@ -213,9 +213,13 @@ extension MainWindowController {
     /// on the user's own, the presence and status the runtime holds, Message and View Profile; it asks the server
     /// nothing. Message opens the one-to-one conversation (or New Message), View Profile the person page in the profile
     /// panel; either closes the card. The card is one of the account's: its scope closes it when the account leaves, and
-    /// a read that ends after that shows none.
+    /// a read that ends after that shows none. Only the card asked for last shows: a read that lands after a later card
+    /// was asked for shows nothing.
     package func showProfileCard(of user: UserId, in session: AccountSession, at point: CGPoint, clickedIn clicked: RoomId? = nil) {
         closeProfileCard()
+        details.cardReading += 1
+        let reading = details.cardReading
+        let landing = profileCardRead
         let me = session.surface.account.userId
         let account = session.capabilities.current
         let report = session.surface.ephemeral.snapshot().presence[user]
@@ -228,7 +232,8 @@ extension MainWindowController {
             }.value
             let stored = read?.0
             let trust = user == me ? PersonTrust.unverified : read?.1 ?? .unverified
-            guard let self, let session, self.session === session else {
+            await landing(user)
+            guard let self, let session, self.session === session, self.details.cardReading == reading else {
                 return
             }
             var name = user.rawValue
