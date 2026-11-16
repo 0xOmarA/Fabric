@@ -599,9 +599,12 @@ def told(app: Any) -> List[str]:
 
 
 def cell(app: Any, text: str) -> Optional[Dict[str, Any]]:
-    """The timeline cell of the message whose description contains `text` (sender, time, then its text)."""
+    """The timeline cell of the message whose description contains `text` (sender, time, then its text): the message's
+    element, the one with custom actions ("Name:…"), whatever comes before them. A message with a menu lists
+    AppKit's AXShowMenu first (since 2026-11-15, `TimelineMessageElement.menu`); the empty AppKit cell around the
+    element has no actions."""
     return next((n for n in app.tree() if n["role"] == "AXCell" and text in plain(n.get("description"))
-                 and n.get("actions") and n["actions"][0].startswith("Name:")), None)
+                 and any(a.startswith("Name:") for a in n.get("actions") or [])), None)
 
 
 CANCEL_WORDS = re.compile(r"^(cancel( upload)?|stop( upload)?|delete( message)?|remove)$", re.I)
