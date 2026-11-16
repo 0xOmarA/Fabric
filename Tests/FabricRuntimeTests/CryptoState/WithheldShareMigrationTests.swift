@@ -13,8 +13,8 @@ import Testing
 /// build moved to version 7.
 @Suite(.serialized, .scratchDirectory)
 struct WithheldShareMigrationTests {
-    /// The checked-in version 6 fixture, given a withheld share of its outbound session, is migrated by the owner to
-    /// version 7: the record's table exists and is empty (a message sent before the upgrade names no one), and the share
+    /// The checked-in version 6 fixture, given a withheld share of its outbound session, is migrated by the owner through
+    /// version 7 to the current version: the record's table exists and is empty (a message sent before the upgrade names no one), and the share
     /// row is kept as it was.
     @Test func versionSixGainsAnEmptyRecordAndKeepsItsShares() async throws {
         // Arrange
@@ -33,8 +33,8 @@ struct WithheldShareMigrationTests {
         let shares = try RawFile.integer("SELECT count(*) FROM key_share WHERE session_id = 'c2Vzc2lvbg' AND state = 4", on: file)
 
         // Assert
-        #expect(version == 7)
-        #expect(E2EEModule.currentVersion == .seventh)
+        #expect(version == E2EEModule.currentVersion.value)
+        #expect(E2EEModule.currentVersion.value >= 7)
         #expect(records == 0)
         #expect(shares == 1)
     }

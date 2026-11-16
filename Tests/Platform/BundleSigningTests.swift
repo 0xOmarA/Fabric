@@ -23,7 +23,7 @@ import Testing
         try adHoc.signAdHoc()
 
         // Act
-        let selfSigned = try Processes.script("bundle.sh", ["--identity-plist", unlisted.path(), "--output", output.path()])
+        let selfSigned = try Processes.script("bundle.sh", ["--channel", "development", "--identity-plist", unlisted.path(), "--output", output.path()])
         let unlistedAssembly = try Processes.script("bundle.sh", ["--sign", "adhoc", "--output", output.path()])
         let unlistedSign = try Processes.script("bundle.sh", ["sign", adHoc.url.path(), "--sign", "adhoc"])
         let unlistedVerify = try Processes.script("bundle.sh", ["verify", adHoc.url.path()])

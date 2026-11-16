@@ -157,7 +157,7 @@ enum ActivityRank {
             guard let view = try? reader.view(of: member), let events = try? view["timeline"]?.member("events").elements() else {
                 return nil
             }
-            return events.compactMap { try? $0.decode(Int64.self, at: "origin_server_ts") }.max()
+            return events.compactMap { (try? $0.decode(Int64.self, at: "origin_server_ts")).map(WireNumber.pinnedInstant)?.milliseconds }.max()
         }.max() ?? 0
         let clamped = max(latest, 0)
         switch receivedAt {
