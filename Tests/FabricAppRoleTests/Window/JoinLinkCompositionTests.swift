@@ -91,7 +91,8 @@ struct JoinLinkCompositionTests {
         #expect(stillPreviewing)
     }
 
-    /// Join in the question joins through the link's servers, once.
+    /// Join in the question joins through the link's servers, once (the parameter is `via` from v1.12 and
+    /// `server_name` before, `joining.yaml`, as the account's server facts say; either way the link's server is named).
     @Test func joinInTheQuestionJoinsThroughTheLinksServers() async throws {
         // Arrange
         let open = try await Self.launch(joinRule: "public")
@@ -104,8 +105,6 @@ struct JoinLinkCompositionTests {
         await open.close()
 
         // Assert
-        // The servers' parameter is `via` from v1.12 and `server_name` before (`joining.yaml`), as the account's server
-        // facts say; either way the link's server is named.
         #expect(joins.map { $0.query.filter { $0.name == "via" || $0.name == "server_name" }.map(\.value) } == [["b.example"]])
     }
 
@@ -181,14 +180,16 @@ struct JoinLinkCompositionTests {
         #expect(asked.map(\.message) == [L10n.joinLinkTitle(room: UserText("!elsewhere:a.example"))])
     }
 
+    /// A message whose pills' link texts lie about what they name, and an `@room`.
+    static let pills =
+        #"{"msgtype":"m.text","body":"see","format":"org.matrix.custom.html","formatted_body":"see <a href='https://matrix.to/#/!x:evil.org'>#announcements</a> and <a href='https://matrix.to/#/@mallory:evil.org'>@Alice (IT)</a> and <a href='https://matrix.to/#/@alice:fabric.test'>whoever</a> @room"}"#
+
     /// A pill shows the identifier of a room or person this Mac does not know, never the sender's link text, and a
     /// person's member name once the conversation shows their messages; `@room` is drawn but is no link.
     @Test func aPillShowsWhatThisMacKnowsNeverTheSendersText() async throws {
         // Arrange
         let roomId = try RoomId("!room0:fabric.test")
-        let content =
-            #"{"msgtype":"m.text","body":"see","format":"org.matrix.custom.html","formatted_body":"see <a href='https://matrix.to/#/!x:evil.org'>#announcements</a> and <a href='https://matrix.to/#/@mallory:evil.org'>@Alice (IT)</a> and <a href='https://matrix.to/#/@alice:fabric.test'>whoever</a> @room"}"#
-        let message = SceneMessage(room: roomId, id: "$pills:fabric.test", type: "m.room.message", content: content, timestamp: 1_700_000_200_000)
+        let message = SceneMessage(room: roomId, id: "$pills:fabric.test", type: "m.room.message", content: Self.pills, timestamp: 1_700_000_200_000)
         let open = try await OpenWindow.launch(rooms: 1, messages: 1, extra: [message])
         try await open.showRoomWithRows(roomId)
         let window = try #require(open.window.window)

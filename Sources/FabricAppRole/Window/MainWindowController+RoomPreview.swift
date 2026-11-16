@@ -6,7 +6,6 @@ package import FabricPresentation
 internal import FabricStrings
 internal import FabricSync
 internal import FabricUI
-internal import Observation
 internal import os
 
 /// The room preview (DESIGN.md 3.15.3, 3.15.8): a room the account has not joined, opened from Browse Public Rooms'
