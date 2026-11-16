@@ -1055,7 +1055,6 @@ struct SidebarListControllerTests {
                 return false
             }
             window.window.layoutIfNeeded()
-            // Both rows are below the table's count, checked above, so neither read raises.
             let (header, room) = (0, 1)
             after = (
                 list.table.rowView(atRow: header, makeIfNecessary: false)?.frame, list.table.rect(ofRow: header),

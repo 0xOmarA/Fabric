@@ -77,10 +77,13 @@ struct TestReadGuardTests {
         }
     }
 
-    /// No test in the repository reads a collection the app produced in a way that traps; the count found is printed.
+    /// No test in the repository reads a collection the app produced in a way that traps; a failure lists every one found.
     @Test func noTestReadsAViewsRowsInAWayThatTraps() async throws {
+        // Arrange
+        let root = Tooling.repositoryRoot
+
         // Act
-        let found = try await Self.uncheckedReads(under: Tooling.repositoryRoot)
+        let found = try await Self.uncheckedReads(under: root)
 
         // Assert
         #expect(found.isEmpty, "\(found.count) unchecked reads in the test targets:\n\(found.joined(separator: "\n"))")
@@ -88,8 +91,11 @@ struct TestReadGuardTests {
 
     /// Reads by a bare name do not grow past the ceiling; a failure lists every one found.
     @Test func readsByABareNameDoNotGrow() async throws {
+        // Arrange
+        let root = Tooling.repositoryRoot
+
         // Act
-        let found = try await Self.uncheckedReads(under: Tooling.repositoryRoot, of: Self.bareReads)
+        let found = try await Self.uncheckedReads(under: root, of: Self.bareReads)
 
         // Assert
         #expect(found.count <= Self.bareReadsCeiling, "\(found.count) reads by a bare name, above \(Self.bareReadsCeiling):\n\(found.joined(separator: "\n"))")
