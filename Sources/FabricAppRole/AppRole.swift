@@ -373,8 +373,7 @@ nonisolated enum BlockingWait {
 /// AppKit's answer to the app's quit (`applicationShouldTerminate` answered `.terminateLater`), given once: when the
 /// composition ended (every account yielded), or `bound` after the quit was decided, whichever comes first (A connected
 /// program, 2026-11-16: a test copy whose account was changing hands with the background part answered "terminate
-/// later" and never ended). The documents give the yield's last reconciler pass at most 1 s and the handover p95 1 s;
-/// past `bound` the process ends without waiting, which the store treats as a crash and the background part, whose
+/// later" and never ended). The documents give a quit about 8 s at worst; past `bound` the process ends without waiting, which the store treats as a crash and the background part, whose
 /// `flock` on `app.lock` returns at the exit, takes the accounts over. The quit question's answer is not under the
 /// bound: the deadline starts once the quit is decided.
 ///
@@ -385,8 +384,10 @@ nonisolated enum BlockingWait {
 /// ```
 @MainActor
 package final class QuitReply: TerminationReplying {
-    /// The longest the accounts' yield is waited for once the quit is decided.
-    package static let bound = Duration.seconds(5)
+    /// The longest the accounts' yield is waited for once the quit is decided: above the quit's documented worst case
+    /// (about 8 s: a call's hang-up waited for 2 s, a token refresh on the wire 5 s, the reconciler's last pass 1 s), so
+    /// only a quit that would never end reaches it.
+    package static let bound = Duration.seconds(10)
 
     /// Where the answer goes.
     private let application: any TerminationReplying

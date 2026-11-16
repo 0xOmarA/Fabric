@@ -30,6 +30,9 @@ package actor RegistryJournalRunner {
     private let parts: JournalParts
     /// The accounts a drive is running for in this process.
     private var driving: Set<AccountKey> = []
+    /// The drives in a row that ended waiting on a step a retry can clear, per account: the attempt number of the
+    /// wake each next one arms. A drive that ends any other way clears its account's count.
+    private var waits: [AccountKey: RetryAttempt] = [:]
 
     /// A journal over `parts`.
     package init(parts: JournalParts) {
@@ -161,8 +164,12 @@ package actor RegistryJournalRunner {
     }
 
     /// Resumes the journal now and after every registry change another process announces, every late Keychain
-    /// answer and every `wake()`, until the calling task is cancelled. Each account is driven by one child task
-    /// at a time, so a server logout waiting out its backoff never holds up another account's wipe.
+    /// answer, and the end of the pause a drive that had to wait arms, until the calling task is cancelled. Each
+    /// account is driven by one child task at a time, so a server logout waiting out its backoff never holds up another
+    /// account's wipe. A drive that ended waiting on a step a retry can clear (a busy registry or store, a file that
+    /// could not be removed, a lease not yet given, the Keychain) wakes the journal again after the `mustSucceed`
+    /// profile's growing pause for that account's run of such waits, so the step is tried again without a relaunch or
+    /// an unrelated change.
     package func run() async {
         let wakeups = TrackedStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
         let wakeup = wakeups.continuation
@@ -184,7 +191,15 @@ package actor RegistryJournalRunner {
                 for account in await claimAccountsToDrive() {
                     group.addTask("logoutJournal.drive") {
                         let progress = await self.resume(account)
-                        await self.release(account, after: progress)
+                        guard let pause = await self.release(account, after: progress) else {
+                            return
+                        }
+                        do {
+                            try await OpenedClock.continuous(of: self.parts.time).sleep(for: pause)
+                        } catch {
+                            return
+                        }
+                        wakeup.yield(())
                     }
                 }
             }
@@ -204,12 +219,22 @@ package actor RegistryJournalRunner {
         return claimed
     }
 
-    /// Ends the drive of `account`.
-    private func release(_ account: AccountKey, after progress: JournalProgress) {
+    /// Ends the drive of `account`, and returns the pause after which the journal wakes again when the drive waits on a
+    /// step a retry can clear: the `mustSucceed` backoff of this account's run of such waits.
+    private func release(_ account: AccountKey, after progress: JournalProgress) -> Duration? {
         driving.remove(account)
-        if case .waiting(let wait) = progress {
-            Log.identity.notice("logout journal waits: \(wait.caseName, privacy: .public)")
+        guard case .waiting(let wait) = progress, wait.clearsOnRetry else {
+            waits[account] = nil
+            if case .waiting(let wait) = progress {
+                Log.identity.notice("logout journal waits: \(wait.caseName, privacy: .public)")
+            }
+            return nil
         }
+        let attempt = waits[account] ?? .first
+        waits[account] = attempt.next
+        let pause = RetryPolicy.backoff(profile: .mustSucceed, attempt: attempt, jitter: parts.jitter.factor)
+        Log.identity.notice("logout journal waits: \(wait.caseName, privacy: .public); tried again in \(pause, privacy: .public)")
+        return pause
     }
 
     /// The consent the user gave when they confirmed the logout, rebuilt from the persisted stage: only the
@@ -247,12 +272,11 @@ package enum JournalProgress: Sendable, Equatable {
 
 /// How the server side of a finished journal ended.
 package enum ServerLogoutResult: Sendable, Equatable {
-    /// The server ended the session (or its token was already dead).
+    /// The server ended the session (or answered that its token is unknown: the device is gone).
     case sessionEnded
-    /// No server logout was possible; the settings offer to delete the device from another signed-in session.
+    /// No server logout was possible: no credentials could be read, the pending-logout item was unreadable, or the
+    /// central policy found that no retry can succeed.
     case notPossible
-    /// The server refused the logout definitively with this status.
-    case refused(status: Int)
 }
 
 /// Why a step waits.
@@ -273,6 +297,15 @@ package enum JournalWait: Sendable, Equatable {
     case wipe(LocalWipeFailure)
     /// The calling task was cancelled.
     case cancelled
+
+    /// Whether trying the step again can get past the wait by itself: every wait but a cancelled task, which ends the
+    /// drive because the process is stopping it.
+    var clearsOnRetry: Bool {
+        switch self {
+        case .registry, .pendingRows, .credentials, .keychain, .lease, .sealingKey, .wipe: true
+        case .cancelled: false
+        }
+    }
 
     /// The case name for logs.
     var caseName: String {

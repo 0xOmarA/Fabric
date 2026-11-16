@@ -215,7 +215,7 @@ package struct PresenceReport: Sendable, Equatable {
     init(content: EventContentView, receivedAt: ContinuousClock.Instant) {
         state = try? content.view.decode(String.self, at: "presence")
         currentlyActive = try? content.view.decode(Bool.self, at: "currently_active")
-        lastActive = LastActivity(ago: try? content.view.decode(Int64.self, at: "last_active_ago"), receivedAt: receivedAt)
+        lastActive = LastActivity(ago: (try? content.view.decode(Int64.self, at: "last_active_ago")).map(WireNumber.milliseconds), receivedAt: receivedAt)
         statusMessage = Self.message(try? content.view.decode(String.self, at: "status_msg"))
         displayName = try? content.view.decode(String.self, at: "displayname")
         avatarURL = try? content.view.decode(MxcUri.self, at: "avatar_url")
