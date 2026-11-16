@@ -184,6 +184,43 @@ package final class CapabilityServer: Sendable {
         return collected.reversed()
     }
 
+    /// Every event of `room` the server serves `reader`, oldest first, as the server stores it (its type, sender and whole
+    /// content), paged as `history(of:as:pageLimit:)` pages: the oracle of a test that must see everything the server can
+    /// read of an event, not only its body.
+    package func storedEvents(of room: RoomId, as reader: TestAccount, pageLimit: Int = historyPageLimit) async throws(HarnessFailure)
+        -> [CapabilityStoredEvent]
+    {
+        let path = "/_matrix/client/v3/rooms/\(Self.escaped(room.rawValue))/messages"
+        var collected: [CapabilityStoredEvent] = []
+        var from: String?
+        var pages = 0
+        repeat {
+            if pages == pageLimit {
+                throw .pagedPast(what: "the stored events of \(room.rawValue)", pages: pages, token: from ?? "")
+            }
+            pages += 1
+            var query = ["dir": "b", "limit": "100"]
+            if let from {
+                query["from"] = from
+            }
+            let response = try await tenant.request(RawAdminRequest(method: .get, path: path, query: query), as: reader)
+                .requiring(status: 200..<300, path: path)
+            let root = try response.document().root
+            let page = try Self.decoded("the /messages page") { () throws(JSONDecodingError) in
+                (
+                    try root.member("chunk").elements().map { event throws(JSONDecodingError) in
+                        CapabilityStoredEvent(
+                            sender: try event.decode(UserId.self, at: "sender"), type: try event.decode(String.self, at: "type"),
+                            stateKey: try event.decodeIfPresent(String.self, at: "state_key"), content: try event.member("content").value())
+                    }, try root.decodeIfPresent(String.self, at: "end")
+                )
+            }
+            collected += page.0
+            from = page.0.isEmpty ? nil : page.1
+        } while from != nil
+        return collected.reversed()
+    }
+
     /// Stops every counterpart and closes every listener still open; fails with `CapabilityServerFailure.foreignTokens`
     /// when the listeners together refused requests carrying another tenant's token, which only a leak between tests
     /// makes happen, and with `.listener` when a listener could not be read.
@@ -316,6 +353,18 @@ package struct CapabilityEvent: Sendable, Equatable {
                 type: try json.decode(String.self, at: "type"), body: try json["content"]?.decodeIfPresent(String.self, at: "body"))
         }
     }
+}
+
+/// One event as the server stores it (`CapabilityServer.storedEvents(of:as:)`).
+package struct CapabilityStoredEvent: Sendable, Equatable {
+    /// Its sender.
+    package let sender: UserId
+    /// Its type.
+    package let type: String
+    /// Its state key, for a state event.
+    package let stateKey: String?
+    /// Its whole content.
+    package let content: JSONValue
 }
 
 /// Why a capability server refused a join or failed to close.

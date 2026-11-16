@@ -33,7 +33,8 @@ struct CancelOperationToolTests {
 
 extension CancelOperationToolTests {
     /// `cancel_operation` of an operation waiting for its Fabric-side step answers `cancelled` and withdraws the step:
-    /// the app's Allow afterwards submits nothing, the operation stays cancelled and the server never sees the message.
+    /// the app's Allow afterwards (the card can still show the ask) records nothing and says the app withdrew it, the
+    /// operation stays cancelled and the server never sees the message.
     @Test func cancelWithdrawsAPendingStep() async throws {
         try await MCPScenario.with(catalog: .withFixtures) { kit in
             // Arrange
@@ -42,7 +43,7 @@ extension CancelOperationToolTests {
 
             // Act
             let cancelled = try await client.callTool("cancel_operation", arguments: ["operation": .string(run.operation)]).member("structured")
-            try await kit.answerStep(run.step, allow: true)
+            let answered = try await kit.answerStep(run.step, allow: true)
             let after = try await run.read(through: client).member("structured")
             let sent = try await FixtureStepRun.messages(kit)
             try await client.disconnect()
@@ -50,6 +51,7 @@ extension CancelOperationToolTests {
 
             // Assert
             #expect(try cancelled.decode(String.self, at: "state") == "cancelled")
+            #expect(answered == "withdrawn")
             #expect(try after.decode(String.self, at: "state") == "cancelled")
             #expect(sent.isEmpty)
         }

@@ -1154,6 +1154,11 @@ CREATE TABLE intent_transmission (      -- version 3: whether a request of a fro
   state      INTEGER NOT NULL CHECK (state IN (0, 1))  -- 0 clear: nothing left; 1 armed: a request started, not ended
 ) STRICT, WITHOUT ROWID;                 -- no row: a request may have reached the server, or nothing is frozen
 
+CREATE TABLE intent_bound (             -- version 4: when the connectivity bound of a live bounded intent runs from
+  intent_id  BLOB    PRIMARY KEY,
+  since_ms   INTEGER NOT NULL            -- the wall clock (server estimate, else the Mac's) at the act or the last Send Now
+) STRICT, WITHOUT ROWID;                 -- no row: the engine writes one the first time it looks (an intent from before v4)
+
 CREATE TABLE job_mark (                  -- durable work marks of deferred jobs not owning a dedicated table
   job       TEXT    NOT NULL,            -- JobName
   item      BLOB    NOT NULL,            -- job-defined key
@@ -2794,6 +2799,44 @@ The last check before a room event or a plain upload reaches the network
 refuses cleartext for a room that is encrypted, expected encrypted, or whose
 store cannot be read; redactions stay clear, as servers must read them. The decision itself
 is EI's single function (`EncryptionService`), fed by `RoomFactsSource`.
+
+Nothing this account sends into an encrypted room is readable by the server
+except the Megolm envelope (`algorithm`, `ciphertext`, `session_id`, and the
+deprecated `sender_key` and `device_id`) and these named exceptions, which the
+Matrix specification requires (the lead's decisions D1 and D2, 2026-11-15,
+and of 2026-11-16):
+
+1. A reaction's relation with its emoji. `m.relates_to` stays outside the
+   ciphertext of every encrypted event ("Relationships and encryption" in
+   `event_relationships.md`): the server groups reactions, edits and threads
+   by it, and other clients read reactions from it. For a reaction it holds
+   the annotation's `key`, so the server and its operator see who reacted to
+   which message with which emoji.
+2. The target of an edit, a reply or a thread message, for the same reason:
+   its relation shows only its kind and the event it points at (`rel_type`,
+   `event_id`, `is_falling_back`, `m.in_reply_to.event_id`), never its words.
+3. A removal and its reason. `m.room.redaction` is never encrypted: the server
+   must read `redacts` to remove the event's content, and the optional
+   `reason` travels in the same body (`redaction.yaml`). Wherever a removal
+   offers a reason field in an encrypted room, the line under the field says
+   so: "The reason is not encrypted. The server and everyone in the
+   conversation can read it." (Delete Message has no reason field today, so
+   it carries no line; DESIGN.md keeps the sentence in Remove…'s spec.)
+4. State events. The specification encrypts only message events: the server
+   resolves a room's state, checks every event against it and serves it to
+   people who join, so a conversation's name, topic and picture
+   (`m.room.name`, `m.room.topic`, `m.room.avatar`), its pinned list
+   (`m.room.pinned_events`) and every other state event reach it in clear. In
+   an encrypted conversation Room Settings carries one line: "A
+   conversation's name, topic and picture are not encrypted."
+5. The reasons given when removing or banning someone. They travel in the
+   person's `m.room.member` state event (`reason`), which the server must read
+   to apply the membership. The reason fields of Remove and Ban carry "The
+   reason is not encrypted." in an encrypted conversation.
+
+The wire tests read every event the server stores from this account against
+this list (`ClearEnvelope`): `NothingInClearWireTests` on tuwunel,
+`NothingInClearRigTests` on the in-memory server.
 
 ### 9.5 DMs
 

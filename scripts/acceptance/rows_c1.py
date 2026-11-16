@@ -36,6 +36,7 @@ from types import SimpleNamespace
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import kit
+import nio_peers
 import matrix
 import steps
 from kit import AXDRIVE, Fail, Row, Server, row
@@ -374,94 +375,12 @@ NIO_CLASSES = {"m.image": "RoomMessageImage", "m.file": "RoomMessageFile", "m.vi
                "m.audio": "RoomMessageAudio"}
 
 
-class NioPeer:
-    """One matrix-nio device of `user` on its own peer host process, which stops with the row (it adds itself to
-    the row's watches). Its sync is driven by the row; every request is bounded."""
+def NioPeer(t: Row, user: matrix.User) -> nio_peers.NioPeer:  # noqa: N802 - the name the row has always used
+    """One matrix-nio device of `user` on a host of its own (`nio_peers`, the rows' one other client), with this row's
+    media extension; its sync is driven by the row, and what it read includes the room's history."""
+    return nio_peers.open_peer(t, user, NIO_EXTENSIONS)
 
-    def __init__(self, t: Row, user: matrix.User):
-        if not NIO_PYTHON.exists():
-            raise kit.SetupError(f"the tools' Python environment is missing ({NIO_PYTHON}); link .tools first")
-        self.log_path = t.folder / "nio-host.stderr.log"
-        env = dict(os.environ, PYTHONDONTWRITEBYTECODE="1", TMPDIR=str(t.folder) + "/")
-        self.process = subprocess.Popen([str(NIO_PYTHON), str(PEERS / "nio" / "peer_host.py")], stdin=subprocess.PIPE,
-                                        stdout=subprocess.PIPE, stderr=open(self.log_path, "w"), text=True, env=env,
-                                        cwd=str(t.folder), start_new_session=True)
-        self.answers: Dict[int, Dict[str, Any]] = {}
-        self.events: List[Dict[str, Any]] = []
-        self.lock = threading.Condition()
-        self.next_id = 0
-        threading.Thread(target=self._read, daemon=True).start()
-        t.watches.append(self)
-        self.request({"peer": "p1", "cmd": "open_peer", "args": {"extensions": [str(e) for e in NIO_EXTENSIONS]}}, 60)
-        self.device_id = self.call("login", homeserver=user.base, user_id=user.user_id, password=user.password,
-                                   device_name="nio peer")["device_id"]
-        self.sync()
 
-    def _read(self) -> None:
-        assert self.process.stdout is not None
-        for line in self.process.stdout:
-            try:
-                message = json.loads(line)
-            except json.JSONDecodeError:
-                continue
-            with self.lock:
-                if "event" in message:
-                    self.events.append(message)
-                else:
-                    self.answers[message.get("id")] = message
-                self.lock.notify_all()
-
-    def request(self, message: Dict[str, Any], timeout: float) -> Dict[str, Any]:
-        with self.lock:
-            self.next_id += 1
-            identifier = self.next_id
-        message["id"] = identifier
-        assert self.process.stdin is not None
-        self.process.stdin.write(json.dumps(message) + "\n")
-        self.process.stdin.flush()
-        deadline = time.monotonic() + timeout
-        with self.lock:
-            while identifier not in self.answers:
-                left = deadline - time.monotonic()
-                if left <= 0 or self.process.poll() is not None:
-                    tail = self.log_path.read_text()[-600:] if self.log_path.exists() else ""
-                    raise Fail(f"nio {message.get('cmd')} did not answer within {timeout:g} s: {tail}")
-                self.lock.wait(min(left, 0.5))
-            answer = self.answers.pop(identifier)
-        if not answer.get("ok"):
-            raise Fail(f"nio {message.get('cmd')} failed: {answer.get('error')}")
-        return answer.get("result") or {}
-
-    def call(self, command: str, timeout: float = 60, **args: Any) -> Dict[str, Any]:
-        return self.request({"peer": "p1", "cmd": command, "args": args}, timeout)
-
-    def sync(self) -> None:
-        self.call("sync_once", timeout_ms=0)
-
-    def message(self, t: Row, room: str, event_id: str) -> Dict[str, Any]:
-        """The room message `event_id` as nio's sync delivered it (syncing while it waits)."""
-        def found() -> Optional[Dict[str, Any]]:
-            with self.lock:
-                hit = next((e["data"] for e in self.events if e["event"] == "room_message"
-                            and e["data"].get("room_id") == room and e["data"].get("event_id") == event_id), None)
-            if hit is None:
-                self.sync()
-            return hit
-        return t.wait(f"nio's sync to deliver {event_id}", found, 90, interval=0.5)
-
-    def messages_named(self, room: str, body: str) -> List[Dict[str, Any]]:
-        with self.lock:
-            return [e["data"] for e in self.events if e["event"] == "room_message" and e["data"].get("room_id") == room
-                    and e["data"].get("body") == body]
-
-    def stop(self) -> None:
-        if self.process.poll() is None:
-            try:
-                assert self.process.stdin is not None
-                self.process.stdin.close()
-                self.process.wait(5)
-            except (OSError, subprocess.TimeoutExpired):
-                self.process.kill()
 
 
 def nio_sees(t: Row, nio: NioPeer, room: str, event: Dict[str, Any], sha: str) -> str:
@@ -662,8 +581,9 @@ def run_c1(t: Row, server: Server, alice: matrix.User, bob: matrix.User, proxy: 
     part("progress", lambda: progress(t, app, server, alice, bob, room, nio, files, proxy))
     part("retry", lambda: retry(t, app, server, alice, bob, room, nio, files, proxy))
     part("cancel", lambda: cancel(t, app, server, alice, bob, room, nio, files, proxy))
+    part("the cancel after a relaunch with the agent", lambda: cancel_stays(t, app, alice, bob, room, nio, proxy))
     if failures:
-        raise Fail(f"{len(failures)} of 4 parts failed: " + " | ".join(failures))
+        raise Fail(f"{len(failures)} of 5 parts failed: " + " | ".join(failures))
 
 
 def add_menu(t: Row, app: Any) -> None:
@@ -685,6 +605,10 @@ def failure_shown(t: Row, app: Any, stopped: float) -> str:
             + (", with Try Again" if again else ", with no Try Again"))
 
 
+# Seconds after a resent message landed during which no second copy may arrive.
+RESEND_QUIET = 15
+
+
 def try_again(t: Row, app: Any, sender: matrix.User, viewer: matrix.User, room: str, body: str) -> Dict[str, Any]:
     """With the server back, presses Try Again unless the message went by itself meanwhile; waits until the room
     holds it and the window has no failure line, and checks it is there exactly once."""
@@ -701,10 +625,16 @@ def try_again(t: Row, app: Any, sender: matrix.User, viewer: matrix.User, room: 
     event = t.wait(f"“{body}” on the server", lambda: named(viewer, room, sender.user_id, body), 180)[0]
     took = time.monotonic() - pressed
     t.wait("the window to drop its failure line and notice", lambda: not told(app), 90)
+    # Counted after a quiet period, not the moment the first copy landed: Try Again pressed while the app's own resend
+    # was under way would put a second copy in the room a moment later.
+    quiet = time.monotonic()
     copies = named(viewer, room, sender.user_id, body)
-    t.check(len(copies) == 1, f"“{body}” is in the room exactly once ({len(copies)} events, event "
-                              f"{event['event_id']}), {took:.1f} s after " + ("the server came back" if landed
-                                                                              else "Try Again"))
+    while time.monotonic() - quiet < RESEND_QUIET and len(copies) == 1:
+        time.sleep(1)
+        copies = named(viewer, room, sender.user_id, body)
+    t.check(len(copies) == 1, f"“{body}” is in the room exactly once {RESEND_QUIET} s after it landed ({len(copies)} "
+                              f"events, event {event['event_id']}), {took:.1f} s after "
+                              + ("the server came back" if landed else "Try Again"))
     return event
 
 
@@ -880,6 +810,48 @@ def retry(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.User
                                          f"the proxy: {proxy.since(first_upload)}")
 
 
+# Seconds the relaunched app and its agent are watched after a cancel: twice the longest pause the app takes between two
+# tries of a request (60 s), so a queued send that survived the cancel has tried again at least once.
+RESEND_WAIT = 120
+
+
+def cancel_stays(t: Row, app: Any, alice: matrix.User, bob: matrix.User, room: str, nio: NioPeer,
+                 proxy: UploadProxy) -> None:
+    """The cancelled file stays cancelled across a Quit, the agent and the next launch: the window quits, the copy is
+    launched again with its agent, the relaunched window proves it syncs (bob's new message in the room's transcript),
+    and for RESEND_WAIT seconds neither the server, nio nor the proxy sees the file or a new upload."""
+    cancelled = getattr(t, "cancelled", None)
+    if cancelled is None:
+        raise Fail("not run: the cancel part did not reach its check, so there is no cancelled file to follow")
+    name, first_upload = cancelled
+    after_cancel = proxy.count()
+    app.quit()
+    again = t.launch()
+    t.wait("the background agent to run", t.agent_pid, 60)
+    steps.wait_shows_anywhere(t, again, t.room_name, timeout=60)
+    again.select(f"role=AXCell;label={t.room_name}")
+    steps.wait_open(t, again, t.room_name, 30)
+    alive = f"after the relaunch {secrets.token_hex(3)}"
+    bob.send_text(room, alive)
+    steps.wait_transcript_shows(t, again, t.room_name, alive, timeout=60)
+    watched = time.monotonic()
+    seen: List[str] = []
+    while time.monotonic() - watched < RESEND_WAIT:
+        if named(bob, room, alice.user_id, name):
+            seen.append("an event of the file on the server")
+        if proxy.since(after_cancel):
+            seen.append(f"uploads through the proxy after the cancel: {proxy.since(after_cancel)}")
+        if seen:
+            break
+        time.sleep(2)
+    nio.sync()
+    if nio.messages_named(room, name):
+        seen.append("the file delivered to nio")
+    t.check(not seen, f"the cancelled {name} stayed cancelled after Quit, the agent (pid {t.agent_pid()}) and a "
+                      f"relaunch that synced (bob's “{alive}” in the transcript): for {RESEND_WAIT} s nothing of it "
+                      f"reached the server, nio or the proxy" + (f"; but {'; '.join(seen)}" if seen else ""))
+
+
 def app_closes(t: Row, app: Any, start: float, end: float) -> List[str]:
     """The app's (or its agent's) log lines "upload closed by its caller" stamped between `start` and `end` (wall
     seconds), each with its time: FabricNet writes one when the request's caller cancels it, so its stamp is the moment
@@ -992,6 +964,7 @@ def cancel(t: Row, app: Any, server: Server, alice: matrix.User, bob: matrix.Use
                 data, _ = download(server, bob, f"mxc://{found.group(1)}/{found.group(2)}")
                 t.note(f"the server serves mxc://{found.group(1)}/{found.group(2)} after the cancel: {len(data)} bytes, "
                        f"{'equal to' if data == source.read_bytes() else 'not'} {source.name}")
+        t.cancelled = (source.name, first_upload)
         t.check(bool(closes) and bool(uploads) and len(cut_by_app) == len(uploads) and not stored and not served
                 and not landed and not seen and in_window is None,
                 f"after the cancel: the app closed the request {'within 1 s of the press' if closes else 'not within 1 s'}, "

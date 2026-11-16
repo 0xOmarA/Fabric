@@ -46,12 +46,17 @@ package enum CriticPacketBuilder {
         return packet
     }
 
-    /// The renders of `surface` in `run`: each PNG with the sidecar beside it, in file name order.
+    /// The renders of `surface` in `run`: each PNG with the sidecar beside it, in file name order. A comparison picture
+    /// with a Slack capture (`<state>[.<appearance>].side-by-side.png`, a capture's crop `<state>.reference.png`) is no
+    /// render and has no sidecar: a run folder shared by several suites (`scripts/design-renders.sh`, `scripts/test.sh
+    /// design --keep-renders`) holds other suites' comparisons beside a surface's renders.
     private static func renderEntries(of surface: String, in run: RenderRunFolder) throws(CriticPacketFailure) -> [PacketRender] {
         let folder = run.url.appending(path: surface, directoryHint: .isDirectory)
         let names: [String]
         do {
-            names = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { $0.hasSuffix(".png") }.sorted()
+            names = try FileManager.default.contentsOfDirectory(atPath: folder.path).filter { name in
+                name.hasSuffix(".png") && !name.hasSuffix(".side-by-side.png") && !name.hasSuffix(".reference.png")
+            }.sorted()
         } catch {
             throw .noRenders(folder.path)
         }

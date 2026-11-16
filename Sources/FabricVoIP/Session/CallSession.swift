@@ -20,10 +20,16 @@ struct CallSession: Sendable {
     static let inviteLifetime = Duration.seconds(90)
     /// How long a call may stay in `connecting`.
     static let connectTimeout = Duration.seconds(30)
-    /// How long ICE may stay disconnected before the restart.
+    /// How long ICE may stay disconnected before this device restarts it.
     static let disconnectGrace = Duration.seconds(5)
-    /// How long a renegotiation, or an interruption after the restart was spent, may last.
-    static let recoveryTimeout = Duration.seconds(15)
+    /// How long an established call may go without any connection before it ends with `ice_timeout`. The call restarts
+    /// ICE at every network change and after every 5 s grace within it, as often as they come; only time without a
+    /// connection ends it. Thirty seconds is what Slack and FaceTime hold a call for: long enough for a Wi-Fi drop, a
+    /// move to tethering or a VPN coming up, short enough that nobody keeps talking into a dead line for long.
+    static let outageLimit = Duration.seconds(30)
+    /// How long a restart begun while the connection held (a network change) may take before it is dropped and the call
+    /// goes on over the connection it has.
+    static let restartPatience = Duration.seconds(15)
 
     /// The account's user.
     let ownUser: UserId
@@ -82,10 +88,10 @@ struct CallSession: Sendable {
             case .incoming(let invite): invite.expires
             case .connecting(_, let since): since.advanced(by: Self.connectTimeout)
             case .connected(let party, let media):
-                switch (media.link, party.restart) {
+                switch (media.link, party.level) {
                 case (.stable, _): nil
-                case (.interrupted(let since), .available): since.advanced(by: Self.disconnectGrace)
-                case (.interrupted(let since), .spent): since.advanced(by: Self.recoveryTimeout)
+                case (.interrupted(_, let restartAt), .current): [restartAt, media.link.givesUpAt].compactMap(\.self).min()
+                case (.interrupted, .legacy): media.link.givesUpAt
                 }
             case .renegotiating(_, let negotiation): negotiation.deadline
             case .ended: nil

@@ -929,20 +929,29 @@ package final class SettingsPanes {
         }
     }
 
-    /// Allow or Don't Allow on an ask (AA 4.7): the answer is recorded with its MAC; the card then reads the asks again,
-    /// so an answered one leaves it, and says so when the answer could not be written.
+    /// Allow or Don't Allow on an ask (AA 4.7): the answer is recorded with its MAC while the ask waits; the card then reads
+    /// the asks again, so an answered one leaves it, and says so when the answer could not be written, or did nothing
+    /// because the app withdrew the ask, it lapsed or it was answered already.
     private func answerStep(_ step: String, account: String, allow: Bool) {
         guard let key = try? AccountKey(account) else {
             return
         }
         let parts = window.agents
-        showAgents { $0.stepAnswerFailed = false }
+        showAgents {
+            $0.stepAnswerFailed = false
+            $0.stepAnswerEnded = nil
+        }
         tasks.spawn { [weak self] in
-            let kept = await parts.answerStep(step, key, allow)
+            let answered = await parts.answerStep(step, key, allow)
             guard let self else {
                 return
             }
-            showAgents { $0.stepAnswerFailed = !kept }
+            showAgents {
+                $0.stepAnswerFailed = answered == .failed
+                if case .ended(let ended) = answered {
+                    $0.stepAnswerEnded = ended
+                }
+            }
             readAgents()
         }
     }

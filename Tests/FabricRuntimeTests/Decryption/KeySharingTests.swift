@@ -255,6 +255,38 @@ struct KeySharingTests {
         #expect(try await unit.unit.intents(of: ClaimKeysKind.id) == 1)
     }
 
+    /// A request from an own device cross-signed by the published self-signing key, while this device never verified the
+    /// master key that signed it (the server's keys, not the account's, C64), gets `m.unauthorised` and no forward.
+    @Test func answeringWithholdsFromCrossSignedOwnDeviceUnderAMasterNeverVerifiedHere() async throws {
+        // Arrange
+        let unit = try await Self.ownDevices(masterVerified: false)
+        let initial = try Megolm.newOutbound()
+        let bob = try UserId("@bob:fabric.test")
+        _ = try await unit.deliver(initial, creator: try UnitCreator.of(bob), provenance: .backup(try BackupVersion("1")))
+        let held = try MegolmSessionIdText.of(initial)
+        _ = try await DecryptionServiceTests.applyToDevice(
+            [Self.incoming(from: unit.unit.own.user, device: "TRUSTED", id: "r1", session: held.rawValue, room: unit.room)], in: unit)
+        let job = AnswerRequestsJob(device: unit.unit.own, creator: unit.creator)
+        let claims = try await unit.unit.intents(of: ClaimKeysKind.id)
+
+        // Act
+        let planned = try await unit.read { snapshot throws(StoreFailure) in try job.prepareChunk(snapshot) }
+        guard case .chunk(let plan) = planned else {
+            Issue.record("no request was answerable")
+            return
+        }
+        let output = try await job.compute(plan)
+        let outcome = try await unit.write { txn throws(StoreFailure) in try job.commit(output, in: &txn) }
+
+        // Assert
+        #expect(outcome == .progressed(processed: 1))
+        let counts = try await unit.read { txn throws(StoreFailure) in
+            [try IncomingRequestStore.count(in: .answered, in: txn), try IncomingRequestStore.count(in: .refused, in: txn)]
+        }
+        #expect(counts == [0, 1])
+        #expect(try await unit.unit.intents(of: ClaimKeysKind.id) == claims)
+    }
+
     /// `e2ee.answerRequests` while the own device list is stale (the batch that carried the request also carried
     /// `device_lists.changed` for the own user, as after an identity reset on another device): the cross-signed device's
     /// request is not answered and stays open, with no forward and no claim, until the list is read again. Before, it
@@ -300,14 +332,20 @@ struct KeySharingTests {
         #expect(try await unit.unit.intents(of: ClaimKeysKind.id) == 0)
     }
 
-    /// A unit store whose own user has a cross-signed device `TRUSTED` and an unsigned device `UNTRUSTED`.
-    static func ownDevices() async throws -> DecryptionUnit {
+    /// A unit store whose own user has a cross-signed device `TRUSTED` and an unsigned device `UNTRUSTED`, with the
+    /// identity's master key verified by this device unless `masterVerified` is false.
+    static func ownDevices(masterVerified: Bool = true) async throws -> DecryptionUnit {
         let unit = try await DecryptionUnit.make()
         let identity = try UnitCrossSigning.create(for: unit.unit.own.user)
         let trusted = try identity.deviceKeys(try DeviceId("TRUSTED"), secrets: try OlmAccountSecrets.generate(), crossSigned: true)
         let untrusted = try identity.deviceKeys(try DeviceId("UNTRUSTED"), secrets: try OlmAccountSecrets.generate(), crossSigned: false)
         let mac = try identity.deviceKeys(unit.unit.own.device, secrets: try OlmAccountSecrets.generate(), crossSigned: true)
-        try await unit.write { txn throws(StoreFailure) in try identity.install([trusted, untrusted, mac], in: &txn) }
+        try await unit.write { txn throws(StoreFailure) in
+            try identity.install([trusted, untrusted, mac], in: &txn)
+            if masterVerified {
+                try identity.markVerifiedHere(in: &txn)
+            }
+        }
         return unit
     }
 

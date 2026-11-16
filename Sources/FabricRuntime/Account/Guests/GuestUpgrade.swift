@@ -76,7 +76,26 @@ package struct GuestUpgrade: Sendable {
     }
 
     /// The attempt, inside the guest's queue.
+    ///
+    /// A journal row left by an earlier attempt (its answer lost, or the recovery that followed undecided) means the
+    /// server may already have upgraded the guest, so `whoami` saying "full" is no refusal then (audit once-and-order-5,
+    /// G-2): the recovery runs first and asks what is true, and the attempt reports what it found. Only when the server
+    /// says the account is still a guest (the recovery removed the row) does a new attempt start.
     private func attemptInQueue(_ guest: AccountKey, password: Passphrase, responder: any UIAResponder) async -> GuestUpgradeOutcome {
+        if case .owned(let earlier) = await OwnedGuest.of(guest, coordinator: coordinator, registry: environment.registry, time: environment.time),
+            earlier.step != .none
+        {
+            switch await recoverInQueue(guest) {
+            case .upgraded, .finished:
+                return .upgraded
+            case .needsPassword:
+                return .failed(.network(.authentication(.notSignedIn)))
+            case .unresolved:
+                return .failed(.network(.outcomeUnknown(.connectionLostAfterSend)))
+            case .notUpgraded, .nothingToDo:
+                break
+            }
+        }
         let owned: OwnedGuest
         switch await OwnedGuest.of(guest, coordinator: coordinator, registry: environment.registry, time: environment.time) {
         case .owned(let found): owned = found
