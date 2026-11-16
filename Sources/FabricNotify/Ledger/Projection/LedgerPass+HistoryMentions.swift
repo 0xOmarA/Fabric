@@ -13,7 +13,8 @@ internal import FabricSync
 ///
 /// The decision is the live one: `LedgerEvaluation`, the account's push rules and the room's push context, as intake
 /// evaluates a message arriving now, its highlight the provisional decision's (no later context re-evaluates history); the
-/// user's own messages and ignored senders' are silent under it, as they are live.
+/// user's own messages and ignored senders' are silent under it, as they are live. A redacted message is never one: a
+/// rule that matches any event of a room would still highlight its stripped envelope.
 /// A highlight gets a record of `notify_history` and nothing else: no candidate, no presentation, no sound, no count,
 /// no receipt, so the mention never notifies. A record the history holds already (this device's decision, or the
 /// server's list) is left as it is, so one message is listed once.
@@ -53,7 +54,7 @@ extension LedgerPass {
             readable.insert(reference.nid.value)
         }
         for value in readable.sorted() {
-            guard let nid = try? EventNid(value), let stored = try EventReads.event(nid, in: txn),
+            guard let nid = try? EventNid(value), let stored = try EventReads.event(nid, in: txn), stored.redaction != .redacted,
                 case .interned(let sender) = try txn.identifier(of: stored.sender)
             else {
                 continue

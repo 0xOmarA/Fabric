@@ -221,6 +221,30 @@ struct HistoryMentionTests {
         await fixture.release()
     }
 
+    /// A message deleted before this Mac could read it is never recorded, even under a rule that highlights every event
+    /// of the conversation: its stripped envelope is not a mention.
+    @Test func aDeletedMessageIsNeverRecorded() async throws {
+        // Arrange
+        let fixture = try await LedgerFixture.make()
+        let everything: JSONValue = [
+            "rule_id": "everything", "default": false, "enabled": true,
+            "conditions": [["kind": "event_match", "key": "room_id", "pattern": .string(Self.room.rawValue)]],
+            "actions": ["notify", ["set_tweak": "highlight"]],
+        ]
+        try await fixture.writeRules(["global": ["override": [everything]]])
+        try await fixture.createRoom(Self.room, members: [Self.bob])
+        try await fixture.sync(Self.room, [.encrypted("$sealed", from: Self.bob)], limited: true, origin: LedgerOrigins.initialSkeleton())
+        try await fixture.redact(Self.room, try EventId("$sealed"))
+
+        // Act
+        try await fixture.decrypt(Self.room, try EventId("$sealed"), type: "m.room.message", content: Self.mentioning)
+        let stored = try await fixture.historyRows()
+
+        // Assert
+        #expect(stored.isEmpty)
+        await fixture.release()
+    }
+
     /// A conversation the user left records no mention found in its history: there is nowhere to open it.
     @Test func aConversationTheUserLeftRecordsNothing() async throws {
         // Arrange
