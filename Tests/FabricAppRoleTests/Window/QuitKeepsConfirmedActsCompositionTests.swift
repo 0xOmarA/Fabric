@@ -122,4 +122,65 @@ struct QuitKeepsConfirmedActsCompositionTests {
         #expect(open.scene.prompts.confirmations.count == 1)
         #expect(kinds.contains(AccountOperationKind<AdminModerationOperation>.id.rawValue), "the suspension was lost at quit: \(kinds)")
     }
+    /// The order forced, which the tests above cannot force (their record starts before the quit's own work does): a
+    /// record still being made when the quit cancels the window's work is not cancelled with it, the quit's wait for
+    /// records waits until it is made, and its follow runs after.
+    @Test func aRecordStillBeingMadeIsNotCancelledByTheQuit() async throws {
+        // Arrange
+        let open = try await OpenWindow.launch(rooms: 1, messages: 1)
+        let ui = open.session.ui
+        let gate = RecordGate()
+        ui.record({
+            await gate.wait()
+            return Task.isCancelled
+        }) { _, cancelled in
+            gate.cancelledInside = cancelled
+        }
+        await open.scene.settle { gate.waiting }
+
+        // Act
+        ui.cancelWorkForQuit()
+        let waits = Task { @MainActor in
+            await ui.recordsSettled()
+            gate.settled = true
+        }
+        await Task.yield()
+        let settledWhileHeld = gate.settled
+        gate.release()
+        await waits.value
+        await open.scene.settle { gate.cancelledInside != nil }
+        let cancelledInside = gate.cancelledInside
+        await open.close()
+
+        // Assert
+        #expect(!settledWhileHeld, "the quit's wait for records ended while a record was still being made")
+        #expect(cancelledInside == false, "the quit cancelled a record still being made")
+    }
+}
+
+/// Holds a record open until the test releases it, and keeps what the record and its follow saw.
+@MainActor
+final class RecordGate {
+    /// The held record's resumption.
+    private var continuation: CheckedContinuation<Void, Never>?
+    /// Whether the record waits.
+    private(set) var waiting = false
+    /// Whether the record was cancelled when it was released, as its follow heard.
+    var cancelledInside: Bool?
+    /// Whether the wait for records ended.
+    var settled = false
+
+    /// Waits until released.
+    func wait() async {
+        await withCheckedContinuation { continuation in
+            self.continuation = continuation
+            waiting = true
+        }
+    }
+
+    /// Lets the record go on.
+    func release() {
+        continuation?.resume()
+        continuation = nil
+    }
 }
