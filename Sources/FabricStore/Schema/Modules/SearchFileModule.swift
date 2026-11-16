@@ -97,18 +97,20 @@ package enum SearchFileModule: SchemaModule {
         "PRAGMA search.cache_size = -32768",
     ]
 
-    /// What creating the search file runs, in this order, on the empty file attached as `search`, before `creation`
-    /// (DC 2.8.1). Between the page size and the journal, the file layer's attachment sets the 28 reserved bytes, a file
-    /// control and not SQL. The journal is in memory while `auto_vacuum` is set and WAL is switched on, because with the
+    /// What creating the search file runs, in this order, before `creation`, on a connection of its own whose main
+    /// database is the new, empty file (DC 2.8.1): the module's `creation` is unqualified DDL, so the file is created as
+    /// a main database (through the schema catalog, `SchemaModuleSet.searchFile`) and attached to store connections
+    /// only afterwards, with `attachedSettings`. Between the page size and the journal, the file layer sets the 28
+    /// reserved bytes, a file control and not SQL. The journal is in memory while `auto_vacuum` is set and WAL is switched on, because with the
     /// default journal SQLite writes page 1 as a page record into `search.sqlite-journal`, which the layer refuses
     /// (*measured* by the layer's author). `auto_vacuum = INCREMENTAL` from creation: free pages go back in bounded
     /// chunks of `PRAGMA search.incremental_vacuum(n)`, and `VACUUM` is never run on the search file (its work database
     /// would be the whole file in plaintext on the heap; sealed-pages review, finding 7).
     package static let creationSettings: [String] = [
-        "PRAGMA search.page_size = 4096",
-        "PRAGMA search.journal_mode = MEMORY",
-        "PRAGMA search.auto_vacuum = INCREMENTAL",
-        "PRAGMA search.journal_mode = WAL",
+        "PRAGMA page_size = 4096",
+        "PRAGMA journal_mode = MEMORY",
+        "PRAGMA auto_vacuum = INCREMENTAL",
+        "PRAGMA journal_mode = WAL",
     ]
 
     /// The schema name the search file is attached under.
