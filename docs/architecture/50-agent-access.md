@@ -4534,7 +4534,13 @@ four connections of one approved client, since each wait costs the same whoever 
 only deadlines, its own and its call's outer deadline (step 13), and the calls one demand window of the account; no
 keep-alive is built (8.5's 25-second progress). `Reports/AgentAccessLoadReportTests` reports `access.waiting` and
 `access.footprint`; its AA-B4 mix leaves out the three `fixture_upload`s, which need the fixture catalog, and has no
-counted twin yet; AA-B2's second leg reads the serving plan and the requests, and its census reading is
+counted twin yet. Measured once on 2026-11-16 and 17 from a debug build (`FABRIC_REPORT=1` through
+`scripts/test-target.sh`, not the release report) on this Mac at a load of 66 to 80 on 16 processors, one sample
+each: AA-B3, four clients each waiting 50 seconds at a time for ten minutes: the agent's CPU 0.61% (target 0.1%), 48
+waits answered and 20 requests; AA-B4, eight clients after 1,000 mixed reads each with a wait pending on each and one
+4 MiB media read: peak footprint 23.5 MB (target under 40 MB), 7.3 MB above the no-client baseline of 16.2 MB
+(target 4 MB), and 3.8 MB above it a minute after the clients left (target 0.5 MB). Two of these pass their target
+and three do not; a debug build's figures are not the release report's, which `scripts/test.sh report` gives; AA-B2's second leg reads the serving plan and the requests, and its census reading is
 W12.7j's. `Reports/AgentAccessReportTests` reports `access.idle` (CPU over 10
 minutes and the footprint, A/B against `--agent-access off`, which is AA-P16's footprint A/B), `access.connectedIdle`,
 `access.connect` (16 connections) and `access.resident`; it runs only in `scripts/test.sh report`.
