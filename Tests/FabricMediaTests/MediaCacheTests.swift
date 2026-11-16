@@ -92,6 +92,32 @@ import Testing
         #expect(afterClear == nil)
     }
 
+    /// A cached file whose bytes were lost (a download installed without a flush and a power cut: the file is there,
+    /// shorter than its row says) is a miss: its row and file are deleted, so the media is fetched again. Before, the
+    /// lookup handed out the short file, a picture failed to decode on every try, and Try Again decoded the same bytes.
+    @Test(.timeLimit(.minutes(1)))
+    func aCachedFileShorterThanItsRowIsAMissAndIsDeleted() async throws {
+        // Arrange
+        let scratch = try TestScratch.newFolder(named: "media")
+        let cache = DiskMediaCache(directory: scratch.appending(path: "media"))
+        let key = try MediaResourceKey(source: .plain(try RepositoryHarness.uri("short")), variant: .original)
+        try await cache.prepareDirectory()
+        try Data(count: 1_000).write(to: cache.file(for: key.digest))
+        _ = try await cache.commit(key.digest, pool: .originals, content: .plainBytes)
+        let whole = try await cache.lookup(key.digest)?.bytes
+
+        // Act
+        try Data(count: 0).write(to: cache.file(for: key.digest))
+        let short = try await cache.lookup(key.digest)
+        let fileLeft = FileManager.default.fileExists(atPath: cache.file(for: key.digest).path(percentEncoded: false))
+
+        // Assert
+        #expect(whole == 1_000)
+        #expect(short == nil)
+        #expect(!fileLeft)
+        #expect(try await cache.bytes(in: .originals) == 0)
+    }
+
     /// Clearing the cache with the user's consent deletes every file and row.
     @Test func clearingWithConsentDeletesEverything() async throws {
         // Arrange

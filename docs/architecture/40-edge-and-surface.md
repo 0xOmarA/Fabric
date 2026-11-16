@@ -2158,7 +2158,12 @@ Disk: `~/Library/Caches/Fabric/<AccountKey>/media/`, one file per resource
 named by the SHA-256 of the key's encoding, with an index in
 `media-index.sqlite` beside it (through FabricSQLite; requested dependency,
 6.3). The index is written only by the app's `MediaRepository` (holder of
-`app.lock`), is not fenced, and is never needed for correctness. The cache
+`app.lock`), is not fenced, and is never needed for correctness: it runs
+WAL with `synchronous = NORMAL` and `checkpoint_fullfsync = 1`, an index SQLite
+finds damaged (`SQLITE_CORRUPT`, `SQLITE_NOTADB`) is deleted and started empty
+(the launch sweep then deletes its files), and a lookup whose file is gone or
+no longer has the size its row recorded deletes the row and the file, so the
+media is fetched again. The cache
 makes `media/` and its import folder `media/tmp/` one level at a time inside
 `<AccountKey>/`, which only the account's owner makes (at acquisition, backbone
 3.1); when that directory is missing (the logout wipe moved it) every write
