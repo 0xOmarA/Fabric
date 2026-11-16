@@ -2,6 +2,7 @@ internal import AppKit
 internal import FabricAPI
 internal import FabricAccount
 internal import FabricCore
+internal import FabricPresentation
 internal import FabricStrings
 internal import FabricSync
 internal import FabricUI
@@ -55,12 +56,19 @@ extension MainWindowController {
             title: L10n.roomAdminDirectorySwitch(), line: L10n.roomAdminDirectoryLine(server: session.surface.account.userId.server.rawValue),
             isOn: shown == .listed, action: editable ? #selector(RoomAdminActions.fire(_:)) : nil)
         let handlers: [@MainActor () -> Void] =
-            editable ? [{ [weak self, weak tab] in tab.map { self?.setDirectoryListing(wanted, tab: $0, room: room) } }] : []
+            editable
+            ? [{ [weak self, weak tab] in
+                if let tab {
+                    self?.setDirectoryListing(wanted, tab: tab, room: room)
+                }
+            }] : []
         var footer: NSView?
         if let problem = details.directory.problem, let retry = details.directory.retry, editable {
             let line = FormWeatherLine(problem, buttonTitle: L10n.roomAdminTryAgain(), target: actions, action: #selector(RoomAdminActions.fire(_:)))
             line.button?.tag = actions.add { [weak self, weak tab] in
-                tab.map { self?.setDirectoryListing(retry, tab: $0, room: room) }
+                if let tab {
+                    self?.setDirectoryListing(retry, tab: tab, room: room)
+                }
             }
             footer = line
         }
