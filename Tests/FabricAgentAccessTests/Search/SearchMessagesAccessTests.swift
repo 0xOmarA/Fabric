@@ -2,6 +2,7 @@ import FabricCore
 import FabricJSON
 import FabricMCP
 import FabricSearch
+import FabricStore
 import Testing
 
 @testable import FabricAgentAccess
@@ -138,5 +139,34 @@ struct SearchMessagesAccessTests {
         let summary = outcome.structured?[member: "summary"]
         #expect(summary?[member: "total"]?[member: "count"]?.integer == 3)
         #expect(summary?[member: "coverage"]?[member: "excluded_encrypted_conversations"]?.integer == 2)
+    }
+
+    /// A deleted message, one whose text was replaced since it was indexed, and one the store evicted: none shows the
+    /// text the store no longer holds, as a result, an excerpt or a matched word; the edited one shows its new text
+    /// (the lead's requirement of 2026-11-16). Mistake it catches: matched words or the excerpt taken from the index's
+    /// text, or a hit kept whose message the store no longer shows.
+    @Test func deletedReplacedAndEvictedTextNeverShows() async throws {
+        // Arrange
+        let plain = try SearchWorld.room("plain")
+        let standIn = StandInSearch(
+            me: AccessWorld.alice, people: try SearchWorld.people(), rooms: [StandInRoom(plain, "Planning")],
+            messages: [
+                try SearchWorld.message("gone", in: plain, "budget deletedword", second: 1, stored: .deleted),
+                try SearchWorld.message("edited", in: plain, "budget replacedword", second: 2, stored: .replaced("budget revised")),
+                try SearchWorld.message("evicted", in: plain, "budget evictedword", second: 3, stored: .evicted),
+            ])
+        let server = try SearchWorld.server(standIn)
+
+        // Act
+        let outcome = try await SearchWorld.search(server, #"{"query":"budget replacedword"}"#)
+        let broad = try await SearchWorld.search(server, #"{"query":"budget"}"#)
+
+        // Assert
+        #expect(Self.events(broad) == ["$edited"])
+        #expect(broad.structured?[member: "results"]?.elements.first?[member: "message"]?[member: "text"]?.text == "budget revised")
+        #expect(!broad.resultText.contains("deletedword"))
+        #expect(!broad.resultText.contains("evictedword"))
+        let words = (outcome.structured?[member: "results"]?.elements ?? []).flatMap { $0[member: "matched_words"]?.elements ?? [] }.compactMap(\.text)
+        #expect(!words.contains("replacedword"))
     }
 }

@@ -30,8 +30,12 @@ enum SearchWorld {
     }
 
     /// A message in `room` sent at second `second` of a fixed day.
-    static func message(_ name: String, in room: RoomId, _ text: String, second: Int64, thread: EventId? = nil) throws -> StandInMessage {
-        StandInMessage(event: try event(name), room: room, sender: AccessWorld.bob, text: text, thread: thread, at: 1_789_000_000_000 + second * 1_000)
+    static func message(
+        _ name: String, in room: RoomId, _ text: String, second: Int64, thread: EventId? = nil, stored: StoredMessage = .asIndexed
+    ) throws -> StandInMessage {
+        StandInMessage(
+            event: try event(name), room: room, sender: AccessWorld.bob, text: text, thread: thread, at: 1_789_000_000_000 + second * 1_000,
+            stored: stored)
     }
 
     /// The catalog holding the tool alone.
@@ -44,17 +48,14 @@ enum SearchWorld {
     /// A server over `standIn` with alice's account granted Read Only under `rooms`, and, with `withBob`, bob's
     /// account under the same client.
     static func server(_ standIn: StandInSearch, rooms: GrantRoomFilter = .everyRoom, withBob: Bool = false) throws -> AccessServer {
-        let classes = Set(ActionClass.allCases.filter { ScopeAdmission.admission(of: $0, at: .read) != .refused })
-        var grants = [
+        let under = { (grant: AccessGrant) in
             AccessGrant(
-                client: AccessWorld.client, account: AccessWorld.aliceKey, user: AccessWorld.alice, scope: .read, consentedClasses: classes, generation: 1,
-                rooms: rooms)
-        ]
+                client: grant.client, account: grant.account, user: grant.user, scope: grant.scope, consentedClasses: grant.consentedClasses,
+                generation: grant.generation, rooms: rooms)
+        }
+        var grants = [under(AccessWorld.grant(AccessWorld.alice, key: AccessWorld.aliceKey, scope: .read))]
         if withBob {
-            grants.append(
-                AccessGrant(
-                    client: AccessWorld.client, account: AccessWorld.bobKey, user: AccessWorld.bob, scope: .read, consentedClasses: classes, generation: 1,
-                    rooms: rooms))
+            grants.append(under(AccessWorld.grant(AccessWorld.bob, key: AccessWorld.bobKey, scope: .read)))
         }
         return CommandWorld(reads: standIn).server(
             try catalog(), standings: ["approved": AccessWorld.approved(grants)],

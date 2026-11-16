@@ -50,6 +50,20 @@ struct StandInMessage: Sendable {
     let thread: EventId?
     /// When it was sent, in milliseconds since 1970.
     let at: Int64
+    /// What the store holds of it now; the index keeps `text` whatever happened since.
+    var stored: StoredMessage = .asIndexed
+}
+
+/// What the store holds of a message the index still has.
+enum StoredMessage: Sendable {
+    /// The text the index has.
+    case asIndexed
+    /// A deletion: the message is redacted.
+    case deleted
+    /// An edit the index has not caught up with.
+    case replaced(String)
+    /// Nothing: the store evicted it.
+    case evicted
 }
 
 /// What the tool asked the stand-in, in order.
@@ -288,7 +302,7 @@ final class StandInSearch: MessageSearchSource, AccountReadSource {
 
     /// A document key of `index`.
     static func key(_ index: Int) -> [UInt8] {
-        withUnsafeBytes(of: UInt64(index).bigEndian, Array.init)
+        (0..<8).reversed().map { UInt8(truncatingIfNeeded: UInt64(index) >> ($0 * 8)) }
     }
 
     /// `message` as the timeline assembles it.
@@ -297,9 +311,17 @@ final class StandInSearch: MessageSearchSource, AccountReadSource {
             return nil
         }
         let cursor = WindowCursor(sequence: sequence, order: OrderKey(major: Int64(index)))
+        let kind: MessageKindValue
+        let text: UserText?
+        switch message.stored {
+        case .asIndexed: (kind, text) = (.text, UserText(message.text))
+        case .deleted: (kind, text) = (.deleted, nil)
+        case .replaced(let edited): (kind, text) = (.text, UserText(edited))
+        case .evicted: return nil
+        }
         return ConversationMessage(
-            cursor: cursor, id: message.event, sender: message.sender, at: ServerInstant(milliseconds: message.at), kind: .text,
-            text: UserText(message.text), replyTo: nil, threadRoot: message.thread, threadReplies: nil, edited: false, reactions: [], mentionsYou: false,
+            cursor: cursor, id: message.event, sender: message.sender, at: ServerInstant(milliseconds: message.at), kind: kind,
+            text: text, replyTo: nil, threadRoot: message.thread, threadReplies: nil, edited: false, reactions: [], mentionsYou: false,
             decryption: nil, media: nil)
     }
 }

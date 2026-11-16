@@ -221,10 +221,13 @@ extension UntrustedText {
         return (UntrustedText(UserText(shown)), true)
     }
 
-    /// The stretches of `text` at the UTF-16 `ranges` the index matched, each once in text order, at most `limit`; a
-    /// range outside the text or splitting a character is left out.
-    package static func matchedWords(in text: UserText, at ranges: [Range<Int>], limit: Int) -> [UntrustedText] {
+    /// The stretches of `text` at the UTF-16 `ranges` the index matched, each once in text order, at most `limit`,
+    /// keeping only those that `current` (the message as the store shows it now) still holds without regard to case:
+    /// the index's text may predate an edit or a deletion, and a result never shows text that was replaced or deleted.
+    /// A range outside the text or splitting a character is left out.
+    package static func matchedWords(in text: UserText, at ranges: [Range<Int>], limit: Int, current: UserText) -> [UntrustedText] {
         let characters = text.revealForDisplay()
+        let now = current.revealForDisplay()
         let units = characters.utf16
         var seen = Set<String>()
         var words: [UntrustedText] = []
@@ -237,6 +240,9 @@ extension UntrustedText {
                 continue
             }
             let word = String(characters[start..<end])
+            guard now.range(of: word, options: .caseInsensitive) != nil else {
+                continue
+            }
             if seen.insert(word).inserted {
                 words.append(UntrustedText(UserText(word)))
             }

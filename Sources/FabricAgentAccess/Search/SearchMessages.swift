@@ -201,10 +201,10 @@ enum SearchMessages: PagedTool {
         }
         var entries: [PageEntry<FoundMessage, SearchMessagesPosition>] = []
         for hit in kept {
-            guard let room = shown[hit.room], let message = messages[hit.event], message.text != nil, message.decryption == nil else {
+            guard let room = shown[hit.room], let message = messages[hit.event], let current = message.text, message.decryption == nil else {
                 continue
             }
-            let words = UntrustedText.matchedWords(in: hit.text, at: hit.matches, limit: matchedWordLimit)
+            let words = UntrustedText.matchedWords(in: hit.text, at: hit.matches, limit: matchedWordLimit, current: current)
             var around: ResultContext?
             if input.context > 0 {
                 let read: SearchContext
