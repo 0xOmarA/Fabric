@@ -207,12 +207,14 @@ private enum UndecryptableByEvent: StoreQuery {
     /// The reason columns.
     typealias Row = ReasonRow
 
-    /// The SQL: the notice is the one `WithheldNoticeStore` reads for the row's session and sender.
+    /// The SQL: the notice is the one `WithheldNoticeStore` reads for the row's session and sender. Both are seeks: the event
+    /// by its row id, the notice by its primary key's first two columns, at most one row per channel
+    /// (`StatementPlanTests.undecryptableReasonReadSeeksTheEventAndItsNotice`).
     var sql: StaticString {
         """
         SELECT u.reason, u.reason_detail,
           (SELECT w.code FROM withheld_notice AS w WHERE w.session_id = u.session_id AND w.sender_nid = u.sender_nid
-           ORDER BY w.via DESC, w.received_seq DESC LIMIT 1)
+           ORDER BY w.via DESC LIMIT 1)
         FROM undecryptable AS u WHERE u.event_nid = ?
         """
     }

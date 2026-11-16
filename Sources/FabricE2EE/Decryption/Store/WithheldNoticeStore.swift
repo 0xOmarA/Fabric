@@ -85,9 +85,10 @@ private enum NoticeQuery: StoreQuery {
     /// The code.
     typealias Row = String
 
-    /// The SQL.
+    /// The SQL: the creating device's notice first (`via` 2); the primary key leaves one row per channel, so nothing else
+    /// orders.
     var sql: StaticString {
-        "SELECT code FROM withheld_notice WHERE session_id = ?1 AND sender_nid = ?2 ORDER BY via DESC, received_seq DESC LIMIT 1"
+        "SELECT code FROM withheld_notice WHERE session_id = ?1 AND sender_nid = ?2 ORDER BY via DESC LIMIT 1"
     }
 
     /// `e2ee`.
