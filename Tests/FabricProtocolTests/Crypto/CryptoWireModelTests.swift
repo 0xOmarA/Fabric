@@ -143,6 +143,29 @@ extension FabricProtocolSuite {
             #expect(try sameMembers(newer.jsonValue(), as: Self.encryptedFile(version: "v3", algorithm: "A256CTR")))
         }
 
+        /// The key that opens a shared file never prints (backbone 7.3): a received file description, rendered the way
+        /// a log line renders a value (`\(cases:)`, in full and as the unified log shows it) and through reflection
+        /// (`String(reflecting:)`), holds no trace of its `k`, while the content it re-encodes still carries the key
+        /// unchanged, as the event it came in did.
+        @Test func aSharedFilesKeyNeverPrintsAndStillEncodes() throws {
+            // Arrange
+            let key = "qcHRbQeHRGQ2lJxDvTsG0Eu1d6k9nW5bqXZoHUQWp7M"
+            let url = "mxc:" + "//a/b"
+            let text = #"{"v":"v2","url":"\#(url)","key":{"alg":"A256CTR","k":"\#(key)","kty":"oct","key_ops":["encrypt","decrypt"],"ext":true},"iv":"i","hashes":{"sha256":"h"}}"#
+
+            // Act
+            let file = try EncryptedFile(json: Support.parse(text))
+            let printed = [
+                LogCases.fullText(of: file), LogCases.publicText(of: file), LogCases.fullText(of: file.key), String(reflecting: file),
+                String(describing: file.key),
+            ]
+
+            // Assert
+            #expect(printed.allSatisfy { !$0.contains(key) }, "\(printed)")
+            #expect(file.key.k.revealForAttachmentKey() == key)
+            #expect(try sameMembers(file.jsonValue(), as: text))
+        }
+
         /// A key map refuses a key that is not `algorithm:identifier`, keeps identifiers that contain
         /// colons and keeps its order.
         @Test func keyMapRefusesNamelessKeysAndKeepsOrder() throws {

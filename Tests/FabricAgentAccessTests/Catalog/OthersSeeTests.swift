@@ -17,62 +17,49 @@ import Testing
 /// declare is refused before anything is stored or submitted, so a description cannot say less than the code does.
 @Suite(.scratchDirectory)
 struct OthersSeeTests {
-    /// Each production tool with the effects it declares and the asks it makes.
-    static let tools: [(name: String, effects: Set<VisibleEffect>, asks: Set<AskKind>)] = [
-        (CancelOperation.name.rawValue, CancelOperation.othersSee, CancelOperation.asksAbout),
-        (GetConversation.name.rawValue, GetConversation.othersSee, GetConversation.asksAbout),
-        (GetMyProfile.name.rawValue, GetMyProfile.othersSee, GetMyProfile.asksAbout),
-        (GetOperation.name.rawValue, GetOperation.othersSee, GetOperation.asksAbout),
-        (JoinConversation.name.rawValue, JoinConversation.othersSee, JoinConversation.asksAbout),
-        (ListAccounts.name.rawValue, ListAccounts.othersSee, ListAccounts.asksAbout),
-        (ListConversations.name.rawValue, ListConversations.othersSee, ListConversations.asksAbout),
-        (MessagePerson.name.rawValue, MessagePerson.othersSee, MessagePerson.asksAbout),
-        (ReadMessages.name.rawValue, ReadMessages.othersSee, ReadMessages.asksAbout),
-        (RenameConversation.name.rawValue, RenameConversation.othersSee, RenameConversation.asksAbout),
-        (RespondToInvite.name.rawValue, RespondToInvite.othersSee, RespondToInvite.asksAbout),
-        (SearchPeople.name.rawValue, SearchPeople.othersSee, SearchPeople.asksAbout),
-        (SearchPublicRooms.name.rawValue, SearchPublicRooms.othersSee, SearchPublicRooms.asksAbout),
-        (SendMessage.name.rawValue, SendMessage.othersSee, SendMessage.asksAbout),
-        (SetDisplayName.name.rawValue, SetDisplayName.othersSee, SetDisplayName.asksAbout),
-        (WaitForEvents.name.rawValue, WaitForEvents.othersSee, WaitForEvents.asksAbout),
-    ]
-
-    /// Every tool the production catalog lists is in `tools`, and every published description holds the sentence of each
-    /// effect its tool declares and no other effect's, "nothing" exactly when it declares none, and the asking sentence
-    /// exactly when it asks; the write tools declare what the owner's rule names.
+    /// Every published description holds the sentence of each effect its tool declares and no other effect's,
+    /// "nothing" exactly when it declares none, and the asking sentence exactly when it asks, read from the catalog so a
+    /// new tool is checked with no edit here; every tool that acts declares what others see, and no description still
+    /// says a tool only opens a chat; the tools that act on others declare what the owner's rule names.
     @Test func everyDescriptionStatesExactlyWhatOthersSee() throws {
         // Arrange
-        let catalog = try AccessCatalog.production()
-        let published = Dictionary(uniqueKeysWithValues: catalog.tools.map { ($0.descriptor.name.rawValue, $0.descriptor.description) })
+        let tools = try AccessCatalog.production().tools.map(\.descriptor)
 
         // Act
         var wrong: [String] = []
-        for tool in Self.tools {
-            guard let text = published[tool.name] else {
-                wrong.append("\(tool.name) is not published")
-                continue
+        for tool in tools {
+            let text = tool.description
+            for effect in VisibleEffect.allCases where text.contains(effect.sentence) != tool.othersSee.contains(effect) {
+                wrong.append("\(tool.name.rawValue): \(effect.rawValue) \(tool.othersSee.contains(effect) ? "missing" : "stated but not declared")")
             }
-            for effect in VisibleEffect.allCases where text.contains(effect.sentence) != tool.effects.contains(effect) {
-                wrong.append("\(tool.name): \(effect.rawValue) \(tool.effects.contains(effect) ? "missing" : "stated but not declared")")
+            if text.contains(OthersSee.nothing) != tool.othersSee.isEmpty {
+                wrong.append("\(tool.name.rawValue): the nothing sentence")
             }
-            if text.contains(OthersSee.nothing) != tool.effects.isEmpty {
-                wrong.append("\(tool.name): the nothing sentence")
+            if text.contains(OthersSee.asking) != !tool.asksAbout.isEmpty {
+                wrong.append("\(tool.name.rawValue): the asking sentence")
             }
-            if text.contains(OthersSee.asking) != !tool.asks.isEmpty {
-                wrong.append("\(tool.name): the asking sentence")
+        }
+        let silentWriters = tools.filter { tool in
+            if case .command(.removes) = tool.effect {
+                return false
             }
+            if case .command = tool.effect {
+                return tool.othersSee.isEmpty
+            }
+            return false
         }
 
         // Assert
-        #expect(Set(published.keys) == Set(Self.tools.map(\.name)))
+        #expect(!tools.isEmpty)
         #expect(wrong.isEmpty, "\(wrong)")
+        #expect(silentWriters.isEmpty, "\(silentWriters.map(\.name.rawValue))")
+        #expect(!tools.contains { $0.description.contains("only opened") })
         #expect(MessagePerson.othersSee == [.sendsMessage, .createsConversation, .invitesPerson, .acceptsInvitation])
         #expect(MessagePerson.asksAbout == [.newPeople, .creating, .invitations])
         #expect(JoinConversation.othersSee == [.joinsConversation, .acceptsInvitation])
         #expect(RespondToInvite.othersSee == [.acceptsInvitation, .declinesInvitation])
         #expect(RenameConversation.asksAbout == [.renaming])
         #expect(SetDisplayName.asksAbout == [.displayName])
-        #expect(!(published["message_person"] ?? "").contains("only opened"))
     }
 
     /// No effect's sentence holds another's, so a description's holding one says that effect alone.
