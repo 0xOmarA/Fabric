@@ -30,6 +30,8 @@ struct ServerACLCardsCompositionTests {
 
     /// Opens Room 0's Settings tab once the card titled `title` shows.
     static func openSettings(of open: OpenWindow, until title: String) async throws -> RoomSettingsTabController {
+        // The scene answers the directory listing the Settings tab reads, as a server does.
+        open.scene.transport.answer(.get, "/_matrix/client/v3/directory/list/room/!room0:fabric.test", status: 200, body: #"{"visibility":"private"}"#)
         try await open.showRoomWithRows(open.rooms[0])
         let window = open.window
         window.openConversationDetails(tab: .settings)
